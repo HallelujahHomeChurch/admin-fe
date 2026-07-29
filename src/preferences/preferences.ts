@@ -6,4 +6,4 @@ export {
   themes,
   type Locale,
   type Theme,
-} from '@hhc/preferences'
+} from '@hallelujahhomechurch/preferences'

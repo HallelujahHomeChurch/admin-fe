@@ -1,5 +1,5 @@
-import { Button, Card, Form, Input, Label, Modal, ProgressBar, TextField } from '@hhc/ui'
-import { Pagination as SharedPagination, Select as SharedSelect } from '@hhc/ui'
+import { Button, Card, Form, Input, Label, Modal, ProgressBar, TextField } from '@hallelujahhomechurch/ui'
+import { Pagination as SharedPagination, Select as SharedSelect } from '@hallelujahhomechurch/ui'
 import { FileText, Plus, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -336,7 +336,7 @@ function localeLabel(locale: BulletinLocale) { return locales.find((item) => ite
 function uniqueKey() { return globalThis.crypto.randomUUID() }
 function isAbortError(error: unknown) { return error instanceof DOMException && error.name === 'AbortError' }
 async function sha256(file: File) {
-  const bytes = await new Response(file).arrayBuffer()
+  const bytes = await file.arrayBuffer()
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('')
 }

@@ -8,7 +8,7 @@ import {
   validateOAuthState,
   type OAuthTransaction,
   type OAuthTransactionOptions,
-} from '@hhc/account-client'
+} from '@hallelujahhomechurch/account-client'
 
 import type { RuntimeConfig } from './runtime-config'
 

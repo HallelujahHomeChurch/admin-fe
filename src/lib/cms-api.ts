@@ -17,7 +17,7 @@ import {
   type AssetStatus,
   type CreateImageUploadInput,
   type CompleteImageUploadInput,
-} from '@hhc/hhc-web-client'
+} from '@hallelujahhomechurch/hhc-web-client'
 
 import type { Fetcher } from './api'
 

@@ -7,7 +7,8 @@ React/Vite admin console for `admin.alive.org.tw`.
 Mock mode is the fastest way to review the UI without starting backend services:
 
 ```bash
-pnpm --filter @hhc/admin dev:mock
+NODE_AUTH_TOKEN="$(gh auth token)" corepack pnpm install
+corepack pnpm dev:mock
 ```
 
 Open:
@@ -19,7 +20,7 @@ http://127.0.0.1:5175/
 For real account-api integration, start account-api on `127.0.0.1:8080` and run:
 
 ```bash
-pnpm --filter @hhc/admin dev
+corepack pnpm dev
 ```
 
 The Vite dev server proxies `/api/account/*` to `http://127.0.0.1:8080`.
@@ -38,9 +39,9 @@ The Vite dev server proxies `/api/account/*` to `http://127.0.0.1:8080`.
 ## Verification
 
 ```bash
-pnpm --filter @hhc/admin test -- --run
-pnpm --filter @hhc/admin lint
-pnpm --filter @hhc/admin build
+corepack pnpm test:run
+corepack pnpm lint
+corepack pnpm build
 ```
 
 ## Scope

@@ -1,4 +1,4 @@
-import { AccountMenu, Button, Drawer, Toast } from '@hhc/ui'
+import { AccountMenu, Button, Drawer, Toast } from '@hallelujahhomechurch/ui'
 import { BookOpen, History, KeyRound, LayoutDashboard, Menu, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 
