@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components */
-import { currentReturnTo } from '@hhc/account-client'
+import { currentReturnTo } from '@hallelujahhomechurch/account-client'
 import {
   createContext,
   useCallback,

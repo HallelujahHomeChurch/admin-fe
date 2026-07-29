@@ -1,4 +1,4 @@
-import { Card } from '@hhc/ui'
+import { Card } from '@hallelujahhomechurch/ui'
 import { FileText, KeyRound, ShieldCheck } from 'lucide-react'
 
 const cards = [

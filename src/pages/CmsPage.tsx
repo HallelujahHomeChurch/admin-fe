@@ -1,5 +1,5 @@
-import { Button, Card, Form, Input, Label, Modal, ProgressBar, TextField } from '@hhc/ui'
-import { Pagination as SharedPagination, Select as SharedSelect } from '@hhc/ui'
+import { Button, Card, Form, Input, Label, Modal, ProgressBar, TextField } from '@hallelujahhomechurch/ui'
+import { Pagination as SharedPagination, Select as SharedSelect } from '@hallelujahhomechurch/ui'
 import { FileText, Plus, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'

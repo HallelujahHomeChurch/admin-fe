@@ -1,4 +1,4 @@
-import { AlertDialog, Button, Dialog, Pagination, Tabs } from '@hhc/ui'
+import { AlertDialog, Button, Dialog, Pagination, Tabs } from '@hallelujahhomechurch/ui'
 import { Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 

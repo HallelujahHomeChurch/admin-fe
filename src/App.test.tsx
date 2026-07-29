@@ -440,7 +440,10 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     await screen.findByRole('heading', { level: 1, name: 'Latest news' })
-    await userEvent.upload(screen.getByLabelText('Cover image'), new File(['image'], 'cover.jpg', { type: 'image/jpeg' }))
+    await userEvent.upload(
+      await screen.findByLabelText('Cover image'),
+      new File(['image'], 'cover.jpg', { type: 'image/jpeg' }),
+    )
 
     expect(createUpload).toHaveBeenCalled()
     expect(completeUpload).toHaveBeenCalled()

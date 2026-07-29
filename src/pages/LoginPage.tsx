@@ -1,5 +1,5 @@
-import { safeReturnTo } from '@hhc/account-client'
-import { Button, Card } from '@hhc/ui'
+import { safeReturnTo } from '@hallelujahhomechurch/account-client'
+import { Button, Card } from '@hallelujahhomechurch/ui'
 import { ShieldCheck } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 

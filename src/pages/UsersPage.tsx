@@ -1,5 +1,5 @@
-import { Button, Card, Modal } from '@hhc/ui'
-import { Pagination as SharedPagination, Select as SharedSelect } from '@hhc/ui'
+import { Button, Card, Modal } from '@hallelujahhomechurch/ui'
+import { Pagination as SharedPagination, Select as SharedSelect } from '@hallelujahhomechurch/ui'
 import { Search } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
