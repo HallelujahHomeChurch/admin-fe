@@ -31,9 +31,9 @@ const bulletins: BulletinIssue[] = [
 ]
 
 const contentItems: ContentItem[] = [
-  { id: 'news-1', module: 'news', status: 'draft', version: 1, slug: 'summer-gathering', displayDate: '2026-07-13', coverAssetId: '', featured: true, translations: [{ locale: 'zh-Hant', title: '夏季聚會', summary: '一起參與夏季聚會。', body: '活動內容', imageAlt: '夏季聚會' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
-  { id: 'history-1', module: 'history', status: 'published', version: 2, sortOrder: 10, translations: [{ locale: 'zh-Hant', title: '教會獻堂', dateLabel: '1990年9月2日', body: '哈利路亞家教會獻堂。' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
-  { id: 'video-1', module: 'videos', status: 'published', version: 2, youtubeVideoId: 'K3ckFWeSQ-k', homeEligible: true, translations: [{ locale: 'zh-Hant', title: '為祢而闖', imageAlt: '為祢而闖' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
+  { id: 'news-1', module: 'news', status: 'draft', version: 1, isPublished: false, slug: 'summer-gathering', displayDate: '2026-07-13', coverAssetId: '', featured: true, translations: [{ locale: 'zh-Hant', title: '夏季聚會', summary: '一起參與夏季聚會。', body: '活動內容', imageAlt: '夏季聚會' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
+  { id: 'history-1', module: 'history', status: 'published', version: 2, isPublished: true, publishedVersion: 2, sortOrder: 10, translations: [{ locale: 'zh-Hant', title: '教會獻堂', dateLabel: '1990年9月2日', body: '哈利路亞家教會獻堂。' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
+  { id: 'video-1', module: 'videos', status: 'published', version: 2, isPublished: true, publishedVersion: 2, youtubeVideoId: 'K3ckFWeSQ-k', homeEligible: true, translations: [{ locale: 'zh-Hant', title: '為祢而闖', imageAlt: '為祢而闖' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
 ]
 
 export class MockCmsApi {
@@ -99,7 +99,7 @@ export class MockCmsApi {
   }
   async getContent(module: ContentModule, id: string) { return structuredClone(findContent(module, id)) }
   async createContent(module: ContentModule, input: ContentWriteInput) {
-    const item: ContentItem = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
+    const item: ContentItem = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
     contentItems.unshift(item)
     return structuredClone(item)
   }
@@ -116,7 +116,7 @@ export class MockCmsApi {
   async createNewsCoverUpload(id: string) { findContent('news', id); return { asset: { id: `cover-${id}` }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }
   async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
   async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, namespace: 'cms.news.cover', ownerService: 'hhc-web-api', ownerType: 'news', ownerId: _id, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, visibility: 'public' } }
-  private async changeContentStatus(module: ContentModule, id: string, version: number, status: ContentStatus) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); item.status = status; item.version++; item.updatedAt = now; return structuredClone(item) }
+  private async changeContentStatus(module: ContentModule, id: string, version: number, status: ContentStatus) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); item.status = status; item.version++; item.isPublished = status === 'published' ? true : status === 'unpublished' ? false : item.isPublished; item.publishedVersion = item.isPublished ? item.version : undefined; item.updatedAt = now; return structuredClone(item) }
 }
 
 function findBulletin(id: string) {

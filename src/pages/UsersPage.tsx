@@ -42,6 +42,10 @@ export function UsersPage() {
   const [total, setTotal] = useState(0)
   const [retryKey, setRetryKey] = useState(0)
   const [message, setMessage] = useState<string | null>(null)
+  const [mutationError, setMutationError] = useState<string | null>(null)
+  const [isMutating, setMutating] = useState(false)
+  const [roleAction, setRoleAction] = useState<{ role: Role; remove: boolean } | null>(null)
+  const [statusAction, setStatusAction] = useState<boolean | null>(null)
   const [permissionToRemove, setPermissionToRemove] = useState<string | null>(null)
   const requestSequence = useRef(0)
 
@@ -135,26 +139,70 @@ export function UsersPage() {
     setRetryKey((current) => current + 1)
   }
 
-  async function assignRole(roleID: string) {
-    if (!detail) return
-    await api.assignRolesToUser(detail.id, [roleID])
-    setDetail(await api.getUser(detail.id))
-    await refreshCurrentPage()
-    setMessage('User roles updated.')
+  async function changeRole() {
+    if (!detail || !roleAction) return
+    setMutating(true)
+    setMutationError(null)
+    try {
+      if (roleAction.remove) await api.removeRolesFromUser(detail.id, [roleAction.role.id])
+      else await api.assignRolesToUser(detail.id, [roleAction.role.id])
+      setDetail(await api.getUser(detail.id))
+      await refreshCurrentPage()
+      setMessage('User roles updated.')
+      setRoleAction(null)
+    } catch {
+      setMutationError('Unable to update this role. The last active administrator cannot be removed.')
+    } finally {
+      setMutating(false)
+    }
   }
 
   async function addPermission(code: string) {
     if (!detail) return
-    await api.addDirectPermissionsToUser(detail.id, [code])
-    setDetail(await api.getUser(detail.id))
-    setMessage('Direct permission added.')
+    setMutating(true)
+    setMutationError(null)
+    try {
+      await api.addDirectPermissionsToUser(detail.id, [code])
+      setDetail(await api.getUser(detail.id))
+      setMessage('Direct permission added.')
+    } catch {
+      setMutationError('Unable to add this direct permission.')
+    } finally {
+      setMutating(false)
+    }
   }
 
   async function removePermission(code: string) {
     if (!detail) return
-    await api.removeDirectPermissionsFromUser(detail.id, [code])
-    setDetail(await api.getUser(detail.id))
-    setMessage('Direct permission removed.')
+    setMutating(true)
+    setMutationError(null)
+    try {
+      await api.removeDirectPermissionsFromUser(detail.id, [code])
+      setDetail(await api.getUser(detail.id))
+      setMessage('Direct permission removed.')
+      setPermissionToRemove(null)
+    } catch {
+      setMutationError('Unable to remove this direct permission.')
+    } finally {
+      setMutating(false)
+    }
+  }
+
+  async function changeStatus() {
+    if (!detail || statusAction === null) return
+    setMutating(true)
+    setMutationError(null)
+    try {
+      await api.setUserStatus(detail.id, statusAction)
+      setDetail(await api.getUser(detail.id))
+      await refreshCurrentPage()
+      setMessage(statusAction ? 'User enabled.' : 'User disabled and active sessions revoked.')
+      setStatusAction(null)
+    } catch {
+      setMutationError('Unable to change this user status. At least one active administrator is required.')
+    } finally {
+      setMutating(false)
+    }
   }
 
   return (
@@ -186,6 +234,7 @@ export function UsersPage() {
       </div>
 
       {message ? <p className="notice">{message}</p> : null}
+      {mutationError ? <p className="error-notice" role="alert">{mutationError}</p> : null}
       {error ? (
         <div className="error-notice" role="alert">
           <span>{error}</span>
@@ -250,7 +299,12 @@ export function UsersPage() {
                 <dl className="detail-list">
                   <div>
                     <dt>Status</dt>
-                    <dd>{detail.is_active ? 'Active' : 'Inactive'}</dd>
+                    <dd>
+                      {detail.is_active ? 'Active' : 'Inactive'}
+                      <Button size="sm" variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating} onPress={() => setStatusAction(!detail.is_active)}>
+                        {detail.is_active ? 'Disable' : 'Enable'}
+                      </Button>
+                    </dd>
                   </div>
                   <div>
                     <dt>Email</dt>
@@ -285,7 +339,8 @@ export function UsersPage() {
                         key={role.id}
                         size="sm"
                         variant={detail.roles.includes(role.name) ? 'primary' : 'outline'}
-                        onPress={() => void assignRole(role.id)}
+                        isDisabled={isMutating}
+                        onPress={() => setRoleAction({ role, remove: detail.roles.includes(role.name) })}
                       >
                         {role.name}
                       </Button>
@@ -311,6 +366,7 @@ export function UsersPage() {
                   <SharedSelect
                     label="Add permission"
                     items={permissions.map((permission) => ({id: permission.code, label: permission.code}))}
+                    isDisabled={isMutating}
                     onSelectionChange={(key) => void addPermission(key)}
                   />
                 </section>
@@ -341,10 +397,56 @@ export function UsersPage() {
                   onPress={async () => {
                     if (!permissionToRemove) return
                     await removePermission(permissionToRemove)
-                    setPermissionToRemove(null)
                   }}
+                  isDisabled={isMutating}
                 >
-                  Remove permission
+                  {isMutating ? 'Removing' : 'Remove permission'}
+                </Button>
+              </Modal.Footer>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      </Modal>
+
+      <Modal isOpen={Boolean(roleAction)} onOpenChange={(open) => setRoleAction(open ? roleAction : null)}>
+        <Modal.Backdrop className="modal-backdrop">
+          <Modal.Container className="modal-container" placement="center">
+            <Modal.Dialog className="modal-dialog">
+              <Modal.Header>
+                <Modal.Heading>{roleAction?.remove ? 'Remove role' : 'Assign role'}</Modal.Heading>
+              </Modal.Header>
+              <Modal.Body className="modal-form-grid">
+                <p className="modal-copy">
+                  {roleAction?.remove ? 'Remove' : 'Assign'} {roleAction?.role.name} {roleAction?.remove ? 'from' : 'to'} {detail?.email}.
+                </p>
+              </Modal.Body>
+              <Modal.Footer className="modal-actions">
+                <Button variant="ghost" onPress={() => setRoleAction(null)}>Cancel</Button>
+                <Button variant={roleAction?.remove ? 'danger' : 'primary'} isDisabled={isMutating} onPress={() => void changeRole()}>
+                  {isMutating ? 'Updating' : roleAction?.remove ? 'Remove role' : 'Assign role'}
+                </Button>
+              </Modal.Footer>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      </Modal>
+
+      <Modal isOpen={statusAction !== null} onOpenChange={(open) => setStatusAction(open ? statusAction : null)}>
+        <Modal.Backdrop className="modal-backdrop">
+          <Modal.Container className="modal-container" placement="center">
+            <Modal.Dialog className="modal-dialog">
+              <Modal.Header>
+                <Modal.Heading>{statusAction ? 'Enable user' : 'Disable user'}</Modal.Heading>
+              </Modal.Header>
+              <Modal.Body className="modal-form-grid">
+                <p className="modal-copy">
+                  {statusAction ? `Allow ${detail?.email} to sign in again.` : `Disable ${detail?.email} and revoke all active sessions.`}
+                </p>
+              </Modal.Body>
+              <Modal.Footer className="modal-actions">
+                <Button variant="ghost" onPress={() => setStatusAction(null)}>Cancel</Button>
+                <Button variant={statusAction ? 'primary' : 'danger'} isDisabled={isMutating} onPress={() => void changeStatus()}>
+                  {isMutating ? 'Updating' : statusAction ? 'Enable user' : 'Disable user'}
                 </Button>
               </Modal.Footer>
             </Modal.Dialog>

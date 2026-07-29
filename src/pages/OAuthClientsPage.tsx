@@ -14,6 +14,7 @@ export function OAuthClientsPage() {
   const [secret, setSecret] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [isRotating, setRotating] = useState(false)
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -48,10 +49,12 @@ export function OAuthClientsPage() {
   }
 
   async function rotateSecret(clientID: string) {
+    setRotating(true)
+    setError(null)
     try {
       const response = await api.rotateOAuthClientSecret(clientID)
       setSecret(`${response.client_id}: ${response.client_secret}`)
-    } catch { setError('Unable to rotate the client secret.') }
+    } catch { setError('Unable to rotate the client secret.') } finally { setRotating(false) }
   }
 
   return (
@@ -65,7 +68,6 @@ export function OAuthClientsPage() {
         </div>
       </header>
 
-      {secret ? <p className="notice">New secret: {secret}</p> : null}
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>Retry</Button></div> : null}
 
       <Card className="table-card">
@@ -134,7 +136,10 @@ export function OAuthClientsPage() {
         </Modal.Backdrop>
       </Modal>
 
-      <Modal isOpen={Boolean(rotateClient)} onOpenChange={(open) => setRotateClient(open ? rotateClient : null)}>
+      <Modal isOpen={Boolean(rotateClient)} onOpenChange={(open) => {
+        setRotateClient(open ? rotateClient : null)
+        if (!open) setSecret(null)
+      }}>
         <Modal.Backdrop className="modal-backdrop">
           <Modal.Container className="modal-container" placement="center">
             <Modal.Dialog className="modal-dialog">
@@ -142,22 +147,24 @@ export function OAuthClientsPage() {
                 <Modal.Heading>Rotate client secret</Modal.Heading>
               </Modal.Header>
               <Modal.Body className="modal-form-grid">
-                <p className="modal-copy">Rotate secret for {rotateClient?.client_name}. The new secret is shown once.</p>
+                {secret ? (
+                  <>
+                    <p className="modal-copy">Store this secret now. It will not be shown again.</p>
+                    <code className="notice">New secret: {secret}</code>
+                  </>
+                ) : <p className="modal-copy">Rotate secret for {rotateClient?.client_name}. Existing deployments using the old secret will stop authenticating.</p>}
               </Modal.Body>
               <Modal.Footer className="modal-actions">
-                <Button variant="ghost" onPress={() => setRotateClient(null)}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  onPress={async () => {
-                    if (!rotateClient) return
-                    await rotateSecret(rotateClient.client_id)
-                    setRotateClient(null)
-                  }}
-                >
-                  Rotate secret
-                </Button>
+                {secret ? <Button onPress={() => { setSecret(null); setRotateClient(null) }}>Close</Button> : (
+                  <>
+                    <Button variant="ghost" onPress={() => setRotateClient(null)}>Cancel</Button>
+                    <Button variant="danger" isDisabled={isRotating} onPress={() => {
+                      if (rotateClient) void rotateSecret(rotateClient.client_id)
+                    }}>
+                      {isRotating ? 'Rotating' : 'Rotate secret'}
+                    </Button>
+                  </>
+                )}
               </Modal.Footer>
             </Modal.Dialog>
           </Modal.Container>

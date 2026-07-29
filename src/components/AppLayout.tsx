@@ -5,22 +5,23 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { readRuntimeConfig } from '../auth/runtime-config'
 import { displayAccountName } from '../lib/account-display'
+import { hasCapability, type AdminCapability } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
 
 const navGroups = [
-  { label: 'Overview', items: [{ to: '/', label: 'Overview', icon: LayoutDashboard }] },
+  { label: 'Overview', items: [{ to: '/', label: 'Overview', icon: LayoutDashboard, capability: undefined }] },
   { label: 'Website content', items: [
-    { to: '/content/news', label: 'Latest news', icon: Newspaper },
-    { to: '/content/bulletins', label: 'Weekly bulletins', icon: BookOpen },
-    { to: '/content/history', label: 'History', icon: History },
-    { to: '/content/videos', label: 'Kingdom Joy', icon: Video },
+    { to: '/content/news', label: 'Latest news', icon: Newspaper, capability: 'cms:read' },
+    { to: '/content/bulletins', label: 'Weekly bulletins', icon: BookOpen, capability: 'cms:read' },
+    { to: '/content/history', label: 'History', icon: History, capability: 'cms:read' },
+    { to: '/content/videos', label: 'Kingdom Joy', icon: Video, capability: 'cms:read' },
   ] },
   { label: 'Account & access', items: [
-    { to: '/users', label: 'Users', icon: Users },
-    { to: '/access', label: 'Roles & permissions', icon: ShieldCheck },
-    { to: '/oauth-clients', label: 'OAuth clients', icon: KeyRound },
+    { to: '/users', label: 'Users', icon: Users, capability: 'users:manage' },
+    { to: '/access', label: 'Roles & permissions', icon: ShieldCheck, capability: 'rbac:manage' },
+    { to: '/oauth-clients', label: 'OAuth clients', icon: KeyRound, capability: 'oauth:manage' },
   ] },
-]
+] satisfies Array<{ label: string; items: Array<{ to: string; label: string; icon: typeof LayoutDashboard; capability?: AdminCapability }> }>
 
 export function AppLayout() {
 	const { profile, logout, logoutError } = useAuth()
@@ -110,9 +111,12 @@ export function AppLayout() {
 }
 
 function Navigation({ className = '', label = 'Admin', onNavigate }: { className?: string; label?: string; onNavigate?: () => void }) {
+  const { profile } = useAuth()
   return (
     <nav className={`sidebar-nav ${className}`.trim()} aria-label={label}>
-      {navGroups.map((group) => (
+      {navGroups.map((group) => ({ ...group, items: group.items.filter((item) => !item.capability || hasCapability(profile, item.capability)) }))
+        .filter((group) => group.items.length > 0)
+        .map((group) => (
         <section className="sidebar-nav-group" key={group.label}>
           <span className="sidebar-nav-group-label">{group.label}</span>
           <div>

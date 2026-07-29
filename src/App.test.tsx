@@ -103,6 +103,58 @@ describe('App', () => {
     expect(screen.queryByText('Hi HHC Admin')).not.toBeInTheDocument()
   })
 
+  it('shows CMS navigation without account administration for a CMS viewer', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'cms-viewer',
+      email: 'viewer@alive.org.tw',
+      roles: ['cms.viewer'],
+      permissions: ['cms:read'],
+    })
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('heading', { name: 'Latest news' })).toBeInTheDocument()
+    await screen.findAllByText('夏季聚會')
+    expect(screen.getByRole('link', { name: 'Weekly bulletins' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Roles & permissions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'OAuth clients' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Publish/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Slug')).toBeDisabled()
+  })
+
+  it('blocks CMS-only users from account administration routes', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'cms-viewer',
+      email: 'viewer@alive.org.tw',
+      roles: ['cms.viewer'],
+      permissions: ['cms:read'],
+    })
+    window.history.pushState({}, '', '/users')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+  })
+
+  it('keeps weekly bulletins read-only for a CMS viewer', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'cms-viewer',
+      email: 'viewer@alive.org.tw',
+      roles: ['cms.viewer'],
+      permissions: ['cms:read'],
+    })
+    window.history.pushState({}, '', '/content/bulletins')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByRole('button', { name: 'View bulletin 2026-07-13' })
+    expect(screen.queryByRole('button', { name: 'Create issue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Upload PDF/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Publish/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Unpublish/ })).not.toBeInTheDocument()
+  })
+
   it('opens and dismisses the mobile admin navigation drawer', async () => {
     window.history.pushState({}, '', '/')
     render(<App config={{ mockApi: true }} />)
@@ -273,6 +325,23 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /LINE role/i })).not.toBeInTheDocument()
   })
 
+  it('confirms user disable and role removal mutations', async () => {
+    const setStatus = vi.spyOn(MockAdminApi.prototype, 'setUserStatus').mockResolvedValue({ is_active: false })
+    const removeRole = vi.spyOn(MockAdminApi.prototype, 'removeRolesFromUser').mockResolvedValue()
+    window.history.pushState({}, '', '/users')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Disable' }))
+    expect(await screen.findByRole('heading', { name: 'Disable user' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Disable user' }))
+    expect(setStatus).toHaveBeenCalledWith(expect.any(String), false)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'admin' }))
+    expect(await screen.findByRole('heading', { name: 'Remove role' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove role' }))
+    expect(removeRole).toHaveBeenCalled()
+  })
+
   it('does not let a stale user search replace the latest result', async () => {
     let resolveInitial: ((value: Awaited<ReturnType<MockAdminApi['listUsers']>>) => void) | undefined
     const initial = new Promise<Awaited<ReturnType<MockAdminApi['listUsers']>>>((resolve) => {
@@ -429,9 +498,36 @@ describe('App', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'History' })
     await userEvent.click(await screen.findByRole('button', { name: 'Unpublish' }))
-    expect(await screen.findByRole('alertdialog', { name: 'Unpublish this content?' })).toBeInTheDocument()
+    expect(await screen.findByRole('alertdialog', { name: 'Unpublish the live content?' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
     expect(unpublish).toHaveBeenCalled()
+  })
+
+  it('keeps live content removable while draft changes are pending', async () => {
+    vi.spyOn(MockCmsApi.prototype, 'updateContent').mockResolvedValue({
+      id: 'history-1',
+      module: 'history',
+      status: 'draft',
+      version: 3,
+      isPublished: true,
+      publishedVersion: 2,
+      sortOrder: 10,
+      translations: [{ locale: 'zh-Hant', title: '教會獻堂', dateLabel: '1990年9月2日', body: '更新內容。' }],
+      createdBy: 'admin-1',
+      updatedBy: 'admin-1',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    })
+    window.history.pushState({}, '', '/content/history')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByRole('heading', { level: 1, name: 'History' })
+    await screen.findAllByText('教會獻堂')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    expect(await screen.findAllByText('Draft changes · Live')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Publish changes' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeInTheDocument()
   })
 
   it('uploads a news cover through the coordinated asset flow', async () => {

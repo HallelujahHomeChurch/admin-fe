@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { StatusBadge } from '../components/StatusBadge'
+import { hasPermission } from '../lib/access-control'
 import type { BulletinIssue, BulletinLocale, BulletinStatus } from '../lib/cms-api'
 
 const DEFAULT_PAGE_SIZE = 20
@@ -21,7 +22,9 @@ type UploadDialog = { issue: BulletinIssue; locale: BulletinLocale } | null
 type PublicationDialog = { issue: BulletinIssue; locale: BulletinLocale; action: 'publish' | 'unpublish' } | null
 
 export function CmsPage() {
-  const { cmsApi } = useAuth()
+  const { cmsApi, profile } = useAuth()
+  const canWrite = hasPermission(profile, 'cms:write')
+  const canPublish = hasPermission(profile, 'cms:publish')
   const [searchParams, setSearchParams] = useSearchParams()
   const page = positiveInteger(searchParams.get('page'), 1)
   const requestedPageSize = positiveInteger(searchParams.get('page_size'), DEFAULT_PAGE_SIZE)
@@ -60,6 +63,12 @@ export function CmsPage() {
         if (sequence !== requestSequence.current) return
         setIssues(response.data)
         setTotal(response.meta.total)
+        const lastPage = Math.max(1, Math.ceil(response.meta.total / pageSize))
+        if (page > lastPage) {
+          const next = new URLSearchParams(searchParams)
+          setOptionalParam(next, 'page', lastPage === 1 ? '' : String(lastPage))
+          setSearchParams(next, { replace: true })
+        }
         setSelectedID((current) => response.data.some((issue) => issue.id === current) ? current : response.data[0]?.id ?? null)
       } catch (nextError) {
         if (sequence === requestSequence.current && !isAbortError(nextError)) setError('Unable to load weekly bulletins.')
@@ -69,7 +78,7 @@ export function CmsPage() {
     }
     void load()
     return () => controller.abort()
-  }, [cmsApi, page, pageSize, reloadKey, status])
+  }, [cmsApi, page, pageSize, reloadKey, searchParams, setSearchParams, status])
 
   function updateSearchParams(updates: { page?: number; pageSize?: number; status?: string }) {
     const next = new URLSearchParams(searchParams)
@@ -94,7 +103,7 @@ export function CmsPage() {
 
   async function createIssue(event: React.FormEvent) {
     event.preventDefault()
-    if (!issueDate) return
+    if (!canWrite || !issueDate) return
     setSaving(true)
     setError(null)
     try {
@@ -123,7 +132,7 @@ export function CmsPage() {
 
   async function attachUpload(event: React.FormEvent) {
     event.preventDefault()
-    if (!uploadDialog || !uploadFile || !uploadTitle.trim()) return
+    if (!canWrite || !uploadDialog || !uploadFile || !uploadTitle.trim()) return
     if (uploadFile.type !== 'application/pdf' || uploadFile.size <= 0 || uploadFile.size > MAX_PDF_SIZE) {
       setError('Choose a PDF no larger than 20 MiB.')
       return
@@ -158,7 +167,7 @@ export function CmsPage() {
   }
 
   async function changePublication() {
-    if (!publicationDialog) return
+    if (!canPublish || !publicationDialog) return
     const { issue, locale, action } = publicationDialog
     setSaving(true)
     setError(null)
@@ -182,9 +191,9 @@ export function CmsPage() {
     <section className="page-stack">
       <header className="page-header">
         <h1>Weekly bulletins</h1>
-        <div className="page-actions">
+        {canWrite ? <div className="page-actions">
           <Button onPress={() => setCreateOpen(true)}><Plus size={17} />Create issue</Button>
-        </div>
+        </div> : null}
       </header>
 
       <div className="toolbar">
@@ -237,7 +246,7 @@ export function CmsPage() {
             </div>
             <SharedPagination
               page={page}
-              totalPages={Math.ceil(total / pageSize)}
+              totalPages={Math.max(1, Math.ceil(total / pageSize))}
               onPageChange={(nextPage) => updateSearchParams({ page: nextPage })}
               labels={{ previous: 'Previous', next: 'Next' }}
             />
@@ -262,10 +271,10 @@ export function CmsPage() {
                         {version?.workflowStatus === 'failed' ? <span className="form-error">{version.workflowError || 'Publication failed. Try again.'}</span> : null}
                       </div>
                       <div className="cms-locale-actions">
-                        <Button size="sm" variant="outline" isDisabled={isPublicationPending(selected.status)} aria-label={`Upload PDF for ${locale.label}`} onPress={() => openUpload(selected, locale.id)}><Upload size={15} />{version ? 'Replace' : 'Upload'}</Button>
-                        {version?.status === 'published' || version?.status === 'unpublish_failed' ? (
+                        {canWrite ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(selected.status)} aria-label={`Upload PDF for ${locale.label}`} onPress={() => openUpload(selected, locale.id)}><Upload size={15} />{version ? 'Replace' : 'Upload'}</Button> : null}
+                        {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? (
                           <Button size="sm" variant="danger" aria-label={`${version.status === 'unpublish_failed' ? 'Retry unpublish' : 'Unpublish'} ${locale.label}`} onPress={() => setPublicationDialog({ issue: selected, locale: locale.id, action: 'unpublish' })}>{version.status === 'unpublish_failed' ? 'Retry unpublish' : 'Unpublish'}</Button>
-                        ) : version ? (
+                        ) : canPublish && version ? (
                           <Button size="sm" aria-label={`Publish ${locale.label}`} isDisabled={isPublicationPending(selected.status)} onPress={() => setPublicationDialog({ issue: selected, locale: locale.id, action: 'publish' })}>Publish</Button>
                         ) : null}
                       </div>

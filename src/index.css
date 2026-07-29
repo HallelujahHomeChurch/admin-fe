@@ -737,6 +737,13 @@ textarea:focus-visible {
   background: var(--color-paper);
 }
 
+.content-editor-fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .content-list > header,
 .content-editor-header {
   display: flex;

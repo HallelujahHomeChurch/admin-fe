@@ -200,6 +200,13 @@ export class AdminApi {
     return this.request<AdminUserDetail>(`/admin/users/${encodeURIComponent(userID)}`, { signal })
   }
 
+  setUserStatus(userID: string, isActive: boolean) {
+    return this.request<{ is_active: boolean }>(`/admin/users/${encodeURIComponent(userID)}/status`, {
+      method: 'PATCH',
+      body: { is_active: isActive },
+    })
+  }
+
   assignRolesToUser(userID: string, roleIDs: string[]) {
     return this.request<{ message?: string }>(`/admin/users/${encodeURIComponent(userID)}/roles`, {
       method: 'POST',

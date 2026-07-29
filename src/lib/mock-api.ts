@@ -177,9 +177,16 @@ export class MockAdminApi {
     return structuredClone(user)
   }
 
+  async setUserStatus(userID: string, isActive: boolean) {
+    const user = mustFindUser(userID)
+    user.is_active = isActive
+    return { is_active: isActive }
+  }
+
   async assignRolesToUser(userID: string, roleIDs: string[]) {
     const user = mustFindUser(userID)
-    user.roles = roleIDs.map((roleID) => roles.find((role) => role.id === roleID)?.name).filter(Boolean) as string[]
+    const roleNames = roleIDs.map((roleID) => roles.find((role) => role.id === roleID)?.name).filter(Boolean) as string[]
+    user.roles = Array.from(new Set([...user.roles, ...roleNames]))
     return { message: 'Roles assigned' }
   }
 

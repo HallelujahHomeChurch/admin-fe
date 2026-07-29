@@ -1,9 +1,11 @@
 import { AlertDialog, Button, Dialog, Pagination, Tabs } from '@hallelujahhomechurch/ui'
 import { Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
 import { StatusBadge } from '../../components/StatusBadge'
+import { hasPermission } from '../../lib/access-control'
 import type { AssetStatus, ContentItem, ContentModule, ContentRevision, ContentWriteInput } from '../../lib/cms-api'
 
 const locales = [
@@ -21,7 +23,11 @@ const moduleLabels: Record<ContentModule, string> = {
 }
 
 export function ContentModulePage({ module }: { module: ContentModule }) {
-  const { cmsApi } = useAuth()
+  const { cmsApi, profile } = useAuth()
+  const canWrite = hasPermission(profile, 'cms:write')
+  const canPublish = hasPermission(profile, 'cms:publish')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const page = positiveInteger(searchParams.get('page'), 1)
   const [items, setItems] = useState<ContentItem[]>([])
   const [selectedID, setSelectedID] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft>(() => emptyDraft(module))
@@ -30,7 +36,6 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
   const [isSaving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const [reloadKey, setReloadKey] = useState(0)
   const [revisions, setRevisions] = useState<ContentRevision[]>([])
@@ -48,6 +53,8 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
       if (sequence !== requestSequence.current) return
       setItems(response.data)
       setTotal(response.meta.total)
+      const lastPage = Math.max(1, Math.ceil(response.meta.total / 20))
+      if (page > lastPage) setSearchParams(lastPage === 1 ? {} : { page: String(lastPage) }, { replace: true })
       setSelectedID((current) => response.data.some((item) => item.id === current) ? current : response.data[0]?.id ?? null)
     }).catch(() => {
       if (sequence === requestSequence.current && !controller.signal.aborted) setError(`Unable to load ${moduleLabels[module].toLowerCase()}.`)
@@ -55,7 +62,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
       if (sequence === requestSequence.current && !controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, module, page, reloadKey])
+  }, [cmsApi, module, page, reloadKey, setSearchParams])
 
   useEffect(() => {
     if (!selected || isCreating) return
@@ -79,6 +86,23 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
     return () => { controller.abort(); if (timer) window.clearTimeout(timer) }
   }, [cmsApi, module, selected?.coverAssetId, selected?.id])
 
+  useEffect(() => {
+    if (!selected || !isPublicationPending(selected.status)) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const next = await cmsApi.getContent(module, selected.id, controller.signal)
+        setItems((current) => [next, ...current.filter((item) => item.id !== next.id)])
+      } catch {
+        if (!controller.signal.aborted) setError('Unable to refresh publication status.')
+      }
+    }, 1500)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [cmsApi, module, selected])
+
   function beginCreate() {
     setCreating(true)
     setSelectedID(null)
@@ -88,6 +112,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
 
   async function saveDraft(event: React.FormEvent) {
     event.preventDefault()
+    if (!canWrite) return
     const input = cleanInput(draft)
     setSaving(true)
     setError(null)
@@ -109,7 +134,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
   }
 
   async function changePublication(action: 'publish' | 'unpublish') {
-    if (!selected) return
+    if (!selected || !canPublish) return
     setSaving(true)
     setError(null)
     try {
@@ -117,7 +142,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
         ? await cmsApi.publishContent(module, selected.id, selected.version)
         : await cmsApi.unpublishContent(module, selected.id, selected.version)
       replaceItem(next)
-      setMessage(action === 'publish' ? 'Published.' : 'Unpublished.')
+      setMessage(action === 'publish' && module === 'news' ? 'Publication queued.' : action === 'unpublish' && module === 'news' ? 'Unpublish queued.' : action === 'publish' ? 'Published.' : 'Unpublished.')
     } catch {
       setError(action === 'publish' && module === 'news' ? 'Add a clean cover image and complete all required fields before publishing.' : `Unable to ${action} this content.`)
     } finally {
@@ -137,7 +162,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
   }
 
   async function restoreRevision(revision: number) {
-    if (!selected) return
+    if (!selected || !canWrite) return
     try {
       replaceItem(await cmsApi.restoreContentRevision(module, selected.id, revision, selected.version))
       setMessage(`Revision ${revision} restored as a new draft.`)
@@ -147,7 +172,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
   }
 
   async function uploadCover(file: File) {
-    if (module !== 'news' || !selected) { setError('Save the news draft before uploading its cover image.'); return }
+    if (!canWrite || module !== 'news' || !selected) { setError('Save the news draft before uploading its cover image.'); return }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 10 << 20) { setError('Choose a JPEG, PNG, or WebP image no larger than 10 MiB.'); return }
     setUploadingCover(true)
     setError(null)
@@ -164,7 +189,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
     <section className="page-stack">
       <header className="page-header">
         <h1>{moduleLabels[module]}</h1>
-        <Button onPress={beginCreate}><Plus size={17} aria-hidden="true" />Create</Button>
+        {canWrite ? <Button onPress={beginCreate}><Plus size={17} aria-hidden="true" />Create</Button> : null}
       </header>
       {message ? <p className="notice">{message}</p> : null}
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button variant="secondary" onPress={() => setReloadKey((value) => value + 1)}>Retry</Button></div> : null}
@@ -174,44 +199,58 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
           {items.map((item) => (
             <button key={item.id} className={item.id === selectedID ? 'content-list-item is-selected' : 'content-list-item'} type="button" onClick={() => { setCreating(false); setSelectedID(item.id) }}>
               <span><strong>{item.translations[0]?.title || 'Untitled'}</strong><small>{item.displayDate || item.translations[0]?.dateLabel || item.youtubeVideoId}</small></span>
-              <StatusBadge tone={item.status === 'published' ? 'success' : 'neutral'}>{item.status}</StatusBadge>
+              <StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item)}</StatusBadge>
             </button>
           ))}
           {!isLoading && items.length === 0 ? <p className="content-empty">No content yet.</p> : null}
-          <Pagination page={page} totalPages={Math.ceil(total / 20)} onPageChange={setPage} labels={{ previous: 'Previous', next: 'Next' }} />
+          <Pagination page={page} totalPages={Math.max(1, Math.ceil(total / 20))} onPageChange={(nextPage) => setSearchParams(nextPage === 1 ? {} : { page: String(nextPage) })} labels={{ previous: 'Previous', next: 'Next' }} />
         </section>
 
         <form className="content-editor" onSubmit={(event) => void saveDraft(event)}>
           <header className="content-editor-header">
             <strong>{isCreating ? `New ${moduleLabels[module]}` : selected?.translations[0]?.title ?? 'Select an item'}</strong>
-            {selected ? <StatusBadge tone={selected.status === 'published' ? 'success' : 'neutral'}>{selected.status}</StatusBadge> : null}
+            {selected ? <StatusBadge tone={selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected)}</StatusBadge> : null}
           </header>
           {isCreating || selected ? (
             <>
-              <ModuleFields module={module} draft={draft} onChange={setDraft} />
-              <Tabs
-                label="Content locale"
-                items={locales.map((locale) => ({ id: locale.id, label: locale.label, content: <TranslationFields key={locale.id} module={module} locale={locale.id} draft={draft} onChange={setDraft} /> }))}
-              />
-              {module === 'news' ? <label className="content-cover-placeholder"><strong>Cover image</strong><span>{coverStatus ? coverStatus.scanStatus !== 'clean' ? `Security scan: ${coverStatus.scanStatus}` : `Image processing: ${coverStatus.processingStatus}` : selected?.coverAssetId ? 'Checking image status' : selected ? 'JPEG, PNG, or WebP up to 10 MiB' : 'Save the draft before uploading'}</span><input aria-label="Cover image" type="file" accept="image/jpeg,image/png,image/webp" disabled={!selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label> : null}
+              <fieldset className="content-editor-fields" disabled={!canWrite}>
+                <ModuleFields module={module} draft={draft} onChange={setDraft} />
+                <Tabs
+                  label="Content locale"
+                  items={locales.map((locale) => ({ id: locale.id, label: locale.label, content: <TranslationFields key={locale.id} module={module} locale={locale.id} draft={draft} onChange={setDraft} /> }))}
+                />
+                {module === 'news' ? <label className="content-cover-placeholder"><strong>Cover image</strong><span>{coverStatus ? coverStatus.scanStatus !== 'clean' ? `Security scan: ${coverStatus.scanStatus}` : `Image processing: ${coverStatus.processingStatus}` : selected?.coverAssetId ? 'Checking image status' : selected ? 'JPEG, PNG, or WebP up to 10 MiB' : 'Save the draft before uploading'}</span><input aria-label="Cover image" type="file" accept="image/jpeg,image/png,image/webp" disabled={!canWrite || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label> : null}
+              </fieldset>
               <div className="content-editor-actions">
                 {!isCreating && selected ? (
                   <Dialog trigger={<Button type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} />Revisions</Button>} title="Revision history">
-                    {revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>Version {revision.version}</span><Button variant="secondary" onPress={() => void restoreRevision(revision.version)}>Restore</Button></div>) : <p>No revisions available.</p>}
+                    {revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>Version {revision.version}</span>{canWrite ? <Button variant="secondary" onPress={() => void restoreRevision(revision.version)}>Restore</Button> : null}</div>) : <p>No revisions available.</p>}
                   </Dialog>
                 ) : null}
-                <Button type="submit" isDisabled={isSaving}>{isSaving ? 'Saving' : 'Save draft'}</Button>
-                {!isCreating && selected ? (
+                {canWrite ? <Button type="submit" isDisabled={isSaving}>{isSaving ? 'Saving' : 'Save draft'}</Button> : null}
+                {canPublish && !isCreating && selected && !isPublicationPending(selected.status) && selected.status !== 'published' ? (
                   <AlertDialog
-                    trigger={<Button type="button" variant={selected.status === 'published' ? 'danger' : 'secondary'}>{selected.status === 'published' ? 'Unpublish' : 'Publish'}</Button>}
-                    title={selected.status === 'published' ? 'Unpublish this content?' : 'Publish this content?'}
-                    description={selected.status === 'published' ? 'It will be removed from the public website.' : 'The current localized content will become public.'}
-                    confirmLabel={selected.status === 'published' ? 'Unpublish' : 'Publish'}
+                    trigger={<Button type="button" variant="secondary">{selected.isPublished ? 'Publish changes' : 'Publish'}</Button>}
+                    title={selected.isPublished ? 'Publish these changes?' : 'Publish this content?'}
+                    description={selected.isPublished ? 'The current public version stays online until this update is ready.' : 'The current localized content will become public.'}
+                    confirmLabel={selected.isPublished ? 'Publish changes' : 'Publish'}
                     cancelLabel="Cancel"
-                    confirmVariant={selected.status === 'published' ? 'danger' : 'primary'}
-                    onConfirm={() => void changePublication(selected.status === 'published' ? 'unpublish' : 'publish')}
+                    confirmVariant="primary"
+                    onConfirm={() => void changePublication('publish')}
                   />
                 ) : null}
+                {canPublish && !isCreating && selected?.isPublished && !isPublicationPending(selected.status) ? (
+                  <AlertDialog
+                    trigger={<Button type="button" variant="danger">Unpublish</Button>}
+                    title="Unpublish the live content?"
+                    description="The public version will be removed. Its private assets and draft remain available for republishing."
+                    confirmLabel="Unpublish"
+                    cancelLabel="Cancel"
+                    confirmVariant="danger"
+                    onConfirm={() => void changePublication('unpublish')}
+                  />
+                ) : null}
+                {canPublish && !isCreating && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? 'Publishing' : 'Unpublishing'}</Button> : null}
               </div>
             </>
           ) : <p className="content-empty">Select an item or create a new draft.</p>}
@@ -258,3 +297,13 @@ function draftFromItem(module: ContentModule, item: ContentItem): Draft {
 }
 function cleanInput(draft: Draft): ContentWriteInput { return { slug: draft.slug || undefined, displayDate: draft.displayDate || undefined, sortOrder: draft.sortOrder || undefined, youtubeVideoId: draft.youtubeVideoId || undefined, coverAssetId: draft.coverAssetId || undefined, featured: draft.featured, homeEligible: draft.homeEligible, translations: draft.translations.filter((value) => value.title.trim()).map((value) => ({ ...value, title: value.title.trim() })) } }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
+function isPublicationPending(status: ContentItem['status']) { return status === 'publishing' || status === 'unpublishing' }
+function publicationLabel(item: ContentItem) {
+  if (item.isPublished && item.status === 'draft') return 'Draft changes · Live'
+  if (item.status === 'publishing' && item.isPublished) return 'Publishing changes · Live'
+  return item.status
+}
+function positiveInteger(value: string | null, fallback: number) {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}

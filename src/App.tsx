@@ -8,6 +8,7 @@ import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
 import { OAuthCallbackPage } from './pages/OAuthCallbackPage'
 import { LocaleProvider } from './preferences/locale-context'
+import { hasCapability, hasConsoleAccess, type AdminCapability } from './lib/access-control'
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
 const CmsPage = lazy(() => import('./pages/CmsPage').then((module) => ({ default: module.CmsPage })))
@@ -33,13 +34,21 @@ function App({ config, navigateExternal }: AppProps) {
           <Route element={<RequireAdmin />}>
             <Route element={<AppLayout />}>
               <Route index element={<Deferred><DashboardPage /></Deferred>} />
-              <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
-              <Route path="/access" element={<Deferred><AccessPage /></Deferred>} />
-              <Route path="/oauth-clients" element={<Deferred><OAuthClientsPage /></Deferred>} />
-              <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
-              <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />
-              <Route path="/content/history" element={<Deferred><ContentModulePage module="history" /></Deferred>} />
-              <Route path="/content/videos" element={<Deferred><ContentModulePage module="videos" /></Deferred>} />
+              <Route element={<RequireCapability capability="users:manage" />}>
+                <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability="rbac:manage" />}>
+                <Route path="/access" element={<Deferred><AccessPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability="oauth:manage" />}>
+                <Route path="/oauth-clients" element={<Deferred><OAuthClientsPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability="cms:read" />}>
+                <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
+                <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />
+                <Route path="/content/history" element={<Deferred><ContentModulePage module="history" /></Deferred>} />
+                <Route path="/content/videos" element={<Deferred><ContentModulePage module="videos" /></Deferred>} />
+              </Route>
               <Route path="/cms" element={<Navigate to="/content/bulletins" replace />} />
             </Route>
           </Route>
@@ -74,15 +83,16 @@ function RequireAdmin() {
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 
-  if (!hasAdminAccess(profile.roles ?? [], profile.permissions ?? [])) {
+  if (!hasConsoleAccess(profile)) {
     return <Navigate to="/forbidden" replace />
   }
 
   return <Outlet />
 }
 
-function hasAdminAccess(roles: string[], permissions: string[]) {
-  return roles.includes('admin') || permissions.includes('*') || permissions.some((permission) => permission.endsWith(':manage'))
+function RequireCapability({ capability }: { capability: AdminCapability }) {
+  const { profile } = useAuth()
+  return hasCapability(profile, capability) ? <Outlet /> : <Navigate to="/forbidden" replace />
 }
 
 export default App
