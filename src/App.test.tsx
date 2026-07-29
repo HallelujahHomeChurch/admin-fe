@@ -380,6 +380,7 @@ describe('App', () => {
 		await userEvent.type(screen.getByLabelText('Title'), 'Weekly bulletin')
 		await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
 
+		expect(await screen.findByText('PDF attached.')).toBeInTheDocument()
 		expect(createUpload).toHaveBeenCalled()
 		expect(completeUpload).toHaveBeenCalled()
 		await userEvent.click(await screen.findByRole('button', { name: 'Publish English' }))
@@ -445,8 +446,8 @@ describe('App', () => {
       new File(['image'], 'cover.jpg', { type: 'image/jpeg' }),
     )
 
+    expect(await screen.findByText(/Security scanning and image processing are in progress/)).toBeInTheDocument()
     expect(createUpload).toHaveBeenCalled()
     expect(completeUpload).toHaveBeenCalled()
-    expect(await screen.findByText(/Security scanning and image processing are in progress/)).toBeInTheDocument()
   })
 })
