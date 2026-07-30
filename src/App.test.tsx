@@ -514,6 +514,30 @@ describe('App', () => {
 		expect(await screen.findByText('Unpublishing started.')).toBeInTheDocument()
 	})
 
+	it('shows publication polling failures instead of leaving stale status silently', async () => {
+		const pending = {
+			id: 'bulletin-publishing',
+			issueDate: '2026-07-27',
+			status: 'publishing' as const,
+			version: 2,
+			createdBy: 'admin-1',
+			updatedBy: 'admin-1',
+			createdAt: new Date().toISOString(),
+			updatedAt: new Date().toISOString(),
+			versions: [],
+		}
+		vi.spyOn(MockCmsApi.prototype, 'listBulletins').mockResolvedValue({
+			data: [pending],
+			meta: { page: 1, pageSize: 20, total: 1 },
+		})
+		const getBulletin = vi.spyOn(MockCmsApi.prototype, 'getBulletin').mockRejectedValue(new Error('unavailable'))
+		window.history.pushState({}, '', '/content/bulletins')
+		render(<App config={{ mockApi: true }} />)
+
+		await vi.waitFor(() => expect(getBulletin).toHaveBeenCalled(), { timeout: 3000 })
+		expect(screen.getByText('Unable to refresh publication status.')).toBeInTheDocument()
+	})
+
   it('creates a typed video draft from the editorial workspace', async () => {
     const createContent = vi.spyOn(MockCmsApi.prototype, 'createContent')
     window.history.pushState({}, '', '/content/videos')
