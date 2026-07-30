@@ -120,6 +120,15 @@ const oauthClients: OAuthClient[] = [
 ]
 
 export class MockAdminApi {
+  async getSession() {
+    return { authenticated: true as const, user: {
+      id: users[0].id,
+      email: users[0].email,
+      display_name: `${users[0].first_name} ${users[0].last_name}`,
+      avatar_url: users[0].avatar_url ?? null,
+    } }
+  }
+
   async exchangeCode(): Promise<TokenResponse> {
     return { access_token: 'mock-admin-access-token', token_type: 'Bearer', expires_in: 3600 }
   }

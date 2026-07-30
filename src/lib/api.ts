@@ -1,4 +1,4 @@
-import { createAccountSessionClient } from '@hallelujahhomechurch/account-client'
+import { createAccountSessionClient, type AccountSession } from '@hallelujahhomechurch/account-client'
 
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
@@ -117,6 +117,7 @@ export class AdminApi {
   private readonly getAccessToken?: () => string | null
   private readonly setAccessToken?: (token: string | null) => void
   private csrfToken: string | null = null
+  private refreshPromise: Promise<string | null> | null = null
 
   constructor(options: AdminApiOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
@@ -141,7 +142,23 @@ export class AdminApi {
     return this.request<TokenResponse>('/oauth/token', { method: 'POST', auth: false, form })
   }
 
-  async refreshAccessToken() {
+  getSession(): Promise<AccountSession> {
+    return createAccountSessionClient({
+      baseUrl: this.baseUrl,
+      fetcher: this.fetcher as typeof fetch,
+    }).getSession()
+  }
+
+  refreshAccessToken() {
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.performRefresh().finally(() => {
+        this.refreshPromise = null
+      })
+    }
+    return this.refreshPromise
+  }
+
+  private async performRefresh() {
     try {
       const response = await this.request<TokenResponse>('/refresh', {
         method: 'POST',
@@ -309,6 +326,11 @@ export class AdminApi {
       credentials: 'include',
       signal: options.signal,
     })
+
+    if (response.status === 401 && options.auth !== false && options.retry !== false) {
+      const token = await this.refreshAccessToken()
+      if (token) return this.request<T>(path, { ...options, retry: false })
+    }
 
     if (!response.ok) {
       throw await this.toApiError(response)

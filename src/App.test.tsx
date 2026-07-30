@@ -15,8 +15,10 @@ afterEach(() => {
 describe('App', () => {
 	it('automatically starts Account authorization when the admin host has no session', async () => {
 		const fetcher = vi.fn()
-			.mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: 'csrf' }), { status: 200 }))
-			.mockResolvedValueOnce(new Response(JSON.stringify({ error_code: 'ACC_AUTH_REFRESH_TOKEN_REQUIRED' }), { status: 400 }))
+			.mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: false }), {
+				status: 200,
+				headers: { 'content-type': 'application/json' },
+			}))
 		vi.stubGlobal('fetch', fetcher)
 		const navigateExternal = vi.fn()
 		window.history.pushState({}, '', '/users?page=2#detail')
@@ -36,6 +38,16 @@ describe('App', () => {
 		expect(authorize.searchParams.get('client_id')).toBe('admin-web')
 		expect(screen.queryByText('Sign in required')).not.toBeInTheDocument()
 		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toContain('/users?page=2#detail')
+	})
+
+	it('corrects an out-of-range user page from server metadata', async () => {
+		const listUsers = vi.spyOn(MockAdminApi.prototype, 'listUsers')
+		window.history.pushState({}, '', '/users?page=999')
+		render(<App config={{ mockApi: true }} />)
+
+		await vi.waitFor(() => expect(window.location.search).toBe(''))
+		expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ page: 999 }))
+		expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }))
 	})
 
 	it('keeps the authenticated console visible when global sign-out fails', async () => {

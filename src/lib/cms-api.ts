@@ -43,10 +43,32 @@ export type {
 export class CmsApi {
   private readonly client: HhcWebClient
 
-  constructor(options: { baseUrl: string; fetcher?: Fetcher; getAccessToken: () => string | null }) {
+  constructor(options: {
+    baseUrl: string
+    fetcher?: Fetcher
+    getAccessToken: () => string | null
+    refreshAccessToken?: () => Promise<string | null>
+  }) {
+    const fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
+    const apiBaseUrl = new URL(options.baseUrl.replace(/\/$/, ''), globalThis.location?.origin ?? 'http://localhost').toString()
     this.client = createHhcWebClient({
       baseUrl: options.baseUrl,
-      fetcher: options.fetcher as typeof fetch | undefined,
+      fetcher: (async (input, init) => {
+        const request = input instanceof Request ? input : new Request(input, init)
+        if (!request.url.startsWith(`${apiBaseUrl}/`) || !options.refreshAccessToken) {
+          return fetcher(request)
+        }
+
+        const retryRequest = request.clone()
+        const response = await fetcher(request)
+        if (response.status !== 401) return response
+
+        const token = await options.refreshAccessToken()
+        if (!token) return response
+        const headers = new Headers(retryRequest.headers)
+        headers.set('Authorization', `Bearer ${token}`)
+        return fetcher(new Request(retryRequest, { headers }))
+      }) as typeof fetch,
       getAccessToken: options.getAccessToken,
     })
   }

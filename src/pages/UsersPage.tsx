@@ -104,6 +104,11 @@ export function UsersPage() {
           signal: controller.signal,
         })
         if (sequence !== requestSequence.current) return
+        const lastPage = Math.max(1, Math.ceil(response.total / perPage))
+        if (page > lastPage) {
+          updateSearchParams({ page: lastPage })
+          return
+        }
         setUsers(response.users)
         setTotal(response.total)
         setSelectedUserID((current) => response.users.some((user) => user.id === current) ? current : response.users[0]?.id ?? null)
@@ -115,7 +120,7 @@ export function UsersPage() {
     }
     void loadUsers()
     return () => controller.abort()
-  }, [api, page, perPage, querySearch, retryKey, roleFilter])
+  }, [api, page, perPage, querySearch, retryKey, roleFilter, updateSearchParams])
 
   useEffect(() => {
     const controller = new AbortController()

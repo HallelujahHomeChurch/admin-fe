@@ -49,4 +49,55 @@ describe('CmsApi', () => {
       code: 'version_conflict',
 		} satisfies Partial<CmsApiError>)
   })
+
+  it('refreshes and retries the CMS request once after a 401', async () => {
+    let token = 'expired'
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: [],
+        meta: { page: 1, pageSize: 20, total: 0 },
+        error: null,
+      }), { status: 200 }))
+    const refreshAccessToken = vi.fn(async () => {
+      token = 'fresh'
+      return token
+    })
+    const api = new CmsApi({
+      baseUrl: 'https://www.alive.org.tw/api',
+      fetcher,
+      getAccessToken: () => token,
+      refreshAccessToken,
+    })
+
+    await expect(api.listBulletins()).resolves.toMatchObject({ data: [] })
+    expect(refreshAccessToken).toHaveBeenCalledOnce()
+    const retry = fetcher.mock.calls[1][0] as Request
+    expect(retry.headers.get('Authorization')).toBe('Bearer fresh')
+  })
+
+  it('does not attach account auth or refresh for a signed asset upload', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 401 }))
+    const refreshAccessToken = vi.fn(async () => 'fresh')
+    const api = new CmsApi({
+      baseUrl: 'https://www.alive.org.tw/api',
+      fetcher,
+      getAccessToken: () => 'account-token',
+      refreshAccessToken,
+    })
+
+    await expect(api.uploadFile({
+      url: 'https://storage.example.test/upload',
+      method: 'PUT',
+      headers: { 'x-upload-token': 'signed' },
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }, new File(['pdf'], 'weekly.pdf', { type: 'application/pdf' }))).rejects.toMatchObject({
+      status: 401,
+    })
+
+    expect(refreshAccessToken).not.toHaveBeenCalled()
+    const request = fetcher.mock.calls[0][0] as Request
+    expect(request.headers.get('Authorization')).toBeNull()
+    expect(request.headers.get('x-upload-token')).toBe('signed')
+  })
 })

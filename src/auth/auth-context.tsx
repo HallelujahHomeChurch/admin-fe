@@ -81,8 +81,12 @@ export function AuthProvider({
 
   const cmsApi = useMemo<CmsApiClient>(() => {
     if (config.mockApi) return new MockCmsApi()
-    return new CmsApi({ baseUrl: config.hhcWebApiBaseUrl, getAccessToken: () => tokenRef.current })
-  }, [config.hhcWebApiBaseUrl, config.mockApi])
+    return new CmsApi({
+      baseUrl: config.hhcWebApiBaseUrl,
+      getAccessToken: () => tokenRef.current,
+      refreshAccessToken: () => api.refreshAccessToken(),
+    })
+  }, [api, config.hhcWebApiBaseUrl, config.mockApi])
 
   const refreshProfile = useCallback(async () => {
     const nextProfile = await api.me()
@@ -147,6 +151,14 @@ export function AuthProvider({
       if (window.location.pathname === '/oauth/callback') {
         setIsBootstrapping(false)
         return
+      }
+
+      if (!config.mockApi) {
+        const session = await api.getSession()
+        if (!session.authenticated) {
+          await beginAuthorization(currentReturnTo(window.location))
+          return
+        }
       }
 
       const token = await api.refreshAccessToken()
