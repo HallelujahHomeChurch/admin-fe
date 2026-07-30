@@ -92,7 +92,12 @@ export function CmsPage() {
   useEffect(() => {
     if (!selected || !isPublicationPending(selected.status)) return
     const timer = window.setInterval(() => {
-      void cmsApi.getBulletin(selected.id).then(replaceIssue).catch(() => undefined)
+      void cmsApi.getBulletin(selected.id)
+        .then((next) => {
+          replaceIssue(next)
+          setError((current) => current === 'Unable to refresh publication status.' ? null : current)
+        })
+        .catch(() => setError('Unable to refresh publication status.'))
     }, 2000)
     return () => window.clearInterval(timer)
   }, [cmsApi, selected])
