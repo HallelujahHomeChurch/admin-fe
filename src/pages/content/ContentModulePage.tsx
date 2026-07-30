@@ -25,6 +25,7 @@ const moduleLabels: Record<ContentModule, string> = {
 export function ContentModulePage({ module }: { module: ContentModule }) {
   const { cmsApi, profile } = useAuth()
   const canWrite = hasPermission(profile, 'cms:write')
+  const canUpload = canWrite && hasPermission(profile, 'assets:write')
   const canPublish = hasPermission(profile, 'cms:publish')
   const [searchParams, setSearchParams] = useSearchParams()
   const page = positiveInteger(searchParams.get('page'), 1)
@@ -172,7 +173,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
   }
 
   async function uploadCover(file: File) {
-    if (!canWrite || module !== 'news' || !selected) { setError('Save the news draft before uploading its cover image.'); return }
+    if (!canUpload || module !== 'news' || !selected) { setError('Save the news draft before uploading its cover image.'); return }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 10 << 20) { setError('Choose a JPEG, PNG, or WebP image no larger than 10 MiB.'); return }
     setUploadingCover(true)
     setError(null)
@@ -219,7 +220,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
                   label="Content locale"
                   items={locales.map((locale) => ({ id: locale.id, label: locale.label, content: <TranslationFields key={locale.id} module={module} locale={locale.id} draft={draft} onChange={setDraft} /> }))}
                 />
-                {module === 'news' ? <label className="content-cover-placeholder"><strong>Cover image</strong><span>{coverStatus ? coverStatus.scanStatus !== 'clean' ? `Security scan: ${coverStatus.scanStatus}` : `Image processing: ${coverStatus.processingStatus}` : selected?.coverAssetId ? 'Checking image status' : selected ? 'JPEG, PNG, or WebP up to 10 MiB' : 'Save the draft before uploading'}</span><input aria-label="Cover image" type="file" accept="image/jpeg,image/png,image/webp" disabled={!canWrite || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label> : null}
+                {module === 'news' ? <label className="content-cover-placeholder"><strong>Cover image</strong><span>{coverStatus ? coverStatus.scanStatus !== 'clean' ? `Security scan: ${coverStatus.scanStatus}` : `Image processing: ${coverStatus.processingStatus}` : selected?.coverAssetId ? 'Checking image status' : selected ? 'JPEG, PNG, or WebP up to 10 MiB' : 'Save the draft before uploading'}</span><input aria-label="Cover image" type="file" accept="image/jpeg,image/png,image/webp" disabled={!canUpload || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label> : null}
               </fieldset>
               <div className="content-editor-actions">
                 {!isCreating && selected ? (

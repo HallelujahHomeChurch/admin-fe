@@ -354,6 +354,20 @@ export function UsersPage() {
                 </section>
 
                 <section>
+                  <h3>Effective permissions</h3>
+                  <div className="chip-row">
+                    {(detail.effective_permissions ?? []).map((code) => {
+                      const description = permissions.find((permission) => permission.code === code)?.description
+                      return (
+                        <StatusBadge key={code}>
+                          {description ? `${description} (${code})` : code}
+                        </StatusBadge>
+                      )
+                    })}
+                  </div>
+                </section>
+
+                <section>
                   <h3>Direct permissions</h3>
                   <div className="chip-row">
                     {detail.direct_permissions.map((permission) => (

@@ -24,6 +24,7 @@ type PublicationDialog = { issue: BulletinIssue; locale: BulletinLocale; action:
 export function CmsPage() {
   const { cmsApi, profile } = useAuth()
   const canWrite = hasPermission(profile, 'cms:write')
+  const canUpload = canWrite && hasPermission(profile, 'assets:write')
   const canPublish = hasPermission(profile, 'cms:publish')
   const [searchParams, setSearchParams] = useSearchParams()
   const page = positiveInteger(searchParams.get('page'), 1)
@@ -132,7 +133,7 @@ export function CmsPage() {
 
   async function attachUpload(event: React.FormEvent) {
     event.preventDefault()
-    if (!canWrite || !uploadDialog || !uploadFile || !uploadTitle.trim()) return
+    if (!canUpload || !uploadDialog || !uploadFile || !uploadTitle.trim()) return
     if (uploadFile.type !== 'application/pdf' || uploadFile.size <= 0 || uploadFile.size > MAX_PDF_SIZE) {
       setError('Choose a PDF no larger than 20 MiB.')
       return
@@ -271,7 +272,7 @@ export function CmsPage() {
                         {version?.workflowStatus === 'failed' ? <span className="form-error">{version.workflowError || 'Publication failed. Try again.'}</span> : null}
                       </div>
                       <div className="cms-locale-actions">
-                        {canWrite ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(selected.status)} aria-label={`Upload PDF for ${locale.label}`} onPress={() => openUpload(selected, locale.id)}><Upload size={15} />{version ? 'Replace' : 'Upload'}</Button> : null}
+                        {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(selected.status)} aria-label={`Upload PDF for ${locale.label}`} onPress={() => openUpload(selected, locale.id)}><Upload size={15} />{version ? 'Replace' : 'Upload'}</Button> : null}
                         {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? (
                           <Button size="sm" variant="danger" aria-label={`${version.status === 'unpublish_failed' ? 'Retry unpublish' : 'Unpublish'} ${locale.label}`} onPress={() => setPublicationDialog({ issue: selected, locale: locale.id, action: 'unpublish' })}>{version.status === 'unpublish_failed' ? 'Retry unpublish' : 'Unpublish'}</Button>
                         ) : canPublish && version ? (

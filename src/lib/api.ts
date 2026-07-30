@@ -38,6 +38,7 @@ export type AdminUserSummary = {
 
 export type AdminUserDetail = AdminUserSummary & {
   direct_permissions: string[]
+  effective_permissions?: string[]
   linked_identities: Array<{ provider: string; created_at?: string }>
   mfa: { enabled: boolean; methods: Array<{ type: string; created_at?: string }> }
 }
