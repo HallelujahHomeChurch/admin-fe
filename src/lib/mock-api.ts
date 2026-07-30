@@ -52,6 +52,7 @@ const users: AdminUserDetail[] = [
     mfa_enabled: true,
     roles: ['admin'],
     direct_permissions: [],
+    effective_permissions: ['*'],
     linked_providers: ['google', 'microsoft'],
     linked_identities: [
       { provider: 'google', created_at: now },
@@ -73,6 +74,7 @@ const users: AdminUserDetail[] = [
     mfa_enabled: false,
     roles: ['editor'],
     direct_permissions: ['oauth:manage'],
+    effective_permissions: ['oauth:manage', 'rbac:manage', 'users:manage'],
     linked_providers: ['google'],
     linked_identities: [{ provider: 'google', created_at: now }],
     mfa: { enabled: false, methods: [] },
@@ -90,6 +92,7 @@ const users: AdminUserDetail[] = [
     mfa_enabled: false,
     roles: ['user'],
     direct_permissions: [],
+    effective_permissions: [],
     linked_providers: [],
     linked_identities: [],
     mfa: { enabled: false, methods: [] },
@@ -267,7 +270,13 @@ export class MockAdminApi {
 }
 
 function summaryFromDetail(user: AdminUserDetail): AdminUserSummary {
-  const { direct_permissions: _directPermissions, linked_identities: _linkedIdentities, mfa: _mfa, ...summary } = user
+  const {
+    direct_permissions: _directPermissions,
+    effective_permissions: _effectivePermissions,
+    linked_identities: _linkedIdentities,
+    mfa: _mfa,
+    ...summary
+  } = user
   return summary
 }
 

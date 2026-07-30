@@ -167,6 +167,27 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /Unpublish/ })).not.toBeInTheDocument()
   })
 
+  it('keeps asset uploads unavailable without assets:write', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'cms-editor',
+      email: 'editor@alive.org.tw',
+      roles: ['cms.editor'],
+      permissions: ['cms:read', 'cms:write'],
+    })
+
+    window.history.pushState({}, '', '/content/bulletins')
+    const { unmount } = render(<App config={{ mockApi: true }} />)
+    await screen.findByRole('button', { name: 'View bulletin 2026-07-13' })
+    expect(screen.getByRole('button', { name: 'Create issue' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Upload PDF/ })).not.toBeInTheDocument()
+
+    unmount()
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+    expect(await screen.findByLabelText('Cover image')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
+  })
+
   it('opens and dismisses the mobile admin navigation drawer', async () => {
     window.history.pushState({}, '', '/')
     render(<App config={{ mockApi: true }} />)
@@ -335,6 +356,14 @@ describe('App', () => {
     expect(screen.getByText('LINE')).toBeInTheDocument()
     expect(screen.queryByLabelText(/LINE user ID/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /LINE role/i })).not.toBeInTheDocument()
+  })
+
+  it('shows role-derived effective permissions in the user inspector', async () => {
+    window.history.pushState({}, '', '/users')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
+    expect(screen.getByText('Full platform access (*)')).toBeInTheDocument()
   })
 
   it('confirms user disable and role removal mutations', async () => {
