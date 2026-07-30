@@ -45,9 +45,9 @@ describe('App', () => {
 		window.history.pushState({}, '', '/users?page=999')
 		render(<App config={{ mockApi: true }} />)
 
-		await vi.waitFor(() => expect(window.location.search).toBe(''))
-		expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ page: 999 }))
-		expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }))
+		await vi.waitFor(() => expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ page: 999 })))
+		await vi.waitFor(() => expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ page: 1 })))
+		expect(window.location.search).toBe('')
 	})
 
 	it('keeps the authenticated console visible when global sign-out fails', async () => {
