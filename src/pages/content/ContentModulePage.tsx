@@ -107,9 +107,9 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
 
 function TableHead({ module }: { module: ContentModule }) {
   const { messages } = useLocale()
-  if (module === 'news') return <tr><th>{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th><span className="sr-only">{messages.selectItem}</span></th></tr>
-  if (module === 'history') return <tr><th>{messages.event}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.sortOrder}</th><th>{messages.recentlyUpdated}</th><th><span className="sr-only">{messages.selectItem}</span></th></tr>
-  return <tr><th>{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th><span className="sr-only">{messages.selectItem}</span></th></tr>
+  if (module === 'news') return <tr><th>{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
+  if (module === 'history') return <tr><th>{messages.event}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.sortOrder}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
+  return <tr><th>{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
 }
 
 function ContentRow({ module, item }: { module: ContentModule; item: ContentItem }) {
@@ -127,7 +127,7 @@ function ContentRow({ module, item }: { module: ContentModule; item: ContentItem
       {module === 'videos' ? <td>{item.homeEligible ? messages.enabled : messages.off}</td> : null}
       {module === 'videos' ? <td><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td> : null}
       {module !== 'videos' ? <td>{item.updatedAt.slice(0, 10)}</td> : null}
-      <td><Link className="table-row-action" to={`/content/${module}/${item.id}`}>{messages.selectItem}</Link></td>
+      <td className="data-table-actions"><Link className="table-edit-action" to={`/content/${module}/${item.id}`}>{messages.selectItem}</Link></td>
     </tr>
   )
 }

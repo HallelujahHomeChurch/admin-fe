@@ -108,14 +108,14 @@ export function CmsPage() {
         <Card.Content>
           <div className="cms-table-scroll">
             <table className="data-table">
-              <thead><tr><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
+              <thead><tr><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
               <tbody>
                 {issues.map((issue) => (
                   <tr key={issue.id}>
                     <td><strong>{issue.issueDate}</strong></td>
                     <td>{issue.versions.length}/3</td>
                     <td><IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /></td>
-                    <td><Link className="table-row-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}>{messages.selectItem}</Link></td>
+                    <td className="data-table-actions"><Link className="table-edit-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}>{messages.selectItem}</Link></td>
                   </tr>
                 ))}
                 {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={4}>{messages.createFirstIssue}</td></tr> : null}
