@@ -557,7 +557,9 @@ describe('App', () => {
 		window.history.pushState({}, '', '/content/bulletins')
 		render(<App config={{ mockApi: true }} />)
 
-		expect(await screen.findByRole('link', { name: 'View bulletin 2026-07-13' })).toHaveAttribute('href', '/content/bulletins/bulletin-2026-07-13')
+		const editLink = await screen.findByRole('link', { name: 'View bulletin 2026-07-13' })
+		expect(editLink).toHaveAttribute('href', '/content/bulletins/bulletin-2026-07-13')
+		expect(editLink).toHaveTextContent('Edit')
 	})
 
 	it('uploads and publishes a localized weekly bulletin', async () => {
