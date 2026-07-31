@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -316,7 +316,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/users')
     render(<App config={{ mockApi: true }} />)
 
-    expect(await screen.findByText('page-1@example.com')).toBeInTheDocument()
+    expect((await screen.findAllByText('page-1@example.com')).length).toBeGreaterThan(0)
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect((await screen.findAllByText('page-2@example.com')).length).toBeGreaterThan(0)
     expect(listUsers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, perPage: 20 }))
@@ -383,6 +383,32 @@ describe('App', () => {
     expect(removeRole).toHaveBeenCalled()
   })
 
+  it('does not expose stale user actions while the next detail is loading', async () => {
+    const originalGetUser = MockAdminApi.prototype.getUser
+    let resolveEditor!: (value: Awaited<ReturnType<MockAdminApi['getUser']>>) => void
+    const editorDetail = new Promise<Awaited<ReturnType<MockAdminApi['getUser']>>>((resolve) => {
+      resolveEditor = resolve
+    })
+    vi.spyOn(MockAdminApi.prototype, 'getUser').mockImplementation(function (this: MockAdminApi, userID, signal) {
+      if (userID.endsWith('7002')) return editorDetail
+      return originalGetUser.call(this, userID, signal)
+    })
+
+    window.history.pushState({}, '', '/users')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('button', { name: 'Disable' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'View editor@alive.org.tw' }))
+
+    expect(screen.getByText('Loading user details')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument()
+
+    resolveEditor(await originalGetUser.call(new MockAdminApi(), '018f0c1f-18d0-7e81-9f6f-69c456db7002'))
+    await waitFor(() => expect(screen.queryByText('Loading user details')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeInTheDocument()
+  })
+
   it('does not let a stale user search replace the latest result', async () => {
     let resolveInitial: ((value: Awaited<ReturnType<MockAdminApi['listUsers']>>) => void) | undefined
     const initial = new Promise<Awaited<ReturnType<MockAdminApi['listUsers']>>>((resolve) => {
@@ -404,7 +430,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     await userEvent.type(await screen.findByPlaceholderText('Search email or name'), 'latest')
-    expect(await screen.findByText('latest@example.com')).toBeInTheDocument()
+    expect((await screen.findAllByText('latest@example.com')).length).toBeGreaterThan(0)
 
     resolveInitial?.({
       users: [{
@@ -418,7 +444,7 @@ describe('App', () => {
 
     await Promise.resolve()
     expect(screen.queryByText('stale@example.com')).not.toBeInTheDocument()
-    expect(screen.getByText('latest@example.com')).toBeInTheDocument()
+    expect(screen.getAllByText('latest@example.com').length).toBeGreaterThan(0)
   })
 
   it('recovers when access data fails to load', async () => {
