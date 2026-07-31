@@ -1,5 +1,5 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import { lazy, Suspense, type ReactNode } from 'react'
+import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 
 import { AuthProvider, useAuth } from './auth/auth-context'
 import { readRuntimeConfig, type RuntimeConfig } from './auth/runtime-config'
@@ -11,10 +11,14 @@ import { LocaleProvider, useLocale } from './preferences/locale-context'
 import { hasCapability, hasConsoleAccess, routeCapabilities, type AdminCapability } from './lib/access-control'
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
+const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
 const CmsPage = lazy(() => import('./pages/CmsPage').then((module) => ({ default: module.CmsPage })))
+const ContentEditorPage = lazy(() => import('./pages/content/ContentEditorPage').then((module) => ({ default: module.ContentEditorPage })))
 const ContentModulePage = lazy(() => import('./pages/content/ContentModulePage').then((module) => ({ default: module.ContentModulePage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
 const OAuthClientsPage = lazy(() => import('./pages/OAuthClientsPage').then((module) => ({ default: module.OAuthClientsPage })))
+const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
+const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module) => ({ default: module.UserDetailPage })))
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
 
 type AppProps = {
@@ -23,11 +27,23 @@ type AppProps = {
 }
 
 function App({ config, navigateExternal }: AppProps) {
-  return (
-    <LocaleProvider>
-      <BrowserRouter>
+  const router = useMemo(() => createBrowserRouter([{
+    path: '*',
+    element: (
+      <LocaleProvider>
         <AuthProvider config={{ ...readRuntimeConfig(), ...config }} navigateExternal={navigateExternal}>
-          <Routes>
+          <AppRoutes />
+        </AuthProvider>
+      </LocaleProvider>
+    ),
+  }]), [config, navigateExternal])
+
+  return <RouterProvider router={router} />
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
           <Route element={<RequireAdmin />}>
@@ -36,27 +52,33 @@ function App({ config, navigateExternal }: AppProps) {
               <Route path="/forbidden" element={<ForbiddenPage />} />
               <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
+                <Route path="/users/:userId" element={<Deferred><UserDetailPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/access']} />}>
                 <Route path="/access" element={<Deferred><AccessPage /></Deferred>} />
+                <Route path="/access/roles/:roleId" element={<Deferred><RoleDetailPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/oauth-clients']} />}>
                 <Route path="/oauth-clients" element={<Deferred><OAuthClientsPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
+                <Route path="/content/bulletins/:issueId" element={<Deferred><BulletinDetailPage /></Deferred>} />
                 <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />
+                <Route path="/content/news/new" element={<Deferred><ContentEditorPage module="news" /></Deferred>} />
+                <Route path="/content/news/:contentId" element={<Deferred><ContentEditorPage module="news" /></Deferred>} />
                 <Route path="/content/history" element={<Deferred><ContentModulePage module="history" /></Deferred>} />
+                <Route path="/content/history/new" element={<Deferred><ContentEditorPage module="history" /></Deferred>} />
+                <Route path="/content/history/:contentId" element={<Deferred><ContentEditorPage module="history" /></Deferred>} />
                 <Route path="/content/videos" element={<Deferred><ContentModulePage module="videos" /></Deferred>} />
+                <Route path="/content/videos/new" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
+                <Route path="/content/videos/:contentId" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
               </Route>
               <Route path="/cms" element={<Navigate to="/content/bulletins" replace />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AuthProvider>
-      </BrowserRouter>
-    </LocaleProvider>
+    </Routes>
   )
 }
 

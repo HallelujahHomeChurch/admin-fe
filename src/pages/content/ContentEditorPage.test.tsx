@@ -1,0 +1,127 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useAuth } from '../../auth/auth-context'
+import { LocaleProvider } from '../../preferences/locale-context'
+import { ContentEditorPage } from './ContentEditorPage'
+import { ContentModulePage } from './ContentModulePage'
+
+vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
+
+const item = {
+  id: 'news-1',
+  module: 'news' as const,
+  status: 'draft' as const,
+  version: 1,
+  isPublished: false,
+  slug: 'summer-gathering',
+  displayDate: '2026-07-13',
+  featured: true,
+  translations: [{ locale: 'zh-Hant' as const, title: 'Summer gathering', summary: 'Summary', body: 'Body', imageAlt: 'Cover' }],
+  createdBy: 'admin',
+  updatedBy: 'admin',
+  createdAt: '2026-07-13T00:00:00Z',
+  updatedAt: '2026-07-13T00:00:00Z',
+}
+
+const cmsApi = {
+  listContent: vi.fn(),
+  getContent: vi.fn(),
+  createContent: vi.fn(),
+  updateContent: vi.fn(),
+  publishContent: vi.fn(),
+  unpublishContent: vi.fn(),
+  archiveContent: vi.fn(),
+  restoreArchivedContent: vi.fn(),
+  listContentRevisions: vi.fn(),
+  restoreContentRevision: vi.fn(),
+  createNewsCoverUpload: vi.fn(),
+  completeNewsCoverUpload: vi.fn(),
+  getNewsCoverStatus: vi.fn(),
+  uploadFile: vi.fn(),
+}
+
+describe('typed content routes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    cmsApi.listContent.mockResolvedValue({ data: [item], meta: { page: 1, pageSize: 20, total: 1 } })
+    cmsApi.getContent.mockResolvedValue(item)
+    cmsApi.updateContent.mockResolvedValue({ ...item, version: 2 })
+    vi.mocked(useAuth).mockReturnValue({
+      cmsApi,
+      profile: { permissions: ['cms:read', 'cms:write', 'cms:publish', 'assets:write'] },
+    } as never)
+  })
+
+  it('renders a typed list with create and manage routes', async () => {
+    render(<LocaleProvider><MemoryRouter initialEntries={['/content/news']}><ContentModulePage module="news" /></MemoryRouter></LocaleProvider>)
+
+    expect(await screen.findByRole('link', { name: 'Create' })).toHaveAttribute('href', '/content/news/new')
+    expect(screen.getByRole('link', { name: /summer gathering/i })).toHaveAttribute('href', '/content/news/news-1')
+    const cells = screen.getByRole('row', { name: /summer gathering/i }).querySelectorAll('td')
+    expect(cells[2]).toHaveTextContent('Draft')
+    expect(cells[3]).toHaveTextContent('2026-07-13')
+    expect(screen.queryByLabelText('Slug')).not.toBeInTheDocument()
+  })
+
+  it('loads an existing item and saves its draft', async () => {
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <LocaleProvider><ContentEditorPage module="news" /></LocaleProvider>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    expect(await screen.findByDisplayValue('summer-gathering')).toBeInTheDocument()
+    expect(cmsApi.getContent).toHaveBeenCalledWith('news', 'news-1', expect.any(AbortSignal))
+    await userEvent.clear(screen.getByLabelText('Slug'))
+    await userEvent.type(screen.getByLabelText('Slug'), 'updated-slug')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({ slug: 'updated-slug' }),
+    ))
+  })
+
+  it('creates a draft on the new route', async () => {
+    cmsApi.createContent.mockResolvedValue({ ...item, id: 'news-2' })
+    const router = createMemoryRouter([{
+      path: '/content/news/new',
+      element: <LocaleProvider><ContentEditorPage module="news" /></LocaleProvider>,
+    }], { initialEntries: ['/content/news/new'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.type(screen.getByLabelText('Slug'), 'new-story')
+    await userEvent.type(screen.getByLabelText('Title'), 'New story')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(cmsApi.createContent).toHaveBeenCalledWith(
+      'news',
+      expect.objectContaining({ slug: 'new-story' }),
+      expect.any(String),
+    ))
+  })
+
+  it('confirms before route navigation discards unsaved changes', async () => {
+    const router = createMemoryRouter([
+      {
+        path: '/content/news/:contentId',
+        element: <LocaleProvider><Link to="/content/news">News list</Link><ContentEditorPage module="news" /></LocaleProvider>,
+      },
+      { path: '/content/news', element: <h1>News directory</h1> },
+    ], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.type(await screen.findByLabelText('Slug'), '-updated')
+    await userEvent.click(screen.getByRole('link', { name: 'News list' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'News directory' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    await userEvent.click(screen.getByRole('link', { name: 'News list' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard changes' }))
+    expect(await screen.findByRole('heading', { name: 'News directory' })).toBeInTheDocument()
+  })
+})

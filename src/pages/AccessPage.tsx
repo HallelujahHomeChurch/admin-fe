@@ -1,5 +1,6 @@
-import { Button, Card, Form, Input, Label, Modal, TextField } from '@hallelujahhomechurch/ui'
+import { Button, Card, Form, Input, Label, Modal, Tabs, TextField } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import type { Permission, Role } from '../lib/api'
@@ -12,12 +13,13 @@ export function AccessPage() {
   const [permissions, setPermissions] = useState<Permission[]>([])
   const [roleName, setRoleName] = useState('')
   const [permissionCode, setPermissionCode] = useState('')
-  const [selectedRoleID, setSelectedRoleID] = useState('')
   const [isRoleDialogOpen, setRoleDialogOpen] = useState(false)
   const [isPermissionDialogOpen, setPermissionDialogOpen] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedTab = searchParams.get('tab') === 'permissions' ? 'permissions' : 'roles'
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -26,7 +28,6 @@ export function AccessPage() {
       const [nextRoles, nextPermissions] = await Promise.all([api.listRoles(), api.listPermissions()])
       setRoles(nextRoles)
       setPermissions(nextPermissions)
-      setSelectedRoleID((current) => current || nextRoles[0]?.id || '')
     } catch {
       setError(messages.loadAccessError)
     } finally {
@@ -62,15 +63,6 @@ export function AccessPage() {
     } catch { setError(messages.createPermissionError) }
   }
 
-  async function assignPermission(permissionID: string) {
-    if (!selectedRoleID) return
-    try {
-      await api.assignPermissionsToRole(selectedRoleID, [permissionID])
-      setMessage(messages.roleUpdated)
-      await load()
-    } catch { setError(messages.updateRoleError) }
-  }
-
   return (
     <section className="page-stack">
       <header className="page-header">
@@ -78,61 +70,81 @@ export function AccessPage() {
           <h1>{messages.rolesPermissions}</h1>
         </div>
         <div className="page-actions">
-          <Button variant="secondary" onPress={() => setPermissionDialogOpen(true)}>
-            {messages.createPermission}
-          </Button>
-          <Button onPress={() => setRoleDialogOpen(true)}>{messages.createRole}</Button>
+          {selectedTab === 'roles' ? (
+            <Button onPress={() => setRoleDialogOpen(true)}>{messages.createRole}</Button>
+          ) : (
+            <Button onPress={() => setPermissionDialogOpen(true)}>{messages.createPermission}</Button>
+          )}
         </div>
       </header>
 
       {message ? <p className="notice">{message}</p> : null}
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>{messages.retry}</Button></div> : null}
 
-      <div className="access-grid">
-        <Card className="table-card">
-          <Card.Header>
-            <Card.Title>{messages.roles}</Card.Title>
-            <Card.Description>{isLoading ? messages.loadingRoles : `${roles.length} ${messages.roles}`}</Card.Description>
-          </Card.Header>
-          <Card.Content>
-            <div className="list-stack">
-              {roles.map((role) => (
-                <button
-                  key={role.id}
-                  type="button"
-                  className={role.id === selectedRoleID ? 'list-item is-selected' : 'list-item'}
-                  onClick={() => setSelectedRoleID(role.id)}
-                >
-                  <strong>{role.name}</strong>
-                  <span>{role.permissions?.map((permission) => permission.code).join(', ') || messages.noPermissions}</span>
-                </button>
-              ))}
-            </div>
-          </Card.Content>
-        </Card>
-
-        <Card className="table-card">
-          <Card.Header>
-            <Card.Title>{messages.permissions}</Card.Title>
-            <Card.Description>{isLoading ? messages.loadingPermissions : `${permissions.length} ${messages.permissions}`}</Card.Description>
-          </Card.Header>
-          <Card.Content>
-            <div className="chip-row">
-              {permissions.map((permission) => (
-                <Button
-                  key={permission.id}
-                  size="sm"
-                  variant="outline"
-                  aria-label={`${messages.permissions}: ${permission.code}`}
-                  onPress={() => void assignPermission(permission.id)}
-                >
-                  {permission.code}
-                </Button>
-              ))}
-            </div>
-          </Card.Content>
-        </Card>
-      </div>
+      <Tabs
+        label={messages.rolesPermissions}
+        selectedKey={selectedTab}
+        onSelectionChange={(tab) => setSearchParams({ tab }, { replace: true })}
+        items={[
+          {
+            id: 'roles',
+            label: messages.roles,
+            content: (
+              <Card className="table-card">
+                <Card.Header>
+                  <Card.Title>{messages.roles}</Card.Title>
+                  <Card.Description>{isLoading ? messages.loadingRoles : `${roles.length} ${messages.roles}`}</Card.Description>
+                </Card.Header>
+                <Card.Content>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{messages.roleName}</th>
+                        <th>{messages.permissions}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {roles.map((role) => (
+                        <tr key={role.id}>
+                          <td><Link to={`/access/roles/${encodeURIComponent(role.id)}`}><strong>{role.name}</strong></Link></td>
+                          <td>{role.permissions?.map((permission) => permission.code).join(', ') || messages.noPermissions}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </Card.Content>
+              </Card>
+            ),
+          },
+          {
+            id: 'permissions',
+            label: messages.permissions,
+            content: (
+              <Card className="table-card">
+                <Card.Header>
+                  <Card.Title>{messages.permissions}</Card.Title>
+                  <Card.Description>{isLoading ? messages.loadingPermissions : `${permissions.length} ${messages.permissions}`}</Card.Description>
+                </Card.Header>
+                <Card.Content>
+                  <table className="data-table">
+                    <thead><tr><th>{messages.permissionCode}</th></tr></thead>
+                    <tbody>
+                      {permissions.map((permission) => (
+                        <tr key={permission.id}>
+                          <td>
+                            <strong>{permission.code}</strong>
+                            {permission.description ? <span>{permission.description}</span> : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </Card.Content>
+              </Card>
+            ),
+          },
+        ]}
+      />
 
       <Modal isOpen={isRoleDialogOpen} onOpenChange={setRoleDialogOpen}>
         <Modal.Backdrop className="modal-backdrop">

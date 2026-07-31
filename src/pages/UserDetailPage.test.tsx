@@ -1,0 +1,94 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { LocaleProvider } from '../preferences/locale-context'
+import { UserDetailPage } from './UserDetailPage'
+
+const api = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  listRoles: vi.fn(),
+  listPermissions: vi.fn(),
+  setUserStatus: vi.fn(),
+  assignRolesToUser: vi.fn(),
+  removeRolesFromUser: vi.fn(),
+  addDirectPermissionsToUser: vi.fn(),
+  removeDirectPermissionsFromUser: vi.fn(),
+}))
+
+vi.mock('../auth/auth-context', () => ({
+  useAuth: () => ({ api }),
+}))
+
+const detail = {
+  id: 'user-42',
+  email: 'editor@alive.org.tw',
+  first_name: 'Ada',
+  last_name: 'Lin',
+  is_email_verified: true,
+  has_password: true,
+  is_active: true,
+  mfa_enabled: true,
+  roles: ['editor'],
+  linked_providers: ['line'],
+  direct_permissions: ['cms:write'],
+  effective_permissions: ['cms:read', 'cms:write'],
+  linked_identities: [{ provider: 'line' }],
+  mfa: { enabled: true, methods: [{ type: 'totp' }] },
+}
+
+function renderPage() {
+  return render(
+    <LocaleProvider>
+      <MemoryRouter initialEntries={['/users/user-42']}>
+        <Routes>
+          <Route path="/users/:userId" element={<UserDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </LocaleProvider>,
+  )
+}
+
+describe('UserDetailPage', () => {
+  beforeEach(() => {
+    document.cookie = 'hhc_locale=en; Path=/'
+    api.getUser.mockReset().mockResolvedValue(structuredClone(detail))
+    api.listRoles.mockReset().mockResolvedValue([
+      { id: 'role-admin', name: 'admin' },
+      { id: 'role-editor', name: 'editor' },
+    ])
+    api.listPermissions.mockReset().mockResolvedValue([
+      { id: 'permission-read', code: 'cms:read' },
+      { id: 'permission-write', code: 'cms:write' },
+    ])
+    api.setUserStatus.mockReset().mockResolvedValue({ is_active: false })
+    api.assignRolesToUser.mockReset().mockResolvedValue({})
+    api.removeRolesFromUser.mockReset().mockResolvedValue(undefined)
+    api.addDirectPermissionsToUser.mockReset().mockResolvedValue({})
+    api.removeDirectPermissionsFromUser.mockReset().mockResolvedValue(undefined)
+  })
+
+  it('loads the routed user and owns its security and access actions', async () => {
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'User detail' })).toBeInTheDocument()
+    expect(screen.getByText('editor@alive.org.tw')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Linked accounts' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Roles' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
+    expect(api.getUser).toHaveBeenCalledWith('user-42', expect.any(AbortSignal))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Disable' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Disable user' }))
+    expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Assign admin to editor@alive.org.tw.' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Assign role' }))
+    expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
+
+    await userEvent.click(screen.getByRole('button', { name: /Add permission/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'cms:read' }))
+    expect(api.addDirectPermissionsToUser).toHaveBeenCalledWith('user-42', ['cms:read'])
+  })
+})
