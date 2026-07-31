@@ -1,27 +1,28 @@
 import { AccountMenu, Button, Drawer, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, History, KeyRound, LayoutDashboard, Menu, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { BookOpen, ChevronDown, History, KeyRound, LayoutDashboard, Menu, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { readRuntimeConfig } from '../auth/runtime-config'
 import { displayAccountName } from '../lib/account-display'
-import { hasCapability, type AdminCapability } from '../lib/access-control'
+import { hasCapability, routeCapabilities } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
 
 const navGroups = [
-  { label: 'Overview', items: [{ to: '/', label: 'Overview', icon: LayoutDashboard, capability: undefined }] },
-  { label: 'Website content', items: [
-    { to: '/content/news', label: 'Latest news', icon: Newspaper, capability: 'cms:read' },
-    { to: '/content/bulletins', label: 'Weekly bulletins', icon: BookOpen, capability: 'cms:read' },
-    { to: '/content/history', label: 'History', icon: History, capability: 'cms:read' },
-    { to: '/content/videos', label: 'Kingdom Joy', icon: Video, capability: 'cms:read' },
+  { label: 'overview', collapsible: false, items: [{ to: '/', label: 'overview', icon: LayoutDashboard }] },
+  { label: 'websiteContent', collapsible: true, items: [
+    { to: '/content/news', label: 'latestNews', icon: Newspaper, capability: routeCapabilities['/content/news'] },
+    { to: '/content/bulletins', label: 'weeklyBulletins', icon: BookOpen, capability: routeCapabilities['/content/bulletins'] },
+    { to: '/content/history', label: 'history', icon: History, capability: routeCapabilities['/content/history'] },
+    { to: '/content/videos', label: 'kingdomJoy', icon: Video, capability: routeCapabilities['/content/videos'] },
   ] },
-  { label: 'Account & access', items: [
-    { to: '/users', label: 'Users', icon: Users, capability: 'users:manage' },
-    { to: '/access', label: 'Roles & permissions', icon: ShieldCheck, capability: 'rbac:manage' },
-    { to: '/oauth-clients', label: 'OAuth clients', icon: KeyRound, capability: 'oauth:manage' },
+  { label: 'accountAccess', collapsible: true, items: [
+    { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
+    { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
+    { to: '/oauth-clients', label: 'oauthClients', icon: KeyRound, capability: routeCapabilities['/oauth-clients'] },
   ] },
-] satisfies Array<{ label: string; items: Array<{ to: string; label: string; icon: typeof LayoutDashboard; capability?: AdminCapability }> }>
+] as const
 
 export function AppLayout() {
 	const { profile, logout, logoutError } = useAuth()
@@ -112,26 +113,66 @@ export function AppLayout() {
 
 function Navigation({ className = '', label = 'Admin', onNavigate }: { className?: string; label?: string; onNavigate?: () => void }) {
   const { profile } = useAuth()
+  const { messages } = useLocale()
+  const location = useLocation()
+  const groups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !('capability' in item) || hasCapability(profile, item.capability)),
+    }))
+    .filter((group) => group.items.length > 0)
+
+  const links = (group: (typeof groups)[number]) => (
+    <div className="sidebar-nav-links">
+      {group.items.map((item) => {
+        const Icon = item.icon
+        return (
+          <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={onNavigate}>
+            <Icon size={18} aria-hidden="true" />
+            <span>{messages[item.label]}</span>
+          </NavLink>
+        )
+      })}
+    </div>
+  )
+
   return (
     <nav className={`sidebar-nav ${className}`.trim()} aria-label={label}>
-      {navGroups.map((group) => ({ ...group, items: group.items.filter((item) => !item.capability || hasCapability(profile, item.capability)) }))
-        .filter((group) => group.items.length > 0)
-        .map((group) => (
+      {groups.map((group) => group.collapsible ? (
+        <NavigationDisclosure
+          active={group.items.some((item) => location.pathname.startsWith(item.to))}
+          key={group.label}
+          label={messages[group.label]}
+        >
+          {links(group)}
+        </NavigationDisclosure>
+      ) : (
         <section className="sidebar-nav-group" key={group.label}>
-          <span className="sidebar-nav-group-label">{group.label}</span>
-          <div>
-            {group.items.map((item) => {
-              const Icon = item.icon
-              return (
-                <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={onNavigate}>
-                  <Icon size={18} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </NavLink>
-              )
-            })}
-          </div>
+          {links(group)}
         </section>
       ))}
     </nav>
+  )
+}
+
+function NavigationDisclosure({ active, children, label }: { active: boolean; children: ReactNode; label: string }) {
+  const [open, setOpen] = useState(active)
+
+  useEffect(() => {
+    if (active) setOpen(true)
+  }, [active])
+
+  return (
+    <details
+      className="sidebar-nav-group sidebar-nav-disclosure"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="sidebar-nav-group-label">
+        <span>{label}</span>
+        <ChevronDown size={15} aria-hidden="true" />
+      </summary>
+      {children}
+    </details>
   )
 }

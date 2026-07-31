@@ -91,8 +91,37 @@ export class MockCmsApi {
     issue.status = 'unpublishing'
     return structuredClone(issue)
   }
-  async listContent(module: ContentModule, params: { page?: number; pageSize?: number; status?: ContentStatus } = {}) {
-    const filtered = contentItems.filter((item) => item.module === module && (!params.status || item.status === params.status))
+  async archiveBulletin(id: string, version: number) {
+    const issue = findBulletin(id)
+    if (issue.version !== version) throw new Error('version_conflict')
+    if (issue.status !== 'draft' && issue.status !== 'unpublished') throw new Error('not_archivable')
+    issue.status = 'archived'
+    issue.version++
+    return structuredClone(issue)
+  }
+  async restoreBulletin(id: string, version: number) {
+    const issue = findBulletin(id)
+    if (issue.version !== version || issue.status !== 'archived') throw new Error('not_restorable')
+    issue.status = 'draft'
+    issue.version++
+    return structuredClone(issue)
+  }
+  async listContent(module: ContentModule, params: {
+    page?: number
+    pageSize?: number
+    query?: string
+    status?: ContentStatus
+    sort?: 'updatedAt' | 'displayDate' | 'sortOrder'
+    direction?: 'asc' | 'desc'
+  } = {}) {
+    const query = params.query?.toLocaleLowerCase()
+    const filtered = contentItems.filter((item) =>
+      item.module === module &&
+      (!params.status || item.status === params.status) &&
+      (!query || item.translations.some((translation) =>
+        [translation.title, translation.summary, translation.body].some((value) => value?.toLocaleLowerCase().includes(query)),
+      )),
+    )
     const page = params.page ?? 1
     const pageSize = params.pageSize ?? 20
     return { data: structuredClone(filtered.slice((page - 1) * pageSize, page * pageSize)), meta: { page, pageSize, total: filtered.length } }
@@ -111,6 +140,8 @@ export class MockCmsApi {
   }
   async publishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
   async unpublishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
+  async archiveContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'archived') }
+  async restoreArchivedContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
   async listContentRevisions(module: ContentModule, id: string) { const item = findContent(module, id); return [{ version: item.version, snapshot: structuredClone(item), createdBy: item.updatedBy, createdAt: item.updatedAt }] }
   async restoreContentRevision(module: ContentModule, id: string, _revision: number, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
   async createNewsCoverUpload(id: string) { findContent('news', id); return { asset: { id: `cover-${id}` }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }

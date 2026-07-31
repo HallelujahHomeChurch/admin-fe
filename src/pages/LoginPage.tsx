@@ -4,9 +4,11 @@ import { ShieldCheck } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { useLocale } from '../preferences/locale-context'
 
 export function LoginPage() {
   const { signIn, authError } = useAuth()
+  const { messages } = useLocale()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -23,8 +25,8 @@ export function LoginPage() {
         <div className="login-brand">
           <img src="/assets/brand/logo.png" alt="" />
           <div>
-            <h1 id="login-title">HHC Admin Console</h1>
-            <p>Hallelujah Home Church</p>
+            <h1 id="login-title">{messages.loginTitle}</h1>
+            <p>{messages.churchName}</p>
           </div>
         </div>
 
@@ -32,8 +34,8 @@ export function LoginPage() {
           <Card.Header>
             <ShieldCheck size={28} aria-hidden="true" />
             <div>
-              <Card.Title>Sign in required</Card.Title>
-              <Card.Description>{authError ?? 'Use your HHC account to manage users, access, and website content.'}</Card.Description>
+              <Card.Title>{messages.signInRequired}</Card.Title>
+              <Card.Description>{authError ? messages.authUnavailable : messages.signInDescription}</Card.Description>
             </div>
           </Card.Header>
           <Card.Content>
@@ -42,7 +44,7 @@ export function LoginPage() {
               variant="primary"
               onPress={() => void continueToAccount()}
             >
-              {authError ? 'Try again' : 'Continue with HHC account'}
+              {authError ? messages.tryAgain : messages.continueWithAccount}
             </Button>
           </Card.Content>
         </Card>

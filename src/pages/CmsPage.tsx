@@ -1,4 +1,4 @@
-import { Button, Card, Form, Input, Label, Modal, ProgressBar, TextField } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Card, Form, Input, Label, Modal, ProgressBar, TextField } from '@hallelujahhomechurch/ui'
 import { Pagination as SharedPagination, Select as SharedSelect } from '@hallelujahhomechurch/ui'
 import { FileText, Plus, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -8,21 +8,19 @@ import { useAuth } from '../auth/auth-context'
 import { StatusBadge } from '../components/StatusBadge'
 import { hasPermission } from '../lib/access-control'
 import type { BulletinIssue, BulletinLocale, BulletinStatus } from '../lib/cms-api'
+import { useLocale } from '../preferences/locale-context'
 
 const DEFAULT_PAGE_SIZE = 20
 const PAGE_SIZES = [20, 50, 100]
 const MAX_PDF_SIZE = 20 << 20
-const locales: Array<{ id: BulletinLocale; label: string }> = [
-  { id: 'zh-Hant', label: 'Traditional Chinese' },
-  { id: 'zh-Hans', label: 'Simplified Chinese' },
-  { id: 'en', label: 'English' },
-]
+const locales: BulletinLocale[] = ['zh-Hant', 'zh-Hans', 'en']
 
 type UploadDialog = { issue: BulletinIssue; locale: BulletinLocale } | null
 type PublicationDialog = { issue: BulletinIssue; locale: BulletinLocale; action: 'publish' | 'unpublish' } | null
 
 export function CmsPage() {
   const { cmsApi, profile } = useAuth()
+  const { messages } = useLocale()
   const canWrite = hasPermission(profile, 'cms:write')
   const canUpload = canWrite && hasPermission(profile, 'assets:write')
   const canPublish = hasPermission(profile, 'cms:publish')
@@ -52,6 +50,8 @@ export function CmsPage() {
     () => issues.find((issue) => issue.id === selectedID) ?? issues[0] ?? null,
     [issues, selectedID],
   )
+  const pollingIssueID = selected?.id
+  const pollingIssueStatus = selected?.status
 
   useEffect(() => {
     const controller = new AbortController()
@@ -72,14 +72,14 @@ export function CmsPage() {
         }
         setSelectedID((current) => response.data.some((issue) => issue.id === current) ? current : response.data[0]?.id ?? null)
       } catch (nextError) {
-        if (sequence === requestSequence.current && !isAbortError(nextError)) setError('Unable to load weekly bulletins.')
+        if (sequence === requestSequence.current && !isAbortError(nextError)) setError(messages.loadBulletinsError)
       } finally {
         if (sequence === requestSequence.current && !controller.signal.aborted) setIsLoading(false)
       }
     }
     void load()
     return () => controller.abort()
-  }, [cmsApi, page, pageSize, reloadKey, searchParams, setSearchParams, status])
+  }, [cmsApi, messages.loadBulletinsError, page, pageSize, reloadKey, searchParams, setSearchParams, status])
 
   function updateSearchParams(updates: { page?: number; pageSize?: number; status?: string }) {
     const next = new URLSearchParams(searchParams)
@@ -90,17 +90,28 @@ export function CmsPage() {
   }
 
   useEffect(() => {
-    if (!selected || !isPublicationPending(selected.status)) return
-    const timer = window.setInterval(() => {
-      void cmsApi.getBulletin(selected.id)
-        .then((next) => {
-          replaceIssue(next)
-          setError((current) => current === 'Unable to refresh publication status.' ? null : current)
-        })
-        .catch(() => setError('Unable to refresh publication status.'))
-    }, 2000)
-    return () => window.clearInterval(timer)
-  }, [cmsApi, selected])
+    if (!pollingIssueID || !pollingIssueStatus || !isPublicationPending(pollingIssueStatus)) return
+    const controller = new AbortController()
+    let timer: number | undefined
+    const poll = async () => {
+      try {
+        const next = await cmsApi.getBulletin(pollingIssueID, controller.signal)
+        replaceIssue(next)
+        setError((current) => current === messages.refreshPublicationError ? null : current)
+        if (isPublicationPending(next.status)) timer = window.setTimeout(() => void poll(), 2000)
+      } catch {
+        if (!controller.signal.aborted) {
+          setError(messages.refreshPublicationError)
+          timer = window.setTimeout(() => void poll(), 3000)
+        }
+      }
+    }
+    timer = window.setTimeout(() => void poll(), 2000)
+    return () => {
+      controller.abort()
+      if (timer) window.clearTimeout(timer)
+    }
+  }, [cmsApi, messages.refreshPublicationError, pollingIssueID, pollingIssueStatus])
 
   function replaceIssue(next: BulletinIssue) {
     setIssues((current) => current.map((issue) => issue.id === next.id ? next : issue))
@@ -120,9 +131,9 @@ export function CmsPage() {
       setTotal((current) => current + (issues.some((issue) => issue.id === created.id) ? 0 : 1))
       setIssueDate('')
       setCreateOpen(false)
-      setMessage('Issue created.')
+      setMessage(messages.issueCreated)
     } catch {
-      setError('Unable to create the bulletin issue.')
+      setError(messages.createIssueError)
     } finally {
       setSaving(false)
     }
@@ -140,7 +151,7 @@ export function CmsPage() {
     event.preventDefault()
     if (!canUpload || !uploadDialog || !uploadFile || !uploadTitle.trim()) return
     if (uploadFile.type !== 'application/pdf' || uploadFile.size <= 0 || uploadFile.size > MAX_PDF_SIZE) {
-      setError('Choose a PDF no larger than 20 MiB.')
+      setError(messages.pdfValidationError)
       return
     }
     setSaving(true)
@@ -164,9 +175,9 @@ export function CmsPage() {
       })
       replaceIssue(updated)
       setUploadDialog(null)
-      setMessage('PDF attached.')
+      setMessage(messages.pdfAttached)
     } catch {
-      setError('Unable to upload and attach the PDF.')
+      setError(messages.uploadPdfError)
     } finally {
       setSaving(false)
     }
@@ -185,9 +196,26 @@ export function CmsPage() {
       }
       replaceIssue(await cmsApi.getBulletin(issue.id))
       setPublicationDialog(null)
-      setMessage(action === 'publish' ? 'Publication started.' : 'Unpublishing started.')
+      setMessage(action === 'publish' ? messages.publicationStarted : messages.unpublishingStarted)
     } catch {
-      setError(`Unable to ${action} the bulletin.`)
+      setError(action === 'publish' ? messages.publishBulletinError : messages.unpublishBulletinError)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function changeArchive(action: 'archive' | 'restore') {
+    if (!canWrite || !selected) return
+    setSaving(true)
+    setError(null)
+    try {
+      const next = action === 'archive'
+        ? await cmsApi.archiveBulletin(selected.id, selected.version)
+        : await cmsApi.restoreBulletin(selected.id, selected.version)
+      replaceIssue(next)
+      setMessage(action === 'archive' ? messages.issueArchived : messages.issueRestored)
+    } catch {
+      setError(action === 'archive' ? messages.archiveIssueError : messages.restoreIssueError)
     } finally {
       setSaving(false)
     }
@@ -196,29 +224,24 @@ export function CmsPage() {
   return (
     <section className="page-stack">
       <header className="page-header">
-        <h1>Weekly bulletins</h1>
+        <h1>{messages.weeklyBulletins}</h1>
         {canWrite ? <div className="page-actions">
-          <Button onPress={() => setCreateOpen(true)}><Plus size={17} />Create issue</Button>
+          <Button onPress={() => setCreateOpen(true)}><Plus size={17} />{messages.createIssue}</Button>
         </div> : null}
       </header>
 
       <div className="toolbar">
         <SharedSelect
-          label="Status"
+          label={messages.status}
           items={[
-            { id: 'all', label: 'All statuses' },
-            { id: 'draft', label: 'Draft' },
-            { id: 'publishing', label: 'Publishing' },
-            { id: 'published', label: 'Published' },
-            { id: 'unpublishing', label: 'Unpublishing' },
-            { id: 'unpublish_failed', label: 'Unpublish failed' },
-            { id: 'unpublished', label: 'Unpublished' },
+            { id: 'all', label: messages.allStatuses },
+            ...(['draft', 'publishing', 'published', 'unpublishing', 'unpublish_failed', 'unpublished', 'archived'] as BulletinStatus[]).map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) })),
           ]}
           selectedKey={status ?? 'all'}
           onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })}
         />
         <SharedSelect
-          label="Rows per page"
+          label={messages.rowsPerPage}
           items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))}
           selectedKey={String(pageSize)}
           onSelectionChange={(key) => updateSearchParams({ pageSize: Number(key), page: 1 })}
@@ -226,27 +249,27 @@ export function CmsPage() {
       </div>
 
       {message ? <p className="notice">{message}</p> : null}
-      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>Retry</Button></div> : null}
+      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
 
       <div className="cms-split-view">
         <Card className="table-card cms-issue-list">
           <Card.Header>
-            <Card.Title>Weekly bulletins</Card.Title>
-            <Card.Description>{isLoading ? 'Loading issues' : `${total} issues`}</Card.Description>
+            <Card.Title>{messages.weeklyBulletins}</Card.Title>
+            <Card.Description>{isLoading ? messages.loadingIssues : `${total} ${messages.issues}`}</Card.Description>
           </Card.Header>
           <Card.Content>
             <div className="cms-table-scroll">
               <table className="data-table">
-                <thead><tr><th>Date</th><th>Languages</th><th>Status</th></tr></thead>
+                <thead><tr><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th></tr></thead>
                 <tbody>
                   {issues.map((issue) => (
                     <tr key={issue.id} className={selected?.id === issue.id ? 'is-selected' : ''}>
-                      <td><button className="table-row-action" type="button" onClick={() => setSelectedID(issue.id)} aria-label={`View bulletin ${issue.issueDate}`}><strong>{issue.issueDate}</strong></button></td>
+                      <td><button className="table-row-action" type="button" onClick={() => setSelectedID(issue.id)} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><strong>{issue.issueDate}</strong></button></td>
                       <td>{issue.versions.length}/3</td>
-                      <td><IssueStatus status={issue.status} /></td>
+                      <td><IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /></td>
                     </tr>
                   ))}
-                  {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={3}>Create the first weekly bulletin issue.</td></tr> : null}
+                  {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={3}>{messages.createFirstIssue}</td></tr> : null}
                 </tbody>
               </table>
             </div>
@@ -254,74 +277,101 @@ export function CmsPage() {
               page={page}
               totalPages={Math.max(1, Math.ceil(total / pageSize))}
               onPageChange={(nextPage) => updateSearchParams({ page: nextPage })}
-              labels={{ previous: 'Previous', next: 'Next' }}
+              labels={{ previous: messages.previous, next: messages.next }}
             />
           </Card.Content>
         </Card>
 
         <Card className="inspector-card cms-inspector">
           <Card.Header>
-            <Card.Title>{selected?.issueDate ?? 'No issue selected'}</Card.Title>
-            {selected ? <IssueStatus status={selected.status} /> : null}
+            <Card.Title>{selected?.issueDate ?? messages.noIssueSelected}</Card.Title>
+            {selected ? <IssueStatus status={selected.status} label={bulletinStatusLabel(selected.status, messages)} /> : null}
           </Card.Header>
           <Card.Content>
             {selected ? (
-              <div className="cms-locale-list">
+              <>
+                <div className="cms-locale-list">
                 {locales.map((locale) => {
-                  const version = selected.versions.find((item) => item.locale === locale.id)
+                  const language = bulletinLocaleLabel(locale, messages)
+                  const version = selected.versions.find((item) => item.locale === locale)
                   return (
-                    <section className="cms-locale-row" key={locale.id}>
+                    <section className="cms-locale-row" key={locale}>
                       <div className="cms-locale-copy">
-                        <div><strong>{locale.label}</strong>{version ? <IssueStatus status={version.status} /> : <StatusBadge>Not uploaded</StatusBadge>}</div>
-                        <span>{version?.pdfFileName ?? 'No PDF attached'}</span>
-                        {version?.workflowStatus === 'failed' ? <span className="form-error">{version.workflowError || 'Publication failed. Try again.'}</span> : null}
+                        <div><strong>{language}</strong>{version ? <IssueStatus status={version.status} label={bulletinStatusLabel(version.status, messages)} /> : <StatusBadge>{messages.notUploaded}</StatusBadge>}</div>
+                        <span>{version?.pdfFileName ?? messages.noPdfAttached}</span>
+                        {version?.workflowStatus === 'failed' ? <span className="form-error">{version.workflowError || messages.publicationFailed}</span> : null}
                       </div>
                       <div className="cms-locale-actions">
-                        {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(selected.status)} aria-label={`Upload PDF for ${locale.label}`} onPress={() => openUpload(selected, locale.id)}><Upload size={15} />{version ? 'Replace' : 'Upload'}</Button> : null}
+                        {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(selected.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(selected, locale)}><Upload size={15} />{version ? messages.replace : messages.upload}</Button> : null}
                         {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? (
-                          <Button size="sm" variant="danger" aria-label={`${version.status === 'unpublish_failed' ? 'Retry unpublish' : 'Unpublish'} ${locale.label}`} onPress={() => setPublicationDialog({ issue: selected, locale: locale.id, action: 'unpublish' })}>{version.status === 'unpublish_failed' ? 'Retry unpublish' : 'Unpublish'}</Button>
+                          <Button size="sm" variant="danger" aria-label={`${version.status === 'unpublish_failed' ? messages.retryUnpublish : messages.unpublish} ${language}`} onPress={() => setPublicationDialog({ issue: selected, locale, action: 'unpublish' })}>{version.status === 'unpublish_failed' ? messages.retryUnpublish : messages.unpublish}</Button>
                         ) : canPublish && version ? (
-                          <Button size="sm" aria-label={`Publish ${locale.label}`} isDisabled={isPublicationPending(selected.status)} onPress={() => setPublicationDialog({ issue: selected, locale: locale.id, action: 'publish' })}>Publish</Button>
+                          <Button size="sm" aria-label={`${messages.publish} ${language}`} isDisabled={isPublicationPending(selected.status)} onPress={() => setPublicationDialog({ issue: selected, locale, action: 'publish' })}>{messages.publish}</Button>
                         ) : null}
                       </div>
                     </section>
                   )
                 })}
-              </div>
-            ) : <p className="cms-empty-detail">Select an issue to manage its PDFs.</p>}
+                </div>
+                <div className="content-editor-actions">
+                {canWrite && (selected.status === 'draft' || selected.status === 'unpublished') ? (
+                  <AlertDialog
+                    trigger={<Button variant="danger">{messages.archiveIssue}</Button>}
+                    title={messages.archiveWeeklyTitle}
+                    description={messages.archiveWeeklyDescription}
+                    confirmLabel={messages.archive}
+                    cancelLabel={messages.cancel}
+                    confirmVariant="danger"
+                    onConfirm={() => changeArchive('archive')}
+                  />
+                ) : null}
+                {canWrite && selected.status === 'archived' ? (
+                  <AlertDialog
+                    trigger={<Button variant="secondary">{messages.restoreIssue}</Button>}
+                    title={messages.restoreWeeklyTitle}
+                    description={messages.restoreWeeklyDescription}
+                    confirmLabel={messages.restore}
+                    cancelLabel={messages.cancel}
+                    confirmVariant="primary"
+                    onConfirm={() => changeArchive('restore')}
+                  />
+                ) : null}
+                </div>
+              </>
+            ) : <p className="cms-empty-detail">{messages.selectIssueHint}</p>}
           </Card.Content>
         </Card>
       </div>
 
       <Modal isOpen={isCreateOpen} onOpenChange={setCreateOpen}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
-          <Modal.Header><Modal.Heading>Create weekly bulletin issue</Modal.Heading></Modal.Header>
+          <Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header>
           <Form onSubmit={(event) => void createIssue(event)}>
-            <Modal.Body className="modal-form-grid"><TextField isRequired value={issueDate} onChange={setIssueDate}><Label>Issue date</Label><Input autoFocus type="date" /></TextField></Modal.Body>
-            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">Cancel</Button><Button type="submit" isPending={isSaving}>Create</Button></Modal.Footer>
+            <Modal.Body className="modal-form-grid"><TextField isRequired value={issueDate} onChange={setIssueDate}><Label>{messages.issueDate}</Label><Input autoFocus type="date" /></TextField></Modal.Body>
+            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button type="submit" isPending={isSaving}>{messages.create}</Button></Modal.Footer>
           </Form>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
       </Modal>
 
       <Modal isOpen={Boolean(uploadDialog)} onOpenChange={(open) => !open && setUploadDialog(null)}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
-          <Modal.Header><Modal.Heading>Upload weekly bulletin</Modal.Heading></Modal.Header>
+          <Modal.Header><Modal.Heading>{messages.uploadWeeklyTitle}</Modal.Heading></Modal.Header>
           <Form onSubmit={(event) => void attachUpload(event)}>
             <Modal.Body className="modal-form-grid">
-              <TextField isRequired value={uploadTitle} onChange={setUploadTitle}><Label>Title</Label><Input autoFocus /></TextField>
-              <label className="cms-file-field"><span>PDF file</span><input aria-label="PDF file" accept="application/pdf,.pdf" type="file" onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)} /><span className="cms-file-picker"><FileText size={17} />{uploadFile?.name ?? 'Choose PDF'}</span></label>
-              {isSaving ? <ProgressBar isIndeterminate aria-label="Uploading PDF" size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar> : null}
+              <TextField isRequired value={uploadTitle} onChange={setUploadTitle}><Label>{messages.title}</Label><Input autoFocus /></TextField>
+              <label className="cms-file-field"><span>{messages.pdfFile}</span><input aria-label={messages.pdfFile} accept="application/pdf,.pdf" type="file" onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)} /><span className="cms-file-picker"><FileText size={17} />{uploadFile?.name ?? messages.choosePdf}</span></label>
+              {isSaving ? <ProgressBar isIndeterminate aria-label={messages.uploadingPdf} size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar> : null}
             </Modal.Body>
-            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">Cancel</Button><Button type="submit" isPending={isSaving} isDisabled={!uploadFile || !uploadTitle.trim()}>Upload and attach</Button></Modal.Footer>
+            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button type="submit" isPending={isSaving} isDisabled={!uploadFile || !uploadTitle.trim()}>{messages.uploadAndAttach}</Button></Modal.Footer>
           </Form>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
       </Modal>
 
       <Modal isOpen={Boolean(publicationDialog)} onOpenChange={(open) => !open && setPublicationDialog(null)}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
-          <Modal.Header><Modal.Heading>{publicationDialog ? `${publicationDialog.action === 'publish' ? 'Publish' : 'Unpublish'} ${localeLabel(publicationDialog.locale)} bulletin?` : ''}</Modal.Heading></Modal.Header>
-          <Modal.Body className="modal-form-grid"><p className="modal-copy">{publicationDialog?.action === 'publish' ? 'The clean PDF will become available on the public website.' : 'The PDF will stop being available from the public website.'}</p></Modal.Body>
-          <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">Cancel</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? 'Unpublish' : 'Publish'}</Button></Modal.Footer>
+          <Modal.Header><Modal.Heading>{publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: bulletinLocaleLabel(publicationDialog.locale, messages) }) : ''}</Modal.Heading></Modal.Header>
+          <Modal.Body className="modal-form-grid"><p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p></Modal.Body>
+          <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : messages.publish}</Button></Modal.Footer>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
       </Modal>
     </section>
@@ -334,7 +384,7 @@ function positiveInteger(value: string | null, fallback: number) {
 }
 
 function isBulletinStatus(value: string | null): value is BulletinStatus {
-  return value === 'draft' || value === 'publishing' || value === 'published' || value === 'unpublishing' || value === 'unpublish_failed' || value === 'unpublished'
+  return value === 'draft' || value === 'publishing' || value === 'published' || value === 'unpublishing' || value === 'unpublish_failed' || value === 'unpublished' || value === 'archived'
 }
 
 function setOptionalParam(params: URLSearchParams, key: string, value: string) {
@@ -342,14 +392,30 @@ function setOptionalParam(params: URLSearchParams, key: string, value: string) {
   else params.delete(key)
 }
 
-function IssueStatus({ status }: { status: BulletinStatus }) {
+function IssueStatus({ status, label }: { status: BulletinStatus; label: string }) {
   const tone = status === 'published' ? 'success' : isPublicationPending(status) ? 'warning' : status === 'unpublished' || status === 'unpublish_failed' ? 'danger' : 'neutral'
-  return <StatusBadge tone={tone}>{status.replaceAll('_', ' ').replace(/^./, (value) => value.toUpperCase())}</StatusBadge>
+  return <StatusBadge tone={tone}>{label}</StatusBadge>
 }
 function isPublicationPending(status: BulletinStatus) { return status === 'publishing' || status === 'unpublishing' }
-function localeLabel(locale: BulletinLocale) { return locales.find((item) => item.id === locale)?.label ?? locale }
+function bulletinLocaleLabel(locale: BulletinLocale, messages: ReturnType<typeof useLocale>['messages']) {
+  return locale === 'zh-Hant' ? messages.traditionalChinese : locale === 'zh-Hans' ? messages.simplifiedChinese : messages.english
+}
+function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) {
+  return {
+    draft: messages.draftStatus,
+    publishing: messages.publishingStatus,
+    published: messages.publishedStatus,
+    unpublishing: messages.unpublishingStatus,
+    unpublish_failed: messages.unpublishFailedStatus,
+    unpublished: messages.unpublishedStatus,
+    archived: messages.archivedStatus,
+  }[status]
+}
 function uniqueKey() { return globalThis.crypto.randomUUID() }
 function isAbortError(error: unknown) { return error instanceof DOMException && error.name === 'AbortError' }
+function formatMessage(template: string, values: Record<string, string>) {
+  return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template)
+}
 async function sha256(file: File) {
   const bytes = await file.arrayBuffer()
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)

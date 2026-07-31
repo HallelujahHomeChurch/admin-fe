@@ -3,9 +3,11 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../auth/auth-context'
 import type { OAuthClient } from '../lib/api'
+import { useLocale } from '../preferences/locale-context'
 
 export function OAuthClientsPage() {
   const { api } = useAuth()
+  const { messages } = useLocale()
   const [clients, setClients] = useState<OAuthClient[]>([])
   const [clientName, setClientName] = useState('')
   const [redirectUri, setRedirectUri] = useState('')
@@ -23,11 +25,11 @@ export function OAuthClientsPage() {
       const response = await api.listOAuthClients()
       setClients(response.clients)
     } catch {
-      setError('Unable to load OAuth clients.')
+      setError(messages.loadOAuthError)
     } finally {
       setIsLoading(false)
     }
-  }, [api])
+  }, [api, messages.loadOAuthError])
 
   useEffect(() => {
     void load()
@@ -45,7 +47,7 @@ export function OAuthClientsPage() {
       setRedirectUri('')
       setCreateDialogOpen(false)
       await load()
-    } catch { setError('Unable to create OAuth client.') }
+    } catch { setError(messages.createOAuthError) }
   }
 
   async function rotateSecret(clientID: string) {
@@ -54,34 +56,34 @@ export function OAuthClientsPage() {
     try {
       const response = await api.rotateOAuthClientSecret(clientID)
       setSecret(`${response.client_id}: ${response.client_secret}`)
-    } catch { setError('Unable to rotate the client secret.') } finally { setRotating(false) }
+    } catch { setError(messages.rotateOAuthError) } finally { setRotating(false) }
   }
 
   return (
     <section className="page-stack">
       <header className="page-header">
         <div>
-          <h1>OAuth clients</h1>
+          <h1>{messages.oauthClients}</h1>
         </div>
         <div className="page-actions">
-          <Button onPress={() => setCreateDialogOpen(true)}>Create client</Button>
+          <Button onPress={() => setCreateDialogOpen(true)}>{messages.createOAuthClient}</Button>
         </div>
       </header>
 
-      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>Retry</Button></div> : null}
+      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>{messages.retry}</Button></div> : null}
 
       <Card className="table-card">
         <Card.Header>
-          <Card.Title>Registered clients</Card.Title>
-          <Card.Description>{isLoading ? 'Loading clients' : `${clients.length} clients`}</Card.Description>
+          <Card.Title>{messages.registeredClients}</Card.Title>
+          <Card.Description>{isLoading ? messages.loadingClients : `${clients.length} ${messages.client}`}</Card.Description>
         </Card.Header>
         <Card.Content>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Client</th>
-                <th>Type</th>
-                <th>Redirect URIs</th>
+                <th>{messages.client}</th>
+                <th>{messages.clientType}</th>
+                <th>{messages.redirectUris}</th>
                 <th></th>
               </tr>
             </thead>
@@ -96,7 +98,7 @@ export function OAuthClientsPage() {
                   <td>{client.redirect_uris.join(', ')}</td>
                   <td>
                     <Button size="sm" variant="outline" onPress={() => setRotateClient(client)}>
-                      Rotate
+                      {messages.rotate}
                     </Button>
                   </td>
                 </tr>
@@ -111,24 +113,24 @@ export function OAuthClientsPage() {
           <Modal.Container className="modal-container" placement="center">
             <Modal.Dialog className="modal-dialog">
               <Modal.Header>
-                <Modal.Heading>Create client</Modal.Heading>
+                <Modal.Heading>{messages.createOAuthClient}</Modal.Heading>
               </Modal.Header>
               <Form onSubmit={(event) => void createClient(event)}>
                 <Modal.Body className="modal-form-grid">
                   <TextField isRequired value={clientName} onChange={setClientName}>
-                    <Label>Client name</Label>
+                    <Label>{messages.clientName}</Label>
                     <Input autoFocus />
                   </TextField>
                   <TextField isRequired value={redirectUri} onChange={setRedirectUri}>
-                    <Label>Redirect URI</Label>
+                    <Label>{messages.redirectUri}</Label>
                     <Input placeholder="https://app.alive.org.tw/oauth/callback" />
                   </TextField>
                 </Modal.Body>
                 <Modal.Footer className="modal-actions">
                   <Button variant="ghost" onPress={() => setCreateDialogOpen(false)}>
-                    Cancel
+                    {messages.cancel}
                   </Button>
-                  <Button type="submit">Create</Button>
+                  <Button type="submit">{messages.create}</Button>
                 </Modal.Footer>
               </Form>
             </Modal.Dialog>
@@ -144,24 +146,24 @@ export function OAuthClientsPage() {
           <Modal.Container className="modal-container" placement="center">
             <Modal.Dialog className="modal-dialog">
               <Modal.Header>
-                <Modal.Heading>Rotate client secret</Modal.Heading>
+                <Modal.Heading>{messages.rotateClientSecret}</Modal.Heading>
               </Modal.Header>
               <Modal.Body className="modal-form-grid">
                 {secret ? (
                   <>
-                    <p className="modal-copy">Store this secret now. It will not be shown again.</p>
-                    <code className="notice">New secret: {secret}</code>
+                    <p className="modal-copy">{messages.storeSecretNow}</p>
+                    <code className="notice">{messages.newSecret}: {secret}</code>
                   </>
-                ) : <p className="modal-copy">Rotate secret for {rotateClient?.client_name}. Existing deployments using the old secret will stop authenticating.</p>}
+                ) : <p className="modal-copy">{messages.rotateSecretWarning.replace('{name}', rotateClient?.client_name ?? '')}</p>}
               </Modal.Body>
               <Modal.Footer className="modal-actions">
-                {secret ? <Button onPress={() => { setSecret(null); setRotateClient(null) }}>Close</Button> : (
+                {secret ? <Button onPress={() => { setSecret(null); setRotateClient(null) }}>{messages.close}</Button> : (
                   <>
-                    <Button variant="ghost" onPress={() => setRotateClient(null)}>Cancel</Button>
+                    <Button variant="ghost" onPress={() => setRotateClient(null)}>{messages.cancel}</Button>
                     <Button variant="danger" isDisabled={isRotating} onPress={() => {
                       if (rotateClient) void rotateSecret(rotateClient.client_id)
                     }}>
-                      {isRotating ? 'Rotating' : 'Rotate secret'}
+                      {isRotating ? messages.rotating : messages.rotateSecret}
                     </Button>
                   </>
                 )}
