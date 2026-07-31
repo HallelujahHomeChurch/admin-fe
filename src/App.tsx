@@ -7,8 +7,8 @@ import { AppLayout } from './components/AppLayout'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
 import { OAuthCallbackPage } from './pages/OAuthCallbackPage'
-import { LocaleProvider } from './preferences/locale-context'
-import { hasCapability, hasConsoleAccess, type AdminCapability } from './lib/access-control'
+import { LocaleProvider, useLocale } from './preferences/locale-context'
+import { hasCapability, hasConsoleAccess, routeCapabilities, type AdminCapability } from './lib/access-control'
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
 const CmsPage = lazy(() => import('./pages/CmsPage').then((module) => ({ default: module.CmsPage })))
@@ -30,20 +30,20 @@ function App({ config, navigateExternal }: AppProps) {
           <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
-          <Route path="/forbidden" element={<ForbiddenPage />} />
           <Route element={<RequireAdmin />}>
             <Route element={<AppLayout />}>
               <Route index element={<Deferred><DashboardPage /></Deferred>} />
-              <Route element={<RequireCapability capability="users:manage" />}>
+              <Route path="/forbidden" element={<ForbiddenPage />} />
+              <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
               </Route>
-              <Route element={<RequireCapability capability="rbac:manage" />}>
+              <Route element={<RequireCapability capability={routeCapabilities['/access']} />}>
                 <Route path="/access" element={<Deferred><AccessPage /></Deferred>} />
               </Route>
-              <Route element={<RequireCapability capability="oauth:manage" />}>
+              <Route element={<RequireCapability capability={routeCapabilities['/oauth-clients']} />}>
                 <Route path="/oauth-clients" element={<Deferred><OAuthClientsPage /></Deferred>} />
               </Route>
-              <Route element={<RequireCapability capability="cms:read" />}>
+              <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
                 <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />
                 <Route path="/content/history" element={<Deferred><ContentModulePage module="history" /></Deferred>} />
@@ -61,29 +61,23 @@ function App({ config, navigateExternal }: AppProps) {
 }
 
 function Deferred({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<p className="inline-status">Loading</p>}>{children}</Suspense>
+  return <Suspense fallback={null}>{children}</Suspense>
 }
 
 function RequireAdmin() {
   const { profile, isBootstrapping } = useAuth()
+  const { messages } = useLocale()
   const location = useLocation()
 
   if (isBootstrapping) {
-    return (
-      <main className="center-screen">
-        <div className="loading-panel">
-          <h1>Loading admin console</h1>
-          <p>Checking your HHC account session.</p>
-        </div>
-      </main>
-    )
+    return <span className="hhc-sr-only" role="status">{messages.checkingSession}</span>
   }
 
   if (!profile) {
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 
-  if (!hasConsoleAccess(profile)) {
+  if (!hasConsoleAccess(profile) && location.pathname !== '/forbidden') {
     return <Navigate to="/forbidden" replace />
   }
 

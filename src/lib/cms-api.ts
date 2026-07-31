@@ -105,11 +105,27 @@ export class CmsApi {
     return this.client.unpublishBulletin(id, version, locale)
   }
 
+  archiveBulletin(id: string, version: number) {
+    return this.client.archiveBulletin(id, version)
+  }
+
+  restoreBulletin(id: string, version: number) {
+    return this.client.restoreBulletin(id, version)
+  }
+
   uploadFile(target: UploadTarget, file: File, signal?: AbortSignal) {
     return this.client.uploadFile(target, file, signal)
   }
 
-  listContent(module: ContentModule, params: { page?: number; pageSize?: number; status?: ContentStatus; signal?: AbortSignal } = {}) {
+  listContent(module: ContentModule, params: {
+    page?: number
+    pageSize?: number
+    query?: string
+    status?: ContentStatus
+    sort?: 'updatedAt' | 'displayDate' | 'sortOrder'
+    direction?: 'asc' | 'desc'
+    signal?: AbortSignal
+  } = {}) {
     return this.client.listContent(module, params)
   }
   getContent(module: ContentModule, id: string, signal?: AbortSignal) { return this.client.getContent(module, id, signal) }
@@ -117,6 +133,8 @@ export class CmsApi {
   updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) { return this.client.updateContent(module, id, version, input) }
   publishContent(module: ContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
   unpublishContent(module: ContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
+  archiveContent(module: ContentModule, id: string, version: number) { return this.client.archiveContent(module, id, version) }
+  restoreArchivedContent(module: ContentModule, id: string, version: number) { return this.client.restoreArchivedContent(module, id, version) }
   listContentRevisions(module: ContentModule, id: string) { return this.client.listContentRevisions(module, id) }
   restoreContentRevision(module: ContentModule, id: string, revision: number, version: number) { return this.client.restoreContentRevision(module, id, revision, version) }
   createNewsCoverUpload(id: string, input: CreateImageUploadInput, key: string) { return this.client.createNewsCoverUpload(id, input, key) }

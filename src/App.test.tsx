@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
@@ -10,6 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 	vi.unstubAllGlobals()
 	sessionStorage.clear()
+	document.cookie = 'hhc_locale=; Max-Age=0; Path=/'
 })
 
 describe('App', () => {
@@ -23,20 +25,25 @@ describe('App', () => {
 		const navigateExternal = vi.fn()
 		window.history.pushState({}, '', '/users?page=2#detail')
 
-		render(<App
-			config={{
-				accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1',
-				redirectUri: 'http://localhost:5175/oauth/callback',
-				mockApi: false,
-			}}
-			navigateExternal={navigateExternal}
-		/>)
+		render(
+			<StrictMode>
+				<App
+					config={{
+						accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1',
+						redirectUri: 'http://localhost:5175/oauth/callback',
+						mockApi: false,
+					}}
+					navigateExternal={navigateExternal}
+				/>
+			</StrictMode>,
+		)
 
 		await vi.waitFor(() => expect(navigateExternal).toHaveBeenCalledOnce())
 		const authorize = new URL(navigateExternal.mock.calls[0][0])
 		expect(authorize.origin).toBe('https://account.alive.org.tw')
 		expect(authorize.searchParams.get('client_id')).toBe('admin-web')
 		expect(screen.queryByText('Sign in required')).not.toBeInTheDocument()
+		expect(screen.queryByText('Loading admin console')).not.toBeInTheDocument()
 		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toContain('/users?page=2#detail')
 	})
 
@@ -71,9 +78,20 @@ describe('App', () => {
 		await userEvent.click(screen.getByRole('menuitem', { name: /sign out/i }))
 
 		await vi.waitFor(() => expect(navigateExternal).toHaveBeenCalledWith(
-			'http://localhost:5173/login?signed_out=1',
+			'/login?signed_out=1',
 			true,
 		))
+	})
+
+	it('keeps the signed-out admin entry stable until the user continues', async () => {
+		const fetcher = vi.fn()
+		vi.stubGlobal('fetch', fetcher)
+		window.history.pushState({}, '', '/login?signed_out=1')
+
+		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
+
+		expect(await screen.findByRole('heading', { name: 'HHC Admin' })).toBeInTheDocument()
+		expect(fetcher).not.toHaveBeenCalled()
 	})
 
 	it('shows a recoverable OAuth callback error', async () => {
@@ -83,6 +101,16 @@ describe('App', () => {
 		expect(await screen.findByRole('heading', { name: 'Cannot sign in' })).toBeInTheDocument()
 		expect(screen.getByText('Sign in was cancelled.')).toBeInTheDocument()
 		expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+	})
+
+	it('localizes the OAuth callback failure', async () => {
+		document.cookie = 'hhc_locale=zh-Hant; Path=/'
+		window.history.pushState({}, '', '/oauth/callback?error=access_denied&state=state-value')
+		render(<App config={{ mockApi: true }} />)
+
+		expect(await screen.findByRole('heading', { name: '無法登入' })).toBeInTheDocument()
+		expect(screen.getByText('登入已取消。')).toBeInTheDocument()
+		expect(screen.getByRole('button', { name: '再試一次' })).toBeInTheDocument()
 	})
   it('enters the protected console after mocked sign-in', async () => {
     window.history.pushState({}, '', '/login')
@@ -97,12 +125,15 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('heading', { name: /^overview$/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /users/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /roles & permissions/i })).toBeInTheDocument()
     const navigation = screen.getByRole('navigation', { name: 'Admin' })
+    expect(within(navigation).getByRole('link', { name: /users/i })).toBeInTheDocument()
+    expect(within(navigation).getByRole('link', { name: /roles & permissions/i })).toBeInTheDocument()
     expect(Array.from(navigation.querySelectorAll('.sidebar-nav-group-label'), (element) => element.textContent)).toContain('Website content')
     expect(screen.queryByText('CMS')).not.toBeInTheDocument()
     expect(screen.queryByText('admin@alive.org.tw')).not.toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Latest news 1/ })).toBeInTheDocument()
+    expect(screen.queryByText('RBAC backed')).not.toBeInTheDocument()
+    expect(screen.queryByText('First-party apps')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /account menu/i }))
     expect(await screen.findByText('Hi HHC Admin')).toBeInTheDocument()
@@ -134,10 +165,33 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: 'Create' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Publish/ })).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Slug')).toBeDisabled()
+    expect(await screen.findByLabelText('Slug')).toBeDisabled()
+    expect(screen.getByText('Website content').closest('details')).toHaveAttribute('open')
   })
 
-  it('blocks CMS-only users from account administration routes', async () => {
+  it('refreshes navigation permissions when the admin window regains focus', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me')
+      .mockResolvedValueOnce({
+        id: 'permission-change',
+        email: 'editor@alive.org.tw',
+        roles: [],
+        permissions: ['cms:read', 'users:manage'],
+      })
+      .mockResolvedValueOnce({
+        id: 'permission-change',
+        email: 'editor@alive.org.tw',
+        roles: [],
+        permissions: ['cms:read'],
+      })
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('link', { name: 'Users' })).toBeInTheDocument()
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument())
+  })
+
+  it('keeps the admin shell available when a CMS viewer opens a restricted route', async () => {
     vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
       id: 'cms-viewer',
       email: 'viewer@alive.org.tw',
@@ -148,6 +202,9 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Admin' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Latest news' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
 
   it('keeps weekly bulletins read-only for a CMS viewer', async () => {
@@ -199,12 +256,29 @@ describe('App', () => {
     expect(screen.queryByRole('dialog', { name: /admin navigation/i })).not.toBeInTheDocument()
   })
 
+  it('applies the same capability filtering in the mobile navigation', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'cms-viewer',
+      email: 'viewer@alive.org.tw',
+      roles: ['cms.viewer'],
+      permissions: ['cms:read'],
+    })
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /open navigation/i }))
+    const drawer = await screen.findByRole('dialog', { name: /admin navigation/i })
+    expect(within(drawer).getByRole('link', { name: 'Latest news' })).toBeInTheDocument()
+    expect(within(drawer).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+  })
+
   it('uses the shared locale for the brand and canonical legal links', async () => {
     document.cookie = 'hhc_locale=zh-Hant; Path=/'
     window.history.pushState({}, '', '/')
     render(<App config={{ mockApi: true }} />)
 
     expect((await screen.findAllByText('HHC 管理中心')).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('網站內容')).length).toBeGreaterThan(0)
     expect(screen.queryByText('Hallelujah Home Church')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: '隱私權' })).toHaveAttribute(
       'href',
@@ -215,6 +289,17 @@ describe('App', () => {
       'https://www.alive.org.tw/zh-Hant/terms-of-use',
     )
     expect(screen.getByRole('button', { name: '帳號選單' }).querySelector('.hhc-avatar')).toBeInTheDocument()
+  })
+
+  it('localizes the content editor fields and workflow status', async () => {
+    document.cookie = 'hhc_locale=zh-Hant; Path=/'
+    window.history.pushState({}, '', '/content/videos')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: '神國大樂' })).toBeInTheDocument()
+    expect(await screen.findByLabelText('YouTube 影片 ID')).toBeInTheDocument()
+    expect(screen.getByLabelText('標題')).toBeInTheDocument()
+    expect(screen.getAllByText('已發布').length).toBeGreaterThan(0)
   })
 
   it.each([
@@ -316,7 +401,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/users')
     render(<App config={{ mockApi: true }} />)
 
-    expect(await screen.findByText('page-1@example.com')).toBeInTheDocument()
+    expect((await screen.findAllByText('page-1@example.com')).length).toBeGreaterThan(0)
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect((await screen.findAllByText('page-2@example.com')).length).toBeGreaterThan(0)
     expect(listUsers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, perPage: 20 }))
@@ -363,7 +448,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
-    expect(screen.getByText('Full platform access (*)')).toBeInTheDocument()
+    expect(screen.getAllByText('*').length).toBeGreaterThan(0)
   })
 
   it('confirms user disable and role removal mutations', async () => {
@@ -377,10 +462,36 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Disable user' }))
     expect(setStatus).toHaveBeenCalledWith(expect.any(String), false)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'admin' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove admin from admin@alive.org.tw.' }))
     expect(await screen.findByRole('heading', { name: 'Remove role' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Remove role' }))
     expect(removeRole).toHaveBeenCalled()
+  })
+
+  it('does not expose stale user actions while the next detail is loading', async () => {
+    const originalGetUser = MockAdminApi.prototype.getUser
+    let resolveEditor!: (value: Awaited<ReturnType<MockAdminApi['getUser']>>) => void
+    const editorDetail = new Promise<Awaited<ReturnType<MockAdminApi['getUser']>>>((resolve) => {
+      resolveEditor = resolve
+    })
+    vi.spyOn(MockAdminApi.prototype, 'getUser').mockImplementation(function (this: MockAdminApi, userID, signal) {
+      if (userID.endsWith('7002')) return editorDetail
+      return originalGetUser.call(this, userID, signal)
+    })
+
+    window.history.pushState({}, '', '/users')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('button', { name: 'Disable' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'View editor@alive.org.tw' }))
+
+    expect(screen.getByText('Loading user details')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument()
+
+    resolveEditor(await originalGetUser.call(new MockAdminApi(), '018f0c1f-18d0-7e81-9f6f-69c456db7002'))
+    await waitFor(() => expect(screen.queryByText('Loading user details')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeInTheDocument()
   })
 
   it('does not let a stale user search replace the latest result', async () => {
@@ -404,7 +515,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     await userEvent.type(await screen.findByPlaceholderText('Search email or name'), 'latest')
-    expect(await screen.findByText('latest@example.com')).toBeInTheDocument()
+    expect((await screen.findAllByText('latest@example.com')).length).toBeGreaterThan(0)
 
     resolveInitial?.({
       users: [{
@@ -418,7 +529,7 @@ describe('App', () => {
 
     await Promise.resolve()
     expect(screen.queryByText('stale@example.com')).not.toBeInTheDocument()
-    expect(screen.getByText('latest@example.com')).toBeInTheDocument()
+    expect(screen.getAllByText('latest@example.com').length).toBeGreaterThan(0)
   })
 
   it('recovers when access data fails to load', async () => {
@@ -514,6 +625,24 @@ describe('App', () => {
 		expect(await screen.findByText('Unpublishing started.')).toBeInTheDocument()
 	})
 
+	it('archives and restores an unpublished weekly bulletin with confirmation', async () => {
+		const archive = vi.spyOn(MockCmsApi.prototype, 'archiveBulletin')
+		const restore = vi.spyOn(MockCmsApi.prototype, 'restoreBulletin')
+		window.history.pushState({}, '', '/content/bulletins')
+		render(<App config={{ mockApi: true }} />)
+
+		await userEvent.click(await screen.findByRole('button', { name: 'View bulletin 2026-07-13' }))
+		await userEvent.click(screen.getByRole('button', { name: 'Archive issue' }))
+		expect(await screen.findByRole('alertdialog', { name: 'Archive this weekly bulletin?' })).toBeInTheDocument()
+		await userEvent.click(screen.getByRole('button', { name: 'Archive' }))
+		expect(archive).toHaveBeenCalled()
+
+		await userEvent.click(await screen.findByRole('button', { name: 'Restore issue' }))
+		expect(await screen.findByRole('alertdialog', { name: 'Restore this weekly bulletin?' })).toBeInTheDocument()
+		await userEvent.click(screen.getByRole('button', { name: 'Restore' }))
+		expect(restore).toHaveBeenCalled()
+	})
+
 	it('shows publication polling failures instead of leaving stale status silently', async () => {
 		const pending = {
 			id: 'bulletin-publishing',
@@ -556,6 +685,162 @@ describe('App', () => {
     expect(await screen.findByText('Draft saved.')).toBeInTheDocument()
   })
 
+  it('loads content detail before saving so list summaries cannot erase the body', async () => {
+    const detail = {
+      id: 'news-preserve-body',
+      module: 'news' as const,
+      status: 'draft' as const,
+      version: 2,
+      isPublished: false,
+      slug: 'preserve-body',
+      displayDate: '2026-07-31',
+      coverAssetId: '',
+      featured: false,
+      translations: [{
+        locale: 'zh-Hant' as const,
+        title: '保留正文',
+        summary: '摘要',
+        body: '不可遺失的完整正文',
+        imageAlt: '',
+      }],
+      createdBy: 'admin-1',
+      updatedBy: 'admin-1',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+    vi.spyOn(MockCmsApi.prototype, 'listContent').mockResolvedValue({
+      data: [{ ...detail, translations: [{ ...detail.translations[0], body: '' }] }],
+      meta: { page: 1, pageSize: 20, total: 1 },
+    })
+    vi.spyOn(MockCmsApi.prototype, 'getContent').mockResolvedValue(detail)
+    const update = vi.spyOn(MockCmsApi.prototype, 'updateContent').mockResolvedValue({
+      ...detail,
+      version: 3,
+    })
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByDisplayValue('不可遺失的完整正文')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    expect(update).toHaveBeenCalledWith(
+      'news',
+      detail.id,
+      detail.version,
+      expect.objectContaining({
+        translations: expect.arrayContaining([
+          expect.objectContaining({ locale: 'zh-Hant', body: '不可遺失的完整正文' }),
+        ]),
+      }),
+    )
+  })
+
+  it('keeps content filters in the URL and sends them to the server', async () => {
+    const list = vi.spyOn(MockCmsApi.prototype, 'listContent')
+    window.history.pushState({}, '', '/content/news?q=summer&status=draft&sort=updatedAt%3Aasc')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByRole('heading', { name: 'Latest news' })
+    await waitFor(() => expect(list).toHaveBeenCalledWith('news', expect.objectContaining({
+      page: 1,
+      pageSize: 20,
+      query: 'summer',
+      status: 'draft',
+      sort: 'updatedAt',
+      direction: 'asc',
+    })))
+    expect(screen.getByRole('searchbox', { name: 'Search content' })).toHaveValue('summer')
+  })
+
+  it('requires confirmation before replacing unsaved content edits', async () => {
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+
+    const title = await screen.findByLabelText('Title')
+    await userEvent.type(title, ' updated')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(await screen.findByText('New Latest news')).toBeInTheDocument()
+  })
+
+  it('requires confirmation before paging away from unsaved content edits', async () => {
+    const originalList = MockCmsApi.prototype.listContent
+    vi.spyOn(MockCmsApi.prototype, 'listContent').mockImplementation(async function (this: MockCmsApi, module, params) {
+      const response = await originalList.call(this, module, params)
+      return { ...response, meta: { ...response.meta, total: 30 } }
+    })
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.type(await screen.findByLabelText('Title'), ' updated')
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    expect(window.location.search).toBe('')
+  })
+
+  it('shows revision loading failures instead of an empty revision history', async () => {
+    vi.spyOn(MockCmsApi.prototype, 'listContentRevisions').mockRejectedValue(new Error('unavailable'))
+    window.history.pushState({}, '', '/content/history')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisions' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load revision history.')
+    expect(screen.queryByText('No revisions available.')).not.toBeInTheDocument()
+  })
+
+  it('ignores stale revision history after selecting another item', async () => {
+    const first = {
+      id: 'news-first',
+      module: 'news' as const,
+      status: 'draft' as const,
+      version: 2,
+      isPublished: false,
+      slug: 'first',
+      translations: [{ locale: 'en' as const, title: 'First news', body: 'First body' }],
+      createdBy: 'admin-1',
+      updatedBy: 'admin-1',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+    const second = { ...first, id: 'news-second', slug: 'second', version: 9, translations: [{ locale: 'en' as const, title: 'Second news', body: 'Second body' }] }
+    vi.spyOn(MockCmsApi.prototype, 'listContent').mockResolvedValue({ data: [first, second], meta: { page: 1, pageSize: 20, total: 2 } })
+    vi.spyOn(MockCmsApi.prototype, 'getContent').mockImplementation(async (_module, id) => id === first.id ? first : second)
+    let resolveFirst!: (value: Awaited<ReturnType<MockCmsApi['listContentRevisions']>>) => void
+    const firstRevisions = new Promise<Awaited<ReturnType<MockCmsApi['listContentRevisions']>>>((resolve) => { resolveFirst = resolve })
+    vi.spyOn(MockCmsApi.prototype, 'listContentRevisions')
+      .mockReturnValueOnce(firstRevisions)
+      .mockResolvedValueOnce([{ version: 9, snapshot: second, createdBy: 'admin-1', createdAt: second.updatedAt }])
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisions' }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: /Second news/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisions' }))
+    expect(await screen.findByText('Version 9')).toBeInTheDocument()
+    resolveFirst([{ version: 2, snapshot: first, createdBy: 'admin-1', createdAt: first.updatedAt }])
+
+    await waitFor(() => expect(screen.queryByText('Version 2')).not.toBeInTheDocument())
+    expect(screen.getByText('Version 9')).toBeInTheDocument()
+  })
+
+  it('submits a revision restore only once while it is pending', async () => {
+    let finishRestore!: (value: Awaited<ReturnType<MockCmsApi['restoreContentRevision']>>) => void
+    const pendingRestore = new Promise<Awaited<ReturnType<MockCmsApi['restoreContentRevision']>>>((resolve) => { finishRestore = resolve })
+    const restore = vi.spyOn(MockCmsApi.prototype, 'restoreContentRevision').mockReturnValue(pendingRestore)
+    window.history.pushState({}, '', '/content/history')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisions' }))
+    const restoreButton = await screen.findByRole('button', { name: 'Restore' })
+    await userEvent.dblClick(restoreButton)
+    expect(restore).toHaveBeenCalledTimes(1)
+    finishRestore(await new MockCmsApi().getContent('history', 'history-1'))
+  })
+
   it('requires confirmation before changing content publication', async () => {
     const unpublish = vi.spyOn(MockCmsApi.prototype, 'unpublishContent')
     window.history.pushState({}, '', '/content/history')
@@ -566,6 +851,23 @@ describe('App', () => {
     expect(await screen.findByRole('alertdialog', { name: 'Unpublish the live content?' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
     expect(unpublish).toHaveBeenCalled()
+  })
+
+  it('archives and restores unpublished content with explicit confirmation', async () => {
+    const archive = vi.spyOn(MockCmsApi.prototype, 'archiveContent')
+    const restore = vi.spyOn(MockCmsApi.prototype, 'restoreArchivedContent')
+    window.history.pushState({}, '', '/content/news')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Archive this content?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Archive' }))
+    expect(archive).toHaveBeenCalled()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Restore this content?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    expect(restore).toHaveBeenCalled()
   })
 
   it('keeps live content removable while draft changes are pending', async () => {

@@ -1,10 +1,17 @@
+import { Link } from 'react-router-dom'
+
+import { useLocale } from '../preferences/locale-context'
+
 export function ForbiddenPage() {
+  const { messages } = useLocale()
+
   return (
-    <main className="center-screen">
-      <div className="loading-panel">
-        <h1>Access denied</h1>
-        <p>Your account is signed in but does not have admin permissions.</p>
-      </div>
-    </main>
+    <section className="page-stack">
+      <header className="page-header">
+        <h1>{messages.accessDenied}</h1>
+      </header>
+      <p>{messages.accessDeniedDescription}</p>
+      <Link className="text-link" to="/">{messages.backToOverview}</Link>
+    </section>
   )
 }

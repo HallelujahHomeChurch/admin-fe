@@ -64,6 +64,12 @@ export function AuthProvider({
   const [isBootstrapping, setIsBootstrapping] = useState(true)
   const [authError, setAuthError] = useState<string | null>(null)
   const [logoutError, setLogoutError] = useState<string | null>(null)
+  const authorizationRef = useRef<Promise<void> | null>(null)
+  const bootstrapRef = useRef<Promise<
+    | { kind: 'authenticated'; token: string; profile: Profile }
+    | { kind: 'idle' }
+    | { kind: 'redirected' }
+  > | null>(null)
 
   const writeAccessToken = useCallback((token: string | null) => {
     tokenRef.current = token
@@ -94,10 +100,18 @@ export function AuthProvider({
     return nextProfile
   }, [api])
 
-  const beginAuthorization = useCallback(async (returnTo: string) => {
-    const transaction = await createOAuthTransaction(returnTo)
-    saveOAuthTransaction(transaction)
-    navigateExternal(buildAuthorizeUrl(config, transaction).toString())
+  const beginAuthorization = useCallback((returnTo: string) => {
+    if (authorizationRef.current) return authorizationRef.current
+    const request = (async () => {
+      const transaction = await createOAuthTransaction(returnTo)
+      saveOAuthTransaction(transaction)
+      navigateExternal(buildAuthorizeUrl(config, transaction).toString())
+    })()
+    authorizationRef.current = request
+    void request.catch(() => {
+      authorizationRef.current = null
+    })
+    return request
   }, [config, navigateExternal])
 
   const signIn = useCallback(async (returnTo = currentReturnTo(window.location)) => {
@@ -138,59 +152,73 @@ export function AuthProvider({
       await api.logoutAll()
       writeAccessToken(null)
       setProfile(null)
-      navigateExternal(`${config.accountSiteUrl}/login?signed_out=1`, true)
+      navigateExternal('/login?signed_out=1', true)
     } catch {
       setLogoutError('Unable to sign out. Try again.')
     }
-  }, [api, config.accountSiteUrl, navigateExternal, writeAccessToken])
+  }, [api, navigateExternal, writeAccessToken])
 
   useEffect(() => {
     let alive = true
 
-    async function bootstrap() {
-      if (window.location.pathname === '/oauth/callback') {
-        setIsBootstrapping(false)
-        return
-      }
-
-      if (!config.mockApi) {
-        const session = await api.getSession()
-        if (!session.authenticated) {
-          await beginAuthorization(currentReturnTo(window.location))
-          return
+    if (!bootstrapRef.current) {
+      bootstrapRef.current = (async () => {
+        if (window.location.pathname === '/oauth/callback') return { kind: 'idle' as const }
+        if (
+          window.location.pathname === '/login' &&
+          new URLSearchParams(window.location.search).get('signed_out') === '1'
+        ) {
+          return { kind: 'idle' as const }
         }
-      }
 
-      const token = await api.refreshAccessToken()
-      if (!alive) return
-      if (token) {
-        writeAccessToken(token)
-        await refreshProfile().catch(() => {
-          writeAccessToken(null)
-          setProfile(null)
-        })
-        if (alive) setIsBootstrapping(false)
-        return
-      }
-      if (config.mockApi) {
-        if (alive) setIsBootstrapping(false)
-        return
-      }
-      await beginAuthorization(currentReturnTo(window.location))
+        if (!config.mockApi) {
+          const session = await api.getSession()
+          if (!session.authenticated) {
+            await beginAuthorization(currentReturnTo(window.location))
+            return { kind: 'redirected' as const }
+          }
+        }
+
+        const token = await api.refreshAccessToken()
+        if (token) {
+          return { kind: 'authenticated' as const, token, profile: await api.me() }
+        }
+        if (config.mockApi) return { kind: 'idle' as const }
+        await beginAuthorization(currentReturnTo(window.location))
+        return { kind: 'redirected' as const }
+      })()
     }
 
-    bootstrap().catch(() => {
-      if (!alive) return
-      writeAccessToken(null)
-      setProfile(null)
-      setAuthError('Unable to check your HHC account. Try again.')
-      setIsBootstrapping(false)
-    })
+    bootstrapRef.current
+      .then((result) => {
+        if (!alive || result.kind === 'redirected') return
+        if (result.kind === 'authenticated') {
+          writeAccessToken(result.token)
+          setProfile(result.profile)
+        }
+        setIsBootstrapping(false)
+      })
+      .catch(() => {
+        if (!alive) return
+        writeAccessToken(null)
+        setProfile(null)
+        setAuthError('Unable to check your HHC account. Try again.')
+        setIsBootstrapping(false)
+      })
 
     return () => {
       alive = false
     }
-  }, [api, beginAuthorization, config.mockApi, refreshProfile, writeAccessToken])
+  }, [api, beginAuthorization, config.mockApi, writeAccessToken])
+
+  useEffect(() => {
+    if (!profile) return
+    const refreshPermissions = () => {
+      void refreshProfile().catch(() => undefined)
+    }
+    window.addEventListener('focus', refreshPermissions)
+    return () => window.removeEventListener('focus', refreshPermissions)
+  }, [profile, refreshProfile])
 
   const value = useMemo(() => ({
     api,

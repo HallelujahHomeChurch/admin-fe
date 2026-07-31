@@ -7,9 +7,14 @@ import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { StatusBadge } from '../components/StatusBadge'
 import type { AdminUserDetail, AdminUserSummary, Permission, Role } from '../lib/api'
+import { useLocale } from '../preferences/locale-context'
 
 const DEFAULT_USERS_PER_PAGE = 20
 const PAGE_SIZES = [20, 50, 100]
+type UserTarget = { userID: string; email: string }
+type RoleAction = UserTarget & { role: Role; remove: boolean }
+type StatusAction = UserTarget & { isActive: boolean }
+type PermissionAction = UserTarget & { code: string }
 
 function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === 'AbortError'
@@ -24,6 +29,7 @@ function providerLabel(provider: string) {
 
 export function UsersPage() {
   const { api } = useAuth()
+  const { messages } = useLocale()
   const [searchParams, setSearchParams] = useSearchParams()
   const querySearch = searchParams.get('search')?.trim() ?? ''
   const roleFilter = searchParams.get('role')?.trim() ?? ''
@@ -38,16 +44,18 @@ export function UsersPage() {
   const [search, setSearch] = useState(querySearch)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isDetailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
   const [total, setTotal] = useState(0)
   const [retryKey, setRetryKey] = useState(0)
   const [message, setMessage] = useState<string | null>(null)
   const [mutationError, setMutationError] = useState<string | null>(null)
   const [isMutating, setMutating] = useState(false)
-  const [roleAction, setRoleAction] = useState<{ role: Role; remove: boolean } | null>(null)
-  const [statusAction, setStatusAction] = useState<boolean | null>(null)
-  const [permissionToRemove, setPermissionToRemove] = useState<string | null>(null)
+  const [roleAction, setRoleAction] = useState<RoleAction | null>(null)
+  const [statusAction, setStatusAction] = useState<StatusAction | null>(null)
+  const [permissionToRemove, setPermissionToRemove] = useState<PermissionAction | null>(null)
   const requestSequence = useRef(0)
+  const detailRequestSequence = useRef(0)
 
   const updateSearchParams = useCallback((updates: { search?: string; role?: string; page?: number; perPage?: number }) => {
     const next = new URLSearchParams(searchParams)
@@ -62,6 +70,7 @@ export function UsersPage() {
     () => users.find((user) => user.id === selectedUserID) ?? users[0] ?? null,
     [selectedUserID, users],
   )
+  const selectedDetailID = selectedUser?.id ?? null
 
   useEffect(() => {
     if (search.trim() === querySearch) return
@@ -82,12 +91,12 @@ export function UsersPage() {
         setRoles(nextRoles)
         setPermissions(nextPermissions)
       } catch {
-        if (active) setMessage('Unable to load access options.')
+        if (active) setMessage(messages.loadAccessOptionsError)
       }
     }
     void loadReferenceData()
     return () => { active = false }
-  }, [api])
+  }, [api, messages.loadAccessOptionsError])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -113,98 +122,114 @@ export function UsersPage() {
         setTotal(response.total)
         setSelectedUserID((current) => response.users.some((user) => user.id === current) ? current : response.users[0]?.id ?? null)
       } catch (nextError) {
-        if (sequence === requestSequence.current && !isAbortError(nextError)) setError('Unable to load users.')
+        if (sequence === requestSequence.current && !isAbortError(nextError)) setError(messages.loadUsersError)
       } finally {
         if (sequence === requestSequence.current && !controller.signal.aborted) setIsLoading(false)
       }
     }
     void loadUsers()
     return () => controller.abort()
-  }, [api, page, perPage, querySearch, retryKey, roleFilter, updateSearchParams])
+  }, [api, messages.loadUsersError, page, perPage, querySearch, retryKey, roleFilter, updateSearchParams])
 
   useEffect(() => {
     const controller = new AbortController()
+    const sequence = ++detailRequestSequence.current
     async function loadDetail() {
-      if (!selectedUser) {
-        setDetail(null)
+      setDetail(null)
+      setDetailError(null)
+      if (!selectedDetailID) {
+        setDetailLoading(false)
         return
       }
-      setDetailError(null)
+      setDetailLoading(true)
       try {
-        setDetail(await api.getUser(selectedUser.id, controller.signal))
+        const nextDetail = await api.getUser(selectedDetailID, controller.signal)
+        if (sequence === detailRequestSequence.current) setDetail(nextDetail)
       } catch (nextError) {
-        if (!isAbortError(nextError)) setDetailError('Unable to load user details.')
+        if (sequence === detailRequestSequence.current && !isAbortError(nextError)) {
+          setDetailError(messages.loadUserDetailsError)
+        }
+      } finally {
+        if (sequence === detailRequestSequence.current && !controller.signal.aborted) {
+          setDetailLoading(false)
+        }
       }
     }
     void loadDetail()
     return () => controller.abort()
-  }, [api, selectedUser])
+  }, [api, messages.loadUserDetailsError, selectedDetailID])
 
   async function refreshCurrentPage() {
     setRetryKey((current) => current + 1)
   }
 
   async function changeRole() {
-    if (!detail || !roleAction) return
+    if (!roleAction) return
+    const target = roleAction
     setMutating(true)
     setMutationError(null)
     try {
-      if (roleAction.remove) await api.removeRolesFromUser(detail.id, [roleAction.role.id])
-      else await api.assignRolesToUser(detail.id, [roleAction.role.id])
-      setDetail(await api.getUser(detail.id))
+      if (target.remove) await api.removeRolesFromUser(target.userID, [target.role.id])
+      else await api.assignRolesToUser(target.userID, [target.role.id])
+      const nextDetail = await api.getUser(target.userID)
+      setDetail((current) => current?.id === target.userID ? nextDetail : current)
       await refreshCurrentPage()
-      setMessage('User roles updated.')
+      setMessage(messages.userRolesUpdated)
       setRoleAction(null)
     } catch {
-      setMutationError('Unable to update this role. The last active administrator cannot be removed.')
+      setMutationError(messages.updateUserRoleError)
     } finally {
       setMutating(false)
     }
   }
 
-  async function addPermission(code: string) {
-    if (!detail) return
+  async function addPermission(userID: string, code: string) {
     setMutating(true)
     setMutationError(null)
     try {
-      await api.addDirectPermissionsToUser(detail.id, [code])
-      setDetail(await api.getUser(detail.id))
-      setMessage('Direct permission added.')
+      await api.addDirectPermissionsToUser(userID, [code])
+      const nextDetail = await api.getUser(userID)
+      setDetail((current) => current?.id === userID ? nextDetail : current)
+      setMessage(messages.directPermissionAdded)
     } catch {
-      setMutationError('Unable to add this direct permission.')
+      setMutationError(messages.addDirectPermissionError)
     } finally {
       setMutating(false)
     }
   }
 
-  async function removePermission(code: string) {
-    if (!detail) return
+  async function removePermission() {
+    if (!permissionToRemove) return
+    const target = permissionToRemove
     setMutating(true)
     setMutationError(null)
     try {
-      await api.removeDirectPermissionsFromUser(detail.id, [code])
-      setDetail(await api.getUser(detail.id))
-      setMessage('Direct permission removed.')
+      await api.removeDirectPermissionsFromUser(target.userID, [target.code])
+      const nextDetail = await api.getUser(target.userID)
+      setDetail((current) => current?.id === target.userID ? nextDetail : current)
+      setMessage(messages.directPermissionRemoved)
       setPermissionToRemove(null)
     } catch {
-      setMutationError('Unable to remove this direct permission.')
+      setMutationError(messages.removeDirectPermissionError)
     } finally {
       setMutating(false)
     }
   }
 
   async function changeStatus() {
-    if (!detail || statusAction === null) return
+    if (!statusAction) return
+    const target = statusAction
     setMutating(true)
     setMutationError(null)
     try {
-      await api.setUserStatus(detail.id, statusAction)
-      setDetail(await api.getUser(detail.id))
+      await api.setUserStatus(target.userID, target.isActive)
+      const nextDetail = await api.getUser(target.userID)
+      setDetail((current) => current?.id === target.userID ? nextDetail : current)
       await refreshCurrentPage()
-      setMessage(statusAction ? 'User enabled.' : 'User disabled and active sessions revoked.')
+      setMessage(target.isActive ? messages.userEnabled : messages.userDisabled)
       setStatusAction(null)
     } catch {
-      setMutationError('Unable to change this user status. At least one active administrator is required.')
+      setMutationError(messages.changeUserStatusError)
     } finally {
       setMutating(false)
     }
@@ -214,24 +239,24 @@ export function UsersPage() {
     <section className="page-stack">
       <header className="page-header">
         <div>
-          <h1>Users</h1>
+          <h1>{messages.users}</h1>
         </div>
       </header>
 
       <div className="toolbar">
         <label className="search-field">
           <Search size={17} aria-hidden="true" />
-          <span className="sr-only">Search users</span>
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search email or name" />
+          <span className="sr-only">{messages.searchUsers}</span>
+          <input aria-label={messages.searchUsers} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={messages.searchUsersPlaceholder} />
         </label>
         <SharedSelect
-          label="Filter by role"
-          items={[{id: 'all', label: 'All roles'}, ...roles.map((role) => ({id: role.name, label: role.name}))]}
+          label={messages.filterByRole}
+          items={[{id: 'all', label: messages.allRoles}, ...roles.map((role) => ({id: role.name, label: role.name}))]}
           selectedKey={roleFilter || 'all'}
           onSelectionChange={(key) => updateSearchParams({role: key === 'all' ? '' : key, page: 1})}
         />
         <SharedSelect
-          label="Rows per page"
+          label={messages.rowsPerPage}
           items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))}
           selectedKey={String(perPage)}
           onSelectionChange={(key) => updateSearchParams({ perPage: Number(key), page: 1 })}
@@ -243,41 +268,41 @@ export function UsersPage() {
       {error ? (
         <div className="error-notice" role="alert">
           <span>{error}</span>
-          <Button size="sm" variant="outline" onPress={() => void refreshCurrentPage()}>Retry</Button>
+          <Button size="sm" variant="outline" onPress={() => void refreshCurrentPage()}>{messages.retry}</Button>
         </div>
       ) : null}
 
       <div className="split-view">
         <Card className="table-card">
           <Card.Header>
-            <Card.Title>Directory</Card.Title>
-            <Card.Description>{isLoading ? 'Loading users' : `${total} users`}</Card.Description>
+            <Card.Title>{messages.directory}</Card.Title>
+            <Card.Description>{isLoading ? messages.loadingUsers : `${total} ${messages.users}`}</Card.Description>
           </Card.Header>
           <Card.Content>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Email</th>
-                  <th>Roles</th>
-                  <th>MFA</th>
+                  <th>{messages.email}</th>
+                  <th>{messages.roles}</th>
+                  <th>{messages.mfa}</th>
                 </tr>
               </thead>
               <tbody aria-busy={isLoading}>
                 {!isLoading && !error && users.length === 0 ? (
-                  <tr><td colSpan={3} className="empty-table-cell">No users match these filters.</td></tr>
+                  <tr><td colSpan={3} className="empty-table-cell">{messages.noUsers}</td></tr>
                 ) : null}
                 {users.map((user) => (
                   <tr key={user.id} className={user.id === selectedUser?.id ? 'is-selected' : undefined}>
                     <td>
-                      <button className="table-row-action" type="button" onClick={() => setSelectedUserID(user.id)} aria-label={`View ${user.email}`}>
+                      <button className="table-row-action" type="button" onClick={() => setSelectedUserID(user.id)} aria-label={formatMessage(messages.viewUser, { email: user.email })}>
                         <strong>{user.email}</strong>
-                        <span>{[user.first_name, user.last_name].filter(Boolean).join(' ') || 'No name'}</span>
+                        <span>{[user.first_name, user.last_name].filter(Boolean).join(' ') || messages.noName}</span>
                       </button>
                     </td>
-                    <td>{user.roles.join(', ') || 'none'}</td>
+                    <td>{user.roles.join(', ') || messages.none}</td>
                     <td>
                       <StatusBadge tone={user.mfa_enabled ? 'success' : 'warning'}>
-                        {user.mfa_enabled ? 'Enabled' : 'Off'}
+                        {user.mfa_enabled ? messages.enabled : messages.off}
                       </StatusBadge>
                     </td>
                   </tr>
@@ -288,41 +313,43 @@ export function UsersPage() {
               page={page}
               totalPages={Math.ceil(total / perPage)}
               onPageChange={(nextPage) => updateSearchParams({ page: nextPage })}
-              labels={{ previous: 'Previous', next: 'Next' }}
+              labels={{ previous: messages.previous, next: messages.next }}
             />
           </Card.Content>
         </Card>
 
         <Card className="inspector-card">
           <Card.Header>
-            <Card.Title>User detail</Card.Title>
-            <Card.Description>{detail?.email ?? 'Select a user'}</Card.Description>
+            <Card.Title>{messages.userDetail}</Card.Title>
+            <Card.Description>{detail?.email ?? selectedUser?.email ?? messages.selectUser}</Card.Description>
           </Card.Header>
           <Card.Content>
-            {detailError ? <p className="error-copy" role="alert">{detailError}</p> : detail ? (
+            {detailError ? <p className="error-copy" role="alert">{detailError}</p> : isDetailLoading ? (
+              <p className="muted-copy">{messages.loadingUserDetails}</p>
+            ) : detail ? (
               <div className="inspector-stack">
                 <dl className="detail-list">
                   <div>
-                    <dt>Status</dt>
+                    <dt>{messages.status}</dt>
                     <dd>
-                      {detail.is_active ? 'Active' : 'Inactive'}
-                      <Button size="sm" variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating} onPress={() => setStatusAction(!detail.is_active)}>
-                        {detail.is_active ? 'Disable' : 'Enable'}
+                      {detail.is_active ? messages.active : messages.inactive}
+                      <Button size="sm" variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating} onPress={() => setStatusAction({userID: detail.id, email: detail.email, isActive: !detail.is_active})}>
+                        {detail.is_active ? messages.disable : messages.enable}
                       </Button>
                     </dd>
                   </div>
                   <div>
-                    <dt>Email</dt>
-                    <dd>{detail.is_email_verified ? 'Verified' : 'Not verified'}</dd>
+                    <dt>{messages.email}</dt>
+                    <dd>{detail.is_email_verified ? messages.verified : messages.notVerified}</dd>
                   </div>
                   <div>
-                    <dt>MFA</dt>
-                    <dd>{detail.mfa.enabled ? detail.mfa.methods.map((method) => method.type).join(', ') : 'Off'}</dd>
+                    <dt>{messages.mfa}</dt>
+                    <dd>{detail.mfa.enabled ? detail.mfa.methods.map((method) => method.type === 'totp' ? messages.authenticatorApp : method.type).join(', ') : messages.off}</dd>
                   </div>
                 </dl>
 
                 <section>
-                  <h3>Linked accounts</h3>
+                  <h3>{messages.linkedAccounts}</h3>
                   {detail.linked_identities.length ? (
                     <div className="chip-row">
                       {detail.linked_identities.map((identity) => (
@@ -332,12 +359,12 @@ export function UsersPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="muted-copy">No linked accounts.</p>
+                    <p className="muted-copy">{messages.noLinkedAccounts}</p>
                   )}
                 </section>
 
                 <section>
-                  <h3>Roles</h3>
+                  <h3>{messages.roles}</h3>
                   <div className="chip-row">
                     {roles.map((role) => (
                       <Button
@@ -345,7 +372,8 @@ export function UsersPage() {
                         size="sm"
                         variant={detail.roles.includes(role.name) ? 'primary' : 'outline'}
                         isDisabled={isMutating}
-                        onPress={() => setRoleAction({ role, remove: detail.roles.includes(role.name) })}
+                        aria-label={formatMessage(detail.roles.includes(role.name) ? messages.removeRoleBody : messages.assignRoleBody, { role: role.name, email: detail.email })}
+                        onPress={() => setRoleAction({userID: detail.id, email: detail.email, role, remove: detail.roles.includes(role.name)})}
                       >
                         {role.name}
                       </Button>
@@ -354,44 +382,37 @@ export function UsersPage() {
                 </section>
 
                 <section>
-                  <h3>Effective permissions</h3>
+                  <h3>{messages.effectivePermissions}</h3>
                   <div className="chip-row">
-                    {(detail.effective_permissions ?? []).map((code) => {
-                      const description = permissions.find((permission) => permission.code === code)?.description
-                      return (
-                        <StatusBadge key={code}>
-                          {description ? `${description} (${code})` : code}
-                        </StatusBadge>
-                      )
-                    })}
+                    {(detail.effective_permissions ?? []).map((code) => <StatusBadge key={code}>{code}</StatusBadge>)}
                   </div>
                 </section>
 
                 <section>
-                  <h3>Direct permissions</h3>
+                  <h3>{messages.directPermissions}</h3>
                   <div className="chip-row">
                     {detail.direct_permissions.map((permission) => (
                       <Button
                         key={permission}
-                        aria-label={`Remove permission ${permission}`}
+                        aria-label={formatMessage(messages.removePermissionBody, { code: permission, email: detail.email })}
                         size="sm"
                         variant="secondary"
-                        onPress={() => setPermissionToRemove(permission)}
+                        onPress={() => setPermissionToRemove({userID: detail.id, email: detail.email, code: permission})}
                       >
                         {permission}
                       </Button>
                     ))}
                   </div>
                   <SharedSelect
-                    label="Add permission"
+                    label={messages.addPermission}
                     items={permissions.map((permission) => ({id: permission.code, label: permission.code}))}
                     isDisabled={isMutating}
-                    onSelectionChange={(key) => void addPermission(key)}
+                    onSelectionChange={(key) => void addPermission(detail.id, key)}
                   />
                 </section>
               </div>
             ) : (
-              <p>No user selected.</p>
+              <p>{messages.noUserSelected}</p>
             )}
           </Card.Content>
         </Card>
@@ -402,24 +423,23 @@ export function UsersPage() {
           <Modal.Container className="modal-container" placement="center">
             <Modal.Dialog className="modal-dialog">
               <Modal.Header>
-                <Modal.Heading>Remove direct permission</Modal.Heading>
+                <Modal.Heading>{messages.removeDirectPermission}</Modal.Heading>
               </Modal.Header>
               <Modal.Body className="modal-form-grid">
-                <p className="modal-copy">Remove {permissionToRemove} from {detail?.email}.</p>
+                <p className="modal-copy">{formatMessage(messages.removePermissionBody, { code: permissionToRemove?.code ?? '', email: permissionToRemove?.email ?? '' })}</p>
               </Modal.Body>
               <Modal.Footer className="modal-actions">
                 <Button variant="ghost" onPress={() => setPermissionToRemove(null)}>
-                  Cancel
+                  {messages.cancel}
                 </Button>
                 <Button
                   variant="danger"
                   onPress={async () => {
-                    if (!permissionToRemove) return
-                    await removePermission(permissionToRemove)
+                    await removePermission()
                   }}
                   isDisabled={isMutating}
                 >
-                  {isMutating ? 'Removing' : 'Remove permission'}
+                  {isMutating ? messages.removing : messages.removePermission}
                 </Button>
               </Modal.Footer>
             </Modal.Dialog>
@@ -432,17 +452,17 @@ export function UsersPage() {
           <Modal.Container className="modal-container" placement="center">
             <Modal.Dialog className="modal-dialog">
               <Modal.Header>
-                <Modal.Heading>{roleAction?.remove ? 'Remove role' : 'Assign role'}</Modal.Heading>
+                <Modal.Heading>{roleAction?.remove ? messages.removeRole : messages.assignRole}</Modal.Heading>
               </Modal.Header>
               <Modal.Body className="modal-form-grid">
                 <p className="modal-copy">
-                  {roleAction?.remove ? 'Remove' : 'Assign'} {roleAction?.role.name} {roleAction?.remove ? 'from' : 'to'} {detail?.email}.
+                  {formatMessage(roleAction?.remove ? messages.removeRoleBody : messages.assignRoleBody, { role: roleAction?.role.name ?? '', email: roleAction?.email ?? '' })}
                 </p>
               </Modal.Body>
               <Modal.Footer className="modal-actions">
-                <Button variant="ghost" onPress={() => setRoleAction(null)}>Cancel</Button>
+                <Button variant="ghost" onPress={() => setRoleAction(null)}>{messages.cancel}</Button>
                 <Button variant={roleAction?.remove ? 'danger' : 'primary'} isDisabled={isMutating} onPress={() => void changeRole()}>
-                  {isMutating ? 'Updating' : roleAction?.remove ? 'Remove role' : 'Assign role'}
+                  {isMutating ? messages.updating : roleAction?.remove ? messages.removeRole : messages.assignRole}
                 </Button>
               </Modal.Footer>
             </Modal.Dialog>
@@ -455,17 +475,17 @@ export function UsersPage() {
           <Modal.Container className="modal-container" placement="center">
             <Modal.Dialog className="modal-dialog">
               <Modal.Header>
-                <Modal.Heading>{statusAction ? 'Enable user' : 'Disable user'}</Modal.Heading>
+                <Modal.Heading>{statusAction?.isActive ? messages.enableUser : messages.disableUser}</Modal.Heading>
               </Modal.Header>
               <Modal.Body className="modal-form-grid">
                 <p className="modal-copy">
-                  {statusAction ? `Allow ${detail?.email} to sign in again.` : `Disable ${detail?.email} and revoke all active sessions.`}
+                  {formatMessage(statusAction?.isActive ? messages.enableUserBody : messages.disableUserBody, { email: statusAction?.email ?? '' })}
                 </p>
               </Modal.Body>
               <Modal.Footer className="modal-actions">
-                <Button variant="ghost" onPress={() => setStatusAction(null)}>Cancel</Button>
-                <Button variant={statusAction ? 'primary' : 'danger'} isDisabled={isMutating} onPress={() => void changeStatus()}>
-                  {isMutating ? 'Updating' : statusAction ? 'Enable user' : 'Disable user'}
+                <Button variant="ghost" onPress={() => setStatusAction(null)}>{messages.cancel}</Button>
+                <Button variant={statusAction?.isActive ? 'primary' : 'danger'} isDisabled={isMutating} onPress={() => void changeStatus()}>
+                  {isMutating ? messages.updating : statusAction?.isActive ? messages.enableUser : messages.disableUser}
                 </Button>
               </Modal.Footer>
             </Modal.Dialog>
@@ -484,4 +504,8 @@ function positiveInteger(value: string | null, fallback: number) {
 function setOptionalParam(params: URLSearchParams, key: string, value: string) {
   if (value) params.set(key, value)
   else params.delete(key)
+}
+
+function formatMessage(template: string, values: Record<string, string>) {
+  return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template)
 }
