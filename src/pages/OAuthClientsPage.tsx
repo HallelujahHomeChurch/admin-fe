@@ -81,10 +81,10 @@ export function OAuthClientsPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>{messages.client}</th>
-                <th>{messages.clientType}</th>
-                <th>{messages.redirectUris}</th>
-                <th></th>
+                <th scope="col">{messages.client}</th>
+                <th scope="col">{messages.clientType}</th>
+                <th scope="col">{messages.redirectUris}</th>
+                <th scope="col">{messages.rotate}</th>
               </tr>
             </thead>
             <tbody>
@@ -97,7 +97,11 @@ export function OAuthClientsPage() {
                   <td>{client.client_type}</td>
                   <td>{client.redirect_uris.join(', ')}</td>
                   <td>
-                    <Button size="sm" variant="outline" onPress={() => setRotateClient(client)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onPress={() => setRotateClient(client)}
+                    >
                       {messages.rotate}
                     </Button>
                   </td>

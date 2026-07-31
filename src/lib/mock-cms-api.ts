@@ -12,7 +12,7 @@ import type {
 } from './cms-api'
 
 const now = new Date().toISOString()
-const bulletins: BulletinIssue[] = [
+const initialBulletins: BulletinIssue[] = [
   {
     id: 'bulletin-2026-07-13', issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
     createdBy: 'admin-1', updatedBy: 'admin-1',
@@ -30,11 +30,19 @@ const bulletins: BulletinIssue[] = [
   },
 ]
 
-const contentItems: ContentItem[] = [
+const initialContentItems: ContentItem[] = [
   { id: 'news-1', module: 'news', status: 'draft', version: 1, isPublished: false, slug: 'summer-gathering', displayDate: '2026-07-13', coverAssetId: '', featured: true, translations: [{ locale: 'zh-Hant', title: '夏季聚會', summary: '一起參與夏季聚會。', body: '活動內容', imageAlt: '夏季聚會' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
   { id: 'history-1', module: 'history', status: 'published', version: 2, isPublished: true, publishedVersion: 2, sortOrder: 10, translations: [{ locale: 'zh-Hant', title: '教會獻堂', dateLabel: '1990年9月2日', body: '哈利路亞家教會獻堂。' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
   { id: 'video-1', module: 'videos', status: 'published', version: 2, isPublished: true, publishedVersion: 2, youtubeVideoId: 'K3ckFWeSQ-k', homeEligible: true, translations: [{ locale: 'zh-Hant', title: '為祢而闖', imageAlt: '為祢而闖' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
 ]
+
+let bulletins = structuredClone(initialBulletins)
+let contentItems = structuredClone(initialContentItems)
+
+export function resetMockCmsApi() {
+  bulletins = structuredClone(initialBulletins)
+  contentItems = structuredClone(initialContentItems)
+}
 
 export class MockCmsApi {
   async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; signal?: AbortSignal } = {}) {
