@@ -1,4 +1,4 @@
-import { Button, Card, Form, Input, Label, Modal, TextField } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Form, Input, Label, Modal, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../auth/auth-context'
@@ -8,6 +8,7 @@ import { useLocale } from '../preferences/locale-context'
 export function OAuthClientsPage() {
   const { api } = useAuth()
   const { messages } = useLocale()
+  const toast = useToast()
   const [clients, setClients] = useState<OAuthClient[]>([])
   const [clientName, setClientName] = useState('')
   const [redirectUri, setRedirectUri] = useState('')
@@ -46,6 +47,7 @@ export function OAuthClientsPage() {
       setClientName('')
       setRedirectUri('')
       setCreateDialogOpen(false)
+      toast.add({ message: messages.clientCreated, tone: 'success' })
       await load()
     } catch { setError(messages.createOAuthError) }
   }
@@ -60,25 +62,18 @@ export function OAuthClientsPage() {
   }
 
   return (
-    <section className="page-stack">
-      <header className="page-header">
-        <div>
-          <h1>{messages.oauthClients}</h1>
-        </div>
+    <section className="page-stack cms-list-page">
+      <h1 className="sr-only">{messages.oauthClients}</h1>
+      <div className="list-toolbar"><span />
         <div className="page-actions">
           <Button onPress={() => setCreateDialogOpen(true)}>{messages.createOAuthClient}</Button>
         </div>
-      </header>
+      </div>
 
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>{messages.retry}</Button></div> : null}
 
-      <Card className="table-card">
-        <Card.Header>
-          <Card.Title>{messages.registeredClients}</Card.Title>
-          <Card.Description>{isLoading ? messages.loadingClients : `${clients.length} ${messages.client}`}</Card.Description>
-        </Card.Header>
-        <Card.Content>
-          <table className="data-table">
+      <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{clients.length} {messages.client}</div>}>
+          <table className="data-table" aria-busy={isLoading}>
             <thead>
               <tr>
                 <th scope="col">{messages.client}</th>
@@ -109,8 +104,7 @@ export function OAuthClientsPage() {
               ))}
             </tbody>
           </table>
-        </Card.Content>
-      </Card>
+      </DataTableFrame>
 
       <Modal isOpen={isCreateDialogOpen} onOpenChange={setCreateDialogOpen}>
         <Modal.Backdrop className="modal-backdrop">

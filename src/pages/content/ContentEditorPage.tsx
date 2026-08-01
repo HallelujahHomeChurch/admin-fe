@@ -1,10 +1,9 @@
-import { AlertDialog, Button, Dialog, Tabs } from '@hallelujahhomechurch/ui'
-import { RotateCcw } from 'lucide-react'
+import { AlertDialog, Button, Dialog, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { ArrowLeft, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
-import { StatusBadge } from '../../components/StatusBadge'
 import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
 import type { AssetStatus, ContentItem, ContentModule, ContentRevision, ContentStatus, ContentWriteInput } from '../../lib/cms-api'
@@ -18,6 +17,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const navigate = useNavigate()
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
+  const toast = useToast()
   const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
   const isCreating = !contentId || contentId === 'new'
   const canWrite = hasPermission(profile, 'cms:write')
@@ -29,7 +29,6 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const [isLoading, setLoading] = useState(!isCreating)
   const [isSaving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [revisions, setRevisions] = useState<ContentRevision[]>([])
   const [isLoadingRevisions, setLoadingRevisions] = useState(false)
@@ -40,9 +39,10 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const [coverPollingRevision, setCoverPollingRevision] = useState(0)
   const [isUploadingCover, setUploadingCover] = useState(false)
   const revisionRequestSequence = useRef(0)
-  const canEdit = canWrite && (isCreating || Boolean(selected && selected.status !== 'archived' && !isPublicationPending(selected.status)))
+  const allowNavigation = useRef(false)
+  const canEdit = canWrite && (isCreating || Boolean(selected && !isPublicationPending(selected.status)))
   const isDirty = useMemo(() => JSON.stringify(cleanInput(draft)) !== JSON.stringify(cleanInput(baselineDraft)), [baselineDraft, draft])
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => isDirty && currentLocation.pathname !== nextLocation.pathname)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
   const pollingContentID = selected?.id
   const pollingContentStatus = selected?.status
 
@@ -52,7 +52,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     setDraft(empty)
     setBaselineDraft(empty)
     setError(null)
-    setMessage(null)
+    allowNavigation.current = false
     if (isCreating || !contentId) { setLoading(false); return }
     const controller = new AbortController()
     setLoading(true)
@@ -126,8 +126,8 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
         : selected ? await cmsApi.updateContent(module, selected.id, selected.version, input) : null
       if (!saved) return
       replaceItem(saved)
-      setMessage(messages.saveDraftSuccess)
-      if (isCreating) navigate(`/content/${module}/${saved.id}`, { replace: true })
+      toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
+      if (isCreating) { allowNavigation.current = true; navigate(`/content/${module}/${saved.id}`, { replace: true }) }
     } catch {
       setError(messages.saveDraftError)
     } finally {
@@ -142,7 +142,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     try {
       const next = action === 'publish' ? await cmsApi.publishContent(module, selected.id, selected.version) : await cmsApi.unpublishContent(module, selected.id, selected.version)
       replaceItem(next)
-      setMessage(action === 'publish' && module === 'news' ? messages.publicationQueued : action === 'unpublish' && module === 'news' ? messages.unpublishQueued : action === 'publish' ? messages.publishedSuccess : messages.unpublishedSuccess)
+      toast.add({ message: action === 'publish' && module === 'news' ? messages.publicationQueued : action === 'unpublish' && module === 'news' ? messages.unpublishQueued : action === 'publish' ? messages.publishedSuccess : messages.unpublishedSuccess, tone: 'success' })
     } catch {
       setError(action === 'publish' && module === 'news' ? messages.newsPublishError : action === 'publish' ? messages.publishContentError : messages.unpublishContentError)
     } finally {
@@ -150,16 +150,17 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     }
   }
 
-  async function changeArchive(action: 'archive' | 'restore') {
+  async function deleteContent() {
     if (!selected || !canWrite) return
     setSaving(true)
     setError(null)
     try {
-      const next = action === 'archive' ? await cmsApi.archiveContent(module, selected.id, selected.version) : await cmsApi.restoreArchivedContent(module, selected.id, selected.version)
-      replaceItem(next)
-      setMessage(action === 'archive' ? messages.contentArchived : messages.contentRestored)
+      await cmsApi.deleteContent(module, selected.id, selected.version)
+      toast.add({ message: messages.contentDeleted, tone: 'success' })
+      allowNavigation.current = true
+      navigate(`/content/${module}`, { replace: true })
     } catch {
-      setError(action === 'archive' ? messages.archiveContentError : messages.restoreContentError)
+      setError(messages.deleteContentError)
     } finally {
       setSaving(false)
     }
@@ -193,7 +194,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     setRestoringRevision(revision)
     try {
       const next = await cmsApi.restoreContentRevision(module, selected.id, revision, selected.version)
-      if (sequence === revisionRequestSequence.current) { replaceItem(next); setMessage(formatMessage(messages.revisionRestored, { version: String(revision) })) }
+      if (sequence === revisionRequestSequence.current) { replaceItem(next); toast.add({ message: formatMessage(messages.revisionRestored, { version: String(revision) }), tone: 'success' }) }
     } catch {
       if (sequence === revisionRequestSequence.current) setError(messages.restoreRevisionError)
     } finally {
@@ -212,7 +213,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
       await cmsApi.uploadFile(created.uploadTarget, file)
       const updated = await cmsApi.completeNewsCoverUpload(selected.id, created.asset.id, selected.version, { fileName: file.name, mimeType, sizeBytes: file.size, checksumSha256: await sha256(file) })
       replaceItem(updated)
-      setMessage(messages.coverUploaded)
+      toast.add({ message: messages.coverUploaded, tone: 'success' })
     } catch {
       setError(messages.coverUploadError)
     } finally {
@@ -235,11 +236,10 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 
   return (
     <section className="page-stack">
-      <header className="page-header">
-        <h1>{moduleLabel}</h1>
-        {isDirty ? <AlertDialog trigger={<Button variant="ghost">{messages.cancel}</Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leaveEditor} /> : <Button variant="ghost" onPress={leaveEditor}>{messages.cancel}</Button>}
+      <header className="editor-page-header">
+        {isDirty ? <AlertDialog trigger={<Button variant="ghost"><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leaveEditor} /> : <Button variant="ghost" onPress={leaveEditor}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>}
+        <h1>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>
       </header>
-      {message ? <p className="notice">{message}</p> : null}
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button variant="secondary" onPress={() => setReloadKey((value) => value + 1)}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingContent}</p> : (
@@ -255,12 +255,11 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
           </fieldset>
           <div className="content-editor-actions">
             {selected ? <Dialog trigger={<Button type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
-            {canEdit ? <Button type="submit" isDisabled={isSaving}>{isSaving ? messages.saving : messages.saveDraft}</Button> : null}
+            {canEdit ? <Button type="submit" isDisabled={isSaving || !isDirty}>{isSaving ? messages.saving : messages.saveDraft}</Button> : null}
             {canPublish && selected && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button type="button" variant="secondary">{selected.isPublished ? messages.publishChanges : messages.publish}</Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
             {canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button type="button" variant="danger">{messages.unpublish}</Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
             {canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
-            {canWrite && selected && !selected.isPublished && selected.status !== 'archived' ? <AlertDialog trigger={<Button type="button" variant="danger">{messages.archive}</Button>} title={messages.archiveContentTitle} description={messages.archiveContentDescription} confirmLabel={messages.archive} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changeArchive('archive')} /> : null}
-            {canWrite && selected?.status === 'archived' ? <AlertDialog trigger={<Button type="button" variant="secondary">{messages.restore}</Button>} title={messages.restoreContentTitle} description={messages.restoreContentDescription} confirmLabel={messages.restore} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changeArchive('restore')} /> : null}
+            {canWrite && selected && !selected.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button type="button" variant="danger">{messages.delete}</Button>} title={messages.deleteContentTitle} description={messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /> : null}
           </div>
         </form>
       )}
@@ -281,7 +280,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 function ModuleFields({ module, draft, onChange }: { module: ContentModule; draft: Draft; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
   if (module === 'news') return <div className="content-fields"><LabeledInput label={messages.slug} value={draft.slug ?? ''} onChange={(slug) => onChange({ ...draft, slug })} /><LabeledInput label={messages.displayDate} type="date" value={draft.displayDate ?? ''} onChange={(displayDate) => onChange({ ...draft, displayDate })} /><LabeledCheckbox label={messages.featureOnHome} checked={draft.featured ?? false} onChange={(featured) => onChange({ ...draft, featured })} /></div>
-  if (module === 'history') return <div className="content-fields"><LabeledInput label={messages.sortOrder} type="number" value={String(draft.sortOrder ?? '')} onChange={(value) => onChange({ ...draft, sortOrder: Number(value) })} /></div>
+  if (module === 'history') return <div className="content-fields"><LabeledInput label={messages.date} value={draft.eventDate ?? ''} onChange={(eventDate) => onChange({ ...draft, eventDate })} /></div>
   return <div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>
 }
 
@@ -295,17 +294,17 @@ function TranslationFields({ module, locale, draft, onChange }: { module: Conten
 function LabeledInput({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; type?: string }) { return <label className="content-field"><span>{label}</span><input aria-label={label} type={type} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledTextArea({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
-function emptyDraft(module: ContentModule): Draft { return { slug: '', displayDate: '', sortOrder: module === 'history' ? 10 : undefined, youtubeVideoId: '', coverAssetId: '', featured: false, homeEligible: true, translations: locales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
+function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', featured: false, homeEligible: true, translations: locales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
 function draftFromItem(module: ContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
   return { ...draft, ...item, translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
-function cleanInput(draft: Draft): ContentWriteInput { return { slug: draft.slug || undefined, displayDate: draft.displayDate || undefined, sortOrder: draft.sortOrder || undefined, youtubeVideoId: draft.youtubeVideoId || undefined, coverAssetId: draft.coverAssetId || undefined, featured: draft.featured, homeEligible: draft.homeEligible, translations: draft.translations.filter((value) => value.title.trim()).map((value) => ({ ...value, title: value.title.trim() })) } }
+function cleanInput(draft: Draft): ContentWriteInput { return { slug: draft.slug || undefined, displayDate: draft.displayDate || undefined, eventDate: draft.eventDate || undefined, youtubeVideoId: draft.youtubeVideoId || undefined, coverAssetId: draft.coverAssetId || undefined, featured: draft.featured, homeEligible: draft.homeEligible, translations: draft.translations.filter((value) => value.title.trim()).map((value) => ({ ...value, title: value.title.trim() })) } }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
 function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; if (item.status === 'publishing' && item.isPublished) return messages.publishingChangesLive; return contentStatusLabel(item.status, messages) }
 function contentLocaleLabel(locale: Draft['translations'][number]['locale'], messages: ReturnType<typeof useLocale>['messages']) { return locale === 'zh-Hant' ? messages.traditionalChinese : locale === 'zh-Hans' ? messages.simplifiedChinese : messages.english }
-function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus, archived: messages.archivedStatus }[status] }
+function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }

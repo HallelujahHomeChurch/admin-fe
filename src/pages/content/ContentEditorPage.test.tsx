@@ -1,5 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ToastProvider } from '@hallelujahhomechurch/ui'
+import type { ReactNode } from 'react'
 import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -33,8 +35,7 @@ const cmsApi = {
   updateContent: vi.fn(),
   publishContent: vi.fn(),
   unpublishContent: vi.fn(),
-  archiveContent: vi.fn(),
-  restoreArchivedContent: vi.fn(),
+  deleteContent: vi.fn(),
   listContentRevisions: vi.fn(),
   restoreContentRevision: vi.fn(),
   createNewsCoverUpload: vi.fn(),
@@ -42,6 +43,10 @@ const cmsApi = {
   getNewsCoverStatus: vi.fn(),
   retryNewsCoverScan: vi.fn(),
   uploadFile: vi.fn(),
+}
+
+function Providers({ children }: { children: ReactNode }) {
+  return <LocaleProvider><ToastProvider dismissLabel="Close">{children}</ToastProvider></LocaleProvider>
 }
 
 describe('typed content routes', () => {
@@ -58,7 +63,7 @@ describe('typed content routes', () => {
   })
 
   it('renders a typed list with create and manage routes', async () => {
-    render(<LocaleProvider><MemoryRouter initialEntries={['/content/news']}><ContentModulePage module="news" /></MemoryRouter></LocaleProvider>)
+    render(<Providers><MemoryRouter initialEntries={['/content/news']}><ContentModulePage module="news" /></MemoryRouter></Providers>)
 
     expect(await screen.findByRole('link', { name: 'Create' })).toHaveAttribute('href', '/content/news/new')
     expect(screen.getByRole('link', { name: /summer gathering/i })).toHaveAttribute('href', '/content/news/news-1')
@@ -71,7 +76,7 @@ describe('typed content routes', () => {
   it('loads an existing item and saves its draft', async () => {
     const router = createMemoryRouter([{
       path: '/content/news/:contentId',
-      element: <LocaleProvider><ContentEditorPage module="news" /></LocaleProvider>,
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
@@ -92,7 +97,7 @@ describe('typed content routes', () => {
     cmsApi.createContent.mockResolvedValue({ ...item, id: 'news-2' })
     const router = createMemoryRouter([{
       path: '/content/news/new',
-      element: <LocaleProvider><ContentEditorPage module="news" /></LocaleProvider>,
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
     }], { initialEntries: ['/content/news/new'] })
     render(<RouterProvider router={router} />)
 
@@ -112,7 +117,7 @@ describe('typed content routes', () => {
     cmsApi.retryNewsCoverScan.mockResolvedValue({ id: 'cover-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'pending', retryable: false })
     const router = createMemoryRouter([{
       path: '/content/news/:contentId',
-      element: <LocaleProvider><ContentEditorPage module="news" /></LocaleProvider>,
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
@@ -125,7 +130,7 @@ describe('typed content routes', () => {
     const router = createMemoryRouter([
       {
         path: '/content/news/:contentId',
-        element: <LocaleProvider><Link to="/content/news">News list</Link><ContentEditorPage module="news" /></LocaleProvider>,
+        element: <Providers><Link to="/content/news">News list</Link><ContentEditorPage module="news" /></Providers>,
       },
       { path: '/content/news', element: <h1>News directory</h1> },
     ], { initialEntries: ['/content/news/news-1'] })

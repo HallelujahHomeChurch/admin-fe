@@ -1,10 +1,8 @@
-import { Button, Card, Pagination as SharedPagination, Select as SharedSelect } from '@hallelujahhomechurch/ui'
-import { Search } from 'lucide-react'
+import { Button, DataTableFrame, PaginationBar, Select as SharedSelect, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
-import { StatusBadge } from '../components/StatusBadge'
 import type { AdminUserSummary, Role } from '../lib/api'
 import { useLocale } from '../preferences/locale-context'
 
@@ -26,7 +24,6 @@ export function UsersPage() {
   const perPage = PAGE_SIZES.includes(requestedPageSize) ? requestedPageSize : DEFAULT_USERS_PER_PAGE
   const [users, setUsers] = useState<AdminUserSummary[]>([])
   const [roles, setRoles] = useState<Role[]>([])
-  const [search, setSearch] = useState(querySearch)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -42,16 +39,6 @@ export function UsersPage() {
     if (updates.perPage !== undefined) setOptionalParam(next, 'per_page', updates.perPage === DEFAULT_USERS_PER_PAGE ? '' : String(updates.perPage))
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
-
-  useEffect(() => {
-    if (search.trim() === querySearch) return
-    const timer = window.setTimeout(() => updateSearchParams({ search: search.trim(), page: 1 }), 300)
-    return () => window.clearTimeout(timer)
-  }, [querySearch, search, updateSearchParams])
-
-  useEffect(() => {
-    setSearch(querySearch)
-  }, [querySearch])
 
   useEffect(() => {
     let active = true
@@ -98,17 +85,10 @@ export function UsersPage() {
   }, [api, messages.loadUsersError, page, perPage, querySearch, retryKey, roleFilter, updateSearchParams])
 
   return (
-    <section className="page-stack">
-      <header className="page-header">
-        <div><h1>{messages.users}</h1></div>
-      </header>
+    <section className="page-stack cms-list-page">
+      <h1 className="sr-only">{messages.users}</h1>
 
-      <div className="toolbar">
-        <label className="search-field">
-          <Search size={17} aria-hidden="true" />
-          <span className="sr-only">{messages.searchUsers}</span>
-          <input aria-label={messages.searchUsers} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={messages.searchUsersPlaceholder} />
-        </label>
+      <div className="list-toolbar"><div className="toolbar-left">
         <SharedSelect
           label={messages.filterByRole}
           items={[{ id: 'all', label: messages.allRoles }, ...roles.map((role) => ({ id: role.name, label: role.name }))]}
@@ -121,7 +101,7 @@ export function UsersPage() {
           selectedKey={String(perPage)}
           onSelectionChange={(key) => updateSearchParams({ perPage: Number(key), page: 1 })}
         />
-      </div>
+      </div></div>
 
       {message ? <p className="notice">{message}</p> : null}
       {error ? (
@@ -131,12 +111,7 @@ export function UsersPage() {
         </div>
       ) : null}
 
-      <Card className="table-card">
-        <Card.Header>
-          <Card.Title>{messages.directory}</Card.Title>
-          <Card.Description>{isLoading ? messages.loadingUsers : `${total} ${messages.users}`}</Card.Description>
-        </Card.Header>
-        <Card.Content>
+      <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.users}`} page={page} totalPages={Math.max(1, Math.ceil(total / perPage))} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
           <table className="data-table">
             <thead>
               <tr>
@@ -171,14 +146,7 @@ export function UsersPage() {
               ))}
             </tbody>
           </table>
-          <SharedPagination
-            page={page}
-            totalPages={Math.ceil(total / perPage)}
-            onPageChange={(nextPage) => updateSearchParams({ page: nextPage })}
-            labels={{ previous: messages.previous, next: messages.next }}
-          />
-        </Card.Content>
-      </Card>
+      </DataTableFrame>
     </section>
   )
 }

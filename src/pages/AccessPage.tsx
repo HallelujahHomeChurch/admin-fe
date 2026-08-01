@@ -1,4 +1,4 @@
-import { Button, Card, Form, Input, Label, Modal, Tabs, TextField } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Form, Input, Label, Modal, Tabs, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
@@ -9,13 +9,13 @@ import { useLocale } from '../preferences/locale-context'
 export function AccessPage() {
   const { api } = useAuth()
   const { messages } = useLocale()
+  const toast = useToast()
   const [roles, setRoles] = useState<Role[]>([])
   const [permissions, setPermissions] = useState<Permission[]>([])
   const [roleName, setRoleName] = useState('')
   const [permissionCode, setPermissionCode] = useState('')
   const [isRoleDialogOpen, setRoleDialogOpen] = useState(false)
   const [isPermissionDialogOpen, setPermissionDialogOpen] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -46,7 +46,7 @@ export function AccessPage() {
       await api.createRole({ name: roleName.trim() })
       setRoleName('')
       setRoleDialogOpen(false)
-      setMessage(messages.roleCreated)
+      toast.add({ message: messages.roleCreated, tone: 'success' })
       await load()
     } catch { setError(messages.createRoleError) }
   }
@@ -58,17 +58,15 @@ export function AccessPage() {
       await api.createPermission({ code: permissionCode.trim() })
       setPermissionCode('')
       setPermissionDialogOpen(false)
-      setMessage(messages.permissionCreated)
+      toast.add({ message: messages.permissionCreated, tone: 'success' })
       await load()
     } catch { setError(messages.createPermissionError) }
   }
 
   return (
-    <section className="page-stack">
-      <header className="page-header">
-        <div>
-          <h1>{messages.rolesPermissions}</h1>
-        </div>
+    <section className="page-stack cms-list-page">
+      <h1 className="sr-only">{messages.rolesPermissions}</h1>
+      <div className="list-toolbar"><span />
         <div className="page-actions">
           {selectedTab === 'roles' ? (
             <Button onPress={() => setRoleDialogOpen(true)}>{messages.createRole}</Button>
@@ -76,9 +74,8 @@ export function AccessPage() {
             <Button onPress={() => setPermissionDialogOpen(true)}>{messages.createPermission}</Button>
           )}
         </div>
-      </header>
+      </div>
 
-      {message ? <p className="notice">{message}</p> : null}
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>{messages.retry}</Button></div> : null}
 
       <Tabs
@@ -90,13 +87,8 @@ export function AccessPage() {
             id: 'roles',
             label: messages.roles,
             content: (
-              <Card className="table-card">
-                <Card.Header>
-                  <Card.Title>{messages.roles}</Card.Title>
-                  <Card.Description>{isLoading ? messages.loadingRoles : `${roles.length} ${messages.roles}`}</Card.Description>
-                </Card.Header>
-                <Card.Content>
-                  <table className="data-table">
+              <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{roles.length} {messages.roles}</div>}>
+                  <table className="data-table" aria-busy={isLoading}>
                     <thead>
                       <tr>
                         <th>{messages.roleName}</th>
@@ -112,21 +104,15 @@ export function AccessPage() {
                       ))}
                     </tbody>
                   </table>
-                </Card.Content>
-              </Card>
+              </DataTableFrame>
             ),
           },
           {
             id: 'permissions',
             label: messages.permissions,
             content: (
-              <Card className="table-card">
-                <Card.Header>
-                  <Card.Title>{messages.permissions}</Card.Title>
-                  <Card.Description>{isLoading ? messages.loadingPermissions : `${permissions.length} ${messages.permissions}`}</Card.Description>
-                </Card.Header>
-                <Card.Content>
-                  <table className="data-table">
+              <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{permissions.length} {messages.permissions}</div>}>
+                  <table className="data-table" aria-busy={isLoading}>
                     <thead><tr><th>{messages.permissionCode}</th></tr></thead>
                     <tbody>
                       {permissions.map((permission) => (
@@ -139,8 +125,7 @@ export function AccessPage() {
                       ))}
                     </tbody>
                   </table>
-                </Card.Content>
-              </Card>
+              </DataTableFrame>
             ),
           },
         ]}

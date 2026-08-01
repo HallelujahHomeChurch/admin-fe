@@ -1,4 +1,4 @@
-import { Button } from '@hallelujahhomechurch/ui'
+import { Button, ToastProvider } from '@hallelujahhomechurch/ui'
 import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 
@@ -32,14 +32,21 @@ function App({ config, navigateExternal }: AppProps) {
     path: '*',
     element: (
       <LocaleProvider>
-        <AuthProvider config={{ ...readRuntimeConfig(), ...config }} navigateExternal={navigateExternal}>
-          <AppRoutes />
-        </AuthProvider>
+        <Notifications>
+          <AuthProvider config={{ ...readRuntimeConfig(), ...config }} navigateExternal={navigateExternal}>
+            <AppRoutes />
+          </AuthProvider>
+        </Notifications>
       </LocaleProvider>
     ),
   }]), [config, navigateExternal])
 
   return <RouterProvider router={router} />
+}
+
+function Notifications({ children }: { children: ReactNode }) {
+  const { messages } = useLocale()
+  return <ToastProvider dismissLabel={messages.close}>{children}</ToastProvider>
 }
 
 function AppRoutes() {

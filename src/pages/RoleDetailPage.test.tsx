@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -63,7 +64,7 @@ describe('RoleDetailPage', () => {
     render(
       <MemoryRouter initialEntries={['/access?tab=permissions']}>
         <Routes>
-          <Route path="/access" element={<><AccessPage /><LocationSearch /></>} />
+          <Route path="/access" element={<ToastProvider dismissLabel="Close"><AccessPage /><LocationSearch /></ToastProvider>} />
         </Routes>
       </MemoryRouter>,
     )

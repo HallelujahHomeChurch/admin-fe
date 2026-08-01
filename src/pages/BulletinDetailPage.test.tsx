@@ -1,5 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ToastProvider } from '@hallelujahhomechurch/ui'
+import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -44,8 +46,15 @@ const cmsApi = {
   completeBulletinUpload: vi.fn(),
   publishBulletin: vi.fn(),
   unpublishBulletin: vi.fn(),
-  archiveBulletin: vi.fn(),
-  restoreBulletin: vi.fn(),
+  deleteBulletin: vi.fn(),
+  updateBulletinVersion: vi.fn(),
+  deleteBulletinVersion: vi.fn(),
+  listBulletinRevisions: vi.fn(),
+  restoreBulletinRevision: vi.fn(),
+}
+
+function Providers({ children }: { children: ReactNode }) {
+  return <LocaleProvider><ToastProvider dismissLabel="Close">{children}</ToastProvider></LocaleProvider>
 }
 
 describe('weekly bulletin routes', () => {
@@ -61,7 +70,7 @@ describe('weekly bulletin routes', () => {
   })
 
   it('renders a full-width list with a manage link', async () => {
-    render(<LocaleProvider><MemoryRouter initialEntries={['/content/bulletins?status=draft&page_size=50']}><CmsPage /></MemoryRouter></LocaleProvider>)
+    render(<Providers><MemoryRouter initialEntries={['/content/bulletins?status=draft&page_size=50']}><CmsPage /></MemoryRouter></Providers>)
 
     const link = await screen.findByRole('link', { name: /view bulletin 2026-07-13/i })
     expect(link).toHaveAttribute('href', '/content/bulletins/issue-1')
@@ -71,11 +80,11 @@ describe('weekly bulletin routes', () => {
 
   it('loads one issue and exposes all locale upload rows', async () => {
     render(
-      <LocaleProvider>
+      <Providers>
         <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
           <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
         </MemoryRouter>
-      </LocaleProvider>,
+      </Providers>,
     )
 
     expect(await screen.findByRole('heading', { name: '2026-07-13' })).toBeInTheDocument()
@@ -93,11 +102,11 @@ describe('weekly bulletin routes', () => {
     cmsApi.getBulletinAssetStatus.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'failed', processingStatus: 'not_required', retryable: true })
     cmsApi.retryBulletinAssetScan.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
     render(
-      <LocaleProvider>
+      <Providers>
         <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
           <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
         </MemoryRouter>
-      </LocaleProvider>,
+      </Providers>,
     )
 
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
@@ -105,19 +114,18 @@ describe('weekly bulletin routes', () => {
     await waitFor(() => expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledTimes(2))
   })
 
-  it('archives the loaded issue without deleting it', async () => {
-    cmsApi.archiveBulletin.mockResolvedValue({ ...issue, status: 'archived', version: 3 })
+  it('deletes the loaded issue with explicit confirmation', async () => {
+    cmsApi.deleteBulletin.mockResolvedValue(undefined)
     render(
-      <LocaleProvider>
+      <Providers>
         <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
           <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
         </MemoryRouter>
-      </LocaleProvider>,
+      </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive issue' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Archive' }))
-    await waitFor(() => expect(cmsApi.archiveBulletin).toHaveBeenCalledWith('issue-1', 2))
-    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(cmsApi.deleteBulletin).toHaveBeenCalledWith('issue-1', 2))
   })
 })

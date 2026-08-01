@@ -3,6 +3,7 @@ import {
   HhcWebApiError,
   type BulletinIssue,
   type BulletinLocale,
+  type BulletinRevision,
   type BulletinStatus,
   type CompleteBulletinUploadInput,
   type ContentItem,
@@ -25,6 +26,7 @@ export { HhcWebApiError as CmsApiError }
 export type {
   BulletinIssue,
   BulletinLocale,
+  BulletinRevision,
   BulletinStatus,
   CompleteBulletinUploadInput,
   ContentItem,
@@ -105,6 +107,14 @@ export class CmsApi {
     return this.client.completeBulletinUpload(id, assetId, version, input)
   }
 
+  updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string) {
+    return this.client.updateBulletinVersion(id, locale, version, title)
+  }
+
+  deleteBulletinVersion(id: string, locale: BulletinLocale, version: number) {
+    return this.client.deleteBulletinVersion(id, locale, version)
+  }
+
   publishBulletin(id: string, version: number, locale: BulletinLocale) {
     return this.client.publishBulletin(id, version, locale)
   }
@@ -113,12 +123,16 @@ export class CmsApi {
     return this.client.unpublishBulletin(id, version, locale)
   }
 
-  archiveBulletin(id: string, version: number) {
-    return this.client.archiveBulletin(id, version)
+  deleteBulletin(id: string, version: number) {
+    return this.client.deleteBulletin(id, version)
   }
 
-  restoreBulletin(id: string, version: number) {
-    return this.client.restoreBulletin(id, version)
+  listBulletinRevisions(id: string) {
+    return this.client.listBulletinRevisions(id)
+  }
+
+  restoreBulletinRevision(id: string, revision: number, version: number) {
+    return this.client.restoreBulletinRevision(id, revision, version)
   }
 
   uploadFile(target: UploadTarget, file: File, signal?: AbortSignal) {
@@ -130,7 +144,7 @@ export class CmsApi {
     pageSize?: number
     query?: string
     status?: ContentStatus
-    sort?: 'updatedAt' | 'displayDate' | 'sortOrder'
+    sort?: 'updatedAt' | 'displayDate' | 'eventDate'
     direction?: 'asc' | 'desc'
     signal?: AbortSignal
   } = {}) {
@@ -141,8 +155,7 @@ export class CmsApi {
   updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) { return this.client.updateContent(module, id, version, input) }
   publishContent(module: ContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
   unpublishContent(module: ContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
-  archiveContent(module: ContentModule, id: string, version: number) { return this.client.archiveContent(module, id, version) }
-  restoreArchivedContent(module: ContentModule, id: string, version: number) { return this.client.restoreArchivedContent(module, id, version) }
+  deleteContent(module: ContentModule, id: string, version: number) { return this.client.deleteContent(module, id, version) }
   listContentRevisions(module: ContentModule, id: string) { return this.client.listContentRevisions(module, id) }
   restoreContentRevision(module: ContentModule, id: string, revision: number, version: number) { return this.client.restoreContentRevision(module, id, revision, version) }
   createNewsCoverUpload(id: string, input: CreateImageUploadInput, key: string) { return this.client.createNewsCoverUpload(id, input, key) }
