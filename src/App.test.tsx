@@ -4,8 +4,31 @@ import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
+import { createOAuthTransaction, saveOAuthTransaction } from './auth/pkce'
 import { MockAdminApi } from './lib/mock-api'
 import { MockCmsApi, resetMockCmsApi } from './lib/mock-cms-api'
+
+const sessionUser = {
+	id: 'admin-1',
+	email: 'admin@alive.org.tw',
+	display_name: 'HHC Admin',
+	avatar_url: null,
+}
+const adminProfile = {
+	id: 'admin-1',
+	email: 'admin@alive.org.tw',
+	first_name: 'HHC',
+	last_name: 'Admin',
+	roles: ['admin'],
+	permissions: ['*'],
+}
+
+function jsonResponse(body: unknown, status = 200) {
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: { 'content-type': 'application/json' },
+	})
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -43,9 +66,74 @@ describe('App', () => {
 		const authorize = new URL(navigateExternal.mock.calls[0][0])
 		expect(authorize.origin).toBe('https://account.alive.org.tw')
 		expect(authorize.searchParams.get('client_id')).toBe('admin-web')
+		expect(authorize.searchParams.get('prompt')).toBe('none')
 		expect(screen.queryByText('Sign in required')).not.toBeInTheDocument()
 		expect(screen.queryByText('Loading admin console')).not.toBeInTheDocument()
 		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toContain('/users?page=2#detail')
+	})
+
+	it('upgrades a validated passive login_required callback without losing returnTo', async () => {
+		const transaction = await createOAuthTransaction('/users?page=3')
+		saveOAuthTransaction(transaction)
+		const navigateExternal = vi.fn()
+		window.history.pushState({}, '', `/oauth/callback?error=login_required&state=${transaction.state}`)
+
+		render(<App
+			config={{ mockApi: false, accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1' }}
+			navigateExternal={navigateExternal}
+		/>)
+
+		await waitFor(() => expect(navigateExternal).toHaveBeenCalledTimes(1))
+		const authorize = new URL(navigateExternal.mock.calls[0][0])
+		expect(authorize.searchParams.has('prompt')).toBe(false)
+		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toContain('/users?page=3')
+	})
+
+	it('returns to the saved admin route after OAuth completes', async () => {
+		const transaction = await createOAuthTransaction('/forbidden?from=oauth')
+		saveOAuthTransaction(transaction)
+		window.history.pushState({}, '', `/oauth/callback?code=code-1&state=${transaction.state}`)
+
+		render(<App config={{ mockApi: true }} />)
+
+		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+		expect(`${window.location.pathname}${window.location.search}`).toBe('/forbidden?from=oauth')
+	})
+
+	it('enters the requested route directly when the admin session already exists', async () => {
+		vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+			const url = String(input)
+			if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
+			if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
+			if (url.endsWith('/refresh')) return jsonResponse({ access_token: 'access-123' })
+			if (url.endsWith('/me')) return jsonResponse(adminProfile)
+			return jsonResponse({ users: [], total: 0, page: 1, per_page: 20, total_pages: 1 })
+		}))
+		window.history.pushState({}, '', '/forbidden?from=users')
+
+		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
+
+		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+		expect(window.location.pathname).toBe('/forbidden')
+		expect(screen.queryByRole('heading', { name: 'HHC Admin' })).not.toBeInTheDocument()
+		expect(screen.queryByRole('heading', { name: 'Cannot sign in' })).not.toBeInTheDocument()
+	})
+
+	it('recovers one OAuth state mismatch without losing the original return route', async () => {
+		const transaction = await createOAuthTransaction('/users?page=2#member')
+		saveOAuthTransaction(transaction)
+		const navigateExternal = vi.fn()
+		window.history.pushState({}, '', '/oauth/callback?code=old-code&state=stale-state')
+
+		const config = { mockApi: false, accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1' }
+		const first = render(<App config={config} navigateExternal={navigateExternal} />)
+		await waitFor(() => expect(navigateExternal).toHaveBeenCalledTimes(1))
+		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toContain('/users?page=2#member')
+		first.unmount()
+
+		render(<App config={config} navigateExternal={navigateExternal} />)
+		expect(await screen.findByRole('heading', { name: 'Cannot sign in' })).toBeInTheDocument()
+		expect(navigateExternal).toHaveBeenCalledTimes(1)
 	})
 
 	it('corrects an out-of-range user page from server metadata', async () => {
@@ -96,7 +184,9 @@ describe('App', () => {
 	})
 
 	it('shows a recoverable OAuth callback error', async () => {
-		window.history.pushState({}, '', '/oauth/callback?error=access_denied&state=state-value')
+		const transaction = await createOAuthTransaction('/')
+		saveOAuthTransaction(transaction)
+		window.history.pushState({}, '', `/oauth/callback?error=access_denied&state=${transaction.state}`)
 		render(<App config={{ mockApi: true }} />)
 
 		expect(await screen.findByRole('heading', { name: 'Cannot sign in' })).toBeInTheDocument()
@@ -106,7 +196,9 @@ describe('App', () => {
 
 	it('localizes the OAuth callback failure', async () => {
 		document.cookie = 'hhc_locale=zh-Hant; Path=/'
-		window.history.pushState({}, '', '/oauth/callback?error=access_denied&state=state-value')
+		const transaction = await createOAuthTransaction('/')
+		saveOAuthTransaction(transaction)
+		window.history.pushState({}, '', `/oauth/callback?error=access_denied&state=${transaction.state}`)
 		render(<App config={{ mockApi: true }} />)
 
 		expect(await screen.findByRole('heading', { name: '無法登入' })).toBeInTheDocument()
@@ -170,7 +262,7 @@ describe('App', () => {
     expect(screen.getByText('Website content').closest('details')).toHaveAttribute('open')
   })
 
-  it('refreshes navigation permissions when the admin window regains focus', async () => {
+	it('refreshes navigation permissions when the admin window regains focus', async () => {
     vi.spyOn(MockAdminApi.prototype, 'me')
       .mockResolvedValueOnce({
         id: 'permission-change',
@@ -538,6 +630,31 @@ describe('App', () => {
 		await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
 		expect((await screen.findAllByText('2026-07-20')).length).toBeGreaterThan(0)
+	})
+
+	it('preserves the current console when session revalidation is temporarily unavailable', async () => {
+		vi.spyOn(MockAdminApi.prototype, 'getSession')
+			.mockResolvedValueOnce({ authenticated: true, user: sessionUser })
+			.mockRejectedValueOnce(new Error('unavailable'))
+		window.history.pushState({}, '', '/')
+		render(<App config={{ mockApi: true }} />)
+
+		expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+		window.dispatchEvent(new Event('focus'))
+		await new Promise((resolve) => setTimeout(resolve, 250))
+		expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+	})
+
+	it('clears the protected console when focus revalidation finds a terminal session', async () => {
+		vi.spyOn(MockAdminApi.prototype, 'getSession')
+			.mockResolvedValueOnce({ authenticated: true, user: sessionUser })
+			.mockResolvedValueOnce({ authenticated: false })
+		window.history.pushState({}, '', '/')
+		render(<App config={{ mockApi: true }} />)
+
+		expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+		window.dispatchEvent(new Event('focus'))
+		expect(await screen.findByRole('heading', { name: 'HHC Admin' })).toBeInTheDocument()
 	})
 
 	it('restores bulletin filters and pagination from the URL', async () => {

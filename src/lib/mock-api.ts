@@ -1,3 +1,4 @@
+import type { AccountSession } from '@hallelujahhomechurch/account-client'
 import type {
   AdminUserDetail,
   AdminUserListResponse,
@@ -123,7 +124,7 @@ const oauthClients: OAuthClient[] = [
 ]
 
 export class MockAdminApi {
-  async getSession() {
+  async getSession(): Promise<AccountSession> {
     return { authenticated: true as const, user: {
       id: users[0].id,
       email: users[0].email,

@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components */
-import { currentReturnTo } from '@hallelujahhomechurch/account-client'
+import { currentReturnTo, resolveAccountAuth } from '@hallelujahhomechurch/account-client'
 import {
   createContext,
   useCallback,
@@ -11,16 +11,15 @@ import {
   type ReactNode,
 } from 'react'
 
-import { AdminApi, type Profile } from '../lib/api'
+import { AdminApi, ApiError, type Profile } from '../lib/api'
 import { CmsApi } from '../lib/cms-api'
 import { MockAdminApi } from '../lib/mock-api'
 import { MockCmsApi } from '../lib/mock-cms-api'
 import {
   buildAuthorizeUrl,
   clearOAuthTransaction,
-  createOAuthTransaction,
+  createOAuthTransactionOnce,
   readOAuthTransaction,
-  saveOAuthTransaction,
   validateOAuthState,
 } from './pkce'
 import { readRuntimeConfig, type RuntimeConfig } from './runtime-config'
@@ -33,6 +32,7 @@ type AuthContextValue = {
   cmsApi: CmsApiClient
   profile: Profile | null
   accessToken: string | null
+  status: AuthStatus
   isBootstrapping: boolean
   authError: string | null
   logoutError: string | null
@@ -40,6 +40,25 @@ type AuthContextValue = {
   completeOAuthCallback: (code: string, state: string) => Promise<string>
   logout: () => Promise<void>
   refreshProfile: () => Promise<Profile>
+  retrySession: () => Promise<void>
+}
+
+export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'unavailable'
+
+type AuthState = {
+  status: AuthStatus
+  profile: Profile | null
+  accessToken: string | null
+  authError: string | null
+  logoutError: string | null
+}
+
+const emptyState: AuthState = {
+  status: 'loading',
+  profile: null,
+  accessToken: null,
+  authError: null,
+  logoutError: null,
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -59,31 +78,41 @@ export function AuthProvider({
   navigateExternal?: (url: string, replace?: boolean) => void
 }) {
   const tokenRef = useRef<string | null>(null)
-  const [accessToken, setAccessToken] = useState<string | null>(null)
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [isBootstrapping, setIsBootstrapping] = useState(true)
-  const [authError, setAuthError] = useState<string | null>(null)
-  const [logoutError, setLogoutError] = useState<string | null>(null)
+  const [state, setState] = useState<AuthState>(emptyState)
+  const stateRef = useRef<AuthState>(emptyState)
+  const revisionRef = useRef(0)
   const authorizationRef = useRef<Promise<void> | null>(null)
-  const bootstrapRef = useRef<Promise<
-    | { kind: 'authenticated'; token: string; profile: Profile }
-    | { kind: 'idle' }
-    | { kind: 'redirected' }
-  > | null>(null)
+  const callbackRef = useRef<{ key: string; promise: Promise<string> } | null>(null)
+  const revalidationRef = useRef<Promise<void> | null>(null)
+  const initialReturnToRef = useRef(currentReturnTo(window.location))
+  const shouldAuthorizeInitialRef = useRef(
+    window.location.pathname !== '/oauth/callback'
+      && !(window.location.pathname === '/login' && new URLSearchParams(window.location.search).get('signed_out') === '1'),
+  )
+  const bootstrapRef = useRef<{ revision: number; promise: Promise<AuthState> } | null>(null)
 
-  const writeAccessToken = useCallback((token: string | null) => {
+  const setTokenRef = useCallback((token: string | null) => {
     tokenRef.current = token
-    setAccessToken(token)
   }, [])
+
+  const commitState = useCallback((next: AuthState) => {
+    tokenRef.current = next.accessToken
+    stateRef.current = next
+    setState(next)
+  }, [])
+
+  const patchState = useCallback((patch: Partial<AuthState>) => {
+    commitState({ ...stateRef.current, ...patch })
+  }, [commitState])
 
   const api = useMemo<AdminApiClient>(() => {
     if (config.mockApi) return new MockAdminApi()
     return new AdminApi({
       baseUrl: config.accountApiBaseUrl,
       getAccessToken: () => tokenRef.current,
-      setAccessToken: writeAccessToken,
+      setAccessToken: setTokenRef,
     })
-  }, [config.accountApiBaseUrl, config.mockApi, writeAccessToken])
+  }, [config.accountApiBaseUrl, config.mockApi, setTokenRef])
 
   const cmsApi = useMemo<CmsApiClient>(() => {
     if (config.mockApi) return new MockCmsApi()
@@ -95,17 +124,19 @@ export function AuthProvider({
   }, [api, config.hhcWebApiBaseUrl, config.mockApi])
 
   const refreshProfile = useCallback(async () => {
+    const revision = revisionRef.current
     const nextProfile = await api.me()
-    setProfile(nextProfile)
+    if (revision === revisionRef.current) {
+      patchState({ status: 'authenticated', profile: nextProfile, authError: null })
+    }
     return nextProfile
-  }, [api])
+  }, [api, patchState])
 
-  const beginAuthorization = useCallback((returnTo: string) => {
+  const beginAuthorization = useCallback((returnTo: string, prompt?: 'none') => {
     if (authorizationRef.current) return authorizationRef.current
     const request = (async () => {
-      const transaction = await createOAuthTransaction(returnTo)
-      saveOAuthTransaction(transaction)
-      navigateExternal(buildAuthorizeUrl(config, transaction).toString())
+      const transaction = await createOAuthTransactionOnce(returnTo)
+      navigateExternal(buildAuthorizeUrl(config, transaction, prompt ? { prompt } : {}).toString())
     })()
     authorizationRef.current = request
     void request.catch(() => {
@@ -115,124 +146,200 @@ export function AuthProvider({
   }, [config, navigateExternal])
 
   const signIn = useCallback(async (returnTo = currentReturnTo(window.location)) => {
-    setAuthError(null)
+    patchState({ authError: null })
     if (config.mockApi) {
+      revisionRef.current += 1
+      const revision = revisionRef.current
       const token = await api.refreshAccessToken()
-      writeAccessToken(token)
-      await refreshProfile()
+      if (!token) {
+        commitState({ ...emptyState, status: 'anonymous' })
+        return returnTo
+      }
+      setTokenRef(token)
+      const nextProfile = await api.me()
+      if (revision === revisionRef.current) {
+        commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile })
+      }
       return returnTo
     }
 
     await beginAuthorization(returnTo)
     return null
-  }, [api, beginAuthorization, config.mockApi, refreshProfile, writeAccessToken])
+  }, [api, beginAuthorization, commitState, config.mockApi, patchState, setTokenRef])
 
   const completeOAuthCallback = useCallback(async (code: string, state: string) => {
-    const transaction = readOAuthTransaction()
-    if (!validateOAuthState(transaction, state)) {
-      throw new Error('OAuth state did not match this browser session.')
-    }
+    const key = `${code}:${state}`
+    if (callbackRef.current?.key === key) return callbackRef.current.promise
+    const promise = (async () => {
+      const transaction = readOAuthTransaction()
+      if (!validateOAuthState(transaction, state)) {
+        throw new Error('OAuth state did not match this browser session.')
+      }
 
-    const response = await api.exchangeCode({
-      code,
-      codeVerifier: transaction.codeVerifier,
-      clientId: config.adminClientId,
-      redirectUri: config.redirectUri,
-    })
-
-    writeAccessToken(response.access_token ?? null)
-    clearOAuthTransaction()
-    await refreshProfile()
-    return transaction.returnTo
-  }, [api, config.adminClientId, config.redirectUri, refreshProfile, writeAccessToken])
+      revisionRef.current += 1
+      const revision = revisionRef.current
+      const response = await api.exchangeCode({
+        code,
+        codeVerifier: transaction.codeVerifier,
+        clientId: config.adminClientId,
+        redirectUri: config.redirectUri,
+      })
+      const token = response.access_token ?? null
+      if (!token) throw new Error('OAuth token exchange returned no access token.')
+      const previousToken = tokenRef.current
+      setTokenRef(token)
+      let nextProfile: Profile
+      try {
+        nextProfile = await api.me()
+      } catch (error) {
+        if (revision === revisionRef.current) setTokenRef(previousToken)
+        throw error
+      }
+      if (revision !== revisionRef.current) {
+        setTokenRef(stateRef.current.accessToken)
+        return transaction.returnTo
+      }
+      commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile })
+      clearOAuthTransaction()
+      return transaction.returnTo
+    })()
+    callbackRef.current = { key, promise }
+    return promise
+  }, [api, commitState, config.adminClientId, config.redirectUri, setTokenRef])
 
   const logout = useCallback(async () => {
-    setLogoutError(null)
+    revisionRef.current += 1
+    patchState({ logoutError: null })
     try {
       await api.logoutAll()
-      writeAccessToken(null)
-      setProfile(null)
+      commitState({ ...emptyState, status: 'anonymous' })
       navigateExternal('/login?signed_out=1', true)
     } catch {
-      setLogoutError('Unable to sign out. Try again.')
+      const session = await resolveAccountAuth(api)
+      if (session.status === 'anonymous') {
+        commitState({ ...emptyState, status: 'anonymous' })
+        navigateExternal('/login?signed_out=1', true)
+        return
+      }
+      patchState({ logoutError: 'Unable to sign out. Try again.' })
     }
-  }, [api, navigateExternal, writeAccessToken])
+  }, [api, commitState, navigateExternal, patchState])
+
+  const resolveState = useCallback(async (revision: number): Promise<AuthState> => {
+    const session = await resolveAccountAuth(api)
+    if (session.status === 'anonymous') return { ...emptyState, status: 'anonymous' }
+    if (session.status === 'unavailable') {
+      return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
+    }
+
+    try {
+      const token = await api.refreshAccessToken()
+      if (!token) return { ...emptyState, status: 'anonymous' }
+      if (revision !== revisionRef.current) {
+        setTokenRef(stateRef.current.accessToken)
+        return stateRef.current
+      }
+      setTokenRef(token)
+      const nextProfile = await api.me()
+      if (revision !== revisionRef.current) {
+        setTokenRef(stateRef.current.accessToken)
+        return stateRef.current
+      }
+      return { ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile }
+    } catch (error) {
+      if (error instanceof ApiError && (
+        error.status === 401
+        || (error.status === 400 && error.code === 'ACC_AUTH_REFRESH_TOKEN_REQUIRED')
+      )) {
+        return { ...emptyState, status: 'anonymous' }
+      }
+      return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
+    }
+  }, [api, setTokenRef])
+
+  const revalidateSession = useCallback(() => {
+    if (revalidationRef.current) return revalidationRef.current
+    const revision = revisionRef.current
+    const request = resolveState(revision)
+      .then((next) => {
+        if (revision === revisionRef.current) commitState(next)
+      })
+      .finally(() => {
+        revalidationRef.current = null
+      })
+    revalidationRef.current = request
+    return request
+  }, [commitState, resolveState])
 
   useEffect(() => {
     let alive = true
 
     if (!bootstrapRef.current) {
-      bootstrapRef.current = (async () => {
-        if (window.location.pathname === '/oauth/callback') return { kind: 'idle' as const }
-        if (
-          window.location.pathname === '/login' &&
-          new URLSearchParams(window.location.search).get('signed_out') === '1'
-        ) {
-          return { kind: 'idle' as const }
-        }
-
-        if (!config.mockApi) {
-          const session = await api.getSession()
-          if (!session.authenticated) {
-            await beginAuthorization(currentReturnTo(window.location))
-            return { kind: 'redirected' as const }
+      const revision = revisionRef.current
+      bootstrapRef.current = {
+        revision,
+        promise: (async (): Promise<AuthState> => {
+          if (window.location.pathname === '/oauth/callback') return { ...emptyState, status: 'anonymous' }
+          if (
+            window.location.pathname === '/login' &&
+            new URLSearchParams(window.location.search).get('signed_out') === '1'
+          ) {
+            return { ...emptyState, status: 'anonymous' }
           }
-        }
-
-        const token = await api.refreshAccessToken()
-        if (token) {
-          return { kind: 'authenticated' as const, token, profile: await api.me() }
-        }
-        if (config.mockApi) return { kind: 'idle' as const }
-        await beginAuthorization(currentReturnTo(window.location))
-        return { kind: 'redirected' as const }
-      })()
+          return resolveState(revision)
+        })(),
+      }
     }
 
-    bootstrapRef.current
-      .then((result) => {
-        if (!alive || result.kind === 'redirected') return
-        if (result.kind === 'authenticated') {
-          writeAccessToken(result.token)
-          setProfile(result.profile)
+    bootstrapRef.current.promise
+      .then(async (result) => {
+        if (!alive || bootstrapRef.current?.revision !== revisionRef.current) return
+        if (result.status === 'anonymous' && !config.mockApi && shouldAuthorizeInitialRef.current) {
+          await beginAuthorization(initialReturnToRef.current, 'none')
+          return
         }
-        setIsBootstrapping(false)
-      })
-      .catch(() => {
-        if (!alive) return
-        writeAccessToken(null)
-        setProfile(null)
-        setAuthError('Unable to check your HHC account. Try again.')
-        setIsBootstrapping(false)
+        if (alive && bootstrapRef.current?.revision === revisionRef.current) commitState(result)
       })
 
     return () => {
       alive = false
     }
-  }, [api, beginAuthorization, config.mockApi, writeAccessToken])
+  }, [beginAuthorization, commitState, config.mockApi, resolveState])
 
   useEffect(() => {
-    if (!profile) return
-    const refreshPermissions = () => {
-      void refreshProfile().catch(() => undefined)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => void revalidateSession(), 150)
     }
-    window.addEventListener('focus', refreshPermissions)
-    return () => window.removeEventListener('focus', refreshPermissions)
-  }, [profile, refreshProfile])
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') schedule()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') schedule()
+    }
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('pageshow', schedule)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('pageshow', schedule)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [revalidateSession])
 
   const value = useMemo(() => ({
     api,
     cmsApi,
-    profile,
-    accessToken,
-    isBootstrapping,
-    authError,
-    logoutError,
+    ...state,
+    isBootstrapping: state.status === 'loading',
     signIn,
     completeOAuthCallback,
     logout,
     refreshProfile,
-  }), [accessToken, api, authError, cmsApi, completeOAuthCallback, isBootstrapping, logout, logoutError, profile, refreshProfile, signIn])
+    retrySession: revalidateSession,
+  }), [api, cmsApi, completeOAuthCallback, logout, refreshProfile, revalidateSession, signIn, state])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

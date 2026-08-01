@@ -1,8 +1,10 @@
 import {
   buildAuthorizeUrl as buildSharedAuthorizeUrl,
+  claimOAuthRecovery as claimSharedOAuthRecovery,
   clearOAuthTransaction as clearSharedOAuthTransaction,
   createCodeChallenge,
   createOAuthTransaction,
+  createOAuthTransactionOnce as createSharedOAuthTransactionOnce,
   readOAuthTransaction as readSharedOAuthTransaction,
   saveOAuthTransaction as saveSharedOAuthTransaction,
   validateOAuthState,
@@ -33,6 +35,14 @@ export function buildAuthorizeUrl(
 
 export function saveOAuthTransaction(transaction: OAuthTransaction, storage = sessionStorage) {
   saveSharedOAuthTransaction(transaction, { storage, storageKey: transactionKey })
+}
+
+export function createOAuthTransactionOnce(returnTo: string, storage = sessionStorage) {
+  return createSharedOAuthTransactionOnce(returnTo, { storage, storageKey: transactionKey })
+}
+
+export function claimOAuthRecovery(storage = sessionStorage) {
+  return claimSharedOAuthRecovery({ storage, storageKey: transactionKey })
 }
 
 export function readOAuthTransaction(storage = sessionStorage): OAuthTransaction | null {

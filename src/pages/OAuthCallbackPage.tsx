@@ -1,9 +1,14 @@
 import { Button } from '@hallelujahhomechurch/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
-import { clearOAuthTransaction } from '../auth/pkce'
+import {
+  claimOAuthRecovery,
+  clearOAuthTransaction,
+  readOAuthTransaction,
+  validateOAuthState,
+} from '../auth/pkce'
 import { useLocale } from '../preferences/locale-context'
 
 export function OAuthCallbackPage() {
@@ -12,29 +17,51 @@ export function OAuthCallbackPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
+  const completionRef = useRef<string | null>(null)
 
   useEffect(() => {
     const callbackError = params.get('error')
+    const code = params.get('code')
+    const state = params.get('state')
+    if ((!code && !callbackError) || !state) {
+      setError(messages.missingOAuthParameters)
+      return
+    }
+    const completionKey = `${code ?? callbackError}:${state}`
+    if (completionRef.current === completionKey) return
+    completionRef.current = completionKey
+
+    const transaction = readOAuthTransaction()
+    const recoveryReturnTo = transaction?.returnTo ?? '/'
+    if (!validateOAuthState(transaction, state)) {
+      if (claimOAuthRecovery()) {
+        void signIn(recoveryReturnTo)
+        return
+      }
+      setError(messages.oauthCallbackError)
+      return
+    }
+
     if (callbackError) {
+      if (callbackError === 'login_required') {
+        void signIn(transaction.returnTo)
+        return
+      }
       clearOAuthTransaction()
       setError(callbackError === 'access_denied' ? messages.signInCancelled : messages.sessionStartError)
       return
     }
-    const code = params.get('code')
-    const state = params.get('state')
-    if (!code || !state) {
-      setError(messages.missingOAuthParameters)
-      return
-    }
 
-    completeOAuthCallback(code, state)
+    completeOAuthCallback(code as string, state)
       .then((returnTo) => navigate(returnTo, { replace: true }))
       .catch(async (err: unknown) => {
         if (err instanceof Error && err.message === 'OAuth state did not match this browser session.') {
-          clearOAuthTransaction()
-          await signIn('/')
-          return
+          if (claimOAuthRecovery()) {
+            await signIn(recoveryReturnTo)
+            return
+          }
         }
+        completionRef.current = null
         setError(messages.oauthCallbackError)
       })
   }, [completeOAuthCallback, messages.missingOAuthParameters, messages.oauthCallbackError, messages.sessionStartError, messages.signInCancelled, navigate, params, signIn])

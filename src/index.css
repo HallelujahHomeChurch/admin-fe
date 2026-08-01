@@ -1034,6 +1034,39 @@ textarea:focus-visible {
   background: var(--color-canvas);
 }
 
+.admin-bootstrap-skeleton {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--color-canvas);
+}
+
+.admin-bootstrap-sidebar,
+.admin-bootstrap-content {
+  background: linear-gradient(90deg, transparent, var(--color-surface), transparent);
+  background-size: 200% 100%;
+  animation: admin-bootstrap-pulse 1.2s ease-in-out infinite;
+}
+
+.admin-bootstrap-content {
+  margin: 72px 24px 24px;
+  border-radius: 6px;
+}
+
+@keyframes admin-bootstrap-pulse {
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-bootstrap-sidebar,
+  .admin-bootstrap-content { animation: none; }
+}
+
+@media (max-width: 760px) {
+  .admin-bootstrap-skeleton { grid-template-columns: 1fr; }
+  .admin-bootstrap-sidebar { display: none; }
+}
+
 .login-panel {
   display: grid;
   width: min(460px, 100%);

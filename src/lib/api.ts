@@ -1,6 +1,13 @@
-import { createAccountSessionClient, type AccountSession } from '@hallelujahhomechurch/account-client'
+import {
+  createAccountSessionClient,
+  createRefreshCoordinator,
+  retrySupersededRefresh,
+  type AccountSession,
+} from '@hallelujahhomechurch/account-client'
 
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+
+const refreshCoordinator = createRefreshCoordinator()
 
 export type Profile = {
   id: string
@@ -94,6 +101,7 @@ type RequestOptions = {
   body?: unknown
   auth?: boolean
   retry?: boolean
+  csrfRetry?: boolean
   form?: URLSearchParams
   signal?: AbortSignal
 }
@@ -118,7 +126,6 @@ export class AdminApi {
   private readonly getAccessToken?: () => string | null
   private readonly setAccessToken?: (token: string | null) => void
   private csrfToken: string | null = null
-  private refreshPromise: Promise<string | null> | null = null
 
   constructor(options: AdminApiOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
@@ -151,12 +158,7 @@ export class AdminApi {
   }
 
   refreshAccessToken() {
-    if (!this.refreshPromise) {
-      this.refreshPromise = this.performRefresh().finally(() => {
-        this.refreshPromise = null
-      })
-    }
-    return this.refreshPromise
+    return refreshCoordinator.run(this.baseUrl, () => retrySupersededRefresh(() => this.performRefresh()))
   }
 
   private async performRefresh() {
@@ -171,8 +173,13 @@ export class AdminApi {
       this.setAccessToken?.(token)
       return token
     } catch (error) {
-      this.setAccessToken?.(null)
-      if (error instanceof ApiError && (error.status === 400 || error.status === 401)) return null
+      if (error instanceof ApiError && (
+        error.status === 401
+        || (error.status === 400 && error.code === 'ACC_AUTH_REFRESH_TOKEN_REQUIRED')
+      )) {
+        this.setAccessToken?.(null)
+        return null
+      }
       throw error
     }
   }
@@ -327,6 +334,14 @@ export class AdminApi {
       credentials: 'include',
       signal: options.signal,
     })
+
+    if (response.status === 403 && options.csrfRetry !== false && method !== 'GET' && !options.form) {
+      const data = await response.clone().json().catch(() => undefined) as { error_code?: string } | undefined
+      if (['ACC_AUTH_CSRF_INVALID', 'ACC_CSRF_TOKEN_INVALID', 'ACC_CSRF_TOKEN_MISSING'].includes(data?.error_code ?? '')) {
+        this.csrfToken = null
+        return this.request<T>(path, { ...options, csrfRetry: false })
+      }
+    }
 
     if (response.status === 401 && options.auth !== false && options.retry !== false) {
       const token = await this.refreshAccessToken()
