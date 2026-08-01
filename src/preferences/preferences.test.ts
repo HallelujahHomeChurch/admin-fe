@@ -10,9 +10,9 @@ describe('shared account preferences', () => {
     expect(getInitialTheme(cookie, false)).toBe('dark')
   })
 
-  it('falls back to browser preferences', () => {
+  it('uses the browser locale but defaults theme to light', () => {
     expect(getInitialLocale('', ['zh-CN'])).toBe('zh-Hans')
-    expect(getInitialTheme('', true)).toBe('dark')
+    expect(getInitialTheme('', true)).toBe('light')
   })
 
   it('applies a before-paint compatible root theme', () => {
