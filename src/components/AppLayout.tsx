@@ -1,7 +1,7 @@
-import { AccountMenu, Button, Drawer, Toast } from '@hallelujahhomechurch/ui'
+import { AccountMenu, Button, Drawer, ExpandableSearchField, Toast } from '@hallelujahhomechurch/ui'
 import { BookOpen, ChevronDown, History, KeyRound, LayoutDashboard, Menu, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { readRuntimeConfig } from '../auth/runtime-config'
@@ -86,6 +86,7 @@ export function AppLayout() {
             <img src="/assets/brand/logo.png" alt="" />
             <strong>{messages.brand}</strong>
           </a>
+          <HeaderSearch />
           <AccountMenu
             labels={{
               menu: messages.accountMenu,
@@ -108,6 +109,44 @@ export function AppLayout() {
         </main>
       </div>
     </div>
+  )
+}
+
+function HeaderSearch() {
+  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { messages } = useLocale()
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/history', '/content/videos'].includes(location.pathname) ? 'q' : null
+  const label = searchKey === 'search' ? messages.searchUsers : messages.searchContent
+  const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : messages.searchContentPlaceholder
+  const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
+  const [value, setValue] = useState(parameterValue)
+
+  useEffect(() => setValue(parameterValue), [location.pathname, parameterValue])
+
+  useEffect(() => {
+    if (!searchKey || value.trim() === parameterValue) return
+    const timer = window.setTimeout(() => {
+      const next = new URLSearchParams(searchParams)
+      if (value.trim()) next.set(searchKey, value.trim())
+      else next.delete(searchKey)
+      next.delete('page')
+      setSearchParams(next, { replace: true })
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [parameterValue, searchKey, searchParams, setSearchParams, value])
+
+  if (!searchKey) return null
+  return (
+    <ExpandableSearchField
+      label={label}
+      submitLabel={label}
+      clearLabel={messages.clearSearch}
+      placeholder={placeholder}
+      value={value}
+      onChange={setValue}
+      onClear={() => setValue('')}
+    />
   )
 }
 

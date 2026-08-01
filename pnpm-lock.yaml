@@ -9,17 +9,17 @@ importers:
   .:
     dependencies:
       '@hallelujahhomechurch/account-client':
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: 0.4.1
+        version: 0.4.1
       '@hallelujahhomechurch/hhc-web-client':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.4.1
+        version: 0.4.1
       '@hallelujahhomechurch/preferences':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.4.1
+        version: 0.4.1
       '@hallelujahhomechurch/ui':
-        specifier: 0.2.2
-        version: 0.2.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 0.4.1
+        version: 0.4.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       lucide-react:
         specifier: ^1.24.0
         version: 1.27.0(react@19.2.7)
@@ -166,17 +166,17 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@hallelujahhomechurch/account-client@0.2.1':
-    resolution: {integrity: sha512-wbH6MK8yr09ihJzIiZW3sgZIOZ7GFEKMGJWsugxXQbuRvKvRvzhw7Kh0vYyjyMhWlI2ClWWew/Ts7d6I0l3Pfw==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/0.2.1/a7206638857849edef4509789a439f1360e1cfa0}
+  '@hallelujahhomechurch/account-client@0.4.1':
+    resolution: {integrity: sha512-3p31YYs5uIU6qzvpZKdYHKANLnWcNGrfb0tg5vKTa3Ou8E0SdlZYna9n7DRevrX5ORmUQTr67bbi/gC6cCwicQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/0.4.1/35ab9534ec7a858b0d9da3e5a0f176902ece7f4e}
 
-  '@hallelujahhomechurch/hhc-web-client@0.2.0':
-    resolution: {integrity: sha512-c+941kbHiwaSsvot8uzndD5+1+qvfFJDLffEdyQLYalbPILo6qoTt8ZuSUJQWeVsIdddOcBtwy0flwBmH9bIlA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/0.2.0/c36a9147db604536f1d27aa08b9e207aa2674490}
+  '@hallelujahhomechurch/hhc-web-client@0.4.1':
+    resolution: {integrity: sha512-mViRGqPHpMKBALjLrtWXiuEiWHHdUdmnZPLGuKBf4SOhvPa0BC58yYQjFJQ0yjolyKPunHjREhJSb9bIQ+2btQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/0.4.1/c98c79c59b397806801f1d73db745d727eb6aa7f}
 
-  '@hallelujahhomechurch/preferences@0.2.0':
-    resolution: {integrity: sha512-PIizJsvBcscyYWJtC+htRcalcSYDcnwuqg9CoCl6XuLt7imJsR05nZ7Xw8guNeflYYTkh8e7ap+3qIKebdflVg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/preferences/0.2.0/a2ba334e2a2995a3604b3ca1eea428a9ee5e971c}
+  '@hallelujahhomechurch/preferences@0.4.1':
+    resolution: {integrity: sha512-WV8aTK1nvz6+4YRMbMD52hNGwugBBcecnscpSPAs1EYvExOHdtLJ2KCFYJ21/pZuOtN29suLckBvrIjqKHKZXw==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/preferences/0.4.1/9f1bc391c544e5e9cf3dbebf943ecade0e45b570}
 
-  '@hallelujahhomechurch/ui@0.2.2':
-    resolution: {integrity: sha512-uMGRhuItu9DOybLnEygZf89YvH07B1c/NMeYSOCkFxcelX2sn2qbTtqNGymwZK5ujmx/NOOkNfhd5fdHJuPZSQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/0.2.2/88939a4b3ffd8af444feca75e570be9fef51f057}
+  '@hallelujahhomechurch/ui@0.4.1':
+    resolution: {integrity: sha512-d2nTir8ErU3BxZXsi2aK3Xe5yaMCP5oYLtdo2KIM+5EnIYYFNIJqC7XhP0vwYmgC1RghsO9n7kxfDZ9AvHcPxA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/0.4.1/128385c92e840e1e6d7e92ed396d00dc7f01c8cf}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -1320,16 +1320,17 @@ snapshots:
 
   '@exodus/bytes@1.15.1': {}
 
-  '@hallelujahhomechurch/account-client@0.2.1': {}
+  '@hallelujahhomechurch/account-client@0.4.1': {}
 
-  '@hallelujahhomechurch/hhc-web-client@0.2.0':
+  '@hallelujahhomechurch/hhc-web-client@0.4.1':
     dependencies:
       openapi-fetch: 0.15.2
 
-  '@hallelujahhomechurch/preferences@0.2.0': {}
+  '@hallelujahhomechurch/preferences@0.4.1': {}
 
-  '@hallelujahhomechurch/ui@0.2.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@hallelujahhomechurch/ui@0.4.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
+      '@internationalized/date': 3.12.2
       input-otp: 1.4.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react: 19.2.7
       react-aria-components: 1.19.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

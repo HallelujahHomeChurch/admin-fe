@@ -1,20 +1,21 @@
-import { Button, Card, Form, Input, Label, Modal, Pagination, Select, TextField } from '@hallelujahhomechurch/ui'
-import { Plus } from 'lucide-react'
+import { AlertDialog, Button, DataTableFrame, DatePicker, Form, IconButton, Modal, PaginationBar, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
-import { StatusBadge } from '../components/StatusBadge'
 import { hasPermission } from '../lib/access-control'
-import type { BulletinStatus } from '../lib/cms-api'
+import type { BulletinIssue, BulletinStatus } from '../lib/cms-api'
 import { useLocale } from '../preferences/locale-context'
 
 const DEFAULT_PAGE_SIZE = 20
 const PAGE_SIZES = [20, 50, 100]
+const bulletinStatuses: BulletinStatus[] = ['draft', 'publishing', 'published', 'unpublishing', 'unpublish_failed', 'unpublished']
 
 export function CmsPage() {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
+  const toast = useToast()
   const navigate = useNavigate()
   const canWrite = hasPermission(profile, 'cms:write')
   const [searchParams, setSearchParams] = useSearchParams()
@@ -23,13 +24,13 @@ export function CmsPage() {
   const pageSize = PAGE_SIZES.includes(requestedPageSize) ? requestedPageSize : DEFAULT_PAGE_SIZE
   const requestedStatus = searchParams.get('status')
   const status = isBulletinStatus(requestedStatus) ? requestedStatus : undefined
-  const [issues, setIssues] = useState<Awaited<ReturnType<typeof cmsApi.listBulletins>>['data']>([])
+  const [issues, setIssues] = useState<BulletinIssue[]>([])
   const [total, setTotal] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [isCreateOpen, setCreateOpen] = useState(false)
-  const [issueDate, setIssueDate] = useState('')
+  const [issueDate, setIssueDate] = useState<string | null>(null)
   const [isSaving, setSaving] = useState(false)
   const requestSequence = useRef(0)
   const updateSearchParams = useCallback((updates: { page?: number; pageSize?: number; status?: string }) => {
@@ -63,96 +64,55 @@ export function CmsPage() {
     event.preventDefault()
     if (!canWrite || !issueDate) return
     setSaving(true)
-    setError(null)
     try {
       const created = await cmsApi.createBulletin(issueDate, crypto.randomUUID())
       setCreateOpen(false)
-      setIssueDate('')
+      setIssueDate(null)
       navigate(`/content/bulletins/${created.id}`)
     } catch {
-      setError(messages.createIssueError)
+      toast.add({ message: messages.createIssueError, tone: 'danger' })
     } finally {
       setSaving(false)
     }
   }
 
+  async function deleteIssue(issue: BulletinIssue) {
+    try {
+      await cmsApi.deleteBulletin(issue.id, issue.version)
+      setIssues((current) => current.filter((value) => value.id !== issue.id))
+      setTotal((current) => Math.max(0, current - 1))
+      toast.add({ message: messages.issueDeleted, tone: 'success' })
+    } catch {
+      toast.add({ message: messages.deleteIssueError, tone: 'danger' })
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   return (
-    <section className="page-stack">
-      <header className="page-header">
-        <h1>{messages.weeklyBulletins}</h1>
-        {canWrite ? <div className="page-actions"><Button onPress={() => setCreateOpen(true)}><Plus size={17} aria-hidden="true" />{messages.createIssue}</Button></div> : null}
-      </header>
-
-      <div className="toolbar">
-        <Select
-          label={messages.status}
-          items={[{ id: 'all', label: messages.allStatuses }, ...(['draft', 'publishing', 'published', 'unpublishing', 'unpublish_failed', 'unpublished', 'archived'] as BulletinStatus[]).map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) }))]}
-          selectedKey={status ?? 'all'}
-          onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })}
-        />
-        <Select
-          label={messages.rowsPerPage}
-          items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))}
-          selectedKey={String(pageSize)}
-          onSelectionChange={(key) => updateSearchParams({ pageSize: Number(key), page: 1 })}
-        />
-      </div>
-
+    <section className="page-stack cms-list-page">
+      <h1 className="sr-only">{messages.weeklyBulletins}</h1>
+      <div className="list-toolbar"><div className="toolbar-left">
+        <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...bulletinStatuses.map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })} />
+        <Select label={messages.rowsPerPage} hideLabel items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))} selectedKey={String(pageSize)} onSelectionChange={(key) => updateSearchParams({ pageSize: Number(key), page: 1 })} />
+      </div>{canWrite ? <Button onPress={() => setCreateOpen(true)}><Plus size={17} aria-hidden="true" />{messages.createIssue}</Button> : null}</div>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
-
-      <Card className="table-card">
-        <Card.Header>
-          <Card.Title>{messages.weeklyBulletins}</Card.Title>
-          <Card.Description>{isLoading ? messages.loadingIssues : `${total} ${messages.issues}`}</Card.Description>
-        </Card.Header>
-        <Card.Content>
-          <div className="cms-table-scroll">
-            <table className="data-table">
-              <thead><tr><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
-              <tbody>
-                {issues.map((issue) => (
-                  <tr key={issue.id}>
-                    <td><strong>{issue.issueDate}</strong></td>
-                    <td>{issue.versions.length}/3</td>
-                    <td><IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /></td>
-                    <td className="data-table-actions"><Link className="table-edit-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}>{messages.selectItem}</Link></td>
-                  </tr>
-                ))}
-                {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={4}>{messages.createFirstIssue}</td></tr> : null}
-              </tbody>
-            </table>
-          </div>
-          <Pagination page={page} totalPages={Math.max(1, Math.ceil(total / pageSize))} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />
-        </Card.Content>
-      </Card>
-
-      <Modal isOpen={isCreateOpen} onOpenChange={setCreateOpen}>
-        <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
-          <Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header>
-          <Form onSubmit={(event) => void createIssue(event)}>
-            <Modal.Body className="modal-form-grid"><TextField isRequired value={issueDate} onChange={setIssueDate}><Label>{messages.issueDate}</Label><Input autoFocus type="date" /></TextField></Modal.Body>
-            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button type="submit" isPending={isSaving}>{messages.create}</Button></Modal.Footer>
-          </Form>
-        </Modal.Dialog></Modal.Container></Modal.Backdrop>
-      </Modal>
+      <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.issues}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
+        <table className="data-table" aria-busy={isLoading}><thead><tr><th>{messages.date}</th><th>{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead><tbody>
+          {issues.map((issue) => { const title = issue.versions.find((version) => version.locale === 'zh-Hant')?.title ?? ''; const canDelete = canWrite && !issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status); return <tr key={issue.id}><td><strong>{issue.issueDate}</strong></td><td>{title}</td><td>{issue.versions.map((version) => bulletinLocaleShortLabel(version.locale)).join(' / ') || messages.none}</td><td><IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /></td><td>{issue.updatedAt.slice(0, 10)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteIssue(issue)} /> : null}</div></td></tr> })}
+          {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={6}>{messages.createFirstIssue}</td></tr> : null}
+        </tbody></table>
+      </DataTableFrame>
+      <Modal isOpen={isCreateOpen} onOpenChange={setCreateOpen}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header><Form onSubmit={(event) => void createIssue(event)}><Modal.Body className="modal-form-grid"><DatePicker label={messages.issueDate} value={issueDate} onChange={setIssueDate} isRequired labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} /></Modal.Body><Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button type="submit" isPending={isSaving} isDisabled={!issueDate}>{messages.create}</Button></Modal.Footer></Form></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
     </section>
   )
 }
 
-function positiveInteger(value: string | null, fallback: number) {
-  const parsed = Number(value)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
-}
-function isBulletinStatus(value: string | null): value is BulletinStatus {
-  return value === 'draft' || value === 'publishing' || value === 'published' || value === 'unpublishing' || value === 'unpublish_failed' || value === 'unpublished' || value === 'archived'
-}
+function positiveInteger(value: string | null, fallback: number) { const parsed = Number(value); return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback }
+function isBulletinStatus(value: string | null): value is BulletinStatus { return bulletinStatuses.some((status) => status === value) }
 function setOptionalParam(params: URLSearchParams, key: string, value: string) { if (value) params.set(key, value); else params.delete(key) }
-function IssueStatus({ status, label }: { status: BulletinStatus; label: string }) {
-  const tone = status === 'published' ? 'success' : status === 'publishing' || status === 'unpublishing' ? 'warning' : status === 'unpublished' || status === 'unpublish_failed' ? 'danger' : 'neutral'
-  return <StatusBadge tone={tone}>{label}</StatusBadge>
-}
-function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) {
-  return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus, archived: messages.archivedStatus }[status]
-}
+function IssueStatus({ status, label }: { status: BulletinStatus; label: string }) { const tone = status === 'published' ? 'success' : isPublicationPending(status) ? 'warning' : status === 'unpublished' || status === 'unpublish_failed' ? 'danger' : 'neutral'; return <StatusBadge tone={tone}>{label}</StatusBadge> }
+function isPublicationPending(status: BulletinStatus) { return status === 'publishing' || status === 'unpublishing' }
+function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
+function bulletinLocaleShortLabel(locale: string) { return locale === 'zh-Hant' ? '繁中' : locale === 'zh-Hans' ? '簡中' : 'English' }
 function isAbortError(error: unknown) { return error instanceof DOMException && error.name === 'AbortError' }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }

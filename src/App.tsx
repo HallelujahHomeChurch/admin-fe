@@ -1,3 +1,4 @@
+import { Button, ToastProvider } from '@hallelujahhomechurch/ui'
 import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 
@@ -31,14 +32,21 @@ function App({ config, navigateExternal }: AppProps) {
     path: '*',
     element: (
       <LocaleProvider>
-        <AuthProvider config={{ ...readRuntimeConfig(), ...config }} navigateExternal={navigateExternal}>
-          <AppRoutes />
-        </AuthProvider>
+        <Notifications>
+          <AuthProvider config={{ ...readRuntimeConfig(), ...config }} navigateExternal={navigateExternal}>
+            <AppRoutes />
+          </AuthProvider>
+        </Notifications>
       </LocaleProvider>
     ),
   }]), [config, navigateExternal])
 
   return <RouterProvider router={router} />
+}
+
+function Notifications({ children }: { children: ReactNode }) {
+  const { messages } = useLocale()
+  return <ToastProvider dismissLabel={messages.close}>{children}</ToastProvider>
 }
 
 function AppRoutes() {
@@ -87,12 +95,30 @@ function Deferred({ children }: { children: ReactNode }) {
 }
 
 function RequireAdmin() {
-  const { profile, isBootstrapping } = useAuth()
+  const { profile, status, isBootstrapping, authError, retrySession } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
 
   if (isBootstrapping) {
-    return <span className="hhc-sr-only" role="status">{messages.checkingSession}</span>
+    return (
+      <div className="admin-bootstrap-skeleton">
+        <span className="hhc-sr-only" role="status">{messages.checkingSession}</span>
+        <div className="admin-bootstrap-sidebar" aria-hidden="true" />
+        <div className="admin-bootstrap-content" aria-hidden="true" />
+      </div>
+    )
+  }
+
+  if (status === 'unavailable' && !profile) {
+    return (
+      <main className="center-screen">
+        <div className="loading-panel" role="alert">
+          <h1>{messages.cannotSignIn}</h1>
+          <p>{authError ?? messages.authUnavailable}</p>
+          <Button variant="primary" onPress={() => void retrySession()}>{messages.tryAgain}</Button>
+        </div>
+      </main>
+    )
   }
 
   if (!profile) {

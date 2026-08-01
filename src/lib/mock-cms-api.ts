@@ -32,7 +32,7 @@ const initialBulletins: BulletinIssue[] = [
 
 const initialContentItems: ContentItem[] = [
   { id: 'news-1', module: 'news', status: 'draft', version: 1, isPublished: false, slug: 'summer-gathering', displayDate: '2026-07-13', coverAssetId: '', featured: true, translations: [{ locale: 'zh-Hant', title: '夏季聚會', summary: '一起參與夏季聚會。', body: '活動內容', imageAlt: '夏季聚會' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
-  { id: 'history-1', module: 'history', status: 'published', version: 2, isPublished: true, publishedVersion: 2, sortOrder: 10, translations: [{ locale: 'zh-Hant', title: '教會獻堂', dateLabel: '1990年9月2日', body: '哈利路亞家教會獻堂。' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
+  { id: 'history-1', module: 'history', status: 'published', version: 2, isPublished: true, publishedVersion: 2, eventDate: '1990-09-02', translations: [{ locale: 'zh-Hant', title: '教會獻堂', dateLabel: '1990年9月2日', body: '哈利路亞家教會獻堂。' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
   { id: 'video-1', module: 'videos', status: 'published', version: 2, isPublished: true, publishedVersion: 2, youtubeVideoId: 'K3ckFWeSQ-k', homeEligible: true, translations: [{ locale: 'zh-Hant', title: '為祢而闖', imageAlt: '為祢而闖' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
 ]
 
@@ -77,6 +77,27 @@ export class MockCmsApi {
     issue.version++
     return structuredClone(issue)
   }
+  async updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string) {
+    const issue = findBulletin(id)
+    if (issue.version !== version) throw new Error('version_conflict')
+    const localized = issue.versions.find((item) => item.locale === locale)
+    if (!localized) throw new Error('not_found')
+    localized.title = title
+    localized.version++
+    issue.version++
+    issue.status = 'draft'
+    return structuredClone(issue)
+  }
+  async deleteBulletinVersion(id: string, locale: BulletinLocale, version: number) {
+    const issue = findBulletin(id)
+    if (issue.version !== version) throw new Error('version_conflict')
+    issue.versions = issue.versions.filter((item) => item.locale !== locale)
+    issue.version++
+    issue.status = 'draft'
+    return structuredClone(issue)
+  }
+  async getBulletinAssetStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'not_required' as const, retryable: false } }
+  async retryBulletinAssetScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'not_required' as const, retryable: false } }
   async publishBulletin(id: string, version: number, locale: BulletinLocale) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
@@ -99,19 +120,21 @@ export class MockCmsApi {
     issue.status = 'unpublishing'
     return structuredClone(issue)
   }
-  async archiveBulletin(id: string, version: number) {
+  async deleteBulletin(id: string, version: number) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
-    if (issue.status !== 'draft' && issue.status !== 'unpublished') throw new Error('not_archivable')
-    issue.status = 'archived'
-    issue.version++
-    return structuredClone(issue)
+    if (issue.status !== 'draft' && issue.status !== 'unpublished') throw new Error('not_deletable')
+    bulletins = bulletins.filter((item) => item.id !== id)
   }
-  async restoreBulletin(id: string, version: number) {
+  async listBulletinRevisions(id: string) {
     const issue = findBulletin(id)
-    if (issue.version !== version || issue.status !== 'archived') throw new Error('not_restorable')
-    issue.status = 'draft'
+    return [{ version: issue.version, snapshot: structuredClone(issue), createdBy: issue.updatedBy, createdAt: issue.updatedAt }]
+  }
+  async restoreBulletinRevision(id: string, _revision: number, version: number) {
+    const issue = findBulletin(id)
+    if (issue.version !== version) throw new Error('version_conflict')
     issue.version++
+    issue.status = 'draft'
     return structuredClone(issue)
   }
   async listContent(module: ContentModule, params: {
@@ -119,7 +142,7 @@ export class MockCmsApi {
     pageSize?: number
     query?: string
     status?: ContentStatus
-    sort?: 'updatedAt' | 'displayDate' | 'sortOrder'
+    sort?: 'updatedAt' | 'displayDate' | 'eventDate'
     direction?: 'asc' | 'desc'
   } = {}) {
     const query = params.query?.toLocaleLowerCase()
@@ -148,13 +171,13 @@ export class MockCmsApi {
   }
   async publishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
   async unpublishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
-  async archiveContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'archived') }
-  async restoreArchivedContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
+  async deleteContent(module: ContentModule, id: string, version: number) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); contentItems = contentItems.filter((value) => value.id !== id) }
   async listContentRevisions(module: ContentModule, id: string) { const item = findContent(module, id); return [{ version: item.version, snapshot: structuredClone(item), createdBy: item.updatedBy, createdAt: item.updatedAt }] }
   async restoreContentRevision(module: ContentModule, id: string, _revision: number, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
   async createNewsCoverUpload(id: string) { findContent('news', id); return { asset: { id: `cover-${id}` }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }
   async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
-  async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, namespace: 'cms.news.cover', ownerService: 'hhc-web-api', ownerType: 'news', ownerId: _id, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, visibility: 'public' } }
+  async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, retryable: false } }
+  async retryNewsCoverScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'pending' as const, retryable: false } }
   private async changeContentStatus(module: ContentModule, id: string, version: number, status: ContentStatus) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); item.status = status; item.version++; item.isPublished = status === 'published' ? true : status === 'unpublished' ? false : item.isPublished; item.publishedVersion = item.isPublished ? item.version : undefined; item.updatedAt = now; return structuredClone(item) }
 }
 
