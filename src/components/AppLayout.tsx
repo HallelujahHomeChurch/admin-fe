@@ -55,6 +55,12 @@ export function AppLayout() {
         <header className="account-header">
           <Drawer
             closeLabel={messages.closeNavigation}
+            header={
+              <div className="brand mobile-navigation-brand">
+                <img src="/assets/brand/logo.png" alt="" />
+                <strong>{messages.brand}</strong>
+              </div>
+            }
             placement="left"
             title={messages.adminNavigation}
             trigger={
@@ -65,10 +71,6 @@ export function AppLayout() {
           >
             {(close) => (
               <div className="mobile-navigation-body">
-                <a className="brand mobile-navigation-brand" href="/" onClick={close}>
-                  <img src="/assets/brand/logo.png" alt="" />
-                  <strong>{messages.brand}</strong>
-                </a>
                 <Navigation className="mobile-navigation-links" label={messages.adminNavigation} onNavigate={close} />
                 <div className="sidebar-legal-links mobile-navigation-legal">
                   <a href={`${publicSiteUrl}/${locale}/privacy-policy`} rel="noopener noreferrer" target="_blank">

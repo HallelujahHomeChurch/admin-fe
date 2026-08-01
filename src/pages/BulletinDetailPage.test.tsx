@@ -99,6 +99,10 @@ describe('weekly bulletin routes', () => {
   })
 
   it('offers retry only for a retryable failed scan', async () => {
+    cmsApi.getBulletin.mockResolvedValue({
+      ...issue,
+      versions: [{ ...issue.versions[0], workflowStatus: 'failed', workflowError: 'asset scan status failed' }],
+    })
     cmsApi.getBulletinAssetStatus.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'failed', processingStatus: 'not_required', retryable: true })
     cmsApi.retryBulletinAssetScan.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
     render(
@@ -109,7 +113,9 @@ describe('weekly bulletin routes', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Security scan failed')).toBeInTheDocument()
+    expect(screen.queryByText('asset scan status failed')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(cmsApi.retryBulletinAssetScan).toHaveBeenCalledWith('issue-1', 'asset-1')
     await waitFor(() => expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledTimes(2))
   })

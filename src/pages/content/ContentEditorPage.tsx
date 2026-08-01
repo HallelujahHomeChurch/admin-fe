@@ -28,6 +28,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const [baselineDraft, setBaselineDraft] = useState<Draft>(() => emptyDraft(module))
   const [isLoading, setLoading] = useState(!isCreating)
   const [isSaving, setSaving] = useState(false)
+  const [selectedLocale, setSelectedLocale] = useState('zh-Hant')
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [revisions, setRevisions] = useState<ContentRevision[]>([])
@@ -238,19 +239,15 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     <section className="page-stack">
       <header className="editor-page-header">
         {isDirty ? <AlertDialog trigger={<Button variant="ghost"><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leaveEditor} /> : <Button variant="ghost" onPress={leaveEditor}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>}
-        <h1>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>
+        <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}</div>
       </header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button variant="secondary" onPress={() => setReloadKey((value) => value + 1)}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingContent}</p> : (
         <form className="content-editor" onSubmit={(event) => void saveDraft(event)}>
-          <header className="content-editor-header">
-            <strong>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations[0]?.title ?? messages.untitled}</strong>
-            {selected ? <StatusBadge tone={selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}
-          </header>
           <fieldset className="content-editor-fields" disabled={!canEdit}>
             <ModuleFields module={module} draft={draft} onChange={setDraft} />
-            <Tabs label={messages.contentLocale} items={locales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale, messages), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} onChange={setDraft} /> }))} />
+            <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={locales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale, messages), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} onChange={setDraft} /> }))} />
             {module === 'news' ? <><label className="content-cover-placeholder"><strong>{messages.coverImage}</strong><span>{coverStatus ? assetStatusLabel(coverStatus, messages) : selected?.coverAssetId ? messages.checkingImageStatus : selected ? messages.imageFileHint : messages.saveBeforeUpload}</span><input aria-label={messages.coverImage} type="file" accept="image/jpeg,image/png,image/webp" disabled={!canUpload || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}{canUpload && coverStatus?.retryable ? <Button type="button" variant="secondary" onPress={() => void retryCoverScan()}>{messages.retry}</Button> : null}</> : null}
           </fieldset>
           <div className="content-editor-actions">
@@ -280,7 +277,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 function ModuleFields({ module, draft, onChange }: { module: ContentModule; draft: Draft; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
   if (module === 'news') return <div className="content-fields"><LabeledInput label={messages.slug} value={draft.slug ?? ''} onChange={(slug) => onChange({ ...draft, slug })} /><LabeledInput label={messages.displayDate} type="date" value={draft.displayDate ?? ''} onChange={(displayDate) => onChange({ ...draft, displayDate })} /><LabeledCheckbox label={messages.featureOnHome} checked={draft.featured ?? false} onChange={(featured) => onChange({ ...draft, featured })} /></div>
-  if (module === 'history') return <div className="content-fields"><LabeledInput label={messages.date} value={draft.eventDate ?? ''} onChange={(eventDate) => onChange({ ...draft, eventDate })} /></div>
+  if (module === 'history') return <div className="content-fields"><LabeledInput label={messages.date} type="date" value={draft.eventDate ?? ''} onChange={(eventDate) => onChange({ ...draft, eventDate })} /></div>
   return <div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>
 }
 
@@ -288,7 +285,7 @@ function TranslationFields({ module, locale, draft, onChange }: { module: Conten
   const { messages } = useLocale()
   const value = draft.translations.find((item) => item.locale === locale)!
   const update = (patch: Partial<typeof value>) => onChange({ ...draft, translations: draft.translations.map((item) => item.locale === locale ? { ...item, ...patch } : item) })
-  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledInput label={messages.summary} value={value.summary} onChange={(summary) => update({ summary })} /><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{module === 'history' ? <><LabeledInput label={messages.dateLabel} value={value.dateLabel} onChange={(dateLabel) => update({ dateLabel })} /><LabeledTextArea label={messages.event} value={value.body} onChange={(body) => update({ body })} /></> : null}</div>
+  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledInput label={messages.summary} value={value.summary} onChange={(summary) => update({ summary })} /><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{module === 'history' ? <LabeledTextArea label={messages.event} value={value.body} onChange={(body) => update({ body })} /> : null}</div>
 }
 
 function LabeledInput({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; type?: string }) { return <label className="content-field"><span>{label}</span><input aria-label={label} type={type} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
@@ -299,7 +296,7 @@ function draftFromItem(module: ContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
   return { ...draft, ...item, translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
-function cleanInput(draft: Draft): ContentWriteInput { return { slug: draft.slug || undefined, displayDate: draft.displayDate || undefined, eventDate: draft.eventDate || undefined, youtubeVideoId: draft.youtubeVideoId || undefined, coverAssetId: draft.coverAssetId || undefined, featured: draft.featured, homeEligible: draft.homeEligible, translations: draft.translations.filter((value) => value.title.trim()).map((value) => ({ ...value, title: value.title.trim() })) } }
+function cleanInput(draft: Draft): ContentWriteInput { return { slug: draft.slug || undefined, displayDate: draft.displayDate || undefined, eventDate: draft.eventDate || undefined, youtubeVideoId: draft.youtubeVideoId || undefined, coverAssetId: draft.coverAssetId || undefined, featured: draft.featured, homeEligible: draft.homeEligible, translations: draft.translations.filter((value) => value.title.trim()).map((value) => ({ locale: value.locale, title: value.title.trim(), summary: value.summary, body: value.body, imageAlt: value.imageAlt })) } }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }

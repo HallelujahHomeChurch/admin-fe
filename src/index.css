@@ -228,7 +228,13 @@ textarea:focus-visible {
 .admin-content {
   display: grid;
   min-width: 0;
+  min-height: 0;
   grid-template-rows: auto 1fr;
+}
+
+.admin-content:has(.cms-list-page) {
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .account-header {
@@ -348,9 +354,15 @@ textarea:focus-visible {
   padding: 28px clamp(18px, 4vw, 44px) 44px;
 }
 
+.workspace:has(.cms-list-page) {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .cms-list-page {
-  min-height: calc(100dvh - 144px);
-  grid-template-rows: auto auto minmax(360px, 1fr);
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: auto minmax(360px, 1fr);
 }
 
 .list-toolbar,
@@ -371,7 +383,7 @@ textarea:focus-visible {
 }
 
 .cms-list-frame {
-  height: calc(100dvh - 180px);
+  min-height: 360px;
 }
 
 .table-static-footer {
@@ -624,7 +636,7 @@ textarea:focus-visible {
 
 .cms-locale-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(120px, 160px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 18px 0;
@@ -635,8 +647,7 @@ textarea:focus-visible {
   border-bottom: 0;
 }
 
-.cms-locale-copy,
-.cms-locale-copy > div {
+.cms-locale-heading {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -644,15 +655,19 @@ textarea:focus-visible {
 }
 
 .cms-locale-copy {
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
+  min-width: 0;
+  gap: 7px;
 }
 
-.cms-locale-copy span:last-child {
-  overflow: hidden;
-  max-width: 100%;
+.cms-locale-copy > span {
   color: var(--color-muted);
   font-size: 12px;
+}
+
+.cms-file-name {
+  overflow: hidden;
+  max-width: 100%;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -833,10 +848,23 @@ textarea:focus-visible {
   font-size: 20px;
 }
 
+.editor-title-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.editor-title-group h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .content-editor {
   display: grid;
   gap: 20px;
-  padding: 0 20px 20px;
+  padding: 20px;
 }
 
 .content-fields,
@@ -944,7 +972,6 @@ textarea:focus-visible {
   .editor-page-header { grid-template-columns: 1fr auto; }
   .editor-page-header > div:first-of-type { grid-row: 2; }
   .editor-header-actions { grid-column: 1 / -1; justify-content: flex-end; }
-  .cms-list-frame { height: calc(100dvh - 168px); }
 }
 
 .inspector-stack h3 {
