@@ -219,10 +219,13 @@ export function BulletinDetailPage() {
                       <strong>{language}</strong>
                       {version ? <IssueStatus status={version.status} label={bulletinStatusLabel(version.status, messages)} /> : <StatusBadge>{messages.notUploaded}</StatusBadge>}
                     </div>
-                    <div className="cms-locale-copy">
+                    <div className="cms-locale-main">
                       <label className="content-field"><span>{messages.title}</span><input value={titles[locale] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [locale]: event.target.value }))} /></label>
-                      <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
-                      {assetStatus ? <span>{assetStatusLabel(assetStatus, messages)}</span> : version ? <span>{messages.checkingAssetStatus}</span> : null}
+                      <div className="cms-file-meta">
+                        <FileText size={16} aria-hidden="true" />
+                        <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
+                        {assetStatus ? <StatusBadge tone={assetStatusTone(assetStatus)}>{assetStatusLabel(assetStatus, messages)}</StatusBadge> : version ? <span>{messages.checkingAssetStatus}</span> : null}
+                      </div>
                     </div>
                     <div className="cms-locale-actions">
                       {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(locale)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
@@ -273,6 +276,7 @@ function IssueStatus({ status, label }: { status: BulletinStatus; label: string 
 function isPublicationPending(status: BulletinStatus) { return status === 'publishing' || status === 'unpublishing' }
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
+function assetStatusTone(status: AssetStatus) { return status.scanStatus === 'clean' && status.processingStatus !== 'pending' ? 'success' as const : status.scanStatus === 'infected' || status.scanStatus === 'failed' ? 'danger' as const : 'warning' as const }
 function bulletinLocaleLabel(locale: BulletinLocale, messages: ReturnType<typeof useLocale>['messages']) { return locale === 'zh-Hant' ? messages.traditionalChinese : locale === 'zh-Hans' ? messages.simplifiedChinese : messages.english }
 function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }

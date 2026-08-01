@@ -474,27 +474,6 @@ textarea:focus-visible {
   backdrop-filter: blur(8px);
 }
 
-.modal-container {
-  padding: 20px;
-}
-
-.modal-dialog {
-  width: min(100%, 520px);
-  border: 1px solid var(--color-panel-border);
-  border-radius: 18px;
-  background: var(--color-paper-raised);
-  box-shadow: var(--shadow-warm);
-  padding: 22px;
-}
-
-.modal-dialog h2 {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 22px;
-  font-weight: 750;
-  line-height: 1.2;
-}
-
 .modal-form-grid {
   display: grid;
   gap: 16px;
@@ -648,24 +627,36 @@ textarea:focus-visible {
 }
 
 .cms-locale-heading {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+}
+
+.cms-locale-main {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+}
+
+.cms-file-meta {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 10px;
-}
-
-.cms-locale-copy {
-  display: grid;
-  min-width: 0;
-  gap: 7px;
-}
-
-.cms-locale-copy > span {
+  gap: 8px;
   color: var(--color-muted);
   font-size: 12px;
 }
 
+.cms-file-meta > svg {
+  flex: none;
+  color: var(--color-primary);
+}
+
 .cms-file-name {
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   max-width: 100%;
   text-overflow: ellipsis;
@@ -821,6 +812,8 @@ textarea:focus-visible {
 }
 
 .content-editor-fields {
+  display: grid;
+  gap: 0;
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -863,19 +856,35 @@ textarea:focus-visible {
 
 .content-editor {
   display: grid;
-  gap: 20px;
-  padding: 20px;
+  gap: 0;
 }
 
-.content-fields,
-.translation-fields {
+.content-editor-section {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.content-editor-section:last-child {
+  border-bottom: 0;
+}
+
+.content-editor-section h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.content-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
-.translation-fields .content-field:has(textarea) {
-  grid-column: 1 / -1;
+.translation-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
 }
 
 .content-field {
@@ -948,11 +957,10 @@ textarea:focus-visible {
   padding: 8px 12px;
 }
 
-.content-editor-actions {
+.content-editor-danger {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 10px;
+  padding: 20px;
 }
 
 .revision-row {

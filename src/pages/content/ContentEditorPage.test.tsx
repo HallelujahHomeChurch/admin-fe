@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import type { ReactNode } from 'react'
@@ -82,6 +82,14 @@ describe('typed content routes', () => {
 
     expect(await screen.findByDisplayValue('summer-gathering')).toBeInTheDocument()
     expect(cmsApi.getContent).toHaveBeenCalledWith('news', 'news-1', expect.any(AbortSignal))
+    expect(screen.getByRole('heading', { name: 'Basic settings' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Content' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Cover image' })).toBeInTheDocument()
+    const editorHeader = screen.getByRole('heading', { name: 'Summer gathering' }).closest('header')
+    expect(editorHeader).not.toBeNull()
+    expect(within(editorHeader!).getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
+    expect(document.querySelector('.content-field input[type="date"]')).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Display date' })).toHaveClass('hhc-date-picker__group')
     await userEvent.clear(screen.getByLabelText('Slug'))
     await userEvent.type(screen.getByLabelText('Slug'), 'updated-slug')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
@@ -161,7 +169,10 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/history/history-1'] })
     render(<RouterProvider router={router} />)
 
-    expect(await screen.findByLabelText('Date')).toHaveValue('2014-03-01')
+    const datePicker = await screen.findByRole('group', { name: 'Date' })
+    expect(datePicker).toHaveClass('hhc-date-picker__group')
+    expect(datePicker.querySelector('input[type="text"]')).toHaveValue('2014-03-01')
+    expect(document.querySelector('.content-field input[type="date"]')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Date label')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Event')).toHaveValue('事件內容')
   })

@@ -1,6 +1,6 @@
-import { AlertDialog, Button, Dialog, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DatePicker, Dialog, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, RotateCcw } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
@@ -235,29 +235,31 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 
   const leaveEditor = () => navigate(`/content/${module}`)
 
+  const headerActions = <div className="editor-header-actions">
+    {selected ? <Dialog trigger={<Button type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
+    {canEdit ? <Button type="submit" form="content-editor-form" isDisabled={isSaving || !isDirty}>{isSaving ? messages.saving : messages.saveDraft}</Button> : null}
+    {canPublish && selected && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button type="button" variant="secondary">{selected.isPublished ? messages.publishChanges : messages.publish}</Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
+    {canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button type="button" variant="danger">{messages.unpublish}</Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
+    {canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
+  </div>
+
   return (
     <section className="page-stack">
       <header className="editor-page-header">
         {isDirty ? <AlertDialog trigger={<Button variant="ghost"><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leaveEditor} /> : <Button variant="ghost" onPress={leaveEditor}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>}
         <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}</div>
+        {headerActions}
       </header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button variant="secondary" onPress={() => setReloadKey((value) => value + 1)}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingContent}</p> : (
-        <form className="content-editor" onSubmit={(event) => void saveDraft(event)}>
+        <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
           <fieldset className="content-editor-fields" disabled={!canEdit}>
-            <ModuleFields module={module} draft={draft} onChange={setDraft} />
-            <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={locales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale, messages), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} onChange={setDraft} /> }))} />
-            {module === 'news' ? <><label className="content-cover-placeholder"><strong>{messages.coverImage}</strong><span>{coverStatus ? assetStatusLabel(coverStatus, messages) : selected?.coverAssetId ? messages.checkingImageStatus : selected ? messages.imageFileHint : messages.saveBeforeUpload}</span><input aria-label={messages.coverImage} type="file" accept="image/jpeg,image/png,image/webp" disabled={!canUpload || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}{canUpload && coverStatus?.retryable ? <Button type="button" variant="secondary" onPress={() => void retryCoverScan()}>{messages.retry}</Button> : null}</> : null}
+            <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} /></EditorSection>
+            <EditorSection title={messages.contentSection}><Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={locales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale, messages), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} onChange={setDraft} /> }))} /></EditorSection>
+            {module === 'news' ? <EditorSection title={messages.coverImage}><label className="content-cover-placeholder"><span>{coverStatus ? assetStatusLabel(coverStatus, messages) : selected?.coverAssetId ? messages.checkingImageStatus : selected ? messages.imageFileHint : messages.saveBeforeUpload}</span><input aria-label={messages.coverImage} type="file" accept="image/jpeg,image/png,image/webp" disabled={!canUpload || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}{canUpload && coverStatus?.retryable ? <Button type="button" variant="secondary" onPress={() => void retryCoverScan()}>{messages.retry}</Button> : null}</EditorSection> : null}
           </fieldset>
-          <div className="content-editor-actions">
-            {selected ? <Dialog trigger={<Button type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
-            {canEdit ? <Button type="submit" isDisabled={isSaving || !isDirty}>{isSaving ? messages.saving : messages.saveDraft}</Button> : null}
-            {canPublish && selected && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button type="button" variant="secondary">{selected.isPublished ? messages.publishChanges : messages.publish}</Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
-            {canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button type="button" variant="danger">{messages.unpublish}</Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
-            {canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
-            {canWrite && selected && !selected.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button type="button" variant="danger">{messages.delete}</Button>} title={messages.deleteContentTitle} description={messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /> : null}
-          </div>
+          {canWrite && selected && !selected.isPublished && !isPublicationPending(selected.status) ? <div className="content-editor-danger"><AlertDialog trigger={<Button type="button" variant="danger">{messages.delete}</Button>} title={messages.deleteContentTitle} description={messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /></div> : null}
         </form>
       )}
       <AlertDialog
@@ -276,8 +278,9 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 
 function ModuleFields({ module, draft, onChange }: { module: ContentModule; draft: Draft; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
-  if (module === 'news') return <div className="content-fields"><LabeledInput label={messages.slug} value={draft.slug ?? ''} onChange={(slug) => onChange({ ...draft, slug })} /><LabeledInput label={messages.displayDate} type="date" value={draft.displayDate ?? ''} onChange={(displayDate) => onChange({ ...draft, displayDate })} /><LabeledCheckbox label={messages.featureOnHome} checked={draft.featured ?? false} onChange={(featured) => onChange({ ...draft, featured })} /></div>
-  if (module === 'history') return <div className="content-fields"><LabeledInput label={messages.date} type="date" value={draft.eventDate ?? ''} onChange={(eventDate) => onChange({ ...draft, eventDate })} /></div>
+  const dateLabels = { calendar: module === 'news' ? messages.displayDate : messages.date, previous: messages.previous, next: messages.next }
+  if (module === 'news') return <div className="content-fields"><LabeledInput label={messages.slug} value={draft.slug ?? ''} onChange={(slug) => onChange({ ...draft, slug })} /><DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /><LabeledCheckbox label={messages.featureOnHome} checked={draft.featured ?? false} onChange={(featured) => onChange({ ...draft, featured })} /></div>
+  if (module === 'history') return <div className="content-fields"><DatePicker label={messages.date} value={draft.eventDate} onChange={(eventDate) => onChange({ ...draft, eventDate: eventDate ?? '' })} labels={dateLabels} /></div>
   return <div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>
 }
 
@@ -288,7 +291,8 @@ function TranslationFields({ module, locale, draft, onChange }: { module: Conten
   return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledInput label={messages.summary} value={value.summary} onChange={(summary) => update({ summary })} /><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{module === 'history' ? <LabeledTextArea label={messages.event} value={value.body} onChange={(body) => update({ body })} /> : null}</div>
 }
 
-function LabeledInput({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; type?: string }) { return <label className="content-field"><span>{label}</span><input aria-label={label} type={type} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
+function EditorSection({ title, children }: { title: string; children: ReactNode }) { return <section className="content-editor-section"><h2>{title}</h2>{children}</section> }
+function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledTextArea({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
 function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', featured: false, homeEligible: true, translations: locales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }

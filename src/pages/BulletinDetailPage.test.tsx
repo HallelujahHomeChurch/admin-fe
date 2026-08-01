@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import type { ReactNode } from 'react'
@@ -93,9 +93,15 @@ describe('weekly bulletin routes', () => {
     expect(screen.getByText('Simplified Chinese')).toBeInTheDocument()
     expect(screen.getByText('English')).toBeInTheDocument()
     expect(screen.getByText('weekly.pdf')).toBeInTheDocument()
-    expect(await screen.findByText('Security scan complete')).toBeInTheDocument()
+    expect(await screen.findByText('Security scan complete')).toHaveClass('hhc-status-badge--success')
     expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledWith('issue-1', 'asset-1', expect.any(AbortSignal))
     expect(screen.getAllByText('Not uploaded')).toHaveLength(2)
+
+    const localeRow = screen.getByText('Traditional Chinese').closest('.cms-locale-row')
+    expect(localeRow).not.toBeNull()
+    expect(within(localeRow as HTMLElement).getByText('Draft')).toBeInTheDocument()
+    expect(within(localeRow as HTMLElement).getByText('weekly.pdf').closest('.cms-file-meta')).not.toBeNull()
+    expect(localeRow?.querySelector('.cms-locale-main')).not.toBeNull()
   })
 
   it('offers retry only for a retryable failed scan', async () => {

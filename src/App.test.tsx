@@ -865,7 +865,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/history/history-1')
     render(<App config={{ mockApi: true }} />)
 
-	    await screen.findByLabelText('Date')
+    await screen.findByRole('group', { name: 'Date' })
     await userEvent.click(await screen.findByRole('button', { name: 'Unpublish' }))
     expect(await screen.findByRole('alertdialog', { name: 'Unpublish the live content?' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
@@ -901,9 +901,8 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/history/history-1')
     render(<App config={{ mockApi: true }} />)
 
-	    await screen.findByLabelText('Date')
-	    await screen.findAllByText('教會獻堂')
-	    await userEvent.type(screen.getByLabelText('Date'), '-updated')
+    await screen.findByRole('group', { name: 'Date' })
+    await userEvent.type(screen.getByLabelText('Event'), ' updated')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     expect(await screen.findByText('Draft changes · Live')).toBeInTheDocument()
