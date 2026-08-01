@@ -200,7 +200,7 @@ export function BulletinDetailPage() {
 
   return (
     <section className="page-stack">
-      <header className="editor-page-header"><Button variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button><div><h1>{issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<Button variant="outline" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span><Button variant="secondary" onPress={() => void restoreRevision(revision.version)}>{messages.restore}</Button></div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button isDisabled={isSaving || !issue.versions.some((version) => (titles[version.locale]?.trim() ?? '') !== version.title)} onPress={() => void saveTitles()}>{messages.saveDraft}</Button> : null}</div></header>
+      <header className="editor-page-header"><Button variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button><div className="editor-title-group"><h1>{issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<Button variant="outline" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span><Button variant="secondary" onPress={() => void restoreRevision(revision.version)}>{messages.restore}</Button></div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button isDisabled={isSaving || !issue.versions.some((version) => (titles[version.locale]?.trim() ?? '') !== version.title)} onPress={() => void saveTitles()}>{messages.saveDraft}</Button> : null}</div></header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
@@ -215,12 +215,14 @@ export function BulletinDetailPage() {
                 const canPublishVersion = assetStatus?.scanStatus === 'clean' && (assetStatus.processingStatus === 'ready' || assetStatus.processingStatus === 'not_required')
                 return (
                   <section className="cms-locale-row" key={locale}>
+                    <div className="cms-locale-heading">
+                      <strong>{language}</strong>
+                      {version ? <IssueStatus status={version.status} label={bulletinStatusLabel(version.status, messages)} /> : <StatusBadge>{messages.notUploaded}</StatusBadge>}
+                    </div>
                     <div className="cms-locale-copy">
-                      <div><strong>{language}</strong>{version ? <IssueStatus status={version.status} label={bulletinStatusLabel(version.status, messages)} /> : <StatusBadge>{messages.notUploaded}</StatusBadge>}</div>
                       <label className="content-field"><span>{messages.title}</span><input value={titles[locale] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [locale]: event.target.value }))} /></label>
-                      <span>{version?.pdfFileName ?? messages.noPdfAttached}</span>
+                      <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
                       {assetStatus ? <span>{assetStatusLabel(assetStatus, messages)}</span> : version ? <span>{messages.checkingAssetStatus}</span> : null}
-                      {version?.workflowStatus === 'failed' ? <span className="form-error">{version.workflowError || messages.publicationFailed}</span> : null}
                     </div>
                     <div className="cms-locale-actions">
                       {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(locale)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}

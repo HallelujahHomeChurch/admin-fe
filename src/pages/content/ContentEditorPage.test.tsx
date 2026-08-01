@@ -146,4 +146,40 @@ describe('typed content routes', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Discard changes' }))
     expect(await screen.findByRole('heading', { name: 'News directory' })).toBeInTheDocument()
   })
+
+  it('edits one canonical history date and only localizes title and event', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      id: 'history-1',
+      module: 'history',
+      eventDate: '2014-03-01',
+      translations: [{ locale: 'zh-Hant', title: '按立國峰夫婦', body: '事件內容', dateLabel: '2014年3月1日' }],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/history/:contentId',
+      element: <Providers><ContentEditorPage module="history" /></Providers>,
+    }], { initialEntries: ['/content/history/history-1'] })
+    render(<RouterProvider router={router} />)
+
+    expect(await screen.findByLabelText('Date')).toHaveValue('2014-03-01')
+    expect(screen.queryByLabelText('Date label')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Event')).toHaveValue('事件內容')
+  })
+
+  it('accepts a YouTube URL or video ID field', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      id: 'video-1',
+      module: 'videos',
+      youtubeVideoId: 'tjWbtS6407c',
+      translations: [{ locale: 'zh-Hant', title: '江心對話' }],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/videos/:contentId',
+      element: <Providers><ContentEditorPage module="videos" /></Providers>,
+    }], { initialEntries: ['/content/videos/video-1'] })
+    render(<RouterProvider router={router} />)
+
+    expect(await screen.findByLabelText('YouTube link or video ID')).toHaveValue('tjWbtS6407c')
+  })
 })

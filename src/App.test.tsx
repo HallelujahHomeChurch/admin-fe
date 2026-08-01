@@ -388,7 +388,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/videos/video-1')
     render(<App config={{ mockApi: true }} />)
 
-    expect(await screen.findByLabelText('YouTube 影片 ID')).toBeInTheDocument()
+    expect(await screen.findByLabelText('YouTube 連結或影片 ID')).toBeInTheDocument()
     expect(screen.getAllByText('已發布').length).toBeGreaterThan(0)
   })
 
@@ -756,8 +756,8 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/videos/new')
     render(<App config={{ mockApi: true }} />)
 
-	    expect(await screen.findByLabelText('YouTube video ID')).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('YouTube video ID'), 'g2sP4m4T2Y0')
+    expect(await screen.findByLabelText('YouTube link or video ID')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('YouTube link or video ID'), 'g2sP4m4T2Y0')
     await userEvent.type(screen.getByLabelText('Title'), '驚天動地')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
