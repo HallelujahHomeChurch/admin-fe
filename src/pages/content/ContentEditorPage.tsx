@@ -6,6 +6,7 @@ import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { StatusBadge } from '../../components/StatusBadge'
 import { hasPermission } from '../../lib/access-control'
+import { startBoundedPolling } from '../../lib/bounded-polling'
 import type { AssetStatus, ContentItem, ContentModule, ContentRevision, ContentStatus, ContentWriteInput } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
 
@@ -35,6 +36,8 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const [revisionError, setRevisionError] = useState<string | null>(null)
   const [restoringRevision, setRestoringRevision] = useState<number | null>(null)
   const [coverStatus, setCoverStatus] = useState<AssetStatus | null>(null)
+  const [coverStatusError, setCoverStatusError] = useState<string | null>(null)
+  const [coverPollingRevision, setCoverPollingRevision] = useState(0)
   const [isUploadingCover, setUploadingCover] = useState(false)
   const revisionRequestSequence = useRef(0)
   const canEdit = canWrite && (isCreating || Boolean(selected && selected.status !== 'archived' && !isPublicationPending(selected.status)))
@@ -83,39 +86,32 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 
   useEffect(() => {
     if (module !== 'news' || !selected?.coverAssetId) { setCoverStatus(null); return }
-    const controller = new AbortController()
-    let timer: number | undefined
-    const poll = async () => {
-      try {
-        const status = await cmsApi.getNewsCoverStatus(selected.id, selected.coverAssetId!, controller.signal)
+    return startBoundedPolling({
+      poll: async (signal) => {
+        const status = await cmsApi.getNewsCoverStatus(selected.id, selected.coverAssetId!, signal)
         setCoverStatus(status)
-        if (!controller.signal.aborted && (status.scanStatus === 'pending' || status.processingStatus === 'pending')) timer = window.setTimeout(() => void poll(), 1500)
-      } catch {
-        if (!controller.signal.aborted) { setError(messages.coverStatusError); timer = window.setTimeout(() => void poll(), 3000) }
-      }
-    }
-    void poll()
-    return () => { controller.abort(); if (timer) window.clearTimeout(timer) }
-  }, [cmsApi, messages.coverStatusError, module, selected?.coverAssetId, selected?.id])
+        setCoverStatusError(null)
+        return isAssetActive(status)
+      },
+      onError: () => setCoverStatusError(messages.coverStatusError),
+      onTimeout: () => setCoverStatusError(messages.coverStatusError),
+    })
+  }, [cmsApi, coverPollingRevision, messages.coverStatusError, module, selected?.coverAssetId, selected?.id])
 
   useEffect(() => {
     if (!pollingContentID || !pollingContentStatus || !isPublicationPending(pollingContentStatus)) return
-    const controller = new AbortController()
-    let timer: number | undefined
-    const poll = async () => {
-      try {
-        const next = await cmsApi.getContent(module, pollingContentID, controller.signal)
+    return startBoundedPolling({
+      poll: async (signal) => {
+        const next = await cmsApi.getContent(module, pollingContentID, signal)
         setSelected(next)
         const nextDraft = draftFromItem(module, next)
         setDraft(nextDraft)
         setBaselineDraft(nextDraft)
-        if (isPublicationPending(next.status)) timer = window.setTimeout(() => void poll(), 1500)
-      } catch {
-        if (!controller.signal.aborted) { setError(messages.refreshPublicationError); timer = window.setTimeout(() => void poll(), 3000) }
-      }
-    }
-    timer = window.setTimeout(() => void poll(), 1500)
-    return () => { controller.abort(); if (timer) window.clearTimeout(timer) }
+        return isPublicationPending(next.status)
+      },
+      onError: () => setError(messages.refreshPublicationError),
+      onTimeout: () => setError(messages.refreshPublicationError),
+    })
   }, [cmsApi, messages.refreshPublicationError, module, pollingContentID, pollingContentStatus])
 
   async function saveDraft(event: React.FormEvent) {
@@ -224,6 +220,17 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     }
   }
 
+  async function retryCoverScan() {
+    if (!canUpload || !selected?.coverAssetId) return
+    try {
+      setCoverStatus(await cmsApi.retryNewsCoverScan(selected.id, selected.coverAssetId))
+      setCoverStatusError(null)
+      setCoverPollingRevision((value) => value + 1)
+    } catch {
+      setCoverStatusError(messages.coverStatusError)
+    }
+  }
+
   const leaveEditor = () => navigate(`/content/${module}`)
 
   return (
@@ -244,7 +251,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
           <fieldset className="content-editor-fields" disabled={!canEdit}>
             <ModuleFields module={module} draft={draft} onChange={setDraft} />
             <Tabs label={messages.contentLocale} items={locales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale, messages), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} onChange={setDraft} /> }))} />
-            {module === 'news' ? <label className="content-cover-placeholder"><strong>{messages.coverImage}</strong><span>{coverStatus ? coverStatus.scanStatus !== 'clean' ? `${messages.securityScan}: ${coverStatus.scanStatus}` : `${messages.imageProcessing}: ${coverStatus.processingStatus}` : selected?.coverAssetId ? messages.checkingImageStatus : selected ? messages.imageFileHint : messages.saveBeforeUpload}</span><input aria-label={messages.coverImage} type="file" accept="image/jpeg,image/png,image/webp" disabled={!canUpload || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label> : null}
+            {module === 'news' ? <><label className="content-cover-placeholder"><strong>{messages.coverImage}</strong><span>{coverStatus ? assetStatusLabel(coverStatus, messages) : selected?.coverAssetId ? messages.checkingImageStatus : selected ? messages.imageFileHint : messages.saveBeforeUpload}</span><input aria-label={messages.coverImage} type="file" accept="image/jpeg,image/png,image/webp" disabled={!canUpload || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}{canUpload && coverStatus?.retryable ? <Button type="button" variant="secondary" onPress={() => void retryCoverScan()}>{messages.retry}</Button> : null}</> : null}
           </fieldset>
           <div className="content-editor-actions">
             {selected ? <Dialog trigger={<Button type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
@@ -295,6 +302,8 @@ function draftFromItem(module: ContentModule, item: ContentItem): Draft {
 }
 function cleanInput(draft: Draft): ContentWriteInput { return { slug: draft.slug || undefined, displayDate: draft.displayDate || undefined, sortOrder: draft.sortOrder || undefined, youtubeVideoId: draft.youtubeVideoId || undefined, coverAssetId: draft.coverAssetId || undefined, featured: draft.featured, homeEligible: draft.homeEligible, translations: draft.translations.filter((value) => value.title.trim()).map((value) => ({ ...value, title: value.title.trim() })) } }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
+function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
+function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
 function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; if (item.status === 'publishing' && item.isPublished) return messages.publishingChangesLive; return contentStatusLabel(item.status, messages) }
 function contentLocaleLabel(locale: Draft['translations'][number]['locale'], messages: ReturnType<typeof useLocale>['messages']) { return locale === 'zh-Hant' ? messages.traditionalChinese : locale === 'zh-Hans' ? messages.simplifiedChinese : messages.english }
 function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus, archived: messages.archivedStatus }[status] }

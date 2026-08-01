@@ -81,6 +81,14 @@ export class CmsApi {
     return this.client.getAdminBulletin(id, signal)
   }
 
+  getBulletinAssetStatus(id: string, assetId: string, signal?: AbortSignal) {
+    return this.client.getBulletinAssetStatus(id, assetId, signal)
+  }
+
+  retryBulletinAssetScan(id: string, assetId: string) {
+    return this.client.retryBulletinAssetScan(id, assetId)
+  }
+
   createBulletin(issueDate: string, idempotencyKey: string) {
     return this.client.createBulletin(issueDate, idempotencyKey)
   }
@@ -140,4 +148,5 @@ export class CmsApi {
   createNewsCoverUpload(id: string, input: CreateImageUploadInput, key: string) { return this.client.createNewsCoverUpload(id, input, key) }
   completeNewsCoverUpload(id: string, assetId: string, version: number, input: CompleteImageUploadInput) { return this.client.completeNewsCoverUpload(id, assetId, version, input) }
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }
+  retryNewsCoverScan(id: string, assetId: string) { return this.client.retryNewsCoverScan(id, assetId) }
 }

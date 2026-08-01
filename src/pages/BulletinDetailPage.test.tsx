@@ -36,6 +36,8 @@ const issue = {
 const cmsApi = {
   listBulletins: vi.fn(),
   getBulletin: vi.fn(),
+  getBulletinAssetStatus: vi.fn(),
+  retryBulletinAssetScan: vi.fn(),
   createBulletin: vi.fn(),
   createBulletinUpload: vi.fn(),
   uploadFile: vi.fn(),
@@ -51,6 +53,7 @@ describe('weekly bulletin routes', () => {
     vi.clearAllMocks()
     cmsApi.listBulletins.mockResolvedValue({ data: [issue], meta: { page: 1, pageSize: 20, total: 1 } })
     cmsApi.getBulletin.mockResolvedValue(issue)
+    cmsApi.getBulletinAssetStatus.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false })
     vi.mocked(useAuth).mockReturnValue({
       cmsApi,
       profile: { permissions: ['cms:read', 'cms:write', 'cms:publish', 'assets:write'] },
@@ -81,7 +84,25 @@ describe('weekly bulletin routes', () => {
     expect(screen.getByText('Simplified Chinese')).toBeInTheDocument()
     expect(screen.getByText('English')).toBeInTheDocument()
     expect(screen.getByText('weekly.pdf')).toBeInTheDocument()
+    expect(await screen.findByText('Security scan complete')).toBeInTheDocument()
+    expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledWith('issue-1', 'asset-1', expect.any(AbortSignal))
     expect(screen.getAllByText('Not uploaded')).toHaveLength(2)
+  })
+
+  it('offers retry only for a retryable failed scan', async () => {
+    cmsApi.getBulletinAssetStatus.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'failed', processingStatus: 'not_required', retryable: true })
+    cmsApi.retryBulletinAssetScan.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
+    render(
+      <LocaleProvider>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </LocaleProvider>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(cmsApi.retryBulletinAssetScan).toHaveBeenCalledWith('issue-1', 'asset-1')
+    await waitFor(() => expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledTimes(2))
   })
 
   it('archives the loaded issue without deleting it', async () => {

@@ -77,6 +77,8 @@ export class MockCmsApi {
     issue.version++
     return structuredClone(issue)
   }
+  async getBulletinAssetStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'not_required' as const, retryable: false } }
+  async retryBulletinAssetScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'not_required' as const, retryable: false } }
   async publishBulletin(id: string, version: number, locale: BulletinLocale) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
@@ -154,7 +156,8 @@ export class MockCmsApi {
   async restoreContentRevision(module: ContentModule, id: string, _revision: number, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
   async createNewsCoverUpload(id: string) { findContent('news', id); return { asset: { id: `cover-${id}` }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }
   async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
-  async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, namespace: 'cms.news.cover', ownerService: 'hhc-web-api', ownerType: 'news', ownerId: _id, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, visibility: 'public' } }
+  async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, retryable: false } }
+  async retryNewsCoverScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'pending' as const, retryable: false } }
   private async changeContentStatus(module: ContentModule, id: string, version: number, status: ContentStatus) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); item.status = status; item.version++; item.isPublished = status === 'published' ? true : status === 'unpublished' ? false : item.isPublished; item.publishedVersion = item.isPublished ? item.version : undefined; item.updatedAt = now; return structuredClone(item) }
 }
 

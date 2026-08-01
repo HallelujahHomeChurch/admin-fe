@@ -40,6 +40,7 @@ const cmsApi = {
   createNewsCoverUpload: vi.fn(),
   completeNewsCoverUpload: vi.fn(),
   getNewsCoverStatus: vi.fn(),
+  retryNewsCoverScan: vi.fn(),
   uploadFile: vi.fn(),
 }
 
@@ -49,6 +50,7 @@ describe('typed content routes', () => {
     cmsApi.listContent.mockResolvedValue({ data: [item], meta: { page: 1, pageSize: 20, total: 1 } })
     cmsApi.getContent.mockResolvedValue(item)
     cmsApi.updateContent.mockResolvedValue({ ...item, version: 2 })
+    cmsApi.getNewsCoverStatus.mockResolvedValue({ id: 'cover-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'ready', retryable: false })
     vi.mocked(useAuth).mockReturnValue({
       cmsApi,
       profile: { permissions: ['cms:read', 'cms:write', 'cms:publish', 'assets:write'] },
@@ -102,6 +104,21 @@ describe('typed content routes', () => {
       expect.objectContaining({ slug: 'new-story' }),
       expect.any(String),
     ))
+  })
+
+  it('stops on a failed cover scan and allows an authorized retry', async () => {
+    cmsApi.getContent.mockResolvedValue({ ...item, coverAssetId: 'cover-1' })
+    cmsApi.getNewsCoverStatus.mockResolvedValue({ id: 'cover-1', uploadStatus: 'completed', scanStatus: 'failed', processingStatus: 'pending', retryable: true })
+    cmsApi.retryNewsCoverScan.mockResolvedValue({ id: 'cover-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'pending', retryable: false })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <LocaleProvider><ContentEditorPage module="news" /></LocaleProvider>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(cmsApi.retryNewsCoverScan).toHaveBeenCalledWith('news-1', 'cover-1')
+    await waitFor(() => expect(cmsApi.getNewsCoverStatus).toHaveBeenCalledTimes(2))
   })
 
   it('confirms before route navigation discards unsaved changes', async () => {
