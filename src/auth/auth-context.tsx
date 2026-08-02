@@ -114,14 +114,22 @@ export function AuthProvider({
     })
   }, [config.accountApiBaseUrl, config.mockApi, setTokenRef])
 
+  const refreshAccessToken = useCallback(async () => {
+    const previousToken = tokenRef.current
+    const token = await api.refreshAccessToken()
+    if (!token || (tokenRef.current !== previousToken && tokenRef.current !== token)) return null
+    setTokenRef(token)
+    return token
+  }, [api, setTokenRef])
+
   const cmsApi = useMemo<CmsApiClient>(() => {
     if (config.mockApi) return new MockCmsApi()
     return new CmsApi({
       baseUrl: config.hhcWebApiBaseUrl,
       getAccessToken: () => tokenRef.current,
-      refreshAccessToken: () => api.refreshAccessToken(),
+      refreshAccessToken,
     })
-  }, [api, config.hhcWebApiBaseUrl, config.mockApi])
+  }, [config.hhcWebApiBaseUrl, config.mockApi, refreshAccessToken])
 
   const refreshProfile = useCallback(async () => {
     const revision = revisionRef.current
@@ -233,7 +241,7 @@ export function AuthProvider({
     }
 
     try {
-      const token = await api.refreshAccessToken()
+      const token = await api.issueAccessToken()
       if (!token) return { ...emptyState, status: 'anonymous' }
       if (revision !== revisionRef.current) {
         setTokenRef(stateRef.current.accessToken)
@@ -249,6 +257,7 @@ export function AuthProvider({
     } catch (error) {
       if (error instanceof ApiError && (
         error.status === 401
+        || error.status === 409
         || (error.status === 400 && error.code === 'ACC_AUTH_REFRESH_TOKEN_REQUIRED')
       )) {
         return { ...emptyState, status: 'anonymous' }
@@ -260,16 +269,50 @@ export function AuthProvider({
   const revalidateSession = useCallback(() => {
     if (revalidationRef.current) return revalidationRef.current
     const revision = revisionRef.current
-    const request = resolveState(revision)
+    const resolveRevalidation = async (): Promise<AuthState> => {
+      if (stateRef.current.status !== 'authenticated' || !tokenRef.current) {
+        return resolveState(revision)
+      }
+      try {
+        const profile = await api.me()
+        return { ...stateRef.current, profile, authError: null }
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) {
+          return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
+        }
+      }
+
+      try {
+        const token = await refreshAccessToken()
+        if (!token) return { ...emptyState, status: 'anonymous' }
+        const profile = await api.me()
+        return { ...emptyState, status: 'authenticated', accessToken: token, profile }
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 409)) {
+          return { ...emptyState, status: 'anonymous' }
+        }
+        return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
+      }
+    }
+    const request = resolveRevalidation()
       .then((next) => {
-        if (revision === revisionRef.current) commitState(next)
+        if (revision !== revisionRef.current) return
+        if (
+          next.status === 'anonymous'
+          && !config.mockApi
+          && window.location.pathname !== '/oauth/callback'
+          && !(window.location.pathname === '/login' && new URLSearchParams(window.location.search).get('signed_out') === '1')
+        ) {
+          return beginAuthorization(currentReturnTo(window.location), 'none')
+        }
+        commitState(next)
       })
       .finally(() => {
         revalidationRef.current = null
       })
     revalidationRef.current = request
     return request
-  }, [commitState, resolveState])
+  }, [api, beginAuthorization, commitState, config.mockApi, refreshAccessToken, resolveState])
 
   useEffect(() => {
     let alive = true

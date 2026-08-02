@@ -100,15 +100,16 @@ describe('App', () => {
 		expect(`${window.location.pathname}${window.location.search}`).toBe('/forbidden?from=oauth')
 	})
 
-	it('enters the requested route directly when the admin session already exists', async () => {
-		vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-			const url = String(input)
-			if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
-			if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
-			if (url.endsWith('/refresh')) return jsonResponse({ access_token: 'access-123' })
-			if (url.endsWith('/me')) return jsonResponse(adminProfile)
-			return jsonResponse({ users: [], total: 0, page: 1, per_page: 20, total_pages: 1 })
-		}))
+		it('enters the requested route directly when the admin session already exists', async () => {
+			const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+				const url = String(input)
+				if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
+				if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
+				if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
+				if (url.endsWith('/me')) return jsonResponse(adminProfile)
+				return jsonResponse({ users: [], total: 0, page: 1, per_page: 20, total_pages: 1 })
+			})
+			vi.stubGlobal('fetch', fetcher)
 		window.history.pushState({}, '', '/forbidden?from=users')
 
 		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
@@ -116,8 +117,9 @@ describe('App', () => {
 		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
 		expect(window.location.pathname).toBe('/forbidden')
 		expect(screen.queryByRole('heading', { name: 'HHC Admin' })).not.toBeInTheDocument()
-		expect(screen.queryByRole('heading', { name: 'Cannot sign in' })).not.toBeInTheDocument()
-	})
+			expect(screen.queryByRole('heading', { name: 'Cannot sign in' })).not.toBeInTheDocument()
+			expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/refresh'))).toHaveLength(0)
+		})
 
 	it('recovers one OAuth state mismatch without losing the original return route', async () => {
 		const transaction = await createOAuthTransaction('/users?page=2#member')
@@ -648,17 +650,53 @@ describe('App', () => {
 		expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
 	})
 
-	it('clears the protected console when focus revalidation finds a terminal session', async () => {
-		vi.spyOn(MockAdminApi.prototype, 'getSession')
-			.mockResolvedValueOnce({ authenticated: true, user: sessionUser })
-			.mockResolvedValueOnce({ authenticated: false })
-		window.history.pushState({}, '', '/')
-		render(<App config={{ mockApi: true }} />)
+		it('revalidates the profile without issuing another token while access remains valid', async () => {
+			const me = vi.spyOn(MockAdminApi.prototype, 'me')
+			const issueAccessToken = vi.spyOn(MockAdminApi.prototype, 'issueAccessToken')
+			const refreshAccessToken = vi.spyOn(MockAdminApi.prototype, 'refreshAccessToken')
+			window.history.pushState({}, '', '/')
+			render(<App config={{ mockApi: true }} />)
 
-		expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
-		window.dispatchEvent(new Event('focus'))
-		expect(await screen.findByRole('heading', { name: 'HHC Admin' })).toBeInTheDocument()
-	})
+			expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+			expect(issueAccessToken).toHaveBeenCalledTimes(1)
+			window.dispatchEvent(new Event('focus'))
+			await waitFor(() => expect(me).toHaveBeenCalledTimes(2))
+			expect(issueAccessToken).toHaveBeenCalledTimes(1)
+			expect(refreshAccessToken).not.toHaveBeenCalled()
+		})
+
+		it('silently reauthorizes a protected route after terminal refresh failure', async () => {
+			let meCalls = 0
+			const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+				const url = String(input)
+				if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
+				if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
+				if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
+				if (url.endsWith('/me')) {
+					meCalls += 1
+					return meCalls === 1 ? jsonResponse(adminProfile) : jsonResponse({ error_code: 'ACC_AUTH_TOKEN_INVALID' }, 401)
+				}
+				if (url.endsWith('/refresh')) return jsonResponse({ error_code: 'ACC_AUTH_TOKEN_INVALID' }, 401)
+				throw new Error(`Unexpected request: ${url}`)
+			})
+			vi.stubGlobal('fetch', fetcher)
+			const navigateExternal = vi.fn()
+			window.history.pushState({}, '', '/')
+			render(<App
+				config={{ mockApi: false, accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1' }}
+				navigateExternal={navigateExternal}
+			/>)
+
+			expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			window.dispatchEvent(new Event('focus'))
+
+			await waitFor(() => expect(navigateExternal).toHaveBeenCalledTimes(1))
+			const authorize = new URL(navigateExternal.mock.calls[0][0])
+			expect(authorize.searchParams.get('prompt')).toBe('none')
+			expect(screen.queryByText('Sign in required')).not.toBeInTheDocument()
+			expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+		})
 
 	it('restores bulletin filters and pagination from the URL', async () => {
 		const listBulletins = vi.spyOn(MockCmsApi.prototype, 'listBulletins')

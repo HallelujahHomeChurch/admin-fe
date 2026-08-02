@@ -1,4 +1,5 @@
 import {
+  AccountSessionError,
   createAccountSessionClient,
   createRefreshCoordinator,
   retrySupersededRefresh,
@@ -157,6 +158,21 @@ export class AdminApi {
     }).getSession()
   }
 
+  async issueAccessToken() {
+    try {
+      const result = await createAccountSessionClient({
+        baseUrl: this.baseUrl,
+        fetcher: this.fetcher as typeof fetch,
+      }).issueAccessToken()
+      return result.accessToken
+    } catch (error) {
+      if (error instanceof AccountSessionError) {
+        throw new ApiError(error.status, error.message, error.code)
+      }
+      throw error
+    }
+  }
+
   refreshAccessToken() {
     return refreshCoordinator.run(this.baseUrl, () => retrySupersededRefresh(() => this.performRefresh()))
   }
@@ -170,14 +186,12 @@ export class AdminApi {
         body: {},
       })
       const token = response.access_token ?? null
-      this.setAccessToken?.(token)
       return token
     } catch (error) {
       if (error instanceof ApiError && (
         error.status === 401
         || (error.status === 400 && error.code === 'ACC_AUTH_REFRESH_TOKEN_REQUIRED')
       )) {
-        this.setAccessToken?.(null)
         return null
       }
       throw error
@@ -344,8 +358,13 @@ export class AdminApi {
     }
 
     if (response.status === 401 && options.auth !== false && options.retry !== false) {
+      const previousToken = this.getAccessToken?.() ?? null
       const token = await this.refreshAccessToken()
-      if (token) return this.request<T>(path, { ...options, retry: false })
+      const currentToken = this.getAccessToken?.() ?? null
+      if (token && (currentToken === previousToken || currentToken === token)) {
+        this.setAccessToken?.(token)
+        return this.request<T>(path, { ...options, retry: false })
+      }
     }
 
     if (!response.ok) {
