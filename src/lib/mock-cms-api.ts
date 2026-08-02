@@ -14,19 +14,19 @@ import type {
 const now = new Date().toISOString()
 const initialBulletins: BulletinIssue[] = [
   {
-    id: 'bulletin-2026-07-13', issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
+    id: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
     createdBy: 'admin-1', updatedBy: 'admin-1',
-    versions: [{ id: 'version-1', issueId: 'bulletin-2026-07-13', locale: 'zh-Hant', title: '2026-07-13 週報', pdfAssetId: 'asset-1', pdfFileName: 'weekly-2026-07-13.pdf', status: 'draft', version: 1, createdAt: now, updatedAt: now }],
+    versions: [{ id: 'version-1', issueId: 'bulletin-2026-07-13', locale: 'zh-Hant', title: '2026-07-13 週報', subtitle: '', pdfAssetId: 'asset-1', pdfFileName: 'weekly-2026-07-13.pdf', status: 'draft', version: 1, createdAt: now, updatedAt: now }],
   },
   {
-    id: 'bulletin-2026-07-06', issueDate: '2026-07-06', status: 'published', version: 3, publishedAt: now, createdAt: now, updatedAt: now,
+    id: 'bulletin-2026-07-06', issueNumber: 1731, issueDate: '2026-07-06', status: 'published', version: 3, publishedAt: now, createdAt: now, updatedAt: now,
     createdBy: 'admin-1', updatedBy: 'admin-1',
-    versions: [{ id: 'version-2', issueId: 'bulletin-2026-07-06', locale: 'zh-Hant', title: '2026-07-06 週報', pdfAssetId: 'asset-2', pdfFileName: 'weekly-2026-07-06.pdf', status: 'published', version: 2, publishedAt: now, createdAt: now, updatedAt: now }],
+    versions: [{ id: 'version-2', issueId: 'bulletin-2026-07-06', locale: 'zh-Hant', title: '2026-07-06 週報', subtitle: '', pdfAssetId: 'asset-2', pdfFileName: 'weekly-2026-07-06.pdf', status: 'published', version: 2, publishedAt: now, createdAt: now, updatedAt: now }],
   },
   {
-    id: 'bulletin-2026-06-29', issueDate: '2026-06-29', status: 'unpublish_failed', version: 4, createdAt: now, updatedAt: now,
+    id: 'bulletin-2026-06-29', issueNumber: 1730, issueDate: '2026-06-29', status: 'unpublish_failed', version: 4, createdAt: now, updatedAt: now,
     createdBy: 'admin-1', updatedBy: 'admin-1',
-    versions: [{ id: 'version-3', issueId: 'bulletin-2026-06-29', locale: 'en', title: '2026-06-29 Weekly', pdfAssetId: 'asset-3', pdfFileName: 'weekly-2026-06-29.pdf', status: 'unpublish_failed', workflowStatus: 'failed', workflowError: 'Asset grant could not be revoked.', version: 3, createdAt: now, updatedAt: now }],
+    versions: [{ id: 'version-3', issueId: 'bulletin-2026-06-29', locale: 'en', title: '2026-06-29 Weekly', subtitle: '', pdfAssetId: 'asset-3', pdfFileName: 'weekly-2026-06-29.pdf', status: 'unpublish_failed', workflowStatus: 'failed', workflowError: 'Asset grant could not be revoked.', version: 3, createdAt: now, updatedAt: now }],
   },
 ]
 
@@ -45,8 +45,9 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
-  async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; signal?: AbortSignal } = {}) {
-    const filtered = params.status ? bulletins.filter((item) => item.status === params.status) : bulletins
+  async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
+    const query = params.query?.toLocaleLowerCase()
+    const filtered = bulletins.filter((item) => (!params.status || item.status === params.status) && (!query || String(item.issueNumber).includes(query) || item.versions.some((version) => `${version.title} ${version.subtitle}`.toLocaleLowerCase().includes(query))))
     const page = params.page ?? 1
     const pageSize = params.pageSize ?? 20
     const start = (page - 1) * pageSize
@@ -55,11 +56,17 @@ export class MockCmsApi {
   async getBulletin(id: string) {
     return structuredClone(findBulletin(id))
   }
-  async createBulletin(issueDate: string) {
+  async createBulletin(issueNumber: number, issueDate: string) {
     const existing = bulletins.find((item) => item.issueDate === issueDate)
     if (existing) return structuredClone(existing)
-    const issue: BulletinIssue = { id: `bulletin-${issueDate}`, issueDate, status: 'draft', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now, versions: [] }
+    const issue: BulletinIssue = { id: `bulletin-${issueDate}`, issueNumber, issueDate, status: 'draft', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now, versions: [] }
     bulletins.unshift(issue)
+    return structuredClone(issue)
+  }
+  async updateBulletin(id: string, version: number, issueNumber: number, issueDate: string) {
+    const issue = findBulletin(id)
+    if (issue.version !== version) throw new Error('version_conflict')
+    Object.assign(issue, { issueNumber, issueDate, version: issue.version + 1, updatedAt: now })
     return structuredClone(issue)
   }
   async createBulletinUpload(id: string, input: { locale: BulletinLocale }, _key: string): Promise<CreatedBulletinUpload> {
@@ -71,18 +78,19 @@ export class MockCmsApi {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
     const existing = issue.versions.find((item) => item.locale === input.locale)
-    const next = { id: existing?.id ?? `version-${assetId}`, issueId: id, locale: input.locale, title: input.title, pdfAssetId: assetId, pdfFileName: input.fileName, status: 'draft' as const, version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now }
+    const next = { id: existing?.id ?? `version-${assetId}`, issueId: id, locale: input.locale, title: input.title, subtitle: input.subtitle, pdfAssetId: assetId, pdfFileName: input.fileName, status: 'draft' as const, version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now }
     issue.versions = [...issue.versions.filter((item) => item.locale !== input.locale), next]
     issue.status = 'draft'
     issue.version++
     return structuredClone(issue)
   }
-  async updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string) {
+  async updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string, subtitle: string) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
     const localized = issue.versions.find((item) => item.locale === locale)
     if (!localized) throw new Error('not_found')
     localized.title = title
+    localized.subtitle = subtitle
     localized.version++
     issue.version++
     issue.status = 'draft'

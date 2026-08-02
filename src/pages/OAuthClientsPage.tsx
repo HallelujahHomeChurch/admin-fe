@@ -1,5 +1,6 @@
 import { Button, DataTableFrame, Form, Input, Label, Modal, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import type { OAuthClient } from '../lib/api'
@@ -18,6 +19,9 @@ export function OAuthClientsPage() {
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isRotating, setRotating] = useState(false)
+  const [searchParams] = useSearchParams()
+  const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? ''
+  const filteredClients = query ? clients.filter((client) => `${client.client_name} ${client.client_id} ${client.redirect_uris.join(' ')}`.toLocaleLowerCase().includes(query)) : clients
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -72,7 +76,7 @@ export function OAuthClientsPage() {
 
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>{messages.retry}</Button></div> : null}
 
-      <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{clients.length} {messages.client}</div>}>
+      <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{filteredClients.length} {messages.client}</div>}>
           <table className="data-table" aria-busy={isLoading}>
             <thead>
               <tr>
@@ -83,7 +87,7 @@ export function OAuthClientsPage() {
               </tr>
             </thead>
             <tbody>
-              {clients.map((client) => (
+              {filteredClients.map((client) => (
                 <tr key={client.client_id}>
                   <td>
                     <strong>{client.client_name}</strong>

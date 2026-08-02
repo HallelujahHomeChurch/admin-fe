@@ -1,4 +1,4 @@
-import { AlertDialog, Button, Card, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, FileText, RotateCcw, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -30,9 +30,13 @@ export function BulletinDetailPage() {
   const [uploadDialog, setUploadDialog] = useState<UploadDialog>(null)
   const [publicationDialog, setPublicationDialog] = useState<PublicationDialog>(null)
   const [uploadTitle, setUploadTitle] = useState('')
+  const [uploadSubtitle, setUploadSubtitle] = useState('')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [isSaving, setSaving] = useState(false)
   const [titles, setTitles] = useState<Partial<Record<BulletinLocale, string>>>({})
+  const [subtitles, setSubtitles] = useState<Partial<Record<BulletinLocale, string>>>({})
+  const [issueNumber, setIssueNumber] = useState('')
+  const [issueDate, setIssueDate] = useState<string | null>(null)
   const [revisions, setRevisions] = useState<BulletinRevision[]>([])
   const [isLoadingRevisions, setLoadingRevisions] = useState(false)
   const [assetStatuses, setAssetStatuses] = useState<Record<string, AssetStatus>>({})
@@ -88,6 +92,7 @@ export function BulletinDetailPage() {
     const version = issue?.versions.find((item) => item.locale === locale)
     setUploadDialog({ locale })
     setUploadTitle(version?.title ?? '')
+    setUploadSubtitle(version?.subtitle ?? '')
     setUploadFile(null)
   }
 
@@ -100,7 +105,7 @@ export function BulletinDetailPage() {
     try {
       const created = await cmsApi.createBulletinUpload(issue.id, { locale: uploadDialog.locale, fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size }, crypto.randomUUID())
       await cmsApi.uploadFile(created.uploadTarget, uploadFile)
-      const updated = await cmsApi.completeBulletinUpload(issue.id, created.asset.id, issue.version, { locale: uploadDialog.locale, title: uploadTitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size, checksumSha256: await sha256(uploadFile) })
+      const updated = await cmsApi.completeBulletinUpload(issue.id, created.asset.id, issue.version, { locale: uploadDialog.locale, title: uploadTitle.trim(), subtitle: uploadSubtitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size, checksumSha256: await sha256(uploadFile) })
       replaceIssue(updated)
       setUploadDialog(null)
       toast.add({ message: messages.pdfAttached, tone: 'success' })
@@ -129,15 +134,20 @@ export function BulletinDetailPage() {
     }
   }
 
-  async function saveTitles() {
+  async function saveDraft() {
     if (!canWrite || !issue) return
     setSaving(true)
     setError(null)
     try {
       let next = issue
+      const number = Number(issueNumber)
+      if (Number.isInteger(number) && number > 0 && issueDate && (number !== issue.issueNumber || issueDate !== issue.issueDate)) {
+        next = await cmsApi.updateBulletin(issue.id, next.version, number, issueDate)
+      }
       for (const version of issue.versions) {
         const title = titles[version.locale]?.trim() ?? ''
-        if (title && title !== version.title) next = await cmsApi.updateBulletinVersion(issue.id, version.locale, next.version, title)
+        const subtitle = subtitles[version.locale]?.trim() ?? ''
+        if (title && (title !== version.title || subtitle !== version.subtitle)) next = await cmsApi.updateBulletinVersion(issue.id, version.locale, next.version, title, subtitle)
       }
       replaceIssue(next)
       toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
@@ -184,6 +194,9 @@ export function BulletinDetailPage() {
   function replaceIssue(next: BulletinIssue) {
     setIssue(next)
     setTitles(Object.fromEntries(next.versions.map((version) => [version.locale, version.title])))
+    setSubtitles(Object.fromEntries(next.versions.map((version) => [version.locale, version.subtitle])))
+    setIssueNumber(next.issueNumber ? String(next.issueNumber) : '')
+    setIssueDate(next.issueDate)
   }
 
   async function retryAssetScan(assetId: string) {
@@ -198,14 +211,28 @@ export function BulletinDetailPage() {
     }
   }
 
+  const hasPublishedVersion = issue?.versions.some((version) => version.status === 'published') ?? false
+  const metadataDirty = Boolean(issue && issueDate && (Number(issueNumber) !== issue.issueNumber || issueDate !== issue.issueDate))
+  const versionsDirty = issue?.versions.some((version) => (titles[version.locale]?.trim() ?? '') !== version.title || (subtitles[version.locale]?.trim() ?? '') !== version.subtitle) ?? false
+  const canEditMetadata = canWrite && !hasPublishedVersion && !isPublicationPending(issue?.status ?? 'draft')
+  const canSave = Boolean(issue && Number.isInteger(Number(issueNumber)) && Number(issueNumber) > 0 && issueDate && (metadataDirty || versionsDirty))
+
   return (
     <section className="page-stack">
-      <header className="editor-page-header"><Button variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button><div className="editor-title-group"><h1>{issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<Button variant="outline" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span><Button variant="secondary" onPress={() => void restoreRevision(revision.version)}>{messages.restore}</Button></div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button isDisabled={isSaving || !issue.versions.some((version) => (titles[version.locale]?.trim() ?? '') !== version.title)} onPress={() => void saveTitles()}>{messages.saveDraft}</Button> : null}</div></header>
+      <header className="editor-page-header"><Button variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<Button variant="outline" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span><Button variant="secondary" onPress={() => void restoreRevision(revision.version)}>{messages.restore}</Button></div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button isDisabled={isSaving || !canSave} onPress={() => void saveDraft()}>{messages.saveDraft}</Button> : null}</div></header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
-        <Card>
-          <Card.Content>
+        <div className="bulletin-editor-body">
+          <section className="bulletin-editor-section" aria-labelledby="bulletin-basics-title">
+            <h2 id="bulletin-basics-title">{messages.basicSettings}</h2>
+            <div className="bulletin-basic-fields">
+              <TextField isRequired value={issueNumber} onChange={setIssueNumber} isDisabled={!canEditMetadata}><Label>{messages.issueNumber}</Label><Input inputMode="numeric" pattern="[0-9]*" /></TextField>
+              <DatePicker label={messages.issueDate} value={issueDate} onChange={setIssueDate} isRequired isDisabled={!canEditMetadata} labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} />
+            </div>
+          </section>
+          <section className="bulletin-editor-section" aria-labelledby="bulletin-versions-title">
+            <h2 id="bulletin-versions-title">{messages.pdfVersions}</h2>
             {assetStatusError ? <p className="form-error" role="alert">{assetStatusError}</p> : null}
             <div className="cms-locale-list">
               {locales.map((locale) => {
@@ -220,7 +247,7 @@ export function BulletinDetailPage() {
                       {version ? <IssueStatus status={version.status} label={bulletinStatusLabel(version.status, messages)} /> : <StatusBadge>{messages.notUploaded}</StatusBadge>}
                     </div>
                     <div className="cms-locale-main">
-                      <label className="content-field"><span>{messages.title}</span><input value={titles[locale] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [locale]: event.target.value }))} /></label>
+                      <div className="cms-locale-fields"><label className="content-field"><span>{messages.title}</span><input value={titles[locale] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [locale]: event.target.value }))} /></label><label className="content-field"><span>{messages.subtitle}</span><input value={subtitles[locale] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setSubtitles((current) => ({ ...current, [locale]: event.target.value }))} /></label></div>
                       <div className="cms-file-meta">
                         <FileText size={16} aria-hidden="true" />
                         <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
@@ -237,11 +264,11 @@ export function BulletinDetailPage() {
                 )
               })}
             </div>
-            <div className="content-editor-actions">
-              {canWrite && !issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status) ? <AlertDialog trigger={<Button variant="danger">{messages.delete}</Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteIssue} /> : null}
-            </div>
-          </Card.Content>
-        </Card>
+          </section>
+          <div className="content-editor-actions">
+            {canWrite && !hasPublishedVersion && !isPublicationPending(issue.status) ? <AlertDialog trigger={<Button variant="danger">{messages.delete}</Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteIssue} /> : null}
+          </div>
+        </div>
       ) : null}
 
       <Modal isOpen={Boolean(uploadDialog)} onOpenChange={(open) => !open && setUploadDialog(null)}>
@@ -250,6 +277,7 @@ export function BulletinDetailPage() {
           <Form onSubmit={(event) => void attachUpload(event)}>
             <Modal.Body className="modal-form-grid">
               <TextField isRequired value={uploadTitle} onChange={setUploadTitle}><Label>{messages.title}</Label><Input autoFocus /></TextField>
+              <TextField value={uploadSubtitle} onChange={setUploadSubtitle}><Label>{messages.subtitle}</Label><Input /></TextField>
               <label className="cms-file-field"><span>{messages.pdfFile}</span><input aria-label={messages.pdfFile} accept="application/pdf,.pdf" type="file" onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)} /><span className="cms-file-picker"><FileText size={17} aria-hidden="true" />{uploadFile?.name ?? messages.choosePdf}</span></label>
               {isSaving ? <ProgressBar isIndeterminate aria-label={messages.uploadingPdf} size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar> : null}
             </Modal.Body>

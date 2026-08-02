@@ -28,7 +28,7 @@ describe('CmsApi', () => {
     const api = new CmsApi({ baseUrl: '/api', fetcher, getAccessToken: () => 'token' })
 
     await api.completeBulletinUpload('issue-1', 'asset-1', 1, {
-      locale: 'zh-Hant', title: '週報', fileName: 'weekly.pdf', mimeType: 'application/pdf', sizeBytes: 128, checksumSha256: 'a'.repeat(64),
+      locale: 'zh-Hant', title: '週報', subtitle: '', fileName: 'weekly.pdf', mimeType: 'application/pdf', sizeBytes: 128, checksumSha256: 'a'.repeat(64),
     })
 
     const request = fetcher.mock.calls[0][0] as Request

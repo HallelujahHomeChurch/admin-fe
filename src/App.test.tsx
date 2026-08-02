@@ -625,13 +625,14 @@ describe('App', () => {
 		expect(await screen.findByRole('heading', { level: 1, name: 'Weekly bulletins' })).toBeInTheDocument()
 		expect((await screen.findAllByText('2026-07-13')).length).toBeGreaterThan(0)
 		await userEvent.click(screen.getByRole('button', { name: 'Create issue' }))
+		await userEvent.type(screen.getByLabelText('Issue number'), '1733')
 		const [month, day, year] = await screen.findAllByRole('spinbutton')
 		await userEvent.type(month, '7')
 		await userEvent.type(day, '20')
 		await userEvent.type(year, '2026')
 		await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-		expect((await screen.findAllByText('2026-07-20')).length).toBeGreaterThan(0)
+		expect(await screen.findByRole('heading', { name: 'Issue 1733' })).toBeInTheDocument()
 	})
 
 	it('preserves the current console when session revalidation is temporarily unavailable', async () => {
@@ -688,7 +689,7 @@ describe('App', () => {
 		window.history.pushState({}, '', '/content/bulletins/bulletin-2026-07-13')
 		render(<App config={{ mockApi: true }} />)
 
-		await screen.findByRole('heading', { level: 1, name: '2026-07-13' })
+		await screen.findByRole('heading', { level: 1, name: 'Issue 1732' })
 		await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for English' }))
 		const file = new File(['%PDF-1.4\n%%EOF'], 'weekly-en.pdf', { type: 'application/pdf' })
 		await userEvent.upload(await screen.findByLabelText('PDF file'), file)

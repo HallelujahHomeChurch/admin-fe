@@ -14,6 +14,7 @@ vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
 
 const issue = {
   id: 'issue-1',
+  issueNumber: 1732,
   issueDate: '2026-07-13',
   status: 'draft' as const,
   version: 2,
@@ -26,6 +27,7 @@ const issue = {
     issueId: 'issue-1',
     locale: 'zh-Hant' as const,
     title: '2026-07-13 週報',
+    subtitle: '',
     pdfAssetId: 'asset-1',
     pdfFileName: 'weekly.pdf',
     status: 'draft' as const,
@@ -41,6 +43,7 @@ const cmsApi = {
   getBulletinAssetStatus: vi.fn(),
   retryBulletinAssetScan: vi.fn(),
   createBulletin: vi.fn(),
+  updateBulletin: vi.fn(),
   createBulletinUpload: vi.fn(),
   uploadFile: vi.fn(),
   completeBulletinUpload: vi.fn(),
@@ -87,7 +90,7 @@ describe('weekly bulletin routes', () => {
       </Providers>,
     )
 
-    expect(await screen.findByRole('heading', { name: '2026-07-13' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Issue 1732' })).toBeInTheDocument()
     expect(cmsApi.getBulletin).toHaveBeenCalledWith('issue-1', expect.any(AbortSignal))
     expect(screen.getByText('Traditional Chinese')).toBeInTheDocument()
     expect(screen.getByText('Simplified Chinese')).toBeInTheDocument()

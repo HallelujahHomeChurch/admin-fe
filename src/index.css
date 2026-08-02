@@ -165,13 +165,13 @@ textarea:focus-visible {
 
 .sidebar-nav-group-label {
   display: flex;
-  min-height: 36px;
+  min-height: 40px;
   align-items: center;
   justify-content: space-between;
   margin: 0;
   padding: 0 14px;
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0;
   list-style: none;
@@ -245,8 +245,9 @@ textarea:focus-visible {
   min-height: 72px;
   align-items: center;
   justify-content: flex-end;
+  gap: 12px;
   background: var(--color-canvas);
-  padding: 14px clamp(18px, 4vw, 44px);
+  padding: 14px 24px;
 }
 
 .mobile-navigation-trigger,
@@ -351,7 +352,7 @@ textarea:focus-visible {
 
 .workspace {
   min-width: 0;
-  padding: 28px clamp(18px, 4vw, 44px) 44px;
+  padding: 18px 24px 24px;
 }
 
 .workspace:has(.cms-list-page) {
@@ -640,6 +641,13 @@ textarea:focus-visible {
   gap: 9px;
 }
 
+.cms-locale-fields {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  grid-template-columns: minmax(240px, 1.4fr) minmax(220px, 1fr);
+}
+
 .cms-file-meta {
   display: flex;
   min-width: 0;
@@ -709,17 +717,47 @@ textarea:focus-visible {
 
 .data-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 14px;
 }
 
 .data-table th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
   border-bottom: 1px solid var(--color-line);
   color: var(--color-muted);
   font-size: 12px;
   font-weight: 760;
   text-align: left;
   text-transform: uppercase;
+  background: var(--color-paper);
+}
+
+.bulletin-editor-body {
+  display: grid;
+  gap: 14px;
+}
+
+.bulletin-editor-section {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper);
+}
+
+.bulletin-editor-section h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.bulletin-basic-fields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(180px, 260px) minmax(220px, 320px);
 }
 
 .data-table th,
@@ -1173,6 +1211,10 @@ textarea:focus-visible {
 }
 
 @media (max-width: 760px) {
+	.bulletin-basic-fields,
+	.cms-locale-fields {
+		grid-template-columns: 1fr;
+	}
   .admin-bootstrap-skeleton { grid-template-columns: 1fr; }
   .admin-bootstrap-sidebar { display: none; }
 }

@@ -20,6 +20,9 @@ export function AccessPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedTab = searchParams.get('tab') === 'permissions' ? 'permissions' : 'roles'
+  const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? ''
+  const filteredRoles = query ? roles.filter((role) => `${role.name} ${role.permissions?.map((permission) => permission.code).join(' ')}`.toLocaleLowerCase().includes(query)) : roles
+  const filteredPermissions = query ? permissions.filter((permission) => `${permission.code} ${permission.description ?? ''}`.toLocaleLowerCase().includes(query)) : permissions
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -81,13 +84,13 @@ export function AccessPage() {
       <Tabs
         label={messages.rolesPermissions}
         selectedKey={selectedTab}
-        onSelectionChange={(tab) => setSearchParams({ tab }, { replace: true })}
+        onSelectionChange={(tab) => { const next = new URLSearchParams(searchParams); next.set('tab', tab); setSearchParams(next, { replace: true }) }}
         items={[
           {
             id: 'roles',
             label: messages.roles,
             content: (
-              <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{roles.length} {messages.roles}</div>}>
+              <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{filteredRoles.length} {messages.roles}</div>}>
                   <table className="data-table" aria-busy={isLoading}>
                     <thead>
                       <tr>
@@ -96,7 +99,7 @@ export function AccessPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {roles.map((role) => (
+                      {filteredRoles.map((role) => (
                         <tr key={role.id}>
                           <td><Link to={`/access/roles/${encodeURIComponent(role.id)}`}><strong>{role.name}</strong></Link></td>
                           <td>{role.permissions?.map((permission) => permission.code).join(', ') || messages.noPermissions}</td>
@@ -111,11 +114,11 @@ export function AccessPage() {
             id: 'permissions',
             label: messages.permissions,
             content: (
-              <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{permissions.length} {messages.permissions}</div>}>
+              <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{filteredPermissions.length} {messages.permissions}</div>}>
                   <table className="data-table" aria-busy={isLoading}>
                     <thead><tr><th>{messages.permissionCode}</th></tr></thead>
                     <tbody>
-                      {permissions.map((permission) => (
+                      {filteredPermissions.map((permission) => (
                         <tr key={permission.id}>
                           <td>
                             <strong>{permission.code}</strong>
