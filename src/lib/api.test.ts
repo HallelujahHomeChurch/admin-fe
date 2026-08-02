@@ -18,6 +18,17 @@ describe('AdminApi request cancellation', () => {
 })
 
 describe('AdminApi session bootstrap', () => {
+  it('issues a non-rotating access token without committing it', async () => {
+    const setAccessToken = vi.fn()
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: 'csrf' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: 'access', expires_in: 900 }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const api = new AdminApi({ baseUrl: '/api/account/v1', fetcher, setAccessToken })
+
+    await expect(api.issueAccessToken()).resolves.toBe('access')
+    expect(setAccessToken).not.toHaveBeenCalled()
+  })
+
   it('returns null only when the host has no usable refresh session', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: 'csrf' }), { status: 200 }))
@@ -96,6 +107,61 @@ describe('AdminApi token refresh', () => {
     await expect(Promise.all([api.refreshAccessToken(), api.refreshAccessToken()]))
       .resolves.toEqual(['fresh', 'fresh'])
     expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/refresh'))).toHaveLength(1)
+  })
+
+  it('does not restore a token when logout wins an in-flight 401 recovery', async () => {
+    let accessToken = 'expired'
+    let finishRefresh!: (response: Response) => void
+    const refreshResponse = new Promise<Response>((resolve) => { finishRefresh = resolve })
+    const api = new AdminApi({
+      baseUrl: '/api/account/v1',
+      getAccessToken: () => accessToken,
+      setAccessToken: (token) => { accessToken = token ?? '' },
+      fetcher: async (input) => {
+        const url = String(input)
+        if (url.endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
+        if (url.endsWith('/refresh')) return refreshResponse
+        return new Response(JSON.stringify({ error_code: 'ACC_AUTH_TOKEN_INVALID' }), { status: 401 })
+      },
+    })
+
+    const request = api.listUsers()
+    await Promise.resolve()
+    accessToken = ''
+    finishRefresh(new Response(JSON.stringify({ access_token: 'late-token' })))
+
+    await expect(request).rejects.toMatchObject({ status: 401 })
+    expect(accessToken).toBe('')
+  })
+
+  it('retries every concurrent request after their shared refresh succeeds', async () => {
+    let accessToken = 'expired'
+    let refreshCalls = 0
+    let resourceCalls = 0
+    const api = new AdminApi({
+      baseUrl: '/api/account/v1',
+      getAccessToken: () => accessToken,
+      setAccessToken: (token) => { accessToken = token ?? '' },
+      fetcher: async (input, init) => {
+        const url = String(input)
+        if (url.endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
+        if (url.endsWith('/refresh')) {
+          refreshCalls += 1
+          return new Response(JSON.stringify({ access_token: 'fresh' }))
+        }
+        resourceCalls += 1
+        return new Headers(init?.headers).get('authorization') === 'Bearer fresh'
+          ? new Response(JSON.stringify({ users: [], total: 0, page: 1, per_page: 20 }))
+          : new Response(JSON.stringify({ error_code: 'ACC_AUTH_TOKEN_INVALID' }), { status: 401 })
+      },
+    })
+
+    await expect(Promise.all([api.listUsers(), api.listUsers()])).resolves.toHaveLength(2)
+    expect({ refreshCalls, resourceCalls, accessToken }).toEqual({
+      refreshCalls: 1,
+      resourceCalls: 4,
+      accessToken: 'fresh',
+    })
   })
 
   it('retries a superseded refresh once', async () => {

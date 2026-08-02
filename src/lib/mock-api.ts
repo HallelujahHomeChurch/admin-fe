@@ -141,6 +141,10 @@ export class MockAdminApi {
     return 'mock-admin-access-token'
   }
 
+  async issueAccessToken() {
+    return 'mock-admin-access-token'
+  }
+
   async me(): Promise<Profile> {
     return {
       id: users[0].id,
