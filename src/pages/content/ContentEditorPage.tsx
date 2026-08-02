@@ -281,7 +281,8 @@ function ModuleFields({ module, draft, onChange }: { module: ContentModule; draf
   const dateLabels = { calendar: module === 'news' ? messages.displayDate : messages.date, previous: messages.previous, next: messages.next }
   if (module === 'news') return <div className="content-fields"><LabeledInput label={messages.slug} value={draft.slug ?? ''} onChange={(slug) => onChange({ ...draft, slug })} /><DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /><LabeledCheckbox label={messages.featureOnHome} checked={draft.featured ?? false} onChange={(featured) => onChange({ ...draft, featured })} /></div>
   if (module === 'history') return <div className="content-fields"><DatePicker label={messages.date} value={draft.eventDate} onChange={(eventDate) => onChange({ ...draft, eventDate: eventDate ?? '' })} labels={dateLabels} /></div>
-  return <div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>
+  const videoID = youtubeVideoID(draft.youtubeVideoId ?? '')
+  return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
 
 function TranslationFields({ module, locale, draft, onChange }: { module: ContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; onChange: (draft: Draft) => void }) {
@@ -309,3 +310,13 @@ function contentLocaleLabel(locale: Draft['translations'][number]['locale'], mes
 function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
+function youtubeVideoID(value: string) {
+  const trimmed = value.trim()
+  if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return trimmed
+  try {
+    const url = new URL(trimmed)
+    const host = url.hostname.toLowerCase().replace(/^www\./, '')
+    const candidate = host === 'youtu.be' ? url.pathname.split('/').filter(Boolean)[0] : ['youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(host) ? url.searchParams.get('v') ?? (/^\/(shorts|embed)\//.test(url.pathname) ? url.pathname.split('/')[2] : '') : ''
+    return /^[A-Za-z0-9_-]{11}$/.test(candidate ?? '') ? candidate! : ''
+  } catch { return '' }
+}
