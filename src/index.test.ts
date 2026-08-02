@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const styles = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
+const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
 
 describe('admin layout styles', () => {
   it('lets the shared modal own the only dialog surface', () => {
@@ -14,5 +15,10 @@ describe('admin layout styles', () => {
 
   it('stacks localized editorial fields at full width', () => {
     expect(styles).toMatch(/\.translation-fields\s*\{[^}]*grid-template-columns:\s*1fr/s)
+  })
+
+  it('defaults the before-paint theme to light', () => {
+    expect(html).toContain("const theme = match?.[1] ?? 'light'")
+    expect(html).not.toContain('prefers-color-scheme')
   })
 })
