@@ -192,5 +192,10 @@ describe('typed content routes', () => {
     render(<RouterProvider router={router} />)
 
     expect(await screen.findByLabelText('YouTube link or video ID')).toHaveValue('tjWbtS6407c')
+    expect(screen.getByTitle('Video preview')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/tjWbtS6407c')
+
+    await userEvent.clear(screen.getByLabelText('YouTube link or video ID'))
+    await userEvent.type(screen.getByLabelText('YouTube link or video ID'), 'https://youtu.be/BlBhGrxS9sI')
+    expect(screen.getByTitle('Video preview')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/BlBhGrxS9sI')
   })
 })
