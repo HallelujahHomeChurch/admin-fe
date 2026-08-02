@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DatePicker, Dialog, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DatePicker, Dialog, Field, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
@@ -42,7 +42,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const revisionRequestSequence = useRef(0)
   const allowNavigation = useRef(false)
   const canEdit = canWrite && (isCreating || Boolean(selected && !isPublicationPending(selected.status)))
-  const isDirty = useMemo(() => JSON.stringify(cleanInput(draft)) !== JSON.stringify(cleanInput(baselineDraft)), [baselineDraft, draft])
+  const isDirty = useMemo(() => JSON.stringify(cleanInput(module, draft)) !== JSON.stringify(cleanInput(module, baselineDraft)), [baselineDraft, draft, module])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
   const pollingContentID = selected?.id
   const pollingContentStatus = selected?.status
@@ -121,7 +121,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     setSaving(true)
     setError(null)
     try {
-      const input = cleanInput(draft)
+      const input = cleanInput(module, draft)
       const saved = isCreating
         ? await cmsApi.createContent(module, input, crypto.randomUUID())
         : selected ? await cmsApi.updateContent(module, selected.id, selected.version, input) : null
@@ -278,9 +278,9 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 
 function ModuleFields({ module, draft, onChange }: { module: ContentModule; draft: Draft; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
-  const dateLabels = { calendar: module === 'news' ? messages.displayDate : messages.date, previous: messages.previous, next: messages.next }
-  if (module === 'news') return <div className="content-fields"><LabeledInput label={messages.slug} value={draft.slug ?? ''} onChange={(slug) => onChange({ ...draft, slug })} /><DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /><LabeledCheckbox label={messages.featureOnHome} checked={draft.featured ?? false} onChange={(featured) => onChange({ ...draft, featured })} /></div>
-  if (module === 'history') return <div className="content-fields"><DatePicker label={messages.date} value={draft.eventDate} onChange={(eventDate) => onChange({ ...draft, eventDate: eventDate ?? '' })} labels={dateLabels} /></div>
+  const dateLabels = { calendar: messages.displayDate, previous: messages.previous, next: messages.next }
+  if (module === 'news') return <div className="content-fields"><DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /></div>
+  if (module === 'history') return <div className="content-fields"><Field label={messages.date} value={draft.eventDate ?? ''} placeholder="YYYY / YYYY-MM / YYYY-MM-DD" onChange={(eventDate) => onChange({ ...draft, eventDate })} /></div>
   const videoID = youtubeVideoID(draft.youtubeVideoId ?? '')
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
@@ -289,7 +289,11 @@ function TranslationFields({ module, locale, draft, onChange }: { module: Conten
   const { messages } = useLocale()
   const value = draft.translations.find((item) => item.locale === locale)!
   const update = (patch: Partial<typeof value>) => onChange({ ...draft, translations: draft.translations.map((item) => item.locale === locale ? { ...item, ...patch } : item) })
-  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledInput label={messages.summary} value={value.summary} onChange={(summary) => update({ summary })} /><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{module === 'history' ? <LabeledTextArea label={messages.event} value={value.body} onChange={(body) => update({ body })} /> : null}</div>
+  if (module === 'history') {
+    const event = value.body || value.title
+    return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} /></div>
+  }
+  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}</div>
 }
 
 function EditorSection({ title, children }: { title: string; children: ReactNode }) { return <section className="content-editor-section"><h2>{title}</h2>{children}</section> }
@@ -301,7 +305,25 @@ function draftFromItem(module: ContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
   return { ...draft, ...item, translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
-function cleanInput(draft: Draft): ContentWriteInput { return { slug: draft.slug || undefined, displayDate: draft.displayDate || undefined, eventDate: draft.eventDate || undefined, youtubeVideoId: draft.youtubeVideoId || undefined, coverAssetId: draft.coverAssetId || undefined, featured: draft.featured, homeEligible: draft.homeEligible, translations: draft.translations.filter((value) => value.title.trim()).map((value) => ({ locale: value.locale, title: value.title.trim(), summary: value.summary, body: value.body, imageAlt: value.imageAlt })) } }
+function cleanInput(module: ContentModule, draft: Draft): ContentWriteInput {
+  const translations = draft.translations.flatMap((value) => {
+    if (module === 'history') {
+      const event = (value.body || value.title).trim()
+      return event ? [{ locale: value.locale, title: event, body: event }] : []
+    }
+    if (!value.title.trim()) return []
+    return [{ locale: value.locale, title: value.title.trim(), body: value.body, imageAlt: value.imageAlt }]
+  })
+  return {
+    displayDate: draft.displayDate || undefined,
+    eventDate: draft.eventDate || undefined,
+    youtubeVideoId: draft.youtubeVideoId || undefined,
+    coverAssetId: draft.coverAssetId || undefined,
+    featured: false,
+    homeEligible: draft.homeEligible,
+    translations,
+  }
+}
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }

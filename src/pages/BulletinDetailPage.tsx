@@ -226,10 +226,13 @@ export function BulletinDetailPage() {
         <div className="bulletin-editor-body">
           <section className="bulletin-editor-section" aria-labelledby="bulletin-basics-title">
             <h2 id="bulletin-basics-title">{messages.basicSettings}</h2>
-            <div className="bulletin-basic-fields">
-              <TextField isRequired value={issueNumber} onChange={setIssueNumber} isDisabled={!canEditMetadata}><Label>{messages.issueNumber}</Label><Input inputMode="numeric" pattern="[0-9]*" /></TextField>
-              <DatePicker label={messages.issueDate} value={issueDate} onChange={setIssueDate} isRequired isDisabled={!canEditMetadata} labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} />
-            </div>
+            {canEditMetadata ? <div className="bulletin-basic-fields">
+              <TextField isRequired value={issueNumber} onChange={setIssueNumber}><Label>{messages.issueNumber}</Label><Input inputMode="numeric" pattern="[0-9]*" /></TextField>
+              <DatePicker label={messages.issueDate} value={issueDate} onChange={setIssueDate} isRequired labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} />
+            </div> : <dl className="bulletin-basic-summary">
+              <div><dt>{messages.issueNumber}</dt><dd>{issue.issueNumber ?? messages.none}</dd></div>
+              <div><dt>{messages.issueDate}</dt><dd>{issue.issueDate}</dd></div>
+            </dl>}
           </section>
           <section className="bulletin-editor-section" aria-labelledby="bulletin-versions-title">
             <h2 id="bulletin-versions-title">{messages.pdfVersions}</h2>
