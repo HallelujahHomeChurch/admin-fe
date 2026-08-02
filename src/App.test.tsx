@@ -335,7 +335,8 @@ describe('App', () => {
     unmount()
     window.history.pushState({}, '', '/content/news/news-1')
     render(<App config={{ mockApi: true }} />)
-    expect(await screen.findByLabelText('Cover image')).toBeDisabled()
+    expect(await screen.findByLabelText('Detail image')).toBeDisabled()
+    expect(screen.getByLabelText('Home and list image')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
   })
 
@@ -956,7 +957,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     await userEvent.upload(
-      await screen.findByLabelText('Cover image'),
+      await screen.findByLabelText('Detail image'),
       new File(['image'], 'cover.jpg', { type: 'image/jpeg' }),
     )
 

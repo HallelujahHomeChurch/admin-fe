@@ -84,7 +84,7 @@ describe('typed content routes', () => {
     expect(cmsApi.getContent).toHaveBeenCalledWith('news', 'news-1', expect.any(AbortSignal))
     expect(screen.getByRole('heading', { name: 'Basic settings' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Content' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Cover image' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'News images' })).toBeInTheDocument()
     const editorHeader = screen.getByRole('heading', { name: 'Summer gathering' }).closest('header')
     expect(editorHeader).not.toBeNull()
     expect(within(editorHeader!).getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
@@ -118,6 +118,32 @@ describe('typed content routes', () => {
     await waitFor(() => expect(cmsApi.createContent).toHaveBeenCalledWith(
       'news',
       expect.objectContaining({ featured: false }),
+      expect.any(String),
+    ))
+  })
+
+  it('offers separate optional detail and listing images', async () => {
+    cmsApi.createNewsCoverUpload.mockResolvedValue({
+      asset: { id: 'home-cover-1' },
+      uploadTarget: { url: 'https://upload.example/home', method: 'PUT', headers: {}, expiresAt: '2026-08-03T00:00:00Z' },
+    })
+    cmsApi.completeNewsCoverUpload.mockResolvedValue({ ...item, version: 2, homeCoverAssetId: 'home-cover-1' })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    expect(await screen.findByRole('heading', { name: 'News images' })).toBeInTheDocument()
+    expect(screen.getByText('Shown on the news detail page. Optional.')).toBeInTheDocument()
+    expect(screen.getByText('Used on the home page and news list. Falls back to the detail image.')).toBeInTheDocument()
+
+    const file = new File(['image'], 'home.jpg', { type: 'image/jpeg' })
+    await userEvent.upload(screen.getByLabelText('Home and list image'), file)
+
+    await waitFor(() => expect(cmsApi.createNewsCoverUpload).toHaveBeenCalledWith(
+      'news-1',
+      expect.objectContaining({ usage: 'home', fileName: 'home.jpg' }),
       expect.any(String),
     ))
   })

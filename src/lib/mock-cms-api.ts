@@ -38,10 +38,12 @@ const initialContentItems: ContentItem[] = [
 
 let bulletins = structuredClone(initialBulletins)
 let contentItems = structuredClone(initialContentItems)
+const newsImageUsages = new Map<string, 'detail' | 'home'>()
 
 export function resetMockCmsApi() {
   bulletins = structuredClone(initialBulletins)
   contentItems = structuredClone(initialContentItems)
+  newsImageUsages.clear()
 }
 
 export class MockCmsApi {
@@ -182,8 +184,8 @@ export class MockCmsApi {
   async deleteContent(module: ContentModule, id: string, version: number) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); contentItems = contentItems.filter((value) => value.id !== id) }
   async listContentRevisions(module: ContentModule, id: string) { const item = findContent(module, id); return [{ version: item.version, snapshot: structuredClone(item), createdBy: item.updatedBy, createdAt: item.updatedAt }] }
   async restoreContentRevision(module: ContentModule, id: string, _revision: number, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
-  async createNewsCoverUpload(id: string) { findContent('news', id); return { asset: { id: `cover-${id}` }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }
-  async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
+  async createNewsCoverUpload(id: string, input: { usage?: 'detail' | 'home' }) { findContent('news', id); const usage = input.usage ?? 'detail'; const assetId = `${usage}-cover-${id}`; newsImageUsages.set(assetId, usage); return { asset: { id: assetId }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }
+  async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); if (newsImageUsages.get(assetId) === 'home') item.homeCoverAssetId = assetId; else item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
   async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, retryable: false } }
   async retryNewsCoverScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'pending' as const, retryable: false } }
   private async changeContentStatus(module: ContentModule, id: string, version: number, status: ContentStatus) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); item.status = status; item.version++; item.isPublished = status === 'published' ? true : status === 'unpublished' ? false : item.isPublished; item.publishedVersion = item.isPublished ? item.version : undefined; item.updatedAt = now; return structuredClone(item) }
