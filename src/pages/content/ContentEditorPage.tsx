@@ -10,7 +10,8 @@ import type { AssetStatus, ContentItem, ContentModule, ContentRevision, ContentS
 import { useLocale } from '../../preferences/locale-context'
 
 const locales = ['zh-Hant', 'zh-Hans', 'en'] as const
-type Draft = Omit<ContentWriteInput, 'translations'> & { translations: Array<{ locale: 'zh-Hant' | 'zh-Hans' | 'en'; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
+type NewsImageUsage = 'detail' | 'home'
+type Draft = Omit<ContentWriteInput, 'translations'> & { homeCoverAssetId?: string; translations: Array<{ locale: 'zh-Hant' | 'zh-Hans' | 'en'; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
 
 export function ContentEditorPage({ module }: { module: ContentModule }) {
   const { contentId } = useParams<{ contentId: string }>()
@@ -35,10 +36,10 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const [isLoadingRevisions, setLoadingRevisions] = useState(false)
   const [revisionError, setRevisionError] = useState<string | null>(null)
   const [restoringRevision, setRestoringRevision] = useState<number | null>(null)
-  const [coverStatus, setCoverStatus] = useState<AssetStatus | null>(null)
+  const [coverStatuses, setCoverStatuses] = useState<Partial<Record<NewsImageUsage, AssetStatus>>>({})
   const [coverStatusError, setCoverStatusError] = useState<string | null>(null)
   const [coverPollingRevision, setCoverPollingRevision] = useState(0)
-  const [isUploadingCover, setUploadingCover] = useState(false)
+  const [uploadingCover, setUploadingCover] = useState<NewsImageUsage | null>(null)
   const revisionRequestSequence = useRef(0)
   const allowNavigation = useRef(false)
   const canEdit = canWrite && (isCreating || Boolean(selected && !isPublicationPending(selected.status)))
@@ -86,18 +87,20 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   }, [contentId, module])
 
   useEffect(() => {
-    if (module !== 'news' || !selected?.coverAssetId) { setCoverStatus(null); return }
+    const assets = module === 'news' && selected ? ([['detail', selected.coverAssetId], ['home', homeCoverAssetId(selected)]] as const).filter((entry): entry is [NewsImageUsage, string] => Boolean(entry[1])) : []
+    if (!selected || assets.length === 0) { setCoverStatuses({}); return }
     return startBoundedPolling({
       poll: async (signal) => {
-        const status = await cmsApi.getNewsCoverStatus(selected.id, selected.coverAssetId!, signal)
-        setCoverStatus(status)
+        const values = await Promise.all(assets.map(async ([usage, assetId]) => [usage, await cmsApi.getNewsCoverStatus(selected.id, assetId, signal)] as const))
+        const statuses = Object.fromEntries(values) as Partial<Record<NewsImageUsage, AssetStatus>>
+        setCoverStatuses(statuses)
         setCoverStatusError(null)
-        return isAssetActive(status)
+        return values.some(([, status]) => isAssetActive(status))
       },
       onError: () => setCoverStatusError(messages.coverStatusError),
       onTimeout: () => setCoverStatusError(messages.coverStatusError),
     })
-  }, [cmsApi, coverPollingRevision, messages.coverStatusError, module, selected?.coverAssetId, selected?.id])
+  }, [cmsApi, coverPollingRevision, messages.coverStatusError, module, selected])
 
   useEffect(() => {
     if (!pollingContentID || !pollingContentStatus || !isPublicationPending(pollingContentStatus)) return
@@ -203,14 +206,14 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     }
   }
 
-  async function uploadCover(file: File) {
+  async function uploadCover(file: File, usage: NewsImageUsage) {
     if (!canUpload || module !== 'news' || !selected) { setError(messages.saveNewsBeforeCover); return }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 10 << 20) { setError(messages.coverValidationError); return }
-    setUploadingCover(true)
+    setUploadingCover(usage)
     setError(null)
     try {
       const mimeType = file.type as 'image/jpeg' | 'image/png' | 'image/webp'
-      const created = await cmsApi.createNewsCoverUpload(selected.id, { fileName: file.name, mimeType, sizeBytes: file.size }, crypto.randomUUID())
+      const created = await cmsApi.createNewsCoverUpload(selected.id, { usage, fileName: file.name, mimeType, sizeBytes: file.size }, crypto.randomUUID())
       await cmsApi.uploadFile(created.uploadTarget, file)
       const updated = await cmsApi.completeNewsCoverUpload(selected.id, created.asset.id, selected.version, { fileName: file.name, mimeType, sizeBytes: file.size, checksumSha256: await sha256(file) })
       replaceItem(updated)
@@ -218,14 +221,17 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     } catch {
       setError(messages.coverUploadError)
     } finally {
-      setUploadingCover(false)
+      setUploadingCover(null)
     }
   }
 
-  async function retryCoverScan() {
-    if (!canUpload || !selected?.coverAssetId) return
+  async function retryCoverScan(usage: NewsImageUsage) {
+    if (!canUpload || !selected) return
+    const assetId = usage === 'detail' ? selected.coverAssetId : homeCoverAssetId(selected)
+    if (!assetId) return
     try {
-      setCoverStatus(await cmsApi.retryNewsCoverScan(selected.id, selected.coverAssetId))
+      const status = await cmsApi.retryNewsCoverScan(selected.id, assetId)
+      setCoverStatuses((current) => ({ ...current, [usage]: status }))
       setCoverStatusError(null)
       setCoverPollingRevision((value) => value + 1)
     } catch {
@@ -257,7 +263,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
           <fieldset className="content-editor-fields" disabled={!canEdit}>
             <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} /></EditorSection>
             <EditorSection title={messages.contentSection}><Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={locales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale, messages), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} onChange={setDraft} /> }))} /></EditorSection>
-            {module === 'news' ? <EditorSection title={messages.coverImage}><label className="content-cover-placeholder"><span>{coverStatus ? assetStatusLabel(coverStatus, messages) : selected?.coverAssetId ? messages.checkingImageStatus : selected ? messages.imageFileHint : messages.saveBeforeUpload}</span><input aria-label={messages.coverImage} type="file" accept="image/jpeg,image/png,image/webp" disabled={!canUpload || !selected || isUploadingCover} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = '' }} /></label>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}{canUpload && coverStatus?.retryable ? <Button type="button" variant="secondary" onPress={() => void retryCoverScan()}>{messages.retry}</Button> : null}</EditorSection> : null}
+            {module === 'news' ? <EditorSection title={messages.coverImage}><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
           </fieldset>
           {canWrite && selected && !selected.isPublished && !isPublicationPending(selected.status) ? <div className="content-editor-danger"><AlertDialog trigger={<Button type="button" variant="danger">{messages.delete}</Button>} title={messages.deleteContentTitle} description={messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /></div> : null}
         </form>
@@ -296,14 +302,30 @@ function TranslationFields({ module, locale, draft, onChange }: { module: Conten
   return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}</div>
 }
 
+function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
+  usage: NewsImageUsage
+  label: string
+  hint: string
+  assetId?: string
+  status?: AssetStatus
+  disabled: boolean
+  uploading: boolean
+  messages: ReturnType<typeof useLocale>['messages']
+  onUpload: (file: File, usage: NewsImageUsage) => Promise<void>
+  onRetry: (usage: NewsImageUsage) => Promise<void>
+}) {
+  const statusText = uploading ? messages.processingPending : status ? assetStatusLabel(status, messages) : assetId ? messages.checkingImageStatus : messages.imageFileHint
+  return <div className="news-image-row"><div className="news-image-copy"><strong>{label}</strong><span>{hint}</span></div><label className="news-image-upload"><span>{statusText}</span><input aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={(event) => { const file = event.target.files?.[0]; if (file) void onUpload(file, usage); event.target.value = '' }} /></label>{status?.retryable ? <Button type="button" variant="secondary" onPress={() => void onRetry(usage)}>{messages.retry}</Button> : null}</div>
+}
+
 function EditorSection({ title, children }: { title: string; children: ReactNode }) { return <section className="content-editor-section"><h2>{title}</h2>{children}</section> }
 function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledTextArea({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
-function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', featured: false, homeEligible: true, translations: locales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
+function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', featured: false, homeEligible: true, translations: locales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
 function draftFromItem(module: ContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
-  return { ...draft, ...item, translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
+  return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
 function cleanInput(module: ContentModule, draft: Draft): ContentWriteInput {
   const translations = draft.translations.flatMap((value) => {
@@ -314,16 +336,19 @@ function cleanInput(module: ContentModule, draft: Draft): ContentWriteInput {
     if (!value.title.trim()) return []
     return [{ locale: value.locale, title: value.title.trim(), body: value.body, imageAlt: value.imageAlt }]
   })
-  return {
+  const input = {
     displayDate: draft.displayDate || undefined,
     eventDate: draft.eventDate || undefined,
     youtubeVideoId: draft.youtubeVideoId || undefined,
     coverAssetId: draft.coverAssetId || undefined,
+    homeCoverAssetId: draft.homeCoverAssetId || undefined,
     featured: false,
     homeEligible: draft.homeEligible,
     translations,
   }
+  return input
 }
+function homeCoverAssetId(item: ContentItem) { return item.homeCoverAssetId }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
