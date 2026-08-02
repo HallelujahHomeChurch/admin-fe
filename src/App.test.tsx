@@ -843,7 +843,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
 	    expect(await screen.findByDisplayValue('不可遺失的完整正文')).toBeInTheDocument()
-	    await userEvent.type(screen.getByLabelText('Slug'), '-updated')
+	    await userEvent.type(screen.getByLabelText('Body'), ' updated')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     expect(update).toHaveBeenCalledWith(
@@ -852,7 +852,7 @@ describe('App', () => {
       detail.version,
       expect.objectContaining({
         translations: expect.arrayContaining([
-          expect.objectContaining({ locale: 'zh-Hant', body: '不可遺失的完整正文' }),
+          expect.objectContaining({ locale: 'zh-Hant', body: '不可遺失的完整正文 updated' }),
         ]),
       }),
     )
@@ -904,7 +904,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/history/history-1')
     render(<App config={{ mockApi: true }} />)
 
-    await screen.findByRole('group', { name: 'Date' })
+    await screen.findByLabelText('Date')
     await userEvent.click(await screen.findByRole('button', { name: 'Unpublish' }))
     expect(await screen.findByRole('alertdialog', { name: 'Unpublish the live content?' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
@@ -940,7 +940,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/history/history-1')
     render(<App config={{ mockApi: true }} />)
 
-    await screen.findByRole('group', { name: 'Date' })
+    await screen.findByLabelText('Date')
     await userEvent.type(screen.getByLabelText('Event'), ' updated')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
@@ -955,7 +955,6 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/news/news-1')
     render(<App config={{ mockApi: true }} />)
 
-	    await screen.findByLabelText('Slug')
     await userEvent.upload(
       await screen.findByLabelText('Cover image'),
       new File(['image'], 'cover.jpg', { type: 'image/jpeg' }),

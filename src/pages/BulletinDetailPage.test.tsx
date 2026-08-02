@@ -107,6 +107,26 @@ describe('weekly bulletin routes', () => {
     expect(localeRow?.querySelector('.cms-locale-main')).not.toBeNull()
   })
 
+  it('renders published bulletin metadata as read-only values', async () => {
+    cmsApi.getBulletin.mockResolvedValue({
+      ...issue,
+      status: 'published',
+      versions: [{ ...issue.versions[0], status: 'published' }],
+    })
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    const summary = await screen.findByText('1732')
+    expect(summary.closest('.bulletin-basic-summary')).not.toBeNull()
+    expect(screen.queryByRole('spinbutton', { name: 'Issue number' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Issue date' })).not.toBeInTheDocument()
+  })
+
   it('offers retry only for a retryable failed scan', async () => {
     cmsApi.getBulletin.mockResolvedValue({
       ...issue,

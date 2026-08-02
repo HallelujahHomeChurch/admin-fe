@@ -80,7 +80,7 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    expect(await screen.findByDisplayValue('summer-gathering')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Summer gathering')).toBeInTheDocument()
     expect(cmsApi.getContent).toHaveBeenCalledWith('news', 'news-1', expect.any(AbortSignal))
     expect(screen.getByRole('heading', { name: 'Basic settings' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Content' })).toBeInTheDocument()
@@ -90,14 +90,17 @@ describe('typed content routes', () => {
     expect(within(editorHeader!).getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
     expect(document.querySelector('.content-field input[type="date"]')).not.toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Display date' })).toHaveClass('hhc-date-picker__group')
-    await userEvent.clear(screen.getByLabelText('Slug'))
-    await userEvent.type(screen.getByLabelText('Slug'), 'updated-slug')
+    expect(screen.queryByLabelText('Slug')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Summary')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Feature on home')).not.toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Body'))
+    await userEvent.type(screen.getByLabelText('Body'), 'Updated body')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
       'news',
       'news-1',
       1,
-      expect.objectContaining({ slug: 'updated-slug' }),
+      expect.objectContaining({ featured: false }),
     ))
   })
 
@@ -109,12 +112,12 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/new'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.type(screen.getByLabelText('Slug'), 'new-story')
     await userEvent.type(screen.getByLabelText('Title'), 'New story')
+    await userEvent.type(screen.getByLabelText('Body'), 'Story body')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await waitFor(() => expect(cmsApi.createContent).toHaveBeenCalledWith(
       'news',
-      expect.objectContaining({ slug: 'new-story' }),
+      expect.objectContaining({ featured: false }),
       expect.any(String),
     ))
   })
@@ -144,7 +147,7 @@ describe('typed content routes', () => {
     ], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.type(await screen.findByLabelText('Slug'), '-updated')
+    await userEvent.type(await screen.findByLabelText('Body'), ' updated')
     await userEvent.click(screen.getByRole('link', { name: 'News list' }))
     expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'News directory' })).not.toBeInTheDocument()
@@ -160,7 +163,7 @@ describe('typed content routes', () => {
       ...item,
       id: 'history-1',
       module: 'history',
-      eventDate: '2014-03-01',
+      eventDate: '2014-03',
       translations: [{ locale: 'zh-Hant', title: '按立國峰夫婦', body: '事件內容', dateLabel: '2014年3月1日' }],
     })
     const router = createMemoryRouter([{
@@ -169,11 +172,10 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/history/history-1'] })
     render(<RouterProvider router={router} />)
 
-    const datePicker = await screen.findByRole('group', { name: 'Date' })
-    expect(datePicker).toHaveClass('hhc-date-picker__group')
-    expect(datePicker.querySelector('input[type="text"]')).toHaveValue('2014-03-01')
-    expect(document.querySelector('.content-field input[type="date"]')).not.toBeInTheDocument()
+    expect(await screen.findByLabelText('Date')).toHaveValue('2014-03')
+    expect(screen.getByLabelText('Date')).toHaveAttribute('placeholder', 'YYYY / YYYY-MM / YYYY-MM-DD')
     expect(screen.queryByLabelText('Date label')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Event')).toHaveValue('事件內容')
   })
 

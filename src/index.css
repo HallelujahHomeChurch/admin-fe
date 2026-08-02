@@ -1,28 +1,28 @@
 @import "tailwindcss";
 
 :root {
-  --color-canvas: #fbf5eb;
-  --color-cream: #fbf5eb;
-  --color-paper: #fffdf9;
-  --color-paper-raised: rgb(255 253 249 / 96%);
+  --color-canvas: var(--hhc-canvas);
+  --color-cream: var(--hhc-canvas);
+  --color-paper: var(--hhc-surface);
+  --color-paper-raised: var(--hhc-surface-raised);
   --color-gold: #e4a43a;
-  --color-primary: #cf685f;
-  --color-primary-hover: #b64e45;
+  --color-primary: var(--hhc-primary);
+  --color-primary-hover: var(--hhc-primary-hover);
   --color-primary-soft: rgb(207 104 95 / 14%);
   --color-primary-soft-hover: rgb(207 104 95 / 22%);
-  --color-teal: #3a7e7a;
+  --color-teal: var(--hhc-secondary);
   --color-teal-soft: rgb(47 116 112 / 12%);
-  --color-ink: #372d2b;
-  --color-muted: #746c67;
-  --color-line: #eee3d7;
+  --color-ink: var(--hhc-text);
+  --color-muted: var(--hhc-text-muted);
+  --color-line: var(--hhc-border);
   --color-panel: #f8f0e7;
   --color-panel-border: rgb(232 217 203 / 86%);
-  --color-danger: #9d3328;
+  --color-danger: var(--hhc-danger);
   --color-danger-soft: rgb(157 51 40 / 12%);
-  --color-warning: #91610d;
+  --color-warning: var(--hhc-warning);
   --color-warning-soft: rgb(217 155 49 / 16%);
   --color-neutral-soft: rgb(116 108 103 / 12%);
-  --color-scrim: rgb(29 26 25 / 52%);
+  --color-scrim: var(--hhc-scrim);
   --shadow-warm: 0 20px 50px rgb(76 50 28 / 12%);
   color: var(--color-ink);
   background: var(--color-cream);
@@ -36,28 +36,28 @@
 }
 
 [data-theme="dark"] {
-  --color-canvas: #1d1a19;
-  --color-cream: #1d1a19;
-  --color-paper: #282321;
-  --color-paper-raised: rgb(40 35 33 / 98%);
+  --color-canvas: var(--hhc-canvas);
+  --color-cream: var(--hhc-canvas);
+  --color-paper: var(--hhc-surface);
+  --color-paper-raised: var(--hhc-surface-raised);
   --color-gold: #e7aa49;
-  --color-primary: #df7a70;
-  --color-primary-hover: #f08c82;
+  --color-primary: var(--hhc-primary);
+  --color-primary-hover: var(--hhc-primary-hover);
   --color-primary-soft: rgb(223 122 112 / 16%);
   --color-primary-soft-hover: rgb(223 122 112 / 24%);
-  --color-teal: #65aaa4;
+  --color-teal: var(--hhc-secondary);
   --color-teal-soft: rgb(101 170 164 / 14%);
-  --color-ink: #f3ece7;
-  --color-muted: #bcb1aa;
-  --color-line: #443b37;
+  --color-ink: var(--hhc-text);
+  --color-muted: var(--hhc-text-muted);
+  --color-line: var(--hhc-border);
   --color-panel: #312a27;
   --color-panel-border: rgb(79 67 61 / 88%);
-  --color-danger: #ff9b8f;
+  --color-danger: var(--hhc-danger);
   --color-danger-soft: rgb(255 155 143 / 14%);
-  --color-warning: #efc46f;
+  --color-warning: var(--hhc-warning);
   --color-warning-soft: rgb(239 196 111 / 14%);
   --color-neutral-soft: rgb(188 177 170 / 14%);
-  --color-scrim: rgb(0 0 0 / 68%);
+  --color-scrim: var(--hhc-scrim);
   --shadow-warm: 0 20px 50px rgb(0 0 0 / 24%);
 }
 
@@ -760,6 +760,30 @@ textarea:focus-visible {
   grid-template-columns: minmax(180px, 260px) minmax(220px, 320px);
 }
 
+.bulletin-basic-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 260px));
+  gap: 14px;
+  margin: 0;
+}
+
+.bulletin-basic-summary div {
+  display: grid;
+  gap: 6px;
+}
+
+.bulletin-basic-summary dt {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bulletin-basic-summary dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
 .data-table th,
 .data-table td {
   padding: 12px 10px;
@@ -1212,6 +1236,7 @@ textarea:focus-visible {
 
 @media (max-width: 760px) {
 	.bulletin-basic-fields,
+	.bulletin-basic-summary,
 	.cms-locale-fields {
 		grid-template-columns: 1fr;
 	}
