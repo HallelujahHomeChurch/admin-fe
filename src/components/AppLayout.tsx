@@ -118,7 +118,7 @@ function HeaderSearch() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const { messages } = useLocale()
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/history', '/content/videos'].includes(location.pathname) ? 'q' : null
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/oauth-clients'].includes(location.pathname) ? 'q' : null
   const label = searchKey === 'search' ? messages.searchUsers : messages.searchContent
   const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''

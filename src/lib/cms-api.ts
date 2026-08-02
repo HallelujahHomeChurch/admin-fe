@@ -75,12 +75,16 @@ export class CmsApi {
     })
   }
 
-  listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; signal?: AbortSignal } = {}) {
+  listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
     return this.client.listAdminBulletins(params)
   }
 
   getBulletin(id: string, signal?: AbortSignal) {
     return this.client.getAdminBulletin(id, signal)
+  }
+
+  updateBulletin(id: string, version: number, issueNumber: number, issueDate: string) {
+    return this.client.updateBulletin(id, version, issueNumber, issueDate)
   }
 
   getBulletinAssetStatus(id: string, assetId: string, signal?: AbortSignal) {
@@ -91,8 +95,8 @@ export class CmsApi {
     return this.client.retryBulletinAssetScan(id, assetId)
   }
 
-  createBulletin(issueDate: string, idempotencyKey: string) {
-    return this.client.createBulletin(issueDate, idempotencyKey)
+  createBulletin(issueNumber: number, issueDate: string, idempotencyKey: string) {
+    return this.client.createBulletin(issueNumber, issueDate, idempotencyKey)
   }
 
   createBulletinUpload(
@@ -107,8 +111,8 @@ export class CmsApi {
     return this.client.completeBulletinUpload(id, assetId, version, input)
   }
 
-  updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string) {
-    return this.client.updateBulletinVersion(id, locale, version, title)
+  updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string, subtitle: string) {
+    return this.client.updateBulletinVersion(id, locale, version, title, subtitle)
   }
 
   deleteBulletinVersion(id: string, locale: BulletinLocale, version: number) {
