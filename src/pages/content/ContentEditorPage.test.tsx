@@ -21,6 +21,7 @@ const item = {
   slug: 'summer-gathering',
   displayDate: '2026-07-13',
   featured: true,
+  detailLayout: 'left' as const,
   translations: [{ locale: 'zh-Hant' as const, title: 'Summer gathering', summary: 'Summary', body: 'Body', imageAlt: 'Cover' }],
   createdBy: 'admin',
   updatedBy: 'admin',
@@ -85,6 +86,7 @@ describe('typed content routes', () => {
     expect(screen.getByRole('heading', { name: 'Basic settings' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Content' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'News images' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Image left' })).toBeChecked()
     const editorHeader = screen.getByRole('heading', { name: 'Summer gathering' }).closest('header')
     expect(editorHeader).not.toBeNull()
     expect(within(editorHeader!).getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
@@ -101,6 +103,24 @@ describe('typed content routes', () => {
       'news-1',
       1,
       expect.objectContaining({ featured: false }),
+    ))
+  })
+
+  it('saves the selected news detail layout', async () => {
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('radio', { name: 'Image right' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({ detailLayout: 'right' }),
     ))
   })
 
