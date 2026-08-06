@@ -11,6 +11,7 @@ import { useLocale } from '../../preferences/locale-context'
 
 const locales = ['zh-Hant', 'zh-Hans', 'en'] as const
 type NewsImageUsage = 'detail' | 'home'
+type NewsDetailLayout = 'top' | 'left' | 'right'
 type Draft = Omit<ContentWriteInput, 'translations'> & { homeCoverAssetId?: string; translations: Array<{ locale: 'zh-Hant' | 'zh-Hans' | 'en'; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
 
 export function ContentEditorPage({ module }: { module: ContentModule }) {
@@ -263,7 +264,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
           <fieldset className="content-editor-fields" disabled={!canEdit}>
             <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} /></EditorSection>
             <EditorSection title={messages.contentSection}><Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={locales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale, messages), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} onChange={setDraft} /> }))} /></EditorSection>
-            {module === 'news' ? <EditorSection title={messages.coverImage}><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
+            {module === 'news' ? <EditorSection title={messages.coverImage}><NewsLayoutPicker value={draft.detailLayout ?? 'top'} onChange={(detailLayout) => setDraft({ ...draft, detailLayout })} /><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
           </fieldset>
           {canWrite && selected && !selected.isPublished && !isPublicationPending(selected.status) ? <div className="content-editor-danger"><AlertDialog trigger={<Button type="button" variant="danger">{messages.delete}</Button>} title={messages.deleteContentTitle} description={messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /></div> : null}
         </form>
@@ -318,11 +319,21 @@ function NewsImageField({ usage, label, hint, assetId, status, disabled, uploadi
   return <div className="news-image-row"><div className="news-image-copy"><strong>{label}</strong><span>{hint}</span></div><label className="news-image-upload"><span>{statusText}</span><input aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={(event) => { const file = event.target.files?.[0]; if (file) void onUpload(file, usage); event.target.value = '' }} /></label>{status?.retryable ? <Button type="button" variant="secondary" onPress={() => void onRetry(usage)}>{messages.retry}</Button> : null}</div>
 }
 
+function NewsLayoutPicker({ value, onChange }: { value: NewsDetailLayout; onChange: (value: NewsDetailLayout) => void }) {
+  const { messages } = useLocale()
+  const options = [
+    { value: 'top', label: messages.layoutTop },
+    { value: 'left', label: messages.layoutLeft },
+    { value: 'right', label: messages.layoutRight },
+  ] as const
+  return <fieldset className="news-layout-picker"><legend>{messages.detailLayout}</legend><div className="news-layout-options">{options.map((option) => <label className="news-layout-option" key={option.value}><input type="radio" name="news-detail-layout" value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} /><span className={`news-layout-preview news-layout-preview--${option.value}`} aria-hidden="true"><i /><b /></span><span>{option.label}</span></label>)}</div></fieldset>
+}
+
 function EditorSection({ title, children }: { title: string; children: ReactNode }) { return <section className="content-editor-section"><h2>{title}</h2>{children}</section> }
 function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledTextArea({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
-function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', featured: false, homeEligible: true, translations: locales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
+function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, translations: locales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
 function draftFromItem(module: ContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
   return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
@@ -342,6 +353,7 @@ function cleanInput(module: ContentModule, draft: Draft): ContentWriteInput {
     youtubeVideoId: draft.youtubeVideoId || undefined,
     coverAssetId: draft.coverAssetId || undefined,
     homeCoverAssetId: draft.homeCoverAssetId || undefined,
+    detailLayout: draft.detailLayout ?? 'top',
     featured: false,
     homeEligible: draft.homeEligible,
     translations,

@@ -812,6 +812,7 @@ describe('App', () => {
     const detail = {
       id: 'news-preserve-body',
       module: 'news' as const,
+      detailLayout: 'top' as const,
       status: 'draft' as const,
       version: 2,
       isPublished: false,
@@ -927,6 +928,7 @@ describe('App', () => {
     vi.spyOn(MockCmsApi.prototype, 'updateContent').mockResolvedValue({
       id: 'history-1',
       module: 'history',
+      detailLayout: 'top',
       status: 'draft',
       version: 3,
       isPublished: true,
