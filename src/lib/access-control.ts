@@ -7,6 +7,8 @@ export const routeCapabilities = {
   '/content/news': 'cms:read',
   '/content/history': 'cms:read',
   '/content/videos': 'cms:read',
+  '/campaigns': 'cms:read',
+  '/campaign-schedules': 'cms:read',
   '/users': 'users:manage',
   '/access': 'rbac:manage',
   '/oauth-clients': 'oauth:manage',

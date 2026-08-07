@@ -1004,6 +1004,12 @@ textarea:focus-visible {
   outline: 2px solid var(--color-primary-soft);
 }
 
+.content-field small {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .content-checkbox {
   display: inline-flex;
   align-items: center;

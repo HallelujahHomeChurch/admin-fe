@@ -13,6 +13,10 @@ import { hasCapability, hasConsoleAccess, routeCapabilities, type AdminCapabilit
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
+const CampaignEditorPage = lazy(() => import('./pages/CampaignPages').then((module) => ({ default: module.CampaignEditorPage })))
+const CampaignsPage = lazy(() => import('./pages/CampaignPages').then((module) => ({ default: module.CampaignsPage })))
+const CampaignScheduleEditorPage = lazy(() => import('./pages/CampaignSchedulePages').then((module) => ({ default: module.CampaignScheduleEditorPage })))
+const CampaignSchedulesPage = lazy(() => import('./pages/CampaignSchedulePages').then((module) => ({ default: module.CampaignSchedulesPage })))
 const CmsPage = lazy(() => import('./pages/CmsPage').then((module) => ({ default: module.CmsPage })))
 const ContentEditorPage = lazy(() => import('./pages/content/ContentEditorPage').then((module) => ({ default: module.ContentEditorPage })))
 const ContentModulePage = lazy(() => import('./pages/content/ContentModulePage').then((module) => ({ default: module.ContentModulePage })))
@@ -81,6 +85,14 @@ function AppRoutes() {
                 <Route path="/content/videos" element={<Deferred><ContentModulePage module="videos" /></Deferred>} />
                 <Route path="/content/videos/new" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
                 <Route path="/content/videos/:contentId" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/campaigns']} />}>
+                <Route path="/campaigns" element={<Deferred><CampaignsPage /></Deferred>} />
+                <Route path="/campaigns/new" element={<Deferred><CampaignEditorPage /></Deferred>} />
+                <Route path="/campaigns/:campaignId" element={<Deferred><CampaignEditorPage /></Deferred>} />
+                <Route path="/campaign-schedules" element={<Deferred><CampaignSchedulesPage /></Deferred>} />
+                <Route path="/campaign-schedules/new" element={<Deferred><CampaignScheduleEditorPage /></Deferred>} />
+                <Route path="/campaign-schedules/:scheduleId" element={<Deferred><CampaignScheduleEditorPage /></Deferred>} />
               </Route>
               <Route path="/cms" element={<Navigate to="/content/bulletins" replace />} />
             </Route>

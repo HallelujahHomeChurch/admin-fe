@@ -100,4 +100,21 @@ describe('CmsApi', () => {
     expect(request.headers.get('Authorization')).toBeNull()
     expect(request.headers.get('x-upload-token')).toBe('signed')
   })
+
+  it('manages newsletter campaigns and schedules through the admin proxy', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { items: [], page: 1, perPage: 20, total: 0 } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.listCampaigns()
+    await api.listCampaignSchedules()
+
+    const campaignRequest = fetcher.mock.calls[0][0] as Request
+    expect(campaignRequest.url).toBe('https://www.alive.org.tw/api/admin/campaigns?page=1&perPage=20')
+    expect(campaignRequest.headers.get('Authorization')).toBe('Bearer access-token')
+    const scheduleRequest = fetcher.mock.calls[1][0] as Request
+    expect(scheduleRequest.url).toBe('https://www.alive.org.tw/api/admin/campaign-schedules')
+    expect(scheduleRequest.headers.get('Authorization')).toBe('Bearer access-token')
+  })
 })

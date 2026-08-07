@@ -1,0 +1,139 @@
+import { AlertDialog, Button, DataTableFrame, IconButton, PaginationBar, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { ArrowLeft, Pencil, Plus, Send, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+
+import { useAuth } from '../auth/auth-context'
+import { hasPermission } from '../lib/access-control'
+import type { Campaign, CampaignInput, CampaignStatus } from '../lib/cms-api'
+import { useLocale } from '../preferences/locale-context'
+
+const locales = ['zh-Hant', 'zh-Hans', 'en'] as const
+const PAGE_SIZE = 20
+const emptyInput = (): CampaignInput => ({ name: '', translations: { 'zh-Hant': { subject: '', body: '' } } })
+
+export function CampaignsPage() {
+  const { cmsApi, profile } = useAuth()
+  const { locale, messages } = useLocale()
+  const toast = useToast()
+  const canWrite = hasPermission(profile, 'cms:write')
+  const [params, setParams] = useSearchParams()
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const [items, setItems] = useState<Campaign[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [reload, setReload] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError(false)
+    void cmsApi.listCampaigns(page, PAGE_SIZE).then((result) => {
+      if (!active) return
+      setItems(result.items)
+      setTotal(result.total)
+      const lastPage = Math.max(1, Math.ceil(result.total / PAGE_SIZE))
+      if (page > lastPage) setParams(lastPage === 1 ? {} : { page: String(lastPage) }, { replace: true })
+    }).catch(() => { if (active) setError(true) }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [cmsApi, page, reload, setParams])
+
+  async function remove(item: Campaign) {
+    try {
+      await cmsApi.deleteCampaign(item.id)
+      setItems((current) => current.filter((value) => value.id !== item.id))
+      setTotal((current) => current - 1)
+      toast.add({ message: messages.newsletterDeleted, tone: 'success' })
+    } catch { toast.add({ message: messages.deleteContentError, tone: 'danger' }) }
+  }
+
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  return <section className="page-stack cms-list-page">
+    <h1 className="sr-only">{messages.newsletters}</h1>
+    <div className="list-toolbar"><span />{canWrite ? <Link className="hhc-button hhc-button--primary hhc-button--md" to="/campaigns/new"><Plus size={17} aria-hidden="true" />{messages.createNewsletter}</Link> : null}</div>
+    {error ? <div className="error-notice" role="alert"><span>{messages.loadNewslettersError}</span><Button variant="secondary" onPress={() => setReload((value) => value + 1)}>{messages.retry}</Button></div> : null}
+    <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setParams(next === 1 ? {} : { page: String(next) })} labels={{ previous: messages.previous, next: messages.next }} />}>
+      <table className="data-table" aria-busy={loading}><thead><tr><th>{messages.newsletterName}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recipients}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
+        <tbody>{items.map((item) => <tr key={item.id}><td><Link className="table-row-action" to={`/campaigns/${item.id}`}>{item.name}</Link></td><td>{Object.keys(item.translations).length}/3</td><td><StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge></td><td>{item.recipientCount}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/campaigns/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canWrite && item.status === 'draft' ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteNewsletterTitle} description={messages.deleteNewsletterDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}</div></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={6}>{messages.noContent}</td></tr> : null}</tbody>
+      </table>
+    </DataTableFrame>
+  </section>
+}
+
+export function CampaignEditorPage() {
+  const { campaignId } = useParams<{ campaignId: string }>()
+  const navigate = useNavigate()
+  const { cmsApi, profile } = useAuth()
+  const { messages } = useLocale()
+  const toast = useToast()
+  const isCreating = !campaignId || campaignId === 'new'
+  const canWrite = hasPermission(profile, 'cms:write')
+  const [item, setItem] = useState<Campaign | null>(null)
+  const [draft, setDraft] = useState<CampaignInput>(emptyInput)
+  const [baseline, setBaseline] = useState<CampaignInput>(emptyInput)
+  const [selectedLocale, setSelectedLocale] = useState('zh-Hant')
+  const [loading, setLoading] = useState(!isCreating)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const allowNavigation = useRef(false)
+  const isDirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(baseline), [baseline, draft])
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
+  const editable = canWrite && (isCreating || item?.status === 'draft')
+
+  useEffect(() => {
+    if (isCreating || !campaignId) { setLoading(false); return }
+    let active = true
+    setLoading(true)
+    void cmsApi.getCampaign(campaignId).then((value) => {
+      if (!active) return
+      setItem(value)
+      const input = { name: value.name, translations: value.translations }
+      setDraft(input); setBaseline(input)
+    }).catch(() => { if (active) setError(messages.loadNewslettersError) }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [campaignId, cmsApi, isCreating, messages.loadNewslettersError])
+
+  useEffect(() => { if (!isDirty) return; const guard = (event: BeforeUnloadEvent) => event.preventDefault(); window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard) }, [isDirty])
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    setSaving(true); setError(null)
+    try {
+      const value = isCreating ? await cmsApi.createCampaign(cleanInput(draft)) : await cmsApi.updateCampaign(item!.id, cleanInput(draft))
+      setItem(value)
+      const input = { name: value.name, translations: value.translations }
+      setDraft(input); setBaseline(input)
+      toast.add({ message: messages.newsletterSaved, tone: 'success' })
+      if (isCreating) { allowNavigation.current = true; navigate(`/campaigns/${value.id}`, { replace: true }) }
+    } catch { setError(messages.saveNewsletterError) } finally { setSaving(false) }
+  }
+
+  async function send() {
+    if (!item) return
+    setSaving(true); setError(null)
+    try { const value = await cmsApi.sendCampaign(item.id); setItem(value); toast.add({ message: messages.newsletterQueued, tone: 'success' }) }
+    catch { setError(messages.sendNewsletterError) } finally { setSaving(false) }
+  }
+
+  const leave = () => navigate('/campaigns')
+  return <section className="page-stack">
+    <header className="editor-page-header">{isDirty ? <AlertDialog trigger={<Button variant="ghost"><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leave} /> : <Button variant="ghost" onPress={leave}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>}<div className="editor-title-group"><h1>{isCreating ? messages.createNewsletter : item?.name ?? messages.newsletters}</h1>{item ? <StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge> : null}</div><div className="editor-header-actions">{editable ? <Button type="submit" form="campaign-form" isDisabled={!isDirty || saving}>{messages.saveDraft}</Button> : null}{item?.status === 'draft' ? <AlertDialog trigger={<Button variant="primary" isDisabled={isDirty || saving}><Send size={16} aria-hidden="true" />{messages.sendNewsletter}</Button>} title={messages.sendNewsletterTitle} description={messages.sendNewsletterDescription} confirmLabel={messages.sendNewsletter} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={send} /> : null}</div></header>
+    {error ? <div className="error-notice" role="alert">{error}</div> : null}
+    {loading ? <p>{messages.loading}</p> : <form id="campaign-form" className="content-editor" onSubmit={(event) => void save(event)}><fieldset className="content-editor-fields" disabled={!editable}><section className="content-editor-section"><h2>{messages.basicSettings}</h2><div className="content-fields"><label className="content-field"><span>{messages.newsletterName}</span><input required maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><small>{messages.newsletterNameHint}</small></label><label className="content-field"><span>{messages.audience}</span><input value={messages.newsletterSubscribers} disabled /></label></div></section><section className="content-editor-section"><h2>{messages.contentSection}</h2><Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={locales.map((locale) => ({ id: locale, label: localeLabel(locale, messages), content: <CampaignTranslationFields key={locale} locale={locale} draft={draft} onChange={setDraft} /> }))} /></section></fieldset></form>}
+    <AlertDialog isOpen={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open && blocker.state === 'blocked') blocker.reset() }} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={() => { if (blocker.state === 'blocked') blocker.proceed() }} />
+  </section>
+}
+
+function CampaignTranslationFields({ locale, draft, onChange }: { locale: typeof locales[number]; draft: CampaignInput; onChange: (value: CampaignInput) => void }) {
+  const { messages } = useLocale()
+  const value = draft.translations[locale] ?? { subject: '', body: '' }
+  const update = (patch: Partial<typeof value>) => onChange({ ...draft, translations: { ...draft.translations, [locale]: { ...value, ...patch } } })
+  return <div className="translation-fields"><label className="content-field"><span>{messages.subject}</span><input maxLength={200} value={value.subject} onChange={(event) => update({ subject: event.target.value })} /></label><label className="content-field"><span>{messages.body}</span><textarea maxLength={20000} value={value.body} onChange={(event) => update({ body: event.target.value })} /></label></div>
+}
+
+function cleanInput(input: CampaignInput) { return { name: input.name.trim(), translations: Object.fromEntries(Object.entries(input.translations).filter(([, value]) => value.subject.trim() && value.body.trim()).map(([locale, value]) => [locale, { subject: value.subject.trim(), body: value.body.trim() }])) } }
+function campaignStatusLabel(status: CampaignStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, queued: messages.queuedStatus, sending: messages.sendingStatus, completed: messages.completedStatus, failed: messages.publishFailedStatus }[status] }
+function campaignTone(status: CampaignStatus) { return status === 'completed' ? 'success' : status === 'queued' || status === 'sending' ? 'warning' : status === 'failed' ? 'danger' : 'neutral' }
+function localeLabel(locale: typeof locales[number], messages: ReturnType<typeof useLocale>['messages']) { return locale === 'zh-Hant' ? messages.traditionalChinese : locale === 'zh-Hans' ? messages.simplifiedChinese : messages.english }
+function formatDate(value: string, locale: string) { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }

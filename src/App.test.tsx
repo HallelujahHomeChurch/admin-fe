@@ -223,6 +223,8 @@ describe('App', () => {
     const navigation = screen.getByRole('navigation', { name: 'Admin' })
     expect(within(navigation).getByRole('link', { name: /users/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /roles & permissions/i })).toBeInTheDocument()
+    expect(within(navigation).getByRole('link', { name: /^newsletters$/i })).toBeInTheDocument()
+    expect(within(navigation).getByRole('link', { name: /^schedules$/i })).toBeInTheDocument()
     expect(Array.from(navigation.querySelectorAll('.sidebar-nav-group-label'), (element) => element.textContent)).toContain('Website content')
     expect(screen.queryByText('CMS')).not.toBeInTheDocument()
     expect(screen.queryByText('admin@alive.org.tw')).not.toBeInTheDocument()
@@ -966,5 +968,36 @@ describe('App', () => {
     expect(await screen.findByText(/Security scanning and image processing are in progress/)).toBeInTheDocument()
     expect(createUpload).toHaveBeenCalled()
     expect(completeUpload).toHaveBeenCalled()
+  })
+
+  it('creates and queues a newsletter from the campaign editor', async () => {
+    const create = vi.spyOn(MockCmsApi.prototype, 'createCampaign')
+    const send = vi.spyOn(MockCmsApi.prototype, 'sendCampaign')
+    window.history.pushState({}, '', '/campaigns/new')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'September newsletter')
+    await userEvent.type(screen.getByLabelText('Subject'), 'September news')
+    await userEvent.type(screen.getByLabelText('Body'), 'Church updates for September.')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalled())
+    await userEvent.click(await screen.findByRole('button', { name: 'Send newsletter' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send newsletter' }))
+    await waitFor(() => expect(send).toHaveBeenCalled())
+  })
+
+  it('creates a one-time newsletter schedule', async () => {
+    const create = vi.spyOn(MockCmsApi.prototype, 'createCampaignSchedule')
+    window.history.pushState({}, '', '/campaign-schedules/new')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'September reminder')
+    await userEvent.type(screen.getByLabelText('Send time'), '2026-09-01T09:00')
+    await userEvent.type(screen.getByLabelText('Subject'), 'September reminder')
+    await userEvent.type(screen.getByLabelText('Body'), 'Remember the September gathering.')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ scheduleType: 'once' })))
   })
 })
