@@ -42,8 +42,44 @@ export type {
   CompleteImageUploadInput,
 }
 
+export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'failed'
+export type CampaignTranslation = { subject: string; body: string }
+export type Campaign = {
+  id: string
+  name: string
+  audienceType: 'newsletter'
+  translations: Record<string, CampaignTranslation>
+  status: CampaignStatus
+  recipientCount: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  queuedAt?: string | null
+}
+export type CampaignInput = { name: string; translations: Record<string, CampaignTranslation> }
+export type CampaignPage = { items: Campaign[]; page: number; perPage: number; total: number }
+export type CampaignSchedule = {
+  id: string
+  name: string
+  scheduleType: 'once' | 'cron'
+  runAt?: string | null
+  cronExpression: string
+  timezone: string
+  translations: Record<string, CampaignTranslation>
+  enabled: boolean
+  nextRunAt?: string | null
+  lastRunAt?: string | null
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+export type CampaignScheduleInput = Omit<CampaignSchedule, 'id' | 'createdBy' | 'createdAt' | 'updatedAt' | 'nextRunAt' | 'lastRunAt'>
+
 export class CmsApi {
   private readonly client: HhcWebClient
+  private readonly baseUrl: string
+  private readonly fetcher: typeof fetch
+  private readonly getAccessToken: () => string | null
 
   constructor(options: {
     baseUrl: string
@@ -53,24 +89,26 @@ export class CmsApi {
   }) {
     const fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
     const apiBaseUrl = new URL(options.baseUrl.replace(/\/$/, ''), globalThis.location?.origin ?? 'http://localhost').toString()
+    const authorizedFetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      if (!request.url.startsWith(`${apiBaseUrl}/`) || !options.refreshAccessToken) return fetcher(request)
+
+      const retryRequest = request.clone()
+      const response = await fetcher(request)
+      if (response.status !== 401) return response
+
+      const token = await options.refreshAccessToken()
+      if (!token) return response
+      const headers = new Headers(retryRequest.headers)
+      headers.set('Authorization', `Bearer ${token}`)
+      return fetcher(new Request(retryRequest, { headers }))
+    }
+    this.baseUrl = apiBaseUrl.replace(/\/$/, '')
+    this.fetcher = authorizedFetcher as typeof fetch
+    this.getAccessToken = options.getAccessToken
     this.client = createHhcWebClient({
       baseUrl: options.baseUrl,
-      fetcher: (async (input, init) => {
-        const request = input instanceof Request ? input : new Request(input, init)
-        if (!request.url.startsWith(`${apiBaseUrl}/`) || !options.refreshAccessToken) {
-          return fetcher(request)
-        }
-
-        const retryRequest = request.clone()
-        const response = await fetcher(request)
-        if (response.status !== 401) return response
-
-        const token = await options.refreshAccessToken()
-        if (!token) return response
-        const headers = new Headers(retryRequest.headers)
-        headers.set('Authorization', `Bearer ${token}`)
-        return fetcher(new Request(retryRequest, { headers }))
-      }) as typeof fetch,
+      fetcher: this.fetcher,
       getAccessToken: options.getAccessToken,
     })
   }
@@ -166,4 +204,29 @@ export class CmsApi {
   completeNewsCoverUpload(id: string, assetId: string, version: number, input: CompleteImageUploadInput) { return this.client.completeNewsCoverUpload(id, assetId, version, input) }
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }
   retryNewsCoverScan(id: string, assetId: string) { return this.client.retryNewsCoverScan(id, assetId) }
+
+  listCampaigns(page = 1, perPage = 20) { return this.request<CampaignPage>(`/admin/campaigns?page=${page}&perPage=${perPage}`) }
+  getCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}`) }
+  createCampaign(input: CampaignInput) { return this.request<Campaign>('/admin/campaigns', { method: 'POST', body: JSON.stringify({ ...input, audienceType: 'newsletter' }) }) }
+  updateCampaign(id: string, input: CampaignInput) { return this.request<Campaign>(`/admin/campaigns/${id}`, { method: 'PUT', body: JSON.stringify(input) }) }
+  deleteCampaign(id: string) { return this.request<void>(`/admin/campaigns/${id}`, { method: 'DELETE' }) }
+  sendCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}/send`, { method: 'POST' }) }
+  listCampaignSchedules() { return this.request<CampaignSchedule[]>('/admin/campaign-schedules') }
+  getCampaignSchedule(id: string) { return this.request<CampaignSchedule>(`/admin/campaign-schedules/${id}`) }
+  createCampaignSchedule(input: Omit<CampaignScheduleInput, 'enabled'>) { return this.request<CampaignSchedule>('/admin/campaign-schedules', { method: 'POST', body: JSON.stringify(input) }) }
+  updateCampaignSchedule(id: string, input: CampaignScheduleInput) { return this.request<CampaignSchedule>(`/admin/campaign-schedules/${id}`, { method: 'PUT', body: JSON.stringify(input) }) }
+  deleteCampaignSchedule(id: string) { return this.request<void>(`/admin/campaign-schedules/${id}`, { method: 'DELETE' }) }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers)
+    headers.set('Accept', 'application/json')
+    if (init.body) headers.set('Content-Type', 'application/json')
+    const token = this.getAccessToken()
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    const response = await this.fetcher(new Request(`${this.baseUrl}${path}`, { ...init, headers }))
+    if (!response.ok) throw new Error(`Request failed with status ${response.status}`)
+    if (response.status === 204) return undefined as T
+    const payload = await response.json() as { data: T }
+    return payload.data
+  }
 }

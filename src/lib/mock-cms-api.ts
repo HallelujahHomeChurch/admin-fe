@@ -9,6 +9,10 @@ import type {
   ContentWriteInput,
   CreatedBulletinUpload,
   UploadTarget,
+  Campaign,
+  CampaignInput,
+  CampaignSchedule,
+  CampaignScheduleInput,
 } from './cms-api'
 
 const now = new Date().toISOString()
@@ -38,15 +42,41 @@ const initialContentItems: ContentItem[] = [
 
 let bulletins = structuredClone(initialBulletins)
 let contentItems = structuredClone(initialContentItems)
+const initialCampaigns: Campaign[] = [{
+  id: '6d387ca2-dfa0-4713-8fa5-490c1c9f8304', name: '八月電子報', audienceType: 'newsletter',
+  translations: { 'zh-Hant': { subject: '哈利路亞家教會八月電子報', body: '本月消息與聚會資訊。' } },
+  status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now,
+}]
+const initialCampaignSchedules: CampaignSchedule[] = [{
+  id: '9ce788da-6cc1-4d5d-9f13-1b193fa7c675', name: '每週二消息', scheduleType: 'cron', runAt: null,
+  cronExpression: '0 9 * * 2', timezone: 'Asia/Taipei', enabled: true, nextRunAt: now, lastRunAt: null,
+  translations: { 'zh-Hant': { subject: '本週消息', body: '本週聚會與服事提醒。' } },
+  createdBy: 'admin-1', createdAt: now, updatedAt: now,
+}]
+let campaigns = structuredClone(initialCampaigns)
+let campaignSchedules = structuredClone(initialCampaignSchedules)
 const newsImageUsages = new Map<string, 'detail' | 'home'>()
 
 export function resetMockCmsApi() {
   bulletins = structuredClone(initialBulletins)
   contentItems = structuredClone(initialContentItems)
+  campaigns = structuredClone(initialCampaigns)
+  campaignSchedules = structuredClone(initialCampaignSchedules)
   newsImageUsages.clear()
 }
 
 export class MockCmsApi {
+  async listCampaigns(page = 1, perPage = 20) { return { items: structuredClone(campaigns.slice((page - 1) * perPage, page * perPage)), page, perPage, total: campaigns.length } }
+  async getCampaign(id: string) { return structuredClone(findCampaign(id)) }
+  async createCampaign(input: CampaignInput) { const item: Campaign = { ...structuredClone(input), id: crypto.randomUUID(), audienceType: 'newsletter', status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaigns.unshift(item); return structuredClone(item) }
+  async updateCampaign(id: string, input: CampaignInput) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, structuredClone(input), { updatedAt: now }); return structuredClone(item) }
+  async deleteCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); campaigns = campaigns.filter((value) => value.id !== id) }
+  async sendCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, { status: 'queued' as const, recipientCount: 12, queuedAt: now, updatedAt: now }); return structuredClone(item) }
+  async listCampaignSchedules() { return structuredClone(campaignSchedules) }
+  async getCampaignSchedule(id: string) { return structuredClone(findCampaignSchedule(id)) }
+  async createCampaignSchedule(input: Omit<CampaignScheduleInput, 'enabled'>) { const item: CampaignSchedule = { ...structuredClone(input), id: crypto.randomUUID(), enabled: true, nextRunAt: input.runAt ?? now, lastRunAt: null, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaignSchedules.unshift(item); return structuredClone(item) }
+  async updateCampaignSchedule(id: string, input: CampaignScheduleInput) { const item = findCampaignSchedule(id); Object.assign(item, structuredClone(input), { nextRunAt: input.enabled ? input.runAt ?? now : null, updatedAt: now }); return structuredClone(item) }
+  async deleteCampaignSchedule(id: string) { findCampaignSchedule(id); campaignSchedules = campaignSchedules.filter((value) => value.id !== id) }
   async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
     const query = params.query?.toLocaleLowerCase()
     const filtered = bulletins.filter((item) => (!params.status || item.status === params.status) && (!query || String(item.issueNumber).includes(query) || item.versions.some((version) => `${version.title} ${version.subtitle}`.toLocaleLowerCase().includes(query))))
@@ -201,3 +231,5 @@ function findContent(module: ContentModule, id: string) {
   if (!item) throw new Error('Content not found')
   return item
 }
+function findCampaign(id: string) { const item = campaigns.find((value) => value.id === id); if (!item) throw new Error('Campaign not found'); return item }
+function findCampaignSchedule(id: string) { const item = campaignSchedules.find((value) => value.id === id); if (!item) throw new Error('Schedule not found'); return item }
