@@ -21,6 +21,7 @@ import {
 } from '@hallelujahhomechurch/hhc-web-client'
 
 import type { Fetcher } from './api'
+import type { CampaignAudienceType, CampaignChannel } from './campaign-contract'
 
 export { HhcWebApiError as CmsApiError }
 export type {
@@ -43,11 +44,14 @@ export type {
 }
 
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'failed'
-export type CampaignTranslation = { subject: string; body: string }
+export type CampaignTranslation = { subject: string; body: string; actionUrl?: string }
 export type Campaign = {
   id: string
   name: string
-  audienceType: 'newsletter'
+  channel?: CampaignChannel
+  audienceType?: CampaignAudienceType
+  roleId?: string
+  userIds?: string[]
   translations: Record<string, CampaignTranslation>
   status: CampaignStatus
   recipientCount: number
@@ -56,11 +60,22 @@ export type Campaign = {
   updatedAt: string
   queuedAt?: string | null
 }
-export type CampaignInput = { name: string; translations: Record<string, CampaignTranslation> }
+export type CampaignInput = {
+  name: string
+  channel: CampaignChannel
+  audienceType: CampaignAudienceType
+  roleId: string
+  userIds: string[]
+  translations: Record<string, CampaignTranslation>
+}
 export type CampaignPage = { items: Campaign[]; page: number; perPage: number; total: number }
 export type CampaignSchedule = {
   id: string
   name: string
+  channel?: CampaignChannel
+  audienceType?: CampaignAudienceType
+  roleId?: string
+  userIds?: string[]
   scheduleType: 'once' | 'cron'
   runAt?: string | null
   cronExpression: string
@@ -73,7 +88,12 @@ export type CampaignSchedule = {
   createdAt: string
   updatedAt: string
 }
-export type CampaignScheduleInput = Omit<CampaignSchedule, 'id' | 'createdBy' | 'createdAt' | 'updatedAt' | 'nextRunAt' | 'lastRunAt'>
+export type CampaignScheduleInput = Omit<CampaignSchedule, 'id' | 'channel' | 'audienceType' | 'roleId' | 'userIds' | 'createdBy' | 'createdAt' | 'updatedAt' | 'nextRunAt' | 'lastRunAt'> & {
+  channel: CampaignChannel
+  audienceType: CampaignAudienceType
+  roleId: string
+  userIds: string[]
+}
 
 export class CmsApi {
   private readonly client: HhcWebClient
@@ -207,7 +227,7 @@ export class CmsApi {
 
   listCampaigns(page = 1, perPage = 20) { return this.request<CampaignPage>(`/admin/campaigns?page=${page}&perPage=${perPage}`) }
   getCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}`) }
-  createCampaign(input: CampaignInput) { return this.request<Campaign>('/admin/campaigns', { method: 'POST', body: JSON.stringify({ ...input, audienceType: 'newsletter' }) }) }
+  createCampaign(input: CampaignInput) { return this.request<Campaign>('/admin/campaigns', { method: 'POST', body: JSON.stringify(input) }) }
   updateCampaign(id: string, input: CampaignInput) { return this.request<Campaign>(`/admin/campaigns/${id}`, { method: 'PUT', body: JSON.stringify(input) }) }
   deleteCampaign(id: string) { return this.request<void>(`/admin/campaigns/${id}`, { method: 'DELETE' }) }
   sendCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}/send`, { method: 'POST' }) }

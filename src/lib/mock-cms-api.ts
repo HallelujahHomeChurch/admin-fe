@@ -43,12 +43,13 @@ const initialContentItems: ContentItem[] = [
 let bulletins = structuredClone(initialBulletins)
 let contentItems = structuredClone(initialContentItems)
 const initialCampaigns: Campaign[] = [{
-  id: '6d387ca2-dfa0-4713-8fa5-490c1c9f8304', name: '八月電子報', audienceType: 'newsletter',
+  id: '6d387ca2-dfa0-4713-8fa5-490c1c9f8304', name: '八月電子報', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [],
   translations: { 'zh-Hant': { subject: '哈利路亞家教會八月電子報', body: '本月消息與聚會資訊。' } },
   status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now,
 }]
 const initialCampaignSchedules: CampaignSchedule[] = [{
   id: '9ce788da-6cc1-4d5d-9f13-1b193fa7c675', name: '每週二消息', scheduleType: 'cron', runAt: null,
+  channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [],
   cronExpression: '0 9 * * 2', timezone: 'Asia/Taipei', enabled: true, nextRunAt: now, lastRunAt: null,
   translations: { 'zh-Hant': { subject: '本週消息', body: '本週聚會與服事提醒。' } },
   createdBy: 'admin-1', createdAt: now, updatedAt: now,
@@ -68,7 +69,7 @@ export function resetMockCmsApi() {
 export class MockCmsApi {
   async listCampaigns(page = 1, perPage = 20) { return { items: structuredClone(campaigns.slice((page - 1) * perPage, page * perPage)), page, perPage, total: campaigns.length } }
   async getCampaign(id: string) { return structuredClone(findCampaign(id)) }
-  async createCampaign(input: CampaignInput) { const item: Campaign = { ...structuredClone(input), id: crypto.randomUUID(), audienceType: 'newsletter', status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaigns.unshift(item); return structuredClone(item) }
+  async createCampaign(input: CampaignInput) { const item: Campaign = { ...structuredClone(input), id: crypto.randomUUID(), status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaigns.unshift(item); return structuredClone(item) }
   async updateCampaign(id: string, input: CampaignInput) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, structuredClone(input), { updatedAt: now }); return structuredClone(item) }
   async deleteCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); campaigns = campaigns.filter((value) => value.id !== id) }
   async sendCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, { status: 'queued' as const, recipientCount: 12, queuedAt: now, updatedAt: now }); return structuredClone(item) }
