@@ -117,4 +117,63 @@ describe('CmsApi', () => {
     expect(scheduleRequest.url).toBe('https://www.alive.org.tw/api/admin/campaign-schedules')
     expect(scheduleRequest.headers.get('Authorization')).toBe('Bearer access-token')
   })
+
+  it('sends campaign channel and audience fields without rewriting the contract', async () => {
+    const campaign = {
+      name: 'Office reminder',
+      channel: 'web_push' as const,
+      audienceType: 'role' as const,
+      roleId: 'role-office',
+      userIds: [],
+      translations: { 'zh-Hant': { subject: '聚會提醒', body: '今晚七點聚會。', actionUrl: '/zh-Hant/news' } },
+    }
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { id: 'campaign-1', ...campaign, status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: '', updatedAt: '' } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { id: 'schedule-1', ...campaign, scheduleType: 'cron', runAt: null, cronExpression: '0 9 * * 2', timezone: 'Asia/Taipei', enabled: true, createdBy: 'admin-1', createdAt: '', updatedAt: '' } }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.createCampaign(campaign)
+    await api.createCampaignSchedule({ ...campaign, scheduleType: 'cron', runAt: null, cronExpression: '0 9 * * 2', timezone: 'Asia/Taipei' })
+
+    expect(await (fetcher.mock.calls[0][0] as Request).json()).toEqual(campaign)
+    expect(await (fetcher.mock.calls[1][0] as Request).json()).toMatchObject({
+      channel: 'web_push',
+      audienceType: 'role',
+      roleId: 'role-office',
+      cronExpression: '0 9 * * 2',
+    })
+  })
+
+  it('preserves campaign and schedule targeting in update payloads', async () => {
+    const campaign = {
+      name: 'Office reminder',
+      channel: 'web_push' as const,
+      audienceType: 'users' as const,
+      roleId: '',
+      userIds: ['user-1'],
+      translations: { en: { subject: 'Reminder', body: 'Meeting at nine.', actionUrl: '/en/news' } },
+    }
+    const schedule = {
+      ...campaign,
+      scheduleType: 'cron' as const,
+      runAt: null,
+      cronExpression: '0 9 * * 2',
+      timezone: 'Asia/Taipei',
+      enabled: true,
+    }
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { id: 'campaign-1', ...campaign } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { id: 'schedule-1', ...schedule } }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.updateCampaign('campaign-1', campaign)
+    await api.updateCampaignSchedule('schedule-1', schedule)
+
+    const campaignRequest = fetcher.mock.calls[0][0] as Request
+    const scheduleRequest = fetcher.mock.calls[1][0] as Request
+    expect(campaignRequest.method).toBe('PUT')
+    expect(await campaignRequest.json()).toEqual(campaign)
+    expect(scheduleRequest.method).toBe('PUT')
+    expect(await scheduleRequest.json()).toEqual(schedule)
+  })
 })

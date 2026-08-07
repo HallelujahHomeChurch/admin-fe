@@ -1018,6 +1018,136 @@ textarea:focus-visible {
   min-height: 44px;
 }
 
+.campaign-user-picker {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 10px;
+}
+
+.campaign-user-empty {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.campaign-selected-users {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper-raised);
+}
+
+.campaign-selected-users > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.campaign-selected-users > header span {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.campaign-selected-user-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.campaign-selected-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 7px 6px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-paper);
+}
+
+.campaign-selected-user > span {
+  display: grid;
+  min-width: 0;
+}
+
+.campaign-selected-user strong,
+.campaign-selected-user small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.campaign-selected-user small {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.campaign-selected-user button {
+  display: inline-grid;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.campaign-selected-user button:hover {
+  color: var(--color-text);
+  background: var(--color-primary-soft);
+}
+
+.campaign-selected-user button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.campaign-user-results {
+  display: grid;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper-raised);
+}
+
+.campaign-user-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-line);
+  cursor: pointer;
+}
+
+.campaign-user-option:last-child {
+  border-bottom: 0;
+}
+
+.campaign-user-option:hover {
+  background: var(--color-primary-soft);
+}
+
+.campaign-user-option span {
+  display: grid;
+  gap: 2px;
+}
+
+.campaign-user-option small {
+  color: var(--color-muted);
+}
+
+.campaign-user-empty {
+  padding: 14px 12px;
+}
+
 .news-image-list {
   display: grid;
   border-top: 1px solid var(--color-line);

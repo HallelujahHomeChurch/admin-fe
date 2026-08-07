@@ -274,8 +274,8 @@ export class AdminApi {
     })
   }
 
-  listRoles() {
-    return this.request<Role[]>('/admin/rbac/roles')
+  listRoles(signal?: AbortSignal) {
+    return this.request<Role[]>('/admin/rbac/roles', { signal })
   }
 
   createRole(input: { name: string; description?: string }) {

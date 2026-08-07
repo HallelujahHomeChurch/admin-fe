@@ -224,7 +224,7 @@ export class MockAdminApi {
     user.direct_permissions = user.direct_permissions.filter((permission) => !nextPermissions.includes(permission))
   }
 
-  async listRoles() {
+  async listRoles(_signal?: AbortSignal) {
     return structuredClone(roles)
   }
 

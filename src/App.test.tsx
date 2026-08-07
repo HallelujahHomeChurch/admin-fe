@@ -1000,4 +1000,287 @@ describe('App', () => {
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ scheduleType: 'once' })))
   })
+
+  it('creates a web push campaign for selected users', async () => {
+    const create = vi.spyOn(MockCmsApi.prototype, 'createCampaign')
+    const listUsers = vi.spyOn(MockAdminApi.prototype, 'listUsers')
+    window.history.pushState({}, '', '/campaigns/new')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'Office alert')
+    await userEvent.click(screen.getByRole('button', { name: /channel/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
+    await userEvent.click(screen.getByRole('button', { name: /audience/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Selected users' }))
+    await userEvent.type(screen.getByLabelText('Search users'), 'admin')
+    await waitFor(() => expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ search: 'admin' })))
+    await userEvent.click(await screen.findByRole('checkbox', { name: /admin@alive.org.tw/i }))
+    const selectedUsers = screen.getByRole('region', { name: 'Selected users' })
+    expect(within(selectedUsers).getByText('admin@alive.org.tw')).toBeInTheDocument()
+
+    await userEvent.clear(screen.getByLabelText('Search users'))
+    await userEvent.type(screen.getByLabelText('Search users'), 'editor')
+    await waitFor(() => expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ search: 'editor' })))
+    expect(within(selectedUsers).getByText('admin@alive.org.tw')).toBeInTheDocument()
+    await userEvent.click(within(selectedUsers).getByRole('button', { name: 'Remove admin@alive.org.tw' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: /editor@alive.org.tw/i }))
+    await userEvent.type(screen.getByLabelText('Notification title'), 'Office reminder')
+    await userEvent.type(screen.getByLabelText('Body'), 'Meeting at 9:00 AM.')
+    await userEvent.type(screen.getByLabelText('Action URL'), '/zh-Hant/news')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      channel: 'web_push',
+      audienceType: 'users',
+      userIds: ['018f0c1f-18d0-7e81-9f6f-69c456db7002'],
+    })))
+  })
+
+  it('creates a recurring web push schedule for a role', async () => {
+    const create = vi.spyOn(MockCmsApi.prototype, 'createCampaignSchedule')
+    const listRoles = vi.spyOn(MockAdminApi.prototype, 'listRoles')
+    window.history.pushState({}, '', '/campaign-schedules/new')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'Weekly office alert')
+    await userEvent.click(screen.getByRole('button', { name: /channel/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
+    await userEvent.click(screen.getByRole('button', { name: /audience/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Role' }))
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Audience' })).not.toBeInTheDocument())
+    await waitFor(() => expect(listRoles).toHaveBeenCalled())
+    const roleSelect = screen.getByRole('button', { name: /select.*role/i })
+    await waitFor(() => expect(roleSelect).not.toBeDisabled())
+    await userEvent.click(roleSelect)
+    await userEvent.click(screen.getByRole('option', { name: 'editor' }))
+    await userEvent.click(screen.getByRole('button', { name: /schedule type/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Recurring' }))
+    await userEvent.type(screen.getByLabelText('Cron expression'), '0 9 * * 2')
+    await userEvent.type(screen.getByLabelText('Notification title'), 'Weekly reminder')
+    await userEvent.type(screen.getByLabelText('Body'), 'Weekly office meeting.')
+    await userEvent.type(screen.getByLabelText('Action URL'), '/zh-Hant')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      channel: 'web_push',
+      audienceType: 'role',
+      roleId: 'role-editor',
+      scheduleType: 'cron',
+    })))
+  })
+
+  it('only offers unrestricted audiences to a CMS-only editor', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'cms-editor',
+      email: 'editor@alive.org.tw',
+      roles: [],
+      permissions: ['cms:read', 'cms:write'],
+    })
+    window.history.pushState({}, '', '/campaigns/new')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByLabelText(/^Internal name/)
+    await userEvent.click(screen.getByRole('button', { name: /audience/i }))
+    expect(screen.getByRole('option', { name: 'Newsletter subscribers' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Role' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Selected users' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+
+    await userEvent.click(screen.getByRole('button', { name: /channel/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
+    await userEvent.click(screen.getByRole('button', { name: /audience/i }))
+    expect(screen.getByRole('option', { name: 'All push subscribers' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Role' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Selected users' })).not.toBeInTheDocument()
+  })
+
+  it('aborts role lookup when the audience changes', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'rbac-editor',
+      email: 'rbac@alive.org.tw',
+      roles: [],
+      permissions: ['cms:read', 'cms:write', 'rbac:manage'],
+    })
+    const listRoles = vi.spyOn(MockAdminApi.prototype, 'listRoles')
+    window.history.pushState({}, '', '/campaigns/new')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByLabelText(/^Internal name/)
+    await userEvent.click(screen.getByRole('button', { name: /audience/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Role' }))
+    await waitFor(() => expect(listRoles).toHaveBeenCalledOnce())
+    const signal = listRoles.mock.calls[0][0]
+    expect(signal).toBeInstanceOf(AbortSignal)
+
+    await userEvent.click(screen.getByRole('button', { name: /audience/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Newsletter subscribers' }))
+    await waitFor(() => expect(signal?.aborted).toBe(true))
+  })
+
+  it('preserves a restricted role target without loading or changing it', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'cms-editor',
+      email: 'editor@alive.org.tw',
+      roles: [],
+      permissions: ['cms:read', 'cms:write'],
+    })
+    const listRoles = vi.spyOn(MockAdminApi.prototype, 'listRoles')
+    vi.spyOn(MockCmsApi.prototype, 'getCampaign').mockResolvedValue({
+      id: 'campaign-locked',
+      name: 'Role notice',
+      channel: 'email',
+      audienceType: 'role',
+      roleId: 'role-office',
+      userIds: [],
+      translations: { en: { subject: 'Notice', body: 'Office notice.' } },
+      status: 'draft',
+      recipientCount: 0,
+      createdBy: 'admin-1',
+      createdAt: '2026-08-08T00:00:00Z',
+      updatedAt: '2026-08-08T00:00:00Z',
+    })
+    const update = vi.spyOn(MockCmsApi.prototype, 'updateCampaign').mockImplementation(async (id, input) => ({
+      id,
+      ...input,
+      status: 'draft',
+      recipientCount: 0,
+      createdBy: 'admin-1',
+      createdAt: '2026-08-08T00:00:00Z',
+      updatedAt: '2026-08-08T00:00:00Z',
+    }))
+    window.history.pushState({}, '', '/campaigns/campaign-locked')
+    render(<App config={{ mockApi: true }} />)
+
+    const name = await screen.findByLabelText(/^Internal name/)
+    expect(screen.getByRole('button', { name: /role audience/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /email channel/i })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'Role' })).toHaveValue('role-office')
+    expect(listRoles).not.toHaveBeenCalled()
+
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Updated role notice')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('campaign-locked', expect.objectContaining({
+      audienceType: 'role',
+      roleId: 'role-office',
+    })))
+  })
+
+  it('preserves restricted schedule users without loading or changing them', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'cms-editor',
+      email: 'editor@alive.org.tw',
+      roles: [],
+      permissions: ['cms:read', 'cms:write'],
+    })
+    const listUsers = vi.spyOn(MockAdminApi.prototype, 'listUsers')
+    vi.spyOn(MockCmsApi.prototype, 'getCampaignSchedule').mockResolvedValue({
+      id: 'schedule-locked',
+      name: 'User reminder',
+      channel: 'web_push',
+      audienceType: 'users',
+      roleId: '',
+      userIds: ['user-1', 'user-2'],
+      scheduleType: 'cron',
+      runAt: null,
+      cronExpression: '0 9 * * 2',
+      timezone: 'Asia/Taipei',
+      translations: { en: { subject: 'Reminder', body: 'Weekly reminder.', actionUrl: '/en' } },
+      enabled: true,
+      createdBy: 'admin-1',
+      createdAt: '2026-08-08T00:00:00Z',
+      updatedAt: '2026-08-08T00:00:00Z',
+    })
+    const update = vi.spyOn(MockCmsApi.prototype, 'updateCampaignSchedule').mockImplementation(async (id, input) => ({
+      id,
+      ...input,
+      createdBy: 'admin-1',
+      createdAt: '2026-08-08T00:00:00Z',
+      updatedAt: '2026-08-08T00:00:00Z',
+    }))
+    window.history.pushState({}, '', '/campaign-schedules/schedule-locked')
+    render(<App config={{ mockApi: true }} />)
+
+    const name = await screen.findByLabelText(/^Internal name/)
+    expect(screen.getByRole('button', { name: /selected users audience/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /web push channel/i })).toBeDisabled()
+    expect(screen.getByText('user-1')).toBeInTheDocument()
+    expect(screen.getByText('user-2')).toBeInTheDocument()
+    expect(listUsers).not.toHaveBeenCalled()
+
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Updated user reminder')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('schedule-locked', expect.objectContaining({
+      audienceType: 'users',
+      userIds: ['user-1', 'user-2'],
+    })))
+  })
+
+  it('defaults legacy campaign responses to email newsletter delivery', async () => {
+    vi.spyOn(MockCmsApi.prototype, 'getCampaign').mockResolvedValue({
+      id: 'campaign-legacy',
+      name: 'Legacy newsletter',
+      translations: { en: { subject: 'Legacy', body: 'Legacy body.' } },
+      status: 'draft',
+      recipientCount: 0,
+      createdBy: 'admin-1',
+      createdAt: '2026-08-08T00:00:00Z',
+      updatedAt: '2026-08-08T00:00:00Z',
+    })
+    window.history.pushState({}, '', '/campaigns/campaign-legacy')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByLabelText(/^Internal name/)
+    expect(screen.getByRole('button', { name: /email channel/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /newsletter subscribers audience/i })).toBeInTheDocument()
+  })
+
+  it('defaults legacy campaign schedule responses in the list and editor', async () => {
+    const legacySchedule = {
+      id: 'schedule-legacy',
+      name: 'Legacy schedule',
+      scheduleType: 'cron' as const,
+      runAt: null,
+      cronExpression: '0 9 * * 2',
+      timezone: 'Asia/Taipei',
+      translations: { en: { subject: 'Legacy', body: 'Legacy schedule body.' } },
+      enabled: true,
+      createdBy: 'admin-1',
+      createdAt: '2026-08-08T00:00:00Z',
+      updatedAt: '2026-08-08T00:00:00Z',
+    }
+    vi.spyOn(MockCmsApi.prototype, 'listCampaignSchedules').mockResolvedValue([legacySchedule])
+    vi.spyOn(MockCmsApi.prototype, 'getCampaignSchedule').mockResolvedValue(legacySchedule)
+    const update = vi.spyOn(MockCmsApi.prototype, 'updateCampaignSchedule').mockImplementation(async (id, input) => ({
+      id,
+      ...input,
+      createdBy: 'admin-1',
+      createdAt: '2026-08-08T00:00:00Z',
+      updatedAt: '2026-08-08T00:00:00Z',
+    }))
+    window.history.pushState({}, '', '/campaign-schedules')
+    render(<App config={{ mockApi: true }} />)
+
+    const scheduleLink = await screen.findByRole('link', { name: 'Legacy schedule' })
+    const row = scheduleLink.closest('tr')
+    expect(row).not.toBeNull()
+    expect(within(row!).getByText('Email')).toBeInTheDocument()
+    expect(within(row!).getByText('Newsletter subscribers')).toBeInTheDocument()
+
+    await userEvent.click(scheduleLink)
+    const name = await screen.findByLabelText(/^Internal name/)
+    expect(screen.getByRole('button', { name: /email channel/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /newsletter subscribers audience/i })).toBeInTheDocument()
+
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Updated legacy schedule')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('schedule-legacy', expect.objectContaining({
+      channel: 'email',
+      audienceType: 'newsletter',
+      roleId: '',
+      userIds: [],
+    })))
+  })
 })

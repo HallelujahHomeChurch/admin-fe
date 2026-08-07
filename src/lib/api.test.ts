@@ -15,6 +15,19 @@ describe('AdminApi request cancellation', () => {
       expect.objectContaining({ signal: controller.signal }),
     )
   })
+
+  it('passes the caller signal to role directory requests', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify([])))
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+    const controller = new AbortController()
+
+    await api.listRoles(controller.signal)
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://account.example.test/admin/rbac/roles',
+      expect.objectContaining({ signal: controller.signal }),
+    )
+  })
 })
 
 describe('AdminApi session bootstrap', () => {
