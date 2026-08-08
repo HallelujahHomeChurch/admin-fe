@@ -43,7 +43,10 @@ export type {
   CompleteImageUploadInput,
 }
 
-export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'failed'
+export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed'
+export type CampaignDeliverySummary = { total: number; pending: number; processing: number; submitted: number; sent: number; failed: number; suppressed: number }
+export type CampaignDelivery = { recipientId: string; userId?: string; channel: CampaignChannel; locale: string; status: string; attemptCount: number; failureCode?: string; updatedAt: string }
+export type CampaignDeliveryPage = { items: CampaignDelivery[]; page: number; perPage: number; total: number; summary: CampaignDeliverySummary }
 export type CampaignTranslation = { subject: string; body: string; actionUrl?: string }
 export type Campaign = {
   id: string
@@ -59,6 +62,7 @@ export type Campaign = {
   createdAt: string
   updatedAt: string
   queuedAt?: string | null
+  deliverySummary?: CampaignDeliverySummary
 }
 export type CampaignInput = {
   name: string
@@ -231,6 +235,8 @@ export class CmsApi {
   updateCampaign(id: string, input: CampaignInput) { return this.request<Campaign>(`/admin/campaigns/${id}`, { method: 'PUT', body: JSON.stringify(input) }) }
   deleteCampaign(id: string) { return this.request<void>(`/admin/campaigns/${id}`, { method: 'DELETE' }) }
   sendCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}/send`, { method: 'POST' }) }
+  listCampaignDeliveries(id: string, page = 1, perPage = 20) { return this.request<CampaignDeliveryPage>(`/admin/campaigns/${id}/deliveries?page=${page}&perPage=${perPage}`) }
+  retryFailedCampaignDeliveries(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}/retry-failed`, { method: 'POST' }) }
   listCampaignSchedules() { return this.request<CampaignSchedule[]>('/admin/campaign-schedules') }
   getCampaignSchedule(id: string) { return this.request<CampaignSchedule>(`/admin/campaign-schedules/${id}`) }
   createCampaignSchedule(input: Omit<CampaignScheduleInput, 'enabled'>) { return this.request<CampaignSchedule>('/admin/campaign-schedules', { method: 'POST', body: JSON.stringify(input) }) }

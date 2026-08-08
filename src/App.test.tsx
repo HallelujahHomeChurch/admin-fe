@@ -1055,7 +1055,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('option', { name: 'editor' }))
     await userEvent.click(screen.getByRole('button', { name: /schedule type/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Recurring' }))
-    await userEvent.type(screen.getByLabelText('Cron expression'), '0 9 * * 2')
+    expect(screen.getByRole('button', { name: /repeat frequency/i })).toHaveTextContent('Tuesdays at 9:00 AM')
     await userEvent.type(screen.getByLabelText('Notification title'), 'Weekly reminder')
     await userEvent.type(screen.getByLabelText('Body'), 'Weekly office meeting.')
     await userEvent.type(screen.getByLabelText('Action URL'), '/zh-Hant')
