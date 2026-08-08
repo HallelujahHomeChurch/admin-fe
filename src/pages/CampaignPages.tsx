@@ -1,5 +1,5 @@
-import { AlertDialog, Button, DataTableFrame, Field, IconButton, PaginationBar, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, Copy, Pencil, Plus, RefreshCw, Send, Trash2 } from 'lucide-react'
+import { AlertDialog, Button, DataTableFrame, Field, IconButton, PaginationBar, Select, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { ArrowLeft, Copy, Pencil, Plus, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -7,6 +7,7 @@ import { useAuth } from '../auth/auth-context'
 import { CampaignDeliveryFields } from '../components/CampaignDeliveryFields'
 import { hasPermission } from '../lib/access-control'
 import { validateCampaignTarget } from '../lib/campaign-contract'
+import { cleanCampaignTranslations, effectiveClickBehavior } from '../lib/campaign-click-behavior'
 import { campaignPollDelay } from '../lib/campaign-polling'
 import type { Campaign, CampaignDeliveryPage, CampaignInput, CampaignStatus } from '../lib/cms-api'
 import { useLocale } from '../preferences/locale-context'
@@ -22,6 +23,7 @@ export function CampaignsPage() {
   const canWrite = hasPermission(profile, 'cms:write')
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('page')) || 1)
+  const query = params.get('q')?.trim() ?? ''
   const [items, setItems] = useState<Campaign[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -29,18 +31,19 @@ export function CampaignsPage() {
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
+    const controller = new AbortController()
     let active = true
     setLoading(true)
     setError(false)
-    void cmsApi.listCampaigns(page, PAGE_SIZE).then((result) => {
+    void cmsApi.listCampaigns(page, PAGE_SIZE, query, controller.signal).then((result) => {
       if (!active) return
       setItems(result.items)
       setTotal(result.total)
       const lastPage = Math.max(1, Math.ceil(result.total / PAGE_SIZE))
-      if (page > lastPage) setParams(lastPage === 1 ? {} : { page: String(lastPage) }, { replace: true })
-    }).catch(() => { if (active) setError(true) }).finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [cmsApi, page, reload, setParams])
+      if (page > lastPage) setCampaignPage(params, setParams, lastPage, true)
+    }).catch((cause) => { if (active && !(cause instanceof DOMException && cause.name === 'AbortError')) setError(true) }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false; controller.abort() }
+  }, [cmsApi, page, params, query, reload, setParams])
 
   async function remove(item: Campaign) {
     try {
@@ -54,9 +57,9 @@ export function CampaignsPage() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   return <section className="page-stack cms-list-page">
     <h1 className="sr-only">{messages.newsletters}</h1>
-    <div className="list-toolbar"><span />{canWrite ? <Link className="hhc-button hhc-button--primary hhc-button--md" to="/campaigns/new"><Plus size={17} aria-hidden="true" />{messages.createNewsletter}</Link> : null}</div>
+    <div className="list-toolbar"><span />{canWrite ? <Link aria-label={messages.createNewsletter} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/campaigns/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.createNewsletter}</span></Link> : null}</div>
     {error ? <div className="error-notice" role="alert"><span>{messages.loadNewslettersError}</span><Button variant="secondary" onPress={() => setReload((value) => value + 1)}>{messages.retry}</Button></div> : null}
-    <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setParams(next === 1 ? {} : { page: String(next) })} labels={{ previous: messages.previous, next: messages.next }} />}>
+    <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setCampaignPage(params, setParams, next)} labels={{ previous: messages.previous, next: messages.next }} />}>
       <table className="data-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{messages.newsletterName}</th><th>{messages.channel}</th><th>{messages.audience}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.deliveryResult}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
         <tbody>{items.map((item) => <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/campaigns/${item.id}`}>{item.name}</Link></td><td>{channelLabel(item.channel ?? 'email', messages)}</td><td>{audienceLabel(item.audienceType ?? 'newsletter', messages)}</td><td>{Object.keys(item.translations).length}/3</td><td><StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge></td><td>{deliverySummaryLabel(item, messages)}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/campaigns/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canWrite && item.status === 'draft' ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteNewsletterTitle} description={messages.deleteNewsletterDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}</div></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={8}>{messages.noContent}</td></tr> : null}</tbody>
       </table>
@@ -181,7 +184,7 @@ export function CampaignEditorPage() {
 
   const leave = () => navigate('/campaigns')
   return <section className="page-stack">
-    <header className="editor-page-header">{isDirty ? <AlertDialog trigger={<Button variant="ghost"><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leave} /> : <Button variant="ghost" onPress={leave}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Button>}<div className="editor-title-group"><h1>{isCreating ? messages.createNewsletter : item?.name ?? messages.newsletters}</h1>{item ? <StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge> : null}</div><div className="editor-header-actions">{item && item.status !== 'draft' ? <Button variant="secondary" isDisabled={saving} onPress={() => void duplicate()}><Copy size={16} aria-hidden="true" />{messages.duplicateCampaign}</Button> : null}{editable ? <Button type="submit" form="campaign-form" isDisabled={!isDirty || saving}>{messages.saveDraft}</Button> : null}{item?.status === 'draft' ? <AlertDialog trigger={<Button variant="primary" isDisabled={isDirty || saving}><Send size={16} aria-hidden="true" />{messages.sendNewsletter}</Button>} title={messages.sendNewsletterTitle} description={messages.sendNewsletterDescription} confirmLabel={messages.sendNewsletter} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={send} /> : null}</div></header>
+    <header className="editor-page-header">{isDirty ? <AlertDialog trigger={<Button aria-label={messages.back} className="mobile-icon-action" variant="ghost"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leave} /> : <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leave}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>}<div className="editor-title-group"><h1>{isCreating ? messages.createNewsletter : item?.name ?? messages.newsletters}</h1>{item ? <StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge> : null}</div><div className="editor-header-actions">{item && item.status !== 'draft' ? <Button aria-label={messages.duplicateCampaign} className="mobile-icon-action" variant="secondary" isDisabled={saving} onPress={() => void duplicate()}><Copy size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.duplicateCampaign}</span></Button> : null}{editable ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="campaign-form" isDisabled={!isDirty || saving}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveDraft}</span></Button> : null}{item?.status === 'draft' ? <AlertDialog trigger={<Button aria-label={messages.sendNewsletter} className="mobile-icon-action" variant="primary" isDisabled={isDirty || saving}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.sendNewsletter}</span></Button>} title={messages.sendNewsletterTitle} description={messages.sendNewsletterDescription} confirmLabel={messages.sendNewsletter} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={send} /> : null}</div></header>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
     {loading ? <p>{messages.loading}</p> : item && item.status !== 'draft' ? <CampaignResults item={item} deliveries={deliveries} page={deliveryPage} onPageChange={setDeliveryPage} onRetry={retryFailed} canWrite={canWrite} saving={saving} /> : <form id="campaign-form" className="content-editor" onSubmit={(event) => void save(event)}><fieldset className="content-editor-fields" disabled={!editable}><section className="content-editor-section"><h2>{messages.basicSettings}</h2><div className="content-fields"><Field isRequired maxLength={120} label={messages.newsletterName} description={messages.newsletterNameHint} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} /><CampaignDeliveryFields value={draft} onChange={(target) => setDraft({ ...draft, ...target })} canManageRoles={canManageRoles} canManageUsers={canManageUsers} /></div></section><section className="content-editor-section"><h2>{messages.contentSection}</h2><Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={locales.map((locale) => ({ id: locale, label: localeLabel(locale, messages), content: <CampaignTranslationFields key={locale} locale={locale} draft={draft} onChange={setDraft} /> }))} /></section></fieldset></form>}
     <AlertDialog isOpen={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open && blocker.state === 'blocked') blocker.reset() }} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={() => { if (blocker.state === 'blocked') blocker.proceed() }} />
@@ -204,12 +207,13 @@ function Summary({ value, label, tone = 'neutral' }: { value: number; label: str
 
 function CampaignTranslationFields({ locale, draft, onChange }: { locale: typeof locales[number]; draft: CampaignInput; onChange: (value: CampaignInput) => void }) {
   const { messages } = useLocale()
-  const value = draft.translations[locale] ?? { subject: '', body: '', actionUrl: '' }
+  const value = draft.translations[locale] ?? { subject: '', body: '', clickBehavior: 'home' as const, actionUrl: '' }
+  const clickBehavior = effectiveClickBehavior(value)
   const update = (patch: Partial<typeof value>) => onChange({ ...draft, translations: { ...draft.translations, [locale]: { ...value, ...patch } } })
-  return <div className="translation-fields"><Field maxLength={200} label={draft.channel === 'web_push' ? messages.notificationTitle : messages.subject} value={value.subject} onChange={(subject) => update({ subject })} /><label className="content-field"><span>{messages.body}</span><textarea aria-label={messages.body} maxLength={20000} value={value.body} onChange={(event) => update({ body: event.target.value })} /></label>{draft.channel === 'web_push' ? <Field label={messages.actionUrl} description={messages.actionUrlHint} value={value.actionUrl ?? ''} onChange={(actionUrl) => update({ actionUrl })} /> : null}</div>
+  return <div className="translation-fields"><Field maxLength={200} label={draft.channel === 'web_push' ? messages.notificationTitle : messages.subject} value={value.subject} onChange={(subject) => update({ subject })} /><label className="content-field"><span>{messages.body}</span><textarea aria-label={messages.body} maxLength={20000} value={value.body} onChange={(event) => update({ body: event.target.value })} /></label>{draft.channel === 'web_push' ? <Select label={messages.notificationClickBehavior} items={[{ id: 'home', label: messages.notificationOpenHome }, { id: 'url', label: messages.notificationOpenUrl }, { id: 'dismiss', label: messages.notificationDismissOnly }]} selectedKey={clickBehavior} onSelectionChange={(behavior) => update({ clickBehavior: behavior as typeof clickBehavior })} /> : null}{draft.channel === 'web_push' && clickBehavior === 'url' ? <Field isRequired label={messages.actionUrl} description={messages.actionUrlHint} value={value.actionUrl ?? ''} onChange={(actionUrl) => update({ actionUrl })} /> : null}</div>
 }
 
-function cleanInput(input: CampaignInput): CampaignInput { return { ...input, name: input.name.trim(), roleId: input.audienceType === 'role' ? input.roleId : '', userIds: input.audienceType === 'users' ? input.userIds : [], translations: Object.fromEntries(Object.entries(input.translations).filter(([, value]) => value.subject.trim() && value.body.trim()).map(([locale, value]) => [locale, { subject: value.subject.trim(), body: value.body.trim(), ...(input.channel === 'web_push' && value.actionUrl?.trim() ? { actionUrl: value.actionUrl.trim() } : {}) }])) } }
+function cleanInput(input: CampaignInput): CampaignInput { return { ...input, name: input.name.trim(), roleId: input.audienceType === 'role' ? input.roleId : '', userIds: input.audienceType === 'users' ? input.userIds : [], translations: cleanCampaignTranslations(input.channel, input.translations) } }
 function inputFromCampaign(value: Campaign): CampaignInput { return { name: value.name, channel: value.channel ?? 'email', audienceType: value.audienceType ?? 'newsletter', roleId: value.roleId ?? '', userIds: value.userIds ?? [], translations: value.translations } }
 function targetErrorMessage(error: NonNullable<ReturnType<typeof validateCampaignTarget>>, messages: ReturnType<typeof useLocale>['messages']) { return error === 'role' ? messages.roleRequired : error === 'users' ? messages.usersRequired : messages.usersLimit }
 function campaignStatusLabel(status: CampaignStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, queued: messages.queuedStatus, sending: messages.sendingStatus, completed: messages.completedStatus, completed_with_failures: messages.deliveryFailed, failed: messages.publishFailedStatus }[status] }
@@ -219,3 +223,4 @@ function channelLabel(channel: 'email' | 'web_push', messages: ReturnType<typeof
 function audienceLabel(audience: 'newsletter' | 'all' | 'role' | 'users', messages: ReturnType<typeof useLocale>['messages']) { return { newsletter: messages.newsletterSubscribers, all: messages.allPushSubscribers, role: messages.roleAudience, users: messages.selectedUsers }[audience] }
 function localeLabel(locale: typeof locales[number], messages: ReturnType<typeof useLocale>['messages']) { return locale === 'zh-Hant' ? messages.traditionalChinese : locale === 'zh-Hans' ? messages.simplifiedChinese : messages.english }
 function formatDate(value: string, locale: string) { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
+function setCampaignPage(params: URLSearchParams, setParams: ReturnType<typeof useSearchParams>[1], page: number, replace = false) { const next = new URLSearchParams(params); if (page === 1) next.delete('page'); else next.set('page', String(page)); setParams(next, { replace }) }

@@ -1026,6 +1026,8 @@ describe('App', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: /editor@alive.org.tw/i }))
     await userEvent.type(screen.getByLabelText('Notification title'), 'Office reminder')
     await userEvent.type(screen.getByLabelText('Body'), 'Meeting at 9:00 AM.')
+    await userEvent.click(screen.getByRole('button', { name: /when selected/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Open a specific page' }))
     await userEvent.type(screen.getByLabelText('Action URL'), '/zh-Hant/news')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
@@ -1034,6 +1036,39 @@ describe('App', () => {
       audienceType: 'users',
       userIds: ['018f0c1f-18d0-7e81-9f6f-69c456db7002'],
     })))
+  })
+
+  it('hides and omits the action URL when a web push only dismisses', async () => {
+    const create = vi.spyOn(MockCmsApi.prototype, 'createCampaign')
+    window.history.pushState({}, '', '/campaigns/new')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'Dismissible alert')
+    await userEvent.click(screen.getByRole('button', { name: /channel/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
+    await userEvent.type(screen.getByLabelText('Notification title'), 'Reminder')
+    await userEvent.type(screen.getByLabelText('Body'), 'This notification closes without navigation.')
+    await userEvent.click(screen.getByRole('button', { name: /when selected/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Dismiss only' }))
+
+    expect(screen.queryByLabelText('Action URL')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      translations: expect.objectContaining({
+        'zh-Hant': expect.objectContaining({ clickBehavior: 'dismiss' }),
+      }),
+    })))
+    expect(create.mock.calls[0][0].translations['zh-Hant']).not.toHaveProperty('actionUrl')
+  })
+
+  it('searches notification campaigns from the shared header field', async () => {
+    const list = vi.spyOn(MockCmsApi.prototype, 'listCampaigns')
+    window.history.pushState({}, '', '/campaigns?q=August')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('button', { name: 'Search notifications' })).toBeInTheDocument()
+    await waitFor(() => expect(list).toHaveBeenCalledWith(1, 20, 'August', expect.any(AbortSignal)))
   })
 
   it('creates a recurring web push schedule for a role', async () => {
@@ -1058,6 +1093,8 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: /repeat frequency/i })).toHaveTextContent('Tuesdays at 9:00 AM')
     await userEvent.type(screen.getByLabelText('Notification title'), 'Weekly reminder')
     await userEvent.type(screen.getByLabelText('Body'), 'Weekly office meeting.')
+    await userEvent.click(screen.getByRole('button', { name: /when selected/i }))
+    await userEvent.click(screen.getByRole('option', { name: 'Open a specific page' }))
     await userEvent.type(screen.getByLabelText('Action URL'), '/zh-Hant')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 

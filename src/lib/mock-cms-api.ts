@@ -67,7 +67,11 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
-  async listCampaigns(page = 1, perPage = 20) { return { items: structuredClone(campaigns.slice((page - 1) * perPage, page * perPage)), page, perPage, total: campaigns.length } }
+  async listCampaigns(page = 1, perPage = 20, query = '') {
+    const normalized = query.trim().toLocaleLowerCase()
+    const filtered = normalized ? campaigns.filter((item) => `${item.name} ${Object.values(item.translations).map((value) => `${value.subject} ${value.body}`).join(' ')}`.toLocaleLowerCase().includes(normalized)) : campaigns
+    return { items: structuredClone(filtered.slice((page - 1) * perPage, page * perPage)), page, perPage, total: filtered.length }
+  }
   async getCampaign(id: string) { return structuredClone(findCampaign(id)) }
   async createCampaign(input: CampaignInput) { const item: Campaign = { ...structuredClone(input), id: crypto.randomUUID(), status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaigns.unshift(item); return structuredClone(item) }
   async updateCampaign(id: string, input: CampaignInput) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, structuredClone(input), { updatedAt: now }); return structuredClone(item) }

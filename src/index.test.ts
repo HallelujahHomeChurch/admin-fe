@@ -21,4 +21,9 @@ describe('admin layout styles', () => {
     expect(html).toContain("const theme = match?.[1] ?? 'light'")
     expect(html).not.toContain('prefers-color-scheme')
   })
+
+  it('uses compact icon actions in mobile page toolbars', () => {
+    expect(styles).toMatch(/@media \(max-width: 760px\)[\s\S]*\.mobile-icon-action[\s\S]*inline-size:\s*44px/)
+    expect(styles).toMatch(/@media \(max-width: 760px\)[\s\S]*\.mobile-action-label[\s\S]*display:\s*none/)
+  })
 })

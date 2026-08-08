@@ -44,10 +44,11 @@ export type {
 }
 
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed'
+export type CampaignClickBehavior = 'home' | 'url' | 'dismiss'
 export type CampaignDeliverySummary = { total: number; pending: number; processing: number; submitted: number; sent: number; failed: number; suppressed: number }
 export type CampaignDelivery = { recipientId: string; userId?: string; channel: CampaignChannel; locale: string; status: string; attemptCount: number; failureCode?: string; updatedAt: string }
 export type CampaignDeliveryPage = { items: CampaignDelivery[]; page: number; perPage: number; total: number; summary: CampaignDeliverySummary; campaignStatus?: CampaignStatus }
-export type CampaignTranslation = { subject: string; body: string; actionUrl?: string }
+export type CampaignTranslation = { subject: string; body: string; clickBehavior?: CampaignClickBehavior; actionUrl?: string }
 export type Campaign = {
   id: string
   name: string
@@ -229,7 +230,11 @@ export class CmsApi {
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }
   retryNewsCoverScan(id: string, assetId: string) { return this.client.retryNewsCoverScan(id, assetId) }
 
-  listCampaigns(page = 1, perPage = 20) { return this.request<CampaignPage>(`/admin/campaigns?page=${page}&perPage=${perPage}`) }
+  listCampaigns(page = 1, perPage = 20, query = '', signal?: AbortSignal) {
+    const params = new URLSearchParams({ page: String(page), perPage: String(perPage) })
+    if (query.trim()) params.set('q', query.trim())
+    return this.request<CampaignPage>(`/admin/campaigns?${params}`, { signal })
+  }
   getCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}`) }
   createCampaign(input: CampaignInput) { return this.request<Campaign>('/admin/campaigns', { method: 'POST', body: JSON.stringify(input) }) }
   updateCampaign(id: string, input: CampaignInput) { return this.request<Campaign>(`/admin/campaigns/${id}`, { method: 'PUT', body: JSON.stringify(input) }) }

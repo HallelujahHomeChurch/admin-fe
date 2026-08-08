@@ -107,11 +107,11 @@ describe('CmsApi', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }))
     const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
 
-    await api.listCampaigns()
+    await api.listCampaigns(2, 20, 'August update')
     await api.listCampaignSchedules()
 
     const campaignRequest = fetcher.mock.calls[0][0] as Request
-    expect(campaignRequest.url).toBe('https://www.alive.org.tw/api/admin/campaigns?page=1&perPage=20')
+    expect(campaignRequest.url).toBe('https://www.alive.org.tw/api/admin/campaigns?page=2&perPage=20&q=August+update')
     expect(campaignRequest.headers.get('Authorization')).toBe('Bearer access-token')
     const scheduleRequest = fetcher.mock.calls[1][0] as Request
     expect(scheduleRequest.url).toBe('https://www.alive.org.tw/api/admin/campaign-schedules')

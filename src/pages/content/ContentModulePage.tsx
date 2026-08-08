@@ -75,7 +75,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
           <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...contentStatuses.map((value) => ({ id: value, label: contentStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key as ContentStatus, page: 1 })} />
           <Select label={messages.sort} hideLabel items={sortOptions(module, messages)} selectedKey={`${sort}:${direction}`} onSelectionChange={(key) => updateSearchParams({ sort: key, page: 1 })} />
         </div>
-        {canWrite ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/content/${module}/new`}><Plus size={17} aria-hidden="true" />{messages.create}</Link> : null}
+        {canWrite ? <Link aria-label={messages.create} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to={`/content/${module}/new`}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Link> : null}
       </div>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button variant="secondary" onPress={() => setReloadKey((value) => value + 1)}>{messages.retry}</Button></div> : null}
       <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
