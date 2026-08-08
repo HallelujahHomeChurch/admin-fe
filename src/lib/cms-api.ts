@@ -46,7 +46,7 @@ export type {
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed'
 export type CampaignDeliverySummary = { total: number; pending: number; processing: number; submitted: number; sent: number; failed: number; suppressed: number }
 export type CampaignDelivery = { recipientId: string; userId?: string; channel: CampaignChannel; locale: string; status: string; attemptCount: number; failureCode?: string; updatedAt: string }
-export type CampaignDeliveryPage = { items: CampaignDelivery[]; page: number; perPage: number; total: number; summary: CampaignDeliverySummary }
+export type CampaignDeliveryPage = { items: CampaignDelivery[]; page: number; perPage: number; total: number; summary: CampaignDeliverySummary; campaignStatus?: CampaignStatus }
 export type CampaignTranslation = { subject: string; body: string; actionUrl?: string }
 export type Campaign = {
   id: string

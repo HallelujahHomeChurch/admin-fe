@@ -8,6 +8,7 @@ import { readRuntimeConfig } from '../auth/runtime-config'
 import { displayAccountName } from '../lib/account-display'
 import { hasCapability, routeCapabilities } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
+import { mobileEditorTitleKey } from '../lib/admin-route-title'
 
 const navGroups = [
   { label: 'overview', collapsible: false, items: [{ to: '/', label: 'overview', icon: LayoutDashboard }] },
@@ -31,9 +32,12 @@ const navGroups = [
 export function AppLayout() {
 	const { profile, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
+  const location = useLocation()
   const displayName = displayAccountName(profile, 'Admin')
   const runtimeConfig = readRuntimeConfig()
   const publicSiteUrl = runtimeConfig.publicSiteUrl
+  const mobileTitleKey = mobileEditorTitleKey(location.pathname)
+  const mobileTitle = mobileTitleKey ? messages[mobileTitleKey] : null
 
   return (
     <div className="admin-shell">
@@ -88,10 +92,14 @@ export function AppLayout() {
               </div>
             )}
           </Drawer>
-          <a className="mobile-shell-brand" href="/">
-            <img src="/assets/brand/logo.png" alt="" />
-            <strong>{messages.brand}</strong>
-          </a>
+          {mobileTitle ? (
+            <div className="mobile-shell-brand mobile-shell-brand--context"><strong>{mobileTitle}</strong></div>
+          ) : (
+            <a className="mobile-shell-brand" href="/">
+              <img src="/assets/brand/logo.png" alt="" />
+              <strong>{messages.brand}</strong>
+            </a>
+          )}
           <HeaderSearch />
           <AccountMenu
             labels={{

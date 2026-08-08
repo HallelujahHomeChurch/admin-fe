@@ -93,9 +93,9 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
 
 function TableHead({ module }: { module: ContentModule }) {
   const { messages } = useLocale()
-  if (module === 'news') return <tr><th>{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
-  if (module === 'history') return <tr><th>{messages.event}</th><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
-  return <tr><th>{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
+  if (module === 'news') return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
+  if (module === 'history') return <tr><th data-column-kind="primary">{messages.event}</th><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
+  return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
 }
 
 function ContentRow({ module, item, canDelete, onDelete }: { module: ContentModule; item: ContentItem; canDelete: boolean; onDelete: (item: ContentItem) => Promise<void> }) {
@@ -104,7 +104,7 @@ function ContentRow({ module, item, canDelete, onDelete }: { module: ContentModu
   const title = translation?.title || messages.untitled
   return (
     <tr>
-      <td><Link className="table-row-action" to={`/content/${module}/${item.id}`}>{title}</Link></td>
+      <td data-column-kind="primary"><Link className="table-row-action" to={`/content/${module}/${item.id}`}>{title}</Link></td>
       {module === 'history' ? <td>{item.eventDate || translation?.dateLabel || messages.none}</td> : null}
       {module === 'videos' ? <td>{item.youtubeVideoId}</td> : null}
       <td>{item.translations.length}/3</td>

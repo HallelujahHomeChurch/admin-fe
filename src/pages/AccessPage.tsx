@@ -94,14 +94,14 @@ export function AccessPage() {
                   <table className="data-table" aria-busy={isLoading}>
                     <thead>
                       <tr>
-                        <th>{messages.roleName}</th>
+                        <th data-column-kind="primary">{messages.roleName}</th>
                         <th>{messages.permissions}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredRoles.map((role) => (
                         <tr key={role.id}>
-                          <td><Link to={`/access/roles/${encodeURIComponent(role.id)}`}><strong>{role.name}</strong></Link></td>
+                          <td data-column-kind="primary"><Link to={`/access/roles/${encodeURIComponent(role.id)}`}><strong>{role.name}</strong></Link></td>
                           <td>{role.permissions?.map((permission) => permission.code).join(', ') || messages.noPermissions}</td>
                         </tr>
                       ))}
@@ -116,11 +116,11 @@ export function AccessPage() {
             content: (
               <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{filteredPermissions.length} {messages.permissions}</div>}>
                   <table className="data-table" aria-busy={isLoading}>
-                    <thead><tr><th>{messages.permissionCode}</th></tr></thead>
+                    <thead><tr><th data-column-kind="primary">{messages.permissionCode}</th></tr></thead>
                     <tbody>
                       {filteredPermissions.map((permission) => (
                         <tr key={permission.id}>
-                          <td>
+                          <td data-column-kind="primary">
                             <strong>{permission.code}</strong>
                             {permission.description ? <span>{permission.description}</span> : null}
                           </td>
