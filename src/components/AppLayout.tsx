@@ -130,9 +130,10 @@ function HeaderSearch() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const { messages } = useLocale()
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/oauth-clients'].includes(location.pathname) ? 'q' : null
-  const label = searchKey === 'search' ? messages.searchUsers : messages.searchContent
-  const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : messages.searchContentPlaceholder
+  const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/oauth-clients', '/campaigns', '/campaign-schedules'].includes(location.pathname) ? 'q' : null
+  const label = searchKey === 'search' ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : messages.searchContent
+  const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
   const [value, setValue] = useState(parameterValue)
 
@@ -160,6 +161,7 @@ function HeaderSearch() {
       value={value}
       onChange={setValue}
       onClear={() => setValue('')}
+      mobileBehavior="header-overlay"
     />
   )
 }

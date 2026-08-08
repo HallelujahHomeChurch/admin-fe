@@ -1,4 +1,5 @@
 import { Button, DataTableFrame, Form, Input, Label, Modal, Tabs, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
@@ -72,9 +73,9 @@ export function AccessPage() {
       <div className="list-toolbar"><span />
         <div className="page-actions">
           {selectedTab === 'roles' ? (
-            <Button onPress={() => setRoleDialogOpen(true)}>{messages.createRole}</Button>
+            <Button aria-label={messages.createRole} className="mobile-icon-action" onPress={() => setRoleDialogOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.createRole}</span></Button>
           ) : (
-            <Button onPress={() => setPermissionDialogOpen(true)}>{messages.createPermission}</Button>
+            <Button aria-label={messages.createPermission} className="mobile-icon-action" onPress={() => setPermissionDialogOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.createPermission}</span></Button>
           )}
         </div>
       </div>

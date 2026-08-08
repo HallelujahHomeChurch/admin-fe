@@ -1,4 +1,5 @@
 import { Button, DataTableFrame, Form, Input, Label, Modal, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -70,7 +71,7 @@ export function OAuthClientsPage() {
       <h1 className="sr-only">{messages.oauthClients}</h1>
       <div className="list-toolbar"><span />
         <div className="page-actions">
-          <Button onPress={() => setCreateDialogOpen(true)}>{messages.createOAuthClient}</Button>
+          <Button aria-label={messages.createOAuthClient} className="mobile-icon-action" onPress={() => setCreateDialogOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.createOAuthClient}</span></Button>
         </div>
       </div>
 
