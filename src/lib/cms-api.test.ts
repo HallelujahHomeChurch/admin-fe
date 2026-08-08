@@ -118,6 +118,19 @@ describe('CmsApi', () => {
     expect(scheduleRequest.headers.get('Authorization')).toBe('Bearer access-token')
   })
 
+  it('loads campaign delivery results and retries only failed deliveries', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { items: [], page: 2, perPage: 50, total: 0, summary: { total: 0, sent: 0, failed: 0, suppressed: 0, pending: 0, processing: 0, submitted: 0 } } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { id: 'campaign-1', status: 'queued' } }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.listCampaignDeliveries('campaign-1', 2, 50)
+    await api.retryFailedCampaignDeliveries('campaign-1')
+
+    expect((fetcher.mock.calls[0][0] as Request).url).toBe('https://www.alive.org.tw/api/admin/campaigns/campaign-1/deliveries?page=2&perPage=50')
+    expect((fetcher.mock.calls[1][0] as Request).method).toBe('POST')
+  })
+
   it('sends campaign channel and audience fields without rewriting the contract', async () => {
     const campaign = {
       name: 'Office reminder',
