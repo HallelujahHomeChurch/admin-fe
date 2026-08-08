@@ -80,7 +80,7 @@ export function OAuthClientsPage() {
           <table className="data-table" aria-busy={isLoading}>
             <thead>
               <tr>
-                <th scope="col">{messages.client}</th>
+                <th scope="col" data-column-kind="primary">{messages.client}</th>
                 <th scope="col">{messages.clientType}</th>
                 <th scope="col">{messages.redirectUris}</th>
                 <th scope="col">{messages.rotate}</th>
@@ -89,7 +89,7 @@ export function OAuthClientsPage() {
             <tbody>
               {filteredClients.map((client) => (
                 <tr key={client.client_id}>
-                  <td>
+                  <td data-column-kind="primary">
                     <strong>{client.client_name}</strong>
                     <span>{client.client_id}</span>
                   </td>

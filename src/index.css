@@ -717,6 +717,7 @@ textarea:focus-visible {
 
 .data-table {
   width: 100%;
+  min-width: 760px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 14px;
@@ -788,6 +789,14 @@ textarea:focus-visible {
 .data-table td {
   padding: 12px 10px;
   vertical-align: middle;
+  white-space: nowrap;
+}
+
+.data-table [data-column-kind="primary"] {
+  min-width: 220px;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .data-table tr {
@@ -1343,9 +1352,6 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .editor-page-header { grid-template-columns: 1fr auto; }
-  .editor-page-header > div:first-of-type { grid-row: 2; }
-  .editor-header-actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
 
 .inspector-stack h3 {
@@ -1632,6 +1638,51 @@ textarea:focus-visible {
     font-size: 17px;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .mobile-shell-brand--context {
+    margin-left: 4px;
+  }
+
+  .mobile-shell-brand--context strong {
+    font-size: 16px;
+  }
+
+  .workspace {
+    padding: 12px 16px 24px;
+  }
+
+  .editor-page-header {
+    position: sticky;
+    z-index: 20;
+    top: 60px;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--color-canvas);
+    padding: 8px 0;
+  }
+
+  .editor-title-group {
+    display: none;
+  }
+
+  .editor-header-actions {
+    min-width: 0;
+    justify-content: flex-end;
+    margin-left: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .editor-header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .data-table {
+    min-width: 800px;
   }
 
   .metric-grid {

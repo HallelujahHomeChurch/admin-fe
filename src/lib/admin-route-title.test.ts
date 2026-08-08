@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+
+import { mobileEditorTitleKey } from './admin-route-title'
+
+describe('mobileEditorTitleKey', () => {
+  it.each([
+    ['/campaigns/new', 'createNewsletter'],
+    ['/campaigns/campaign-1', 'newsletters'],
+    ['/campaign-schedules/new', 'createSchedule'],
+    ['/campaign-schedules/schedule-1', 'schedules'],
+    ['/content/news/new', 'latestNews'],
+    ['/content/news/news-1', 'latestNews'],
+    ['/content/bulletins/issue-1', 'weeklyBulletins'],
+    ['/content/history/history-1', 'history'],
+    ['/content/videos/video-1', 'kingdomJoy'],
+    ['/users/user-1', 'users'],
+    ['/access/roles/role-1', 'rolesPermissions'],
+  ] as const)('maps %s to %s', (pathname, expected) => {
+    expect(mobileEditorTitleKey(pathname)).toBe(expected)
+  })
+
+  it('keeps list pages on the product brand', () => {
+    expect(mobileEditorTitleKey('/campaigns')).toBeNull()
+    expect(mobileEditorTitleKey('/content/news')).toBeNull()
+  })
+})

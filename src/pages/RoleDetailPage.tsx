@@ -81,7 +81,7 @@ export function RoleDetailPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{messages.permissionCode}</th>
+                  <th data-column-kind="primary">{messages.permissionCode}</th>
                   <th aria-label={messages.rolesPermissions}></th>
                 </tr>
               </thead>
@@ -90,7 +90,7 @@ export function RoleDetailPage() {
                   const assigned = role.permissions?.some((item) => item.id === permission.id) ?? false
                   return (
                     <tr key={permission.id}>
-                      <td>
+                      <td data-column-kind="primary">
                         <strong>{permission.code}</strong>
                         {permission.description ? <span>{permission.description}</span> : null}
                       </td>

@@ -17,10 +17,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@hallelujahhomechurch/account-client": "0.4.9",
-    "@hallelujahhomechurch/hhc-web-client": "0.4.9",
-    "@hallelujahhomechurch/preferences": "0.4.9",
-    "@hallelujahhomechurch/ui": "0.4.9",
+    "@hallelujahhomechurch/account-client": "0.5.0",
+    "@hallelujahhomechurch/hhc-web-client": "0.5.0",
+    "@hallelujahhomechurch/preferences": "0.5.0",
+    "@hallelujahhomechurch/ui": "0.5.0",
     "lucide-react": "^1.24.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",

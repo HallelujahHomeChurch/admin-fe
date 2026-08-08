@@ -115,7 +115,7 @@ export function UsersPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>{messages.email}</th>
+                <th data-column-kind="primary">{messages.email}</th>
                 <th>{messages.roles}</th>
                 <th>{messages.mfa}</th>
                 <th>{messages.status}</th>
@@ -129,7 +129,7 @@ export function UsersPage() {
               ) : null}
               {users.map((user) => (
                 <tr key={user.id}>
-                  <td>
+                  <td data-column-kind="primary">
                     <strong>{user.email}</strong>
                     <span>{[user.first_name, user.last_name].filter(Boolean).join(' ') || messages.noName}</span>
                   </td>

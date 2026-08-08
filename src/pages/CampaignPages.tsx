@@ -7,6 +7,7 @@ import { useAuth } from '../auth/auth-context'
 import { CampaignDeliveryFields } from '../components/CampaignDeliveryFields'
 import { hasPermission } from '../lib/access-control'
 import { validateCampaignTarget } from '../lib/campaign-contract'
+import { campaignPollDelay } from '../lib/campaign-polling'
 import type { Campaign, CampaignDeliveryPage, CampaignInput, CampaignStatus } from '../lib/cms-api'
 import { useLocale } from '../preferences/locale-context'
 
@@ -56,8 +57,8 @@ export function CampaignsPage() {
     <div className="list-toolbar"><span />{canWrite ? <Link className="hhc-button hhc-button--primary hhc-button--md" to="/campaigns/new"><Plus size={17} aria-hidden="true" />{messages.createNewsletter}</Link> : null}</div>
     {error ? <div className="error-notice" role="alert"><span>{messages.loadNewslettersError}</span><Button variant="secondary" onPress={() => setReload((value) => value + 1)}>{messages.retry}</Button></div> : null}
     <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setParams(next === 1 ? {} : { page: String(next) })} labels={{ previous: messages.previous, next: messages.next }} />}>
-      <table className="data-table" aria-busy={loading}><thead><tr><th>{messages.newsletterName}</th><th>{messages.channel}</th><th>{messages.audience}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.deliveryResult}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
-        <tbody>{items.map((item) => <tr key={item.id}><td><Link className="table-row-action" to={`/campaigns/${item.id}`}>{item.name}</Link></td><td>{channelLabel(item.channel ?? 'email', messages)}</td><td>{audienceLabel(item.audienceType ?? 'newsletter', messages)}</td><td>{Object.keys(item.translations).length}/3</td><td><StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge></td><td>{deliverySummaryLabel(item, messages)}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/campaigns/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canWrite && item.status === 'draft' ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteNewsletterTitle} description={messages.deleteNewsletterDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}</div></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={8}>{messages.noContent}</td></tr> : null}</tbody>
+      <table className="data-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{messages.newsletterName}</th><th>{messages.channel}</th><th>{messages.audience}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.deliveryResult}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
+        <tbody>{items.map((item) => <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/campaigns/${item.id}`}>{item.name}</Link></td><td>{channelLabel(item.channel ?? 'email', messages)}</td><td>{audienceLabel(item.audienceType ?? 'newsletter', messages)}</td><td>{Object.keys(item.translations).length}/3</td><td><StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge></td><td>{deliverySummaryLabel(item, messages)}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/campaigns/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canWrite && item.status === 'draft' ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteNewsletterTitle} description={messages.deleteNewsletterDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}</div></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={8}>{messages.noContent}</td></tr> : null}</tbody>
       </table>
     </DataTableFrame>
   </section>
@@ -89,8 +90,14 @@ export function CampaignEditorPage() {
   const itemStatus = item?.status
 
   const loadResults = useCallback(async (id: string, page: number) => {
-    const [campaign, result] = await Promise.all([cmsApi.getCampaign(id), cmsApi.listCampaignDeliveries(id, page, PAGE_SIZE)])
-    setItem(campaign); setDeliveries(result)
+    const result = await cmsApi.listCampaignDeliveries(id, page, PAGE_SIZE)
+    setDeliveries(result)
+    setItem((current) => current ? {
+      ...current,
+      ...(result.campaignStatus ? { status: result.campaignStatus } : {}),
+      deliverySummary: result.summary,
+    } : current)
+    return result.campaignStatus
   }, [cmsApi])
 
   useEffect(() => {
@@ -109,11 +116,21 @@ export function CampaignEditorPage() {
   useEffect(() => {
     if (!campaignId || isCreating || !itemStatus || itemStatus === 'draft') return
     let active = true
-    const refresh = async () => { try { if (active) await loadResults(campaignId, deliveryPage) } catch { if (active) setError(messages.loadNewslettersError) } }
+    let timer: number | undefined
+    let attempt = 0
+    const refresh = async () => {
+      try {
+        if (!active) return
+        const status = await loadResults(campaignId, deliveryPage) ?? itemStatus
+        if (active && (status === 'queued' || status === 'sending')) {
+          timer = window.setTimeout(() => void refresh(), campaignPollDelay(attempt++))
+        }
+      } catch {
+        if (active) setError(messages.loadNewslettersError)
+      }
+    }
     void refresh()
-    if (itemStatus !== 'queued' && itemStatus !== 'sending') return () => { active = false }
-    const timer = window.setInterval(() => void refresh(), 4000)
-    return () => { active = false; window.clearInterval(timer) }
+    return () => { active = false; if (timer) window.clearTimeout(timer) }
   }, [campaignId, deliveryPage, isCreating, itemStatus, loadResults, messages.loadNewslettersError])
 
   useEffect(() => { if (!isDirty) return; const guard = (event: BeforeUnloadEvent) => event.preventDefault(); window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard) }, [isDirty])
@@ -179,7 +196,7 @@ function CampaignResults({ item, deliveries, page, onPageChange, onRetry, canWri
   return <div className="campaign-results">
     <section className="content-editor-section campaign-summary-section"><h2>{messages.deliveryResult}</h2><div className="campaign-summary-grid"><Summary value={summary?.sent ?? 0} label={messages.delivered} tone="success" /><Summary value={summary?.failed ?? 0} label={messages.deliveryFailed} tone="danger" /><Summary value={summary?.suppressed ?? 0} label={messages.suppressed} /><Summary value={(summary?.pending ?? 0) + (summary?.processing ?? 0) + (summary?.submitted ?? 0)} label={messages.pendingDelivery} /></div>{canWrite && (summary?.failed ?? 0) > 0 ? <AlertDialog trigger={<Button variant="secondary" isDisabled={saving}><RefreshCw size={16} aria-hidden="true" />{messages.retryFailed}</Button>} title={messages.retryFailedTitle} description={messages.retryFailedDescription} confirmLabel={messages.retryFailed} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={onRetry} /> : null}</section>
     <section className="content-editor-section"><h2>{messages.contentPreview}</h2><div className="campaign-content-preview"><strong>{translation?.subject}</strong><p>{translation?.body}</p></div></section>
-    <section className="content-editor-section"><h2>{messages.deliveryDetails}</h2><DataTableFrame footer={deliveries ? <PaginationBar countLabel={`${deliveries.total} ${messages.items}`} page={page} totalPages={pages} onPageChange={onPageChange} labels={{ previous: messages.previous, next: messages.next }} /> : undefined}><table className="data-table"><thead><tr><th>{messages.recipients}</th><th>{messages.channel}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.attempts}</th><th>{messages.failureReason}</th></tr></thead><tbody>{deliveries?.items.map((delivery) => <tr key={delivery.recipientId}><td><code>{delivery.userId || delivery.recipientId}</code></td><td>{channelLabel(delivery.channel, messages)}</td><td>{delivery.locale}</td><td><StatusBadge tone={delivery.status === 'sent' ? 'success' : delivery.status === 'failed' ? 'danger' : 'neutral'}>{delivery.status}</StatusBadge></td><td>{delivery.attemptCount}</td><td>{delivery.failureCode || '—'}</td></tr>)}{deliveries && deliveries.items.length === 0 ? <tr><td colSpan={6} className="empty-table-cell">{messages.noDeliveryResults}</td></tr> : null}</tbody></table></DataTableFrame></section>
+    <section className="content-editor-section"><h2>{messages.deliveryDetails}</h2><DataTableFrame footer={deliveries ? <PaginationBar countLabel={`${deliveries.total} ${messages.items}`} page={page} totalPages={pages} onPageChange={onPageChange} labels={{ previous: messages.previous, next: messages.next }} /> : undefined}><table className="data-table"><thead><tr><th data-column-kind="primary">{messages.recipients}</th><th>{messages.channel}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.attempts}</th><th>{messages.failureReason}</th></tr></thead><tbody>{deliveries?.items.map((delivery) => <tr key={delivery.recipientId}><td data-column-kind="primary"><code>{delivery.userId || delivery.recipientId}</code></td><td>{channelLabel(delivery.channel, messages)}</td><td>{delivery.locale}</td><td><StatusBadge tone={delivery.status === 'sent' ? 'success' : delivery.status === 'failed' ? 'danger' : 'neutral'}>{delivery.status}</StatusBadge></td><td>{delivery.attemptCount}</td><td>{delivery.failureCode || '—'}</td></tr>)}{deliveries && deliveries.items.length === 0 ? <tr><td colSpan={6} className="empty-table-cell">{messages.noDeliveryResults}</td></tr> : null}</tbody></table></DataTableFrame></section>
   </div>
 }
 
