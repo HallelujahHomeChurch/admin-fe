@@ -19,17 +19,17 @@ const now = new Date().toISOString()
 const initialBulletins: BulletinIssue[] = [
   {
     id: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
-    createdBy: 'admin-1', updatedBy: 'admin-1',
+    createdBy: 'admin-1', updatedBy: 'admin-1', notificationStatus: 'not_requested',
     versions: [{ id: 'version-1', issueId: 'bulletin-2026-07-13', locale: 'zh-Hant', title: '2026-07-13 週報', subtitle: '', pdfAssetId: 'asset-1', pdfFileName: 'weekly-2026-07-13.pdf', status: 'draft', version: 1, createdAt: now, updatedAt: now }],
   },
   {
     id: 'bulletin-2026-07-06', issueNumber: 1731, issueDate: '2026-07-06', status: 'published', version: 3, publishedAt: now, createdAt: now, updatedAt: now,
-    createdBy: 'admin-1', updatedBy: 'admin-1',
+    createdBy: 'admin-1', updatedBy: 'admin-1', notificationStatus: 'queued',
     versions: [{ id: 'version-2', issueId: 'bulletin-2026-07-06', locale: 'zh-Hant', title: '2026-07-06 週報', subtitle: '', pdfAssetId: 'asset-2', pdfFileName: 'weekly-2026-07-06.pdf', status: 'published', version: 2, publishedAt: now, createdAt: now, updatedAt: now }],
   },
   {
     id: 'bulletin-2026-06-29', issueNumber: 1730, issueDate: '2026-06-29', status: 'unpublish_failed', version: 4, createdAt: now, updatedAt: now,
-    createdBy: 'admin-1', updatedBy: 'admin-1',
+    createdBy: 'admin-1', updatedBy: 'admin-1', notificationStatus: 'failed',
     versions: [{ id: 'version-3', issueId: 'bulletin-2026-06-29', locale: 'en', title: '2026-06-29 Weekly', subtitle: '', pdfAssetId: 'asset-3', pdfFileName: 'weekly-2026-06-29.pdf', status: 'unpublish_failed', workflowStatus: 'failed', workflowError: 'Asset grant could not be revoked.', version: 3, createdAt: now, updatedAt: now }],
   },
 ]
@@ -98,7 +98,7 @@ export class MockCmsApi {
   async createBulletin(issueNumber: number, issueDate: string) {
     const existing = bulletins.find((item) => item.issueDate === issueDate)
     if (existing) return structuredClone(existing)
-    const issue: BulletinIssue = { id: `bulletin-${issueDate}`, issueNumber, issueDate, status: 'draft', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now, versions: [] }
+    const issue: BulletinIssue = { id: `bulletin-${issueDate}`, issueNumber, issueDate, status: 'draft', notificationStatus: 'not_requested', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now, versions: [] }
     bulletins.unshift(issue)
     return structuredClone(issue)
   }
@@ -145,13 +145,14 @@ export class MockCmsApi {
   }
   async getBulletinAssetStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'not_required' as const, retryable: false } }
   async retryBulletinAssetScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'not_required' as const, retryable: false } }
-  async publishBulletin(id: string, version: number, locale: BulletinLocale) {
+  async publishBulletin(id: string, version: number, locale: BulletinLocale, options?: { notifySubscribers?: boolean }) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
     const localized = issue.versions.find((item) => item.locale === locale)
     if (!localized) throw new Error('not_publishable')
     issue.version++
     issue.status = 'publishing'
+    if (options?.notifySubscribers) issue.notificationStatus = 'pending'
     localized.status = 'publishing'
     localized.workflowStatus = 'waiting_asset_scan'
     return { id: `workflow-${id}-${locale}`, status: 'waiting_asset_scan' }

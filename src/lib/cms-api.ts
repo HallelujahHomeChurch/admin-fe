@@ -182,8 +182,8 @@ export class CmsApi {
     return this.client.deleteBulletinVersion(id, locale, version)
   }
 
-  publishBulletin(id: string, version: number, locale: BulletinLocale) {
-    return this.client.publishBulletin(id, version, locale)
+  publishBulletin(id: string, version: number, locale: BulletinLocale, options?: { notifySubscribers?: boolean }) {
+    return this.client.publishBulletin(id, version, locale, { notifySubscribers: options?.notifySubscribers ?? false })
   }
 
   unpublishBulletin(id: string, version: number, locale: BulletinLocale) {

@@ -744,7 +744,7 @@ describe('App', () => {
 		expect(await screen.findByRole('heading', { name: 'Publish English bulletin?' })).toBeInTheDocument()
 		await userEvent.click(screen.getByRole('button', { name: /^publish$/i }))
 		expect(publish).toHaveBeenCalled()
-		expect(await screen.findByText('Publication started.')).toBeInTheDocument()
+  expect(await screen.findByText('Publishing started. A notification will be queued after the bulletin is public.')).toBeInTheDocument()
 	})
 
 	it('retries a failed bulletin unpublish instead of offering publish', async () => {
@@ -776,6 +776,7 @@ describe('App', () => {
 			id: 'bulletin-publishing',
 			issueDate: '2026-07-27',
 			status: 'publishing' as const,
+			notificationStatus: 'pending' as const,
 			version: 2,
 			createdBy: 'admin-1',
 			updatedBy: 'admin-1',

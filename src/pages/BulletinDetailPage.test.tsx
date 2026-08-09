@@ -17,6 +17,7 @@ const issue = {
   issueNumber: 1732,
   issueDate: '2026-07-13',
   status: 'draft' as const,
+  notificationStatus: 'not_requested' as const,
   version: 2,
   createdAt: '2026-07-13T00:00:00Z',
   updatedAt: '2026-07-13T00:00:00Z',
@@ -162,5 +163,74 @@ describe('weekly bulletin routes', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(cmsApi.deleteBulletin).toHaveBeenCalledWith('issue-1', 2))
+  })
+
+  it('publishes with subscriber notification selected by default', async () => {
+    cmsApi.publishBulletin.mockResolvedValue(issue)
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
+
+    await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: true }))
+    expect(await screen.findByText('Publishing started. A notification will be queued after the bulletin is public.')).toBeInTheDocument()
+  })
+
+  it('does not offer another notification after one is already queued', async () => {
+    cmsApi.getBulletin.mockResolvedValue({ ...issue, notificationStatus: 'queued' })
+    cmsApi.publishBulletin.mockResolvedValue(issue)
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    expect(screen.queryByRole('switch', { name: 'Notify subscribers' })).not.toBeInTheDocument()
+    expect(screen.getByText('Subscribers were already notified for this issue.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
+
+    await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: false }))
+  })
+
+  it('publishes without notification when the editor turns it off', async () => {
+    cmsApi.publishBulletin.mockResolvedValue(issue)
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Notify subscribers' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
+
+    await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: false }))
+  })
+
+  it('offers notification retry after a previous failure', async () => {
+    cmsApi.getBulletin.mockResolvedValue({ ...issue, notificationStatus: 'failed' })
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
+    expect(screen.getByText('The last notification could not be queued. Try again after this publication.')).toBeInTheDocument()
   })
 })
