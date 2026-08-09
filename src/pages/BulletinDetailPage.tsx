@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, Switch, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, FileText, RotateCcw, Save, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -29,6 +29,7 @@ export function BulletinDetailPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [uploadDialog, setUploadDialog] = useState<UploadDialog>(null)
   const [publicationDialog, setPublicationDialog] = useState<PublicationDialog>(null)
+  const [notifySubscribers, setNotifySubscribers] = useState(true)
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadSubtitle, setUploadSubtitle] = useState('')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
@@ -122,16 +123,22 @@ export function BulletinDetailPage() {
     setSaving(true)
     setError(null)
     try {
-      if (action === 'publish') await cmsApi.publishBulletin(issue.id, issue.version, locale)
+      const shouldNotify = action === 'publish' && notifySubscribers
+      if (action === 'publish') await cmsApi.publishBulletin(issue.id, issue.version, locale, { notifySubscribers: shouldNotify })
       else await cmsApi.unpublishBulletin(issue.id, issue.version, locale)
       replaceIssue(await cmsApi.getBulletin(issue.id))
       setPublicationDialog(null)
-      toast.add({ message: action === 'publish' ? messages.publicationStarted : messages.unpublishingStarted, tone: 'success' })
+      toast.add({ message: action === 'publish' ? (shouldNotify ? messages.publicationStartedWithNotification : messages.publicationStarted) : messages.unpublishingStarted, tone: 'success' })
     } catch {
       setError(action === 'publish' ? messages.publishBulletinError : messages.unpublishBulletinError)
     } finally {
       setSaving(false)
     }
+  }
+
+  function openPublication(locale: BulletinLocale, action: 'publish' | 'unpublish') {
+    setNotifySubscribers(action === 'publish' && (issue?.notificationStatus === 'not_requested' || issue?.notificationStatus === 'failed'))
+    setPublicationDialog({ locale, action })
   }
 
   async function saveDraft() {
@@ -261,7 +268,7 @@ export function BulletinDetailPage() {
                       {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(locale)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
                       {canWrite && version && version.status !== 'published' && !isPublicationPending(version.status) ? <AlertDialog trigger={<Button size="sm" variant="danger">{messages.remove}</Button>} title={messages.removePdfTitle} description={messages.removePdfDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteVersion(locale)} /> : null}
                       {canUpload && version?.pdfAssetId && assetStatus?.retryable ? <Button size="sm" variant="outline" onPress={() => void retryAssetScan(version.pdfAssetId!)}>{messages.retry}</Button> : null}
-                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <Button size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} onPress={() => setPublicationDialog({ locale, action: 'unpublish' })}>{version.status === 'unpublish_failed' ? messages.retryUnpublish : messages.unpublish}</Button> : canPublish && version ? <Button size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={isPublicationPending(issue.status) || !canPublishVersion} onPress={() => setPublicationDialog({ locale, action: 'publish' })}>{messages.publish}</Button> : null}
+                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <Button size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} onPress={() => openPublication(locale, 'unpublish')}>{version.status === 'unpublish_failed' ? messages.retryUnpublish : messages.unpublish}</Button> : canPublish && version ? <Button size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={isPublicationPending(issue.status) || !canPublishVersion} onPress={() => openPublication(locale, 'publish')}>{messages.publish}</Button> : null}
                     </div>
                   </section>
                 )
@@ -292,7 +299,13 @@ export function BulletinDetailPage() {
       <Modal isOpen={Boolean(publicationDialog)} onOpenChange={(open) => !open && setPublicationDialog(null)}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
           <Modal.Header><Modal.Heading>{publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: bulletinLocaleLabel(publicationDialog.locale, messages) }) : ''}</Modal.Heading></Modal.Header>
-          <Modal.Body className="modal-form-grid"><p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p></Modal.Body>
+          <Modal.Body className="modal-form-grid">
+            <p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p>
+            {publicationDialog?.action === 'publish' ? issue?.notificationStatus === 'queued' || issue?.notificationStatus === 'pending'
+              ? <p className="modal-copy">{messages.bulletinNotificationAlreadyQueued}</p>
+              : <Switch label={messages.notifySubscribers} description={issue?.notificationStatus === 'failed' ? messages.retryBulletinNotificationDescription : messages.notifySubscribersDescription} isSelected={notifySubscribers} onChange={setNotifySubscribers} />
+              : null}
+          </Modal.Body>
           <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : messages.publish}</Button></Modal.Footer>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
       </Modal>
