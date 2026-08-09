@@ -201,4 +201,36 @@ describe('weekly bulletin routes', () => {
 
     await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: false }))
   })
+
+  it('publishes without notification when the editor turns it off', async () => {
+    cmsApi.publishBulletin.mockResolvedValue(issue)
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Notify subscribers' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
+
+    await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: false }))
+  })
+
+  it('offers notification retry after a previous failure', async () => {
+    cmsApi.getBulletin.mockResolvedValue({ ...issue, notificationStatus: 'failed' })
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
+    expect(screen.getByText('The last notification could not be queued. Try again after this publication.')).toBeInTheDocument()
+  })
 })
