@@ -19,6 +19,7 @@ import {
   type CreateImageUploadInput,
   type CompleteImageUploadInput,
 } from '@hallelujahhomechurch/hhc-web-client'
+import { recordRequestId } from '../observability'
 
 import type { Fetcher } from './api'
 import type { CampaignAudienceType, CampaignChannel } from './campaign-contract'
@@ -112,7 +113,12 @@ export class CmsApi {
     getAccessToken: () => string | null
     refreshAccessToken?: () => Promise<string | null>
   }) {
-    const fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
+    const rawFetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
+    const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await rawFetcher(input, init)
+      recordRequestId(response)
+      return response
+    }
     const apiBaseUrl = new URL(options.baseUrl.replace(/\/$/, ''), globalThis.location?.origin ?? 'http://localhost').toString()
     const authorizedFetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : new Request(input, init)

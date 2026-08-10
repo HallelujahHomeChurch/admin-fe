@@ -5,6 +5,7 @@ import {
   retrySupersededRefresh,
   type AccountSession,
 } from '@hallelujahhomechurch/account-client'
+import { recordRequestId } from '../observability'
 
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
@@ -348,6 +349,7 @@ export class AdminApi {
       credentials: 'include',
       signal: options.signal,
     })
+    recordRequestId(response)
 
     if (response.status === 403 && options.csrfRetry !== false && method !== 'GET' && !options.form) {
       const data = await response.clone().json().catch(() => undefined) as { error_code?: string } | undefined
@@ -381,6 +383,7 @@ export class AdminApi {
     const response = await this.fetcher(`${this.baseUrl}/csrf-token`, {
       credentials: 'include',
     })
+    recordRequestId(response)
     if (!response.ok) throw await this.toApiError(response)
     const data = await response.json() as { csrf_token?: string }
     this.csrfToken = data.csrf_token ?? ''
