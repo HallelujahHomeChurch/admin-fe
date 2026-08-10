@@ -59,3 +59,11 @@ The console includes:
 `hhc-web-api` owns the website content lifecycle. `asset-api` owns bytes,
 ClamAV scanning, derivatives, grants, and stable downloads. The browser never
 operates Azure Blob credentials or asset grants directly.
+
+## Production delivery
+
+GitHub Actions builds the Vite application and publishes it to the public
+`site` container in the `hhcadminfeprod` storage account. Hashed assets are
+uploaded before `index.html`; a failed verification restores the previous
+index. `api-gateway` remains the public origin for SPA fallback, security
+headers, and `/api/*` routing.
