@@ -715,6 +715,18 @@ textarea:focus-visible {
   color: var(--color-primary);
 }
 
+.upload-progress {
+  display: grid;
+  gap: 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.cms-file-status-hint {
+  color: var(--hhc-text-muted);
+  font-size: 0.78rem;
+}
+
 .data-table {
   width: 100%;
   min-width: 760px;
@@ -1392,6 +1404,165 @@ textarea:focus-visible {
   gap: 8px;
 }
 
+.user-settings-page {
+  width: min(920px, 100%);
+  margin-inline: auto;
+}
+
+.user-settings-header a {
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.user-settings {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper);
+}
+
+.user-settings-section,
+.user-settings-advanced,
+.user-settings-danger {
+  padding: 24px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.user-settings-section > header,
+.user-settings-danger {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.user-settings h2,
+.user-settings p {
+  margin: 0;
+}
+
+.user-settings h2 {
+  font-size: 17px;
+}
+
+.user-settings header p,
+.user-settings-advanced p,
+.user-settings-danger p {
+  margin-top: 5px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.settings-rows {
+  display: grid;
+  margin: 16px 0 0;
+}
+
+.settings-rows > div {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.3fr);
+  gap: 18px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.settings-rows dt {
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 680;
+}
+
+.settings-rows dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.role-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.role-option {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  padding: 12px;
+  cursor: pointer;
+}
+
+.role-option:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.role-option input {
+  margin-top: 3px;
+  accent-color: var(--color-primary);
+}
+
+.role-option span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.role-option small {
+  color: var(--color-muted);
+}
+
+.user-settings-advanced {
+  padding: 0;
+}
+
+.user-settings-advanced > summary {
+  padding: 18px 24px;
+  color: var(--color-ink);
+  font-weight: 720;
+  cursor: pointer;
+}
+
+.user-settings-advanced-content {
+  display: grid;
+  gap: 24px;
+  padding: 4px 24px 24px;
+}
+
+.permission-list,
+.direct-permission-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.permission-list code,
+.direct-permission-list > div {
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-paper-raised);
+  padding: 10px 12px;
+}
+
+.direct-permission-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.user-settings-danger {
+  align-items: center;
+  border-bottom: 0;
+}
+
 .list-stack {
   display: grid;
   gap: 8px;
@@ -1543,6 +1714,17 @@ textarea:focus-visible {
 	.cms-locale-fields {
 		grid-template-columns: 1fr;
 	}
+
+  .user-settings-section > header,
+  .user-settings-danger {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .settings-rows > div,
+  .role-options {
+    grid-template-columns: 1fr;
+  }
   .admin-bootstrap-skeleton { grid-template-columns: 1fr; }
   .admin-bootstrap-sidebar { display: none; }
 }

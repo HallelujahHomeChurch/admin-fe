@@ -1,5 +1,5 @@
 import { Button, DataTableFrame, Form, Input, Label, Modal, TextField, useToast } from '@hallelujahhomechurch/ui'
-import { Plus } from 'lucide-react'
+import { Plus, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -84,7 +84,7 @@ export function OAuthClientsPage() {
                 <th scope="col" data-column-kind="primary">{messages.client}</th>
                 <th scope="col">{messages.clientType}</th>
                 <th scope="col">{messages.redirectUris}</th>
-                <th scope="col">{messages.rotate}</th>
+                <th scope="col" className="data-table-actions"><span className="sr-only">{messages.rotate}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -96,13 +96,14 @@ export function OAuthClientsPage() {
                   </td>
                   <td>{client.client_type}</td>
                   <td>{client.redirect_uris.join(', ')}</td>
-                  <td>
+                  <td className="data-table-actions">
                     <Button
-                      size="sm"
-                      variant="outline"
+                      className="table-icon-action"
+                      variant="ghost"
+                      aria-label={`${messages.rotate} ${client.client_name}`}
                       onPress={() => setRotateClient(client)}
                     >
-                      {messages.rotate}
+                      <RotateCcw size={16} aria-hidden="true" />
                     </Button>
                   </td>
                 </tr>

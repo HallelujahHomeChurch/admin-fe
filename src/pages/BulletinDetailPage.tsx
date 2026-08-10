@@ -10,9 +10,12 @@ import type { AssetStatus, BulletinIssue, BulletinLocale, BulletinRevision, Bull
 import { useLocale } from '../preferences/locale-context'
 
 const MAX_PDF_SIZE = 20 << 20
+const API_UPLOAD_TIMEOUT_MS = 15_000
+const FILE_UPLOAD_TIMEOUT_MS = 120_000
 const locales: BulletinLocale[] = ['zh-Hant', 'zh-Hans', 'en']
 type UploadDialog = { locale: BulletinLocale } | null
 type PublicationDialog = { locale: BulletinLocale; action: 'publish' | 'unpublish' } | null
+type UploadStage = 'idle' | 'preparing' | 'uploading' | 'attaching'
 
 export function BulletinDetailPage() {
   const { issueId } = useParams<{ issueId: string }>()
@@ -33,6 +36,7 @@ export function BulletinDetailPage() {
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadSubtitle, setUploadSubtitle] = useState('')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadStage, setUploadStage] = useState<UploadStage>('idle')
   const [isSaving, setSaving] = useState(false)
   const [titles, setTitles] = useState<Partial<Record<BulletinLocale, string>>>({})
   const [subtitles, setSubtitles] = useState<Partial<Record<BulletinLocale, string>>>({})
@@ -95,25 +99,37 @@ export function BulletinDetailPage() {
     setUploadTitle(version?.title ?? '')
     setUploadSubtitle(version?.subtitle ?? '')
     setUploadFile(null)
+    setUploadStage('idle')
   }
 
   async function attachUpload(event: React.FormEvent) {
     event.preventDefault()
     if (!canUpload || !issue || !uploadDialog || !uploadFile || !uploadTitle.trim()) return
     if (uploadFile.type !== 'application/pdf' || uploadFile.size <= 0 || uploadFile.size > MAX_PDF_SIZE) { setError(messages.pdfValidationError); return }
-    setSaving(true)
+    setUploadStage('preparing')
     setError(null)
     try {
-      const created = await cmsApi.createBulletinUpload(issue.id, { locale: uploadDialog.locale, fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size }, crypto.randomUUID())
-      await cmsApi.uploadFile(created.uploadTarget, uploadFile)
-      const updated = await cmsApi.completeBulletinUpload(issue.id, created.asset.id, issue.version, { locale: uploadDialog.locale, title: uploadTitle.trim(), subtitle: uploadSubtitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size, checksumSha256: await sha256(uploadFile) })
+      const checksumSha256 = await sha256(uploadFile)
+      const input = { locale: uploadDialog.locale, title: uploadTitle.trim(), subtitle: uploadSubtitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf' as const, sizeBytes: uploadFile.size, checksumSha256 }
+      const created = await cmsApi.createBulletinUpload(issue.id, { locale: uploadDialog.locale, fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size }, crypto.randomUUID(), AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
+      setUploadStage('uploading')
+      await cmsApi.uploadFile(created.uploadTarget, uploadFile, AbortSignal.timeout(FILE_UPLOAD_TIMEOUT_MS))
+      setUploadStage('attaching')
+      let updated: BulletinIssue
+      try {
+        updated = await cmsApi.completeBulletinUpload(issue.id, created.asset.id, issue.version, input, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
+      } catch (nextError) {
+        if (!isVersionConflict(nextError)) throw nextError
+        const latest = await cmsApi.getBulletin(issue.id, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
+        updated = await cmsApi.completeBulletinUpload(issue.id, created.asset.id, latest.version, input, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
+      }
       replaceIssue(updated)
       setUploadDialog(null)
       toast.add({ message: messages.pdfAttached, tone: 'success' })
-    } catch {
-      setError(messages.uploadPdfError)
+    } catch (nextError) {
+      setError(isTimeoutError(nextError) ? messages.uploadPdfTimeout : messages.uploadPdfError)
     } finally {
-      setSaving(false)
+      setUploadStage('idle')
     }
   }
 
@@ -263,6 +279,7 @@ export function BulletinDetailPage() {
                         <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
                         {assetStatus ? <StatusBadge tone={assetStatusTone(assetStatus)}>{assetStatusLabel(assetStatus, messages)}</StatusBadge> : version ? <span>{messages.checkingAssetStatus}</span> : null}
                       </div>
+                      {assetStatus && isAssetActive(assetStatus) ? <span className="cms-file-status-hint">{messages.scanUsuallyCompletesSoon}</span> : null}
                     </div>
                     <div className="cms-locale-actions">
                       {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(locale)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
@@ -289,9 +306,9 @@ export function BulletinDetailPage() {
               <TextField isRequired value={uploadTitle} onChange={setUploadTitle}><Label>{messages.title}</Label><Input autoFocus /></TextField>
               <TextField value={uploadSubtitle} onChange={setUploadSubtitle}><Label>{messages.subtitle}</Label><Input /></TextField>
               <label className="cms-file-field"><span>{messages.pdfFile}</span><input aria-label={messages.pdfFile} accept="application/pdf,.pdf" type="file" onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)} /><span className="cms-file-picker"><FileText size={17} aria-hidden="true" />{uploadFile?.name ?? messages.choosePdf}</span></label>
-              {isSaving ? <ProgressBar isIndeterminate aria-label={messages.uploadingPdf} size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar> : null}
+              {uploadStage !== 'idle' ? <div className="upload-progress"><ProgressBar isIndeterminate aria-label={uploadStageLabel(uploadStage, messages)} size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar><span>{uploadStageLabel(uploadStage, messages)}</span></div> : null}
             </Modal.Body>
-            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button type="submit" isPending={isSaving} isDisabled={!uploadFile || !uploadTitle.trim()}>{messages.uploadAndAttach}</Button></Modal.Footer>
+            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary" isDisabled={uploadStage !== 'idle'}>{messages.cancel}</Button><Button type="submit" isPending={uploadStage !== 'idle'} isDisabled={!uploadFile || !uploadTitle.trim()}>{messages.uploadAndAttach}</Button></Modal.Footer>
           </Form>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
       </Modal>
@@ -325,3 +342,6 @@ function bulletinLocaleLabel(locale: BulletinLocale, messages: ReturnType<typeof
 function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
+function isVersionConflict(error: unknown) { return typeof error === 'object' && error !== null && 'status' in error && error.status === 409 }
+function isTimeoutError(error: unknown) { return error instanceof DOMException && error.name === 'TimeoutError' }
+function uploadStageLabel(stage: Exclude<UploadStage, 'idle'>, messages: ReturnType<typeof useLocale>['messages']) { return stage === 'preparing' ? messages.preparingPdf : stage === 'uploading' ? messages.uploadingPdf : messages.attachingPdf }

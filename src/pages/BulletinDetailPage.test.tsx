@@ -63,10 +63,13 @@ function Providers({ children }: { children: ReactNode }) {
 
 describe('weekly bulletin routes', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    for (const method of Object.values(cmsApi)) method.mockReset()
     cmsApi.listBulletins.mockResolvedValue({ data: [issue], meta: { page: 1, pageSize: 20, total: 1 } })
     cmsApi.getBulletin.mockResolvedValue(issue)
     cmsApi.getBulletinAssetStatus.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false })
+    cmsApi.createBulletinUpload.mockResolvedValue({ asset: { id: 'asset-2' }, uploadTarget: { url: 'https://upload.example.test/file', method: 'PUT', headers: {}, expiresAt: '2026-07-13T01:00:00Z' } })
+    cmsApi.uploadFile.mockResolvedValue(undefined)
+    cmsApi.completeBulletinUpload.mockResolvedValue({ ...issue, version: 3, versions: [{ ...issue.versions[0], pdfAssetId: 'asset-2', pdfFileName: 'replacement.pdf', version: 2 }] })
     vi.mocked(useAuth).mockReturnValue({
       cmsApi,
       profile: { permissions: ['cms:read', 'cms:write', 'cms:publish', 'assets:write'] },
@@ -148,6 +151,50 @@ describe('weekly bulletin routes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(cmsApi.retryBulletinAssetScan).toHaveBeenCalledWith('issue-1', 'asset-1')
     await waitFor(() => expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledTimes(2))
+  })
+
+  it('replaces an existing PDF without leaving the upload dialog open', async () => {
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for Traditional Chinese' }))
+    const file = new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' })
+    await userEvent.upload(screen.getByLabelText('PDF file'), file)
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+
+    await waitFor(() => expect(cmsApi.completeBulletinUpload).toHaveBeenCalled())
+    expect(cmsApi.createBulletinUpload).toHaveBeenCalledWith('issue-1', expect.objectContaining({ locale: 'zh-Hant', fileName: 'replacement.pdf' }), expect.any(String), expect.any(AbortSignal))
+    expect(cmsApi.uploadFile).toHaveBeenCalledWith(expect.any(Object), file, expect.any(AbortSignal))
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1', 'asset-2', 2, expect.objectContaining({ fileName: 'replacement.pdf' }), expect.any(AbortSignal))
+    expect(screen.queryByRole('heading', { name: 'Upload weekly bulletin' })).not.toBeInTheDocument()
+    expect(await screen.findByText('replacement.pdf')).toBeInTheDocument()
+  })
+
+  it('retries only the attach step after an optimistic version conflict', async () => {
+    cmsApi.completeBulletinUpload
+      .mockRejectedValueOnce({ status: 409 })
+      .mockResolvedValueOnce({ ...issue, version: 4, versions: [{ ...issue.versions[0], pdfAssetId: 'asset-2', pdfFileName: 'replacement.pdf', version: 2 }] })
+    cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3 })
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
+          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
+        </MemoryRouter>
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for Traditional Chinese' }))
+    await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+
+    await waitFor(() => expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(2))
+    expect(cmsApi.uploadFile).toHaveBeenCalledTimes(1)
+    expect(cmsApi.completeBulletinUpload.mock.calls[1][2]).toBe(3)
   })
 
   it('deletes the loaded issue with explicit confirmation', async () => {

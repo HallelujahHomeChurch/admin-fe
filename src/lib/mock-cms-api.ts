@@ -108,12 +108,12 @@ export class MockCmsApi {
     Object.assign(issue, { issueNumber, issueDate, version: issue.version + 1, updatedAt: now })
     return structuredClone(issue)
   }
-  async createBulletinUpload(id: string, input: { locale: BulletinLocale }, _key: string): Promise<CreatedBulletinUpload> {
+  async createBulletinUpload(id: string, input: { locale: BulletinLocale }, _key: string, _signal?: AbortSignal): Promise<CreatedBulletinUpload> {
     findBulletin(id)
     return { asset: { id: `asset-${id}-${input.locale}` }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } }
   }
   async uploadFile(_target: UploadTarget, _file: File) {}
-  async completeBulletinUpload(id: string, assetId: string, version: number, input: CompleteBulletinUploadInput) {
+  async completeBulletinUpload(id: string, assetId: string, version: number, input: CompleteBulletinUploadInput, _signal?: AbortSignal) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
     const existing = issue.versions.find((item) => item.locale === input.locale)
