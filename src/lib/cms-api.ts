@@ -166,12 +166,13 @@ export class CmsApi {
     id: string,
     input: { locale: BulletinLocale; fileName: string; mimeType: 'application/pdf'; sizeBytes: number },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ) {
-    return this.client.createBulletinUpload(id, input, idempotencyKey)
+    return this.client.createBulletinUpload(id, input, idempotencyKey, signal)
   }
 
-  completeBulletinUpload(id: string, assetId: string, version: number, input: CompleteBulletinUploadInput) {
-    return this.client.completeBulletinUpload(id, assetId, version, input)
+  completeBulletinUpload(id: string, assetId: string, version: number, input: CompleteBulletinUploadInput, signal?: AbortSignal) {
+    return this.client.completeBulletinUpload(id, assetId, version, input, signal)
   }
 
   updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string, subtitle: string) {

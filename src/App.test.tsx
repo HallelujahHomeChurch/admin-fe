@@ -418,6 +418,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('heading', { name: 'Roles & permissions' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Edit role admin' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Role name')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /create role/i }))
@@ -441,7 +442,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
     expect(await screen.findByText('CMS Console')).toBeInTheDocument()
 
-    await userEvent.click(screen.getAllByRole('button', { name: /^rotate$/i })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Rotate Admin Console' }))
     expect(await screen.findByRole('heading', { name: 'Rotate client secret' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^rotate secret$/i }))
     expect(await screen.findByText(/new secret:/i)).toBeInTheDocument()
@@ -525,24 +526,26 @@ describe('App', () => {
     await userEvent.type(search, 'admin')
 
     await vi.waitFor(() => expect(window.location.search).toContain('search=admin'))
-    expect(await screen.findByRole('link', { name: 'View admin@alive.org.tw' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Edit admin@alive.org.tw' })).toBeInTheDocument()
+    expect(screen.queryByText('User detail')).not.toBeInTheDocument()
   })
 
   it('shows linked LINE state without a manual LINE control', async () => {
     window.history.pushState({}, '', '/users/018f0c1f-18d0-7e81-9f6f-69c456db7001')
     render(<App config={{ mockApi: true }} />)
 
-    expect(await screen.findByRole('heading', { name: 'Linked accounts' })).toBeInTheDocument()
-    expect(screen.getByText('LINE')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sign-in methods' })).toBeInTheDocument()
+    expect(screen.getByText('Linked accounts').closest('div')).toHaveTextContent('Google, LINE, Microsoft')
     expect(screen.queryByLabelText(/LINE user ID/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /LINE role/i })).not.toBeInTheDocument()
   })
 
-  it('shows role-derived effective permissions in the user inspector', async () => {
+  it('shows role-derived permissions in the advanced access section', async () => {
     window.history.pushState({}, '', '/users/018f0c1f-18d0-7e81-9f6f-69c456db7001')
     render(<App config={{ mockApi: true }} />)
 
-    expect(await screen.findByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
+    await userEvent.click(await screen.findByText('Advanced permissions'))
+    expect(screen.getByRole('heading', { name: 'Inherited permissions' })).toBeInTheDocument()
     expect(screen.getAllByText('*').length).toBeGreaterThan(0)
   })
 
@@ -552,15 +555,14 @@ describe('App', () => {
     window.history.pushState({}, '', '/users/018f0c1f-18d0-7e81-9f6f-69c456db7001')
     render(<App config={{ mockApi: true }} />)
 
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^admin/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    expect(removeRole).toHaveBeenCalled()
+
     await userEvent.click(await screen.findByRole('button', { name: 'Disable' }))
     expect(await screen.findByRole('heading', { name: 'Disable user' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Disable user' }))
     expect(setStatus).toHaveBeenCalledWith(expect.any(String), false)
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Remove admin from admin@alive.org.tw.' }))
-    expect(await screen.findByRole('heading', { name: 'Remove role' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Remove role' }))
-    expect(removeRole).toHaveBeenCalled()
   })
 
   it('does not let a stale user search replace the latest result', async () => {

@@ -72,23 +72,40 @@ describe('UserDetailPage', () => {
   it('loads the routed user and owns its security and access actions', async () => {
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'User detail' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Ada Lin' })).toBeInTheDocument()
     expect(screen.getByText('editor@alive.org.tw')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Linked accounts' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Sign-in methods' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Roles' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
     expect(api.getUser).toHaveBeenCalledWith('user-42', expect.any(AbortSignal))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Disable' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Disable user' }))
-    expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
+    const advanced = screen.getByText('Advanced permissions').closest('details')
+    expect(advanced).not.toHaveAttribute('open')
+    await userEvent.click(screen.getByText('Advanced permissions'))
+    expect(advanced).toHaveAttribute('open')
+    expect(screen.getByRole('heading', { name: 'Inherited permissions' })).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Assign admin to editor@alive.org.tw.' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Assign role' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'admin' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
 
     await userEvent.click(screen.getByRole('button', { name: /Add permission/ }))
     await userEvent.click(await screen.findByRole('option', { name: 'cms:read' }))
     expect(api.addDirectPermissionsToUser).toHaveBeenCalledWith('user-42', ['cms:read'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Disable' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Disable user' }))
+    expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
+  })
+
+  it('saves only the role differences', async () => {
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    await userEvent.click(screen.getByRole('checkbox', { name: 'admin' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'editor' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+
+    expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
+    expect(api.removeRolesFromUser).toHaveBeenCalledWith('user-42', ['role-editor'])
   })
 })

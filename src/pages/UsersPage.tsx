@@ -1,6 +1,7 @@
 import { Button, DataTableFrame, PaginationBar, Select as SharedSelect, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { Pencil } from 'lucide-react'
 
 import { useAuth } from '../auth/auth-context'
 import type { AdminUserSummary, Role } from '../lib/api'
@@ -120,7 +121,7 @@ export function UsersPage() {
                 <th>{messages.mfa}</th>
                 <th>{messages.status}</th>
                 <th>{messages.recentlyUpdated}</th>
-                <th>{messages.userDetail}</th>
+                <th className="data-table-actions"><span className="sr-only">{messages.editUser}</span></th>
               </tr>
             </thead>
             <tbody aria-busy={isLoading}>
@@ -137,9 +138,9 @@ export function UsersPage() {
                   <td><StatusBadge tone={user.mfa_enabled ? 'success' : 'warning'}>{user.mfa_enabled ? messages.enabled : messages.off}</StatusBadge></td>
                   <td><StatusBadge tone={user.is_active ? 'success' : 'warning'}>{user.is_active ? messages.active : messages.inactive}</StatusBadge></td>
                   <td>{user.updated_at ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(user.updated_at)) : messages.none}</td>
-                  <td>
-                    <Link className="text-link" to={`/users/${encodeURIComponent(user.id)}`} aria-label={formatMessage(messages.viewUser, { email: user.email })}>
-                      {messages.userDetail}
+                  <td className="data-table-actions">
+                    <Link className="table-icon-action" title={formatMessage(messages.editUser, { email: user.email })} to={`/users/${encodeURIComponent(user.id)}`} aria-label={formatMessage(messages.editUser, { email: user.email })}>
+                      <Pencil size={16} aria-hidden="true" />
                     </Link>
                   </td>
                 </tr>

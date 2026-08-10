@@ -1,5 +1,5 @@
 import { Button, DataTableFrame, Form, Input, Label, Modal, Tabs, TextField, useToast } from '@hallelujahhomechurch/ui'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
@@ -97,13 +97,15 @@ export function AccessPage() {
                       <tr>
                         <th data-column-kind="primary">{messages.roleName}</th>
                         <th>{messages.permissions}</th>
+                        <th className="data-table-actions"><span className="sr-only">{messages.editRole}</span></th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredRoles.map((role) => (
                         <tr key={role.id}>
-                          <td data-column-kind="primary"><Link to={`/access/roles/${encodeURIComponent(role.id)}`}><strong>{role.name}</strong></Link></td>
+                          <td data-column-kind="primary"><strong>{role.name}</strong></td>
                           <td>{role.permissions?.map((permission) => permission.code).join(', ') || messages.noPermissions}</td>
+                          <td className="data-table-actions"><Link className="table-icon-action" aria-label={`${messages.editRole} ${role.name}`} title={`${messages.editRole} ${role.name}`} to={`/access/roles/${encodeURIComponent(role.id)}`}><Pencil size={16} aria-hidden="true" /></Link></td>
                         </tr>
                       ))}
                     </tbody>
