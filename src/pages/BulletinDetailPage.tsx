@@ -6,16 +6,16 @@ import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import { startBoundedPolling } from '../lib/bounded-polling'
-import { CmsApiError, type AssetStatus, type BulletinIssue, type BulletinLocale, type BulletinRevision, type BulletinStatus } from '../lib/cms-api'
-import { mapWithConcurrency, missingTranslationTargets, type TranslationTargetLocale } from '../lib/translation-previews'
+import { CmsApiError, type AssetStatus, type BulletinIssue, type BulletinRevision, type BulletinStatus, type BulletinTranslationTargetEdition } from '../lib/cms-api'
+import { mapWithConcurrency } from '../lib/translation-previews'
 import { useLocale } from '../preferences/locale-context'
-import { contentLocales, localeMetadata } from '../preferences/preferences'
+import { bulletinEditions, isBulletinEdition, localeMetadata, type BulletinEdition } from '../preferences/preferences'
 
 const MAX_PDF_SIZE = 20 << 20
 const API_UPLOAD_TIMEOUT_MS = 15_000
 const FILE_UPLOAD_TIMEOUT_MS = 120_000
-type UploadDialog = { locale: BulletinLocale } | null
-type PublicationDialog = { locale: BulletinLocale; action: 'publish' | 'unpublish' } | null
+type UploadDialog = { locale: BulletinEdition } | null
+type PublicationDialog = { locale: BulletinEdition; action: 'publish' | 'unpublish' } | null
 type UploadStage = 'idle' | 'preparing' | 'uploading' | 'attaching'
 type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean }
 
@@ -32,7 +32,7 @@ export function BulletinDetailPage() {
   const [isLoading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [previewStates, setPreviewStates] = useState<Partial<Record<TranslationTargetLocale, PreviewState>>>({})
+  const [previewStates, setPreviewStates] = useState<Partial<Record<BulletinTranslationTargetEdition, PreviewState>>>({})
   const [translationStale, setTranslationStale] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
   const [uploadDialog, setUploadDialog] = useState<UploadDialog>(null)
@@ -43,8 +43,8 @@ export function BulletinDetailPage() {
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [uploadStage, setUploadStage] = useState<UploadStage>('idle')
   const [isSaving, setSaving] = useState(false)
-  const [titles, setTitles] = useState<Partial<Record<BulletinLocale, string>>>({})
-  const [subtitles, setSubtitles] = useState<Partial<Record<BulletinLocale, string>>>({})
+  const [titles, setTitles] = useState<Partial<Record<BulletinEdition, string>>>({})
+  const [subtitles, setSubtitles] = useState<Partial<Record<BulletinEdition, string>>>({})
   const [issueNumber, setIssueNumber] = useState('')
   const [issueDate, setIssueDate] = useState<string | null>(null)
   const [revisions, setRevisions] = useState<BulletinRevision[]>([])
@@ -56,11 +56,12 @@ export function BulletinDetailPage() {
   const allowNavigation = useRef(false)
   const pollingIssueID = issue?.id
   const pollingIssueStatus = issue?.status
-  const assetPollingKey = issue?.versions.map((version) => version.pdfAssetId).filter(Boolean).sort().join(',') ?? ''
+  const assetPollingKey = issue?.versions.filter((version) => isBulletinEdition(version.locale)).map((version) => version.pdfAssetId).filter(Boolean).sort().join(',') ?? ''
   const metadataDirty = Boolean(issue && issueDate && (Number(issueNumber) !== issue.issueNumber || issueDate !== issue.issueDate))
-  const versionsDirty = issue?.versions.some((version) => (titles[version.locale]?.trim() ?? '') !== version.title || (subtitles[version.locale]?.trim() ?? '') !== version.subtitle) ?? false
-  const missingPreviewLocales = issue ? missingTranslationTargets(issue.versions.map((version) => version.locale)).filter((locale) => !titles[locale]?.trim() && !subtitles[locale]?.trim()) : []
-  const isDirty = useMemo(() => metadataDirty || contentLocales.some((locale) => {
+  const versionsDirty = issue?.versions.some((version) => isBulletinEdition(version.locale) && ((titles[version.locale]?.trim() ?? '') !== version.title || (subtitles[version.locale]?.trim() ?? '') !== version.subtitle)) ?? false
+  const hasLegacyEditions = issue?.versions.some((version) => !isBulletinEdition(version.locale)) ?? false
+  const missingPreviewLocales = issue ? bulletinEditions.filter((locale): locale is BulletinTranslationTargetEdition => locale !== 'zh-Hant' && !issue.versions.some((version) => version.locale === locale) && !titles[locale]?.trim() && !subtitles[locale]?.trim()) : []
+  const isDirty = useMemo(() => metadataDirty || bulletinEditions.some((locale) => {
     const version = issue?.versions.find((item) => item.locale === locale)
     return (titles[locale] ?? '') !== (version?.title ?? '') || (subtitles[locale] ?? '') !== (version?.subtitle ?? '')
   }), [issue, metadataDirty, subtitles, titles])
@@ -119,7 +120,7 @@ export function BulletinDetailPage() {
     })
   }, [assetPollingKey, assetPollingRevision, cmsApi, issueId, messages.assetStatusError])
 
-  function openUpload(locale: BulletinLocale) {
+  function openUpload(locale: BulletinEdition) {
     const version = issue?.versions.find((item) => item.locale === locale)
     setUploadDialog({ locale })
     setUploadTitle(titles[locale] ?? version?.title ?? '')
@@ -178,7 +179,7 @@ export function BulletinDetailPage() {
     }
   }
 
-  function openPublication(locale: BulletinLocale, action: 'publish' | 'unpublish') {
+  function openPublication(locale: BulletinEdition, action: 'publish' | 'unpublish') {
     if (isDirty) return
     setNotifySubscribers(action === 'publish' && (issue?.notificationStatus === 'not_requested' || issue?.notificationStatus === 'failed'))
     setPublicationDialog({ locale, action })
@@ -195,6 +196,7 @@ export function BulletinDetailPage() {
         next = await cmsApi.updateBulletin(issue.id, next.version, number, issueDate)
       }
       for (const version of issue.versions) {
+        if (!isBulletinEdition(version.locale)) continue
         const title = titles[version.locale]?.trim() ?? ''
         const subtitle = subtitles[version.locale]?.trim() ?? ''
         if (title && (title !== version.title || subtitle !== version.subtitle)) next = await cmsApi.updateBulletinVersion(issue.id, version.locale, next.version, title, subtitle)
@@ -208,7 +210,7 @@ export function BulletinDetailPage() {
     }
   }
 
-  async function deleteVersion(locale: BulletinLocale) {
+  async function deleteVersion(locale: BulletinEdition) {
     if (!canWrite || !issue) return
     try {
       replaceIssue(await cmsApi.deleteBulletinVersion(issue.id, locale, issue.version), { preserveDraft: true, resetLocale: locale })
@@ -217,7 +219,7 @@ export function BulletinDetailPage() {
   }
 
   async function deleteIssue() {
-    if (!canWrite || !issue) return
+    if (!canWrite || !issue || hasLegacyEditions) return
     try {
       await cmsApi.deleteBulletin(issue.id, issue.version)
       toast.add({ message: messages.issueDeleted, tone: 'success' })
@@ -234,20 +236,20 @@ export function BulletinDetailPage() {
     finally { setLoadingRevisions(false) }
   }
 
-  async function restoreRevision(revision: number) {
-    if (!issue || !canWrite || isDirty) return
+  async function restoreRevision(revision: BulletinRevision) {
+    if (!issue || !canWrite || isDirty || hasLegacyEditions || revision.snapshot.versions.some((version) => !isBulletinEdition(version.locale))) return
     try {
-      replaceIssue(await cmsApi.restoreBulletinRevision(issue.id, revision, issue.version))
-      toast.add({ message: formatMessage(messages.revisionRestored, { version: String(revision) }), tone: 'success' })
+      replaceIssue(await cmsApi.restoreBulletinRevision(issue.id, revision.version, issue.version))
+      toast.add({ message: formatMessage(messages.revisionRestored, { version: String(revision.version) }), tone: 'success' })
     } catch { setError(messages.restoreRevisionError) }
   }
 
-  function replaceIssue(next: BulletinIssue, { preserveDraft = false, preserveMissingPreviews = false, resetLocale }: { preserveDraft?: boolean; preserveMissingPreviews?: boolean; resetLocale?: BulletinLocale } = {}) {
+  function replaceIssue(next: BulletinIssue, { preserveDraft = false, preserveMissingPreviews = false, resetLocale }: { preserveDraft?: boolean; preserveMissingPreviews?: boolean; resetLocale?: BulletinEdition } = {}) {
     setIssue(next)
     const saved = Object.fromEntries(next.versions.map((version) => [version.locale, version]))
-    const preserveLocale = (locale: BulletinLocale) => preserveDraft && locale !== resetLocale || preserveMissingPreviews && !saved[locale]
-    setTitles((current) => Object.fromEntries(contentLocales.map((locale) => [locale, preserveLocale(locale) ? current[locale] ?? saved[locale]?.title ?? '' : saved[locale]?.title ?? ''])))
-    setSubtitles((current) => Object.fromEntries(contentLocales.map((locale) => [locale, preserveLocale(locale) ? current[locale] ?? saved[locale]?.subtitle ?? '' : saved[locale]?.subtitle ?? ''])))
+    const preserveLocale = (locale: BulletinEdition) => preserveDraft && locale !== resetLocale || preserveMissingPreviews && !saved[locale]
+    setTitles((current) => Object.fromEntries(bulletinEditions.map((locale) => [locale, preserveLocale(locale) ? current[locale] ?? saved[locale]?.title ?? '' : saved[locale]?.title ?? ''])))
+    setSubtitles((current) => Object.fromEntries(bulletinEditions.map((locale) => [locale, preserveLocale(locale) ? current[locale] ?? saved[locale]?.subtitle ?? '' : saved[locale]?.subtitle ?? ''])))
     if (!preserveDraft) {
       setIssueNumber(next.issueNumber ? String(next.issueNumber) : '')
       setIssueDate(next.issueDate)
@@ -258,7 +260,7 @@ export function BulletinDetailPage() {
     translationStaleRef.current = false
   }
 
-  async function generateTranslation(locale: TranslationTargetLocale, replaceExisting: boolean) {
+  async function generateTranslation(locale: BulletinTranslationTargetEdition, replaceExisting: boolean) {
     if (!canWrite || !issue || isPublicationPending(issue.status) || translationStaleRef.current || !issue.versions.some((version) => version.locale === 'zh-Hant')) return
     setPreviewStates((current) => ({ ...current, [locale]: { status: 'loading' } }))
     try {
@@ -304,11 +306,12 @@ export function BulletinDetailPage() {
 
   return (
     <section className="page-stack">
-      <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<Button aria-label={messages.revisions} className="mobile-icon-action" variant="outline" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.revisions}</span></Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span><Button variant="secondary" isDisabled={isDirty} onPress={() => void restoreRevision(revision.version)}>{messages.restore}</Button></div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" isDisabled={isSaving || !canSave} onPress={() => void saveDraft()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveDraft}</span></Button> : null}</div></header>
+      <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<Button aria-label={messages.revisions} className="mobile-icon-action" variant="outline" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.revisions}</span></Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => { const hasLegacyRevision = revision.snapshot.versions.some((version) => !isBulletinEdition(version.locale)); return <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{hasLegacyRevision ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}<Button variant="secondary" isDisabled={isDirty || hasLegacyEditions || hasLegacyRevision} onPress={() => void restoreRevision(revision)}>{messages.restore}</Button></div> }) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" isDisabled={isSaving || !canSave} onPress={() => void saveDraft()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveDraft}</span></Button> : null}</div></header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
         <div className="bulletin-editor-body">
+          {hasLegacyEditions ? <div className="error-notice" role="alert">{messages.legacyBulletinEditionsWarning}</div> : null}
           <section className="bulletin-editor-section" aria-labelledby="bulletin-basics-title">
             <h2 id="bulletin-basics-title">{messages.basicSettings}</h2>
             {canEditMetadata ? <div className="bulletin-basic-fields">
@@ -325,7 +328,7 @@ export function BulletinDetailPage() {
             {translationStale ? <div className="error-notice" role="alert"><span>{messages.translationSourceChanged}</span><Button variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.reloadContent}</Button></div> : null}
             {assetStatusError ? <p className="form-error" role="alert">{assetStatusError}</p> : null}
             <div className="cms-locale-list">
-              {contentLocales.map((locale) => {
+              {bulletinEditions.map((locale) => {
                 const language = bulletinLocaleLabel(locale, messages)
                 const version = issue.versions.find((item) => item.locale === locale)
                 const assetStatus = version?.pdfAssetId ? assetStatuses[version.pdfAssetId] : undefined
@@ -341,7 +344,7 @@ export function BulletinDetailPage() {
                     </div>
                     <div className="cms-locale-main">
                       <div className="cms-locale-fields"><label className="content-field"><span>{messages.title}</span><input value={titles[locale] ?? ''} disabled={(!version && previewState?.status !== 'generated') || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [locale]: event.target.value }))} /></label><label className="content-field"><span>{messages.subtitle}</span><input value={subtitles[locale] ?? ''} disabled={(!version && previewState?.status !== 'generated') || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setSubtitles((current) => ({ ...current, [locale]: event.target.value }))} /></label></div>
-                      {canWrite && previewState?.status === 'error' ? <div className="error-notice" role="alert"><span>{previewState.message}</span><Button size="sm" variant="secondary" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.retryTranslationPreviewFor, { language })} onPress={() => void generateTranslation(locale as TranslationTargetLocale, previewState.replaceExisting)}>{messages.retry}</Button></div> : null}
+                      {canWrite && locale !== 'zh-Hant' && previewState?.status === 'error' ? <div className="error-notice" role="alert"><span>{previewState.message}</span><Button size="sm" variant="secondary" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.retryTranslationPreviewFor, { language })} onPress={() => void generateTranslation(locale, previewState.replaceExisting)}>{messages.retry}</Button></div> : null}
                       <div className="cms-file-meta">
                         <FileText size={16} aria-hidden="true" />
                         <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
@@ -362,7 +365,7 @@ export function BulletinDetailPage() {
             </div>
           </section>
           <div className="content-editor-actions">
-            {canWrite && !hasPublishedVersion && !isPublicationPending(issue.status) ? <AlertDialog trigger={<Button variant="danger">{messages.delete}</Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteIssue} /> : null}
+            {canWrite && !hasLegacyEditions && !hasPublishedVersion && !isPublicationPending(issue.status) ? <AlertDialog trigger={<Button variant="danger">{messages.delete}</Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteIssue} /> : null}
           </div>
         </div>
       ) : null}
@@ -418,7 +421,7 @@ function isPublicationPending(status: BulletinStatus) { return status === 'publi
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
 function assetStatusTone(status: AssetStatus) { return status.scanStatus === 'clean' && status.processingStatus !== 'pending' ? 'success' as const : status.scanStatus === 'infected' || status.scanStatus === 'failed' ? 'danger' as const : 'warning' as const }
-function bulletinLocaleLabel(locale: BulletinLocale, _messages: ReturnType<typeof useLocale>['messages']) { return localeMetadata.find((item) => item.code === locale)!.nativeLabel }
+function bulletinLocaleLabel(locale: BulletinEdition, _messages: ReturnType<typeof useLocale>['messages']) { return localeMetadata.find((item) => item.code === locale)!.nativeLabel }
 function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function translationErrorMessage(error: unknown, messages: ReturnType<typeof useLocale>['messages']) {
   if (!(error instanceof CmsApiError)) return messages.translationPreviewError
