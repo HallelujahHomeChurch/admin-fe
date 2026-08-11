@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest'
+
+import { hasConsoleAccess, hasPermission, routeCapabilities } from './access-control'
+
+describe('canonical Admin access control', () => {
+  it('maps reader routes to their bounded read permissions', () => {
+    expect(routeCapabilities['/campaigns']).toBe('campaigns:read')
+    expect(routeCapabilities['/users']).toBe('users:read')
+    expect(routeCapabilities['/access']).toBe('rbac:read')
+    expect(routeCapabilities['/oauth-clients']).toBe('oauth:read')
+  })
+
+  it('keeps legacy campaign readers compatible during migration', () => {
+    expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:read'] }, 'campaigns:read')).toBe(true)
+    expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:write'] }, 'campaigns:write')).toBe(true)
+    expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:write'] }, 'campaigns:send')).toBe(true)
+  })
+
+  it('allows every canonical reader into the console and excludes a plain user', () => {
+    for (const permission of ['cms:read', 'campaigns:read', 'users:read', 'rbac:read', 'oauth:read']) {
+      expect(hasConsoleAccess({ id: '1', email: 'a', permissions: [permission] })).toBe(true)
+    }
+    expect(hasConsoleAccess({ id: '1', email: 'a', roles: ['user'], permissions: [] })).toBe(false)
+  })
+})

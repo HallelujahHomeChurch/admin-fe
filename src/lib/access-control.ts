@@ -1,24 +1,33 @@
 import type { Profile } from './api'
 
-export type AdminCapability = 'cms:read' | 'users:manage' | 'rbac:manage' | 'oauth:manage'
+export type AdminCapability = 'cms:read' | 'campaigns:read' | 'users:read' | 'rbac:read' | 'oauth:read'
 
 export const routeCapabilities = {
   '/content/bulletins': 'cms:read',
   '/content/news': 'cms:read',
   '/content/history': 'cms:read',
   '/content/videos': 'cms:read',
-  '/campaigns': 'cms:read',
-  '/campaign-schedules': 'cms:read',
-  '/users': 'users:manage',
-  '/access': 'rbac:manage',
-  '/oauth-clients': 'oauth:manage',
+  '/campaigns': 'campaigns:read',
+  '/campaign-schedules': 'campaigns:read',
+  '/users': 'users:read',
+  '/access': 'rbac:read',
+  '/oauth-clients': 'oauth:read',
 } as const satisfies Record<string, AdminCapability>
 
 export function hasPermission(profile: Profile | null, permission: string) {
   if (!profile) return false
-  return profile.roles?.includes('admin') === true ||
+  if (profile.roles?.includes('admin') === true ||
     profile.permissions?.includes('*') === true ||
-    profile.permissions?.includes(permission) === true
+    profile.permissions?.includes(permission) === true) return true
+  const legacyPermission = {
+    'campaigns:read': 'cms:read',
+    'campaigns:write': 'cms:write',
+    'campaigns:send': 'cms:write',
+    'users:read': 'users:manage',
+    'rbac:read': 'rbac:manage',
+    'oauth:read': 'oauth:manage',
+  }[permission]
+  return legacyPermission ? profile.permissions?.includes(legacyPermission) === true : false
 }
 
 export function hasCapability(profile: Profile | null, capability: AdminCapability) {
@@ -26,6 +35,6 @@ export function hasCapability(profile: Profile | null, capability: AdminCapabili
 }
 
 export function hasConsoleAccess(profile: Profile | null) {
-  return (['cms:read', 'users:manage', 'rbac:manage', 'oauth:manage'] as const)
+  return (['cms:read', 'campaigns:read', 'users:read', 'rbac:read', 'oauth:read'] as const)
     .some((capability) => hasCapability(profile, capability))
 }

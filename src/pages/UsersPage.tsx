@@ -5,6 +5,7 @@ import { Pencil } from 'lucide-react'
 
 import { useAuth } from '../auth/auth-context'
 import type { AdminUserSummary, Role } from '../lib/api'
+import { roleLabel } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
 
 const DEFAULT_USERS_PER_PAGE = 20
@@ -92,7 +93,7 @@ export function UsersPage() {
       <div className="list-toolbar"><div className="toolbar-left">
         <SharedSelect
           label={messages.filterByRole}
-          items={[{ id: 'all', label: messages.allRoles }, ...roles.map((role) => ({ id: role.name, label: role.name }))]}
+          items={[{ id: 'all', label: messages.allRoles }, ...roles.map((role) => ({ id: role.name, label: `${roleLabel(messages, role.name)} · ${role.name}` }))]}
           selectedKey={roleFilter || 'all'}
           onSelectionChange={(key) => updateSearchParams({ role: key === 'all' ? '' : key, page: 1 })}
         />
@@ -134,7 +135,7 @@ export function UsersPage() {
                     <strong>{user.email}</strong>
                     <span>{[user.first_name, user.last_name].filter(Boolean).join(' ') || messages.noName}</span>
                   </td>
-                  <td>{user.roles.join(', ') || messages.none}</td>
+                  <td>{user.roles.map((role) => roleLabel(messages, role)).join(', ') || messages.none}</td>
                   <td><StatusBadge tone={user.mfa_enabled ? 'success' : 'warning'}>{user.mfa_enabled ? messages.enabled : messages.off}</StatusBadge></td>
                   <td><StatusBadge tone={user.is_active ? 'success' : 'warning'}>{user.is_active ? messages.active : messages.inactive}</StatusBadge></td>
                   <td>{user.updated_at ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(user.updated_at)) : messages.none}</td>

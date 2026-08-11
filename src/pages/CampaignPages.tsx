@@ -21,7 +21,7 @@ export function CampaignsPage() {
   const { cmsApi, profile } = useAuth()
   const { locale, messages } = useLocale()
   const toast = useToast()
-  const canWrite = hasPermission(profile, 'cms:write')
+  const canWrite = hasPermission(profile, 'campaigns:write')
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('page')) || 1)
   const query = params.get('q')?.trim() ?? ''
@@ -75,9 +75,10 @@ export function CampaignEditorPage() {
   const { messages } = useLocale()
   const toast = useToast()
   const isCreating = !campaignId || campaignId === 'new'
-  const canWrite = hasPermission(profile, 'cms:write')
-  const canManageUsers = hasPermission(profile, 'users:manage')
-  const canManageRoles = canManageUsers || hasPermission(profile, 'rbac:manage')
+  const canWrite = hasPermission(profile, 'campaigns:write')
+  const canSend = hasPermission(profile, 'campaigns:send')
+  const canReadUsers = hasPermission(profile, 'users:read')
+  const canReadRoles = canReadUsers || hasPermission(profile, 'rbac:read')
   const [item, setItem] = useState<Campaign | null>(null)
   const [draft, setDraft] = useState<CampaignInput>(emptyInput)
   const [baseline, setBaseline] = useState<CampaignInput>(emptyInput)
@@ -156,14 +157,14 @@ export function CampaignEditorPage() {
   }
 
   async function send() {
-    if (!item) return
+    if (!item || !canSend) return
     setSaving(true); setError(null)
     try { const value = await cmsApi.sendCampaign(item.id); setItem(value); toast.add({ message: messages.newsletterQueued, tone: 'success' }) }
     catch { setError(messages.sendNewsletterError) } finally { setSaving(false) }
   }
 
   async function duplicate() {
-    if (!item) return
+    if (!item || !canWrite) return
     setSaving(true); setError(null)
     try {
       const copy = await cmsApi.createCampaign({ ...inputFromCampaign(item), name: `${item.name} - Copy` })
@@ -174,7 +175,7 @@ export function CampaignEditorPage() {
   }
 
   async function retryFailed() {
-    if (!item) return
+    if (!item || !canSend) return
     setSaving(true); setError(null)
     try {
       await cmsApi.retryFailedCampaignDeliveries(item.id)
@@ -186,20 +187,20 @@ export function CampaignEditorPage() {
 
   const leave = () => { allowNavigation.current = true; navigate('/campaigns') }
   return <section className="page-stack">
-    <header className="editor-page-header">{isDirty ? <AlertDialog trigger={<Button aria-label={messages.back} className="mobile-icon-action" variant="ghost"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leave} /> : <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leave}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>}<div className="editor-title-group"><h1>{isCreating ? messages.createNewsletter : item?.name ?? messages.newsletters}</h1>{item ? <StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge> : null}</div><div className="editor-header-actions">{item && item.status !== 'draft' ? <Button aria-label={messages.duplicateCampaign} className="mobile-icon-action" variant="secondary" isDisabled={saving} onPress={() => void duplicate()}><Copy size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.duplicateCampaign}</span></Button> : null}{editable ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="campaign-form" isDisabled={!isDirty || saving}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveDraft}</span></Button> : null}{item?.status === 'draft' ? <AlertDialog trigger={<Button aria-label={messages.sendNewsletter} className="mobile-icon-action" variant="primary" isDisabled={isDirty || saving}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.sendNewsletter}</span></Button>} title={messages.sendNewsletterTitle} description={messages.sendNewsletterDescription} confirmLabel={messages.sendNewsletter} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={send} /> : null}</div></header>
+    <header className="editor-page-header">{isDirty ? <AlertDialog trigger={<Button aria-label={messages.back} className="mobile-icon-action" variant="ghost"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leave} /> : <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leave}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>}<div className="editor-title-group"><h1>{isCreating ? messages.createNewsletter : item?.name ?? messages.newsletters}</h1>{item ? <StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge> : null}</div><div className="editor-header-actions">{canWrite && item && item.status !== 'draft' ? <Button aria-label={messages.duplicateCampaign} className="mobile-icon-action" variant="secondary" isDisabled={saving} onPress={() => void duplicate()}><Copy size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.duplicateCampaign}</span></Button> : null}{editable ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="campaign-form" isDisabled={!isDirty || saving}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveDraft}</span></Button> : null}{canSend && item?.status === 'draft' ? <AlertDialog trigger={<Button aria-label={messages.sendNewsletter} className="mobile-icon-action" variant="primary" isDisabled={isDirty || saving}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.sendNewsletter}</span></Button>} title={messages.sendNewsletterTitle} description={messages.sendNewsletterDescription} confirmLabel={messages.sendNewsletter} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={send} /> : null}</div></header>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
-    {loading ? <p>{messages.loading}</p> : item && item.status !== 'draft' ? <CampaignResults item={item} deliveries={deliveries} page={deliveryPage} onPageChange={setDeliveryPage} onRetry={retryFailed} canWrite={canWrite} saving={saving} /> : <form id="campaign-form" className="content-editor campaign-editor" onSubmit={(event) => void save(event)}><fieldset className="content-editor-fields campaign-editor-grid" disabled={!editable}><section className="content-editor-section campaign-editor-basics"><h2>{messages.basicSettings}</h2><div className="content-fields"><Field isRequired maxLength={120} label={messages.newsletterName} description={messages.newsletterNameHint} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} /><CampaignDeliveryFields value={draft} onChange={(target) => setDraft({ ...draft, ...target })} canManageRoles={canManageRoles} canManageUsers={canManageUsers} /></div></section><CampaignTranslationSection resourceId={item?.id} version={item?.version} channel={draft.channel} translations={draft.translations} hasSavedSource={Boolean(item?.translations['zh-Hant']?.subject.trim() || item?.translations['zh-Hant']?.body.trim())} sourceDirty={sourceDirty} canWrite={editable} selectedLocale={selectedLocale} onSelectedLocaleChange={setSelectedLocale} onChange={(update) => setDraft((current) => ({ ...current, translations: update(current.translations) }))} preview={(id, version, locale, replaceExisting) => cmsApi.previewCampaignTranslation(id, version, locale, replaceExisting)} /></fieldset></form>}
+    {loading ? <p>{messages.loading}</p> : item && item.status !== 'draft' ? <CampaignResults item={item} deliveries={deliveries} page={deliveryPage} onPageChange={setDeliveryPage} onRetry={retryFailed} canSend={canSend} saving={saving} /> : <form id="campaign-form" className="content-editor campaign-editor" onSubmit={(event) => void save(event)}><fieldset className="content-editor-fields campaign-editor-grid" disabled={!editable}><section className="content-editor-section campaign-editor-basics"><h2>{messages.basicSettings}</h2><div className="content-fields"><Field isRequired maxLength={120} label={messages.newsletterName} description={messages.newsletterNameHint} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} /><CampaignDeliveryFields value={draft} onChange={(target) => setDraft({ ...draft, ...target })} canManageRoles={canReadRoles} canManageUsers={canReadUsers} /></div></section><CampaignTranslationSection resourceId={item?.id} version={item?.version} channel={draft.channel} translations={draft.translations} hasSavedSource={Boolean(item?.translations['zh-Hant']?.subject.trim() || item?.translations['zh-Hant']?.body.trim())} sourceDirty={sourceDirty} canWrite={editable} selectedLocale={selectedLocale} onSelectedLocaleChange={setSelectedLocale} onChange={(update) => setDraft((current) => ({ ...current, translations: update(current.translations) }))} preview={(id, version, locale, replaceExisting) => cmsApi.previewCampaignTranslation(id, version, locale, replaceExisting)} /></fieldset></form>}
     <AlertDialog isOpen={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open && blocker.state === 'blocked') blocker.reset() }} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={() => { if (blocker.state === 'blocked') blocker.proceed() }} />
   </section>
 }
 
-function CampaignResults({ item, deliveries, page, onPageChange, onRetry, canWrite, saving }: { item: Campaign; deliveries: CampaignDeliveryPage | null; page: number; onPageChange: (page: number) => void; onRetry: () => void; canWrite: boolean; saving: boolean }) {
+function CampaignResults({ item, deliveries, page, onPageChange, onRetry, canSend, saving }: { item: Campaign; deliveries: CampaignDeliveryPage | null; page: number; onPageChange: (page: number) => void; onRetry: () => void; canSend: boolean; saving: boolean }) {
   const { messages } = useLocale()
   const summary = deliveries?.summary ?? item.deliverySummary
   const pages = Math.max(1, Math.ceil((deliveries?.total ?? 0) / PAGE_SIZE))
   const translation = item.translations['zh-Hant'] ?? Object.values(item.translations)[0]
   return <div className="campaign-results">
-    <section className="content-editor-section campaign-summary-section"><h2>{messages.deliveryResult}</h2><div className="campaign-summary-grid"><Summary value={summary?.sent ?? 0} label={messages.delivered} tone="success" /><Summary value={summary?.failed ?? 0} label={messages.deliveryFailed} tone="danger" /><Summary value={summary?.suppressed ?? 0} label={messages.suppressed} /><Summary value={(summary?.pending ?? 0) + (summary?.processing ?? 0) + (summary?.submitted ?? 0)} label={messages.pendingDelivery} /></div>{canWrite && (summary?.failed ?? 0) > 0 ? <AlertDialog trigger={<Button variant="secondary" isDisabled={saving}><RefreshCw size={16} aria-hidden="true" />{messages.retryFailed}</Button>} title={messages.retryFailedTitle} description={messages.retryFailedDescription} confirmLabel={messages.retryFailed} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={onRetry} /> : null}</section>
+    <section className="content-editor-section campaign-summary-section"><h2>{messages.deliveryResult}</h2><div className="campaign-summary-grid"><Summary value={summary?.sent ?? 0} label={messages.delivered} tone="success" /><Summary value={summary?.failed ?? 0} label={messages.deliveryFailed} tone="danger" /><Summary value={summary?.suppressed ?? 0} label={messages.suppressed} /><Summary value={(summary?.pending ?? 0) + (summary?.processing ?? 0) + (summary?.submitted ?? 0)} label={messages.pendingDelivery} /></div>{canSend && (summary?.failed ?? 0) > 0 ? <AlertDialog trigger={<Button variant="secondary" isDisabled={saving}><RefreshCw size={16} aria-hidden="true" />{messages.retryFailed}</Button>} title={messages.retryFailedTitle} description={messages.retryFailedDescription} confirmLabel={messages.retryFailed} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={onRetry} /> : null}</section>
     <section className="content-editor-section"><h2>{messages.contentPreview}</h2><div className="campaign-content-preview"><strong>{translation?.subject}</strong><p>{translation?.body}</p></div></section>
     <section className="content-editor-section"><h2>{messages.deliveryDetails}</h2><DataTableFrame footer={deliveries ? <PaginationBar countLabel={`${deliveries.total} ${messages.items}`} page={page} totalPages={pages} onPageChange={onPageChange} labels={{ previous: messages.previous, next: messages.next }} /> : undefined}><table className="data-table"><thead><tr><th data-column-kind="primary">{messages.recipients}</th><th>{messages.channel}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.attempts}</th><th>{messages.failureReason}</th></tr></thead><tbody>{deliveries?.items.map((delivery) => <tr key={delivery.recipientId}><td data-column-kind="primary"><code>{delivery.userId || delivery.recipientId}</code></td><td>{channelLabel(delivery.channel, messages)}</td><td>{delivery.locale}</td><td><StatusBadge tone={delivery.status === 'sent' ? 'success' : delivery.status === 'failed' ? 'danger' : 'neutral'}>{delivery.status}</StatusBadge></td><td>{delivery.attemptCount}</td><td>{delivery.failureCode || '—'}</td></tr>)}{deliveries && deliveries.items.length === 0 ? <tr><td colSpan={6} className="empty-table-cell">{messages.noDeliveryResults}</td></tr> : null}</tbody></table></DataTableFrame></section>
   </div>

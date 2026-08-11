@@ -1,13 +1,15 @@
-import { Button, Card } from '@hallelujahhomechurch/ui'
+import { Button, Card, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { hasPermission } from '../lib/access-control'
 import type { Permission, Role } from '../lib/api'
+import { isDeprecatedRole, permissionLabel, roleLabel } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
 
 export function RoleDetailPage() {
-  const { api } = useAuth()
+  const { api, profile } = useAuth()
   const { messages } = useLocale()
   const { roleId = '' } = useParams()
   const [role, setRole] = useState<Role | null>(null)
@@ -16,6 +18,8 @@ export function RoleDetailPage() {
   const [updatingPermissionID, setUpdatingPermissionID] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const isDeprecated = role ? isDeprecatedRole(role.name) : false
+  const canManage = hasPermission(profile, 'rbac:manage') && !isDeprecated
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -38,7 +42,7 @@ export function RoleDetailPage() {
   }, [load])
 
   async function updatePermission(permission: Permission, remove: boolean) {
-    if (!role) return
+    if (!role || !canManage) return
     setUpdatingPermissionID(permission.id)
     setError(null)
     setMessage(null)
@@ -64,7 +68,9 @@ export function RoleDetailPage() {
       <header className="page-header">
         <div>
           <Link to="/access?tab=roles">{messages.roles}</Link>
-          <h1>{role?.name ?? messages.loadingRoles}</h1>
+          <h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1>
+          {role ? <code>{role.name}</code> : null}
+          {isDeprecated ? <p className="notice"><StatusBadge tone="warning">{messages.deprecatedRole}</StatusBadge> {messages.deprecatedRoleHelp}</p> : null}
         </div>
       </header>
 
@@ -91,14 +97,14 @@ export function RoleDetailPage() {
                   return (
                     <tr key={permission.id}>
                       <td data-column-kind="primary">
-                        <strong>{permission.code}</strong>
-                        {permission.description ? <span>{permission.description}</span> : null}
+                        <strong>{permissionLabel(messages, permission.code)}</strong>
+                        <code>{permission.code}</code>
                       </td>
                       <td>
                         <Button
                           size="sm"
                           variant="outline"
-                          isDisabled={updatingPermissionID === permission.id}
+                          isDisabled={!canManage || updatingPermissionID === permission.id}
                           aria-label={`${assigned ? messages.removePermission : messages.addPermission}: ${permission.code}`}
                           onPress={() => void updatePermission(permission, assigned)}
                         >
