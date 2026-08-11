@@ -243,4 +243,13 @@ describe('CmsApi', () => {
     expect(error).toMatchObject({ status, code })
     expect(String(error)).not.toContain('sensitive provider response')
   })
+
+  it('preserves only a valid integer Retry-After on translation rate limits', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'translation_rate_limited' } }), { status: 429, headers: { 'Retry-After': '73' } }))
+    const api = new CmsApi({ baseUrl: '/api', fetcher, getAccessToken: () => 'token' })
+
+    const error = await api.previewContentTranslation('news', 'content-1', 2, 'ja', true).catch((cause: unknown) => cause)
+
+    expect(error).toMatchObject({ status: 429, code: 'translation_rate_limited', retryAfterSeconds: 73 })
+  })
 })

@@ -270,7 +270,10 @@ export class CmsApi {
     const payload: unknown = await response.json().catch(() => null)
     if (!response.ok) {
       const code = readErrorCode(payload) ?? 'translation_preview_failed'
-      throw new HhcWebApiError(response.status, code, 'Translation preview unavailable.')
+      const error = new HhcWebApiError(response.status, code, 'Translation preview unavailable.')
+      const retryAfterSeconds = Number(response.headers.get('Retry-After'))
+      if (response.status === 429 && Number.isInteger(retryAfterSeconds) && retryAfterSeconds > 0) Object.assign(error, { retryAfterSeconds })
+      throw error
     }
     const data = readTranslationPreview(payload)
     if (!data || data.targetLocale !== targetLocale) throw new HhcWebApiError(response.status, 'invalid_response', 'Translation preview unavailable.')
