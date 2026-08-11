@@ -8,6 +8,7 @@ import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
 import { CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type TranslationPreview } from '../../lib/cms-api'
 import { mapWithConcurrency, missingTranslationTargets, type TranslationTargetLocale } from '../../lib/translation-previews'
+import { fillBlankZhHans } from '../../lib/zh-hans'
 import { useLocale } from '../../preferences/locale-context'
 import { contentLocales, localeMetadata, type ContentLocale } from '../../preferences/preferences'
 
@@ -15,6 +16,12 @@ type NewsImageUsage = 'detail' | 'home'
 type NewsDetailLayout = 'top' | 'left' | 'right'
 type Draft = Omit<ContentWriteInput, 'translations' | 'deleteLocales'> & { homeCoverAssetId?: string; deleteLocales: ContentLocale[]; translations: Array<{ locale: ContentLocale; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
 type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean }
+
+const simplifiedFields = {
+  news: ['title', 'body', 'imageAlt'],
+  history: ['title', 'body'],
+  videos: ['title'],
+} as const satisfies Record<ContentModule, readonly (keyof Draft['translations'][number])[]>
 
 export function ContentEditorPage({ module }: { module: ContentModule }) {
   const { contentId } = useParams<{ contentId: string }>()
@@ -399,7 +406,12 @@ function draftFromItem(module: ContentModule, item: ContentItem): Draft {
   return { ...draft, ...item, deleteLocales: [], homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
 function cleanInput(module: ContentModule, draft: Draft): ContentWriteInput {
-  const translations = draft.translations.filter((value) => !draft.deleteLocales.includes(value.locale)).flatMap((value) => {
+  const source = draft.translations.find((value) => value.locale === 'zh-Hant')
+  const target = draft.translations.find((value) => value.locale === 'zh-Hans')
+  const completed = source && target
+    ? draft.translations.map((value) => value.locale === 'zh-Hans' ? fillBlankZhHans(source, target, simplifiedFields[module]) : value)
+    : draft.translations
+  const translations = completed.filter((value) => !draft.deleteLocales.includes(value.locale)).flatMap((value) => {
     if (module === 'history') {
       const event = (value.body || value.title).trim()
       return event ? [{ ...value, title: event, body: event }] : []

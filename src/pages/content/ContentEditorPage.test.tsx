@@ -141,6 +141,40 @@ describe('typed content routes', () => {
     ))
   })
 
+  it('fills blank Simplified Chinese fields from Traditional Chinese on save without an AI request', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      translations: [
+        { locale: 'zh-Hant', title: '哈利路亞家教會', summary: '', body: '建立家庭祭壇。\nhttps://www.alive.org.tw', imageAlt: '聚會照片' },
+        { locale: 'zh-Hans', title: '人工简体标题', summary: '', body: '', imageAlt: '' },
+      ],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await screen.findByDisplayValue('哈利路亞家教會')
+    await userEvent.click(screen.getByRole('radio', { name: 'Image right' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({
+        translations: expect.arrayContaining([expect.objectContaining({
+          locale: 'zh-Hans',
+          title: '人工简体标题',
+          body: '建立家庭祭坛。\nhttps://www.alive.org.tw',
+          imageAlt: '聚会照片',
+        })]),
+      }),
+    ))
+    expect(cmsApi.previewContentTranslation).not.toHaveBeenCalled()
+  })
+
   it('deletes a translation only after confirmation and can restore it before save', async () => {
     cmsApi.getContent.mockResolvedValue({
       ...item,
