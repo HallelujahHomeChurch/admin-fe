@@ -1,4 +1,4 @@
-import { Button, ToastProvider } from '@hallelujahhomechurch/ui'
+import { Button, Skeleton, ToastProvider } from '@hallelujahhomechurch/ui'
 import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 
@@ -102,8 +102,9 @@ function AppRoutes() {
   )
 }
 
-function Deferred({ children }: { children: ReactNode }) {
-  return <Suspense fallback={null}>{children}</Suspense>
+export function Deferred({ children }: { children: ReactNode }) {
+  const { messages } = useLocale()
+  return <Suspense fallback={<Skeleton className="route-loading-skeleton" label={messages.loading} />}>{children}</Suspense>
 }
 
 function RequireAdmin() {
@@ -114,9 +115,8 @@ function RequireAdmin() {
   if (isBootstrapping) {
     return (
       <div className="admin-bootstrap-skeleton">
-        <span className="hhc-sr-only" role="status">{messages.checkingSession}</span>
-        <div className="admin-bootstrap-sidebar" aria-hidden="true" />
-        <div className="admin-bootstrap-content" aria-hidden="true" />
+        <Skeleton className="admin-bootstrap-sidebar" label={messages.checkingSession} />
+        <Skeleton className="admin-bootstrap-content" label={messages.loading} />
       </div>
     )
   }

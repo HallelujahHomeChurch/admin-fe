@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import App from './App'
+import App, { Deferred } from './App'
 import { createOAuthTransaction, saveOAuthTransaction } from './auth/pkce'
 import { MockAdminApi } from './lib/mock-api'
 import { MockCmsApi, resetMockCmsApi } from './lib/mock-cms-api'
+import { LocaleProvider } from './preferences/locale-context'
 
 const sessionUser = {
 	id: 'admin-1',
@@ -242,6 +243,35 @@ describe('App', () => {
 
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByText('Hi HHC Admin')).not.toBeInTheDocument()
+  })
+
+  it('keeps legal links and the locale selector together in desktop and mobile sidebar footers', async () => {
+    window.history.pushState({}, '', '/')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByRole('heading', { name: 'Overview' })
+    const header = document.querySelector('.account-header')!
+    expect(header.querySelector('.admin-locale-select')).toBeNull()
+
+    const desktopFooter = document.querySelector('.sidebar > .sidebar-footer')!
+    expect(desktopFooter).toBeTruthy()
+    expect(within(desktopFooter as HTMLElement).getByRole('link', { name: 'Privacy' })).toBeInTheDocument()
+    expect(desktopFooter.querySelector('.admin-locale-select')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }))
+    const mobileFooter = document.querySelector('.mobile-navigation-footer')!
+    expect(mobileFooter).toBeTruthy()
+    expect(within(mobileFooter as HTMLElement).getByRole('link', { name: 'Terms' })).toBeInTheDocument()
+    expect(mobileFooter.querySelector('.admin-locale-select')).toBeTruthy()
+  })
+
+  it('shows a shared skeleton while a lazy route is pending', () => {
+    const pending = new Promise<never>(() => undefined)
+    function PendingRoute(): never { throw pending }
+
+    render(<LocaleProvider><Deferred><PendingRoute /></Deferred></LocaleProvider>)
+
+    expect(screen.getByRole('status', { name: 'Loading' })).toHaveClass('hhc-skeleton')
   })
 
   it('persists the Admin language independently across reloads', async () => {
