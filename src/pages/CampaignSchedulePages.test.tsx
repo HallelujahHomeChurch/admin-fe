@@ -1,0 +1,53 @@
+import { ToastProvider } from '@hallelujahhomechurch/ui'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useAuth } from '../auth/auth-context'
+import { LocaleProvider } from '../preferences/locale-context'
+import { CampaignScheduleEditorPage } from './CampaignSchedulePages'
+
+vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
+
+function renderEditor() {
+  const router = createMemoryRouter([
+    { path: '/campaign-schedules/new', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignScheduleEditorPage /></ToastProvider></LocaleProvider> },
+    { path: '/campaign-schedules', element: <h1>Schedule list</h1> },
+  ], { initialEntries: ['/campaign-schedules/new'] })
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+describe('campaign schedule discard navigation', () => {
+  beforeEach(() => {
+    vi.mocked(useAuth).mockReturnValue({
+      cmsApi: {},
+      profile: { permissions: ['cms:read', 'cms:write'] },
+    } as never)
+  })
+
+  it('leaves a dirty new schedule after one discard confirmation', async () => {
+    const router = renderEditor()
+    await userEvent.type(screen.getByLabelText(/^Internal name/), 'Draft schedule')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+
+    expect(await screen.findByRole('heading', { name: 'Schedule list' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/campaign-schedules')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps the dirty schedule when discard is cancelled', async () => {
+    const router = renderEditor()
+    const name = screen.getByLabelText(/^Internal name/)
+    await userEvent.type(name, 'Draft schedule')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+
+    expect(router.state.location.pathname).toBe('/campaign-schedules/new')
+    expect(name).toHaveValue('Draft schedule')
+  })
+})
