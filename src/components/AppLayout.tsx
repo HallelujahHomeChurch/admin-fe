@@ -32,11 +32,10 @@ const navGroups = [
 
 export function AppLayout() {
 	const { profile, logout, logoutError } = useAuth()
-  const { locale, messages, setLocale } = useLocale()
+  const { messages } = useLocale()
   const location = useLocation()
   const displayName = displayAccountName(profile, 'Admin')
   const runtimeConfig = readRuntimeConfig()
-  const publicSiteUrl = runtimeConfig.publicSiteUrl
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
   const mobileTitle = mobileTitleKey ? messages[mobileTitleKey] : null
 
@@ -49,15 +48,7 @@ export function AppLayout() {
         </a>
 
         <Navigation />
-        <div className="sidebar-legal-links">
-          <a href={`${publicSiteUrl}/${locale}/privacy-policy`} rel="noopener noreferrer" target="_blank">
-            {messages.privacy}
-          </a>
-          <span aria-hidden="true">/</span>
-          <a href={`${publicSiteUrl}/${locale}/terms-of-use`} rel="noopener noreferrer" target="_blank">
-            {messages.terms}
-          </a>
-        </div>
+        <SidebarFooter />
       </aside>
 
       <div className="admin-content">
@@ -81,15 +72,7 @@ export function AppLayout() {
             {(close) => (
               <div className="mobile-navigation-body">
                 <Navigation className="mobile-navigation-links" label={messages.adminNavigation} onNavigate={close} />
-                <div className="sidebar-legal-links mobile-navigation-legal">
-                  <a href={`${publicSiteUrl}/${locale}/privacy-policy`} rel="noopener noreferrer" target="_blank">
-                    {messages.privacy}
-                  </a>
-                  <span aria-hidden="true">/</span>
-                  <a href={`${publicSiteUrl}/${locale}/terms-of-use`} rel="noopener noreferrer" target="_blank">
-                    {messages.terms}
-                  </a>
-                </div>
+                <SidebarFooter className="mobile-navigation-footer" />
               </div>
             )}
           </Drawer>
@@ -102,18 +85,6 @@ export function AppLayout() {
             </a>
           )}
           <HeaderSearch />
-          <Select
-            className="admin-locale-select"
-            hideLabel
-            items={adminUiLocales.map((code) => {
-              const metadata = localeMetadata.find((item) => item.code === code)!
-              return { id: code, label: metadata.shortLabel, ariaLabel: metadata.nativeLabel }
-            })}
-            label={messages.languages}
-            selectedKey={locale}
-            variant="utility"
-            onSelectionChange={(key) => setLocale(key as AdminUiLocale)}
-          />
           <AccountMenu
             labels={{
               menu: messages.accountMenu,
@@ -136,6 +107,32 @@ export function AppLayout() {
         </main>
       </div>
     </div>
+  )
+}
+
+function SidebarFooter({ className = '' }: { className?: string }) {
+  const { locale, messages, setLocale } = useLocale()
+  const { publicSiteUrl } = readRuntimeConfig()
+  return (
+    <footer className={`sidebar-footer ${className}`.trim()}>
+      <div className="sidebar-legal-links">
+        <a href={`${publicSiteUrl}/${locale}/privacy-policy`} rel="noopener noreferrer" target="_blank">{messages.privacy}</a>
+        <span aria-hidden="true">/</span>
+        <a href={`${publicSiteUrl}/${locale}/terms-of-use`} rel="noopener noreferrer" target="_blank">{messages.terms}</a>
+      </div>
+      <Select
+        className="admin-locale-select"
+        hideLabel
+        items={adminUiLocales.map((code) => {
+          const metadata = localeMetadata.find((item) => item.code === code)!
+          return { id: code, label: metadata.shortLabel, ariaLabel: metadata.nativeLabel }
+        })}
+        label={messages.languages}
+        selectedKey={locale}
+        variant="utility"
+        onSelectionChange={(key) => setLocale(key as AdminUiLocale)}
+      />
+    </footer>
   )
 }
 
