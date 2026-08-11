@@ -7,15 +7,17 @@ import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
 import { CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type TranslationPreview } from '../../lib/cms-api'
-import { mapWithConcurrency, missingTranslationTargets, type TranslationTargetLocale } from '../../lib/translation-previews'
+import { mapWithConcurrency, type TranslationTargetLocale } from '../../lib/translation-previews'
 import { fillBlankZhHans } from '../../lib/zh-hans'
 import { useLocale } from '../../preferences/locale-context'
 import { contentLocales, localeMetadata, type ContentLocale } from '../../preferences/preferences'
 
 type NewsImageUsage = 'detail' | 'home'
 type NewsDetailLayout = 'top' | 'left' | 'right'
-type Draft = Omit<ContentWriteInput, 'translations' | 'deleteLocales'> & { homeCoverAssetId?: string; deleteLocales: ContentLocale[]; translations: Array<{ locale: ContentLocale; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
+type Draft = Omit<ContentWriteInput, 'translations' | 'deleteLocales'> & { homeCoverAssetId?: string; translations: Array<{ locale: ContentLocale; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
 type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean }
+
+const aiTranslationTargets = ['en', 'ja', 'ko'] as const satisfies readonly TranslationTargetLocale[]
 
 const simplifiedFields = {
   news: ['title', 'body', 'imageAlt'],
@@ -43,6 +45,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [previewStates, setPreviewStates] = useState<Partial<Record<TranslationTargetLocale, PreviewState>>>({})
+  const [cooldownSeconds, setCooldownSeconds] = useState(0)
   const [translationStale, setTranslationStale] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
   const [revisions, setRevisions] = useState<ContentRevision[]>([])
@@ -59,7 +62,10 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const canEdit = canWrite && (isCreating || Boolean(selected && !isPublicationPending(selected.status)))
   const isDirty = useMemo(() => JSON.stringify(cleanInput(module, draft)) !== JSON.stringify(cleanInput(module, baselineDraft)), [baselineDraft, draft, module])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
-  const missingPreviewLocales = selected ? missingTranslationTargets(selected.translations.map((translation) => translation.locale as ContentLocale)).filter((locale) => !hasTranslationContent(draft.translations.find((translation) => translation.locale === locale)!)) : []
+  const replacementLocales = aiTranslationTargets.filter((locale) => hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
+  const translationInFlight = Object.values(previewStates).some((state) => state?.status === 'loading')
+  const hasSavedAISource = Boolean(selected?.translations.some((translation) => translation.locale === 'zh-Hant') && hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === 'zh-Hant')!))
+  const aiActionDisabled = !hasSavedAISource || translationStale || translationInFlight || cooldownSeconds > 0
   const pollingContentID = selected?.id
   const pollingContentStatus = selected?.status
 
@@ -88,6 +94,12 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
     })
     return () => controller.abort()
   }, [cmsApi, contentId, isCreating, messages.loadContentItemError, module, moduleLabel, reloadKey])
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return
+    const timer = window.setTimeout(() => setCooldownSeconds((seconds) => Math.max(0, seconds - 1)), 1000)
+    return () => window.clearTimeout(timer)
+  }, [cooldownSeconds])
 
   useEffect(() => {
     if (!isDirty) return
@@ -139,10 +151,12 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   async function saveDraft(event: React.FormEvent) {
     event.preventDefault()
     if (!canWrite) return
+    const source = draft.translations.find((translation) => translation.locale === 'zh-Hant')!
+    if (!hasEditableTranslationContent(module, source)) { setError(messages.traditionalChineseRequired); return }
     setSaving(true)
     setError(null)
     try {
-      const input = cleanInput(module, draft)
+      const input = cleanInput(module, draft, selected?.translations.map((translation) => translation.locale as ContentLocale) ?? [])
       const saved = isCreating
         ? await cmsApi.createContent(module, input, crypto.randomUUID())
         : selected ? await cmsApi.updateContent(module, selected.id, selected.version, input) : null
@@ -212,7 +226,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   }
 
   async function generateTranslation(locale: TranslationTargetLocale, replaceExisting: boolean) {
-    if (!selected || translationStaleRef.current || !selected.translations.some((translation) => translation.locale === 'zh-Hant')) return
+    if (!canWrite || !selected || isPublicationPending(selected.status) || translationStaleRef.current || !hasSavedAISource) return
     setPreviewStates((current) => ({ ...current, [locale]: { status: 'loading' } }))
     try {
       const preview = await cmsApi.previewContentTranslation(module, selected.id, selected.version, locale, replaceExisting)
@@ -221,14 +235,16 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
       setPreviewStates((current) => ({ ...current, [locale]: { status: 'generated' } }))
     } catch (nextError) {
       if (nextError instanceof CmsApiError && nextError.status === 412) { translationStaleRef.current = true; setTranslationStale(true) }
+      const retryAfter = translationRetryAfter(nextError)
+      if (retryAfter > 0) setCooldownSeconds(retryAfter)
       const message = translationErrorMessage(nextError, messages)
       setPreviewStates((current) => ({ ...current, [locale]: { status: 'error', message, replaceExisting } }))
     }
   }
 
-  async function generateMissingTranslations() {
+  async function generateAITranslations(replaceExisting: boolean) {
     if (!selected) return
-    await mapWithConcurrency(missingPreviewLocales, 2, (locale) => generateTranslation(locale, false))
+    await mapWithConcurrency(aiTranslationTargets, 2, (locale) => generateTranslation(locale, replaceExisting))
   }
 
   async function loadRevisions() {
@@ -316,10 +332,10 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
         <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
           <fieldset className="content-editor-fields" disabled={!canEdit}>
             <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} /></EditorSection>
-            <EditorSection title={messages.contentSection}>
-              {selected?.translations.some((translation) => translation.locale === 'zh-Hant') ? <div className="content-editor-actions"><Button type="button" variant="secondary" isDisabled={translationStale || Object.values(previewStates).some((state) => state?.status === 'loading') || missingPreviewLocales.length === 0} onPress={() => void generateMissingTranslations()}>{Object.values(previewStates).some((state) => state?.status === 'loading') ? messages.generatingTranslations : messages.generateMissingTranslations}</Button></div> : null}
+            <EditorSection title={messages.contentSection} action={selected ? (replacementLocales.length ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={aiActionDisabled}>{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(contentLocaleLabel).join(', ') })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateAITranslations(true)} /> : <Button type="button" variant="secondary" isDisabled={aiActionDisabled} onPress={() => void generateAITranslations(false)}>{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>) : null}>
+              {!hasSavedAISource ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
               {translationStale ? <div className="error-notice" role="alert"><span>{messages.translationSourceChanged}</span><Button type="button" variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.reloadContent}</Button></div> : null}
-              <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} isPersisted={selected?.translations.some((translation) => translation.locale === locale) ?? false} draft={draft} previewState={locale === 'zh-Hant' ? undefined : previewStates[locale]} canPreview={Boolean(selected) && !translationStale} onPreview={locale === 'zh-Hant' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} /> }))} />
+              <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} /> }))} />
             </EditorSection>
             {module === 'news' ? <EditorSection title={messages.coverImage}><NewsLayoutPicker value={draft.detailLayout ?? 'top'} onChange={(detailLayout) => setDraft({ ...draft, detailLayout })} /><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
           </fieldset>
@@ -350,24 +366,20 @@ function ModuleFields({ module, draft, onChange }: { module: ContentModule; draf
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
 
-function TranslationFields({ module, locale, isPersisted, draft, previewState, canPreview, onPreview, onChange }: { module: ContentModule; locale: Draft['translations'][number]['locale']; isPersisted: boolean; draft: Draft; previewState?: PreviewState; canPreview: boolean; onPreview?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void }) {
+function TranslationFields({ module, locale, draft, previewState, onRetry, onChange }: { module: ContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
   const value = draft.translations.find((item) => item.locale === locale)!
   const language = contentLocaleLabel(locale)
-  const isDeleted = draft.deleteLocales.includes(locale)
-  const update = (patch: Partial<typeof value>) => onChange({ ...draft, deleteLocales: draft.deleteLocales.filter((item) => item !== locale), translations: draft.translations.map((item) => item.locale === locale ? { ...item, ...patch } : item) })
-  if (isDeleted) return <div className="translation-fields"><Button type="button" variant="secondary" onPress={() => onChange({ ...draft, deleteLocales: draft.deleteLocales.filter((item) => item !== locale) })}>{formatMessage(messages.restoreTranslationFor, { language })}</Button></div>
-  const remove = isPersisted || hasTranslationContent(value) ? <AlertDialog trigger={<Button type="button" variant="danger">{formatMessage(messages.removeTranslationFor, { language })}</Button>} title={formatMessage(messages.removeTranslationTitle, { language })} description={messages.removeTranslationDescription} confirmLabel={messages.removeTranslation} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => onChange({ ...draft, deleteLocales: [...draft.deleteLocales, locale] })} /> : null
-  const previewControls = onPreview ? <>
+  const update = (patch: Partial<typeof value>) => onChange({ ...draft, translations: draft.translations.map((item) => item.locale === locale ? { ...item, ...patch } : item) })
+  const previewControls = onRetry ? <>
     {previewState?.status === 'generated' ? <StatusBadge tone="warning">{messages.generatedPreviewNotSaved}</StatusBadge> : null}
-    {previewState?.status === 'error' ? <div className="error-notice" role="alert"><span>{previewState.message}</span><Button type="button" variant="secondary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language })} onPress={() => void onPreview(previewState.replaceExisting)}>{messages.retry}</Button></div> : null}
-    {isPersisted || hasTranslationContent(value) ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={!canPreview || previewState?.status === 'loading'} aria-label={formatMessage(messages.replaceTranslationPreviewFor, { language })}>{formatMessage(messages.replaceTranslationPreviewFor, { language })}</Button>} title={formatMessage(messages.replaceTranslationPreviewTitle, { language })} description={messages.replaceTranslationPreviewDescription} confirmLabel={messages.replaceTranslationPreview} cancelLabel={messages.cancel} onConfirm={() => onPreview(true)} /> : null}
+    {previewState?.status === 'error' ? <div className="error-notice" role="alert"><span>{previewState.message}</span><Button type="button" variant="secondary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language })} onPress={() => void onRetry(previewState.replaceExisting)}>{messages.retry}</Button></div> : null}
   </> : null
   if (module === 'history') {
     const event = value.body || value.title
-    return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}{remove}</div>
+    return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
-  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{previewControls}{remove}</div>
+  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{previewControls}</div>
 }
 
 function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
@@ -396,22 +408,22 @@ function NewsLayoutPicker({ value, onChange }: { value: NewsDetailLayout; onChan
   return <fieldset className="news-layout-picker"><legend>{messages.detailLayout}</legend><div className="news-layout-options">{options.map((option) => <label className="news-layout-option" key={option.value}><input type="radio" name="news-detail-layout" value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} /><span className={`news-layout-preview news-layout-preview--${option.value}`} aria-hidden="true"><i /><b /></span><span>{option.label}</span></label>)}</div></fieldset>
 }
 
-function EditorSection({ title, children }: { title: string; children: ReactNode }) { return <section className="content-editor-section"><h2>{title}</h2>{children}</section> }
+function EditorSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) { return <section className="content-editor-section"><div className="content-editor-section-header"><h2>{title}</h2>{action}</div>{children}</section> }
 function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledTextArea({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
-function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, deleteLocales: [], translations: contentLocales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
+function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, translations: contentLocales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
 function draftFromItem(module: ContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
-  return { ...draft, ...item, deleteLocales: [], homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
+  return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
-function cleanInput(module: ContentModule, draft: Draft): ContentWriteInput {
+function cleanInput(module: ContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput {
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')
   const completed = source && target
     ? draft.translations.map((value) => value.locale === 'zh-Hans' ? fillBlankZhHans(source, target, simplifiedFields[module]) : value)
     : draft.translations
-  const translations = completed.filter((value) => !draft.deleteLocales.includes(value.locale)).flatMap((value) => {
+  const translations = completed.flatMap((value) => {
     if (module === 'history') {
       const event = (value.body || value.title).trim()
       return event ? [{ ...value, title: event, body: event }] : []
@@ -419,6 +431,7 @@ function cleanInput(module: ContentModule, draft: Draft): ContentWriteInput {
     if (!value.title.trim()) return []
     return [{ ...value, title: value.title.trim() }]
   })
+  const deleteLocales = persistedLocales.filter((locale) => aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) && !hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
   const input = {
     displayDate: draft.displayDate || undefined,
     eventDate: draft.eventDate || undefined,
@@ -429,7 +442,7 @@ function cleanInput(module: ContentModule, draft: Draft): ContentWriteInput {
     featured: false,
     homeEligible: draft.homeEligible,
     translations,
-    deleteLocales: draft.deleteLocales.length ? draft.deleteLocales : undefined,
+    deleteLocales: deleteLocales.length ? deleteLocales : undefined,
   }
   return input
 }
@@ -439,7 +452,7 @@ function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pend
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
 function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; if (item.status === 'publishing' && item.isPublished) return messages.publishingChangesLive; return contentStatusLabel(item.status, messages) }
 function contentLocaleLabel(locale: ContentLocale) { return localeMetadata.find((item) => item.code === locale)!.nativeLabel }
-function hasTranslationContent(value: Draft['translations'][number]) { return Boolean(value.title || value.summary || value.body || value.dateLabel || value.imageAlt) }
+function hasEditableTranslationContent(module: ContentModule, value: Draft['translations'][number]) { return simplifiedFields[module].some((field) => value[field].trim()) }
 function applyContentPreview(module: ContentModule, draft: Draft, preview: TranslationPreview): Draft {
   const translation = draft.translations.find((value) => value.locale === preview.targetLocale)!
   const allowed = module === 'news'
@@ -447,8 +460,9 @@ function applyContentPreview(module: ContentModule, draft: Draft, preview: Trans
     : module === 'history'
       ? { title: preview.translation.title ?? translation.title, body: preview.translation.body ?? translation.body }
       : { title: preview.translation.title ?? translation.title }
-  return { ...draft, deleteLocales: draft.deleteLocales.filter((locale) => locale !== preview.targetLocale), translations: draft.translations.map((value) => value.locale === preview.targetLocale ? { ...value, ...allowed } : value) }
+  return { ...draft, translations: draft.translations.map((value) => value.locale === preview.targetLocale ? { ...value, ...allowed } : value) }
 }
+function translationRetryAfter(error: unknown) { return error instanceof CmsApiError && 'retryAfterSeconds' in error && typeof error.retryAfterSeconds === 'number' ? Math.max(0, Math.ceil(error.retryAfterSeconds)) : 0 }
 function translationErrorMessage(error: unknown, messages: ReturnType<typeof useLocale>['messages']) {
   if (!(error instanceof CmsApiError)) return messages.translationPreviewError
   if (error.status === 412) return messages.translationSourceChanged
