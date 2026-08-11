@@ -56,6 +56,7 @@ export type CampaignDeliveryPage = { items: CampaignDelivery[]; page: number; pe
 export type CampaignTranslation = { subject: string; body: string; clickBehavior?: CampaignClickBehavior; actionUrl?: string }
 export type Campaign = {
   id: string
+  version?: number
   name: string
   channel?: CampaignChannel
   audienceType?: CampaignAudienceType
@@ -81,6 +82,7 @@ export type CampaignInput = {
 export type CampaignPage = { items: Campaign[]; page: number; perPage: number; total: number }
 export type CampaignSchedule = {
   id: string
+  version?: number
   name: string
   channel?: CampaignChannel
   audienceType?: CampaignAudienceType
@@ -111,6 +113,7 @@ export type TranslationPreview = {
   sourceVersion: number
   translation: Record<string, string>
 }
+export type CampaignTranslationTargetLocale = 'en' | 'ja' | 'ko'
 
 export class CmsApi {
   private readonly client: HhcWebClient
@@ -256,6 +259,14 @@ export class CmsApi {
     const requestedLocale: string = targetLocale
     if (!isBulletinEdition(requestedLocale) || requestedLocale === 'zh-Hant') throw new HhcWebApiError(400, 'invalid_translation_request', 'Translation preview unavailable.')
     return this.previewTranslation(`/admin/bulletins/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
+  }
+
+  previewCampaignTranslation(id: string, version: number, targetLocale: CampaignTranslationTargetLocale, replaceExisting: boolean) {
+    return this.previewTranslation(`/admin/campaigns/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
+  }
+
+  previewCampaignScheduleTranslation(id: string, version: number, targetLocale: CampaignTranslationTargetLocale, replaceExisting: boolean) {
+    return this.previewTranslation(`/admin/campaign-schedules/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
   }
 
   private async previewTranslation(path: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {

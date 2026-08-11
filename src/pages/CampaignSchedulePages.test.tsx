@@ -50,4 +50,12 @@ describe('campaign schedule discard navigation', () => {
     expect(router.state.location.pathname).toBe('/campaign-schedules/new')
     expect(name).toHaveValue('Draft schedule')
   })
+
+  it('shows a disabled AI action and save-first hint on a new schedule', () => {
+    renderEditor()
+    expect(screen.getByRole('button', { name: 'Generate AI translations' })).toBeDisabled()
+    expect(screen.getByText('Save the Traditional Chinese content before generating AI translations.')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Basic settings', 'Content', 'Schedule settings'])
+    expect(document.querySelector('.campaign-editor-grid--schedule')).toBeInTheDocument()
+  })
 })

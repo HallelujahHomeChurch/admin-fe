@@ -1,20 +1,23 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/auth-context'
+import { fillBlankCampaignZhHans } from '../lib/campaign-click-behavior'
+import { CmsApiError } from '../lib/cms-api'
 import { LocaleProvider } from '../preferences/locale-context'
 import { CampaignEditorPage } from './CampaignPages'
 
 vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
 
-function renderEditor() {
+function renderEditor(initialEntry = '/campaigns/new') {
   const router = createMemoryRouter([
     { path: '/campaigns/new', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignEditorPage /></ToastProvider></LocaleProvider> },
+    { path: '/campaigns/:campaignId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignEditorPage /></ToastProvider></LocaleProvider> },
     { path: '/campaigns', element: <h1>Newsletter list</h1> },
-  ], { initialEntries: ['/campaigns/new'] })
+  ], { initialEntries: [initialEntry] })
   render(<RouterProvider router={router} />)
   return router
 }
@@ -49,5 +52,63 @@ describe('campaign discard navigation', () => {
 
     expect(router.state.location.pathname).toBe('/campaigns/new')
     expect(name).toHaveValue('Draft newsletter')
+  })
+
+  it('shows but disables AI translation until the new campaign is saved', () => {
+    renderEditor()
+    expect(screen.getByRole('button', { name: 'Generate AI translations' })).toBeDisabled()
+    expect(screen.getByText('Save the Traditional Chinese content before generating AI translations.')).toBeInTheDocument()
+  })
+
+  it('generates three local previews for a saved campaign and confirms replacement', async () => {
+    const item = {
+      id: '10000000-0000-4000-8000-000000000001', version: 7, name: 'Newsletter', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [], status: 'draft', recipientCount: 0,
+      translations: { 'zh-Hant': { subject: '主旨', body: '內容' }, en: { subject: 'Old', body: 'Old body' } }, createdBy: 'user-1', createdAt: '', updatedAt: '',
+    }
+    const preview = vi.fn(async (_id: string, version: number, locale: 'en' | 'ja' | 'ko', replaceExisting: boolean) => ({ sourceLocale: 'zh-Hant' as const, targetLocale: locale, sourceVersion: version, translation: { subject: `${locale} subject`, body: `${locale} body` }, replaceExisting }))
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Replace and generate' }))
+
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
+    expect(preview.mock.calls.every((call) => call[3] === true)).toBe(true)
+    await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
+    expect(screen.getByLabelText('Subject')).toHaveValue('ja subject')
+    expect(screen.getByText('AI-generated preview · Not saved')).toBeInTheDocument()
+  })
+
+  it('preserves successful sibling previews and displays the shared cooldown', async () => {
+    const item = {
+      id: '10000000-0000-4000-8000-000000000001', version: 7, name: 'Newsletter', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [], status: 'draft', recipientCount: 0,
+      translations: { 'zh-Hant': { subject: '主旨', body: '內容' } }, createdBy: 'user-1', createdAt: '', updatedAt: '',
+    }
+    const preview = vi.fn(async (_id: string, version: number, locale: 'en' | 'ja' | 'ko') => {
+      if (locale === 'ja') throw Object.assign(new CmsApiError(429, 'translation_rate_limited', ''), { retryAfterSeconds: 73 })
+      return { sourceLocale: 'zh-Hant' as const, targetLocale: locale, sourceVersion: version, translation: { subject: `${locale} subject`, body: `${locale} body` } }
+    })
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
+    expect(screen.getByRole('button', { name: 'Try again in 73 seconds' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('tab', { name: 'English' }))
+    expect(screen.getByLabelText('Subject')).toHaveValue('en subject')
+    await userEvent.click(screen.getByRole('tab', { name: '한국어' }))
+    expect(screen.getByLabelText('Subject')).toHaveValue('ko subject')
+    await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
+    expect(screen.getByText('Too many translation requests. Try again later.')).toBeInTheDocument()
+  })
+})
+
+describe('campaign Simplified Chinese completion', () => {
+  it('fills only blank fields and preserves editor copy', () => {
+    const result = fillBlankCampaignZhHans({
+      'zh-Hant': { subject: '聚會提醒', body: '請攜帶聖經。' },
+      'zh-Hans': { subject: '自訂标题', body: '' },
+    })
+    expect(result['zh-Hans']).toEqual({ subject: '自訂标题', body: '请携带圣经。' })
   })
 })
