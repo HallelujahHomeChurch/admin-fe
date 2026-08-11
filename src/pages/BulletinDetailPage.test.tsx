@@ -1,11 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import type { ReactNode } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/auth-context'
+import { CmsApiError, type BulletinIssue } from '../lib/cms-api'
 import { LocaleProvider } from '../preferences/locale-context'
 import { BulletinDetailPage } from './BulletinDetailPage'
 import { CmsPage } from './CmsPage'
@@ -55,10 +56,21 @@ const cmsApi = {
   deleteBulletinVersion: vi.fn(),
   listBulletinRevisions: vi.fn(),
   restoreBulletinRevision: vi.fn(),
+  previewBulletinTranslation: vi.fn(),
 }
 
 function Providers({ children }: { children: ReactNode }) {
   return <LocaleProvider><ToastProvider dismissLabel="Close">{children}</ToastProvider></LocaleProvider>
+}
+
+function renderDetail() {
+  const router = createMemoryRouter([
+    { path: '/content/bulletins/:issueId', element: <Providers><Link to="/other">Other navigation</Link><BulletinDetailPage /></Providers> },
+    { path: '/content/bulletins', element: <h1>Bulletin list</h1> },
+    { path: '/other', element: <h1>Other page</h1> },
+  ], { initialEntries: ['/content/bulletins/issue-1'] })
+  render(<RouterProvider router={router} />)
+  return router
 }
 
 describe('weekly bulletin routes', () => {
@@ -86,29 +98,279 @@ describe('weekly bulletin routes', () => {
   })
 
   it('loads one issue and exposes all locale upload rows', async () => {
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
     expect(await screen.findByRole('heading', { name: 'Issue 1732' })).toBeInTheDocument()
     expect(cmsApi.getBulletin).toHaveBeenCalledWith('issue-1', expect.any(AbortSignal))
-    expect(screen.getByText('Traditional Chinese')).toBeInTheDocument()
-    expect(screen.getByText('Simplified Chinese')).toBeInTheDocument()
+    expect(screen.getByText('繁體中文')).toBeInTheDocument()
+    expect(screen.getByText('简体中文')).toBeInTheDocument()
     expect(screen.getByText('English')).toBeInTheDocument()
+    expect(screen.getByText('日本語')).toBeInTheDocument()
+    expect(screen.getByText('한국어')).toBeInTheDocument()
     expect(screen.getByText('weekly.pdf')).toBeInTheDocument()
     expect(await screen.findByText('Security scan complete')).toHaveClass('hhc-status-badge--success')
     expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledWith('issue-1', 'asset-1', expect.any(AbortSignal))
-    expect(screen.getAllByText('Not uploaded')).toHaveLength(2)
+    expect(screen.getAllByText('Not uploaded')).toHaveLength(4)
 
-    const localeRow = screen.getByText('Traditional Chinese').closest('.cms-locale-row')
+    const localeRow = screen.getByText('繁體中文').closest('.cms-locale-row')
     expect(localeRow).not.toBeNull()
     expect(within(localeRow as HTMLElement).getByText('Draft')).toBeInTheDocument()
     expect(within(localeRow as HTMLElement).getByText('weekly.pdf').closest('.cms-file-meta')).not.toBeNull()
     expect(localeRow?.querySelector('.cms-locale-main')).not.toBeNull()
+  })
+
+  it('keeps missing-locale previews local, protects them from navigation, and prefills upload metadata', async () => {
+    cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => ({
+      sourceLocale: 'zh-Hant',
+      targetLocale: locale,
+      sourceVersion: version,
+      translation: { title: `AI ${locale} title`, subtitle: `AI ${locale} subtitle`, body: 'must not be applied' },
+    }))
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(4))
+    expect(cmsApi.previewBulletinTranslation.mock.calls.every((call) => call[3] === false)).toBe(true)
+    expect(cmsApi.updateBulletinVersion).not.toHaveBeenCalled()
+    expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Publish 繁體中文' })).toBeDisabled()
+
+    const japaneseRow = screen.getByText('日本語').closest('.cms-locale-row') as HTMLElement
+    expect(within(japaneseRow).getByDisplayValue('AI ja title')).toBeInTheDocument()
+    expect(within(japaneseRow).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
+    await userEvent.click(within(japaneseRow).getByRole('button', { name: 'Upload PDF for 日本語' }))
+    const uploadDialog = screen.getByRole('dialog')
+    expect(within(uploadDialog).getByLabelText('Title')).toHaveValue('AI ja title')
+    expect(within(uploadDialog).getByLabelText('Subtitle')).toHaveValue('AI ja subtitle')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Bulletin list' })).not.toBeInTheDocument()
+  })
+
+  it('blocks sidebar-style SPA navigation while a local preview is dirty', async () => {
+    cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => ({ sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, subtitle: '' } }))
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Other navigation' }))
+
+    expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Other page' })).not.toBeInTheDocument()
+  })
+
+  it('preserves sibling local previews after attaching one locale PDF', async () => {
+    cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => ({ sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale} title`, subtitle: `AI ${locale} subtitle` } }))
+    cmsApi.completeBulletinUpload.mockResolvedValue({
+      ...issue,
+      version: 3,
+      versions: [...issue.versions, { ...issue.versions[0], id: 'version-ja', locale: 'ja', title: 'AI ja title', subtitle: 'AI ja subtitle', pdfAssetId: 'asset-2', pdfFileName: 'japanese.pdf' }],
+    })
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    const japaneseRow = screen.getByText('日本語').closest('.cms-locale-row') as HTMLElement
+    await userEvent.click(within(japaneseRow).getByRole('button', { name: 'Upload PDF for 日本語' }))
+    await userEvent.upload(within(screen.getByRole('dialog')).getByLabelText('PDF file'), new File(['pdf'], 'japanese.pdf', { type: 'application/pdf' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Upload and attach' }))
+
+    await waitFor(() => expect(cmsApi.completeBulletinUpload).toHaveBeenCalled())
+    const koreanRow = screen.getByText('한국어').closest('.cms-locale-row') as HTMLElement
+    expect(within(koreanRow).getByDisplayValue('AI ko title')).toBeInTheDocument()
+    expect(within(koreanRow).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
+  })
+
+  it('preserves dirty metadata, existing-locale replacement, and sibling previews while replacing another PDF', async () => {
+    const englishVersion = { ...issue.versions[0], id: 'version-en', locale: 'en' as const, title: 'Manual English', subtitle: '' }
+    const bilingualIssue = { ...issue, versions: [...issue.versions, englishVersion] }
+    cmsApi.getBulletin.mockResolvedValue(bilingualIssue)
+    cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => ({ sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: locale === 'en' ? 'Replacement English' : `AI ${locale}`, subtitle: '' } }))
+    cmsApi.completeBulletinUpload.mockResolvedValue({ ...bilingualIssue, version: 3, versions: [{ ...issue.versions[0], pdfAssetId: 'asset-2', pdfFileName: 'replacement.pdf' }, englishVersion] })
+    renderDetail()
+
+    const englishRow = (await screen.findByText('English')).closest('.cms-locale-row') as HTMLElement
+    await userEvent.click(within(englishRow).getByRole('button', { name: 'Replace English preview' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Replace preview' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Generate all missing translations' }))
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Issue number' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
+    const sourceRow = screen.getByText('繁體中文').closest('.cms-locale-row') as HTMLElement
+    await userEvent.click(within(sourceRow).getByRole('button', { name: 'Upload PDF for 繁體中文' }))
+    await userEvent.upload(within(screen.getByRole('dialog')).getByLabelText('PDF file'), new File(['pdf'], 'replacement.pdf', { type: 'application/pdf' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Upload and attach' }))
+    await waitFor(() => expect(cmsApi.completeBulletinUpload).toHaveBeenCalled())
+
+    expect(screen.getByRole('textbox', { name: 'Issue number' })).toHaveValue('1800')
+    expect(within(englishRow).getByDisplayValue('Replacement English')).toBeInTheDocument()
+    const koreanRow = screen.getByText('한국어').closest('.cms-locale-row') as HTMLElement
+    expect(within(koreanRow).getByDisplayValue('AI ko')).toBeInTheDocument()
+  })
+
+  it('preserves dirty metadata and sibling previews when deleting one bulletin locale', async () => {
+    cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => ({ sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, subtitle: '' } }))
+    cmsApi.deleteBulletinVersion.mockResolvedValue({ ...issue, version: 3, versions: [] })
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Issue number' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
+    const sourceRow = screen.getByText('繁體中文').closest('.cms-locale-row') as HTMLElement
+    await userEvent.click(within(sourceRow).getByRole('button', { name: 'Remove' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(cmsApi.deleteBulletinVersion).toHaveBeenCalled())
+
+    expect(screen.getByRole('textbox', { name: 'Issue number' })).toHaveValue('1800')
+    const koreanRow = screen.getByText('한국어').closest('.cms-locale-row') as HTMLElement
+    expect(within(koreanRow).getByDisplayValue('AI ko')).toBeInTheDocument()
+  })
+
+  it('disables bulletin revision restore while local metadata is dirty', async () => {
+    cmsApi.listBulletinRevisions.mockResolvedValue([{ version: 2, snapshot: issue, createdAt: issue.updatedAt, createdBy: issue.updatedBy }])
+    renderDetail()
+
+    await userEvent.clear(await screen.findByRole('textbox', { name: 'Issue number' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
+    await userEvent.click(screen.getByRole('button', { name: 'Revisions' }))
+    const restore = await screen.findByRole('button', { name: 'Restore' })
+    expect(restore).toBeDisabled()
+    fireEvent.click(restore)
+    expect(cmsApi.restoreBulletinRevision).not.toHaveBeenCalled()
+  })
+
+  it('requires discard confirmation before generic error Retry reloads dirty bulletin metadata', async () => {
+    cmsApi.updateBulletin.mockRejectedValue(new Error('save failed'))
+    renderDetail()
+
+    await userEvent.clear(await screen.findByRole('textbox', { name: 'Issue number' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+
+    expect(screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    await waitFor(() => expect(cmsApi.getBulletin).toHaveBeenCalledTimes(2))
+  })
+
+  it('hides every bulletin translation control from read-only staff', async () => {
+    cmsApi.getBulletin.mockResolvedValue({ ...issue, versions: [...issue.versions, { ...issue.versions[0], id: 'version-en', locale: 'en', title: 'English' }] })
+    vi.mocked(useAuth).mockReturnValue({ cmsApi, profile: { permissions: ['cms:read'] } } as never)
+    renderDetail()
+
+    await screen.findByRole('heading', { name: 'Issue 1732' })
+    expect(screen.queryByRole('button', { name: 'Generate all missing translations' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Replace English preview' })).not.toBeInTheDocument()
+    expect(cmsApi.previewBulletinTranslation).not.toHaveBeenCalled()
+  })
+
+  it('disables batch and replacement translation controls while publishing', async () => {
+    const englishVersion = { ...issue.versions[0], id: 'version-en', locale: 'en' as const, title: 'Manual English' }
+    cmsApi.getBulletin.mockResolvedValue({ ...issue, status: 'publishing', versions: [...issue.versions, englishVersion] })
+    renderDetail()
+
+    const batch = await screen.findByRole('button', { name: 'Generate all missing translations' })
+    const replace = screen.getByRole('button', { name: 'Replace English preview' })
+    expect(batch).toBeDisabled()
+    expect(replace).toBeDisabled()
+    fireEvent.click(batch)
+    fireEvent.click(replace)
+    expect(cmsApi.previewBulletinTranslation).not.toHaveBeenCalled()
+  })
+
+  it('disables translation retry and handler invocation while unpublishing', async () => {
+    const pendingIssue: BulletinIssue = { ...issue }
+    cmsApi.getBulletin.mockResolvedValue(pendingIssue)
+    cmsApi.previewBulletinTranslation.mockRejectedValue(new CmsApiError(502, 'translation_provider_error', ''))
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    const retry = await screen.findByRole('button', { name: 'Retry 日本語 preview' })
+    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(4))
+    pendingIssue.status = 'unpublishing'
+    fireEvent.change(screen.getByRole('textbox', { name: 'Issue number' }), { target: { value: '1800' } })
+
+    expect(retry).toBeDisabled()
+    fireEvent.click(retry)
+    expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(4)
+  })
+
+  it('requires discard confirmation before stale-source reload when another locale preview succeeded', async () => {
+    cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => {
+      if (locale === 'en') throw new CmsApiError(412, 'version_mismatch', '')
+      return { sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, subtitle: '' } }
+    })
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Reload content' }))
+
+    expect(screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    await waitFor(() => expect(cmsApi.getBulletin).toHaveBeenCalledTimes(2))
+  })
+
+  it('retries a failed bulletin batch target with its original non-replacement mode', async () => {
+    let simplifiedAttempts = 0
+    cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => {
+      if (locale === 'zh-Hans' && simplifiedAttempts++ === 0) throw new CmsApiError(502, 'translation_provider_error', '')
+      return { sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, subtitle: '' } }
+    })
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    const row = screen.getByText('简体中文').closest('.cms-locale-row') as HTMLElement
+    await userEvent.click(within(row).getByRole('button', { name: 'Retry 简体中文 preview' }))
+
+    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenLastCalledWith('issue-1', 2, 'zh-Hans', false))
+  })
+
+  it('confirms a bulletin replacement preview and persists it only through Save Draft', async () => {
+    const englishVersion = { ...issue.versions[0], id: 'version-en', locale: 'en' as const, title: 'Manual English', subtitle: 'Manual subtitle' }
+    const bilingualIssue = { ...issue, versions: [...issue.versions, englishVersion] }
+    cmsApi.getBulletin.mockResolvedValue(bilingualIssue)
+    cmsApi.previewBulletinTranslation.mockResolvedValue({ sourceLocale: 'zh-Hant', targetLocale: 'en', sourceVersion: 2, translation: { title: 'Replacement bulletin', subtitle: 'Replacement subtitle' } })
+    cmsApi.updateBulletinVersion.mockResolvedValue({ ...bilingualIssue, version: 3, versions: [...issue.versions, { ...englishVersion, title: 'Replacement bulletin', subtitle: 'Replacement subtitle' }] })
+    renderDetail()
+
+    const row = (await screen.findByText('English')).closest('.cms-locale-row') as HTMLElement
+    await userEvent.click(within(row).getByRole('button', { name: 'Replace English preview' }))
+    expect(cmsApi.previewBulletinTranslation).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Replace preview' }))
+    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledWith('issue-1', 2, 'en', true))
+    expect(cmsApi.updateBulletinVersion).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(cmsApi.updateBulletinVersion).toHaveBeenCalledWith('issue-1', 'en', 2, 'Replacement bulletin', 'Replacement subtitle'))
+  })
+
+  it('keeps generated missing-locale previews after saving metadata and an existing locale', async () => {
+    const englishVersion = { ...issue.versions[0], id: 'version-en', locale: 'en' as const, title: 'Manual English', subtitle: '' }
+    const bilingualIssue = { ...issue, versions: [...issue.versions, englishVersion] }
+    cmsApi.getBulletin.mockResolvedValue(bilingualIssue)
+    cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => ({ sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, subtitle: '' } }))
+    cmsApi.updateBulletin.mockResolvedValue({ ...bilingualIssue, issueNumber: 1800, version: 3 })
+    cmsApi.updateBulletinVersion.mockResolvedValue({ ...bilingualIssue, issueNumber: 1800, version: 4, versions: [...issue.versions, { ...englishVersion, title: 'Saved English' }] })
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(3))
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Issue number' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
+    const englishRow = screen.getByText('English').closest('.cms-locale-row') as HTMLElement
+    await userEvent.clear(within(englishRow).getByLabelText('Title'))
+    await userEvent.type(within(englishRow).getByLabelText('Title'), 'Edited English')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(cmsApi.updateBulletinVersion).toHaveBeenCalledWith('issue-1', 'en', 3, 'Edited English', ''))
+
+    expect(screen.getByRole('textbox', { name: 'Issue number' })).toHaveValue('1800')
+    expect(within(englishRow).getByDisplayValue('Saved English')).toBeInTheDocument()
+    for (const [language, title] of [['日本語', 'AI ja'], ['한국어', 'AI ko']]) {
+      const row = screen.getByText(language).closest('.cms-locale-row') as HTMLElement
+      expect(within(row).getByDisplayValue(title)).toBeInTheDocument()
+      expect(within(row).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
+    }
   })
 
   it('renders published bulletin metadata as read-only values', async () => {
@@ -117,13 +379,7 @@ describe('weekly bulletin routes', () => {
       status: 'published',
       versions: [{ ...issue.versions[0], status: 'published' }],
     })
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
     const summary = await screen.findByText('1732')
     expect(summary.closest('.bulletin-basic-summary')).not.toBeNull()
@@ -138,13 +394,7 @@ describe('weekly bulletin routes', () => {
     })
     cmsApi.getBulletinAssetStatus.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'failed', processingStatus: 'not_required', retryable: true })
     cmsApi.retryBulletinAssetScan.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
     expect(await screen.findByText('Security scan failed')).toBeInTheDocument()
     expect(screen.queryByText('asset scan status failed')).not.toBeInTheDocument()
@@ -154,15 +404,9 @@ describe('weekly bulletin routes', () => {
   })
 
   it('replaces an existing PDF without leaving the upload dialog open', async () => {
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for 繁體中文' }))
     const file = new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' })
     await userEvent.upload(screen.getByLabelText('PDF file'), file)
     await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
@@ -180,15 +424,9 @@ describe('weekly bulletin routes', () => {
       .mockRejectedValueOnce({ status: 409 })
       .mockResolvedValueOnce({ ...issue, version: 4, versions: [{ ...issue.versions[0], pdfAssetId: 'asset-2', pdfFileName: 'replacement.pdf', version: 2 }] })
     cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3 })
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for 繁體中文' }))
     await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
     await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
 
@@ -199,13 +437,7 @@ describe('weekly bulletin routes', () => {
 
   it('deletes the loaded issue with explicit confirmation', async () => {
     cmsApi.deleteBulletin.mockResolvedValue(undefined)
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -214,15 +446,9 @@ describe('weekly bulletin routes', () => {
 
   it('publishes with subscriber notification selected by default', async () => {
     cmsApi.publishBulletin.mockResolvedValue(issue)
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
     expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
@@ -230,18 +456,32 @@ describe('weekly bulletin routes', () => {
     expect(await screen.findByText('Publishing started. A notification will be queued after the bulletin is public.')).toBeInTheDocument()
   })
 
+  it('guards the bulletin publish handler if metadata becomes dirty after the modal opens', async () => {
+    renderDetail()
+
+    const row = (await screen.findByText('繁體中文')).closest('.cms-locale-row') as HTMLElement
+    await userEvent.click(within(row).getByRole('button', { name: 'Publish 繁體中文' }))
+    fireEvent.change(row.querySelector('input')!, { target: { value: 'Dirty after opening' } })
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Publish' }))
+
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it('disables bulletin unpublish while published metadata is dirty', async () => {
+    cmsApi.getBulletin.mockResolvedValue({ ...issue, status: 'published', versions: [{ ...issue.versions[0], status: 'published' }] })
+    renderDetail()
+
+    const row = (await screen.findByText('繁體中文')).closest('.cms-locale-row') as HTMLElement
+    await userEvent.type(within(row).getAllByRole('textbox')[0], ' dirty')
+    expect(within(row).getByRole('button', { name: 'Unpublish 繁體中文' })).toBeDisabled()
+  })
+
   it('does not offer another notification after one is already queued', async () => {
     cmsApi.getBulletin.mockResolvedValue({ ...issue, notificationStatus: 'queued' })
     cmsApi.publishBulletin.mockResolvedValue(issue)
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
     expect(screen.queryByRole('switch', { name: 'Notify subscribers' })).not.toBeInTheDocument()
     expect(screen.getByText('Subscribers were already notified for this issue.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
@@ -251,15 +491,9 @@ describe('weekly bulletin routes', () => {
 
   it('publishes without notification when the editor turns it off', async () => {
     cmsApi.publishBulletin.mockResolvedValue(issue)
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
     await userEvent.click(screen.getByRole('switch', { name: 'Notify subscribers' }))
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
@@ -268,15 +502,9 @@ describe('weekly bulletin routes', () => {
 
   it('offers notification retry after a previous failure', async () => {
     cmsApi.getBulletin.mockResolvedValue({ ...issue, notificationStatus: 'failed' })
-    render(
-      <Providers>
-        <MemoryRouter initialEntries={['/content/bulletins/issue-1']}>
-          <Routes><Route path="/content/bulletins/:issueId" element={<BulletinDetailPage />} /></Routes>
-        </MemoryRouter>
-      </Providers>,
-    )
+    renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
     expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
     expect(screen.getByText('The last notification could not be queued. Try again after this publication.')).toBeInTheDocument()
   })

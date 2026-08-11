@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { ContentItem, ContentModule, ContentStatus } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
+import { contentLocales } from '../../preferences/preferences'
 
 const contentStatuses: ContentStatus[] = ['draft', 'publishing', 'published', 'publish_failed', 'unpublishing', 'unpublish_failed', 'unpublished']
 const PAGE_SIZE = 20
@@ -107,7 +108,7 @@ function ContentRow({ module, item, canDelete, onDelete }: { module: ContentModu
       <td data-column-kind="primary"><Link className="table-row-action" to={`/content/${module}/${item.id}`}>{title}</Link></td>
       {module === 'history' ? <td>{item.eventDate || translation?.dateLabel || messages.none}</td> : null}
       {module === 'videos' ? <td>{item.youtubeVideoId}</td> : null}
-      <td>{item.translations.length}/3</td>
+      <td>{item.translations.length}/{contentLocales.length}</td>
       {module === 'videos' ? <td>{item.homeEligible ? messages.enabled : messages.off}</td> : null}
       <td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td>
       {module === 'news' ? <td>{item.displayDate || messages.none}</td> : null}

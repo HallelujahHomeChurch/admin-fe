@@ -1,3 +1,4 @@
+import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
   BulletinLocale,
@@ -14,6 +15,7 @@ import type {
   CampaignSchedule,
   CampaignScheduleInput,
 } from './cms-api'
+import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
 const initialBulletins: BulletinIssue[] = [
@@ -94,6 +96,14 @@ export class MockCmsApi {
   }
   async getBulletin(id: string) {
     return structuredClone(findBulletin(id))
+  }
+  async previewBulletinTranslation(id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
+    const issue = findBulletin(id)
+    if (issue.version !== version) throw new CmsApiError(412, 'version_mismatch', 'Translation preview unavailable.')
+    if (issue.versions.some((item) => item.locale === targetLocale) && !replaceExisting) throw new CmsApiError(409, 'translation_exists', 'Translation preview unavailable.')
+    const source = issue.versions.find((item) => item.locale === 'zh-Hant')
+    if (!source) throw new CmsApiError(409, 'translation_source_missing', 'Translation preview unavailable.')
+    return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation: { title: `${source.title} (${targetLocale})`, subtitle: source.subtitle } }
   }
   async createBulletin(issueNumber: number, issueDate: string) {
     const existing = bulletins.find((item) => item.issueDate === issueDate)
@@ -206,6 +216,17 @@ export class MockCmsApi {
     return { data: structuredClone(filtered.slice((page - 1) * pageSize, page * pageSize)), meta: { page, pageSize, total: filtered.length } }
   }
   async getContent(module: ContentModule, id: string) { return structuredClone(findContent(module, id)) }
+  async previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
+    const item = findContent(module, id)
+    if (item.version !== version) throw new CmsApiError(412, 'version_mismatch', 'Translation preview unavailable.')
+    if (item.translations.some((value) => value.locale === targetLocale) && !replaceExisting) throw new CmsApiError(409, 'translation_exists', 'Translation preview unavailable.')
+    const source = item.translations.find((value) => value.locale === 'zh-Hant')
+    if (!source) throw new CmsApiError(409, 'translation_source_missing', 'Translation preview unavailable.')
+    const translation: Record<string, string> = module === 'news'
+      ? { title: `${source.title} (${targetLocale})`, body: source.body ?? '', imageAlt: source.imageAlt ?? '' }
+      : module === 'history' ? { title: `${source.title} (${targetLocale})`, body: source.body ?? '' } : { title: `${source.title} (${targetLocale})` }
+    return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation }
+  }
   async createContent(module: ContentModule, input: ContentWriteInput) {
     const item: ContentItem = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
     contentItems.unshift(item)

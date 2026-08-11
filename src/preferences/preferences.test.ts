@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { applyTheme, getInitialLocale, getInitialTheme } from './preferences'
+import { applyTheme, getAdminLocaleCookie, getInitialAdminUiLocale, getInitialLocale, getInitialTheme } from './preferences'
 
 describe('shared account preferences', () => {
   it('reads supported locale and theme cookies', () => {
@@ -20,5 +20,19 @@ describe('shared account preferences', () => {
 
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
     expect(document.documentElement).toHaveClass('dark')
+  })
+
+  it('isolates the Admin locale cookie from the public site cookie', () => {
+    expect(getInitialAdminUiLocale('hhc_locale=zh-Hant', ['ja-JP'])).toBe('en')
+    expect(getInitialAdminUiLocale('hhc_admin_locale=zh-Hans; hhc_locale=en', ['en-US'])).toBe('zh-Hans')
+  })
+
+  it('writes a host-only Admin locale cookie that can be read after reload', () => {
+    const cookie = getAdminLocaleCookie('zh-Hant', { hostname: 'admin.alive.org.tw', protocol: 'https:' })
+
+    expect(cookie).toContain('hhc_admin_locale=zh-Hant')
+    expect(cookie).toContain('Secure')
+    expect(cookie).not.toContain('Domain=')
+    expect(getInitialAdminUiLocale(cookie, ['en-US'])).toBe('zh-Hant')
   })
 })

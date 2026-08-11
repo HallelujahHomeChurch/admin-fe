@@ -1,7 +1,7 @@
 /* oxlint-disable react/only-export-components */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { getInitialLocale, type Locale } from './preferences'
+import { getAdminLocaleCookie, getInitialAdminUiLocale, type AdminUiLocale } from './preferences'
 
 const messages = {
   'zh-Hant': {
@@ -345,6 +345,26 @@ const messages = {
     selectItem: '編輯',
     newItem: '新增 {module}',
     contentLocale: '內容語言',
+    removeTranslationFor: '移除{language}翻譯',
+    removeTranslationTitle: '移除{language}翻譯？',
+    removeTranslationDescription: '儲存草稿後才會刪除此語言版本；儲存前仍可還原。',
+    removeTranslation: '移除翻譯',
+    restoreTranslationFor: '還原{language}翻譯',
+    generateMissingTranslations: '產生缺少的翻譯',
+    generatingTranslations: '正在產生翻譯',
+    generatedPreviewNotSaved: 'AI 產生的預覽 · 尚未儲存',
+    replaceTranslationPreviewFor: '取代{language}預覽',
+    replaceTranslationPreviewTitle: '取代{language}預覽？',
+    replaceTranslationPreviewDescription: '這會以新的 AI 預覽取代目前內容，但不會自動儲存。',
+    replaceTranslationPreview: '取代預覽',
+    retryTranslationPreviewFor: '重試{language}預覽',
+    translationSourceChanged: '已儲存的繁體中文來源已變更。重新載入後才能再次產生。',
+    reloadContent: '重新載入',
+    translationUnavailable: '目前未啟用翻譯功能。',
+    translationRateLimited: '翻譯要求過多，請稍後重試。',
+    translationProviderError: '翻譯服務暫時無法使用，請重試。',
+    translationTimeout: '翻譯逾時，請重試。',
+    translationPreviewError: '無法產生翻譯預覽，請重試。',
     coverImage: '消息圖片',
     detailImage: '詳情頁圖片',
     detailImageHint: '顯示於最新消息詳情頁。選填。',
@@ -783,6 +803,26 @@ const messages = {
     selectItem: '编辑',
     newItem: '新增 {module}',
     contentLocale: '内容语言',
+    removeTranslationFor: '移除{language}翻译',
+    removeTranslationTitle: '移除{language}翻译？',
+    removeTranslationDescription: '保存草稿后才会删除此语言版本；保存前仍可恢复。',
+    removeTranslation: '移除翻译',
+    restoreTranslationFor: '恢复{language}翻译',
+    generateMissingTranslations: '生成缺少的翻译',
+    generatingTranslations: '正在生成翻译',
+    generatedPreviewNotSaved: 'AI 生成的预览 · 尚未保存',
+    replaceTranslationPreviewFor: '替换{language}预览',
+    replaceTranslationPreviewTitle: '替换{language}预览？',
+    replaceTranslationPreviewDescription: '这会以新的 AI 预览替换当前内容，但不会自动保存。',
+    replaceTranslationPreview: '替换预览',
+    retryTranslationPreviewFor: '重试{language}预览',
+    translationSourceChanged: '已保存的繁体中文来源已更改。重新加载后才能再次生成。',
+    reloadContent: '重新加载',
+    translationUnavailable: '目前未启用翻译功能。',
+    translationRateLimited: '翻译请求过多，请稍后重试。',
+    translationProviderError: '翻译服务暂时无法使用，请重试。',
+    translationTimeout: '翻译超时，请重试。',
+    translationPreviewError: '无法生成翻译预览，请重试。',
     coverImage: '消息图片',
     detailImage: '详情页图片',
     detailImageHint: '显示于最新消息详情页。选填。',
@@ -1221,6 +1261,26 @@ const messages = {
     selectItem: 'Edit',
     newItem: 'New {module}',
     contentLocale: 'Content locale',
+    removeTranslationFor: 'Remove {language} translation',
+    removeTranslationTitle: 'Remove {language} translation?',
+    removeTranslationDescription: 'This locale is deleted only after you save. You can restore it before then.',
+    removeTranslation: 'Remove translation',
+    restoreTranslationFor: 'Restore {language} translation',
+    generateMissingTranslations: 'Generate all missing translations',
+    generatingTranslations: 'Generating translations',
+    generatedPreviewNotSaved: 'AI-generated preview · Not saved',
+    replaceTranslationPreviewFor: 'Replace {language} preview',
+    replaceTranslationPreviewTitle: 'Replace {language} preview?',
+    replaceTranslationPreviewDescription: 'This replaces the current content with a new AI preview. It will not save automatically.',
+    replaceTranslationPreview: 'Replace preview',
+    retryTranslationPreviewFor: 'Retry {language} preview',
+    translationSourceChanged: 'The saved Traditional Chinese source changed. Reload before generating again.',
+    reloadContent: 'Reload content',
+    translationUnavailable: 'Translation is not enabled right now.',
+    translationRateLimited: 'Too many translation requests. Try again later.',
+    translationProviderError: 'The translation service is temporarily unavailable. Try again.',
+    translationTimeout: 'Translation timed out. Try again.',
+    translationPreviewError: 'Could not generate the translation preview. Try again.',
     coverImage: 'News images',
     detailImage: 'Detail image',
     detailImageHint: 'Shown on the news detail page. Optional.',
@@ -1318,23 +1378,28 @@ const messages = {
     contentDeleted: 'Content deleted.',
     deleteContentError: 'Unable to delete this content. Unpublish it first, then reload and try again.',
   },
-} satisfies Record<Locale, Record<string, string>>
+} satisfies Record<AdminUiLocale, Record<string, string>>
 
 type LocaleContextValue = {
-  locale: Locale
-  messages: (typeof messages)[Locale]
+  locale: AdminUiLocale
+  messages: (typeof messages)[AdminUiLocale]
+  setLocale: (locale: AdminUiLocale) => void
 }
 
-const LocaleContext = createContext<LocaleContextValue>({ locale: 'en', messages: messages.en })
+const LocaleContext = createContext<LocaleContextValue>({ locale: 'en', messages: messages.en, setLocale: () => undefined })
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale] = useState(() =>
-    getInitialLocale(
+  const [locale, setLocaleState] = useState(() =>
+    getInitialAdminUiLocale(
       typeof document === 'undefined' ? '' : document.cookie,
       typeof navigator === 'undefined' ? ['en'] : navigator.languages,
     ),
   )
-  const value = useMemo(() => ({ locale, messages: messages[locale] }), [locale])
+  const setLocale = useCallback((nextLocale: AdminUiLocale) => {
+    document.cookie = getAdminLocaleCookie(nextLocale)
+    setLocaleState(nextLocale)
+  }, [])
+  const value = useMemo(() => ({ locale, messages: messages[locale], setLocale }), [locale, setLocale])
 
   useEffect(() => {
     document.documentElement.lang = locale

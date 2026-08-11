@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import type { ReactNode } from 'react'
@@ -6,6 +6,7 @@ import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-ro
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../../auth/auth-context'
+import { CmsApiError, type ContentWriteInput } from '../../lib/cms-api'
 import { LocaleProvider } from '../../preferences/locale-context'
 import { ContentEditorPage } from './ContentEditorPage'
 import { ContentModulePage } from './ContentModulePage'
@@ -44,6 +45,7 @@ const cmsApi = {
   getNewsCoverStatus: vi.fn(),
   retryNewsCoverScan: vi.fn(),
   uploadFile: vi.fn(),
+  previewContentTranslation: vi.fn(),
 }
 
 function Providers({ children }: { children: ReactNode }) {
@@ -106,6 +108,242 @@ describe('typed content routes', () => {
     ))
   })
 
+  it('retains Japanese and Korean translations when saving an unrelated change', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      translations: [
+        ...item.translations,
+        { locale: 'ja', title: '夏の集い', summary: '案内', body: '本文そのまま', imageAlt: '表紙' },
+        { locale: 'ko', title: '여름 모임', summary: '안내', body: '본문 그대로', imageAlt: '표지' },
+      ],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('tab', { name: '日本語' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('夏の集い')
+    await userEvent.click(screen.getByRole('radio', { name: 'Image right' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({
+        translations: expect.arrayContaining([
+          { locale: 'ja', title: '夏の集い', summary: '案内', body: '本文そのまま', dateLabel: '', imageAlt: '表紙' },
+          { locale: 'ko', title: '여름 모임', summary: '안내', body: '본문 그대로', dateLabel: '', imageAlt: '표지' },
+        ]),
+      }),
+    ))
+  })
+
+  it('deletes a translation only after confirmation and can restore it before save', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      translations: [...item.translations, { locale: 'ja', title: '夏の集い', body: '本文', imageAlt: '表紙' }],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('tab', { name: '日本語' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 日本語 translation' }))
+    expect(screen.getByRole('alertdialog', { name: 'Remove 日本語 translation?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove translation' }))
+    expect(screen.getByRole('button', { name: 'Restore 日本語 translation' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Restore 日本語 translation' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('夏の集い')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 日本語 translation' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove translation' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({ deleteLocales: ['ja'] }),
+    ))
+  })
+
+  it('keeps explicit deletion available after clearing every persisted locale field', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      translations: [...item.translations, { locale: 'ja', title: '夏の集い', body: '本文', imageAlt: '表紙' }],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('tab', { name: '日本語' }))
+    await userEvent.clear(screen.getByLabelText('Title'))
+    await userEvent.clear(screen.getByLabelText('Body'))
+    await userEvent.clear(screen.getByLabelText('Image description'))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 日本語 translation' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove translation' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({ deleteLocales: ['ja'] }),
+    ))
+  })
+
+  it('reports completion against all five content locales', async () => {
+    render(<Providers><MemoryRouter initialEntries={['/content/news']}><ContentModulePage module="news" /></MemoryRouter></Providers>)
+
+    expect(await screen.findByText('1/5')).toBeInTheDocument()
+  })
+
+  it('previews only saved-row-missing locales, preserves partial successes, and requires Save Draft', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      translations: [...item.translations, { locale: 'en', title: '', body: 'Partial saved row' }],
+    })
+    cmsApi.previewContentTranslation.mockImplementation(async (_module, _id, version, locale) => {
+      if (locale === 'zh-Hans') throw new CmsApiError(502, 'translation_provider_error', 'sensitive provider body')
+      return {
+        sourceLocale: 'zh-Hant',
+        targetLocale: locale,
+        sourceVersion: version,
+        translation: locale === 'ja'
+          ? { title: 'AI 日本語', body: '本文', imageAlt: '画像', summary: 'must not be applied', dateLabel: 'must not be applied' }
+          : { title: 'AI 한국어', body: '본문', imageAlt: '이미지' },
+      }
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenCalledTimes(3))
+    expect(cmsApi.previewContentTranslation.mock.calls.map((call) => call[3]).sort()).toEqual(['ja', 'ko', 'zh-Hans'])
+    expect(cmsApi.previewContentTranslation.mock.calls.every((call) => call[4] === false)).toBe(true)
+    expect(cmsApi.updateContent).not.toHaveBeenCalled()
+    expect(cmsApi.publishContent).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('AI 日本語')
+    expect(screen.getByLabelText('Body')).toHaveValue('本文')
+    expect(screen.getByLabelText('Image description')).toHaveValue('画像')
+    expect(screen.getByText('AI-generated preview · Not saved')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'English' }))
+    expect(screen.getByLabelText('Body')).toHaveValue('Partial saved row')
+    await userEvent.click(screen.getByRole('tab', { name: '简体中文' }))
+    expect(screen.getByRole('alert')).not.toHaveTextContent('sensitive provider body')
+    cmsApi.previewContentTranslation.mockResolvedValueOnce({ sourceLocale: 'zh-Hant', targetLocale: 'zh-Hans', sourceVersion: 1, translation: { title: 'AI 简中', body: '正文', imageAlt: '图片' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Retry 简体中文 preview' }))
+    expect(await screen.findByDisplayValue('AI 简中')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
+    const saved = cmsApi.updateContent.mock.calls.at(-1)?.[3] as ContentWriteInput
+    expect(saved.translations.find((translation) => translation.locale === 'ja')).toMatchObject({
+      title: 'AI 日本語', body: '本文', imageAlt: '画像', summary: '', dateLabel: '',
+    })
+  })
+
+  it('confirms before requesting a replacement preview', async () => {
+    cmsApi.getContent.mockResolvedValue({ ...item, translations: [...item.translations, { locale: 'en', title: 'Manual English', body: 'Manual body' }] })
+    cmsApi.previewContentTranslation.mockResolvedValue({ sourceLocale: 'zh-Hant', targetLocale: 'en', sourceVersion: 1, translation: { title: 'Replacement', body: 'Replacement body', imageAlt: '' } })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'English' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Replace English preview' }))
+    expect(cmsApi.previewContentTranslation).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Replace preview' }))
+
+    await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenCalledWith('news', 'news-1', 1, 'en', true))
+    expect(await screen.findByDisplayValue('Replacement')).toBeInTheDocument()
+    expect(cmsApi.updateContent).not.toHaveBeenCalled()
+  })
+
+  it('requires reload after a stale-source response', async () => {
+    cmsApi.previewContentTranslation.mockImplementation(async (_module, _id, version, locale) => {
+      if (locale === 'en') throw new CmsApiError(412, 'version_mismatch', 'sensitive provider body')
+      return { sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, body: '', imageAlt: '' } }
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    expect(await screen.findByText('The saved Traditional Chinese source changed. Reload before generating again.')).toBeInTheDocument()
+    expect(screen.queryByText('sensitive provider body')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Generate all missing translations' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Reload content' }))
+    expect(screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    expect(cmsApi.getContent).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    await waitFor(() => expect(cmsApi.getContent).toHaveBeenCalledTimes(2))
+  })
+
+  it('retries a failed batch target with its original non-replacement mode after manual typing', async () => {
+    let simplifiedAttempts = 0
+    cmsApi.previewContentTranslation.mockImplementation(async (_module, _id, version, locale) => {
+      if (locale === 'zh-Hans' && simplifiedAttempts++ === 0) throw new CmsApiError(502, 'translation_provider_error', '')
+      return { sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, body: '', imageAlt: '' } }
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    await userEvent.click(screen.getByRole('tab', { name: '简体中文' }))
+    await userEvent.type(screen.getByLabelText('Title'), 'Manual draft')
+    await userEvent.click(screen.getByRole('button', { name: 'Retry 简体中文 preview' }))
+
+    await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenLastCalledWith('news', 'news-1', 1, 'zh-Hans', false))
+  })
+
+  it('guards the publish handler if the draft becomes dirty after confirmation opens', async () => {
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+    fireEvent.change(document.querySelector('input[aria-label="Title"]')!, { target: { value: 'Dirty after opening' } })
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Publish' }))
+
+    expect(cmsApi.publishContent).not.toHaveBeenCalled()
+  })
+
+  it('disables unpublish while a published item has unsaved edits', async () => {
+    cmsApi.getContent.mockResolvedValue({ ...item, status: 'published', isPublished: true })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.type(await screen.findByLabelText('Title'), ' dirty')
+    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeDisabled()
+  })
+
   it('saves the selected news detail layout', async () => {
     const router = createMemoryRouter([{
       path: '/content/news/:contentId',
@@ -166,6 +404,63 @@ describe('typed content routes', () => {
       expect.objectContaining({ usage: 'home', fileName: 'home.jpg' }),
       expect.any(String),
     ))
+  })
+
+  it('updates the cover baseline/version without discarding dirty fields or translation previews', async () => {
+    cmsApi.previewContentTranslation.mockImplementation(async (_module, _id, version, locale) => ({ sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, body: `Body ${locale}`, imageAlt: '' } }))
+    cmsApi.createNewsCoverUpload.mockResolvedValue({ asset: { id: 'cover-2' }, uploadTarget: { url: 'https://upload.example/cover', method: 'PUT', headers: {}, expiresAt: '2026-08-03T00:00:00Z' } })
+    cmsApi.completeNewsCoverUpload.mockResolvedValue({ ...item, version: 2, coverAssetId: 'cover-2' })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
+    await userEvent.type(screen.getByLabelText('Body'), ' locally edited')
+    await userEvent.upload(screen.getByLabelText('Detail image'), new File(['image'], 'detail.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(cmsApi.completeNewsCoverUpload).toHaveBeenCalled())
+
+    expect(screen.getByLabelText('Body')).toHaveValue('Body locally edited')
+    await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('AI ja')
+    expect(screen.getByText('AI-generated preview · Not saved')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith('news', 'news-1', 2, expect.any(Object)))
+  })
+
+  it('disables revision restore while the content draft is dirty', async () => {
+    cmsApi.listContentRevisions.mockResolvedValue([{ version: 1, snapshot: item, createdAt: item.updatedAt, createdBy: item.updatedBy }])
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.type(await screen.findByLabelText('Body'), ' dirty')
+    await userEvent.click(screen.getByRole('button', { name: 'Revisions' }))
+    const restore = await screen.findByRole('button', { name: 'Restore' })
+    expect(restore).toBeDisabled()
+    fireEvent.click(restore)
+    expect(cmsApi.restoreContentRevision).not.toHaveBeenCalled()
+  })
+
+  it('requires discard confirmation before generic error Retry reloads a dirty content draft', async () => {
+    cmsApi.updateContent.mockRejectedValue(new Error('save failed'))
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.type(await screen.findByLabelText('Body'), ' dirty')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+
+    expect(screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    expect(cmsApi.getContent).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    await waitFor(() => expect(cmsApi.getContent).toHaveBeenCalledTimes(2))
   })
 
   it('stops on a failed cover scan and allows an authorized retry', async () => {
