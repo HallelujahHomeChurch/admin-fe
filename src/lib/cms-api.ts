@@ -23,6 +23,8 @@ import { recordRequestId } from '../observability'
 
 import type { Fetcher } from './api'
 import type { CampaignAudienceType, CampaignChannel } from './campaign-contract'
+import type { ContentLocale } from '../preferences/preferences'
+import type { TranslationTargetLocale } from './translation-previews'
 
 export { HhcWebApiError as CmsApiError }
 export type {
@@ -99,6 +101,13 @@ export type CampaignScheduleInput = Omit<CampaignSchedule, 'id' | 'channel' | 'a
   audienceType: CampaignAudienceType
   roleId: string
   userIds: string[]
+}
+
+export type TranslationPreview = {
+  sourceLocale: 'zh-Hant'
+  targetLocale: ContentLocale
+  sourceVersion: number
+  translation: Record<string, string>
 }
 
 export class CmsApi {
@@ -237,6 +246,33 @@ export class CmsApi {
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }
   retryNewsCoverScan(id: string, assetId: string) { return this.client.retryNewsCoverScan(id, assetId) }
 
+  previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean) {
+    return this.previewTranslation(`/admin/content/${module}/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
+  }
+
+  previewBulletinTranslation(id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean) {
+    return this.previewTranslation(`/admin/bulletins/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
+  }
+
+  private async previewTranslation(path: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
+    const headers = new Headers({ Accept: 'application/json', 'Content-Type': 'application/json', 'If-Match': `"${version}"` })
+    const token = this.getAccessToken()
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    const response = await this.fetcher(new Request(`${this.baseUrl}${path}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ sourceLocale: 'zh-Hant', replaceExisting }),
+    }))
+    const payload: unknown = await response.json().catch(() => null)
+    if (!response.ok) {
+      const code = readErrorCode(payload) ?? 'translation_preview_failed'
+      throw new HhcWebApiError(response.status, code, 'Translation preview unavailable.')
+    }
+    const data = readTranslationPreview(payload)
+    if (!data || data.targetLocale !== targetLocale) throw new HhcWebApiError(response.status, 'invalid_response', 'Translation preview unavailable.')
+    return data
+  }
+
   listCampaigns(page = 1, perPage = 20, query = '', signal?: AbortSignal) {
     const params = new URLSearchParams({ page: String(page), perPage: String(perPage) })
     if (query.trim()) params.set('q', query.trim())
@@ -267,4 +303,20 @@ export class CmsApi {
     const payload = await response.json() as { data: T }
     return payload.data
   }
+}
+
+function readErrorCode(payload: unknown) {
+  if (!payload || typeof payload !== 'object' || !('error' in payload)) return undefined
+  const error = payload.error
+  return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined
+}
+
+function readTranslationPreview(payload: unknown): TranslationPreview | null {
+  if (!payload || typeof payload !== 'object' || !('data' in payload)) return null
+  const data = payload.data
+  if (!data || typeof data !== 'object') return null
+  const { sourceLocale, targetLocale, sourceVersion, translation } = data as Record<string, unknown>
+  if (sourceLocale !== 'zh-Hant' || !['zh-Hans', 'en', 'ja', 'ko'].includes(String(targetLocale)) || typeof sourceVersion !== 'number' || !translation || typeof translation !== 'object') return null
+  if (Object.values(translation).some((value) => typeof value !== 'string')) return null
+  return { sourceLocale, targetLocale: targetLocale as TranslationTargetLocale, sourceVersion, translation: translation as Record<string, string> }
 }

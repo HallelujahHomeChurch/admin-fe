@@ -189,4 +189,47 @@ describe('CmsApi', () => {
     expect(scheduleRequest.method).toBe('PUT')
     expect(await scheduleRequest.json()).toEqual(schedule)
   })
+
+  it('requests content and bulletin translation previews with exact optimistic headers and bodies', async () => {
+    const preview = { sourceLocale: 'zh-Hant', targetLocale: 'ja', sourceVersion: 12, translation: { title: '題名', body: '本文', imageAlt: '画像' } }
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: preview, meta: {}, error: null }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { ...preview, targetLocale: 'ko' }, meta: {}, error: null }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.previewContentTranslation('news', 'content-1', 12, 'ja', false)).resolves.toEqual(preview)
+    let request = fetcher.mock.calls[0][0] as Request
+    expect(request.url).toBe('https://www.alive.org.tw/api/admin/content/news/content-1/translation-previews/ja')
+    expect(request.method).toBe('POST')
+    expect(request.headers.get('If-Match')).toBe('"12"')
+    expect(request.headers.get('Authorization')).toBe('Bearer access-token')
+    expect(await request.json()).toEqual({ sourceLocale: 'zh-Hant', replaceExisting: false })
+
+    await api.previewBulletinTranslation('issue-1', 12, 'ko', true)
+    request = fetcher.mock.calls[1][0] as Request
+    expect(request.url).toBe('https://www.alive.org.tw/api/admin/bulletins/issue-1/translation-previews/ko')
+    expect(request.headers.get('If-Match')).toBe('"12"')
+    expect(await request.json()).toEqual({ sourceLocale: 'zh-Hant', replaceExisting: true })
+  })
+
+  it.each([
+    [409, 'translation_exists'],
+    [412, 'version_mismatch'],
+    [429, 'translation_rate_limited'],
+    [502, 'translation_provider_error'],
+    [503, 'translation_disabled'],
+    [504, 'translation_timeout'],
+  ])('keeps translation error status/code but never exposes the provider body (%s)', async (status, code) => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data: null,
+      meta: {},
+      error: { code, message: 'sensitive provider response' },
+    }), { status }))
+    const api = new CmsApi({ baseUrl: '/api', fetcher, getAccessToken: () => 'token' })
+
+    const error = await api.previewContentTranslation('news', 'content-1', 2, 'ja', false).catch((cause: unknown) => cause)
+
+    expect(error).toMatchObject({ status, code })
+    expect(String(error)).not.toContain('sensitive provider response')
+  })
 })
