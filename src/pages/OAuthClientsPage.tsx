@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { hasPermission } from '../lib/access-control'
 import type { OAuthClient } from '../lib/api'
 import { useLocale } from '../preferences/locale-context'
 
 export function OAuthClientsPage() {
-  const { api } = useAuth()
+  const { api, profile } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
   const [clients, setClients] = useState<OAuthClient[]>([])
@@ -23,6 +24,7 @@ export function OAuthClientsPage() {
   const [searchParams] = useSearchParams()
   const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? ''
   const filteredClients = query ? clients.filter((client) => `${client.client_name} ${client.client_id} ${client.redirect_uris.join(' ')}`.toLocaleLowerCase().includes(query)) : clients
+  const canManage = hasPermission(profile, 'oauth:manage')
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -71,7 +73,7 @@ export function OAuthClientsPage() {
       <h1 className="sr-only">{messages.oauthClients}</h1>
       <div className="list-toolbar"><span />
         <div className="page-actions">
-          <Button aria-label={messages.createOAuthClient} className="mobile-icon-action" onPress={() => setCreateDialogOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.createOAuthClient}</span></Button>
+          {canManage ? <Button aria-label={messages.createOAuthClient} className="mobile-icon-action" onPress={() => setCreateDialogOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.createOAuthClient}</span></Button> : null}
         </div>
       </div>
 
@@ -97,14 +99,14 @@ export function OAuthClientsPage() {
                   <td>{client.client_type}</td>
                   <td>{client.redirect_uris.join(', ')}</td>
                   <td className="data-table-actions">
-                    <Button
+                    {canManage ? <Button
                       className="table-icon-action"
                       variant="ghost"
                       aria-label={`${messages.rotate} ${client.client_name}`}
                       onPress={() => setRotateClient(client)}
                     >
                       <RotateCcw size={16} aria-hidden="true" />
-                    </Button>
+                    </Button> : null}
                   </td>
                 </tr>
               ))}

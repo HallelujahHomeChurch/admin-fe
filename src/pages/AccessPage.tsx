@@ -1,22 +1,22 @@
-import { Button, DataTableFrame, Form, Input, Label, Modal, Tabs, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Form, Input, Label, Modal, StatusBadge, Tabs, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { hasPermission } from '../lib/access-control'
 import type { Permission, Role } from '../lib/api'
+import { isDeprecatedRole, permissionGroup, permissionGroupLabel, permissionLabel, roleLabel, type PermissionGroup } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
 
 export function AccessPage() {
-  const { api } = useAuth()
+  const { api, profile } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
   const [roles, setRoles] = useState<Role[]>([])
   const [permissions, setPermissions] = useState<Permission[]>([])
   const [roleName, setRoleName] = useState('')
-  const [permissionCode, setPermissionCode] = useState('')
   const [isRoleDialogOpen, setRoleDialogOpen] = useState(false)
-  const [isPermissionDialogOpen, setPermissionDialogOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -24,6 +24,10 @@ export function AccessPage() {
   const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? ''
   const filteredRoles = query ? roles.filter((role) => `${role.name} ${role.permissions?.map((permission) => permission.code).join(' ')}`.toLocaleLowerCase().includes(query)) : roles
   const filteredPermissions = query ? permissions.filter((permission) => `${permission.code} ${permission.description ?? ''}`.toLocaleLowerCase().includes(query)) : permissions
+  const canManage = hasPermission(profile, 'rbac:manage')
+  const permissionGroups = (['website', 'notifications', 'iam', 'assets', 'audit', 'system'] as PermissionGroup[])
+    .map((group) => ({ group, items: filteredPermissions.filter((permission) => permissionGroup(permission.code) === group) }))
+    .filter(({ items }) => items.length > 0)
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -55,28 +59,14 @@ export function AccessPage() {
     } catch { setError(messages.createRoleError) }
   }
 
-  async function createPermission(event: React.FormEvent) {
-    event.preventDefault()
-    if (!permissionCode.trim()) return
-    try {
-      await api.createPermission({ code: permissionCode.trim() })
-      setPermissionCode('')
-      setPermissionDialogOpen(false)
-      toast.add({ message: messages.permissionCreated, tone: 'success' })
-      await load()
-    } catch { setError(messages.createPermissionError) }
-  }
-
   return (
     <section className="page-stack cms-list-page">
       <h1 className="sr-only">{messages.rolesPermissions}</h1>
       <div className="list-toolbar"><span />
         <div className="page-actions">
-          {selectedTab === 'roles' ? (
+          {selectedTab === 'roles' && canManage ? (
             <Button aria-label={messages.createRole} className="mobile-icon-action" onPress={() => setRoleDialogOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.createRole}</span></Button>
-          ) : (
-            <Button aria-label={messages.createPermission} className="mobile-icon-action" onPress={() => setPermissionDialogOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.createPermission}</span></Button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -92,7 +82,7 @@ export function AccessPage() {
             label: messages.roles,
             content: (
               <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{filteredRoles.length} {messages.roles}</div>}>
-                  <table className="data-table" aria-busy={isLoading}>
+                  <table className="data-table access-roles-table" aria-busy={isLoading}>
                     <thead>
                       <tr>
                         <th data-column-kind="primary">{messages.roleName}</th>
@@ -103,9 +93,9 @@ export function AccessPage() {
                     <tbody>
                       {filteredRoles.map((role) => (
                         <tr key={role.id}>
-                          <td data-column-kind="primary"><strong>{role.name}</strong></td>
-                          <td>{role.permissions?.map((permission) => permission.code).join(', ') || messages.noPermissions}</td>
-                          <td className="data-table-actions"><Link className="table-icon-action" aria-label={`${messages.editRole} ${role.name}`} title={`${messages.editRole} ${role.name}`} to={`/access/roles/${encodeURIComponent(role.id)}`}><Pencil size={16} aria-hidden="true" /></Link></td>
+                          <td data-column-kind="primary"><strong>{roleLabel(messages, role.name)}</strong><code>{role.name}</code>{isDeprecatedRole(role.name) ? <><StatusBadge tone="warning">{messages.deprecatedRole}</StatusBadge><span>{messages.deprecatedRoleHelp}</span></> : null}</td>
+                          <td>{role.permissions?.map((permission) => permissionLabel(messages, permission.code)).join(', ') || messages.noPermissions}</td>
+                          <td className="data-table-actions">{!isDeprecatedRole(role.name) ? <Link className="table-icon-action" aria-label={`${messages.editRole} ${roleLabel(messages, role.name)}`} title={`${messages.editRole} ${roleLabel(messages, role.name)}`} to={`/access/roles/${encodeURIComponent(role.id)}`}><Pencil size={16} aria-hidden="true" /></Link> : null}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -118,17 +108,15 @@ export function AccessPage() {
             label: messages.permissions,
             content: (
               <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{filteredPermissions.length} {messages.permissions}</div>}>
-                  <table className="data-table" aria-busy={isLoading}>
+                  <table className="data-table access-permissions-table" aria-busy={isLoading}>
                     <thead><tr><th data-column-kind="primary">{messages.permissionCode}</th></tr></thead>
                     <tbody>
-                      {filteredPermissions.map((permission) => (
-                        <tr key={permission.id}>
-                          <td data-column-kind="primary">
-                            <strong>{permission.code}</strong>
-                            {permission.description ? <span>{permission.description}</span> : null}
-                          </td>
-                        </tr>
-                      ))}
+                      {permissionGroups.flatMap(({ group, items }) => [
+                        <tr className="permission-group-row" key={`group-${group}`}><th colSpan={1}>{permissionGroupLabel(messages, group)}</th></tr>,
+                        ...items.map((permission) => (
+                          <tr key={permission.id}><td data-column-kind="primary"><strong>{permissionLabel(messages, permission.code)}</strong><code>{permission.code}</code></td></tr>
+                        )),
+                      ])}
                     </tbody>
                   </table>
               </DataTableFrame>
@@ -163,31 +151,6 @@ export function AccessPage() {
         </Modal.Backdrop>
       </Modal>
 
-      <Modal isOpen={isPermissionDialogOpen} onOpenChange={setPermissionDialogOpen}>
-        <Modal.Backdrop className="modal-backdrop">
-          <Modal.Container className="modal-container" placement="center">
-            <Modal.Dialog className="modal-dialog">
-              <Modal.Header>
-                <Modal.Heading>{messages.createPermission}</Modal.Heading>
-              </Modal.Header>
-              <Form onSubmit={(event) => void createPermission(event)}>
-                <Modal.Body className="modal-form-grid">
-                  <TextField isRequired value={permissionCode} onChange={setPermissionCode}>
-                    <Label>{messages.permissionCode}</Label>
-                    <Input autoFocus />
-                  </TextField>
-                </Modal.Body>
-                <Modal.Footer className="modal-actions">
-                  <Button variant="ghost" onPress={() => setPermissionDialogOpen(false)}>
-                    {messages.cancel}
-                  </Button>
-                  <Button type="submit">{messages.create}</Button>
-                </Modal.Footer>
-              </Form>
-            </Modal.Dialog>
-          </Modal.Container>
-        </Modal.Backdrop>
-      </Modal>
     </section>
   )
 }

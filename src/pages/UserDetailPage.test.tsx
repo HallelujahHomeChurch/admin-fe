@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
 }))
 
 vi.mock('../auth/auth-context', () => ({
-  useAuth: () => ({ api }),
+  useAuth: () => ({ api, profile: { permissions: ['users:read', 'users:manage'] } }),
 }))
 
 const detail = {
@@ -84,12 +84,12 @@ describe('UserDetailPage', () => {
     expect(advanced).toHaveAttribute('open')
     expect(screen.getByRole('heading', { name: 'Inherited permissions' })).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('checkbox', { name: 'admin' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
 
     await userEvent.click(screen.getByRole('button', { name: /Add permission/ }))
-    await userEvent.click(await screen.findByRole('option', { name: 'cms:read' }))
+    await userEvent.click(await screen.findByRole('option', { name: /View website content and bulletins/ }))
     expect(api.addDirectPermissionsToUser).toHaveBeenCalledWith('user-42', ['cms:read'])
 
     await userEvent.click(screen.getByRole('button', { name: 'Disable' }))
@@ -101,8 +101,8 @@ describe('UserDetailPage', () => {
     renderPage()
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
-    await userEvent.click(screen.getByRole('checkbox', { name: 'admin' }))
-    await userEvent.click(screen.getByRole('checkbox', { name: 'editor' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /editor/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
 
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])

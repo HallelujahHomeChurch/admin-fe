@@ -1975,6 +1975,46 @@ textarea:focus-visible {
     min-width: 800px;
   }
 
+  .access-roles-table,
+  .access-permissions-table {
+    min-width: 0;
+  }
+
+  .access-roles-table thead {
+    display: none;
+  }
+
+  .access-roles-table tbody,
+  .access-roles-table tr {
+    display: grid;
+  }
+
+  .access-roles-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 14px 10px;
+  }
+
+  .access-roles-table td {
+    padding: 0;
+    white-space: normal;
+  }
+
+  .access-roles-table td:nth-child(2) {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+    color: var(--color-muted);
+  }
+
+  .access-roles-table td.data-table-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .access-permissions-table th,
+  .access-permissions-table td {
+    white-space: normal;
+  }
+
   .metric-grid {
     grid-template-columns: 1fr;
   }

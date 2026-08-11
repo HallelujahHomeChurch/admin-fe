@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
 }))
 
 vi.mock('../auth/auth-context', () => ({
-  useAuth: () => ({ api }),
+  useAuth: () => ({ api, profile: { permissions: ['rbac:read', 'rbac:manage'] } }),
 }))
 
 import { RoleDetailPage } from './RoleDetailPage'
@@ -70,10 +70,22 @@ describe('RoleDetailPage', () => {
     )
 
     expect(await screen.findByRole('tab', { name: 'Permissions' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('button', { name: 'Create permission' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create permission' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('tab', { name: 'Roles' }))
     expect(screen.getByText('?tab=roles')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create role' })).toBeInTheDocument()
+  })
+
+  it('shows legacy roles as read-only', async () => {
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'cms.editor', permissions: [] }])
+    render(
+      <MemoryRouter initialEntries={['/access/roles/role-editor']}>
+        <Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('heading', { name: 'cms.editor' })).toBeInTheDocument()
+    expect(screen.getByText('Deprecated')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add permission: rbac:manage' })).toBeDisabled()
   })
 })

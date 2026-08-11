@@ -467,7 +467,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('heading', { name: 'Roles & permissions' })).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: 'Edit role admin' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Edit role Administrator' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Role name')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /create role/i }))
@@ -475,7 +475,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     expect(await screen.findByText('Role created.')).toBeInTheDocument()
-    expect(await screen.findByText('publisher')).toBeInTheDocument()
+    expect((await screen.findAllByText('publisher')).length).toBeGreaterThan(0)
   })
 
   it('uses dialogs for OAuth client creation and secret rotation', async () => {
@@ -604,7 +604,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/users/018f0c1f-18d0-7e81-9f6f-69c456db7001')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.click(await screen.findByRole('checkbox', { name: /^admin/ }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Administrator/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
     expect(removeRole).toHaveBeenCalled()
 

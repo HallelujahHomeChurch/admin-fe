@@ -14,9 +14,9 @@ export function DashboardPage() {
   const [counts, setCounts] = useState<Partial<Record<CountKey, number>>>({})
   const [error, setError] = useState(false)
   const canReadContent = hasCapability(profile, 'cms:read')
-  const canManageUsers = hasCapability(profile, 'users:manage')
-  const canManageRoles = hasCapability(profile, 'rbac:manage')
-  const canManageOAuth = hasCapability(profile, 'oauth:manage')
+  const canReadUsers = hasCapability(profile, 'users:read')
+  const canReadRoles = hasCapability(profile, 'rbac:read')
+  const canReadOAuth = hasCapability(profile, 'oauth:read')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -29,11 +29,11 @@ export function DashboardPage() {
         cmsApi.listContent('videos', { pageSize: 1, signal: controller.signal }).then((result) => ['videos', result.meta.total]),
       )
     }
-    if (canManageUsers) {
+    if (canReadUsers) {
       requests.push(api.listUsers({ perPage: 1, signal: controller.signal }).then((result) => ['users', result.total]))
     }
-    if (canManageRoles) requests.push(api.listRoles().then((result) => ['roles', result.length]))
-    if (canManageOAuth) requests.push(api.listOAuthClients().then((result) => ['oauth', result.total]))
+    if (canReadRoles) requests.push(api.listRoles().then((result) => ['roles', result.length]))
+    if (canReadOAuth) requests.push(api.listOAuthClients().then((result) => ['oauth', result.total]))
 
     setError(false)
     void Promise.all(requests)
@@ -42,7 +42,7 @@ export function DashboardPage() {
         if (!controller.signal.aborted) setError(true)
       })
     return () => controller.abort()
-  }, [api, canManageOAuth, canManageRoles, canManageUsers, canReadContent, cmsApi])
+  }, [api, canReadContent, canReadOAuth, canReadRoles, canReadUsers, cmsApi])
 
   const contentLinks = canReadContent ? [
     { to: '/content/news', label: messages.latestNews, icon: Newspaper, count: counts.news },
@@ -51,9 +51,9 @@ export function DashboardPage() {
     { to: '/content/videos', label: messages.kingdomJoy, icon: Video, count: counts.videos },
   ] : []
   const accessLinks = [
-    canManageUsers ? { to: '/users', label: messages.users, icon: Users, count: counts.users } : null,
-    canManageRoles ? { to: '/access', label: messages.rolesPermissions, icon: ShieldCheck, count: counts.roles } : null,
-    canManageOAuth ? { to: '/oauth-clients', label: messages.oauthClients, icon: KeyRound, count: counts.oauth } : null,
+    canReadUsers ? { to: '/users', label: messages.users, icon: Users, count: counts.users } : null,
+    canReadRoles ? { to: '/access', label: messages.rolesPermissions, icon: ShieldCheck, count: counts.roles } : null,
+    canReadOAuth ? { to: '/oauth-clients', label: messages.oauthClients, icon: KeyRound, count: counts.oauth } : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null)
 
   return (
