@@ -827,7 +827,10 @@ describe('App', () => {
 
     expect(createContent).toHaveBeenCalledWith('videos', expect.objectContaining({
       youtubeVideoId: 'g2sP4m4T2Y0',
-      translations: [expect.objectContaining({ locale: 'zh-Hant', title: '驚天動地' })],
+      translations: expect.arrayContaining([
+        expect.objectContaining({ locale: 'zh-Hant', title: '驚天動地' }),
+        expect.objectContaining({ locale: 'zh-Hans', title: '惊天动地' }),
+      ]),
     }), expect.any(String))
     expect(await screen.findByText('Draft saved.')).toBeInTheDocument()
   })
