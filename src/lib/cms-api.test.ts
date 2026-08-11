@@ -212,6 +212,23 @@ describe('CmsApi', () => {
     expect(await request.json()).toEqual({ sourceLocale: 'zh-Hant', replaceExisting: true })
   })
 
+  it('requests campaign and schedule translation previews with exact optimistic contracts', async () => {
+    const data = { sourceLocale: 'zh-Hant', targetLocale: 'ja', sourceVersion: 7, translation: { subject: '題名', body: '本文' } }
+    const fetcher = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ data, meta: {}, error: null }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.previewCampaignTranslation('campaign-1', 7, 'ja', false)
+    await api.previewCampaignScheduleTranslation('schedule-1', 7, 'ja', true)
+
+    const campaign = fetcher.mock.calls[0][0] as Request
+    const schedule = fetcher.mock.calls[1][0] as Request
+    expect(campaign.url).toBe('https://www.alive.org.tw/api/admin/campaigns/campaign-1/translation-previews/ja')
+    expect(schedule.url).toBe('https://www.alive.org.tw/api/admin/campaign-schedules/schedule-1/translation-previews/ja')
+    expect(campaign.headers.get('If-Match')).toBe('"7"')
+    expect(await campaign.json()).toEqual({ sourceLocale: 'zh-Hant', replaceExisting: false })
+    expect(await schedule.json()).toEqual({ sourceLocale: 'zh-Hant', replaceExisting: true })
+  })
+
   it.each(['ja', 'ko'] as const)('rejects unsupported %s bulletin preview before making a request', async (locale) => {
     const fetcher = vi.fn()
     const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })

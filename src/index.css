@@ -989,7 +989,70 @@ textarea:focus-visible {
   flex: 0 0 auto;
 }
 
+.campaign-editor-content {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 960px) {
+  .campaign-editor-grid {
+    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 0.8fr);
+    grid-template-areas: "content basics";
+    align-items: start;
+  }
+
+  .campaign-editor-grid--schedule {
+    grid-template-areas:
+      "content basics"
+      "content schedule";
+  }
+
+  .campaign-editor-content {
+    grid-area: content;
+    min-height: 100%;
+    border-right: 1px solid var(--color-line);
+    border-bottom: 0;
+  }
+
+  .campaign-editor-basics {
+    grid-area: basics;
+  }
+
+  .campaign-editor-schedule {
+    grid-area: schedule;
+    border-bottom: 0;
+  }
+
+  .campaign-editor-basics .content-fields,
+  .campaign-editor-schedule .content-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 960px) and (min-height: 800px) {
+  .campaign-editor-basics {
+    position: sticky;
+    top: 16px;
+  }
+
+  .campaign-editor-schedule {
+    position: sticky;
+    bottom: 16px;
+  }
+}
+
 @media (max-width: 620px) {
+  .campaign-editor-content .hhc-tabs__list {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .campaign-editor-content .hhc-tabs__tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
   .content-editor-section-header {
     align-items: flex-start;
     flex-wrap: wrap;

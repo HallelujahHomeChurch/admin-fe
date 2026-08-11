@@ -15,6 +15,7 @@ import type {
   CampaignInput,
   CampaignSchedule,
   CampaignScheduleInput,
+  CampaignTranslationTargetLocale,
 } from './cms-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
@@ -46,12 +47,12 @@ const initialContentItems: ContentItem[] = [
 let bulletins = structuredClone(initialBulletins)
 let contentItems = structuredClone(initialContentItems)
 const initialCampaigns: Campaign[] = [{
-  id: '6d387ca2-dfa0-4713-8fa5-490c1c9f8304', name: '八月電子報', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [],
+  id: '6d387ca2-dfa0-4713-8fa5-490c1c9f8304', version: 1, name: '八月電子報', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [],
   translations: { 'zh-Hant': { subject: '哈利路亞家教會八月電子報', body: '本月消息與聚會資訊。' } },
   status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now,
 }]
 const initialCampaignSchedules: CampaignSchedule[] = [{
-  id: '9ce788da-6cc1-4d5d-9f13-1b193fa7c675', name: '每週二消息', scheduleType: 'cron', runAt: null,
+  id: '9ce788da-6cc1-4d5d-9f13-1b193fa7c675', version: 1, name: '每週二消息', scheduleType: 'cron', runAt: null,
   channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [],
   cronExpression: '0 9 * * 2', timezone: 'Asia/Taipei', enabled: true, nextRunAt: now, lastRunAt: null,
   translations: { 'zh-Hant': { subject: '本週消息', body: '本週聚會與服事提醒。' } },
@@ -76,16 +77,22 @@ export class MockCmsApi {
     return { items: structuredClone(filtered.slice((page - 1) * perPage, page * perPage)), page, perPage, total: filtered.length }
   }
   async getCampaign(id: string) { return structuredClone(findCampaign(id)) }
-  async createCampaign(input: CampaignInput) { const item: Campaign = { ...structuredClone(input), id: crypto.randomUUID(), status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaigns.unshift(item); return structuredClone(item) }
-  async updateCampaign(id: string, input: CampaignInput) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, structuredClone(input), { updatedAt: now }); return structuredClone(item) }
+  async previewCampaignTranslation(id: string, version: number, targetLocale: CampaignTranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
+    return previewCampaignSource(findCampaign(id), version, targetLocale, replaceExisting)
+  }
+  async createCampaign(input: CampaignInput) { const item: Campaign = { ...structuredClone(input), id: crypto.randomUUID(), version: 1, status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaigns.unshift(item); return structuredClone(item) }
+  async updateCampaign(id: string, input: CampaignInput) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, structuredClone(input), { version: (item.version ?? 0) + 1, updatedAt: now }); return structuredClone(item) }
   async deleteCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); campaigns = campaigns.filter((value) => value.id !== id) }
   async sendCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, { status: 'queued' as const, recipientCount: 12, queuedAt: now, updatedAt: now }); return structuredClone(item) }
   async listCampaignDeliveries(id: string, page = 1, perPage = 20) { const item = findCampaign(id); const sent = item.status === 'completed' ? item.recipientCount : 0; const failed = item.status === 'failed' || item.status === 'completed_with_failures' ? 1 : 0; return { items: [], page, perPage, total: sent + failed, campaignStatus: item.status, summary: { total: sent + failed, pending: 0, processing: 0, submitted: 0, sent, failed, suppressed: 0 } } }
   async retryFailedCampaignDeliveries(id: string) { const item = findCampaign(id); Object.assign(item, { status: 'queued' as const, updatedAt: now }); return structuredClone(item) }
   async listCampaignSchedules() { return structuredClone(campaignSchedules) }
   async getCampaignSchedule(id: string) { return structuredClone(findCampaignSchedule(id)) }
-  async createCampaignSchedule(input: Omit<CampaignScheduleInput, 'enabled'>) { const item: CampaignSchedule = { ...structuredClone(input), id: crypto.randomUUID(), enabled: true, nextRunAt: input.runAt ?? now, lastRunAt: null, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaignSchedules.unshift(item); return structuredClone(item) }
-  async updateCampaignSchedule(id: string, input: CampaignScheduleInput) { const item = findCampaignSchedule(id); Object.assign(item, structuredClone(input), { nextRunAt: input.enabled ? input.runAt ?? now : null, updatedAt: now }); return structuredClone(item) }
+  async previewCampaignScheduleTranslation(id: string, version: number, targetLocale: CampaignTranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
+    return previewCampaignSource(findCampaignSchedule(id), version, targetLocale, replaceExisting)
+  }
+  async createCampaignSchedule(input: Omit<CampaignScheduleInput, 'enabled'>) { const item: CampaignSchedule = { ...structuredClone(input), id: crypto.randomUUID(), version: 1, enabled: true, nextRunAt: input.runAt ?? now, lastRunAt: null, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaignSchedules.unshift(item); return structuredClone(item) }
+  async updateCampaignSchedule(id: string, input: CampaignScheduleInput) { const item = findCampaignSchedule(id); Object.assign(item, structuredClone(input), { version: (item.version ?? 0) + 1, nextRunAt: input.enabled ? input.runAt ?? now : null, updatedAt: now }); return structuredClone(item) }
   async deleteCampaignSchedule(id: string) { findCampaignSchedule(id); campaignSchedules = campaignSchedules.filter((value) => value.id !== id) }
   async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
     const query = params.query?.toLocaleLowerCase()
@@ -263,3 +270,10 @@ function findContent(module: ContentModule, id: string) {
 }
 function findCampaign(id: string) { const item = campaigns.find((value) => value.id === id); if (!item) throw new Error('Campaign not found'); return item }
 function findCampaignSchedule(id: string) { const item = campaignSchedules.find((value) => value.id === id); if (!item) throw new Error('Schedule not found'); return item }
+function previewCampaignSource(item: Campaign | CampaignSchedule, version: number, targetLocale: CampaignTranslationTargetLocale, replaceExisting: boolean): TranslationPreview {
+  if (item.version !== version) throw new CmsApiError(412, 'version_mismatch', 'Translation preview unavailable.')
+  if (item.translations[targetLocale] && !replaceExisting) throw new CmsApiError(409, 'translation_exists', 'Translation preview unavailable.')
+  const source = item.translations['zh-Hant']
+  if (!source) throw new CmsApiError(409, 'translation_source_missing', 'Translation preview unavailable.')
+  return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation: { subject: `${source.subject} (${targetLocale})`, body: source.body } }
+}

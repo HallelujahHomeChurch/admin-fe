@@ -1,5 +1,6 @@
 import type { CampaignChannel } from './campaign-contract'
 import type { CampaignClickBehavior, CampaignTranslation } from './cms-api'
+import { tw2s } from './zh-hans'
 
 export function effectiveClickBehavior(value: CampaignTranslation): CampaignClickBehavior {
   return value.clickBehavior ?? (value.actionUrl?.trim() ? 'url' : 'home')
@@ -24,4 +25,11 @@ export function cleanCampaignTranslations(
         }]
       }),
   )
+}
+
+export function fillBlankCampaignZhHans(translations: Record<string, CampaignTranslation>) {
+  const source = translations['zh-Hant']
+  if (!source) return translations
+  const target = translations['zh-Hans'] ?? { subject: '', body: '' }
+  return { ...translations, 'zh-Hans': { ...target, subject: target.subject.trim() ? target.subject : tw2s(source.subject), body: target.body.trim() ? target.body : tw2s(source.body) } }
 }
