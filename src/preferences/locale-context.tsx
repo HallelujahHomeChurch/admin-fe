@@ -1,7 +1,7 @@
 /* oxlint-disable react/only-export-components */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { getInitialLocale, type Locale } from './preferences'
+import { getAdminLocaleCookie, getInitialAdminUiLocale, type AdminUiLocale } from './preferences'
 
 const messages = {
   'zh-Hant': {
@@ -345,6 +345,11 @@ const messages = {
     selectItem: '編輯',
     newItem: '新增 {module}',
     contentLocale: '內容語言',
+    removeTranslationFor: '移除{language}翻譯',
+    removeTranslationTitle: '移除{language}翻譯？',
+    removeTranslationDescription: '儲存草稿後才會刪除此語言版本；儲存前仍可還原。',
+    removeTranslation: '移除翻譯',
+    restoreTranslationFor: '還原{language}翻譯',
     coverImage: '消息圖片',
     detailImage: '詳情頁圖片',
     detailImageHint: '顯示於最新消息詳情頁。選填。',
@@ -783,6 +788,11 @@ const messages = {
     selectItem: '编辑',
     newItem: '新增 {module}',
     contentLocale: '内容语言',
+    removeTranslationFor: '移除{language}翻译',
+    removeTranslationTitle: '移除{language}翻译？',
+    removeTranslationDescription: '保存草稿后才会删除此语言版本；保存前仍可恢复。',
+    removeTranslation: '移除翻译',
+    restoreTranslationFor: '恢复{language}翻译',
     coverImage: '消息图片',
     detailImage: '详情页图片',
     detailImageHint: '显示于最新消息详情页。选填。',
@@ -1221,6 +1231,11 @@ const messages = {
     selectItem: 'Edit',
     newItem: 'New {module}',
     contentLocale: 'Content locale',
+    removeTranslationFor: 'Remove {language} translation',
+    removeTranslationTitle: 'Remove {language} translation?',
+    removeTranslationDescription: 'This locale is deleted only after you save. You can restore it before then.',
+    removeTranslation: 'Remove translation',
+    restoreTranslationFor: 'Restore {language} translation',
     coverImage: 'News images',
     detailImage: 'Detail image',
     detailImageHint: 'Shown on the news detail page. Optional.',
@@ -1318,23 +1333,28 @@ const messages = {
     contentDeleted: 'Content deleted.',
     deleteContentError: 'Unable to delete this content. Unpublish it first, then reload and try again.',
   },
-} satisfies Record<Locale, Record<string, string>>
+} satisfies Record<AdminUiLocale, Record<string, string>>
 
 type LocaleContextValue = {
-  locale: Locale
-  messages: (typeof messages)[Locale]
+  locale: AdminUiLocale
+  messages: (typeof messages)[AdminUiLocale]
+  setLocale: (locale: AdminUiLocale) => void
 }
 
-const LocaleContext = createContext<LocaleContextValue>({ locale: 'en', messages: messages.en })
+const LocaleContext = createContext<LocaleContextValue>({ locale: 'en', messages: messages.en, setLocale: () => undefined })
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale] = useState(() =>
-    getInitialLocale(
+  const [locale, setLocaleState] = useState(() =>
+    getInitialAdminUiLocale(
       typeof document === 'undefined' ? '' : document.cookie,
       typeof navigator === 'undefined' ? ['en'] : navigator.languages,
     ),
   )
-  const value = useMemo(() => ({ locale, messages: messages[locale] }), [locale])
+  const setLocale = useCallback((nextLocale: AdminUiLocale) => {
+    document.cookie = getAdminLocaleCookie(nextLocale)
+    setLocaleState(nextLocale)
+  }, [])
+  const value = useMemo(() => ({ locale, messages: messages[locale], setLocale }), [locale, setLocale])
 
   useEffect(() => {
     document.documentElement.lang = locale

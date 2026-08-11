@@ -52,7 +52,7 @@ function renderPage() {
 
 describe('UserDetailPage', () => {
   beforeEach(() => {
-    document.cookie = 'hhc_locale=en; Path=/'
+    document.cookie = 'hhc_admin_locale=en; Path=/'
     api.getUser.mockReset().mockResolvedValue(structuredClone(detail))
     api.listRoles.mockReset().mockResolvedValue([
       { id: 'role-admin', name: 'admin' },

@@ -106,6 +106,102 @@ describe('typed content routes', () => {
     ))
   })
 
+  it('retains Japanese and Korean translations when saving an unrelated change', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      translations: [
+        ...item.translations,
+        { locale: 'ja', title: '夏の集い', summary: '案内', body: '本文そのまま', imageAlt: '表紙' },
+        { locale: 'ko', title: '여름 모임', summary: '안내', body: '본문 그대로', imageAlt: '표지' },
+      ],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('tab', { name: '日本語' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('夏の集い')
+    await userEvent.click(screen.getByRole('radio', { name: 'Image right' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({
+        translations: expect.arrayContaining([
+          { locale: 'ja', title: '夏の集い', summary: '案内', body: '本文そのまま', dateLabel: '', imageAlt: '表紙' },
+          { locale: 'ko', title: '여름 모임', summary: '안내', body: '본문 그대로', dateLabel: '', imageAlt: '표지' },
+        ]),
+      }),
+    ))
+  })
+
+  it('deletes a translation only after confirmation and can restore it before save', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      translations: [...item.translations, { locale: 'ja', title: '夏の集い', body: '本文', imageAlt: '表紙' }],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('tab', { name: '日本語' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 日本語 translation' }))
+    expect(screen.getByRole('alertdialog', { name: 'Remove 日本語 translation?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove translation' }))
+    expect(screen.getByRole('button', { name: 'Restore 日本語 translation' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Restore 日本語 translation' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('夏の集い')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 日本語 translation' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove translation' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({ deleteLocales: ['ja'] }),
+    ))
+  })
+
+  it('keeps explicit deletion available after clearing every persisted locale field', async () => {
+    cmsApi.getContent.mockResolvedValue({
+      ...item,
+      translations: [...item.translations, { locale: 'ja', title: '夏の集い', body: '本文', imageAlt: '表紙' }],
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('tab', { name: '日本語' }))
+    await userEvent.clear(screen.getByLabelText('Title'))
+    await userEvent.clear(screen.getByLabelText('Body'))
+    await userEvent.clear(screen.getByLabelText('Image description'))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 日本語 translation' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove translation' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({ deleteLocales: ['ja'] }),
+    ))
+  })
+
+  it('reports completion against all five content locales', async () => {
+    render(<Providers><MemoryRouter initialEntries={['/content/news']}><ContentModulePage module="news" /></MemoryRouter></Providers>)
+
+    expect(await screen.findByText('1/5')).toBeInTheDocument()
+  })
+
   it('saves the selected news detail layout', async () => {
     const router = createMemoryRouter([{
       path: '/content/news/:contentId',

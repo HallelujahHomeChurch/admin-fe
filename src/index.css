@@ -250,6 +250,10 @@ textarea:focus-visible {
   padding: 14px 24px;
 }
 
+.admin-locale-select {
+  flex: 0 0 auto;
+}
+
 .mobile-navigation-trigger,
 .mobile-shell-brand {
   display: none;

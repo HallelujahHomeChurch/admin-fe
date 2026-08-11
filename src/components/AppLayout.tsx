@@ -1,4 +1,4 @@
-import { AccountMenu, Button, Drawer, ExpandableSearchField, Toast } from '@hallelujahhomechurch/ui'
+import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
 import { BookOpen, CalendarClock, ChevronDown, History, KeyRound, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { readRuntimeConfig } from '../auth/runtime-config'
 import { displayAccountName } from '../lib/account-display'
 import { hasCapability, routeCapabilities } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
+import { adminUiLocales, localeMetadata, type AdminUiLocale } from '../preferences/preferences'
 import { mobileEditorTitleKey } from '../lib/admin-route-title'
 
 const navGroups = [
@@ -31,7 +32,7 @@ const navGroups = [
 
 export function AppLayout() {
 	const { profile, logout, logoutError } = useAuth()
-  const { locale, messages } = useLocale()
+  const { locale, messages, setLocale } = useLocale()
   const location = useLocation()
   const displayName = displayAccountName(profile, 'Admin')
   const runtimeConfig = readRuntimeConfig()
@@ -101,6 +102,18 @@ export function AppLayout() {
             </a>
           )}
           <HeaderSearch />
+          <Select
+            className="admin-locale-select"
+            hideLabel
+            items={adminUiLocales.map((code) => {
+              const metadata = localeMetadata.find((item) => item.code === code)!
+              return { id: code, label: metadata.shortLabel, ariaLabel: metadata.nativeLabel }
+            })}
+            label={messages.languages}
+            selectedKey={locale}
+            variant="utility"
+            onSelectionChange={(key) => setLocale(key as AdminUiLocale)}
+          />
           <AccountMenu
             labels={{
               menu: messages.accountMenu,

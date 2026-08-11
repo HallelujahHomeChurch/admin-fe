@@ -36,6 +36,7 @@ afterEach(() => {
 	vi.unstubAllGlobals()
 	sessionStorage.clear()
 	document.cookie = 'hhc_locale=; Max-Age=0; Path=/'
+	document.cookie = 'hhc_admin_locale=; Max-Age=0; Path=/'
 })
 
 describe('App', () => {
@@ -197,7 +198,7 @@ describe('App', () => {
 	})
 
 	it('localizes the OAuth callback failure', async () => {
-		document.cookie = 'hhc_locale=zh-Hant; Path=/'
+		document.cookie = 'hhc_admin_locale=zh-Hant; Path=/'
 		const transaction = await createOAuthTransaction('/')
 		saveOAuthTransaction(transaction)
 		window.history.pushState({}, '', `/oauth/callback?error=access_denied&state=${transaction.state}`)
@@ -233,7 +234,7 @@ describe('App', () => {
     expect(screen.queryByText('First-party apps')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /account menu/i }))
-    expect(await screen.findByText('Hi HHC Admin')).toBeInTheDocument()
+    expect(document.querySelector('.hhc-account-menu__identity')).toHaveTextContent('HHC Admin')
     expect(screen.getByRole('menuitem', { name: 'Manage account' })).toHaveAttribute(
       'href',
       'http://localhost:5173/profile',
@@ -241,6 +242,24 @@ describe('App', () => {
 
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByText('Hi HHC Admin')).not.toBeInTheDocument()
+  })
+
+  it('persists the Admin language independently across reloads', async () => {
+    document.cookie = 'hhc_locale=zh-Hans; Path=/'
+    window.history.pushState({}, '', '/')
+    const first = render(<App config={{ mockApi: true }} />)
+
+    await screen.findByRole('heading', { name: 'Overview' })
+    const language = document.querySelector('.admin-locale-select .hhc-select__trigger') as HTMLElement
+    expect(language).toHaveAccessibleName(/Languages/)
+    await userEvent.click(language)
+    await userEvent.click(await screen.findByRole('option', { name: '繁體中文' }))
+    expect(await screen.findByRole('heading', { name: '總覽' })).toBeInTheDocument()
+    expect(document.cookie).toContain('hhc_admin_locale=zh-Hant')
+    first.unmount()
+
+    render(<App config={{ mockApi: true }} />)
+    expect(await screen.findByRole('heading', { name: '總覽' })).toBeInTheDocument()
   })
 
   it('shows CMS navigation without account administration for a CMS viewer', async () => {
@@ -370,7 +389,7 @@ describe('App', () => {
   })
 
   it('uses the shared locale for the brand and canonical legal links', async () => {
-    document.cookie = 'hhc_locale=zh-Hant; Path=/'
+    document.cookie = 'hhc_admin_locale=zh-Hant; Path=/'
     window.history.pushState({}, '', '/')
     render(<App config={{ mockApi: true }} />)
 
@@ -389,7 +408,7 @@ describe('App', () => {
   })
 
   it('localizes the content editor fields and workflow status', async () => {
-    document.cookie = 'hhc_locale=zh-Hant; Path=/'
+    document.cookie = 'hhc_admin_locale=zh-Hant; Path=/'
     window.history.pushState({}, '', '/content/videos/video-1')
     render(<App config={{ mockApi: true }} />)
 

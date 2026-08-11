@@ -96,15 +96,17 @@ describe('weekly bulletin routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Issue 1732' })).toBeInTheDocument()
     expect(cmsApi.getBulletin).toHaveBeenCalledWith('issue-1', expect.any(AbortSignal))
-    expect(screen.getByText('Traditional Chinese')).toBeInTheDocument()
-    expect(screen.getByText('Simplified Chinese')).toBeInTheDocument()
+    expect(screen.getByText('繁體中文')).toBeInTheDocument()
+    expect(screen.getByText('简体中文')).toBeInTheDocument()
     expect(screen.getByText('English')).toBeInTheDocument()
+    expect(screen.getByText('日本語')).toBeInTheDocument()
+    expect(screen.getByText('한국어')).toBeInTheDocument()
     expect(screen.getByText('weekly.pdf')).toBeInTheDocument()
     expect(await screen.findByText('Security scan complete')).toHaveClass('hhc-status-badge--success')
     expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledWith('issue-1', 'asset-1', expect.any(AbortSignal))
-    expect(screen.getAllByText('Not uploaded')).toHaveLength(2)
+    expect(screen.getAllByText('Not uploaded')).toHaveLength(4)
 
-    const localeRow = screen.getByText('Traditional Chinese').closest('.cms-locale-row')
+    const localeRow = screen.getByText('繁體中文').closest('.cms-locale-row')
     expect(localeRow).not.toBeNull()
     expect(within(localeRow as HTMLElement).getByText('Draft')).toBeInTheDocument()
     expect(within(localeRow as HTMLElement).getByText('weekly.pdf').closest('.cms-file-meta')).not.toBeNull()
@@ -162,7 +164,7 @@ describe('weekly bulletin routes', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for 繁體中文' }))
     const file = new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' })
     await userEvent.upload(screen.getByLabelText('PDF file'), file)
     await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
@@ -188,7 +190,7 @@ describe('weekly bulletin routes', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for 繁體中文' }))
     await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
     await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
 
@@ -222,7 +224,7 @@ describe('weekly bulletin routes', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
     expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
@@ -241,7 +243,7 @@ describe('weekly bulletin routes', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
     expect(screen.queryByRole('switch', { name: 'Notify subscribers' })).not.toBeInTheDocument()
     expect(screen.getByText('Subscribers were already notified for this issue.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
@@ -259,7 +261,7 @@ describe('weekly bulletin routes', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
     await userEvent.click(screen.getByRole('switch', { name: 'Notify subscribers' }))
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
@@ -276,7 +278,7 @@ describe('weekly bulletin routes', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish Traditional Chinese' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
     expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
     expect(screen.getByText('The last notification could not be queued. Try again after this publication.')).toBeInTheDocument()
   })

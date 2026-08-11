@@ -8,11 +8,11 @@ import { hasPermission } from '../lib/access-control'
 import { startBoundedPolling } from '../lib/bounded-polling'
 import type { AssetStatus, BulletinIssue, BulletinLocale, BulletinRevision, BulletinStatus } from '../lib/cms-api'
 import { useLocale } from '../preferences/locale-context'
+import { contentLocales, localeMetadata } from '../preferences/preferences'
 
 const MAX_PDF_SIZE = 20 << 20
 const API_UPLOAD_TIMEOUT_MS = 15_000
 const FILE_UPLOAD_TIMEOUT_MS = 120_000
-const locales: BulletinLocale[] = ['zh-Hant', 'zh-Hans', 'en']
 type UploadDialog = { locale: BulletinLocale } | null
 type PublicationDialog = { locale: BulletinLocale; action: 'publish' | 'unpublish' } | null
 type UploadStage = 'idle' | 'preparing' | 'uploading' | 'attaching'
@@ -261,7 +261,7 @@ export function BulletinDetailPage() {
             <h2 id="bulletin-versions-title">{messages.pdfVersions}</h2>
             {assetStatusError ? <p className="form-error" role="alert">{assetStatusError}</p> : null}
             <div className="cms-locale-list">
-              {locales.map((locale) => {
+              {contentLocales.map((locale) => {
                 const language = bulletinLocaleLabel(locale, messages)
                 const version = issue.versions.find((item) => item.locale === locale)
                 const assetStatus = version?.pdfAssetId ? assetStatuses[version.pdfAssetId] : undefined
@@ -338,7 +338,7 @@ function isPublicationPending(status: BulletinStatus) { return status === 'publi
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
 function assetStatusTone(status: AssetStatus) { return status.scanStatus === 'clean' && status.processingStatus !== 'pending' ? 'success' as const : status.scanStatus === 'infected' || status.scanStatus === 'failed' ? 'danger' as const : 'warning' as const }
-function bulletinLocaleLabel(locale: BulletinLocale, messages: ReturnType<typeof useLocale>['messages']) { return locale === 'zh-Hant' ? messages.traditionalChinese : locale === 'zh-Hans' ? messages.simplifiedChinese : messages.english }
+function bulletinLocaleLabel(locale: BulletinLocale, _messages: ReturnType<typeof useLocale>['messages']) { return localeMetadata.find((item) => item.code === locale)!.nativeLabel }
 function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }

@@ -7,6 +7,7 @@ import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { BulletinIssue, BulletinStatus } from '../lib/cms-api'
 import { useLocale } from '../preferences/locale-context'
+import { localeMetadata } from '../preferences/preferences'
 
 const DEFAULT_PAGE_SIZE = 20
 const PAGE_SIZES = [20, 50, 100]
@@ -117,6 +118,6 @@ function setOptionalParam(params: URLSearchParams, key: string, value: string) {
 function IssueStatus({ status, label }: { status: BulletinStatus; label: string }) { const tone = status === 'published' ? 'success' : isPublicationPending(status) ? 'warning' : status === 'unpublished' || status === 'unpublish_failed' ? 'danger' : 'neutral'; return <StatusBadge tone={tone}>{label}</StatusBadge> }
 function isPublicationPending(status: BulletinStatus) { return status === 'publishing' || status === 'unpublishing' }
 function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
-function bulletinLocaleShortLabel(locale: string) { return locale === 'zh-Hant' ? '繁中' : locale === 'zh-Hans' ? '簡中' : 'English' }
+function bulletinLocaleShortLabel(locale: string) { return localeMetadata.find((item) => item.code === locale)?.shortLabel ?? locale }
 function isAbortError(error: unknown) { return error instanceof DOMException && error.name === 'AbortError' }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
