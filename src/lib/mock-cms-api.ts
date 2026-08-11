@@ -2,6 +2,7 @@ import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
   BulletinLocale,
+  BulletinTranslationTargetEdition,
   BulletinStatus,
   CompleteBulletinUploadInput,
   ContentItem,
@@ -97,7 +98,7 @@ export class MockCmsApi {
   async getBulletin(id: string) {
     return structuredClone(findBulletin(id))
   }
-  async previewBulletinTranslation(id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
+  async previewBulletinTranslation(id: string, version: number, targetLocale: BulletinTranslationTargetEdition, replaceExisting: boolean): Promise<TranslationPreview> {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new CmsApiError(412, 'version_mismatch', 'Translation preview unavailable.')
     if (issue.versions.some((item) => item.locale === targetLocale) && !replaceExisting) throw new CmsApiError(409, 'translation_exists', 'Translation preview unavailable.')

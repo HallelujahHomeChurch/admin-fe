@@ -194,7 +194,7 @@ describe('CmsApi', () => {
     const preview = { sourceLocale: 'zh-Hant', targetLocale: 'ja', sourceVersion: 12, translation: { title: '題名', body: '本文', imageAlt: '画像' } }
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: preview, meta: {}, error: null }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { ...preview, targetLocale: 'ko' }, meta: {}, error: null }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { ...preview, targetLocale: 'en' }, meta: {}, error: null }), { status: 200 }))
     const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
 
     await expect(api.previewContentTranslation('news', 'content-1', 12, 'ja', false)).resolves.toEqual(preview)
@@ -205,11 +205,22 @@ describe('CmsApi', () => {
     expect(request.headers.get('Authorization')).toBe('Bearer access-token')
     expect(await request.json()).toEqual({ sourceLocale: 'zh-Hant', replaceExisting: false })
 
-    await api.previewBulletinTranslation('issue-1', 12, 'ko', true)
+    await api.previewBulletinTranslation('issue-1', 12, 'en', true)
     request = fetcher.mock.calls[1][0] as Request
-    expect(request.url).toBe('https://www.alive.org.tw/api/admin/bulletins/issue-1/translation-previews/ko')
+    expect(request.url).toBe('https://www.alive.org.tw/api/admin/bulletins/issue-1/translation-previews/en')
     expect(request.headers.get('If-Match')).toBe('"12"')
     expect(await request.json()).toEqual({ sourceLocale: 'zh-Hant', replaceExisting: true })
+  })
+
+  it.each(['ja', 'ko'] as const)('rejects unsupported %s bulletin preview before making a request', async (locale) => {
+    const fetcher = vi.fn()
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    // @ts-expect-error Japanese and Korean are content locales, not bulletin preview targets.
+    const error = await api.previewBulletinTranslation('issue-1', 12, locale, false).catch((cause: unknown) => cause)
+
+    expect(error).toEqual(expect.objectContaining({ status: 400, code: 'invalid_translation_request' }))
+    expect(fetcher).not.toHaveBeenCalled()
   })
 
   it.each([

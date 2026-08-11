@@ -5,6 +5,7 @@ import {
   type BulletinLocale,
   type BulletinRevision,
   type BulletinStatus,
+  type BulletinTranslationTargetEdition,
   type CompleteBulletinUploadInput,
   type ContentItem,
   type ContentModule,
@@ -23,7 +24,7 @@ import { recordRequestId } from '../observability'
 
 import type { Fetcher } from './api'
 import type { CampaignAudienceType, CampaignChannel } from './campaign-contract'
-import type { ContentLocale } from '../preferences/preferences'
+import { isBulletinEdition, type ContentLocale } from '../preferences/preferences'
 import type { TranslationTargetLocale } from './translation-previews'
 
 export { HhcWebApiError as CmsApiError }
@@ -32,6 +33,7 @@ export type {
   BulletinLocale,
   BulletinRevision,
   BulletinStatus,
+  BulletinTranslationTargetEdition,
   CompleteBulletinUploadInput,
   ContentItem,
   ContentModule,
@@ -250,7 +252,9 @@ export class CmsApi {
     return this.previewTranslation(`/admin/content/${module}/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
   }
 
-  previewBulletinTranslation(id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean) {
+  async previewBulletinTranslation(id: string, version: number, targetLocale: BulletinTranslationTargetEdition, replaceExisting: boolean) {
+    const requestedLocale: string = targetLocale
+    if (!isBulletinEdition(requestedLocale) || requestedLocale === 'zh-Hant') throw new HhcWebApiError(400, 'invalid_translation_request', 'Translation preview unavailable.')
     return this.previewTranslation(`/admin/bulletins/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
   }
 

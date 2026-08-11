@@ -97,20 +97,33 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByText('No PDF attached')).not.toBeInTheDocument()
   })
 
-  it('loads one issue and exposes all locale upload rows', async () => {
+  it('does not offer whole-issue deletion for legacy bulletin data from the list', async () => {
+    const legacyVersion = { ...issue.versions[0], id: 'version-ja', locale: 'ja', title: 'Legacy Japanese' }
+    cmsApi.listBulletins.mockResolvedValue({ data: [{ ...issue, versions: [...issue.versions, legacyVersion] }], meta: { page: 1, pageSize: 20, total: 1 } })
+
+    render(<Providers><MemoryRouter initialEntries={['/content/bulletins']}><CmsPage /></MemoryRouter></Providers>)
+
+    expect(await screen.findByRole('link', { name: /view bulletin 2026-07-13/i })).toBeInTheDocument()
+    expect(screen.getByText('Legacy edition data')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  it('loads one issue and exposes exactly the three weekly-paper editions in canonical order', async () => {
     renderDetail()
 
     expect(await screen.findByRole('heading', { name: 'Issue 1732' })).toBeInTheDocument()
     expect(cmsApi.getBulletin).toHaveBeenCalledWith('issue-1', expect.any(AbortSignal))
-    expect(screen.getByText('繁體中文')).toBeInTheDocument()
-    expect(screen.getByText('简体中文')).toBeInTheDocument()
-    expect(screen.getByText('English')).toBeInTheDocument()
-    expect(screen.getByText('日本語')).toBeInTheDocument()
-    expect(screen.getByText('한국어')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Upload PDF for|^Replace .* PDF/ }).map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Upload PDF for 繁體中文',
+      'Upload PDF for 简体中文',
+      'Upload PDF for English',
+    ])
+    expect(screen.queryByText('日本語')).not.toBeInTheDocument()
+    expect(screen.queryByText('한국어')).not.toBeInTheDocument()
     expect(screen.getByText('weekly.pdf')).toBeInTheDocument()
     expect(await screen.findByText('Security scan complete')).toHaveClass('hhc-status-badge--success')
     expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledWith('issue-1', 'asset-1', expect.any(AbortSignal))
-    expect(screen.getAllByText('Not uploaded')).toHaveLength(4)
+    expect(screen.getAllByText('Not uploaded')).toHaveLength(2)
 
     const localeRow = screen.getByText('繁體中文').closest('.cms-locale-row')
     expect(localeRow).not.toBeNull()
@@ -119,7 +132,29 @@ describe('weekly bulletin routes', () => {
     expect(localeRow?.querySelector('.cms-locale-main')).not.toBeNull()
   })
 
-  it('keeps missing-locale previews local, protects them from navigation, and prefills upload metadata', async () => {
+  it('warns about unexpected legacy editions without exposing or mutating them', async () => {
+    const legacyVersion = { ...issue.versions[0], id: 'version-ja', locale: 'ja', title: 'Legacy Japanese', pdfAssetId: 'asset-ja', pdfFileName: 'legacy-ja.pdf' }
+    const legacyIssue = { ...issue, versions: [...issue.versions, legacyVersion] } as unknown as BulletinIssue
+    cmsApi.getBulletin.mockResolvedValue(legacyIssue)
+    cmsApi.updateBulletin.mockResolvedValue({ ...legacyIssue, issueNumber: 1800, version: 3 })
+    renderDetail()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This issue contains unsupported legacy PDF editions. They are read-only here; use the data inventory remediation process.')
+    expect(screen.queryByText('日本語')).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue('Legacy Japanese')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Issue number' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(cmsApi.updateBulletin).toHaveBeenCalledWith('issue-1', 2, 1800, '2026-07-13'))
+    expect(cmsApi.updateBulletinVersion).not.toHaveBeenCalled()
+    expect(cmsApi.deleteBulletinVersion).not.toHaveBeenCalled()
+    expect(cmsApi.createBulletinUpload).not.toHaveBeenCalled()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it('previews only missing Simplified Chinese and English editions and prefills upload metadata', async () => {
     cmsApi.previewBulletinTranslation.mockImplementation(async (_id, version, locale) => ({
       sourceLocale: 'zh-Hant',
       targetLocale: locale,
@@ -129,20 +164,21 @@ describe('weekly bulletin routes', () => {
     renderDetail()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
-    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(4))
+    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(2))
+    expect(cmsApi.previewBulletinTranslation.mock.calls.map((call) => call[2])).toEqual(['zh-Hans', 'en'])
     expect(cmsApi.previewBulletinTranslation.mock.calls.every((call) => call[3] === false)).toBe(true)
     expect(cmsApi.updateBulletinVersion).not.toHaveBeenCalled()
     expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Publish 繁體中文' })).toBeDisabled()
 
-    const japaneseRow = screen.getByText('日本語').closest('.cms-locale-row') as HTMLElement
-    expect(within(japaneseRow).getByDisplayValue('AI ja title')).toBeInTheDocument()
-    expect(within(japaneseRow).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
-    await userEvent.click(within(japaneseRow).getByRole('button', { name: 'Upload PDF for 日本語' }))
+    const simplifiedRow = screen.getByText('简体中文').closest('.cms-locale-row') as HTMLElement
+    expect(within(simplifiedRow).getByDisplayValue('AI zh-Hans title')).toBeInTheDocument()
+    expect(within(simplifiedRow).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
+    await userEvent.click(within(simplifiedRow).getByRole('button', { name: 'Upload PDF for 简体中文' }))
     const uploadDialog = screen.getByRole('dialog')
-    expect(within(uploadDialog).getByLabelText('Title')).toHaveValue('AI ja title')
-    expect(within(uploadDialog).getByLabelText('Subtitle')).toHaveValue('AI ja subtitle')
+    expect(within(uploadDialog).getByLabelText('Title')).toHaveValue('AI zh-Hans title')
+    expect(within(uploadDialog).getByLabelText('Subtitle')).toHaveValue('AI zh-Hans subtitle')
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))
@@ -166,20 +202,20 @@ describe('weekly bulletin routes', () => {
     cmsApi.completeBulletinUpload.mockResolvedValue({
       ...issue,
       version: 3,
-      versions: [...issue.versions, { ...issue.versions[0], id: 'version-ja', locale: 'ja', title: 'AI ja title', subtitle: 'AI ja subtitle', pdfAssetId: 'asset-2', pdfFileName: 'japanese.pdf' }],
+      versions: [...issue.versions, { ...issue.versions[0], id: 'version-zh-Hans', locale: 'zh-Hans', title: 'AI zh-Hans title', subtitle: 'AI zh-Hans subtitle', pdfAssetId: 'asset-2', pdfFileName: 'simplified.pdf' }],
     })
     renderDetail()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
-    const japaneseRow = screen.getByText('日本語').closest('.cms-locale-row') as HTMLElement
-    await userEvent.click(within(japaneseRow).getByRole('button', { name: 'Upload PDF for 日本語' }))
-    await userEvent.upload(within(screen.getByRole('dialog')).getByLabelText('PDF file'), new File(['pdf'], 'japanese.pdf', { type: 'application/pdf' }))
+    const simplifiedRow = screen.getByText('简体中文').closest('.cms-locale-row') as HTMLElement
+    await userEvent.click(within(simplifiedRow).getByRole('button', { name: 'Upload PDF for 简体中文' }))
+    await userEvent.upload(within(screen.getByRole('dialog')).getByLabelText('PDF file'), new File(['pdf'], 'simplified.pdf', { type: 'application/pdf' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Upload and attach' }))
 
     await waitFor(() => expect(cmsApi.completeBulletinUpload).toHaveBeenCalled())
-    const koreanRow = screen.getByText('한국어').closest('.cms-locale-row') as HTMLElement
-    expect(within(koreanRow).getByDisplayValue('AI ko title')).toBeInTheDocument()
-    expect(within(koreanRow).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
+    const englishRow = screen.getByText('English').closest('.cms-locale-row') as HTMLElement
+    expect(within(englishRow).getByDisplayValue('AI en title')).toBeInTheDocument()
+    expect(within(englishRow).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
   })
 
   it('preserves dirty metadata, existing-locale replacement, and sibling previews while replacing another PDF', async () => {
@@ -204,8 +240,8 @@ describe('weekly bulletin routes', () => {
 
     expect(screen.getByRole('textbox', { name: 'Issue number' })).toHaveValue('1800')
     expect(within(englishRow).getByDisplayValue('Replacement English')).toBeInTheDocument()
-    const koreanRow = screen.getByText('한국어').closest('.cms-locale-row') as HTMLElement
-    expect(within(koreanRow).getByDisplayValue('AI ko')).toBeInTheDocument()
+    const simplifiedRow = screen.getByText('简体中文').closest('.cms-locale-row') as HTMLElement
+    expect(within(simplifiedRow).getByDisplayValue('AI zh-Hans')).toBeInTheDocument()
   })
 
   it('preserves dirty metadata and sibling previews when deleting one bulletin locale', async () => {
@@ -222,8 +258,8 @@ describe('weekly bulletin routes', () => {
     await waitFor(() => expect(cmsApi.deleteBulletinVersion).toHaveBeenCalled())
 
     expect(screen.getByRole('textbox', { name: 'Issue number' })).toHaveValue('1800')
-    const koreanRow = screen.getByText('한국어').closest('.cms-locale-row') as HTMLElement
-    expect(within(koreanRow).getByDisplayValue('AI ko')).toBeInTheDocument()
+    const englishRow = screen.getByText('English').closest('.cms-locale-row') as HTMLElement
+    expect(within(englishRow).getByDisplayValue('AI en')).toBeInTheDocument()
   })
 
   it('disables bulletin revision restore while local metadata is dirty', async () => {
@@ -234,6 +270,26 @@ describe('weekly bulletin routes', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
     await userEvent.click(screen.getByRole('button', { name: 'Revisions' }))
     const restore = await screen.findByRole('button', { name: 'Restore' })
+    expect(restore).toBeDisabled()
+    fireEvent.click(restore)
+    expect(cmsApi.restoreBulletinRevision).not.toHaveBeenCalled()
+  })
+
+  it('keeps legacy revision snapshots read-only when the current issue has only supported editions', async () => {
+    const legacyVersion = { ...issue.versions[0], id: 'version-ko', locale: 'ko', title: 'Legacy Korean' }
+    cmsApi.listBulletinRevisions.mockResolvedValue([{
+      version: 1,
+      snapshot: { ...issue, version: 1, versions: [...issue.versions, legacyVersion] },
+      createdAt: issue.updatedAt,
+      createdBy: issue.updatedBy,
+    }])
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisions' }))
+    const legacyWarning = await screen.findByText('Legacy edition data')
+    const revisionRow = legacyWarning.closest('.revision-row') as HTMLElement
+    const restore = within(revisionRow).getByRole('button', { name: 'Restore' })
+
     expect(restore).toBeDisabled()
     fireEvent.click(restore)
     expect(cmsApi.restoreBulletinRevision).not.toHaveBeenCalled()
@@ -286,14 +342,14 @@ describe('weekly bulletin routes', () => {
     renderDetail()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
-    const retry = await screen.findByRole('button', { name: 'Retry 日本語 preview' })
-    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(4))
+    const retry = await screen.findByRole('button', { name: 'Retry 简体中文 preview' })
+    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(2))
     pendingIssue.status = 'unpublishing'
     fireEvent.change(screen.getByRole('textbox', { name: 'Issue number' }), { target: { value: '1800' } })
 
     expect(retry).toBeDisabled()
     fireEvent.click(retry)
-    expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(4)
+    expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(2)
   })
 
   it('requires discard confirmation before stale-source reload when another locale preview succeeded', async () => {
@@ -355,7 +411,7 @@ describe('weekly bulletin routes', () => {
     renderDetail()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Generate all missing translations' }))
-    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(cmsApi.previewBulletinTranslation).toHaveBeenCalledTimes(1))
     await userEvent.clear(screen.getByRole('textbox', { name: 'Issue number' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
     const englishRow = screen.getByText('English').closest('.cms-locale-row') as HTMLElement
@@ -366,11 +422,9 @@ describe('weekly bulletin routes', () => {
 
     expect(screen.getByRole('textbox', { name: 'Issue number' })).toHaveValue('1800')
     expect(within(englishRow).getByDisplayValue('Saved English')).toBeInTheDocument()
-    for (const [language, title] of [['日本語', 'AI ja'], ['한국어', 'AI ko']]) {
-      const row = screen.getByText(language).closest('.cms-locale-row') as HTMLElement
-      expect(within(row).getByDisplayValue(title)).toBeInTheDocument()
-      expect(within(row).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
-    }
+    const simplifiedRow = screen.getByText('简体中文').closest('.cms-locale-row') as HTMLElement
+    expect(within(simplifiedRow).getByDisplayValue('AI zh-Hans')).toBeInTheDocument()
+    expect(within(simplifiedRow).getByText('AI-generated preview · Not saved')).toBeInTheDocument()
   })
 
   it('renders published bulletin metadata as read-only values', async () => {
