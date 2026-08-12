@@ -3,8 +3,6 @@ import type {
   AdminUserDetail,
   AdminUserListResponse,
   AdminUserSummary,
-  OAuthClient,
-  OAuthClientInput,
   Permission,
   Profile,
   Role,
@@ -99,27 +97,6 @@ const users: AdminUserDetail[] = [
     mfa: { enabled: false, methods: [] },
     created_at: now,
     updated_at: now,
-  },
-]
-
-const oauthClients: OAuthClient[] = [
-  {
-    client_id: 'admin-web',
-    client_name: 'Admin Console',
-    client_type: 'public',
-    redirect_uris: ['https://admin.alive.org.tw/oauth/callback', 'http://localhost:5175/oauth/callback'],
-    allowed_scopes: ['openid', 'profile', 'email'],
-    description: 'HHC administrative console',
-    is_active: true,
-  },
-  {
-    client_id: 'hhc-desktop',
-    client_name: 'HHC Desktop',
-    client_type: 'public',
-    redirect_uris: ['hhc://callback'],
-    allowed_scopes: ['openid', 'profile', 'email'],
-    description: 'Desktop application login',
-    is_active: true,
   },
 ]
 
@@ -261,23 +238,6 @@ export class MockAdminApi {
     role.permissions = role.permissions?.filter((permission) => !permissionIDs.includes(permission.id)) ?? []
   }
 
-  async listOAuthClients() {
-    return { clients: structuredClone(oauthClients), total: oauthClients.length }
-  }
-
-  async createOAuthClient(input: OAuthClientInput) {
-    const client = {
-      ...input,
-      client_id: input.client_id || input.client_name.toLowerCase().replace(/\s+/g, '-'),
-      is_active: true,
-    }
-    oauthClients.push(client)
-    return client
-  }
-
-  async rotateOAuthClientSecret(clientID: string) {
-    return { client_id: clientID, client_secret: 'mock-secret-shown-once' }
-  }
 }
 
 function summaryFromDetail(user: AdminUserDetail): AdminUserSummary {

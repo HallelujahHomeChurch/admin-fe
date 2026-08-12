@@ -21,7 +21,6 @@ const CmsPage = lazy(() => import('./pages/CmsPage').then((module) => ({ default
 const ContentEditorPage = lazy(() => import('./pages/content/ContentEditorPage').then((module) => ({ default: module.ContentEditorPage })))
 const ContentModulePage = lazy(() => import('./pages/content/ContentModulePage').then((module) => ({ default: module.ContentModulePage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
-const OAuthClientsPage = lazy(() => import('./pages/OAuthClientsPage').then((module) => ({ default: module.OAuthClientsPage })))
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
 const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module) => ({ default: module.UserDetailPage })))
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
@@ -69,9 +68,6 @@ function AppRoutes() {
               <Route element={<RequireCapability capability={routeCapabilities['/access']} />}>
                 <Route path="/access" element={<Deferred><AccessPage /></Deferred>} />
                 <Route path="/access/roles/:roleId" element={<Deferred><RoleDetailPage /></Deferred>} />
-              </Route>
-              <Route element={<RequireCapability capability={routeCapabilities['/oauth-clients']} />}>
-                <Route path="/oauth-clients" element={<Deferred><OAuthClientsPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />

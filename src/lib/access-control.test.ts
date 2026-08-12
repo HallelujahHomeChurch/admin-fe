@@ -7,7 +7,7 @@ describe('canonical Admin access control', () => {
     expect(routeCapabilities['/campaigns']).toBe('campaigns:read')
     expect(routeCapabilities['/users']).toBe('users:read')
     expect(routeCapabilities['/access']).toBe('rbac:read')
-    expect(routeCapabilities['/oauth-clients']).toBe('oauth:read')
+    expect(routeCapabilities).not.toHaveProperty('/oauth-clients')
   })
 
   it('keeps legacy campaign readers compatible during migration', () => {
@@ -17,7 +17,7 @@ describe('canonical Admin access control', () => {
   })
 
   it('allows every canonical reader into the console and excludes a plain user', () => {
-    for (const permission of ['cms:read', 'campaigns:read', 'users:read', 'rbac:read', 'oauth:read']) {
+    for (const permission of ['cms:read', 'campaigns:read', 'users:read', 'rbac:read']) {
       expect(hasConsoleAccess({ id: '1', email: 'a', permissions: [permission] })).toBe(true)
     }
     expect(hasConsoleAccess({ id: '1', email: 'a', roles: ['user'], permissions: [] })).toBe(false)

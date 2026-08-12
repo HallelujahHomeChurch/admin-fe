@@ -1,5 +1,5 @@
 import { AlertDialog, Button, DatePicker, Dialog, Field, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, CloudOff, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, CloudOff, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 
@@ -233,6 +233,8 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
       if (preview.sourceVersion !== selected.version) throw new CmsApiError(412, 'version_mismatch', '')
       setDraft((current) => applyContentPreview(module, current, preview))
       setPreviewStates((current) => ({ ...current, [locale]: { status: 'generated' } }))
+      const previewCooldown = preview.retryAfterSeconds
+      if (previewCooldown) setCooldownSeconds((seconds) => Math.max(seconds, previewCooldown))
     } catch (nextError) {
       if (nextError instanceof CmsApiError && nextError.status === 412) { translationStaleRef.current = true; setTranslationStale(true) }
       const retryAfter = translationRetryAfter(nextError)
@@ -323,7 +325,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   return (
     <section className="page-stack">
       <header className="editor-page-header">
-        {isDirty ? <AlertDialog trigger={<Button aria-label={messages.back} className="mobile-icon-action" variant="ghost"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={leaveEditor} /> : <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leaveEditor}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>}
+        <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leaveEditor}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>
         <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}</div>
         {headerActions}
       </header>
@@ -333,7 +335,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
         <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
           <fieldset className="content-editor-fields" disabled={!canEdit}>
             <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} /></EditorSection>
-            <EditorSection title={messages.contentSection} action={selected ? (replacementLocales.length ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={aiActionDisabled}>{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(contentLocaleLabel).join(', ') })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateAITranslations(true)} /> : <Button type="button" variant="secondary" isDisabled={aiActionDisabled} onPress={() => void generateAITranslations(false)}>{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>) : null}>
+            <EditorSection title={messages.contentSection} action={selected ? (replacementLocales.length ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={aiActionDisabled}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(contentLocaleLabel).join(', ') })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateAITranslations(true)} /> : <Button type="button" variant="secondary" isDisabled={aiActionDisabled} onPress={() => void generateAITranslations(false)}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>) : null}>
               {!hasSavedAISource ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
               {translationStale ? <div className="error-notice" role="alert"><span>{messages.translationSourceChanged}</span><Button type="button" variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.reloadContent}</Button></div> : null}
               <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} /> }))} />

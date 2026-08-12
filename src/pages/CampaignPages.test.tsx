@@ -60,12 +60,27 @@ describe('campaign discard navigation', () => {
     expect(screen.getByText('Save the Traditional Chinese content before generating AI translations.')).toBeInTheDocument()
   })
 
+  it('shows a spinner while translations are being generated', async () => {
+    const item = {
+      id: '10000000-0000-4000-8000-000000000001', version: 7, name: 'Newsletter', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [], status: 'draft', recipientCount: 0,
+      translations: { 'zh-Hant': { subject: '主旨', body: '內容' } }, createdBy: 'user-1', createdAt: '', updatedAt: '',
+    }
+    const preview = vi.fn(() => new Promise(() => {}))
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+
+    expect(document.querySelector('.translation-spinner')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Generating translations' })).toBeDisabled()
+  })
+
   it('generates three local previews for a saved campaign and confirms replacement', async () => {
     const item = {
       id: '10000000-0000-4000-8000-000000000001', version: 7, name: 'Newsletter', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [], status: 'draft', recipientCount: 0,
       translations: { 'zh-Hant': { subject: '主旨', body: '內容' }, en: { subject: 'Old', body: 'Old body' } }, createdBy: 'user-1', createdAt: '', updatedAt: '',
     }
-    const preview = vi.fn(async (_id: string, version: number, locale: 'en' | 'ja' | 'ko', replaceExisting: boolean) => ({ sourceLocale: 'zh-Hant' as const, targetLocale: locale, sourceVersion: version, translation: { subject: `${locale} subject`, body: `${locale} body` }, replaceExisting }))
+    const preview = vi.fn(async (_id: string, version: number, locale: 'en' | 'ja' | 'ko', replaceExisting: boolean) => ({ sourceLocale: 'zh-Hant' as const, targetLocale: locale, sourceVersion: version, translation: { subject: `${locale} subject`, body: `${locale} body` }, retryAfterSeconds: 600, replaceExisting }))
     vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
@@ -73,6 +88,7 @@ describe('campaign discard navigation', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Replace and generate' }))
 
     await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
+    expect(screen.getByRole('button', { name: 'Try again in 600 seconds' })).toBeDisabled()
     expect(preview.mock.calls.every((call) => call[3] === true)).toBe(true)
     await userEvent.click(screen.getByRole('tab', { name: '简体中文' }))
     expect(screen.getByLabelText('Subject')).toHaveValue('主旨')

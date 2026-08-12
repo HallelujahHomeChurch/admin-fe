@@ -32,13 +32,13 @@ describe('RoleDetailPage', () => {
     ])
     api.listPermissions.mockResolvedValue([
       { id: 'perm-rbac', code: 'rbac:manage' },
-      { id: 'perm-oauth', code: 'oauth:manage' },
+      { id: 'perm-cms', code: 'cms:read' },
     ])
     api.assignPermissionsToRole.mockResolvedValue({})
     api.removePermissionsFromRole.mockResolvedValue(undefined)
   })
 
-  it('assigns and removes permissions for the route role', async () => {
+  it('edits localized permission switches and saves from the editor header', async () => {
     render(
       <MemoryRouter initialEntries={['/access/roles/role-editor']}>
         <Routes>
@@ -49,14 +49,18 @@ describe('RoleDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'editor' })).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add permission: oauth:manage' }))
-    expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', ['perm-oauth'])
-
-    await userEvent.click(screen.getByRole('button', { name: 'Remove permission: rbac:manage' }))
+    expect(screen.getByRole('link', { name: /Back to roles/i })).toBeInTheDocument()
+    expect(screen.queryByText('rbac:manage')).not.toBeInTheDocument()
+    expect(screen.queryByText('cms:read')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('switch', { name: 'View website content and bulletins' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Manage roles and permission bundles' }))
+    expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', ['perm-cms'])
     expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['perm-rbac'])
   })
 
-  it('keeps the access tab in the URL', async () => {
+  it('shows one role-management view without a permissions tab or role codes', async () => {
     function LocationSearch() {
       return <output>{useLocation().search}</output>
     }
@@ -69,11 +73,9 @@ describe('RoleDetailPage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole('tab', { name: 'Permissions' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('button', { name: 'Create permission' })).not.toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Roles' }))
-    expect(screen.getByText('?tab=roles')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Create role' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.queryByText('rbac:manage')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create role' })).toBeInTheDocument()
   })
 

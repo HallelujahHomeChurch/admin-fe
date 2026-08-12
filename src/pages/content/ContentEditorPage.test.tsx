@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import type { ReactNode } from 'react'
-import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../../auth/auth-context'
@@ -237,6 +237,7 @@ describe('typed content routes', () => {
         sourceLocale: 'zh-Hant',
         targetLocale: locale,
         sourceVersion: version,
+        retryAfterSeconds: 600,
         translation: locale === 'ja'
           ? { title: 'AI 日本語', body: '本文', imageAlt: '画像', summary: 'must not be applied', dateLabel: 'must not be applied' }
           : { title: 'AI 한국어', body: '본문', imageAlt: '이미지' },
@@ -250,6 +251,7 @@ describe('typed content routes', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
     await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenCalledTimes(3))
+    expect(screen.getByRole('button', { name: 'Try again in 600 seconds' })).toBeDisabled()
     expect(cmsApi.previewContentTranslation.mock.calls.map((call) => call[3])).toEqual(['en', 'ja', 'ko'])
     expect(cmsApi.previewContentTranslation.mock.calls.every((call) => call[4] === false)).toBe(true)
     expect(cmsApi.updateContent).not.toHaveBeenCalled()
@@ -513,23 +515,23 @@ describe('typed content routes', () => {
     await waitFor(() => expect(cmsApi.getNewsCoverStatus).toHaveBeenCalledTimes(2))
   })
 
-  it('confirms before route navigation discards unsaved changes', async () => {
+  it('confirms once before the Back action discards unsaved changes', async () => {
     const router = createMemoryRouter([
       {
         path: '/content/news/:contentId',
-        element: <Providers><Link to="/content/news">News list</Link><ContentEditorPage module="news" /></Providers>,
+        element: <Providers><ContentEditorPage module="news" /></Providers>,
       },
       { path: '/content/news', element: <h1>News directory</h1> },
     ], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
     await userEvent.type(await screen.findByLabelText('Body'), ' updated')
-    await userEvent.click(screen.getByRole('link', { name: 'News list' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'News directory' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
-    await userEvent.click(screen.getByRole('link', { name: 'News list' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Discard changes' }))
     expect(await screen.findByRole('heading', { name: 'News directory' })).toBeInTheDocument()
   })

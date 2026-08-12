@@ -989,6 +989,18 @@ textarea:focus-visible {
   flex: 0 0 auto;
 }
 
+.translation-spinner {
+  animation: translation-spin 0.8s linear infinite;
+}
+
+@keyframes translation-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .translation-spinner { animation-duration: 1.6s; }
+}
+
 .campaign-editor-content {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -996,26 +1008,29 @@ textarea:focus-visible {
 
 @media (min-width: 960px) {
   .campaign-editor-grid {
-    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 0.8fr);
-    grid-template-areas: "content basics";
+    grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.6fr);
+    grid-template-areas: "sidebar content";
     align-items: start;
   }
 
   .campaign-editor-grid--schedule {
-    grid-template-areas:
-      "content basics"
-      "content schedule";
+    grid-template-areas: "sidebar content";
   }
 
   .campaign-editor-content {
     grid-area: content;
     min-height: 100%;
-    border-right: 1px solid var(--color-line);
+    border-left: 1px solid var(--color-line);
     border-bottom: 0;
   }
 
   .campaign-editor-basics {
     grid-area: basics;
+  }
+
+  .campaign-editor-sidebar {
+    grid-area: sidebar;
+    min-width: 0;
   }
 
   .campaign-editor-schedule {
@@ -1030,14 +1045,10 @@ textarea:focus-visible {
 }
 
 @media (min-width: 960px) and (min-height: 800px) {
-  .campaign-editor-basics {
+  .campaign-editor-basics,
+  .campaign-editor-sidebar {
     position: sticky;
     top: 16px;
-  }
-
-  .campaign-editor-schedule {
-    position: sticky;
-    bottom: 16px;
   }
 }
 
@@ -1517,18 +1528,22 @@ textarea:focus-visible {
 }
 
 .user-settings {
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  background: var(--color-paper);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .user-settings-section,
 .user-settings-advanced,
 .user-settings-danger {
   padding: 24px;
-  border-bottom: 1px solid var(--color-line);
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper);
 }
+
+.user-settings-section--wide,
+.user-settings-danger { grid-column: 1 / -1; }
 
 .user-settings-section > header,
 .user-settings-danger {
@@ -1636,15 +1651,14 @@ textarea:focus-visible {
   padding: 4px 24px 24px;
 }
 
-.permission-list,
-.direct-permission-list {
-  display: grid;
+.permission-list {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
 
-.permission-list code,
-.direct-permission-list > div {
+.permission-list > span {
   min-width: 0;
   border: 1px solid var(--color-line);
   border-radius: 6px;
@@ -1652,17 +1666,27 @@ textarea:focus-visible {
   padding: 10px 12px;
 }
 
-.direct-permission-list > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 .user-settings-danger {
   align-items: center;
   border-bottom: 0;
 }
+
+.permission-groups {
+  display: grid;
+  gap: 16px;
+}
+
+.permission-group-card {
+  display: grid;
+  gap: 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper);
+  padding: 20px;
+}
+
+.permission-group-card h2 { margin: 0; font-size: 16px; }
+.permission-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
 
 .user-delete-confirmation {
   display: grid;
@@ -1805,7 +1829,9 @@ textarea:focus-visible {
   }
 
   .settings-rows > div,
-  .role-options {
+  .role-options,
+  .user-settings,
+  .permission-switches {
     grid-template-columns: 1fr;
   }
 }
