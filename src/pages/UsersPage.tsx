@@ -118,6 +118,7 @@ export function UsersPage() {
             <thead>
               <tr>
                 <th data-column-kind="primary">{messages.email}</th>
+                <th>{messages.name}</th>
                 <th>{messages.roles}</th>
                 <th>{messages.mfa}</th>
                 <th>{messages.status}</th>
@@ -127,14 +128,12 @@ export function UsersPage() {
             </thead>
             <tbody aria-busy={isLoading}>
               {!isLoading && !error && users.length === 0 ? (
-                <tr><td colSpan={6} className="empty-table-cell">{messages.noUsers}</td></tr>
+                <tr><td colSpan={7} className="empty-table-cell">{messages.noUsers}</td></tr>
               ) : null}
               {users.map((user) => (
                 <tr key={user.id}>
-                  <td data-column-kind="primary">
-                    <strong>{user.email}</strong>
-                    <span>{[user.first_name, user.last_name].filter(Boolean).join(' ') || messages.noName}</span>
-                  </td>
+                  <td data-column-kind="primary"><strong>{user.email}</strong></td>
+                  <td>{[user.first_name, user.last_name].filter(Boolean).join(' ') || messages.noName}</td>
                   <td>{user.roles.map((role) => roleLabel(messages, role)).join(', ') || messages.none}</td>
                   <td><StatusBadge tone={user.mfa_enabled ? 'success' : 'warning'}>{user.mfa_enabled ? messages.enabled : messages.off}</StatusBadge></td>
                   <td><StatusBadge tone={user.is_active ? 'success' : 'warning'}>{user.is_active ? messages.active : messages.inactive}</StatusBadge></td>

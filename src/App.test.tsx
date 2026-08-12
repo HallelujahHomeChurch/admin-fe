@@ -461,7 +461,6 @@ describe('App', () => {
     ['/', 'Overview'],
     ['/users', 'Users'],
     ['/access', 'Roles & permissions'],
-    ['/oauth-clients', 'OAuth clients'],
     ['/content/bulletins', 'Weekly bulletins'],
     ['/content/news', 'Latest news'],
     ['/content/history', 'History'],
@@ -489,23 +488,12 @@ describe('App', () => {
     expect((await screen.findAllByText('publisher')).length).toBeGreaterThan(0)
   })
 
-  it('uses dialogs for OAuth client creation and secret rotation', async () => {
-    window.history.pushState({}, '', '/oauth-clients')
+  it('does not expose OAuth client management in the Admin console', async () => {
+    window.history.pushState({}, '', '/')
     render(<App config={{ mockApi: true }} />)
-
-    expect(await screen.findByRole('heading', { name: 'OAuth clients' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Client name')).not.toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: /create client/i }))
-    await userEvent.type(await screen.findByLabelText('Client name'), 'CMS Console')
-    await userEvent.type(screen.getByLabelText('Redirect URI'), 'https://cms.alive.org.tw/oauth/callback')
-    await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
-    expect(await screen.findByText('CMS Console')).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Rotate Admin Console' }))
-    expect(await screen.findByRole('heading', { name: 'Rotate client secret' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /^rotate secret$/i }))
-    expect(await screen.findByText(/new secret:/i)).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Overview' })
+    expect(screen.queryByRole('link', { name: 'OAuth clients' })).not.toBeInTheDocument()
+    expect(screen.queryByText('OAuth clients')).not.toBeInTheDocument()
   })
 
   it('shows a retry action when the user directory fails to load', async () => {
@@ -600,13 +588,13 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /LINE role/i })).not.toBeInTheDocument()
   })
 
-  it('shows role-derived permissions in the advanced access section', async () => {
+  it('shows role-derived permissions without exposing permission codes', async () => {
     window.history.pushState({}, '', '/users/018f0c1f-18d0-7e81-9f6f-69c456db7001')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.click(await screen.findByText('Advanced permissions'))
-    expect(screen.getByRole('heading', { name: 'Inherited permissions' })).toBeInTheDocument()
-    expect(screen.getAllByText('*').length).toBeGreaterThan(0)
+    expect(await screen.findByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
+    expect(screen.getByText('Full platform administration')).toBeInTheDocument()
+    expect(screen.queryByText('*')).not.toBeInTheDocument()
   })
 
   it('confirms user disable and role removal mutations', async () => {
@@ -671,18 +659,7 @@ describe('App', () => {
     expect(await screen.findByText('Unable to load access data.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(listRoles).toHaveBeenCalledTimes(2)
-    expect(await screen.findByText('admin')).toBeInTheDocument()
-  })
-
-  it('recovers when OAuth clients fail to load', async () => {
-    const listClients = vi.spyOn(MockAdminApi.prototype, 'listOAuthClients').mockRejectedValueOnce(new Error('unavailable'))
-    window.history.pushState({}, '', '/oauth-clients')
-    render(<App config={{ mockApi: true }} />)
-
-    expect(await screen.findByText('Unable to load OAuth clients.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(listClients).toHaveBeenCalledTimes(2)
-    expect(await screen.findByText('Admin Console')).toBeInTheDocument()
+    expect(await screen.findByText('Administrator')).toBeInTheDocument()
   })
 
 	it('creates a weekly bulletin issue from the content workspace', async () => {
@@ -1059,7 +1036,10 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     await userEvent.type(await screen.findByLabelText(/^Internal name/), 'September reminder')
-    await userEvent.type(screen.getByLabelText('Send time'), '2026-09-01T09:00')
+    const date = screen.getByRole('group', { name: 'Send date' })
+    await userEvent.type(within(date).getByRole('spinbutton', { name: /month/i }), '9')
+    await userEvent.type(within(date).getByRole('spinbutton', { name: /day/i }), '1')
+    await userEvent.type(within(date).getByRole('spinbutton', { name: /year/i }), '2026')
     await userEvent.type(screen.getByLabelText('Subject'), 'September reminder')
     await userEvent.type(screen.getByLabelText('Body'), 'Remember the September gathering.')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))

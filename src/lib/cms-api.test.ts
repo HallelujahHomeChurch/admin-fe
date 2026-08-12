@@ -191,7 +191,7 @@ describe('CmsApi', () => {
   })
 
   it('requests content and bulletin translation previews with exact optimistic headers and bodies', async () => {
-    const preview = { sourceLocale: 'zh-Hant', targetLocale: 'ja', sourceVersion: 12, translation: { title: '題名', body: '本文', imageAlt: '画像' } }
+    const preview = { sourceLocale: 'zh-Hant', targetLocale: 'ja', sourceVersion: 12, translation: { title: '題名', body: '本文', imageAlt: '画像' }, retryAfterSeconds: 600 }
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: preview, meta: {}, error: null }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { ...preview, targetLocale: 'en' }, meta: {}, error: null }), { status: 200 }))

@@ -20,6 +20,9 @@ importers:
       '@hallelujahhomechurch/ui':
         specifier: 0.6.7
         version: 0.6.7(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@internationalized/date':
+        specifier: 3.12.3
+        version: 3.12.3
       '@sentry/react':
         specifier: 10.69.0
         version: 10.69.0(react@19.2.7)

@@ -1,11 +1,12 @@
-import { AlertDialog, Button, Dialog, Field, Select, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, Field, useToast } from '@hallelujahhomechurch/ui'
+import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
-import { ApiError, type AdminUserDetail, type Permission, type Role } from '../lib/api'
-import { permissionLabel, roleLabel } from '../lib/rbac-catalog'
+import { ApiError, type AdminUserDetail, type Role } from '../lib/api'
+import { permissionLabel, roleDescription, roleLabel } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
 
 function isAbortError(error: unknown) {
@@ -28,7 +29,6 @@ export function UserDetailPage() {
   const [detail, setDetail] = useState<AdminUserDetail | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
   const [selectedRoleIDs, setSelectedRoleIDs] = useState<Set<string>>(new Set())
-  const [permissions, setPermissions] = useState<Permission[]>([])
   const [isLoading, setLoading] = useState(true)
   const [isMutating, setMutating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -37,14 +37,12 @@ export function UserDetailPage() {
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!userId) return
-    const [nextDetail, nextRoles, nextPermissions] = await Promise.all([
+    const [nextDetail, nextRoles] = await Promise.all([
       api.getUser(userId, signal),
       api.listRoles(),
-      api.listPermissions(),
     ])
     setDetail(nextDetail)
     setRoles(nextRoles)
-    setPermissions(nextPermissions)
     setSelectedRoleIDs(new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id)))
   }, [api, userId])
 
@@ -70,7 +68,6 @@ export function UserDetailPage() {
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
   const displayName = [detail?.first_name, detail?.last_name].filter(Boolean).join(' ') || detail?.email || messages.loadingUserDetails
-  const inheritedPermissions = (detail?.effective_permissions ?? []).filter((code) => !detail?.direct_permissions.includes(code))
   const canManageUsers = hasPermission(profile, 'users:manage')
   const canDeleteUser = canManageUsers && detail?.id !== profile?.id
   const deletionEligible = Boolean(detail && !detail.is_active && detail.deletion_eligible_at && new Date(detail.deletion_eligible_at).getTime() <= Date.now())
@@ -132,11 +129,10 @@ export function UserDetailPage() {
 
   return (
     <section className="page-stack user-settings-page">
-      <header className="page-header user-settings-header">
-        <div>
-          <Link to="/users">{messages.backToUsers}</Link>
-          <h1>{displayName}</h1>
-        </div>
+      <header className="editor-page-header user-settings-header">
+        <Link aria-label={messages.backToUsers} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.backToUsers}</span></Link>
+        <div className="editor-title-group"><h1>{displayName}</h1></div>
+        {canManageUsers ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveRoleChanges}</span></Button> : null}
       </header>
 
       {message ? <p className="notice">{message}</p> : null}
@@ -163,41 +159,24 @@ export function UserDetailPage() {
             </dl>
           </section>
 
-          <section className="user-settings-section" aria-labelledby="roles-title">
+          <section className="user-settings-section user-settings-section--wide" aria-labelledby="roles-title">
             <header>
               <div><h2 id="roles-title">{messages.roles}</h2><p>{messages.roleAssignmentHelp}</p></div>
-              {canManageUsers ? <Button size="sm" isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()}>{messages.saveRoleChanges}</Button> : null}
             </header>
             <div className="role-options">
               {roles.map((role) => (
                 <label key={role.id} className="role-option">
                   <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers} onChange={() => toggleRole(role.id)} />
-                  <span><strong>{roleLabel(messages, role.name)}</strong><code>{role.name}</code>{role.description ? <small>{role.description}</small> : null}</span>
+                  <span><strong>{roleLabel(messages, role.name)}</strong><small>{roleDescription(messages, role.name, role.description)}</small></span>
                 </label>
               ))}
             </div>
           </section>
 
-          <details className="user-settings-advanced">
-            <summary>{messages.advancedPermissions}</summary>
-            <div className="user-settings-advanced-content">
-              <section aria-labelledby="inherited-permissions-title">
-                <h2 id="inherited-permissions-title">{messages.inheritedPermissions}</h2>
-                <p>{messages.inheritedPermissionsHelp}</p>
-                <div className="permission-list">{inheritedPermissions.length ? inheritedPermissions.map((code) => <span key={code}>{permissionLabel(messages, code)} <code>{code}</code></span>) : <span>{messages.none}</span>}</div>
-              </section>
-              <section aria-labelledby="direct-permissions-title">
-                <h2 id="direct-permissions-title">{messages.directPermissions}</h2>
-                <p>{messages.directPermissionsHelp}</p>
-                <div className="direct-permission-list">
-                  {detail.direct_permissions.map((permission) => (
-                    <div key={permission}><span>{permissionLabel(messages, permission)} <code>{permission}</code></span>{canManageUsers ? <AlertDialog trigger={<Button size="sm" variant="ghost">{messages.remove}</Button>} title={messages.removeDirectPermission} description={formatMessage(messages.removePermissionBody, { code: permission, email: detail.email })} confirmLabel={messages.removePermission} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => mutate(() => api.removeDirectPermissionsFromUser(detail.id, [permission]), messages.directPermissionRemoved, messages.removeDirectPermissionError)} /> : null}</div>
-                  ))}
-                </div>
-                {canManageUsers ? <Select label={messages.addPermission} placeholder={messages.selectItem} items={permissions.filter((permission) => !detail.direct_permissions.includes(permission.code)).map((permission) => ({ id: permission.code, label: `${permissionLabel(messages, permission.code)} · ${permission.code}` }))} isDisabled={isMutating} onSelectionChange={(code) => void mutate(() => api.addDirectPermissionsToUser(detail.id, [code]), messages.directPermissionAdded, messages.addDirectPermissionError)} /> : null}
-              </section>
-            </div>
-          </details>
+          <section className="user-settings-section user-settings-section--wide" aria-labelledby="effective-permissions-title">
+            <header><div><h2 id="effective-permissions-title">{messages.effectivePermissions}</h2><p>{messages.inheritedPermissionsHelp}</p></div></header>
+            <div className="permission-list">{detail.effective_permissions?.length ? detail.effective_permissions.map((code) => <span key={code}>{permissionLabel(messages, code)}</span>) : <span>{messages.none}</span>}</div>
+          </section>
 
           <section className="user-settings-danger" aria-labelledby="account-state-title">
             <div><h2 id="account-state-title">{messages.accountState}</h2><p>{detail.is_active ? messages.activeAccountHelp : messages.inactiveAccountHelp}</p></div>

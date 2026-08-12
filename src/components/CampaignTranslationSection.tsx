@@ -1,4 +1,5 @@
 import { AlertDialog, Button, Field, Select, StatusBadge, Tabs } from '@hallelujahhomechurch/ui'
+import { LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import type { CampaignChannel } from '../lib/campaign-contract'
@@ -52,6 +53,8 @@ export function CampaignTranslationSection({
       if (result.sourceVersion !== version) throw new CmsApiError(412, 'version_mismatch', '')
       onChange((current) => { const value = current[locale] ?? { subject: '', body: '' }; return { ...current, [locale]: { ...value, subject: result.translation.subject ?? value.subject, body: result.translation.body ?? value.body } } })
       setStates((values) => ({ ...values, [locale]: { status: 'generated' } }))
+      const resultCooldown = result.retryAfterSeconds
+      if (resultCooldown) setCooldownSeconds((seconds) => Math.max(seconds, resultCooldown))
     } catch (error) {
       if (error instanceof CmsApiError && error.status === 412) setStale(true)
       const retryAfter = error instanceof CmsApiError && 'retryAfterSeconds' in error && typeof error.retryAfterSeconds === 'number' ? Math.ceil(error.retryAfterSeconds) : 0
@@ -67,14 +70,14 @@ export function CampaignTranslationSection({
 
   const action = canWrite ? replacementLocales.length ? (
     <AlertDialog
-      trigger={<Button type="button" variant="secondary" isDisabled={disabled}>{actionLabel(messages, inFlight, cooldownSeconds)}</Button>}
+      trigger={<Button type="button" variant="secondary" isDisabled={disabled}>{inFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{actionLabel(messages, inFlight, cooldownSeconds)}</Button>}
       title={messages.replaceAITranslationsTitle}
       description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(localeLabel).join(', ') })}
       confirmLabel={messages.replaceAITranslations}
       cancelLabel={messages.cancel}
       onConfirm={() => generateAll(true)}
     />
-  ) : <Button type="button" variant="secondary" isDisabled={disabled} onPress={() => void generateAll(false)}>{actionLabel(messages, inFlight, cooldownSeconds)}</Button> : null
+  ) : <Button type="button" variant="secondary" isDisabled={disabled} onPress={() => void generateAll(false)}>{inFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{actionLabel(messages, inFlight, cooldownSeconds)}</Button> : null
 
   return <section className="content-editor-section campaign-editor-content">
     <div className="content-editor-section-header"><h2>{messages.contentSection}</h2>{action}</div>

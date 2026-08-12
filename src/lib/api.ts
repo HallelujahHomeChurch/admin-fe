@@ -73,25 +73,6 @@ export type Permission = {
   description?: string
 }
 
-export type OAuthClient = {
-  client_id: string
-  client_name: string
-  client_type: string
-  redirect_uris: string[]
-  allowed_scopes?: string[]
-  description?: string
-  is_active?: boolean
-}
-
-export type OAuthClientInput = {
-  client_id?: string
-  client_name: string
-  client_type: string
-  redirect_uris: string[]
-  allowed_scopes: string[]
-  description?: string
-}
-
 export type AdminApiOptions = {
   baseUrl: string
   fetcher?: Fetcher
@@ -311,21 +292,6 @@ export class AdminApi {
       method: 'DELETE',
       body: { permission_ids: permissionIDs },
     })
-  }
-
-  listOAuthClients() {
-    return this.request<{ clients: OAuthClient[]; total: number }>('/admin/oauth-clients')
-  }
-
-  createOAuthClient(input: OAuthClientInput) {
-    return this.request<OAuthClient>('/admin/oauth-clients', { method: 'POST', body: input })
-  }
-
-  rotateOAuthClientSecret(clientID: string) {
-    return this.request<{ client_id: string; client_secret: string }>(
-      `/admin/oauth-clients/${encodeURIComponent(clientID)}/rotate-secret`,
-      { method: 'POST', body: {} },
-    )
   }
 
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {

@@ -16,6 +16,12 @@ const roleMessageKeys = {
   user: 'roleUser',
 } as const
 
+const roleDescriptionMessageKeys = {
+  admin: 'roleAdminDescription', website_editor: 'roleWebsiteEditorDescription', website_reader: 'roleWebsiteReaderDescription',
+  notification_editor: 'roleNotificationEditorDescription', notification_reader: 'roleNotificationReaderDescription',
+  iam_editor: 'roleIamEditorDescription', iam_reader: 'roleIamReaderDescription', user: 'roleUserDescription',
+} as const
+
 const permissionMessageKeys = {
   '*': 'permissionWildcard',
   'cms:read': 'permissionCmsRead',
@@ -56,6 +62,11 @@ export function permissionGroup(code: string): PermissionGroup {
 export function roleLabel(messages: AdminMessages, code: string) {
   const key = roleMessageKey(code)
   return key ? messages[key] : code
+}
+
+export function roleDescription(messages: AdminMessages, code: string, fallback = '') {
+  const key = roleDescriptionMessageKeys[code as keyof typeof roleDescriptionMessageKeys]
+  return key ? messages[key] : fallback
 }
 
 export function permissionLabel(messages: AdminMessages, code: string) {

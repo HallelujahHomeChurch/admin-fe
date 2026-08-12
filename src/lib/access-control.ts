@@ -1,6 +1,6 @@
 import type { Profile } from './api'
 
-export type AdminCapability = 'cms:read' | 'campaigns:read' | 'users:read' | 'rbac:read' | 'oauth:read'
+export type AdminCapability = 'cms:read' | 'campaigns:read' | 'users:read' | 'rbac:read'
 
 export const routeCapabilities = {
   '/content/bulletins': 'cms:read',
@@ -11,7 +11,6 @@ export const routeCapabilities = {
   '/campaign-schedules': 'campaigns:read',
   '/users': 'users:read',
   '/access': 'rbac:read',
-  '/oauth-clients': 'oauth:read',
 } as const satisfies Record<string, AdminCapability>
 
 export function hasPermission(profile: Profile | null, permission: string) {
@@ -25,7 +24,6 @@ export function hasPermission(profile: Profile | null, permission: string) {
     'campaigns:send': 'cms:write',
     'users:read': 'users:manage',
     'rbac:read': 'rbac:manage',
-    'oauth:read': 'oauth:manage',
   }[permission]
   return legacyPermission ? profile.permissions?.includes(legacyPermission) === true : false
 }
@@ -35,6 +33,6 @@ export function hasCapability(profile: Profile | null, capability: AdminCapabili
 }
 
 export function hasConsoleAccess(profile: Profile | null) {
-  return (['cms:read', 'campaigns:read', 'users:read', 'rbac:read', 'oauth:read'] as const)
+  return (['cms:read', 'campaigns:read', 'users:read', 'rbac:read'] as const)
     .some((capability) => hasCapability(profile, capability))
 }

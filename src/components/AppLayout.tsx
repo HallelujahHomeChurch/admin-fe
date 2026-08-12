@@ -1,5 +1,5 @@
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, CalendarClock, ChevronDown, History, KeyRound, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
+import { BookOpen, CalendarClock, ChevronDown, History, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
@@ -26,7 +26,6 @@ const navGroups = [
   { label: 'accountAccess', collapsible: true, items: [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
-    { to: '/oauth-clients', label: 'oauthClients', icon: KeyRound, capability: routeCapabilities['/oauth-clients'] },
   ] },
 ] as const
 
@@ -141,7 +140,7 @@ function HeaderSearch() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { messages } = useLocale()
   const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/oauth-clients', '/campaigns', '/campaign-schedules'].includes(location.pathname) ? 'q' : null
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/campaigns', '/campaign-schedules'].includes(location.pathname) ? 'q' : null
   const label = searchKey === 'search' ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : messages.searchContent
   const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''

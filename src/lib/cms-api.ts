@@ -112,6 +112,7 @@ export type TranslationPreview = {
   targetLocale: ContentLocale
   sourceVersion: number
   translation: Record<string, string>
+  retryAfterSeconds?: number
 }
 export type CampaignTranslationTargetLocale = 'en' | 'ja' | 'ko'
 
@@ -333,8 +334,9 @@ function readTranslationPreview(payload: unknown): TranslationPreview | null {
   if (!payload || typeof payload !== 'object' || !('data' in payload)) return null
   const data = payload.data
   if (!data || typeof data !== 'object') return null
-  const { sourceLocale, targetLocale, sourceVersion, translation } = data as Record<string, unknown>
+  const { sourceLocale, targetLocale, sourceVersion, translation, retryAfterSeconds } = data as Record<string, unknown>
   if (sourceLocale !== 'zh-Hant' || !['zh-Hans', 'en', 'ja', 'ko'].includes(String(targetLocale)) || typeof sourceVersion !== 'number' || !translation || typeof translation !== 'object') return null
   if (Object.values(translation).some((value) => typeof value !== 'string')) return null
-  return { sourceLocale, targetLocale: targetLocale as TranslationTargetLocale, sourceVersion, translation: translation as Record<string, string> }
+  if (retryAfterSeconds !== undefined && (!Number.isInteger(retryAfterSeconds) || Number(retryAfterSeconds) < 1)) return null
+  return { sourceLocale, targetLocale: targetLocale as TranslationTargetLocale, sourceVersion, translation: translation as Record<string, string>, ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds: Number(retryAfterSeconds) }) }
 }

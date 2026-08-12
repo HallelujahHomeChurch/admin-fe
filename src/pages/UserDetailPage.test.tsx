@@ -82,23 +82,33 @@ describe('UserDetailPage', () => {
     expect(screen.getByRole('heading', { name: 'Roles' })).toBeInTheDocument()
     expect(api.getUser).toHaveBeenCalledWith('user-42', expect.any(AbortSignal))
 
-    const advanced = screen.getByText('Advanced permissions').closest('details')
-    expect(advanced).not.toHaveAttribute('open')
-    await userEvent.click(screen.getByText('Advanced permissions'))
-    expect(advanced).toHaveAttribute('open')
-    expect(screen.getByRole('heading', { name: 'Inherited permissions' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
+    expect(screen.queryByText('cms:write')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add permission/ })).not.toBeInTheDocument()
+    expect(document.querySelector('code')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
 
-    await userEvent.click(screen.getByRole('button', { name: /Add permission/ }))
-    await userEvent.click(await screen.findByRole('option', { name: /View website content and bulletins/ }))
-    expect(api.addDirectPermissionsToUser).toHaveBeenCalledWith('user-42', ['cms:read'])
-
     await userEvent.click(screen.getByRole('button', { name: 'Disable' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Disable user' }))
     expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
+  })
+
+  it('localizes canonical role descriptions and puts role save in the header', async () => {
+    api.listRoles.mockResolvedValue([
+      { id: 'role-admin', name: 'admin', description: 'Full platform administration' },
+      { id: 'role-editor', name: 'website_editor', description: 'Raw server copy' },
+    ])
+    api.getUser.mockResolvedValue({ ...structuredClone(detail), roles: ['website_editor'] })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    expect(screen.getByText('Full platform administration across all services.')).toBeInTheDocument()
+    expect(screen.getByText('Create, edit, publish, and unpublish website content.')).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Save role changes' })
+    expect(save.closest('.editor-page-header')).toBeInTheDocument()
   })
 
   it('saves only the role differences', async () => {

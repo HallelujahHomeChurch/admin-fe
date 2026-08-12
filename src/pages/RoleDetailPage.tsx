@@ -1,11 +1,12 @@
-import { Button, Card } from '@hallelujahhomechurch/ui'
-import { useCallback, useEffect, useState } from 'react'
+import { Button, Switch } from '@hallelujahhomechurch/ui'
+import { ArrowLeft, Save } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { Permission, Role } from '../lib/api'
-import { permissionLabel, roleLabel } from '../lib/rbac-catalog'
+import { permissionGroup, permissionGroupLabel, permissionLabel, roleDescription, roleLabel, type PermissionGroup } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
 
 export function RoleDetailPage() {
@@ -14,8 +15,9 @@ export function RoleDetailPage() {
   const { roleId = '' } = useParams()
   const [role, setRole] = useState<Role | null>(null)
   const [permissions, setPermissions] = useState<Permission[]>([])
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [isLoading, setIsLoading] = useState(true)
-  const [updatingPermissionID, setUpdatingPermissionID] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const canManage = hasPermission(profile, 'rbac:manage')
@@ -28,96 +30,100 @@ export function RoleDetailPage() {
       const nextRole = roles.find((item) => item.id === roleId)
       if (!nextRole) throw new Error('role-not-found')
       setRole(nextRole)
-      setPermissions(nextPermissions)
+      setPermissions(nextPermissions.filter((permission) => !permission.code.startsWith('oauth:')))
+      setSelected(new Set(nextRole.permissions?.map((item) => item.id)))
     } catch {
       setError(messages.loadAccessError)
     } finally {
       setIsLoading(false)
     }
   }, [api, messages.loadAccessError, roleId])
-
   useEffect(() => {
     void load()
   }, [load])
 
-  async function updatePermission(permission: Permission, remove: boolean) {
-    if (!role || !canManage) return
-    setUpdatingPermissionID(permission.id)
+  const original = useMemo(() => new Set(role?.permissions?.map((item) => item.id)), [role])
+  const added = [...selected].filter((id) => !original.has(id))
+  const removed = [...original].filter((id) => !selected.has(id))
+  const changed = added.length > 0 || removed.length > 0
+  const groups = (['website', 'notifications', 'iam', 'assets', 'audit', 'system'] as PermissionGroup[])
+    .map((group) => ({
+      group,
+      items: permissions.filter((permission) => permissionGroup(permission.code) === group),
+    }))
+    .filter(({ items }) => items.length)
+
+  async function save() {
+    if (!role || !canManage || !changed) return
+    setSaving(true)
     setError(null)
     setMessage(null)
     try {
-      if (remove) await api.removePermissionsFromRole(role.id, [permission.id])
-      else await api.assignPermissionsToRole(role.id, [permission.id])
-      setRole((current) => current ? {
-        ...current,
-        permissions: remove
-          ? current.permissions?.filter((item) => item.id !== permission.id)
-          : [...(current.permissions ?? []), permission],
-      } : current)
+      if (added.length) await api.assignPermissionsToRole(role.id, added)
+      if (removed.length) await api.removePermissionsFromRole(role.id, removed)
+      await load()
       setMessage(messages.roleUpdated)
     } catch {
       setError(messages.updateRoleError)
+      await load()
     } finally {
-      setUpdatingPermissionID(null)
+      setSaving(false)
     }
   }
 
   return (
     <section className="page-stack">
-      <header className="page-header">
-        <div>
-          <Link to="/access?tab=roles">{messages.roles}</Link>
+      <header className="editor-page-header">
+        <Link aria-label={messages.backToRoles} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/access">
+          <ArrowLeft size={17} aria-hidden="true" />
+          <span className="mobile-action-label">{messages.backToRoles}</span>
+        </Link>
+        <div className="editor-title-group">
           <h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1>
-          {role ? <code>{role.name}</code> : null}
         </div>
+        {canManage ? (
+          <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving} onPress={() => void save()}>
+            <Save size={16} aria-hidden="true" />
+            <span className="mobile-action-label">{messages.saveRoleChanges}</span>
+          </Button>
+        ) : null}
       </header>
-
       {message ? <p className="notice">{message}</p> : null}
-      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>{messages.retry}</Button></div> : null}
-
+      {error ? (
+        <div className="error-notice" role="alert">
+          <span>{error}</span>
+          <Button size="sm" variant="outline" onPress={() => void load()}>
+            {messages.retry}
+          </Button>
+        </div>
+      ) : null}
       {!isLoading && role ? (
-        <Card className="table-card">
-          <Card.Header>
-            <Card.Title>{messages.permissions}</Card.Title>
-            {role.description ? <Card.Description>{role.description}</Card.Description> : null}
-          </Card.Header>
-          <Card.Content>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th data-column-kind="primary">{messages.permissionCode}</th>
-                  <th aria-label={messages.rolesPermissions}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {permissions.map((permission) => {
-                  const assigned = role.permissions?.some((item) => item.id === permission.id) ?? false
-                  return (
-                    <tr key={permission.id}>
-                      <td data-column-kind="primary">
-                        <strong>{permissionLabel(messages, permission.code)}</strong>
-                        <code>{permission.code}</code>
-                      </td>
-                      <td>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          isDisabled={!canManage || updatingPermissionID === permission.id}
-                          aria-label={`${assigned ? messages.removePermission : messages.addPermission}: ${permission.code}`}
-                          onPress={() => void updatePermission(permission, assigned)}
-                        >
-                          {updatingPermissionID === permission.id
-                            ? messages.updating
-                            : assigned ? messages.removePermission : messages.addPermission}
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </Card.Content>
-        </Card>
+        <div className="permission-groups">
+          <p className="form-hint">{roleDescription(messages, role.name, role.description)}</p>
+          {groups.map(({ group, items }) => (
+            <section className="permission-group-card" key={group}>
+              <h2>{permissionGroupLabel(messages, group)}</h2>
+              <div className="permission-switches">
+                {items.map((permission) => (
+                  <Switch
+                    key={permission.id}
+                    label={permissionLabel(messages, permission.code)}
+                    isSelected={selected.has(permission.id)}
+                    isDisabled={!canManage || saving}
+                    onChange={(enabled) =>
+                      setSelected((current) => {
+                        const next = new Set(current)
+                        if (enabled) next.add(permission.id)
+                        else next.delete(permission.id)
+                        return next
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       ) : null}
     </section>
   )
