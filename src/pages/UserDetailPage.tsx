@@ -1,4 +1,4 @@
-import { AlertDialog, Button, Dialog, Field, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -130,7 +130,7 @@ export function UserDetailPage() {
   return (
     <section className="page-stack user-settings-page">
       <header className="editor-page-header user-settings-header">
-        <Link aria-label={messages.backToUsers} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.backToUsers}</span></Link>
+        <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{displayName}</h1></div>
         {canManageUsers ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveRoleChanges}</span></Button> : null}
       </header>
@@ -146,16 +146,16 @@ export function UserDetailPage() {
             <dl className="settings-rows">
               <div><dt>{messages.email}</dt><dd>{detail.email}</dd></div>
               <div><dt>{messages.name}</dt><dd>{[detail.first_name, detail.last_name].filter(Boolean).join(' ') || messages.noName}</dd></div>
-              <div><dt>{messages.emailVerification}</dt><dd>{detail.is_email_verified ? messages.verified : messages.notVerified}</dd></div>
+              <div><dt>{messages.emailVerification}</dt><dd><StatusBadge tone={detail.is_email_verified ? 'success' : 'warning'}>{detail.is_email_verified ? messages.verified : messages.notVerified}</StatusBadge></dd></div>
             </dl>
           </section>
 
           <section className="user-settings-section" aria-labelledby="sign-in-methods-title">
             <header><h2 id="sign-in-methods-title">{messages.signInMethods}</h2></header>
             <dl className="settings-rows">
-              <div><dt>{messages.password}</dt><dd>{detail.has_password ? messages.configured : messages.notConfigured}</dd></div>
+              <div><dt>{messages.password}</dt><dd><StatusBadge tone={detail.has_password ? 'success' : 'neutral'}>{detail.has_password ? messages.configured : messages.notConfigured}</StatusBadge></dd></div>
               <div><dt>{messages.linkedAccounts}</dt><dd>{detail.linked_identities.length ? detail.linked_identities.map((identity) => providerLabel(identity.provider)).join(', ') : messages.none}</dd></div>
-              <div><dt>{messages.mfa}</dt><dd>{detail.mfa.enabled ? detail.mfa.methods.map((method) => method.type === 'totp' ? messages.authenticatorApp : method.type).join(', ') : messages.off}</dd></div>
+              <div><dt>{messages.mfa}</dt><dd><StatusBadge tone={detail.mfa.enabled ? 'success' : 'warning'}>{detail.mfa.enabled ? detail.mfa.methods.map((method) => method.type === 'totp' ? messages.authenticatorApp : method.type).join(', ') : messages.off}</StatusBadge></dd></div>
             </dl>
           </section>
 

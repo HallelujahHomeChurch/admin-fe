@@ -74,9 +74,9 @@ export function RoleDetailPage() {
   return (
     <section className="page-stack">
       <header className="editor-page-header">
-        <Link aria-label={messages.backToRoles} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/access">
+        <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/access">
           <ArrowLeft size={17} aria-hidden="true" />
-          <span className="mobile-action-label">{messages.backToRoles}</span>
+          <span className="mobile-action-label">{messages.back}</span>
         </Link>
         <div className="editor-title-group">
           <h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1>

@@ -1006,49 +1006,37 @@ textarea:focus-visible {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 960px) {
-  .campaign-editor-grid {
-    grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.6fr);
-    grid-template-areas: "sidebar content";
+.campaign-editor-layout {
+  gap: 12px;
+}
+
+.campaign-editor-sidebar {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.campaign-editor-card {
+  align-self: start;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper);
+}
+
+.campaign-editor-card.content-editor-section {
+  border-bottom: 1px solid var(--color-line);
+}
+
+@media (min-width: 1024px) {
+  .campaign-editor-layout {
+    grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
     align-items: start;
-  }
-
-  .campaign-editor-grid--schedule {
-    grid-template-areas: "sidebar content";
-  }
-
-  .campaign-editor-content {
-    grid-area: content;
-    min-height: 100%;
-    border-left: 1px solid var(--color-line);
-    border-bottom: 0;
-  }
-
-  .campaign-editor-basics {
-    grid-area: basics;
-  }
-
-  .campaign-editor-sidebar {
-    grid-area: sidebar;
-    min-width: 0;
-  }
-
-  .campaign-editor-schedule {
-    grid-area: schedule;
-    border-bottom: 0;
+    gap: 16px;
   }
 
   .campaign-editor-basics .content-fields,
   .campaign-editor-schedule .content-fields {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (min-width: 960px) and (min-height: 800px) {
-  .campaign-editor-basics,
-  .campaign-editor-sidebar {
-    position: sticky;
-    top: 16px;
   }
 }
 

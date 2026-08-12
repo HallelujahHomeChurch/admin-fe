@@ -58,6 +58,10 @@ describe('campaign discard navigation', () => {
     renderEditor()
     expect(screen.getByRole('button', { name: 'Generate AI translations' })).toBeDisabled()
     expect(screen.getByText('Save the Traditional Chinese content before generating AI translations.')).toBeInTheDocument()
+    expect(document.querySelector('.campaign-editor-layout')).toBeInTheDocument()
+    expect(document.querySelector('.campaign-editor-sidebar > .campaign-editor-card')).toBeInTheDocument()
+    expect(document.querySelector('.campaign-editor-content.campaign-editor-card')).toBeInTheDocument()
+    expect(document.querySelector('form.content-editor')).not.toBeInTheDocument()
   })
 
   it('shows a spinner while translations are being generated', async () => {

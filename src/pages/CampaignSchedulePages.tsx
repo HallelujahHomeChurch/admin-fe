@@ -283,17 +283,17 @@ export function CampaignScheduleEditorPage() {
       {loading ? (
         <p>{messages.loading}</p>
       ) : (
-        <form id="schedule-form" className="content-editor campaign-editor" onSubmit={(event) => void save(event)}>
-          <fieldset className="content-editor-fields campaign-editor-grid campaign-editor-grid--schedule" disabled={!canWrite}>
+        <form id="schedule-form" className="campaign-editor" onSubmit={(event) => void save(event)}>
+          <fieldset className="content-editor-fields campaign-editor-layout" disabled={!canWrite}>
             <div className="campaign-editor-sidebar">
-              <section className="content-editor-section campaign-editor-basics">
+              <section className="content-editor-section campaign-editor-basics campaign-editor-card">
                 <h2>{messages.basicSettings}</h2>
                 <div className="content-fields">
                   <Field isRequired maxLength={120} label={messages.newsletterName} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} />
                   <CampaignDeliveryFields value={draft} onChange={(target) => setDraft({ ...draft, ...target })} canManageRoles={canReadRoles} canManageUsers={canReadUsers} />
                 </div>
               </section>
-              <section className="content-editor-section campaign-editor-schedule">
+              <section className="content-editor-section campaign-editor-schedule campaign-editor-card">
                 <h2>{messages.scheduleSettings}</h2>
                 <div className="content-fields">
                   <Select

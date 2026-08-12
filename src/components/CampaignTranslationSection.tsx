@@ -79,7 +79,7 @@ export function CampaignTranslationSection({
     />
   ) : <Button type="button" variant="secondary" isDisabled={disabled} onPress={() => void generateAll(false)}>{inFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{actionLabel(messages, inFlight, cooldownSeconds)}</Button> : null
 
-  return <section className="content-editor-section campaign-editor-content">
+  return <section className="content-editor-section campaign-editor-content campaign-editor-card">
     <div className="content-editor-section-header"><h2>{messages.contentSection}</h2>{action}</div>
     {!saved ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
     {stale ? <div className="error-notice" role="alert">{messages.translationSourceChanged}</div> : null}
