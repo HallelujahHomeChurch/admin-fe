@@ -274,6 +274,17 @@ describe('App', () => {
     expect(screen.getByRole('status', { name: 'Loading' })).toHaveClass('hhc-skeleton')
   })
 
+  it('uses the shared branded loading screen during auth initialization', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)))
+    window.history.pushState({}, '', '/')
+
+    render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
+
+    expect(screen.getByRole('status')).toHaveClass('hhc-brand-loading-screen')
+    expect(screen.getByText('Checking session')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
+  })
+
   it('persists the Admin language independently across reloads', async () => {
     document.cookie = 'hhc_locale=zh-Hans; Path=/'
     window.history.pushState({}, '', '/')
@@ -1142,7 +1153,7 @@ describe('App', () => {
     const roleSelect = screen.getByRole('button', { name: /select.*role/i })
     await waitFor(() => expect(roleSelect).not.toBeDisabled())
     await userEvent.click(roleSelect)
-    await userEvent.click(screen.getByRole('option', { name: 'editor' }))
+    await userEvent.click(screen.getByRole('option', { name: 'website_editor' }))
     await userEvent.click(screen.getByRole('button', { name: /schedule type/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Recurring' }))
     expect(screen.getByRole('button', { name: /repeat frequency/i })).toHaveTextContent('Tuesdays at 9:00 AM')

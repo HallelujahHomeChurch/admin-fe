@@ -1664,6 +1664,11 @@ textarea:focus-visible {
   border-bottom: 0;
 }
 
+.user-delete-confirmation {
+  display: grid;
+  gap: 18px;
+}
+
 .list-stack {
   display: grid;
   gap: 8px;
@@ -1768,23 +1773,6 @@ textarea:focus-visible {
   background: var(--color-canvas);
 }
 
-.admin-bootstrap-skeleton {
-  display: grid;
-  grid-template-columns: 244px minmax(0, 1fr);
-  min-height: 100vh;
-  background: var(--color-canvas);
-}
-
-.admin-bootstrap-sidebar,
-.admin-bootstrap-content {
-  border-radius: 0;
-}
-
-.admin-bootstrap-content {
-  margin: 72px 24px 24px;
-  border-radius: 6px;
-}
-
 .route-loading-skeleton {
   min-height: 180px;
   margin: 24px;
@@ -1820,8 +1808,6 @@ textarea:focus-visible {
   .role-options {
     grid-template-columns: 1fr;
   }
-  .admin-bootstrap-skeleton { grid-template-columns: 1fr; }
-  .admin-bootstrap-sidebar { display: none; }
 }
 
 .login-panel {
