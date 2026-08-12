@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isDeprecatedRole, permissionGroup, permissionMessageKey, roleMessageKey } from './rbac-catalog'
+import { permissionGroup, permissionMessageKey, roleMessageKey } from './rbac-catalog'
 
 describe('RBAC catalog presentation', () => {
   it('maps all canonical roles to stable locale keys', () => {
@@ -11,13 +11,6 @@ describe('RBAC catalog presentation', () => {
       'roleAdmin', 'roleWebsiteEditor', 'roleWebsiteReader', 'roleNotificationEditor',
       'roleNotificationReader', 'roleIamEditor', 'roleIamReader', 'roleUser',
     ])
-  })
-
-  it('marks only the retired default role catalog as deprecated', () => {
-    expect(isDeprecatedRole('cms.editor')).toBe(true)
-    expect(isDeprecatedRole('asset.manager')).toBe(true)
-    expect(isDeprecatedRole('custom_finance_reader')).toBe(false)
-    expect(isDeprecatedRole('website_editor')).toBe(false)
   })
 
   it('groups known permissions by product boundary', () => {

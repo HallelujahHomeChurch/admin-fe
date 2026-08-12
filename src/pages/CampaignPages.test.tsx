@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/auth-context'
-import { fillBlankCampaignZhHans } from '../lib/campaign-click-behavior'
+import { convertCampaignZhHans, fillBlankCampaignZhHans } from '../lib/campaign-click-behavior'
 import { CmsApiError } from '../lib/cms-api'
 import { LocaleProvider } from '../preferences/locale-context'
 import { CampaignEditorPage } from './CampaignPages'
@@ -74,6 +74,9 @@ describe('campaign discard navigation', () => {
 
     await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
     expect(preview.mock.calls.every((call) => call[3] === true)).toBe(true)
+    await userEvent.click(screen.getByRole('tab', { name: '简体中文' }))
+    expect(screen.getByLabelText('Subject')).toHaveValue('主旨')
+    expect(screen.getByLabelText('Body')).toHaveValue('内容')
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     expect(screen.getByLabelText('Subject')).toHaveValue('ja subject')
     expect(screen.getByText('AI-generated preview · Not saved')).toBeInTheDocument()
@@ -110,5 +113,12 @@ describe('campaign Simplified Chinese completion', () => {
       'zh-Hans': { subject: '自訂标题', body: '' },
     })
     expect(result['zh-Hans']).toEqual({ subject: '自訂标题', body: '请携带圣经。' })
+  })
+
+  it('replaces both Simplified Chinese fields when confirmed', () => {
+    expect(convertCampaignZhHans({
+      'zh-Hant': { subject: '聚會提醒', body: '請攜帶聖經。' },
+      'zh-Hans': { subject: '舊標題', body: '舊內容' },
+    }, true)['zh-Hans']).toEqual({ subject: '聚会提醒', body: '请携带圣经。' })
   })
 })

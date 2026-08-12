@@ -1,4 +1,4 @@
-import { Button, Skeleton, ToastProvider } from '@hallelujahhomechurch/ui'
+import { BrandLoadingScreen, Button, Skeleton, ToastProvider } from '@hallelujahhomechurch/ui'
 import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 
@@ -113,12 +113,7 @@ function RequireAdmin() {
   const location = useLocation()
 
   if (isBootstrapping) {
-    return (
-      <div className="admin-bootstrap-skeleton">
-        <Skeleton className="admin-bootstrap-sidebar" label={messages.checkingSession} />
-        <Skeleton className="admin-bootstrap-content" label={messages.loading} />
-      </div>
-    )
+    return <BrandLoadingScreen label={messages.checkingSession} />
   }
 
   if (status === 'unavailable' && !profile) {

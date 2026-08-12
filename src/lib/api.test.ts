@@ -214,4 +214,20 @@ describe('AdminApi token refresh', () => {
     await expect(api.setUserStatus('user-1', true)).resolves.toBeUndefined()
     expect({ csrfCalls, mutationCalls }).toEqual({ csrfCalls: 2, mutationCalls: 2 })
   })
+
+  it('permanently deletes a user with CSRF and exact email confirmation', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
+      expect(input).toBe('https://account.example.test/admin/users/user%2F1')
+      expect(init).toEqual(expect.objectContaining({
+        method: 'DELETE',
+        body: JSON.stringify({ confirmation_email: 'member@example.com' }),
+      }))
+      expect(new Headers(init?.headers).get('x-csrf-token')).toBe('csrf')
+      return new Response(null, { status: 204 })
+    })
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+
+    await expect(api.deleteUser('user/1', 'member@example.com')).resolves.toBeUndefined()
+  })
 })

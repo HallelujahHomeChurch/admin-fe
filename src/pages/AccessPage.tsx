@@ -1,4 +1,4 @@
-import { Button, DataTableFrame, Form, Input, Label, Modal, StatusBadge, Tabs, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Form, Input, Label, Modal, Tabs, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { Permission, Role } from '../lib/api'
-import { isDeprecatedRole, permissionGroup, permissionGroupLabel, permissionLabel, roleLabel, type PermissionGroup } from '../lib/rbac-catalog'
+import { permissionGroup, permissionGroupLabel, permissionLabel, roleLabel, type PermissionGroup } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
 
 export function AccessPage() {
@@ -93,9 +93,9 @@ export function AccessPage() {
                     <tbody>
                       {filteredRoles.map((role) => (
                         <tr key={role.id}>
-                          <td data-column-kind="primary"><strong>{roleLabel(messages, role.name)}</strong><code>{role.name}</code>{isDeprecatedRole(role.name) ? <><StatusBadge tone="warning">{messages.deprecatedRole}</StatusBadge><span>{messages.deprecatedRoleHelp}</span></> : null}</td>
+                          <td data-column-kind="primary"><strong>{roleLabel(messages, role.name)}</strong><code>{role.name}</code></td>
                           <td>{role.permissions?.map((permission) => permissionLabel(messages, permission.code)).join(', ') || messages.noPermissions}</td>
-                          <td className="data-table-actions">{!isDeprecatedRole(role.name) ? <Link className="table-icon-action" aria-label={`${messages.editRole} ${roleLabel(messages, role.name)}`} title={`${messages.editRole} ${roleLabel(messages, role.name)}`} to={`/access/roles/${encodeURIComponent(role.id)}`}><Pencil size={16} aria-hidden="true" /></Link> : null}</td>
+                          <td className="data-table-actions"><Link className="table-icon-action" aria-label={`${messages.editRole} ${roleLabel(messages, role.name)}`} title={`${messages.editRole} ${roleLabel(messages, role.name)}`} to={`/access/roles/${encodeURIComponent(role.id)}`}><Pencil size={16} aria-hidden="true" /></Link></td>
                         </tr>
                       ))}
                     </tbody>

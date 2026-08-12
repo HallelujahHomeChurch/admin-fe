@@ -1,11 +1,11 @@
-import { Button, Card, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, Card } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { Permission, Role } from '../lib/api'
-import { isDeprecatedRole, permissionLabel, roleLabel } from '../lib/rbac-catalog'
+import { permissionLabel, roleLabel } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
 
 export function RoleDetailPage() {
@@ -18,8 +18,7 @@ export function RoleDetailPage() {
   const [updatingPermissionID, setUpdatingPermissionID] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const isDeprecated = role ? isDeprecatedRole(role.name) : false
-  const canManage = hasPermission(profile, 'rbac:manage') && !isDeprecated
+  const canManage = hasPermission(profile, 'rbac:manage')
 
   const load = useCallback(async () => {
     setIsLoading(true)
@@ -70,7 +69,6 @@ export function RoleDetailPage() {
           <Link to="/access?tab=roles">{messages.roles}</Link>
           <h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1>
           {role ? <code>{role.name}</code> : null}
-          {isDeprecated ? <p className="notice"><StatusBadge tone="warning">{messages.deprecatedRole}</StatusBadge> {messages.deprecatedRoleHelp}</p> : null}
         </div>
       </header>
 

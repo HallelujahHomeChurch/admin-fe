@@ -255,6 +255,10 @@ describe('typed content routes', () => {
     expect(cmsApi.updateContent).not.toHaveBeenCalled()
     expect(cmsApi.publishContent).not.toHaveBeenCalled()
 
+    await userEvent.click(screen.getByRole('tab', { name: '简体中文' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('Summer gathering')
+    expect(screen.getByLabelText('Body')).toHaveValue('Body')
+
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     expect(screen.getByLabelText('Title')).toHaveValue('AI 日本語')
     expect(screen.getByLabelText('Body')).toHaveValue('本文')
@@ -272,7 +276,7 @@ describe('typed content routes', () => {
   })
 
   it('confirms once before replacing all AI target locales', async () => {
-    cmsApi.getContent.mockResolvedValue({ ...item, translations: [...item.translations, { locale: 'en', title: 'Manual English', body: 'Manual body' }] })
+    cmsApi.getContent.mockResolvedValue({ ...item, translations: [...item.translations, { locale: 'zh-Hans', title: '手工简体', body: '手工内容' }, { locale: 'en', title: 'Manual English', body: 'Manual body' }] })
     cmsApi.previewContentTranslation.mockResolvedValue({ sourceLocale: 'zh-Hant', targetLocale: 'en', sourceVersion: 1, translation: { title: 'Replacement', body: 'Replacement body', imageAlt: '' } })
     const router = createMemoryRouter([{
       path: '/content/news/:contentId',
@@ -282,6 +286,7 @@ describe('typed content routes', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
     expect(cmsApi.previewContentTranslation).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog', { name: 'Replace existing translations?' })).toHaveTextContent('简体中文')
     expect(screen.getByRole('alertdialog', { name: 'Replace existing translations?' })).toHaveTextContent('English')
     await userEvent.click(screen.getByRole('button', { name: 'Replace and generate' }))
 
