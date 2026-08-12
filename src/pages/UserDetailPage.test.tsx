@@ -111,6 +111,17 @@ describe('UserDetailPage', () => {
     expect(save.closest('.editor-page-header')).toBeInTheDocument()
   })
 
+  it('uses the shared back label and status badges for account security facts', async () => {
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveTextContent('Back')
+    expect(screen.queryByRole('link', { name: 'Back to users' })).not.toBeInTheDocument()
+    expect(screen.getByText('Verified')).toHaveClass('hhc-status-badge--success')
+    expect(screen.getByText('Configured')).toHaveClass('hhc-status-badge--success')
+    expect(screen.getByText('Authenticator app')).toHaveClass('hhc-status-badge--success')
+  })
+
   it('saves only the role differences', async () => {
     renderPage()
 

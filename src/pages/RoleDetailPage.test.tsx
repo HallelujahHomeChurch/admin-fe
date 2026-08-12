@@ -49,7 +49,8 @@ describe('RoleDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'editor' })).toBeInTheDocument()
 
-    expect(screen.getByRole('link', { name: /Back to roles/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveTextContent('Back')
+    expect(screen.queryByRole('link', { name: /Back to roles/i })).not.toBeInTheDocument()
     expect(screen.queryByText('rbac:manage')).not.toBeInTheDocument()
     expect(screen.queryByText('cms:read')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('switch', { name: 'View website content and bulletins' }))
