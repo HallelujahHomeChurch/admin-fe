@@ -30,7 +30,7 @@ export function readRuntimeConfig(
 		accountSiteUrl: stringEnv(env.VITE_ACCOUNT_SITE_URL, defaultAccountSiteUrl(currentUrl)),
     adminClientId: stringEnv(env.VITE_ADMIN_CLIENT_ID, 'admin-web'),
     redirectUri: stringEnv(env.VITE_ADMIN_REDIRECT_URI, `${origin}/oauth/callback`),
-    oauthScope: stringEnv(env.VITE_ADMIN_OAUTH_SCOPE, 'openid profile email cms:read cms:write cms:publish cms:admin assets:read assets:write assets:grant audit:read'),
+    oauthScope: stringEnv(env.VITE_ADMIN_OAUTH_SCOPE, 'openid profile email cms:read cms:write cms:publish assets:read assets:write'),
     mockApi: env.VITE_ACCOUNT_API_MOCK === 'true' || env.VITE_ACCOUNT_API_MOCK === true,
     publicSiteUrl: stringEnv(env.VITE_PUBLIC_SITE_URL, 'https://www.alive.org.tw').replace(/\/$/, ''),
   }
