@@ -27,9 +27,13 @@ export function cleanCampaignTranslations(
   )
 }
 
-export function fillBlankCampaignZhHans(translations: Record<string, CampaignTranslation>) {
+export function convertCampaignZhHans(translations: Record<string, CampaignTranslation>, replace = false) {
   const source = translations['zh-Hant']
   if (!source) return translations
   const target = translations['zh-Hans'] ?? { subject: '', body: '' }
-  return { ...translations, 'zh-Hans': { ...target, subject: target.subject.trim() ? target.subject : tw2s(source.subject), body: target.body.trim() ? target.body : tw2s(source.body) } }
+  return { ...translations, 'zh-Hans': { ...target, subject: replace || !target.subject.trim() ? tw2s(source.subject) : target.subject, body: replace || !target.body.trim() ? tw2s(source.body) : target.body } }
+}
+
+export function fillBlankCampaignZhHans(translations: Record<string, CampaignTranslation>) {
+  return convertCampaignZhHans(translations)
 }

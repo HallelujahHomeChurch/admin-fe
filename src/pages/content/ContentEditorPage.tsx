@@ -8,7 +8,7 @@ import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
 import { CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type TranslationPreview } from '../../lib/cms-api'
 import { mapWithConcurrency, type TranslationTargetLocale } from '../../lib/translation-previews'
-import { fillBlankZhHans } from '../../lib/zh-hans'
+import { convertZhHans, fillBlankZhHans } from '../../lib/zh-hans'
 import { useLocale } from '../../preferences/locale-context'
 import { contentLocales, localeMetadata, type ContentLocale } from '../../preferences/preferences'
 
@@ -62,7 +62,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const canEdit = canWrite && (isCreating || Boolean(selected && !isPublicationPending(selected.status)))
   const isDirty = useMemo(() => JSON.stringify(cleanInput(module, draft)) !== JSON.stringify(cleanInput(module, baselineDraft)), [baselineDraft, draft, module])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
-  const replacementLocales = aiTranslationTargets.filter((locale) => hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
+  const replacementLocales = (['zh-Hans', ...aiTranslationTargets] as const).filter((locale) => hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
   const translationInFlight = Object.values(previewStates).some((state) => state?.status === 'loading')
   const hasSavedAISource = Boolean(selected?.translations.some((translation) => translation.locale === 'zh-Hant') && hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === 'zh-Hant')!))
   const aiActionDisabled = !hasSavedAISource || translationStale || translationInFlight || cooldownSeconds > 0
@@ -244,6 +244,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 
   async function generateAITranslations(replaceExisting: boolean) {
     if (!selected) return
+    setDraft((current) => convertDraftZhHans(module, current, replaceExisting))
     await mapWithConcurrency(aiTranslationTargets, 2, (locale) => generateTranslation(locale, replaceExisting))
   }
 
@@ -445,6 +446,12 @@ function cleanInput(module: ContentModule, draft: Draft, persistedLocales: reado
     deleteLocales: deleteLocales.length ? deleteLocales : undefined,
   }
   return input
+}
+function convertDraftZhHans(module: ContentModule, draft: Draft, replace: boolean) {
+  const source = draft.translations.find((value) => value.locale === 'zh-Hant')
+  const target = draft.translations.find((value) => value.locale === 'zh-Hans')
+  if (!source || !target) return draft
+  return { ...draft, translations: draft.translations.map((value) => value.locale === 'zh-Hans' ? convertZhHans(source, target, simplifiedFields[module], replace) : value) }
 }
 function homeCoverAssetId(item: ContentItem) { return item.homeCoverAssetId }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }

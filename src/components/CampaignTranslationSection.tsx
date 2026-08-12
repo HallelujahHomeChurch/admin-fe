@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 
 import type { CampaignChannel } from '../lib/campaign-contract'
 import { effectiveClickBehavior } from '../lib/campaign-click-behavior'
+import { convertCampaignZhHans } from '../lib/campaign-click-behavior'
 import { CmsApiError, type CampaignTranslation, type CampaignTranslationTargetLocale, type TranslationPreview } from '../lib/cms-api'
 import { mapWithConcurrency } from '../lib/translation-previews'
 import { useLocale } from '../preferences/locale-context'
@@ -31,7 +32,7 @@ export function CampaignTranslationSection({
   const [states, setStates] = useState<Partial<Record<CampaignTranslationTargetLocale, PreviewState>>>({})
   const [cooldownSeconds, setCooldownSeconds] = useState(0)
   const [stale, setStale] = useState(false)
-  const replacementLocales = aiTargets.filter((locale) => hasText(translations[locale]))
+  const replacementLocales = (['zh-Hans', ...aiTargets] as const).filter((locale) => hasText(translations[locale]))
   const inFlight = Object.values(states).some((state) => state?.status === 'loading')
   const saved = Boolean(resourceId && version && hasSavedSource && !sourceDirty)
   const disabled = !saved || stale || inFlight || cooldownSeconds > 0
@@ -59,6 +60,11 @@ export function CampaignTranslationSection({
     }
   }
 
+  async function generateAll(replaceExisting: boolean) {
+    onChange((current) => convertCampaignZhHans(current, replaceExisting))
+    await mapWithConcurrency(aiTargets, 2, (locale) => generate(locale, replaceExisting))
+  }
+
   const action = canWrite ? replacementLocales.length ? (
     <AlertDialog
       trigger={<Button type="button" variant="secondary" isDisabled={disabled}>{actionLabel(messages, inFlight, cooldownSeconds)}</Button>}
@@ -66,9 +72,9 @@ export function CampaignTranslationSection({
       description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(localeLabel).join(', ') })}
       confirmLabel={messages.replaceAITranslations}
       cancelLabel={messages.cancel}
-      onConfirm={async () => { await mapWithConcurrency(aiTargets, 2, (locale) => generate(locale, true)) }}
+      onConfirm={() => generateAll(true)}
     />
-  ) : <Button type="button" variant="secondary" isDisabled={disabled} onPress={() => void mapWithConcurrency(aiTargets, 2, (locale) => generate(locale, false))}>{actionLabel(messages, inFlight, cooldownSeconds)}</Button> : null
+  ) : <Button type="button" variant="secondary" isDisabled={disabled} onPress={() => void generateAll(false)}>{actionLabel(messages, inFlight, cooldownSeconds)}</Button> : null
 
   return <section className="content-editor-section campaign-editor-content">
     <div className="content-editor-section-header"><h2>{messages.contentSection}</h2>{action}</div>
