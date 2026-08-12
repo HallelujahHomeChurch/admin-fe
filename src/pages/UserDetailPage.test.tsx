@@ -1,3 +1,4 @@
+import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -15,10 +16,11 @@ const api = vi.hoisted(() => ({
   removeRolesFromUser: vi.fn(),
   addDirectPermissionsToUser: vi.fn(),
   removeDirectPermissionsFromUser: vi.fn(),
+  deleteUser: vi.fn(),
 }))
 
 vi.mock('../auth/auth-context', () => ({
-  useAuth: () => ({ api, profile: { permissions: ['users:read', 'users:manage'] } }),
+  useAuth: () => ({ api, profile: { id: 'admin-1', permissions: ['users:read', 'users:manage'] } }),
 }))
 
 const detail = {
@@ -40,13 +42,14 @@ const detail = {
 
 function renderPage() {
   return render(
-    <LocaleProvider>
+    <LocaleProvider><ToastProvider dismissLabel="Close">
       <MemoryRouter initialEntries={['/users/user-42']}>
         <Routes>
           <Route path="/users/:userId" element={<UserDetailPage />} />
+          <Route path="/users" element={<h1>User directory</h1>} />
         </Routes>
       </MemoryRouter>
-    </LocaleProvider>,
+    </ToastProvider></LocaleProvider>,
   )
 }
 
@@ -67,6 +70,7 @@ describe('UserDetailPage', () => {
     api.removeRolesFromUser.mockReset().mockResolvedValue(undefined)
     api.addDirectPermissionsToUser.mockReset().mockResolvedValue({})
     api.removeDirectPermissionsFromUser.mockReset().mockResolvedValue(undefined)
+    api.deleteUser.mockReset().mockResolvedValue(undefined)
   })
 
   it('loads the routed user and owns its security and access actions', async () => {
@@ -107,5 +111,27 @@ describe('UserDetailPage', () => {
 
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
     expect(api.removeRolesFromUser).toHaveBeenCalledWith('user-42', ['role-editor'])
+  })
+
+  it('requires an inactive eligible account and exact email before permanent deletion', async () => {
+    api.getUser.mockResolvedValue({
+      ...structuredClone(detail),
+      is_active: false,
+      deletion_eligible_at: new Date(Date.now() - 60_000).toISOString(),
+    })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    await userEvent.click(screen.getByRole('button', { name: 'Permanently delete account' }))
+    const confirmation = screen.getByRole('textbox', { name: 'Type editor@alive.org.tw to confirm' })
+    const deleteButton = screen.getByRole('button', { name: 'Permanently delete' })
+    expect(deleteButton).toBeDisabled()
+
+    await userEvent.type(confirmation, 'editor@alive.org.tw')
+    await userEvent.click(deleteButton)
+
+    expect(api.deleteUser).toHaveBeenCalledWith('user-42', 'editor@alive.org.tw')
+    expect(await screen.findByRole('heading', { name: 'User directory' })).toBeInTheDocument()
+    expect(screen.getByText('Account permanently deleted.')).toBeInTheDocument()
   })
 })

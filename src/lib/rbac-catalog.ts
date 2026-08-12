@@ -21,7 +21,6 @@ const permissionMessageKeys = {
   'cms:read': 'permissionCmsRead',
   'cms:write': 'permissionCmsWrite',
   'cms:publish': 'permissionCmsPublish',
-  'cms:admin': 'permissionCmsAdmin',
   'campaigns:read': 'permissionCampaignsRead',
   'campaigns:write': 'permissionCampaignsWrite',
   'campaigns:send': 'permissionCampaignsSend',
@@ -33,8 +32,6 @@ const permissionMessageKeys = {
   'oauth:manage': 'permissionOauthManage',
   'assets:read': 'permissionAssetsRead',
   'assets:write': 'permissionAssetsWrite',
-  'assets:grant': 'permissionAssetsGrant',
-  'audit:read': 'permissionAuditRead',
 } as const
 
 export type PermissionGroup = 'website' | 'notifications' | 'iam' | 'assets' | 'audit' | 'system'
@@ -54,10 +51,6 @@ export function permissionGroup(code: string): PermissionGroup {
   if (code.startsWith('assets:')) return 'assets'
   if (code.startsWith('audit:')) return 'audit'
   return 'system'
-}
-
-export function isDeprecatedRole(code: string) {
-  return code.startsWith('cms.') || code.startsWith('asset.')
 }
 
 export function roleLabel(messages: AdminMessages, code: string) {

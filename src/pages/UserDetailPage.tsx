@@ -1,11 +1,11 @@
-import { AlertDialog, Button, Select } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, Field, Select, useToast } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
-import type { AdminUserDetail, Permission, Role } from '../lib/api'
-import { isDeprecatedRole, permissionLabel, roleLabel } from '../lib/rbac-catalog'
+import { ApiError, type AdminUserDetail, type Permission, type Role } from '../lib/api'
+import { permissionLabel, roleLabel } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
 
 function isAbortError(error: unknown) {
@@ -21,8 +21,10 @@ function providerLabel(provider: string) {
 
 export function UserDetailPage() {
   const { userId } = useParams()
+  const navigate = useNavigate()
   const { api, profile } = useAuth()
-  const { messages } = useLocale()
+  const { locale, messages } = useLocale()
+  const toast = useToast()
   const [detail, setDetail] = useState<AdminUserDetail | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
   const [selectedRoleIDs, setSelectedRoleIDs] = useState<Set<string>>(new Set())
@@ -31,6 +33,7 @@ export function UserDetailPage() {
   const [isMutating, setMutating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [confirmationEmail, setConfirmationEmail] = useState('')
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!userId) return
@@ -69,6 +72,8 @@ export function UserDetailPage() {
   const displayName = [detail?.first_name, detail?.last_name].filter(Boolean).join(' ') || detail?.email || messages.loadingUserDetails
   const inheritedPermissions = (detail?.effective_permissions ?? []).filter((code) => !detail?.direct_permissions.includes(code))
   const canManageUsers = hasPermission(profile, 'users:manage')
+  const canDeleteUser = canManageUsers && detail?.id !== profile?.id
+  const deletionEligible = Boolean(detail && !detail.is_active && detail.deletion_eligible_at && new Date(detail.deletion_eligible_at).getTime() <= Date.now())
 
   async function mutate(action: () => Promise<unknown>, successMessage: string, failureMessage: string) {
     setMutating(true)
@@ -100,6 +105,29 @@ export function UserDetailPage() {
       else next.add(roleID)
       return next
     })
+  }
+
+  async function deleteAccount(close: () => void) {
+    if (!detail || !canDeleteUser || !deletionEligible || confirmationEmail !== detail.email) return
+    setMutating(true)
+    setError(null)
+    try {
+      await api.deleteUser(detail.id, confirmationEmail)
+      close()
+      toast.add({ message: messages.accountDeleted, tone: 'success' })
+      navigate('/users')
+    } catch (nextError) {
+      const key = nextError instanceof ApiError ? nextError.code : undefined
+      setError({
+        ACC_ACCOUNT_DELETE_SELF: messages.deleteAccountSelfError,
+        ACC_ACCOUNT_DELETE_ACTIVE: messages.deleteAccountActiveError,
+        ACC_ACCOUNT_DELETE_EMAIL_MISMATCH: messages.deleteAccountEmailError,
+        ACC_ACCOUNT_DELETE_GRACE: messages.deleteAccountGraceError,
+        ACC_ACCOUNT_DELETE_CLEANUP: messages.deleteAccountCleanupError,
+      }[key ?? ''] ?? messages.deleteAccountError)
+    } finally {
+      setMutating(false)
+    }
   }
 
   return (
@@ -143,8 +171,8 @@ export function UserDetailPage() {
             <div className="role-options">
               {roles.map((role) => (
                 <label key={role.id} className="role-option">
-                  <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers || (isDeprecatedRole(role.name) && !selectedRoleIDs.has(role.id))} onChange={() => toggleRole(role.id)} />
-                  <span><strong>{roleLabel(messages, role.name)}</strong><code>{role.name}</code>{isDeprecatedRole(role.name) ? <small>{messages.deprecatedRole} · {messages.deprecatedRoleHelp}</small> : role.description ? <small>{role.description}</small> : null}</span>
+                  <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers} onChange={() => toggleRole(role.id)} />
+                  <span><strong>{roleLabel(messages, role.name)}</strong><code>{role.name}</code>{role.description ? <small>{role.description}</small> : null}</span>
                 </label>
               ))}
             </div>
@@ -175,6 +203,27 @@ export function UserDetailPage() {
             <div><h2 id="account-state-title">{messages.accountState}</h2><p>{detail.is_active ? messages.activeAccountHelp : messages.inactiveAccountHelp}</p></div>
             {canManageUsers ? <AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError)} /> : null}
           </section>
+          {canDeleteUser ? <section className="user-settings-danger" aria-labelledby="delete-account-title">
+            <div>
+              <h2 id="delete-account-title">{messages.permanentAccountDeletion}</h2>
+              <p>{detail.is_active ? messages.deleteAccountDisableFirst : detail.deletion_eligible_at && !deletionEligible ? formatMessage(messages.deleteAccountAvailableAt, { date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(detail.deletion_eligible_at)) }) : messages.deleteAccountConsequences}</p>
+            </div>
+            <Dialog
+              trigger={<Button variant="danger" isDisabled={isMutating || !deletionEligible}>{messages.permanentlyDeleteAccount}</Button>}
+              title={messages.permanentlyDeleteAccount}
+              isDismissable={false}
+              onOpenChange={(open) => { if (!open) setConfirmationEmail('') }}
+            >
+              {(close) => <div className="user-delete-confirmation">
+                <p>{messages.deleteAccountConsequences}</p>
+                <Field label={formatMessage(messages.typeEmailToConfirm, { email: detail.email })} value={confirmationEmail} onChange={setConfirmationEmail} autoComplete="off" />
+                <div className="hhc-dialog__actions">
+                  <Button variant="secondary" isDisabled={isMutating} onPress={close}>{messages.cancel}</Button>
+                  <Button variant="danger" isDisabled={isMutating || confirmationEmail !== detail.email} onPress={() => void deleteAccount(close)}>{messages.permanentlyDelete}</Button>
+                </div>
+              </div>}
+            </Dialog>
+          </section> : null}
         </div>
       ) : null}
     </section>

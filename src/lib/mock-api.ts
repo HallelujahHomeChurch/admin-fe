@@ -29,7 +29,7 @@ const roles: Role[] = [
   },
   {
     id: 'role-editor',
-    name: 'editor',
+    name: 'website_editor',
     description: 'Content editor preview role',
     permissions: [permissions[1], permissions[2]],
   },
@@ -73,7 +73,7 @@ const users: AdminUserDetail[] = [
     has_password: false,
     is_active: true,
     mfa_enabled: false,
-    roles: ['editor'],
+    roles: ['website_editor'],
     direct_permissions: ['oauth:manage'],
     effective_permissions: ['oauth:manage', 'rbac:manage', 'users:manage'],
     linked_providers: ['google'],
@@ -198,6 +198,12 @@ export class MockAdminApi {
     const user = mustFindUser(userID)
     user.is_active = isActive
     return { is_active: isActive }
+  }
+
+  async deleteUser(userID: string, confirmationEmail: string) {
+    const index = users.findIndex((item) => item.id === userID && item.email === confirmationEmail)
+    if (index < 0) throw new Error('User not found')
+    users.splice(index, 1)
   }
 
   async assignRolesToUser(userID: string, roleIDs: string[]) {

@@ -46,6 +46,7 @@ export type AdminUserSummary = {
 }
 
 export type AdminUserDetail = AdminUserSummary & {
+  deletion_eligible_at?: string
   direct_permissions: string[]
   effective_permissions?: string[]
   linked_identities: Array<{ provider: string; created_at?: string }>
@@ -244,6 +245,13 @@ export class AdminApi {
     return this.request<{ is_active: boolean }>(`/admin/users/${encodeURIComponent(userID)}/status`, {
       method: 'PATCH',
       body: { is_active: isActive },
+    })
+  }
+
+  deleteUser(userID: string, confirmationEmail: string) {
+    return this.request<void>(`/admin/users/${encodeURIComponent(userID)}`, {
+      method: 'DELETE',
+      body: { confirmation_email: confirmationEmail },
     })
   }
 
