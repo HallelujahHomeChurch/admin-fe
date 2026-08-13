@@ -124,6 +124,28 @@ describe('campaign discard navigation', () => {
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     expect(screen.getByText('Too many translation requests. Try again later.')).toBeInTheDocument()
   })
+
+  it('keeps successful campaign siblings and does not retry content-filtered copy', async () => {
+    const item = {
+      id: '10000000-0000-4000-8000-000000000001', version: 7, name: 'Newsletter', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [], status: 'draft', recipientCount: 0,
+      translations: { 'zh-Hant': { subject: '主旨', body: '內容' } }, createdBy: 'user-1', createdAt: '', updatedAt: '',
+    }
+    const preview = vi.fn(async (_id: string, version: number, locale: 'en' | 'ja' | 'ko') => {
+      if (locale === 'ja') throw new CmsApiError(422, 'translation_content_filtered', 'sensitive provider body')
+      return { sourceLocale: 'zh-Hant' as const, targetLocale: locale, sourceVersion: version, translation: { subject: `${locale} subject`, body: `${locale} body` } }
+    })
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
+    await userEvent.click(screen.getByRole('tab', { name: 'English' }))
+    expect(screen.getByLabelText('Subject')).toHaveValue('en subject')
+    await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
+    expect(screen.getByText('The AI safety filter rejected this content. Translate it manually or contact an administrator.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry 日本語 preview' })).not.toBeInTheDocument()
+    expect(screen.queryByText('sensitive provider body')).not.toBeInTheDocument()
+  })
 })
 
 describe('campaign Simplified Chinese completion', () => {

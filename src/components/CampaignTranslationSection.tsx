@@ -10,7 +10,7 @@ import { mapWithConcurrency } from '../lib/translation-previews'
 import { useLocale } from '../preferences/locale-context'
 import { contentLocales, localeMetadata, type ContentLocale } from '../preferences/preferences'
 
-type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean }
+type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean; retryable: boolean }
 type Translations = Record<string, CampaignTranslation>
 const aiTargets = ['en', 'ja', 'ko'] as const satisfies readonly CampaignTranslationTargetLocale[]
 
@@ -59,7 +59,7 @@ export function CampaignTranslationSection({
       if (error instanceof CmsApiError && error.status === 412) setStale(true)
       const retryAfter = error instanceof CmsApiError && 'retryAfterSeconds' in error && typeof error.retryAfterSeconds === 'number' ? Math.ceil(error.retryAfterSeconds) : 0
       if (retryAfter > 0) setCooldownSeconds(retryAfter)
-      setStates((values) => ({ ...values, [locale]: { status: 'error', message: translationError(error, messages), replaceExisting } }))
+      setStates((values) => ({ ...values, [locale]: { status: 'error', message: translationError(error, messages), replaceExisting, retryable: !(error instanceof CmsApiError && error.code === 'translation_content_filtered') } }))
     }
   }
 
@@ -107,7 +107,7 @@ function CampaignTranslationFields({ channel, locale, value = { subject: '', bod
     {channel === 'web_push' ? <Select label={messages.notificationClickBehavior} items={[{ id: 'home', label: messages.notificationOpenHome }, { id: 'url', label: messages.notificationOpenUrl }, { id: 'dismiss', label: messages.notificationDismissOnly }]} selectedKey={clickBehavior} onSelectionChange={(next) => onChange({ ...value, clickBehavior: next as typeof clickBehavior })} /> : null}
     {channel === 'web_push' && clickBehavior === 'url' ? <Field isRequired label={messages.actionUrl} description={messages.actionUrlHint} value={value.actionUrl ?? ''} onChange={(actionUrl) => onChange({ ...value, actionUrl })} /> : null}
     {state?.status === 'generated' ? <StatusBadge tone="warning">{messages.generatedPreviewNotSaved}</StatusBadge> : null}
-    {state?.status === 'error' && onRetry ? <div className="error-notice" role="alert"><span>{state.message}</span><Button type="button" variant="secondary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language: localeLabel(locale) })} onPress={() => void onRetry(state.replaceExisting)}>{messages.retry}</Button></div> : null}
+    {state?.status === 'error' && onRetry ? <div className="error-notice" role="alert"><span>{state.message}</span>{state.retryable ? <Button type="button" variant="secondary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language: localeLabel(locale) })} onPress={() => void onRetry(state.replaceExisting)}>{messages.retry}</Button> : null}</div> : null}
   </div>
 }
 
@@ -117,6 +117,7 @@ function actionLabel(messages: ReturnType<typeof useLocale>['messages'], loading
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 function translationError(error: unknown, messages: ReturnType<typeof useLocale>['messages']) {
   if (!(error instanceof CmsApiError)) return messages.translationPreviewError
+  if (error.code === 'translation_content_filtered') return messages.translationContentFiltered
   if (error.status === 412) return messages.translationSourceChanged
   if (error.status === 429) return messages.translationRateLimited
   if (error.status === 503 && error.code === 'translation_disabled') return messages.translationUnavailable

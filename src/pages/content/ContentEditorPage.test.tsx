@@ -339,6 +339,27 @@ describe('typed content routes', () => {
     await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenLastCalledWith('news', 'news-1', 1, 'ja', false))
   })
 
+  it('keeps successful siblings and does not offer retry for content-filtered copy', async () => {
+    cmsApi.previewContentTranslation.mockImplementation(async (_module, _id, version, locale) => {
+      if (locale === 'ja') throw new CmsApiError(422, 'translation_content_filtered', 'sensitive provider body')
+      return { sourceLocale: 'zh-Hant', targetLocale: locale, sourceVersion: version, translation: { title: `AI ${locale}`, body: '', imageAlt: '' } }
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenCalledTimes(3))
+    await userEvent.click(screen.getByRole('tab', { name: 'English' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('AI en')
+    await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
+    expect(screen.getByText('The AI safety filter rejected this content. Translate it manually or contact an administrator.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry 日本語 preview' })).not.toBeInTheDocument()
+    expect(screen.queryByText('sensitive provider body')).not.toBeInTheDocument()
+  })
+
   it('uses Retry-After to disable the section AI action with a localized countdown', async () => {
     const limited = Object.assign(new CmsApiError(429, 'translation_rate_limited', ''), { retryAfterSeconds: 73 })
     cmsApi.previewContentTranslation.mockRejectedValue(limited)

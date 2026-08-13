@@ -243,6 +243,7 @@ describe('CmsApi', () => {
   it.each([
     [409, 'translation_exists'],
     [412, 'version_mismatch'],
+    [422, 'translation_content_filtered'],
     [429, 'translation_rate_limited'],
     [502, 'translation_provider_error'],
     [503, 'translation_disabled'],
