@@ -15,7 +15,7 @@ import { contentLocales, localeMetadata, type ContentLocale } from '../../prefer
 type NewsImageUsage = 'detail' | 'home'
 type NewsDetailLayout = 'top' | 'left' | 'right'
 type Draft = Omit<ContentWriteInput, 'translations' | 'deleteLocales'> & { homeCoverAssetId?: string; translations: Array<{ locale: ContentLocale; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
-type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean }
+type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean; retryable: boolean }
 
 const aiTranslationTargets = ['en', 'ja', 'ko'] as const satisfies readonly TranslationTargetLocale[]
 
@@ -240,7 +240,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
       const retryAfter = translationRetryAfter(nextError)
       if (retryAfter > 0) setCooldownSeconds(retryAfter)
       const message = translationErrorMessage(nextError, messages)
-      setPreviewStates((current) => ({ ...current, [locale]: { status: 'error', message, replaceExisting } }))
+      setPreviewStates((current) => ({ ...current, [locale]: { status: 'error', message, replaceExisting, retryable: !(nextError instanceof CmsApiError && nextError.code === 'translation_content_filtered') } }))
     }
   }
 
@@ -376,7 +376,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
   const update = (patch: Partial<typeof value>) => onChange({ ...draft, translations: draft.translations.map((item) => item.locale === locale ? { ...item, ...patch } : item) })
   const previewControls = onRetry ? <>
     {previewState?.status === 'generated' ? <StatusBadge tone="warning">{messages.generatedPreviewNotSaved}</StatusBadge> : null}
-    {previewState?.status === 'error' ? <div className="error-notice" role="alert"><span>{previewState.message}</span><Button type="button" variant="secondary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language })} onPress={() => void onRetry(previewState.replaceExisting)}>{messages.retry}</Button></div> : null}
+    {previewState?.status === 'error' ? <div className="error-notice" role="alert"><span>{previewState.message}</span>{previewState.retryable ? <Button type="button" variant="secondary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language })} onPress={() => void onRetry(previewState.replaceExisting)}>{messages.retry}</Button> : null}</div> : null}
   </> : null
   if (module === 'history') {
     const event = value.body || value.title
@@ -474,6 +474,7 @@ function applyContentPreview(module: ContentModule, draft: Draft, preview: Trans
 function translationRetryAfter(error: unknown) { return error instanceof CmsApiError && 'retryAfterSeconds' in error && typeof error.retryAfterSeconds === 'number' ? Math.max(0, Math.ceil(error.retryAfterSeconds)) : 0 }
 function translationErrorMessage(error: unknown, messages: ReturnType<typeof useLocale>['messages']) {
   if (!(error instanceof CmsApiError)) return messages.translationPreviewError
+  if (error.code === 'translation_content_filtered') return messages.translationContentFiltered
   if (error.status === 412) return messages.translationSourceChanged
   if (error.status === 429) return messages.translationRateLimited
   if (error.status === 503 && error.code === 'translation_disabled') return messages.translationUnavailable
