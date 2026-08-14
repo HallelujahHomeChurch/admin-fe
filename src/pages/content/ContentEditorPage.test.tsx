@@ -97,7 +97,7 @@ describe('typed content routes', () => {
     expect(document.querySelector('.content-field input[type="date"]')).not.toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Display date' })).toHaveClass('hhc-date-picker__group')
     expect(screen.queryByLabelText('Slug')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Summary')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Summary')).toHaveValue('Summary')
     expect(screen.queryByLabelText('Feature on home')).not.toBeInTheDocument()
     await userEvent.clear(screen.getByLabelText('Body'))
     await userEvent.type(screen.getByLabelText('Body'), 'Updated body')
@@ -107,6 +107,38 @@ describe('typed content routes', () => {
       'news-1',
       1,
       expect.objectContaining({ featured: false }),
+    ))
+  })
+
+  it('edits the public author and localized search summary', async () => {
+    cmsApi.getContent.mockResolvedValue({ ...item, authorName: '王牧師' })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    expect(await screen.findByLabelText('Author')).toHaveValue('王牧師')
+    expect(screen.getByLabelText('Author')).toHaveAttribute('maxlength', '200')
+    expect(screen.getByLabelText('Summary')).toHaveValue('Summary')
+    expect(screen.getByLabelText('Summary')).toHaveAttribute('maxlength', '500')
+    expect(screen.getByText('7 / 500')).toBeInTheDocument()
+    expect(screen.getByText(/Used by search engines and news lists/)).toBeInTheDocument()
+
+    await userEvent.clear(screen.getByLabelText('Author'))
+    await userEvent.type(screen.getByLabelText('Author'), '編輯團隊')
+    await userEvent.clear(screen.getByLabelText('Summary'))
+    await userEvent.type(screen.getByLabelText('Summary'), 'Updated summary')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
+      'news',
+      'news-1',
+      1,
+      expect.objectContaining({
+        authorName: '編輯團隊',
+        translations: expect.arrayContaining([expect.objectContaining({ locale: 'zh-Hant', summary: 'Updated summary' })]),
+      }),
     ))
   })
 
