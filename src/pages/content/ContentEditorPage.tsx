@@ -363,7 +363,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 function ModuleFields({ module, draft, onChange }: { module: ContentModule; draft: Draft; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
   const dateLabels = { calendar: messages.displayDate, previous: messages.previous, next: messages.next }
-  if (module === 'news') return <div className="content-fields"><DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /></div>
+  if (module === 'news') return <div className="content-fields"><DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /><LabeledInput label={messages.author} description={messages.authorHint} maxLength={200} value={draft.authorName ?? ''} onChange={(authorName) => onChange({ ...draft, authorName })} /></div>
   if (module === 'history') return <div className="content-fields"><Field label={messages.date} value={draft.eventDate ?? ''} placeholder="YYYY / YYYY-MM / YYYY-MM-DD" onChange={(eventDate) => onChange({ ...draft, eventDate })} /></div>
   const videoID = youtubeVideoID(draft.youtubeVideoId ?? '')
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
@@ -382,7 +382,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
     const event = value.body || value.title
     return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
-  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{previewControls}</div>
+  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.summary} description={messages.summaryHint} maxLength={500} value={value.summary} onChange={(summary) => update({ summary })} /><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{previewControls}</div>
 }
 
 function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
@@ -412,8 +412,8 @@ function NewsLayoutPicker({ value, onChange }: { value: NewsDetailLayout; onChan
 }
 
 function EditorSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) { return <section className="content-editor-section"><div className="content-editor-section-header"><h2>{title}</h2>{action}</div>{children}</section> }
-function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
-function LabeledTextArea({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /></label> }
+function LabeledInput({ label, value, description, maxLength, onChange }: { label: string; value: string; description?: string; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description ? <small className="form-hint">{description}</small> : null}</label> }
+function LabeledTextArea({ label, value, description, maxLength, onChange }: { label: string; value: string; description?: string; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description || maxLength ? <small className="form-hint">{description ? <span>{description}</span> : null}{maxLength ? <span>{value.length} / {maxLength}</span> : null}</small> : null}</label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
 function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, translations: contentLocales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
 function draftFromItem(module: ContentModule, item: ContentItem): Draft {
@@ -436,6 +436,7 @@ function cleanInput(module: ContentModule, draft: Draft, persistedLocales: reado
   })
   const deleteLocales = persistedLocales.filter((locale) => aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) && !hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
   const input = {
+    authorName: module === 'news' ? draft.authorName?.trim() || undefined : undefined,
     displayDate: draft.displayDate || undefined,
     eventDate: draft.eventDate || undefined,
     youtubeVideoId: draft.youtubeVideoId || undefined,

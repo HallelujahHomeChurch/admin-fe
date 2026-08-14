@@ -1177,6 +1177,9 @@ textarea:focus-visible {
 }
 
 .content-field small {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
   color: var(--color-muted);
   font-size: 12px;
   font-weight: 400;
