@@ -56,7 +56,7 @@ describe('campaign discard navigation', () => {
 
   it('shows but disables AI translation until the new campaign is saved', () => {
     renderEditor()
-    expect(screen.getByRole('button', { name: 'Generate AI translations' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Translate all' })).toBeDisabled()
     expect(screen.getByText('Save the Traditional Chinese content before generating AI translations.')).toBeInTheDocument()
     expect(document.querySelector('.campaign-editor-layout')).toBeInTheDocument()
     expect(document.querySelector('.campaign-editor-sidebar > .campaign-editor-card')).toBeInTheDocument()
@@ -73,7 +73,7 @@ describe('campaign discard navigation', () => {
     vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
 
     expect(document.querySelector('.translation-spinner')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generating translations' })).toBeDisabled()
@@ -88,7 +88,7 @@ describe('campaign discard navigation', () => {
     vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     await userEvent.click(screen.getByRole('button', { name: 'Replace and generate' }))
 
     await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
@@ -114,7 +114,7 @@ describe('campaign discard navigation', () => {
     vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
     expect(screen.getByRole('button', { name: 'Try again in 73 seconds' })).toBeDisabled()
     await userEvent.click(screen.getByRole('tab', { name: 'English' }))
@@ -137,7 +137,7 @@ describe('campaign discard navigation', () => {
     vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     await waitFor(() => expect(preview).toHaveBeenCalledTimes(3))
     await userEvent.click(screen.getByRole('tab', { name: 'English' }))
     expect(screen.getByLabelText('Subject')).toHaveValue('en subject')

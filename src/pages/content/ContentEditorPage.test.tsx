@@ -55,6 +55,7 @@ function Providers({ children }: { children: ReactNode }) {
 describe('typed content routes', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    document.cookie = 'hhc_admin_locale=en; Path=/'
     cmsApi.listContent.mockResolvedValue({ data: [item], meta: { page: 1, pageSize: 20, total: 1 } })
     cmsApi.getContent.mockResolvedValue(item)
     cmsApi.updateContent.mockResolvedValue({ ...item, version: 2 })
@@ -88,7 +89,7 @@ describe('typed content routes', () => {
     expect(screen.getByRole('heading', { name: 'Basic settings' })).toBeInTheDocument()
     const contentHeader = screen.getByRole('heading', { name: 'Content' }).parentElement!
     expect(contentHeader).toHaveClass('content-editor-section-header')
-    expect(within(contentHeader).getByRole('button', { name: 'Generate AI translations' })).toBeInTheDocument()
+    expect(within(contentHeader).getByRole('button', { name: 'Translate all' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'News images' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Image left' })).toBeChecked()
     const editorHeader = screen.getByRole('heading', { name: 'Summer gathering' }).closest('header')
@@ -281,7 +282,7 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenCalledTimes(3))
     expect(screen.getByRole('button', { name: 'Try again in 600 seconds' })).toBeDisabled()
     expect(cmsApi.previewContentTranslation.mock.calls.map((call) => call[3])).toEqual(['en', 'ja', 'ko'])
@@ -309,6 +310,45 @@ describe('typed content routes', () => {
     })
   })
 
+  it('translates only the selected locale beside the translate-all action', async () => {
+    document.cookie = 'hhc_admin_locale=zh-Hant; Path=/'
+    const localizedItem = {
+      ...item,
+      translations: [
+        ...item.translations,
+        { locale: 'en' as const, title: 'Summer gathering', body: 'Body', imageAlt: 'Cover' },
+        { locale: 'ja' as const, title: '夏の集い', body: '本文', imageAlt: '表紙' },
+        { locale: 'ko' as const, title: '여름 모임', body: '본문', imageAlt: '표지' },
+      ],
+    }
+    cmsApi.getContent.mockResolvedValue(localizedItem)
+    cmsApi.previewContentTranslation.mockResolvedValue({
+      sourceLocale: 'zh-Hant', targetLocale: 'ja', sourceVersion: 1, retryAfterSeconds: 600,
+      translation: { title: '第432回福音食事会 - 璨恩のルーツ探し', body: '本文', imageAlt: '画像' },
+    })
+    const router = createMemoryRouter([{
+      path: '/content/news/:contentId',
+      element: <Providers><ContentEditorPage module="news" /></Providers>,
+    }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+
+    expect(await screen.findByRole('button', { name: '翻譯全部' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '翻譯繁體中文' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
+    await userEvent.click(screen.getByRole('button', { name: '翻譯日本語' }))
+
+    expect(cmsApi.previewContentTranslation).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog', { name: '取代現有翻譯？' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '取代並產生' }))
+    await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenCalledTimes(1))
+    expect(cmsApi.previewContentTranslation).toHaveBeenCalledWith('news', 'news-1', 1, 'ja', true)
+    expect(cmsApi.updateContent).not.toHaveBeenCalled()
+    expect(cmsApi.publishContent).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('標題')).toHaveValue('第432回福音食事会 - 璨恩のルーツ探し')
+    await userEvent.click(screen.getByRole('tab', { name: '한국어' }))
+    expect(screen.getByRole('button', { name: '翻譯한국어' })).toBeInTheDocument()
+  })
+
   it('confirms once before replacing all AI target locales', async () => {
     cmsApi.getContent.mockResolvedValue({ ...item, translations: [...item.translations, { locale: 'zh-Hans', title: '手工简体', body: '手工内容' }, { locale: 'en', title: 'Manual English', body: 'Manual body' }] })
     cmsApi.previewContentTranslation.mockResolvedValue({ sourceLocale: 'zh-Hant', targetLocale: 'en', sourceVersion: 1, translation: { title: 'Replacement', body: 'Replacement body', imageAlt: '' } })
@@ -318,7 +358,7 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     expect(cmsApi.previewContentTranslation).not.toHaveBeenCalled()
     expect(screen.getByRole('alertdialog', { name: 'Replace existing translations?' })).toHaveTextContent('简体中文')
     expect(screen.getByRole('alertdialog', { name: 'Replace existing translations?' })).toHaveTextContent('English')
@@ -340,10 +380,10 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     expect(await screen.findByText('The saved Traditional Chinese source changed. Reload before generating again.')).toBeInTheDocument()
     expect(screen.queryByText('sensitive provider body')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Generate AI translations' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Translate all' })).toBeDisabled()
     await userEvent.click(screen.getByRole('button', { name: 'Reload content' }))
     expect(screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
     expect(cmsApi.getContent).toHaveBeenCalledTimes(1)
@@ -363,7 +403,7 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     await userEvent.type(screen.getByLabelText('Title'), 'Manual draft')
     await userEvent.click(screen.getByRole('button', { name: 'Retry 日本語 preview' }))
@@ -382,7 +422,7 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenCalledTimes(3))
     await userEvent.click(screen.getByRole('tab', { name: 'English' }))
     expect(screen.getByLabelText('Title')).toHaveValue('AI en')
@@ -401,7 +441,7 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     const countdown = await screen.findByRole('button', { name: 'Try again in 73 seconds' })
     expect(countdown).toBeDisabled()
   })
@@ -459,7 +499,7 @@ describe('typed content routes', () => {
     render(<RouterProvider router={router} />)
 
     expect(screen.getByText('Save the Traditional Chinese content before generating AI translations.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Generate AI translations' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Translate all' })).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Title'), 'New story')
     await userEvent.type(screen.getByLabelText('Body'), 'Story body')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
@@ -506,7 +546,7 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate AI translations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
     await userEvent.type(screen.getByLabelText('Body'), ' locally edited')
     await userEvent.upload(screen.getByLabelText('Detail image'), new File(['image'], 'detail.jpg', { type: 'image/jpeg' }))
     await waitFor(() => expect(cmsApi.completeNewsCoverUpload).toHaveBeenCalled())
