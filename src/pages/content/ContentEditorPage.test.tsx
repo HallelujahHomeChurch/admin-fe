@@ -337,6 +337,9 @@ describe('typed content routes', () => {
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     await userEvent.click(screen.getByRole('button', { name: '翻譯日本語' }))
 
+    expect(cmsApi.previewContentTranslation).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog', { name: '取代現有翻譯？' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '取代並產生' }))
     await waitFor(() => expect(cmsApi.previewContentTranslation).toHaveBeenCalledTimes(1))
     expect(cmsApi.previewContentTranslation).toHaveBeenCalledWith('news', 'news-1', 1, 'ja', true)
     expect(cmsApi.updateContent).not.toHaveBeenCalled()
