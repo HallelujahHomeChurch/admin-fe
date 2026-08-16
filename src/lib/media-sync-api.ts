@@ -79,8 +79,11 @@ export class MediaSyncApi {
     this.refreshAccessToken = options.refreshAccessToken
   }
 
-  listCollections() {
-    return this.request<MediaSyncCollectionPage>('/line/media-sync/collections')
+  listCollections(input: { cursor?: string; limit?: number } = {}) {
+    const query = new URLSearchParams()
+    if (input.cursor !== undefined) query.set('cursor', input.cursor)
+    if (input.limit !== undefined) query.set('limit', String(input.limit))
+    return this.request<MediaSyncCollectionPage>(`/line/media-sync/collections${query.size ? `?${query}` : ''}`)
   }
 
   createCollection(name: string, idempotencyKey: string) {
@@ -124,10 +127,10 @@ export class MediaSyncApi {
     })
   }
 
-  private async request<T>(path: string, options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; idempotencyKey?: string; signal?: AbortSignal; retry?: boolean } = {}): Promise<T> {
+  private async request<T>(path: string, options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; idempotencyKey?: string; signal?: AbortSignal; retry?: boolean; accessToken?: string } = {}): Promise<T> {
     const method = options.method ?? 'GET'
     const headers = new Headers()
-    const token = this.getAccessToken()
+    const token = options.accessToken ?? this.getAccessToken()
     if (token) headers.set('Authorization', `Bearer ${token}`)
     if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey)
     if (options.body !== undefined) headers.set('Content-Type', 'application/json')
@@ -143,7 +146,7 @@ export class MediaSyncApi {
     recordRequestId(response)
     if (response.status === 401 && options.retry !== false && this.refreshAccessToken) {
       const freshToken = await this.refreshAccessToken()
-      if (freshToken) return this.request<T>(path, { ...options, retry: false })
+      if (freshToken) return this.request<T>(path, { ...options, retry: false, accessToken: freshToken })
     }
     if (!response.ok) throw await toError(response)
     return await response.json() as T

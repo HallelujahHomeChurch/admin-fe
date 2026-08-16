@@ -49,23 +49,29 @@ describe('MediaSyncApi', () => {
     expect(fetcher.mock.calls.map(([input]) => String(input)).join('\n')).not.toMatch(/\/admin\/(users|rbac)/)
   })
 
-  it('retries a protected request once after a 401 and preserves the request ID breadcrumb', async () => {
-    let token = 'expired'
+  it('retries a protected request once with the fresh token returned by refresh', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ collections: [], hasMore: false }), {
         status: 200,
         headers: { 'X-HHC-Request-ID': 'request-2' },
       }))
-    const refreshAccessToken = vi.fn(async () => {
-      token = 'fresh'
-      return token
-    })
-    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => token, refreshAccessToken })
+    const refreshAccessToken = vi.fn(async () => 'fresh')
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'expired', refreshAccessToken })
 
     await expect(api.listCollections()).resolves.toEqual({ collections: [], hasMore: false })
     expect(refreshAccessToken).toHaveBeenCalledOnce()
+    expect(new Headers((fetcher.mock.calls[0][1] as RequestInit).headers).get('Authorization')).toBe('Bearer expired')
     expect(new Headers((fetcher.mock.calls[1][1] as RequestInit).headers).get('Authorization')).toBe('Bearer fresh')
+  })
+
+  it('forwards bounded collection cursor and limit query parameters', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ collections: [], hasMore: false }), { status: 200 }))
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.listCollections({ cursor: 'next page', limit: 100 })
+
+    expect(String(fetcher.mock.calls[0][0])).toBe('/api/line/media-sync/collections?cursor=next+page&limit=100')
   })
 
   it('surfaces forbidden and binding-code replay responses without reflecting their body', async () => {
