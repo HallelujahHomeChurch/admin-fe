@@ -1,6 +1,6 @@
 import type { Profile } from './api'
 
-export type AdminCapability = 'cms:read' | 'campaigns:read' | 'users:read' | 'rbac:read'
+export type AdminCapability = 'cms:read' | 'campaigns:read' | 'users:read' | 'rbac:read' | 'media-sync:manage'
 
 export const routeCapabilities = {
   '/content/bulletins': 'cms:read',
@@ -11,6 +11,7 @@ export const routeCapabilities = {
   '/campaign-schedules': 'campaigns:read',
   '/users': 'users:read',
   '/access': 'rbac:read',
+  '/media-sync': 'media-sync:manage',
 } as const satisfies Record<string, AdminCapability>
 
 export function hasPermission(profile: Profile | null, permission: string) {
@@ -33,6 +34,6 @@ export function hasCapability(profile: Profile | null, capability: AdminCapabili
 }
 
 export function hasConsoleAccess(profile: Profile | null) {
-  return (['cms:read', 'campaigns:read', 'users:read', 'rbac:read'] as const)
+  return (['cms:read', 'campaigns:read', 'users:read', 'rbac:read', 'media-sync:manage'] as const)
     .some((capability) => hasCapability(profile, capability))
 }

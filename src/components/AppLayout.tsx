@@ -1,5 +1,5 @@
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, CalendarClock, ChevronDown, History, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
+import { BookOpen, CalendarClock, ChevronDown, History, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, Video, FolderCog } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
@@ -26,6 +26,7 @@ const navGroups = [
   { label: 'accountAccess', collapsible: true, items: [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
+    { to: '/media-sync', label: 'mediaSync', icon: FolderCog, capability: routeCapabilities['/media-sync'] },
   ] },
 ] as const
 
