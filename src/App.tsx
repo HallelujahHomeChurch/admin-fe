@@ -72,6 +72,7 @@ function AppRoutes() {
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/media-sync']} />}>
                 <Route path="/media-sync" element={<Deferred><MediaSyncPage /></Deferred>} />
+                <Route path="/media-sync/:collectionId" element={<Deferred><MediaSyncPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />

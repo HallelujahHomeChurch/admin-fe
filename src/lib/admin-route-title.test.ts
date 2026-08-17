@@ -15,6 +15,7 @@ describe('mobileEditorTitleKey', () => {
     ['/content/videos/video-1', 'kingdomJoy'],
     ['/users/user-1', 'users'],
     ['/access/roles/role-1', 'rolesPermissions'],
+    ['/media-sync/collection-1', 'mediaSync'],
   ] as const)('maps %s to %s', (pathname, expected) => {
     expect(mobileEditorTitleKey(pathname)).toBe(expected)
   })

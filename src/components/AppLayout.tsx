@@ -26,6 +26,8 @@ const navGroups = [
   { label: 'accountAccess', collapsible: true, items: [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
+  ] },
+  { label: 'lineServices', collapsible: true, items: [
     { to: '/media-sync', label: 'mediaSync', icon: FolderCog, capability: routeCapabilities['/media-sync'] },
   ] },
 ] as const
@@ -141,9 +143,10 @@ function HeaderSearch() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { messages } = useLocale()
   const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/campaigns', '/campaign-schedules'].includes(location.pathname) ? 'q' : null
-  const label = searchKey === 'search' ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : messages.searchContent
-  const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : messages.searchContentPlaceholder
+  const isMediaSyncRoute = location.pathname === '/media-sync'
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/campaigns', '/campaign-schedules', '/media-sync'].includes(location.pathname) ? 'q' : null
+  const label = searchKey === 'search' ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isMediaSyncRoute ? messages.searchMediaCollections : messages.searchContent
+  const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isMediaSyncRoute ? messages.searchMediaCollectionsPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
   const [value, setValue] = useState(parameterValue)
 

@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
 import { MediaSyncPage } from './MediaSyncPage'
 
@@ -31,7 +32,7 @@ describe('MediaSyncPage', () => {
       }, acls: [], binding: null }], hasMore: false }), { status: 200 }))
     vi.stubGlobal('fetch', fetcher)
 
-    render(<ToastProvider dismissLabel="close"><MediaSyncPage /></ToastProvider>)
+    renderPage()
     expect(await screen.findByText('Sunday media')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'createMediaCollection' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -51,7 +52,7 @@ describe('MediaSyncPage', () => {
       }), { status: 200 }))
     vi.stubGlobal('fetch', fetcher)
 
-    render(<ToastProvider dismissLabel="close"><MediaSyncPage /></ToastProvider>)
+    renderPage()
 
     expect(await screen.findByText('First folder')).toBeInTheDocument()
     expect(screen.getByText('Second folder')).toBeInTheDocument()
@@ -74,14 +75,63 @@ describe('MediaSyncPage', () => {
     for (const page of pages) fetcher.mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
     vi.stubGlobal('fetch', fetcher)
 
-    render(<ToastProvider dismissLabel="close"><MediaSyncPage /></ToastProvider>)
+    renderPage()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('loadMediaSyncError')
     expect(fetcher).toHaveBeenCalledTimes(pages.length)
     expect(screen.queryByText('First folder')).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
-  it('refreshes binding status from the binding modal and returns to the updated table', async () => {
+  it('shows an actionable empty state instead of a blank table', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [], hasMore: false })))
+
+    renderPage()
+
+    expect(await screen.findByText('noMediaCollections')).toBeInTheDocument()
+    expect(screen.getByText('noMediaCollectionsDescription')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'createFirstMediaCollection' })).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('filters the management list from the route search and exposes one clear manage action', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({
+      collections: [
+        { collection: collection('collection-1', 'Sunday media'), acls: [], binding: null },
+        { collection: collection('collection-2', 'Youth media'), acls: [], binding: null },
+      ],
+      hasMore: false,
+    })))
+
+    renderPage('/media-sync?q=Youth')
+
+    expect(await screen.findByText('Youth media')).toBeInTheDocument()
+    expect(screen.queryByText('Sunday media')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'manageMediaCollection Youth media' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'issueBindingCode Youth media' })).not.toBeInTheDocument()
+  })
+
+  it('opens a focused collection detail with binding, access, and danger sections', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
+      collection: collection('collection-1', 'Sunday media'),
+      acls: [{
+        id: 'acl-1', collectionId: 'collection-1', subjectType: 'role', subjectId: 'media_sync_user',
+        permission: 'read', createdAt: '2026-08-16T00:00:00.000Z',
+      }],
+      binding: { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' },
+    }], hasMore: false })))
+
+    renderPage('/media-sync/collection-1')
+
+    expect(await screen.findByRole('heading', { name: 'Sunday media', level: 1 })).toBeInTheDocument()
+    expect(screen.getAllByText('mediaSyncBound')).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: 'mediaSyncBinding', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'mediaSyncAcl', level: 2 })).toBeInTheDocument()
+    expect(screen.getByText('roleMediaSyncUser')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'dangerZone', level: 2 })).toBeInTheDocument()
+  })
+
+  it('refreshes binding status from the focused detail and returns to the updated state', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false }))
       .mockResolvedValueOnce(json({ csrf_token: 'csrf-1' }))
@@ -89,14 +139,15 @@ describe('MediaSyncPage', () => {
       .mockResolvedValueOnce(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' } }], hasMore: false }))
     vi.stubGlobal('fetch', fetcher)
 
-    render(<ToastProvider dismissLabel="close"><MediaSyncPage /></ToastProvider>)
-    await userEvent.click(await screen.findByRole('button', { name: 'issueBindingCode Sunday media' }))
+    renderPage('/media-sync/collection-1')
+    await userEvent.click(await screen.findByRole('button', { name: 'issueBindingCode' }))
     await userEvent.click(screen.getByRole('button', { name: 'issueBindingCode' }))
     expect(await screen.findByDisplayValue('/media-sync CODE')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'refreshBindingStatus' }))
 
     expect(await screen.findByText('Sunday group')).toBeInTheDocument()
+    expect(screen.getAllByText('mediaSyncBound')).toHaveLength(1)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -107,13 +158,23 @@ describe('MediaSyncPage', () => {
       .mockResolvedValueOnce(json({ error: 'binding_code_already_issued', command: '/media-sync SECRET' }, 409))
     vi.stubGlobal('fetch', fetcher)
 
-    render(<ToastProvider dismissLabel="close"><MediaSyncPage /></ToastProvider>)
-    await userEvent.click(await screen.findByRole('button', { name: 'issueBindingCode Sunday media' }))
+    renderPage('/media-sync/collection-1')
+    await userEvent.click(await screen.findByRole('button', { name: 'issueBindingCode' }))
     await userEvent.click(screen.getByRole('button', { name: 'issueBindingCode' }))
 
     const dialog = screen.getByRole('dialog')
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('bindingCodeAlreadyIssued')
     expect(dialog).not.toHaveTextContent('SECRET')
+  })
+
+  it('shows the load error and retry action on a failed detail request', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')))
+
+    renderPage('/media-sync/collection-1')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('loadMediaSyncError')
+    expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
+    expect(screen.queryByText('mediaCollectionNotFound')).not.toBeInTheDocument()
   })
 })
 
@@ -130,4 +191,12 @@ function collection(id: string, name: string) {
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })
+}
+
+function renderPage(initialEntry = '/media-sync') {
+  const router = createMemoryRouter([
+    { path: '/media-sync', element: <MediaSyncPage /> },
+    { path: '/media-sync/:collectionId', element: <MediaSyncPage /> },
+  ], { initialEntries: [initialEntry] })
+  return render(<ToastProvider dismissLabel="close"><RouterProvider router={router} /></ToastProvider>)
 }
