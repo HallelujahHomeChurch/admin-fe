@@ -227,6 +227,8 @@ describe('App', () => {
     expect(within(navigation).getByRole('link', { name: /roles & permissions/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^newsletters$/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^schedules$/i })).toBeInTheDocument()
+    const mediaSyncLink = within(navigation).getByRole('link', { name: /line media sync/i })
+    expect(mediaSyncLink.closest('details')?.querySelector('summary')).toHaveTextContent('LINE services')
     expect(Array.from(navigation.querySelectorAll('.sidebar-nav-group-label'), (element) => element.textContent)).toContain('Website content')
     expect(screen.queryByText('CMS')).not.toBeInTheDocument()
     expect(screen.queryByText('admin@alive.org.tw')).not.toBeInTheDocument()

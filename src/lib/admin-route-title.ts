@@ -9,6 +9,7 @@ export type MobileEditorTitleKey =
   | 'kingdomJoy'
   | 'users'
   | 'rolesPermissions'
+  | 'mediaSync'
 
 export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | null {
   if (pathname === '/campaigns/new') return 'createNewsletter'
@@ -21,5 +22,6 @@ export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | n
   if (/^\/content\/videos\/[^/]+$/.test(pathname)) return 'kingdomJoy'
   if (/^\/users\/[^/]+$/.test(pathname)) return 'users'
   if (/^\/access\/roles\/[^/]+$/.test(pathname)) return 'rolesPermissions'
+  if (/^\/media-sync\/[^/]+$/.test(pathname)) return 'mediaSync'
   return null
 }

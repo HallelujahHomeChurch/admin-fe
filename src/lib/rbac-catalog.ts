@@ -2,7 +2,7 @@ import type { AdminMessages } from '../preferences/locale-context'
 
 export const canonicalRoleCodes = [
   'admin', 'website_editor', 'website_reader', 'notification_editor',
-  'notification_reader', 'iam_editor', 'iam_reader', 'user',
+  'notification_reader', 'iam_editor', 'iam_reader', 'user', 'media_sync_user',
 ] as const
 
 const roleMessageKeys = {
@@ -14,12 +14,14 @@ const roleMessageKeys = {
   iam_editor: 'roleIamEditor',
   iam_reader: 'roleIamReader',
   user: 'roleUser',
+  media_sync_user: 'roleMediaSyncUser',
 } as const
 
 const roleDescriptionMessageKeys = {
   admin: 'roleAdminDescription', website_editor: 'roleWebsiteEditorDescription', website_reader: 'roleWebsiteReaderDescription',
   notification_editor: 'roleNotificationEditorDescription', notification_reader: 'roleNotificationReaderDescription',
   iam_editor: 'roleIamEditorDescription', iam_reader: 'roleIamReaderDescription', user: 'roleUserDescription',
+  media_sync_user: 'roleMediaSyncUserDescription',
 } as const
 
 const permissionMessageKeys = {
@@ -38,9 +40,11 @@ const permissionMessageKeys = {
   'oauth:manage': 'permissionOauthManage',
   'assets:read': 'permissionAssetsRead',
   'assets:write': 'permissionAssetsWrite',
+  'media-sync:read': 'permissionMediaSyncRead',
+  'media-sync:manage': 'permissionMediaSyncManage',
 } as const
 
-export type PermissionGroup = 'website' | 'notifications' | 'iam' | 'assets' | 'audit' | 'system'
+export type PermissionGroup = 'website' | 'notifications' | 'iam' | 'assets' | 'mediaSync' | 'audit' | 'system'
 
 export function roleMessageKey(code: string) {
   return roleMessageKeys[code as keyof typeof roleMessageKeys]
@@ -55,6 +59,7 @@ export function permissionGroup(code: string): PermissionGroup {
   if (code.startsWith('campaigns:')) return 'notifications'
   if (code.startsWith('users:') || code.startsWith('rbac:') || code.startsWith('oauth:')) return 'iam'
   if (code.startsWith('assets:')) return 'assets'
+  if (code.startsWith('media-sync:')) return 'mediaSync'
   if (code.startsWith('audit:')) return 'audit'
   return 'system'
 }
@@ -80,6 +85,7 @@ export function permissionGroupLabel(messages: AdminMessages, group: PermissionG
     notifications: 'permissionGroupNotifications',
     iam: 'permissionGroupIam',
     assets: 'permissionGroupAssets',
+    mediaSync: 'permissionGroupMediaSync',
     audit: 'permissionGroupAudit',
     system: 'permissionGroupSystem',
   }[group] as keyof AdminMessages]

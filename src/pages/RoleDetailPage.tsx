@@ -46,7 +46,7 @@ export function RoleDetailPage() {
   const added = [...selected].filter((id) => !original.has(id))
   const removed = [...original].filter((id) => !selected.has(id))
   const changed = added.length > 0 || removed.length > 0
-  const groups = (['website', 'notifications', 'iam', 'assets', 'audit', 'system'] as PermissionGroup[])
+  const groups = (['website', 'notifications', 'iam', 'assets', 'mediaSync', 'audit', 'system'] as PermissionGroup[])
     .map((group) => ({
       group,
       items: permissions.filter((permission) => permissionGroup(permission.code) === group),
