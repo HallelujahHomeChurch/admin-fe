@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
@@ -24,6 +24,7 @@ vi.mock('../preferences/locale-context', () => ({
 }))
 
 describe('MediaSyncPage', () => {
+  afterEach(() => vi.useRealTimers())
   it('loads collections and opens the focused collection creation flow', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ collections: [{ collection: {
@@ -111,6 +112,40 @@ describe('MediaSyncPage', () => {
     expect(screen.queryByRole('button', { name: 'issueBindingCode Youth media' })).not.toBeInTheDocument()
   })
 
+  it('separates status and group name for unbound, pending, and bound collections', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({
+      collections: [
+        { collection: collection('collection-1', 'Unbound'), acls: [], binding: null, pendingBinding: null },
+        {
+          collection: collection('collection-2', 'Pending'),
+          acls: [],
+          binding: null,
+          pendingBinding: { expiresAt: '2026-08-16T01:00:00.000Z' },
+        },
+        {
+          collection: collection('collection-3', 'Bound'),
+          acls: [],
+          binding: { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' },
+          pendingBinding: null,
+        },
+      ],
+      hasMore: false,
+    })))
+
+    renderPage()
+
+    const table = await screen.findByRole('table')
+    expect(within(table).getByRole('columnheader', { name: 'mediaSyncStatus' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'mediaSyncGroupName' })).toBeInTheDocument()
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('mediaSyncUnbound')).toBeInTheDocument()
+    expect(within(rows[0]).getAllByRole('cell')[2]).toBeEmptyDOMElement()
+    expect(within(rows[1]).getByText('mediaSyncPending')).toBeInTheDocument()
+    expect(within(rows[1]).getAllByRole('cell')[2]).toBeEmptyDOMElement()
+    expect(within(rows[2]).getByText('mediaSyncBound')).toBeInTheDocument()
+    expect(within(rows[2]).getAllByRole('cell')[2]).toHaveTextContent('Sunday group')
+  })
+
   it('opens a focused collection detail with binding, access, and danger sections', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
       collection: collection('collection-1', 'Sunday media'),
@@ -131,24 +166,67 @@ describe('MediaSyncPage', () => {
     expect(screen.getByRole('heading', { name: 'dangerZone', level: 2 })).toBeInTheDocument()
   })
 
-  it('refreshes binding status from the focused detail and returns to the updated state', async () => {
+  it('shows pending state and replaces the old code from the focused detail', async () => {
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false }))
+      .mockResolvedValueOnce(json({ collections: [{
+        collection: collection('collection-1', 'Sunday media'),
+        acls: [],
+        binding: null,
+        pendingBinding: { expiresAt: '2026-08-16T01:00:00.000Z' },
+      }], hasMore: false }))
       .mockResolvedValueOnce(json({ csrf_token: 'csrf-1' }))
-      .mockResolvedValueOnce(json({ command: '/media-sync CODE', expiresAt: '2026-08-16T01:00:00.000Z' }, 201))
-      .mockResolvedValueOnce(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' } }], hasMore: false }))
+      .mockResolvedValueOnce(json({ command: '/media-sync NEW-CODE', expiresAt: '2026-08-16T02:00:00.000Z' }, 201))
+      .mockResolvedValueOnce(json({ collections: [{
+        collection: collection('collection-1', 'Sunday media'),
+        acls: [],
+        binding: null,
+        pendingBinding: { expiresAt: '2026-08-16T02:00:00.000Z' },
+      }], hasMore: false }))
     vi.stubGlobal('fetch', fetcher)
 
     renderPage('/media-sync/collection-1')
-    await userEvent.click(await screen.findByRole('button', { name: 'issueBindingCode' }))
-    await userEvent.click(screen.getByRole('button', { name: 'issueBindingCode' }))
-    expect(await screen.findByDisplayValue('/media-sync CODE')).toBeInTheDocument()
+    expect(await screen.findByText('mediaSyncPending')).toBeInTheDocument()
+    expect(screen.getByText(/2026-08-16T01:00:00.000Z/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'reissueBindingCode' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'reissueBindingCode' }))
+    expect(await screen.findByDisplayValue('/media-sync NEW-CODE')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'refreshBindingStatus' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'copyBindingCode' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'close' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'refreshBindingStatus' })).not.toBeInTheDocument()
+    expect(dialog).toHaveTextContent('bindingCodeOneTimeWarning')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText(/2026-08-16T02:00:00.000Z/)).toBeInTheDocument()
+  })
+
+  it('polls while binding is pending and stops showing pending after binding', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({ collections: [{
+        collection: collection('collection-1', 'Sunday media'),
+        acls: [],
+        binding: null,
+        pendingBinding: { expiresAt: '2026-08-16T01:00:00.000Z' },
+      }], hasMore: false }))
+      .mockResolvedValueOnce(json({ collections: [{
+        collection: collection('collection-1', 'Sunday media'),
+        acls: [],
+        binding: { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' },
+        pendingBinding: null,
+      }], hasMore: false }))
+    vi.stubGlobal('fetch', fetcher)
+
+    renderPage('/media-sync/collection-1')
+    expect(await screen.findByText('mediaSyncPending')).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
 
     expect(await screen.findByText('Sunday group')).toBeInTheDocument()
-    expect(screen.getAllByText('mediaSyncBound')).toHaveLength(1)
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText('mediaSyncPending')).not.toBeInTheDocument()
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
   it('shows the secret-safe binding replay conflict inside the active modal', async () => {
