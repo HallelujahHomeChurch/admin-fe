@@ -28,6 +28,7 @@ export type MediaSyncManagedCollection = {
   collection: MediaSyncCollection
   acls: MediaSyncAcl[]
   binding: { groupId: string; groupDisplayName: string; boundAt: string } | null
+  pendingBinding: { expiresAt: string } | null
 }
 
 export type MediaSyncCollectionPage = {

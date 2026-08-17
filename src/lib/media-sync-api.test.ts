@@ -74,6 +74,18 @@ describe('MediaSyncApi', () => {
     expect(String(fetcher.mock.calls[0][0])).toBe('/api/line/media-sync/collections?cursor=next+page&limit=100')
   })
 
+  it('preserves non-secret pending binding metadata', async () => {
+    const fetcher = vi.fn().mockResolvedValue(json({
+      collections: [{ collection, acls: [], binding: null, pendingBinding: { expiresAt: '2026-08-16T01:00:00.000Z' } }],
+      hasMore: false,
+    }))
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.listCollections()).resolves.toMatchObject({
+      collections: [{ binding: null, pendingBinding: { expiresAt: '2026-08-16T01:00:00.000Z' } }],
+    })
+  })
+
   it('surfaces forbidden and binding-code replay responses without reflecting their body', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'forbidden', secret: 'nope' }), { status: 403 }))
@@ -88,3 +100,7 @@ describe('MediaSyncApi', () => {
     } satisfies Partial<MediaSyncApiError>)
   })
 })
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status })
+}

@@ -60,6 +60,7 @@ export function MediaSyncPage() {
   const [subjectQuery, setSubjectQuery] = useState('')
   const [subjects, setSubjects] = useState<MediaSyncAclSubjectPage['subjects']>([])
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
+  const [issuingCode, setIssuingCode] = useState(false)
 
   const load = useCallback(
     async (errorTarget: 'page' | 'action' = 'page') => {
@@ -148,15 +149,20 @@ export function MediaSyncPage() {
   }
 
   async function issueCode(item: MediaSyncManagedCollection) {
+    if (issuingCode) return
     setActionError(null)
+    setIssuingCode(true)
     try {
       setBindingCode(await mediaApi.createBindingCode(item.collection.id, newKey()))
+      await load('action')
     } catch (cause) {
       if (cause instanceof MediaSyncApiError && cause.code === 'binding_code_already_issued') {
         setActionError(messages.bindingCodeAlreadyIssued)
       } else {
         setActionError(messages.saveMediaSyncError)
       }
+    } finally {
+      setIssuingCode(false)
     }
   }
 
@@ -171,6 +177,12 @@ export function MediaSyncPage() {
           .includes(query),
       )
     : collections
+
+  useEffect(() => {
+    if (!selected?.pendingBinding || selected.binding) return
+    const timer = window.setInterval(() => void load('action'), 10_000)
+    return () => window.clearInterval(timer)
+  }, [load, selected])
 
   const content = collectionId ? (
     <MediaSyncDetail
@@ -236,6 +248,7 @@ export function MediaSyncPage() {
         actionError={actionError}
         bindingCode={bindingCode}
         dialog={dialog}
+        issuingCode={issuingCode}
         messages={messages}
         name={name}
         onClose={closeDialog}
@@ -246,11 +259,6 @@ export function MediaSyncPage() {
         }
         onCreate={() => void mutate(() => mediaApi.createCollection(name.trim(), newKey()))}
         onIssueCode={(item) => void issueCode(item)}
-        onRefreshStatus={() =>
-          void load('action').then((loaded) => {
-            if (loaded) closeDialog()
-          })
-        }
         onRename={(item) =>
           void mutate(() => mediaApi.renameCollection(item.collection.id, name.trim(), newKey()))
         }
@@ -321,7 +329,8 @@ function MediaSyncList({
             <thead>
               <tr>
                 <th data-column-kind="primary">{messages.mediaCollectionName}</th>
-                <th>{messages.mediaSyncBinding}</th>
+                <th>{messages.mediaSyncStatus}</th>
+                <th>{messages.mediaSyncGroupName}</th>
                 <th>{messages.mediaSyncAcl}</th>
                 <th>{messages.mediaSyncUpdated}</th>
                 <th className="data-table-actions">
@@ -332,6 +341,7 @@ function MediaSyncList({
             <tbody>
               {filteredCollections.map((item) => {
                 const activeAclCount = item.acls.filter((acl) => !acl.revokedAt).length
+                const pending = !item.binding && Boolean(item.pendingBinding)
                 return (
                   <tr key={item.collection.id}>
                     <td data-column-kind="primary">
@@ -339,12 +349,16 @@ function MediaSyncList({
                     </td>
                     <td>
                       <div className="media-sync-table-status">
-                        <StatusBadge tone={item.binding ? 'success' : 'neutral'}>
-                          {item.binding ? messages.mediaSyncBound : messages.mediaSyncUnbound}
+                        <StatusBadge tone={item.binding ? 'success' : pending ? 'warning' : 'neutral'}>
+                          {item.binding
+                            ? messages.mediaSyncBound
+                            : pending
+                              ? messages.mediaSyncPending
+                              : messages.mediaSyncUnbound}
                         </StatusBadge>
-                        {item.binding ? <small>{item.binding.groupDisplayName}</small> : null}
                       </div>
                     </td>
+                    <td>{item.binding?.groupDisplayName ?? ''}</td>
                     <td>
                       {activeAclCount} {messages.mediaSyncAclEntries}
                     </td>
@@ -364,7 +378,7 @@ function MediaSyncList({
               })}
               {!loading && filteredCollections.length === 0 ? (
                 <tr>
-                  <td className="empty-table-cell" colSpan={5}>
+                  <td className="empty-table-cell" colSpan={6}>
                     {messages.noMatchingMediaCollections}
                   </td>
                 </tr>
@@ -443,6 +457,7 @@ function MediaSyncDetail({
   }
 
   const activeAcls = item.acls.filter((acl) => !acl.revokedAt)
+  const pending = !item.binding && Boolean(item.pendingBinding)
 
   return (
     <section className="page-stack media-sync-detail">
@@ -457,8 +472,12 @@ function MediaSyncDetail({
         </Link>
         <div className="editor-title-group">
           <h1>{item.collection.name}</h1>
-          <StatusBadge tone={item.binding ? 'success' : 'neutral'}>
-            {item.binding ? messages.mediaSyncBound : messages.mediaSyncUnbound}
+          <StatusBadge tone={item.binding ? 'success' : pending ? 'warning' : 'neutral'}>
+            {item.binding
+              ? messages.mediaSyncBound
+              : pending
+                ? messages.mediaSyncPending
+                : messages.mediaSyncUnbound}
           </StatusBadge>
         </div>
         <Button className="mobile-icon-action" variant="outline" onPress={() => onRename(item)}>
@@ -502,6 +521,19 @@ function MediaSyncDetail({
                 onConfirm={() => onUnbind(item)}
               />
             </>
+          ) : item.pendingBinding ? (
+            <div className="media-sync-empty-state media-sync-pending-state">
+              <p>{messages.mediaSyncPendingDescription}</p>
+              <dl className="detail-list">
+                <div>
+                  <dt>{messages.bindingCodeExpiresAt}</dt>
+                  <dd>{item.pendingBinding.expiresAt}</dd>
+                </div>
+              </dl>
+              <Button variant="outline" onPress={() => onIssueCode(item)}>
+                {messages.reissueBindingCode}
+              </Button>
+            </div>
           ) : (
             <div className="media-sync-empty-state">
               <p>{messages.bindingCodeDescription}</p>
@@ -607,13 +639,13 @@ type MediaSyncDialogProps = {
   actionError: string | null
   bindingCode: { command: string; expiresAt: string } | null
   dialog: DialogState
+  issuingCode: boolean
   messages: AdminMessages
   name: string
   onClose: () => void
   onCopy: (value: string) => void
   onCreate: () => void
   onIssueCode: (item: MediaSyncManagedCollection) => void
-  onRefreshStatus: () => void
   onRename: (item: MediaSyncManagedCollection) => void
   onSetName: (value: string) => void
 }
@@ -622,13 +654,13 @@ function MediaSyncDialog({
   actionError,
   bindingCode,
   dialog,
+  issuingCode,
   messages,
   name,
   onClose,
   onCopy,
   onCreate,
   onIssueCode,
-  onRefreshStatus,
   onRename,
   onSetName,
 }: MediaSyncDialogProps) {
@@ -639,7 +671,9 @@ function MediaSyncDialog({
       ? messages.createMediaCollection
       : dialog.kind === 'rename'
         ? messages.renameMediaCollection
-        : messages.issueBindingCode
+        : item?.pendingBinding
+          ? messages.reissueBindingCode
+          : messages.issueBindingCode
 
   return (
     <Modal isOpen onOpenChange={(open) => !open && onClose()}>
@@ -681,19 +715,26 @@ function MediaSyncDialog({
                   <p>
                     {messages.bindingCodeExpiresAt}: {bindingCode.expiresAt}
                   </p>
+                  <p className="media-sync-code-warning">{messages.bindingCodeOneTimeWarning}</p>
                   <div className="modal-actions">
                     <Button onPress={() => onCopy(bindingCode.command)}>
                       {messages.copyBindingCode}
                     </Button>
-                    <Button variant="outline" onPress={onRefreshStatus}>
-                      {messages.refreshBindingStatus}
+                    <Button variant="outline" onPress={onClose}>
+                      {messages.close}
                     </Button>
                   </div>
                 </>
               ) : (
                 <>
-                  <p>{messages.bindingCodeDescription}</p>
-                  <Button onPress={() => onIssueCode(item!)}>{messages.issueBindingCode}</Button>
+                  <p>
+                    {item?.pendingBinding
+                      ? messages.reissueBindingCodeDescription
+                      : messages.bindingCodeDescription}
+                  </p>
+                  <Button isDisabled={issuingCode} onPress={() => onIssueCode(item!)}>
+                    {item?.pendingBinding ? messages.reissueBindingCode : messages.issueBindingCode}
+                  </Button>
                 </>
               )}
             </Modal.Body>

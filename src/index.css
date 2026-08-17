@@ -1538,14 +1538,20 @@ textarea:focus-visible {
   font-size: 13px;
 }
 
+.media-sync-pending-state {
+  border-left: 3px solid var(--color-warning);
+  padding-left: 14px;
+}
+
+.media-sync-code-warning {
+  color: var(--color-warning);
+  font-size: 13px;
+}
+
 .media-sync-table-status {
   display: grid;
   justify-items: start;
   gap: 5px;
-}
-
-.media-sync-table-status small {
-  color: var(--color-muted);
 }
 
 .media-sync-detail {
