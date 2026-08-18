@@ -1,8 +1,15 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { MediaSyncApi, MediaSyncApiError, type ManagedMediaItem } from '../../lib/media-sync-api'
+import {
+  MediaSyncApi,
+  MediaSyncApiError,
+  type ManagedContentTicketBatch,
+  type ManagedMediaItem,
+  type ManagedMediaPage,
+} from '../../lib/media-sync-api'
 import { MediaLibrarySection } from './MediaLibrarySection'
 
 const createdAt = '2026-08-18T12:34:56.000Z'
@@ -17,6 +24,12 @@ function api() {
     accountApiBaseUrl: '/api/account/v1',
     getAccessToken: () => 'token',
   })
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((next) => { resolve = next })
+  return { promise, resolve }
 }
 
 let intersectionCallback: IntersectionObserverCallback
@@ -55,6 +68,21 @@ afterEach(() => {
 })
 
 describe('MediaLibrarySection', () => {
+  it('loads through the StrictMode setup and cleanup cycle', async () => {
+    const mediaApi = api()
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({
+      items: [item('strict')], hasMore: false,
+    })
+
+    render(
+      <StrictMode>
+        <MediaLibrarySection api={mediaApi} collectionId="collection-1" />
+      </StrictMode>,
+    )
+
+    expect(await screen.findByRole('option', { name: /strict\.jpg/ })).toBeInTheDocument()
+  })
+
   it('switches four persisted views without losing loaded selection', async () => {
     const mediaApi = api()
     vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({
@@ -90,7 +118,7 @@ describe('MediaLibrarySection', () => {
     expect(await screen.findByRole('listbox', { name: '媒體檔案' })).toHaveAttribute('data-view', 'medium')
   })
 
-  it('supports plain, Ctrl, Cmd, Shift, Space, Enter, double-click, and explicit preview', async () => {
+  it('supports selection, focused keyboard preview, double-click, and an action outside the listbox', async () => {
     const mediaApi = api()
     vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({
       items: [item('one'), item('two'), item('three')], hasMore: false,
@@ -104,13 +132,17 @@ describe('MediaLibrarySection', () => {
     const one = await screen.findByRole('option', { name: /one\.jpg/ })
     const two = screen.getByRole('option', { name: /two\.jpg/ })
     const three = screen.getByRole('option', { name: /three\.jpg/ })
+    const library = screen.getByRole('listbox', { name: '媒體檔案' })
+    expect(within(library).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: '預覽' })).toBeDisabled()
     fireEvent.click(one)
     fireEvent.click(two, { metaKey: true })
     fireEvent.click(three, { shiftKey: true })
     expect([one, two, three].every((node) => node.getAttribute('aria-selected') === 'true')).toBe(true)
-    fireEvent.keyDown(two, { key: ' ' })
+    two.focus()
+    await userEvent.keyboard(' ')
     expect(two).toHaveAttribute('aria-selected', 'false')
-    fireEvent.keyDown(two, { key: 'Enter' })
+    await userEvent.keyboard('{Enter}')
     expect(await screen.findByRole('dialog')).toHaveTextContent('two.jpg')
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '關閉' }))
 
@@ -119,6 +151,31 @@ describe('MediaLibrarySection', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '關閉' }))
     await userEvent.click(screen.getByRole('button', { name: '預覽 two.jpg' }))
     expect(await screen.findByRole('dialog')).toHaveTextContent('two.jpg')
+  })
+
+  it('uses roving option focus for ArrowUp, ArrowDown, Home, and End', async () => {
+    const mediaApi = api()
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({
+      items: [item('one'), item('two'), item('three')], hasMore: false,
+    })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" />)
+
+    const one = await screen.findByRole('option', { name: /one\.jpg/ })
+    const two = screen.getByRole('option', { name: /two\.jpg/ })
+    const three = screen.getByRole('option', { name: /three\.jpg/ })
+    screen.getByRole('button', { name: '大圖示' }).focus()
+    await userEvent.tab()
+    expect(one).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(two).toHaveFocus()
+    expect(two).toHaveAttribute('tabindex', '0')
+    await userEvent.keyboard('{End}')
+    expect(three).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}')
+    expect(two).toHaveFocus()
+    await userEvent.keyboard('{Home}')
+    expect(one).toHaveFocus()
+    expect([one, two, three].filter((option) => option.tabIndex === 0)).toEqual([one])
   })
 
   it('clears selection from empty space and shows created time', async () => {
@@ -179,6 +236,85 @@ describe('MediaLibrarySection', () => {
     expect(screen.getByText('new.jpg')).toBeInTheDocument()
     await act(async () => resolveOld({ items: [item('stale')], hasMore: false }))
     expect(screen.queryByText('stale.jpg')).not.toBeInTheDocument()
+  })
+
+  it.each(['load-more-first', 'search-first'] as const)(
+    'keeps the new search authoritative when stale load-more resolves %s',
+    async (order) => {
+      vi.useFakeTimers()
+      const mediaApi = api()
+      const loadMore = deferred<ManagedMediaPage>()
+      const search = deferred<ManagedMediaPage>()
+      const list = vi.spyOn(mediaApi, 'listCollectionItems')
+        .mockResolvedValueOnce({ items: [item('base')], cursor: 'next', hasMore: true })
+        .mockImplementationOnce(() => loadMore.promise)
+        .mockImplementationOnce(() => search.promise)
+      render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" />)
+      await act(async () => undefined)
+
+      fireEvent.click(screen.getByRole('button', { name: '載入更多' }))
+      const loadMoreSignal = list.mock.calls[1]![1]!.signal
+      fireEvent.change(screen.getByRole('searchbox', { name: '搜尋媒體檔案' }), { target: { value: 'new' } })
+      expect(loadMoreSignal?.aborted).toBe(true)
+      expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(250))
+
+      if (order === 'load-more-first') {
+        await act(async () => loadMore.resolve({ items: [item('stale-page')], hasMore: false }))
+        await act(async () => search.resolve({ items: [item('search-result')], hasMore: false }))
+      } else {
+        await act(async () => search.resolve({ items: [item('search-result')], hasMore: false }))
+        await act(async () => loadMore.resolve({ items: [item('stale-page')], hasMore: false }))
+      }
+
+      expect(screen.getByText('search-result.jpg')).toBeInTheDocument()
+      expect(screen.queryByText('stale-page.jpg')).not.toBeInTheDocument()
+      expect(list).toHaveBeenLastCalledWith('collection-1', {
+        query: 'new', limit: 100, signal: expect.any(AbortSignal),
+      })
+    },
+  )
+
+  it('resets the collection lifecycle and ignores late list, thumbnail, and viewer tickets', async () => {
+    vi.useFakeTimers()
+    const mediaApi = api()
+    const staleSearch = deferred<ManagedMediaPage>()
+    const nextCollection = deferred<ManagedMediaPage>()
+    const staleTickets = deferred<ManagedContentTicketBatch>()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems').mockImplementation((collectionId, input) => {
+      if (collectionId === 'collection-2') return nextCollection.promise
+      if (input?.query) return staleSearch.promise
+      return Promise.resolve({ items: [item('old')], cursor: 'old-next', hasMore: true })
+    })
+    vi.spyOn(mediaApi, 'issueCollectionItemTickets').mockImplementation(() => staleTickets.promise)
+    const { rerender } = render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" />)
+    await act(async () => undefined)
+    const old = screen.getByRole('option', { name: /old\.jpg/ })
+    fireEvent.click(old)
+    act(() => intersectionCallback([intersectionEntry(screen.getByTestId('thumbnail-old'))], {} as IntersectionObserver))
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜尋媒體檔案' }), { target: { value: 'stale' } })
+    await act(() => vi.advanceTimersByTimeAsync(250))
+    const staleSearchSignal = list.mock.calls.find(([, input]) => input?.query === 'stale')?.[1]?.signal
+    old.focus()
+    fireEvent.keyDown(old, { key: 'Enter' })
+    expect(screen.getByRole('dialog')).toHaveTextContent('old.jpg')
+
+    rerender(<MediaLibrarySection api={mediaApi} collectionId="collection-2" />)
+    expect(staleSearchSignal?.aborted).toBe(true)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText('old.jpg')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '預覽' })).toBeDisabled()
+    await act(async () => nextCollection.resolve({ items: [item('new')], hasMore: false }))
+    expect(screen.getByText('new.jpg')).toBeInTheDocument()
+
+    await act(async () => staleSearch.resolve({ items: [item('late-list')], hasMore: false }))
+    await act(async () => staleTickets.resolve({
+      tickets: [{ itemId: 'old', contentUrl: '/api/assets/content?ticket=late', expiresAt: new Date(Date.now() + 60_000).toISOString(), etag: 'late' }],
+      unavailableItemIds: [],
+    }))
+    expect(screen.queryByText('late-list.jpg')).not.toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('ticket=late')
+    expect(screen.getByText('new.jpg')).toBeInTheDocument()
   })
 
   it.each([

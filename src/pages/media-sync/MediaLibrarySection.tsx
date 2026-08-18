@@ -1,6 +1,6 @@
 import { Button, Input, TextField } from '@hallelujahhomechurch/ui'
 import { File, FileText, Grid2X2, Image, List, Music, Rows3, Video } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import { selectMediaItem, type MediaSelectionState } from '../../lib/media-selection'
 import type { ManagedContentTicket, ManagedMediaItem, MediaSyncApi } from '../../lib/media-sync-api'
@@ -16,6 +16,10 @@ type MediaLibrarySectionProps = {
 }
 
 export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionProps) {
+  return <MediaLibraryCollection key={collectionId} api={api} collectionId={collectionId} />
+}
+
+function MediaLibraryCollection({ api, collectionId }: MediaLibrarySectionProps) {
   const [items, setItems] = useState<ManagedMediaItem[]>([])
   const [cursor, setCursor] = useState<string>()
   const [hasMore, setHasMore] = useState(false)
@@ -29,23 +33,44 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
   const [thumbnailFailures, setThumbnailFailures] = useState<Set<string>>(new Set())
   const initialLoad = useRef(true)
   const itemsRef = useRef(items)
+  const itemElements = useRef(new Map<string, HTMLElement>())
   const observerRef = useRef<IntersectionObserver | null>(null)
   const observedElements = useRef(new Map<string, Element>())
   const attemptedThumbnails = useRef(new Set<string>())
   const loadMoreController = useRef<AbortController | null>(null)
+  const listController = useRef<AbortController | null>(null)
+  const requestGeneration = useRef(0)
+  const active = useRef(true)
 
   itemsRef.current = items
+
+  function invalidateListRequests() {
+    requestGeneration.current += 1
+    listController.current?.abort()
+    loadMoreController.current?.abort()
+  }
+
+  useLayoutEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+      invalidateListRequests()
+    }
+  }, [])
 
   const requestThumbnail = useCallback((item: ManagedMediaItem) => {
     if (!supportsThumbnail(item) || attemptedThumbnails.current.has(item.id)) return
     attemptedThumbnails.current.add(item.id)
     void api.issueCollectionItemTickets(collectionId, [item.id])
       .then((result) => {
+        if (!active.current) return
         const ticket = result.tickets.find((candidate) => candidate.itemId === item.id)
         if (!ticket) throw new Error('thumbnail_unavailable')
         setThumbnailTickets((current) => ({ ...current, [item.id]: ticket }))
       })
-      .catch(() => setThumbnailFailures((current) => new Set(current).add(item.id)))
+      .catch(() => {
+        if (active.current) setThumbnailFailures((current) => new Set(current).add(item.id))
+      })
   }, [api, collectionId])
 
   useEffect(() => {
@@ -67,13 +92,9 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
   }, [requestThumbnail])
 
   useEffect(() => {
-    setThumbnailTickets({})
-    setThumbnailFailures(new Set())
-    attemptedThumbnails.current.clear()
-  }, [collectionId])
-
-  useEffect(() => {
+    const generation = ++requestGeneration.current
     const controller = new AbortController()
+    listController.current = controller
     const search = query.trim()
     const run = () => {
       setLoading(true)
@@ -81,16 +102,16 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
       void api.listCollectionItems(collectionId, {
         ...(search ? { query: search } : {}), limit: 100, signal: controller.signal,
       }).then((page) => {
-        if (controller.signal.aborted) return
+        if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return
         const next = page.items.slice(0, 100)
         setItems(next)
         setCursor(page.cursor)
         setHasMore(page.hasMore && next.length < 100)
         setSelection((current) => keepLoadedSelection(current, next))
       }).catch(() => {
-        if (!controller.signal.aborted) setSearchError(true)
+        if (active.current && !controller.signal.aborted && generation === requestGeneration.current) setSearchError(true)
       }).finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
+        if (active.current && !controller.signal.aborted && generation === requestGeneration.current) setLoading(false)
       })
     }
     const timer = initialLoad.current ? undefined : window.setTimeout(run, 250)
@@ -101,15 +122,15 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
     return () => {
       if (timer !== undefined) window.clearTimeout(timer)
       controller.abort()
+      if (listController.current === controller) listController.current = null
     }
   }, [api, collectionId, query])
-
-  useEffect(() => () => loadMoreController.current?.abort(), [])
 
   async function loadMore() {
     if (!cursor || loading || items.length >= 100) return
     loadMoreController.current?.abort()
     const controller = new AbortController()
+    const generation = requestGeneration.current
     loadMoreController.current = controller
     setLoading(true)
     try {
@@ -119,16 +140,26 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
         limit: 100 - items.length,
         signal: controller.signal,
       })
-      if (controller.signal.aborted) return
+      if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return
       const next = [...items, ...page.items].slice(0, 100)
       setItems(next)
       setCursor(page.cursor)
       setHasMore(page.hasMore && next.length < 100)
     } catch {
-      if (!controller.signal.aborted) setSearchError(true)
+      if (active.current && !controller.signal.aborted && generation === requestGeneration.current) setSearchError(true)
     } finally {
-      if (!controller.signal.aborted) setLoading(false)
+      if (active.current && !controller.signal.aborted && generation === requestGeneration.current) setLoading(false)
+      if (loadMoreController.current === controller) loadMoreController.current = null
     }
+  }
+
+  function changeQuery(next: string) {
+    invalidateListRequests()
+    setCursor(undefined)
+    setHasMore(false)
+    setLoading(false)
+    setSearchError(false)
+    setQuery(next)
   }
 
   function select(item: ManagedMediaItem, event: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>) {
@@ -141,6 +172,21 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
   function changeView(next: ViewMode) {
     setView(next)
     writeViewPreference(next)
+  }
+
+  function moveFocus(itemId: string, key: 'ArrowUp' | 'ArrowDown' | 'Home' | 'End') {
+    const current = items.findIndex((item) => item.id === itemId)
+    const index = key === 'Home'
+      ? 0
+      : key === 'End'
+        ? items.length - 1
+        : key === 'ArrowUp'
+          ? Math.max(0, current - 1)
+          : Math.min(items.length - 1, current + 1)
+    const next = items[index]
+    if (!next) return
+    setSelection((state) => ({ ...state, focusedId: next.id }))
+    itemElements.current.get(next.id)?.focus()
   }
 
   function observeThumbnail(itemId: string, element: HTMLElement | null) {
@@ -158,6 +204,9 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
     setThumbnailFailures((current) => new Set(current).add(itemId))
   }
 
+  const previewItem = items.find((item) => item.id === selection.focusedId)
+    ?? items.find((item) => selection.selectedIds.has(item.id))
+
   return (
     <section className="media-library-section">
       <header className="media-library-header">
@@ -166,7 +215,7 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
           <p>{items.length} 個檔案</p>
         </div>
         <div className="media-library-tools">
-          <TextField aria-label="搜尋媒體檔案" value={query} onChange={setQuery}>
+          <TextField aria-label="搜尋媒體檔案" value={query} onChange={changeQuery}>
             <Input type="search" placeholder="搜尋媒體檔案" />
           </TextField>
           <div className="media-library-view-switcher" aria-label="檢視方式" role="group">
@@ -175,6 +224,15 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
             <ViewButton active={view === 'medium'} label="中圖示" onPress={() => changeView('medium')}><Grid2X2 /></ViewButton>
             <ViewButton active={view === 'large'} label="大圖示" onPress={() => changeView('large')}><Image /></ViewButton>
           </div>
+          <Button
+            aria-label={previewItem ? `預覽 ${previewItem.displayName}` : '預覽'}
+            isDisabled={!previewItem}
+            size="sm"
+            variant="outline"
+            onPress={() => previewItem && setViewerItem(previewItem)}
+          >
+            預覽
+          </Button>
         </div>
       </header>
       {searchError ? <p className="form-error" role="alert">無法搜尋媒體檔案，目前的結果已保留。</p> : null}
@@ -196,9 +254,14 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
             className="media-library-item"
             key={item.id}
             role="option"
+            ref={(element) => {
+              if (element) itemElements.current.set(item.id, element)
+              else itemElements.current.delete(item.id)
+            }}
             tabIndex={selection.focusedId === item.id || (!selection.focusedId && item === items[0]) ? 0 : -1}
             onClick={(event) => {
               event.stopPropagation()
+              event.currentTarget.focus()
               select(item, event)
             }}
             onDoubleClick={(event) => {
@@ -206,6 +269,10 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
               setViewerItem(item)
             }}
             onKeyDown={(event) => {
+              if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Home' || event.key === 'End') {
+                event.preventDefault()
+                moveFocus(item.id, event.key)
+              }
               if (event.key === ' ') {
                 event.preventDefault()
                 setSelection((current) => selectMediaItem(current, items.map((candidate) => candidate.id), item.id, { toggle: true, range: false }))
@@ -215,6 +282,7 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
                 setViewerItem(item)
               }
             }}
+            onFocus={() => setSelection((state) => state.focusedId === item.id ? state : { ...state, focusedId: item.id })}
           >
             <div className="media-library-thumbnail" data-testid={`thumbnail-${item.id}`} data-thumbnail-id={item.id} ref={(element) => observeThumbnail(item.id, element)}>
               <Thumbnail item={item} ticket={thumbnailTickets[item.id]} failed={thumbnailFailures.has(item.id)} onFail={() => failThumbnail(item.id)} />
@@ -226,7 +294,6 @@ export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionPr
                 <div><dt>類型</dt><dd>{item.mimeType}</dd></div>
               </dl>
             </div>
-            <Button aria-label={`預覽 ${item.displayName}`} size="sm" variant="ghost" onPress={() => setViewerItem(item)}>預覽</Button>
           </article>
         ))}
         {!loading && items.length === 0 ? <p className="media-library-empty">沒有媒體檔案。</p> : null}

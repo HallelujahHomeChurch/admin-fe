@@ -1790,7 +1790,7 @@ textarea:focus-visible {
 }
 
 .media-library-items[data-view="list"] .media-library-item {
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 64px minmax(0, 1fr);
   align-items: center;
 }
 
