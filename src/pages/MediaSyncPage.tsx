@@ -679,7 +679,9 @@ function MediaSyncDetail({
                         ? roleLabel(messages, acl.subjectId)
                         : subjectUsers[acl.subjectId]?.displayName ?? messages.mediaSyncUnavailableSubject}
                     </strong>
-                    <small>{acl.subjectId}</small>
+                    {acl.subjectType === 'user' && subjectUsers[acl.subjectId]?.email ? (
+                      <small>{subjectUsers[acl.subjectId].email}</small>
+                    ) : null}
                   </span>
                   <Button size="sm" variant="ghost" onPress={() => onRevokeAcl(item, acl.id)}>
                     {messages.revoke}

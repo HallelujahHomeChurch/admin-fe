@@ -205,7 +205,11 @@ describe('MediaSyncPage', () => {
     }))
 
     renderPage('/media-sync/collection-1')
-    await waitFor(() => expect(within(screen.getByRole('list')).getByText('Ada Lovelace')).toBeInTheDocument())
+    const aclList = await screen.findByRole('list')
+    await waitFor(() => expect(within(aclList).getByText('Ada Lovelace')).toBeInTheDocument())
+    expect(within(aclList).getByText('ada@example.com').tagName).toBe('SMALL')
+    expect(within(aclList).queryByText(userId)).not.toBeInTheDocument()
+    expect(within(aclList).queryByText('media_sync_user')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
 
     expect(await screen.findByRole('option', { name: /Grace Hopper/ })).toBeInTheDocument()
