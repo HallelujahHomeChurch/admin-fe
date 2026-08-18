@@ -2,6 +2,7 @@ import { Button, Modal } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 
 import type { ManagedContentTicket, ManagedMediaItem, MediaSyncApi } from '../../lib/media-sync-api'
+import { useLocale, type AdminMessages } from '../../preferences/locale-context'
 
 type MediaViewerProps = {
   api: MediaSyncApi
@@ -11,6 +12,7 @@ type MediaViewerProps = {
 }
 
 export function MediaViewer({ api, collectionId, item, onClose }: MediaViewerProps) {
+  const { locale, messages } = useLocale()
   const contentRef = useRef<HTMLDivElement>(null)
   const [ticket, setTicket] = useState<ManagedContentTicket | null>(null)
   const [error, setError] = useState(false)
@@ -65,18 +67,18 @@ export function MediaViewer({ api, collectionId, item, onClose }: MediaViewerPro
             </Modal.Header>
             <Modal.Body>
               <div className="media-viewer-content" ref={contentRef}>
-                {error ? <p role="alert">無法載入預覽，請重試。</p> : null}
-                {!error && !ticket ? <p>載入預覽中…</p> : null}
-                {ticket ? <ViewerContent item={item} ticket={ticket} /> : null}
+                {error ? <p role="alert">{messages.mediaPreviewError}</p> : null}
+                {!error && !ticket ? <p>{messages.mediaPreviewLoading}</p> : null}
+                {ticket ? <ViewerContent item={item} ticket={ticket} locale={locale} messages={messages} /> : null}
               </div>
             </Modal.Body>
             <Modal.Footer className="modal-actions">
               {ticket ? (
                 <a className="hhc-button hhc-button--outline hhc-button--md" download={item.displayName} href={ticket.contentUrl}>
-                  下載
+                  {messages.download}
                 </a>
               ) : null}
-              <Button variant="ghost" onPress={close}>關閉</Button>
+              <Button variant="ghost" onPress={close}>{messages.close}</Button>
             </Modal.Footer>
           </Modal.Dialog>
         </Modal.Container>
@@ -85,7 +87,17 @@ export function MediaViewer({ api, collectionId, item, onClose }: MediaViewerPro
   )
 }
 
-function ViewerContent({ item, ticket }: { item: ManagedMediaItem; ticket: ManagedContentTicket }) {
+function ViewerContent({
+  item,
+  ticket,
+  locale,
+  messages,
+}: {
+  item: ManagedMediaItem
+  ticket: ManagedContentTicket
+  locale: string
+  messages: AdminMessages
+}) {
   if (item.mimeType.startsWith('image/')) {
     return <img alt={item.displayName} data-testid="viewer-image" src={ticket.contentUrl} />
   }
@@ -100,9 +112,9 @@ function ViewerContent({ item, ticket }: { item: ManagedMediaItem; ticket: Manag
   }
   return (
     <dl className="detail-list media-viewer-metadata">
-      <div><dt>檔案類型</dt><dd>{item.mimeType}</dd></div>
-      <div><dt>檔案大小</dt><dd>{formatBytes(item.sizeBytes)}</dd></div>
-      <div><dt>建立時間</dt><dd>{new Date(item.createdAt).toLocaleString()}</dd></div>
+      <div><dt>{messages.fileType}</dt><dd>{item.mimeType}</dd></div>
+      <div><dt>{messages.fileSize}</dt><dd>{formatBytes(item.sizeBytes)}</dd></div>
+      <div><dt>{messages.createdAt}</dt><dd>{new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}</dd></div>
     </dl>
   )
 }

@@ -245,22 +245,26 @@ describe('MediaLibrarySection', () => {
     expect(option).toHaveAttribute('aria-selected', 'false')
   })
 
-  it('loads one cursor page at a time and caps loaded items and selection at 100', async () => {
+  it('loads beyond 100 items by cursor, deduplicates pages, and keeps selection capped at 100', async () => {
     const mediaApi = api()
-    const first = Array.from({ length: 80 }, (_, index) => item(`item-${index + 1}`))
-    const second = Array.from({ length: 30 }, (_, index) => item(`item-${index + 81}`))
+    const first = Array.from({ length: 100 }, (_, index) => item(`item-${index + 1}`))
+    const second = [item('item-100'), ...Array.from({ length: 5 }, (_, index) => item(`item-${index + 101}`))]
     const list = vi.spyOn(mediaApi, 'listCollectionItems')
       .mockResolvedValueOnce({ items: first, cursor: 'next', hasMore: true })
       .mockResolvedValueOnce({ items: second, hasMore: false })
     render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
 
-    expect(await screen.findByText('item-80.jpg')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '載入更多' }))
     expect(await screen.findByText('item-100.jpg')).toBeInTheDocument()
-    expect(screen.queryByText('item-101.jpg')).not.toBeInTheDocument()
-    expect(screen.getByText('100 個檔案')).toBeInTheDocument()
-    expect(list).toHaveBeenLastCalledWith('collection-1', { cursor: 'next', limit: 20, signal: expect.any(AbortSignal) })
+    await userEvent.click(screen.getByRole('button', { name: '載入更多' }))
+    expect(await screen.findByText('item-105.jpg')).toBeInTheDocument()
+    expect(screen.getAllByText('item-100.jpg')).toHaveLength(1)
+    expect(screen.getByText('105 個檔案')).toBeInTheDocument()
+    expect(list).toHaveBeenLastCalledWith('collection-1', { cursor: 'next', limit: 100, signal: expect.any(AbortSignal) })
     expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('option', { name: 'item-1.jpg' }))
+    fireEvent.click(screen.getByRole('option', { name: 'item-105.jpg' }), { shiftKey: true })
+    expect(screen.getAllByRole('option').filter((option) => option.getAttribute('aria-selected') === 'true')).toHaveLength(100)
   })
 
   it('debounces server search for 250ms and aborts the preceding request', async () => {
@@ -495,11 +499,14 @@ describe('MediaLibrarySection', () => {
     const mediaApi = api()
     const source = { ...item('source'), displayName: 'Sunday.photo.jpg' }
     const duplicate = { ...item('duplicate'), displayName: 'duplicate.jpg' }
-    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [source, duplicate], hasMore: false })
-    const rename = vi.spyOn(mediaApi, 'renameCollectionItem').mockResolvedValue({
+    const saved = {
       ...source,
       displayName: 'duplicate.jpg',
-    })
+    }
+    vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [source, duplicate], hasMore: false })
+      .mockResolvedValueOnce({ items: [saved, duplicate], hasMore: false })
+    const rename = vi.spyOn(mediaApi, 'renameCollectionItem').mockResolvedValue(saved)
     render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
 
     await userEvent.click(await screen.findByRole('option', { name: 'Sunday.photo.jpg' }))
@@ -514,6 +521,58 @@ describe('MediaLibrarySection', () => {
 
     expect(rename).toHaveBeenCalledWith('collection-1', 'source', 'duplicate.jpg', expect.any(String))
     expect(await screen.findAllByText('duplicate.jpg')).toHaveLength(2)
+  })
+
+  it('reapplies the active server query after rename and removes a non-matching item', async () => {
+    const mediaApi = api()
+    const source = { ...item('source'), displayName: 'foo.jpg' }
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [source], hasMore: false })
+      .mockResolvedValueOnce({ items: [source], hasMore: false })
+      .mockResolvedValueOnce({ items: [], hasMore: false })
+    vi.spyOn(mediaApi, 'renameCollectionItem').mockResolvedValue({ ...source, displayName: 'bar.jpg' })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    await screen.findByText('foo.jpg')
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜尋媒體檔案' }), { target: { value: 'foo' } })
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    await userEvent.click(screen.getByRole('option', { name: 'foo.jpg' }))
+    await userEvent.click(screen.getByRole('button', { name: '重新命名' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: '檔案名稱' }))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: '檔案名稱' }), 'bar')
+    await userEvent.click(within(dialog).getByRole('button', { name: '重新命名' }))
+
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
+    expect(list).toHaveBeenLastCalledWith('collection-1', { query: 'foo', limit: 100, signal: expect.any(AbortSignal) })
+    expect(screen.queryByText('bar.jpg')).not.toBeInTheDocument()
+    expect(screen.getByText('檔案已重新命名。')).toBeInTheDocument()
+  })
+
+  it('keeps a committed rename and success semantics when query refresh fails', async () => {
+    const mediaApi = api()
+    const source = { ...item('source'), displayName: 'foo.jpg' }
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [source], hasMore: false })
+      .mockResolvedValueOnce({ items: [source], hasMore: false })
+      .mockRejectedValueOnce(new Error('offline'))
+    vi.spyOn(mediaApi, 'renameCollectionItem').mockResolvedValue({ ...source, displayName: 'bar.jpg' })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    await screen.findByText('foo.jpg')
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜尋媒體檔案' }), { target: { value: 'foo' } })
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    await userEvent.click(screen.getByRole('option', { name: 'foo.jpg' }))
+    await userEvent.click(screen.getByRole('button', { name: '重新命名' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: '檔案名稱' }))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: '檔案名稱' }), 'bar')
+    await userEvent.click(within(dialog).getByRole('button', { name: '重新命名' }))
+
+    expect(await screen.findByText('bar.jpg')).toBeInTheDocument()
+    expect(screen.getByText('檔案已重新命名。')).toBeInTheDocument()
+    expect(screen.getByText('已對目前可用檔案完成請求，但無法重新整理目前清單。')).toBeInTheDocument()
+    expect(screen.queryByText('無法完成操作，目前的檔案與選取項目已保留，請重試。')).not.toBeInTheDocument()
   })
 
   it('shows server rename validation and removes a missing item before refreshing', async () => {

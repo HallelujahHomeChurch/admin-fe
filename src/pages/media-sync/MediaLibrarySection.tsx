@@ -125,10 +125,10 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
         ...(search ? { query: search } : {}), limit: 100, signal: controller.signal,
       }).then((page) => {
         if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return
-        const next = page.items.slice(0, 100)
+        const next = page.items
         setItems(next)
         setCursor(page.cursor)
-        setHasMore(page.hasMore && next.length < 100)
+        setHasMore(page.hasMore)
         setSelection((current) => keepLoadedSelection(current, next))
         setRefreshWarning(false)
       }).catch(() => {
@@ -161,10 +161,10 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
         ...(search ? { query: search } : {}), limit: 100, signal: controller.signal,
       })
       if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return null
-      const next = page.items.slice(0, 100)
+      const next = page.items
       setItems(next)
       setCursor(page.cursor)
-      setHasMore(page.hasMore && next.length < 100)
+      setHasMore(page.hasMore)
       setSelection((current) => keepLoadedSelection(current, next))
       setRefreshWarning(false)
       return true
@@ -179,7 +179,7 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
   }
 
   async function loadMore() {
-    if (!cursor || loading || items.length >= 100) return
+    if (!cursor || loading) return
     loadMoreController.current?.abort()
     const controller = new AbortController()
     const generation = requestGeneration.current
@@ -189,14 +189,15 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
       const page = await api.listCollectionItems(collectionId, {
         ...(query.trim() ? { query: query.trim() } : {}),
         cursor,
-        limit: 100 - items.length,
+        limit: 100,
         signal: controller.signal,
       })
       if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return
-      const next = [...items, ...page.items].slice(0, 100)
+      const next = [...new Map([...items, ...page.items].map((item) => [item.id, item])).values()]
       setItems(next)
       setCursor(page.cursor)
-      setHasMore(page.hasMore && next.length < 100)
+      setHasMore(page.hasMore)
+      setSelection((current) => keepLoadedSelection(current, next))
     } catch {
       if (active.current && !controller.signal.aborted && generation === requestGeneration.current) setSearchError(true)
     } finally {
@@ -335,7 +336,10 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
       if (!active.current) return
       setItems((current) => current.map((item) => item.id === saved.id ? saved : item))
       setRenameItem(null)
+      const refreshed = await refreshCurrentQuery()
+      if (!active.current) return
       toast.add({ message: messages.mediaRenamed, tone: 'success' })
+      if (refreshed === false) setRefreshWarning(true)
     } catch (cause) {
       if (!active.current) return
       if (!(await handleMissing(cause, [renameItem.id]))) {
@@ -602,7 +606,7 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
         ))}
         {!loading && items.length === 0 ? <p className="media-library-empty">{messages.emptyMediaLibrary}</p> : null}
       </div>
-      {hasMore && items.length < 100 ? <Button variant="outline" onPress={() => void loadMore()}>{messages.loadMore}</Button> : null}
+      {hasMore ? <Button variant="outline" onPress={() => void loadMore()}>{messages.loadMore}</Button> : null}
       <MediaViewer api={api} collectionId={collectionId} item={viewerItem} onClose={() => setViewerItem(null)} />
       {renameItem ? (
         <Modal isOpen onOpenChange={(open) => !open && setRenameItem(null)}>
