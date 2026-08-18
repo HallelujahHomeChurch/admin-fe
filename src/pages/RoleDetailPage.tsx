@@ -80,6 +80,7 @@ export function RoleDetailPage() {
         </Link>
         <div className="editor-title-group">
           <h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1>
+          {role ? <code className="role-code">{role.name}</code> : null}
         </div>
         {canManage ? (
           <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving} onPress={() => void save()}>

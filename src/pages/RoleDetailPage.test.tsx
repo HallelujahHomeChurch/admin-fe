@@ -26,7 +26,7 @@ describe('RoleDetailPage', () => {
     api.listRoles.mockResolvedValue([
       {
         id: 'role-editor',
-        name: 'editor',
+        name: 'media_sync_manager',
         permissions: [{ id: 'perm-rbac', code: 'rbac:manage' }],
       },
     ])
@@ -47,7 +47,8 @@ describe('RoleDetailPage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'editor' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'LINE media manager' })).toBeInTheDocument()
+    expect(screen.getByText('media_sync_manager')).toBeInTheDocument()
 
     expect(screen.getByRole('link', { name: 'Back' })).toHaveTextContent('Back')
     expect(screen.queryByRole('link', { name: /Back to roles/i })).not.toBeInTheDocument()
@@ -61,7 +62,7 @@ describe('RoleDetailPage', () => {
     expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['perm-rbac'])
   })
 
-  it('shows one role-management view without a permissions tab or role codes', async () => {
+  it('shows one role-management view with the stable role code', async () => {
     function LocationSearch() {
       return <output>{useLocation().search}</output>
     }
@@ -77,6 +78,8 @@ describe('RoleDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Create role' })).toBeInTheDocument()
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     expect(screen.queryByText('rbac:manage')).not.toBeInTheDocument()
+    expect(screen.getByText('LINE media manager')).toBeInTheDocument()
+    expect(screen.getByText('media_sync_manager')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create role' })).toBeInTheDocument()
   })
 

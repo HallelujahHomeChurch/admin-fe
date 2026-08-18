@@ -1,10 +1,11 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
 import { MediaSyncPage } from './MediaSyncPage'
+import { MediaSyncApi } from '../lib/media-sync-api'
 
 const authApi = { refreshAccessToken: vi.fn(async () => 'fresh-token') }
 
@@ -24,7 +25,10 @@ vi.mock('../preferences/locale-context', () => ({
 }))
 
 describe('MediaSyncPage', () => {
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
   it('loads collections and opens the focused collection creation flow', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ collections: [{ collection: {
@@ -35,6 +39,7 @@ describe('MediaSyncPage', () => {
 
     renderPage()
     expect(await screen.findByText('Sunday media')).toBeInTheDocument()
+    expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'createMediaCollection' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByLabelText('mediaCollectionName')).toBeInTheDocument()
@@ -146,7 +151,7 @@ describe('MediaSyncPage', () => {
     expect(within(rows[2]).getAllByRole('cell')[2]).toHaveTextContent('Sunday group')
   })
 
-  it('opens a focused collection detail with binding, access, and danger sections', async () => {
+  it('opens a focused collection detail without permanent description or danger copy', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
       collection: collection('collection-1', 'Sunday media'),
       acls: [{
@@ -162,8 +167,191 @@ describe('MediaSyncPage', () => {
     expect(screen.getAllByText('mediaSyncBound')).toHaveLength(1)
     expect(screen.getByRole('heading', { name: 'mediaSyncBinding', level: 2 })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'mediaSyncAcl', level: 2 })).toBeInTheDocument()
-    expect(screen.getByText('roleMediaSyncUser')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'dangerZone', level: 2 })).toBeInTheDocument()
+    expect(screen.getByText('roleMediaSyncViewer')).toBeInTheDocument()
+    expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
+    expect(screen.queryByText('dangerZone')).not.toBeInTheDocument()
+    expect(screen.queryByText('deleteMediaCollectionDescription')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'deleteMediaCollection' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('deleteMediaCollectionDescription')
+  })
+
+  it('loads bounded user and role suggestions and resolves active user labels', async () => {
+    const userId = '11111111-1111-4111-8111-111111111111'
+    const listCollections = vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({
+      collections: [managedCollection([
+        acl('acl-user', 'user', userId),
+        acl('acl-role', 'role', 'media_sync_user'),
+      ])],
+      hasMore: false,
+    })
+    const search = vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => ({
+      subjects: input.query === userId
+        ? [{ id: userId, type: 'user', displayName: 'Ada Lovelace' }]
+        : input.subjectType === 'user'
+          ? [{ id: 'user-2', type: 'user', displayName: 'Grace Hopper' }]
+          : [{ id: 'website_reader', type: 'role', displayName: 'Website reader' }],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    }))
+
+    renderPage('/media-sync/collection-1')
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
+
+    expect(await screen.findByRole('option', { name: /Grace Hopper/ })).toBeInTheDocument()
+    expect(search).toHaveBeenCalledWith(
+      { subjectType: 'user', query: '', page: 1, perPage: 6 },
+      expect.any(AbortSignal),
+    )
+    expect(search).toHaveBeenCalledWith(
+      { subjectType: 'role', query: '', page: 1, perPage: 6 },
+      expect.any(AbortSignal),
+    )
+    expect(search.mock.calls.filter(([input]) => input.query === '')).toHaveLength(2)
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      `Ada Lovelace${userId}`,
+      'roleMediaSyncViewermedia_sync_user',
+      'Grace Hopperuser-2',
+      'Website readerwebsite_reader',
+    ])
+    expect(listCollections).toHaveBeenCalledTimes(1)
+  })
+
+  it('debounces a query and aborts both earlier suggestion requests', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({
+      collections: [managedCollection([])],
+      hasMore: false,
+    })
+    const ada = deferred<Awaited<ReturnType<MediaSyncApi['searchAclSubjects']>>>()
+    const search = vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => {
+      if (input.query === 'Ada') return ada.promise
+      return {
+        subjects: input.query === ''
+          ? [{ id: `${input.subjectType}-old`, type: input.subjectType, displayName: `Old ${input.subjectType}` }]
+          : [{ id: `${input.subjectType}-grace`, type: input.subjectType, displayName: `Grace ${input.subjectType}` }],
+        page: 1,
+        perPage: 6,
+        hasMore: false,
+      }
+    })
+
+    renderPage('/media-sync/collection-1')
+    await act(async () => undefined)
+    expect(screen.getByRole('heading', { name: 'Sunday media' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(search).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('option', { name: /Old user/ })).toBeInTheDocument()
+    const initialSignals = search.mock.calls.map(([, signal]) => signal)
+
+    const input = screen.getByRole('combobox', { name: 'mediaSyncSearchSubjects' })
+    fireEvent.change(input, { target: { value: 'Ada' } })
+    expect(initialSignals.every((signal) => signal?.aborted)).toBe(true)
+    expect(screen.queryByRole('option', { name: /Old user/ })).not.toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(199))
+    expect(search).toHaveBeenCalledTimes(2)
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(search).toHaveBeenCalledTimes(4)
+    const adaSignals = search.mock.calls.slice(2).map(([, signal]) => signal)
+
+    fireEvent.change(input, { target: { value: 'Grace' } })
+    expect(adaSignals.every((signal) => signal?.aborted)).toBe(true)
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    expect(screen.getByRole('option', { name: /Grace user/ })).toBeInTheDocument()
+    await act(async () => ada.resolve({
+      subjects: [{ id: 'user-late', type: 'user', displayName: 'Late Ada' }],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    }))
+    expect(screen.queryByRole('option', { name: /Late Ada/ })).not.toBeInTheDocument()
+  })
+
+  it('clears and pins a successfully added subject', async () => {
+    const subject = { id: 'user-2', type: 'user' as const, displayName: 'Grace Hopper' }
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections')
+      .mockResolvedValueOnce({ collections: [managedCollection([])], hasMore: false })
+      .mockResolvedValueOnce({ collections: [managedCollection([acl('acl-user', 'user', subject.id)])], hasMore: false })
+    vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => ({
+      subjects: input.subjectType === 'user' ? [subject] : [],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    }))
+    const add = vi.spyOn(MediaSyncApi.prototype, 'addAcl').mockResolvedValue({
+      collection: collection('collection-1', 'Sunday media'),
+      acl: acl('acl-user', 'user', subject.id),
+    })
+
+    renderPage('/media-sync/collection-1')
+    await screen.findByRole('heading', { name: 'Sunday media' })
+    await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
+    await userEvent.click(await screen.findByRole('option', { name: /Grace Hopper/ }))
+
+    expect(add).toHaveBeenCalledWith('collection-1', { subjectType: 'user', subjectId: 'user-2' }, expect.any(String))
+    expect(await screen.findByRole('option', { name: /Grace Hopper/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('combobox', { name: 'mediaSyncSearchSubjects' })).toHaveValue('')
+  })
+
+  it('keeps an unavailable active user until revoke and reload both succeed', async () => {
+    let resolveRevoke!: () => void
+    const revokePending = new Promise<void>((resolve) => { resolveRevoke = resolve })
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections')
+      .mockResolvedValueOnce({ collections: [managedCollection([acl('acl-user', 'user', 'missing-user')])], hasMore: false })
+      .mockResolvedValueOnce({ collections: [managedCollection([])], hasMore: false })
+    vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockResolvedValue({
+      subjects: [], page: 1, perPage: 6, hasMore: false,
+    })
+    vi.spyOn(MediaSyncApi.prototype, 'revokeAcl').mockImplementation(async () => {
+      await revokePending
+      return { collection: collection('collection-1', 'Sunday media'), acl: { ...acl('acl-user', 'user', 'missing-user'), revokedAt: '2026-08-18T00:00:00.000Z' } }
+    })
+
+    renderPage('/media-sync/collection-1')
+    expect(await screen.findByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
+    expect(screen.getByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
+    await act(async () => resolveRevoke())
+    expect(await screen.findByText('mediaSyncNoAcl')).toBeInTheDocument()
+    expect(screen.queryByText('mediaSyncUnavailableSubject')).not.toBeInTheDocument()
+  })
+
+  it('replaces a stale user label when a later exact lookup no longer resolves it', async () => {
+    const userOne = '11111111-1111-4111-8111-111111111111'
+    const userTwo = '22222222-2222-4222-8222-222222222222'
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections')
+      .mockResolvedValueOnce({
+        collections: [managedCollection([acl('acl-one', 'user', userOne), acl('acl-two', 'user', userTwo)])],
+        hasMore: false,
+      })
+      .mockResolvedValueOnce({
+        collections: [managedCollection([acl('acl-one', 'user', userOne)])],
+        hasMore: false,
+      })
+    let userOneLookups = 0
+    vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => ({
+      subjects: input.query === userOne && userOneLookups++ === 0
+        ? [{ id: userOne, type: 'user', displayName: 'Ada Lovelace' }]
+        : input.query === userTwo
+          ? [{ id: userTwo, type: 'user', displayName: 'Grace Hopper' }]
+          : [],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    }))
+    vi.spyOn(MediaSyncApi.prototype, 'revokeAcl').mockResolvedValue({
+      collection: collection('collection-1', 'Sunday media'),
+      acl: { ...acl('acl-two', 'user', userTwo), revokedAt: '2026-08-18T00:00:00.000Z' },
+    })
+
+    renderPage('/media-sync/collection-1')
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: 'revoke' })[1])
+
+    expect(await screen.findByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
+    expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument()
   })
 
   it('shows pending state and replaces the old code from the focused detail', async () => {
@@ -259,7 +447,7 @@ describe('MediaSyncPage', () => {
 function collection(id: string, name: string) {
   return {
     id,
-    namespace: 'line.group.media-sync',
+    namespace: 'line.group.media-sync' as const,
     name,
     revision: 1,
     createdAt: '2026-08-16T00:00:00.000Z',
@@ -267,8 +455,34 @@ function collection(id: string, name: string) {
   }
 }
 
+function acl(id: string, subjectType: 'user' | 'role', subjectId: string) {
+  return {
+    id,
+    collectionId: 'collection-1',
+    subjectType,
+    subjectId,
+    permission: 'read' as const,
+    createdAt: '2026-08-16T00:00:00.000Z',
+  }
+}
+
+function managedCollection(acls: ReturnType<typeof acl>[]) {
+  return {
+    collection: collection('collection-1', 'Sunday media'),
+    acls,
+    binding: null,
+    pendingBinding: null,
+  }
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((next) => { resolve = next })
+  return { promise, resolve }
 }
 
 function renderPage(initialEntry = '/media-sync') {
