@@ -11,6 +11,7 @@ export type MediaSyncCollection = {
   namespace: 'line.group.media-sync'
   name: string
   revision: number
+  retentionDays: number
   createdAt: string
   updatedAt: string
   deletedAt?: string
@@ -102,11 +103,13 @@ export class MediaSyncApi {
     this.refreshAccessToken = options.refreshAccessToken
   }
 
-  listCollections(input: { cursor?: string; limit?: number } = {}) {
+  async listCollections(input: { cursor?: string; limit?: number } = {}) {
     const query = new URLSearchParams()
     if (input.cursor !== undefined) query.set('cursor', input.cursor)
     if (input.limit !== undefined) query.set('limit', String(input.limit))
-    return this.request<MediaSyncCollectionPage>(`/line/media-sync/collections${query.size ? `?${query}` : ''}`)
+    return requireMediaSyncCollectionPage(await this.request<unknown>(
+      `/line/media-sync/collections${query.size ? `?${query}` : ''}`,
+    ))
   }
 
   async listCollectionItems(inputCollectionId: string, input: {
@@ -264,6 +267,15 @@ function requireManagedMediaPage(value: unknown): ManagedMediaPage {
   const items = value.items.map(parseManagedMediaItem)
   if (items.some((item) => item === undefined)) throw invalidResponse()
   return { items: items as ManagedMediaItem[], ...(typeof value.cursor === 'string' ? { cursor: value.cursor } : {}), hasMore: value.hasMore }
+}
+
+function requireMediaSyncCollectionPage(value: unknown): MediaSyncCollectionPage {
+  if (!isExactRecord(value, ['collections', 'hasMore'], ['cursor']) || !Array.isArray(value.collections) || typeof value.hasMore !== 'boolean' || (value.cursor !== undefined && !isCursor(value.cursor))) throw invalidResponse()
+  const collections = value.collections.map((managed) => {
+    if (!isExactRecord(managed, ['collection', 'acls', 'binding'], ['pendingBinding']) || !Array.isArray(managed.acls)) throw invalidResponse()
+    return { ...managed, collection: requireMediaSyncCollection(managed.collection) } as MediaSyncManagedCollection
+  })
+  return { collections, ...(typeof value.cursor === 'string' ? { cursor: value.cursor } : {}), hasMore: value.hasMore }
 }
 
 function requireManagedMediaItem(value: unknown): ManagedMediaItem {

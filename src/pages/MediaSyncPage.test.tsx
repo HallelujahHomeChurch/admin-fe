@@ -37,6 +37,7 @@ describe('MediaSyncPage', () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ collections: [{ collection: {
         id: 'collection-1', namespace: 'line.group.media-sync', name: 'Sunday media', revision: 1,
+        retentionDays: 14,
         createdAt: '2026-08-16T00:00:00.000Z', updatedAt: '2026-08-16T00:00:00.000Z',
       }, acls: [], binding: null }], hasMore: false }), { status: 200 }))
     vi.stubGlobal('fetch', fetcher)
@@ -186,6 +187,19 @@ describe('MediaSyncPage', () => {
     expect(screen.queryByRole('searchbox', { name: 'mediaSyncSearchSubjects' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('deleteMediaCollectionDescription')
+  })
+
+  it('passes the collection retention value into the media manager', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
+      collection: { ...collection('collection-1', 'Sunday media'), retentionDays: 30 },
+      acls: [],
+      binding: null,
+      pendingBinding: null,
+    }], hasMore: false })))
+
+    renderPage('/media-sync/collection-1')
+
+    expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
   })
 
   it('loads bounded user and role suggestions and resolves active user labels', async () => {
@@ -499,6 +513,7 @@ function collection(id: string, name: string) {
     namespace: 'line.group.media-sync' as const,
     name,
     revision: 1,
+    retentionDays: 14,
     createdAt: '2026-08-16T00:00:00.000Z',
     updatedAt: '2026-08-16T00:00:00.000Z',
   }

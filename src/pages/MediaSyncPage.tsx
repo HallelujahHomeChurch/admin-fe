@@ -697,7 +697,11 @@ function MediaSyncDetail({
             <p className="media-sync-empty-state">{messages.mediaSyncNoAcl}</p>
           )}
         </section>
-        <MediaLibrarySection api={mediaApi} collectionId={item.collection.id} />
+        <MediaLibrarySection
+          api={mediaApi}
+          collectionId={item.collection.id}
+          retentionDays={item.collection.retentionDays}
+        />
         <div className="media-sync-actions">
           <AlertDialog
             cancelLabel={messages.cancel}

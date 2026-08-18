@@ -1,9 +1,10 @@
-import { Button, Input, TextField } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Form, Input, Label, Modal, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { File, FileText, Grid2X2, Image, List, Music, Rows3, Video } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import { selectMediaItem, type MediaSelectionState } from '../../lib/media-selection'
-import type { ManagedContentTicket, ManagedMediaItem, MediaSyncApi } from '../../lib/media-sync-api'
+import { MediaSyncApiError, type ManagedContentTicket, type ManagedMediaItem, type MediaSyncApi } from '../../lib/media-sync-api'
+import { useLocale } from '../../preferences/locale-context'
 import { MediaViewer } from './MediaViewer'
 
 const viewPreferenceKey = 'hhc-admin-media-view-mode'
@@ -13,13 +14,16 @@ type ViewMode = (typeof viewModes)[number]
 type MediaLibrarySectionProps = {
   api: MediaSyncApi
   collectionId: string
+  retentionDays: number
 }
 
-export function MediaLibrarySection({ api, collectionId }: MediaLibrarySectionProps) {
-  return <MediaLibraryCollection key={collectionId} api={api} collectionId={collectionId} />
+export function MediaLibrarySection(props: MediaLibrarySectionProps) {
+  return <MediaLibraryCollection key={props.collectionId} {...props} />
 }
 
-function MediaLibraryCollection({ api, collectionId }: MediaLibrarySectionProps) {
+function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibrarySectionProps) {
+  const { locale, messages } = useLocale()
+  const toast = useToast()
   const [items, setItems] = useState<ManagedMediaItem[]>([])
   const [cursor, setCursor] = useState<string>()
   const [hasMore, setHasMore] = useState(false)
@@ -29,6 +33,14 @@ function MediaLibraryCollection({ api, collectionId }: MediaLibrarySectionProps)
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [searchError, setSearchError] = useState(false)
+  const [actionError, setActionError] = useState(false)
+  const [actionPending, setActionPending] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [currentRetentionDays, setCurrentRetentionDays] = useState(retentionDays)
+  const [retentionInput, setRetentionInput] = useState(String(retentionDays))
+  const [renameItem, setRenameItem] = useState<ManagedMediaItem | null>(null)
+  const [renameBase, setRenameBase] = useState('')
+  const [renameError, setRenameError] = useState<string | null>(null)
   const [thumbnailTickets, setThumbnailTickets] = useState<Record<string, ManagedContentTicket>>({})
   const [thumbnailFailures, setThumbnailFailures] = useState<Set<string>>(new Set())
   const initialLoad = useRef(true)
@@ -124,7 +136,7 @@ function MediaLibraryCollection({ api, collectionId }: MediaLibrarySectionProps)
       controller.abort()
       if (listController.current === controller) listController.current = null
     }
-  }, [api, collectionId, query])
+  }, [api, collectionId, query, reloadKey])
 
   async function loadMore() {
     if (!cursor || loading || items.length >= 100) return
@@ -204,41 +216,239 @@ function MediaLibraryCollection({ api, collectionId }: MediaLibrarySectionProps)
     setThumbnailFailures((current) => new Set(current).add(itemId))
   }
 
+  function key() {
+    return crypto.randomUUID()
+  }
+
+  function selectedItems() {
+    return items.filter((item) => selection.selectedIds.has(item.id)).slice(0, 100)
+  }
+
+  function removeItems(itemIds: readonly string[]) {
+    const removed = new Set(itemIds)
+    setItems((current) => {
+      const next = current.filter((item) => !removed.has(item.id))
+      setSelection((selected) => keepLoadedSelection(selected, next))
+      return next
+    })
+    setViewerItem((current) => current && removed.has(current.id) ? null : current)
+  }
+
+  function handleMissing(cause: unknown, itemIds: readonly string[]) {
+    if (!(cause instanceof MediaSyncApiError) || cause.status !== 404) return false
+    removeItems(itemIds)
+    setRenameItem(null)
+    setReloadKey((value) => value + 1)
+    return true
+  }
+
+  function failAction() {
+    setActionError(true)
+  }
+
+  async function saveRetention() {
+    const next = Number(retentionInput)
+    if (!validRetentionDays(next) || actionPending) return
+    setActionPending(true)
+    setActionError(false)
+    try {
+      const saved = await api.updateCollectionRetention(collectionId, next, key())
+      setCurrentRetentionDays(saved.retentionDays)
+      setRetentionInput(String(saved.retentionDays))
+      toast.add({ message: messages.retentionSaved, tone: 'success' })
+    } catch {
+      failAction()
+    } finally {
+      setActionPending(false)
+    }
+  }
+
+  function openRename() {
+    const selected = selectedItems()
+    if (selected.length !== 1) return
+    const [base] = splitName(selected[0].displayName)
+    setRenameBase(base)
+    setRenameError(null)
+    setRenameItem(selected[0])
+  }
+
+  async function rename() {
+    if (!renameItem || !renameBase.trim() || actionPending) return
+    const [, extension] = splitName(renameItem.displayName)
+    setActionPending(true)
+    setRenameError(null)
+    setActionError(false)
+    try {
+      const saved = await api.renameCollectionItem(
+        collectionId,
+        renameItem.id,
+        `${renameBase.trim()}${extension}`,
+        key(),
+      )
+      setItems((current) => current.map((item) => item.id === saved.id ? saved : item))
+      setRenameItem(null)
+      toast.add({ message: messages.mediaRenamed, tone: 'success' })
+    } catch (cause) {
+      if (!handleMissing(cause, [renameItem.id])) {
+        if (cause instanceof MediaSyncApiError && cause.status === 400) {
+          setRenameError(messages.mediaRenameValidationError)
+        } else {
+          setRenameError(messages.mediaMutationRetry)
+        }
+      }
+    } finally {
+      setActionPending(false)
+    }
+  }
+
+  async function setPermanent(retentionExempt: boolean) {
+    const selected = selectedItems()
+    if (!selected.length || actionPending) return
+    setActionPending(true)
+    setActionError(false)
+    try {
+      await api.setCollectionItemsRetention(
+        collectionId,
+        selected.map((item) => item.id),
+        retentionExempt,
+        key(),
+      )
+      const selectedIds = new Set(selected.map((item) => item.id))
+      setItems((current) => current.map((item) => selectedIds.has(item.id)
+        ? { ...item, retentionExempt }
+        : item))
+      toast.add({ message: messages.permanentRetentionUpdated, tone: 'success' })
+    } catch (cause) {
+      if (!handleMissing(cause, selected.map((item) => item.id))) failAction()
+    } finally {
+      setActionPending(false)
+    }
+  }
+
+  async function deleteSelected() {
+    const selected = selectedItems()
+    if (!selected.length || actionPending) return
+    setActionPending(true)
+    setActionError(false)
+    try {
+      const result = await api.deleteCollectionItems(collectionId, selected.map((item) => item.id), key())
+      removeItems(selected.map((item) => item.id))
+      toast.add({
+        message: formatMessage(messages.mediaDeleteResult, {
+          deleted: String(result.deleted),
+          alreadyRemoved: String(result.alreadyRemoved),
+        }),
+        tone: 'success',
+      })
+    } catch (cause) {
+      if (!handleMissing(cause, selected.map((item) => item.id))) failAction()
+    } finally {
+      setActionPending(false)
+    }
+  }
+
+  async function downloadSelected() {
+    const selected = selectedItems()
+    if (!selected.length || actionPending) return
+    setActionPending(true)
+    setActionError(false)
+    try {
+      const result = await api.issueCollectionItemTickets(collectionId, selected.map((item) => item.id))
+      const names = new Map(selected.map((item) => [item.id, item.displayName]))
+      for (const ticket of result.tickets) {
+        const anchor = document.createElement('a')
+        anchor.href = ticket.contentUrl
+        anchor.download = names.get(ticket.itemId) ?? ''
+        document.body.append(anchor)
+        anchor.click()
+        anchor.remove()
+      }
+      const message = formatMessage(messages.mediaDownloadResult, {
+        started: String(result.tickets.length),
+        failed: String(selected.length - result.tickets.length),
+      })
+      toast.add({
+        message: selected.length > 1 ? `${message} ${messages.allowMultipleDownloads}` : message,
+        tone: result.tickets.length === selected.length ? 'success' : 'warning',
+      })
+    } catch (cause) {
+      if (!handleMissing(cause, selected.map((item) => item.id))) failAction()
+    } finally {
+      setActionPending(false)
+    }
+  }
+
   const previewItem = items.find((item) => item.id === selection.focusedId)
     ?? items.find((item) => selection.selectedIds.has(item.id))
+  const selectedCount = selection.selectedIds.size
+  const retentionValue = Number(retentionInput)
+  const retentionValid = validRetentionDays(retentionValue)
 
   return (
     <section className="media-library-section">
+      <Form
+        className="media-library-tools media-library-retention"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void saveRetention()
+        }}
+      >
+        <TextField value={retentionInput} onChange={setRetentionInput}>
+          <Label>{messages.retentionDays}</Label>
+          <Input inputMode="numeric" max={365} min={1} type="number" />
+        </TextField>
+        <Button type="submit" isDisabled={!retentionValid} isPending={actionPending}>{messages.save}</Button>
+        {!retentionValid ? <p className="form-error">{messages.retentionDaysInvalid}</p> : null}
+        {retentionValid && retentionValue < currentRetentionDays
+          ? <p className="media-sync-code-warning">{messages.retentionReductionWarning}</p>
+          : null}
+      </Form>
       <header className="media-library-header">
         <div>
-          <h2>媒體檔案</h2>
-          <p>{items.length} 個檔案</p>
+          <h2>{messages.mediaLibrary}</h2>
+          <p>{formatMessage(messages.fileCount, { count: String(items.length) })}</p>
         </div>
         <div className="media-library-tools">
-          <TextField aria-label="搜尋媒體檔案" value={query} onChange={changeQuery}>
-            <Input type="search" placeholder="搜尋媒體檔案" />
+          <TextField aria-label={messages.searchMediaLibrary} value={query} onChange={changeQuery}>
+            <Input type="search" placeholder={messages.searchMediaLibrary} />
           </TextField>
-          <div className="media-library-view-switcher" aria-label="檢視方式" role="group">
-            <ViewButton active={view === 'list'} label="清單" onPress={() => changeView('list')}><List /></ViewButton>
-            <ViewButton active={view === 'small'} label="小圖示" onPress={() => changeView('small')}><Rows3 /></ViewButton>
-            <ViewButton active={view === 'medium'} label="中圖示" onPress={() => changeView('medium')}><Grid2X2 /></ViewButton>
-            <ViewButton active={view === 'large'} label="大圖示" onPress={() => changeView('large')}><Image /></ViewButton>
+          <div className="media-library-view-switcher" aria-label={messages.viewMode} role="group">
+            <ViewButton active={view === 'list'} label={messages.listView} onPress={() => changeView('list')}><List /></ViewButton>
+            <ViewButton active={view === 'small'} label={messages.smallIcons} onPress={() => changeView('small')}><Rows3 /></ViewButton>
+            <ViewButton active={view === 'medium'} label={messages.mediumIcons} onPress={() => changeView('medium')}><Grid2X2 /></ViewButton>
+            <ViewButton active={view === 'large'} label={messages.largeIcons} onPress={() => changeView('large')}><Image /></ViewButton>
           </div>
           <Button
-            aria-label={previewItem ? `預覽 ${previewItem.displayName}` : '預覽'}
+            aria-label={previewItem ? `${messages.preview} ${previewItem.displayName}` : messages.preview}
             isDisabled={!previewItem}
             size="sm"
             variant="outline"
             onPress={() => previewItem && setViewerItem(previewItem)}
           >
-            預覽
+            {messages.preview}
           </Button>
         </div>
       </header>
-      {searchError ? <p className="form-error" role="alert">無法搜尋媒體檔案，目前的結果已保留。</p> : null}
+      {searchError ? <p className="form-error" role="alert">{messages.searchMediaLibraryError}</p> : null}
+      {actionError ? <p className="form-error" role="alert">{messages.mediaMutationRetry}</p> : null}
+      <div className="media-library-tools media-library-actions">
+        <Button variant="outline" isDisabled={selectedCount !== 1 || actionPending} onPress={openRename}>{messages.rename}</Button>
+        <Button variant="outline" isDisabled={!selectedCount || actionPending} onPress={() => void setPermanent(true)}>{messages.keepPermanently}</Button>
+        <Button variant="outline" isDisabled={!selectedCount || actionPending} onPress={() => void setPermanent(false)}>{messages.removePermanentRetention}</Button>
+        <Button variant="outline" isDisabled={!selectedCount || actionPending} onPress={() => void downloadSelected()}>{messages.download}</Button>
+        <AlertDialog
+          cancelLabel={messages.cancel}
+          confirmLabel={messages.deletePermanently}
+          confirmVariant="danger"
+          description={messages.deleteIrreversible}
+          title={messages.deletePermanently}
+          trigger={<Button variant="danger" isDisabled={!selectedCount || actionPending}>{messages.deletePermanently}</Button>}
+          onConfirm={deleteSelected}
+        />
+      </div>
       <div
         aria-busy={loading}
-        aria-label="媒體檔案"
+        aria-label={messages.mediaLibrary}
         aria-multiselectable="true"
         className="media-library-items"
         data-view={view}
@@ -290,16 +500,47 @@ function MediaLibraryCollection({ api, collectionId }: MediaLibrarySectionProps)
             <div className="media-library-item-copy">
               <strong>{item.displayName}</strong>
               <dl>
-                <div><dt>建立時間</dt><dd>{new Date(item.createdAt).toLocaleString()}</dd></div>
-                <div><dt>類型</dt><dd>{item.mimeType}</dd></div>
+                <div><dt>{messages.createdAt}</dt><dd>{new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}</dd></div>
+                <div><dt>{messages.fileType}</dt><dd>{item.mimeType}</dd></div>
               </dl>
+              {item.retentionExempt ? <small>{messages.keepPermanently}</small> : null}
             </div>
           </article>
         ))}
-        {!loading && items.length === 0 ? <p className="media-library-empty">沒有媒體檔案。</p> : null}
+        {!loading && items.length === 0 ? <p className="media-library-empty">{messages.emptyMediaLibrary}</p> : null}
       </div>
-      {hasMore && items.length < 100 ? <Button variant="outline" onPress={() => void loadMore()}>載入更多</Button> : null}
+      {hasMore && items.length < 100 ? <Button variant="outline" onPress={() => void loadMore()}>{messages.loadMore}</Button> : null}
       <MediaViewer api={api} collectionId={collectionId} item={viewerItem} onClose={() => setViewerItem(null)} />
+      {renameItem ? (
+        <Modal isOpen onOpenChange={(open) => !open && setRenameItem(null)}>
+          <Modal.Backdrop className="modal-backdrop">
+            <Modal.Container className="modal-container" placement="center">
+              <Modal.Dialog className="modal-dialog">
+                <Modal.Header><Modal.Heading>{messages.rename}</Modal.Heading></Modal.Header>
+                <Form
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void rename()
+                  }}
+                >
+                  <Modal.Body className="modal-form-grid">
+                    {renameError ? <p className="form-error" role="alert">{renameError}</p> : null}
+                    <TextField isRequired value={renameBase} onChange={setRenameBase}>
+                      <Label>{messages.fileName}</Label>
+                      <Input autoFocus maxLength={255 - splitName(renameItem.displayName)[1].length} />
+                    </TextField>
+                    <span>{splitName(renameItem.displayName)[1]}</span>
+                  </Modal.Body>
+                  <Modal.Footer className="modal-actions">
+                    <Button variant="ghost" onPress={() => setRenameItem(null)}>{messages.cancel}</Button>
+                    <Button type="submit" isDisabled={!renameBase.trim()} isPending={actionPending}>{messages.rename}</Button>
+                  </Modal.Footer>
+                </Form>
+              </Modal.Dialog>
+            </Modal.Container>
+          </Modal.Backdrop>
+        </Modal>
+      ) : null}
     </section>
   )
 }
@@ -379,4 +620,17 @@ function writeViewPreference(view: ViewMode) {
   } catch {
     // Browser privacy settings may disable local storage; the in-memory preference still works.
   }
+}
+
+function splitName(displayName: string): [string, string] {
+  const index = displayName.lastIndexOf('.')
+  return index > 0 ? [displayName.slice(0, index), displayName.slice(index)] : [displayName, '']
+}
+
+function validRetentionDays(value: number) {
+  return Number.isSafeInteger(value) && value >= 1 && value <= 365
+}
+
+function formatMessage(template: string, values: Record<string, string>) {
+  return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template)
 }

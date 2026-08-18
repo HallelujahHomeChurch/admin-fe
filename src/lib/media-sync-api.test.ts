@@ -7,6 +7,7 @@ const collection = {
   namespace: 'line.group.media-sync',
   name: 'Media',
   revision: 1,
+  retentionDays: 14,
   createdAt: '2026-08-16T00:00:00.000Z',
   updatedAt: '2026-08-16T00:00:00.000Z',
 }
@@ -84,6 +85,24 @@ describe('MediaSyncApi', () => {
     await expect(api.listCollections()).resolves.toMatchObject({
       collections: [{ binding: null, pendingBinding: { expiresAt: '2026-08-16T01:00:00.000Z' } }],
     })
+  })
+
+  it('requires and parses retention days from collection list responses', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({
+        collections: [{ collection: { ...collection, retentionDays: 30 }, acls: [], binding: null, pendingBinding: null }],
+        hasMore: false,
+      }))
+      .mockResolvedValueOnce(json({
+        collections: [{ collection: { ...collection, retentionDays: undefined }, acls: [], binding: null, pendingBinding: null }],
+        hasMore: false,
+      }))
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.listCollections()).resolves.toMatchObject({
+      collections: [{ collection: { retentionDays: 30 } }],
+    })
+    await expect(api.listCollections()).rejects.toMatchObject({ status: 502, code: 'invalid_response' })
   })
 
   it('surfaces forbidden and binding-code replay responses without reflecting their body', async () => {
