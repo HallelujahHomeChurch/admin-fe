@@ -14,7 +14,7 @@ import {
   type SearchableSelectItem,
 } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
@@ -70,9 +70,18 @@ export function MediaSyncPage() {
   const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
   const [issuingCode, setIssuingCode] = useState(false)
+  const active = useRef(true)
+
+  useLayoutEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+    }
+  }, [])
 
   const load = useCallback(
     async (errorTarget: 'page' | 'action' = 'page') => {
+      if (!active.current) return false
       setLoading(true)
       if (errorTarget === 'page') setError(null)
       else setActionError(null)
@@ -82,6 +91,7 @@ export function MediaSyncPage() {
         let cursor: string | undefined
         do {
           const result = await mediaApi.listCollections({ ...(cursor ? { cursor } : {}), limit: 100 })
+          if (!active.current) return false
           nextCollections.push(...result.collections)
           if (!result.hasMore) break
           if (!result.cursor || cursors.has(result.cursor)) throw new Error('invalid_collection_cursor')
@@ -91,11 +101,13 @@ export function MediaSyncPage() {
         setCollections(nextCollections)
         return true
       } catch {
-        if (errorTarget === 'page') setError(messages.loadMediaSyncError)
-        else setActionError(messages.loadMediaSyncError)
+        if (active.current) {
+          if (errorTarget === 'page') setError(messages.loadMediaSyncError)
+          else setActionError(messages.loadMediaSyncError)
+        }
         return false
       } finally {
-        setLoading(false)
+        if (active.current) setLoading(false)
       }
     },
     [mediaApi, messages.loadMediaSyncError],
@@ -321,7 +333,11 @@ export function MediaSyncPage() {
       loading={loading}
       messages={messages}
       onCreate={() => setDialog({ kind: 'create' })}
-      onManage={(item) => navigate(`/media-sync/${encodeURIComponent(item.collection.id)}`)}
+      onManage={(item) => {
+        void load().then((loaded) => {
+          if (active.current && loaded) navigate(`/media-sync/${encodeURIComponent(item.collection.id)}`)
+        })
+      }}
       onRetry={() => void load()}
     />
   )

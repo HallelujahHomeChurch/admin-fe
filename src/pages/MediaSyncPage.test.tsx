@@ -203,12 +203,20 @@ describe('MediaSyncPage', () => {
   })
 
   it('keeps a saved retention value when navigating back to the list and reopening the collection', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
-      collection: collection('collection-1', 'Sunday media'),
-      acls: [],
-      binding: null,
-      pendingBinding: null,
-    }], hasMore: false })))
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({ collections: [{
+        collection: collection('collection-1', 'Sunday media'),
+        acls: [],
+        binding: null,
+        pendingBinding: null,
+      }], hasMore: false }))
+      .mockResolvedValueOnce(json({ collections: [{
+        collection: { ...collection('collection-1', 'Sunday media'), revision: 2, retentionDays: 30 },
+        acls: [],
+        binding: null,
+        pendingBinding: null,
+      }], hasMore: false }))
+    vi.stubGlobal('fetch', fetcher)
     vi.spyOn(MediaSyncApi.prototype, 'updateCollectionRetention').mockResolvedValue({
       ...collection('collection-1', 'Sunday media'),
       revision: 2,
@@ -225,6 +233,39 @@ describe('MediaSyncPage', () => {
     await userEvent.click(screen.getByRole('link', { name: 'back' }))
     await userEvent.click(screen.getByRole('button', { name: 'manageMediaCollection Sunday media' }))
     expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
+  })
+
+  it('reloads collection truth when a retention save commits after leaving the detail', async () => {
+    let backendRetentionDays = 14
+    const listCollections = vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockImplementation(async () => ({
+      collections: [{
+        collection: { ...collection('collection-1', 'Sunday media'), retentionDays: backendRetentionDays },
+        acls: [],
+        binding: null,
+        pendingBinding: null,
+      }],
+      hasMore: false,
+    }))
+    const pending = deferred<ReturnType<typeof collection>>()
+    vi.spyOn(MediaSyncApi.prototype, 'updateCollectionRetention').mockImplementation(() => pending.promise)
+
+    renderPage('/media-sync/collection-1')
+    const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '30')
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await userEvent.click(screen.getByRole('link', { name: 'back' }))
+
+    backendRetentionDays = 30
+    await act(async () => pending.resolve({
+      ...collection('collection-1', 'Sunday media'),
+      revision: 2,
+      retentionDays: 30,
+    }))
+    await userEvent.click(screen.getByRole('button', { name: 'manageMediaCollection Sunday media' }))
+
+    expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
+    expect(listCollections).toHaveBeenCalledTimes(2)
   })
 
   it('loads bounded user and role suggestions and resolves active user labels', async () => {

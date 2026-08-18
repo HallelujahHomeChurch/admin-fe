@@ -34,6 +34,7 @@ vi.mock('../../preferences/locale-context', () => ({
       loadMore: '載入更多',
       mediaLibrary: '媒體檔案',
       mediaMutationRetry: '無法完成操作，目前的檔案與選取項目已保留，請重試。',
+      mediaRefreshWarning: '已對目前可用檔案完成請求，但無法重新整理目前清單。',
       mediaDeleteResult: '已刪除 {deleted} 個檔案；{alreadyRemoved} 個檔案先前已移除。',
       mediaDownloadResult: '已開始下載 {started} 個檔案；{failed} 個檔案失敗。',
       mediaRenamed: '檔案已重新命名。',
@@ -606,6 +607,23 @@ describe('MediaLibrarySection', () => {
     expect(screen.getByText('已更新目前可用檔案的永久保留設定。')).toBeInTheDocument()
   })
 
+  it('reports a committed permanent request separately when its authoritative refresh fails', async () => {
+    const mediaApi = api()
+    vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
+      .mockRejectedValueOnce(new MediaSyncApiError(503, 'refresh unavailable'))
+    vi.spyOn(mediaApi, 'setCollectionItemsRetention').mockResolvedValue()
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    const one = await screen.findByRole('option', { name: 'one.jpg' })
+    await userEvent.click(one)
+    await userEvent.click(screen.getByRole('button', { name: '永久保留' }))
+
+    expect(screen.getByText('已對目前可用檔案完成請求，但無法重新整理目前清單。')).toBeInTheDocument()
+    expect(screen.queryByText('無法完成操作，目前的檔案與選取項目已保留，請重試。')).not.toBeInTheDocument()
+    expect(within(one).queryByText('永久保留')).not.toBeInTheDocument()
+  })
+
   it('invalidates a stale list request before applying a rename result', async () => {
     const mediaApi = api()
     const stale = deferred<ManagedMediaPage>()
@@ -697,6 +715,24 @@ describe('MediaLibrarySection', () => {
     expect(await screen.findByRole('option', { name: 'two.jpg' })).toBeInTheDocument()
   })
 
+  it('keeps committed deletion truth and success copy when its follow-up refresh fails', async () => {
+    const mediaApi = api()
+    vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
+      .mockRejectedValueOnce(new Error('offline'))
+    vi.spyOn(mediaApi, 'deleteCollectionItems').mockResolvedValue({ deleted: 1, alreadyRemoved: 0 })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    await userEvent.click(await screen.findByRole('option', { name: 'one.jpg' }))
+    await userEvent.click(screen.getByRole('button', { name: '永久刪除' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '永久刪除' }))
+
+    expect(screen.queryByRole('option', { name: 'one.jpg' })).not.toBeInTheDocument()
+    expect(screen.getByText(/1.*0/)).toBeInTheDocument()
+    expect(screen.getByText('已對目前可用檔案完成請求，但無法重新整理目前清單。')).toBeInTheDocument()
+    expect(screen.queryByText('無法完成操作，目前的檔案與選取項目已保留，請重試。')).not.toBeInTheDocument()
+  })
+
   it('keeps a leading-dot extension immutable and does not submit a backend-invalid basename', async () => {
     const mediaApi = api()
     const dotfile = { ...item('dotfile'), displayName: '.env' }
@@ -750,6 +786,27 @@ describe('MediaLibrarySection', () => {
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
     expect(screen.getByRole('option', { name: 'one.jpg' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('option', { name: 'two.jpg' })).not.toBeInTheDocument()
+  })
+
+  it('lets a pending search finish after a fully successful download', async () => {
+    const mediaApi = api()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
+      .mockResolvedValueOnce({ items: [item('search-result')], hasMore: false })
+    vi.spyOn(mediaApi, 'issueCollectionItemTickets').mockResolvedValue({
+      tickets: [{ itemId: 'one', contentUrl: '/api/assets/content?ticket=one', expiresAt: new Date(Date.now() + 60_000).toISOString(), etag: 'one' }],
+      unavailableItemIds: [],
+    })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    await userEvent.click(await screen.findByRole('option', { name: 'one.jpg' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜尋媒體檔案' }), { target: { value: 'search' } })
+    await userEvent.click(screen.getByRole('button', { name: '下載' }))
+
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(list.mock.calls[1]![1]!.signal?.aborted).toBe(false)
+    expect(screen.getByText('search-result.jpg')).toBeInTheDocument()
   })
 
   it('does not continue a pending download after unmount', async () => {
