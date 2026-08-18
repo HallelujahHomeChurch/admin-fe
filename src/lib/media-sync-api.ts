@@ -1,6 +1,8 @@
 import { recordRequestId } from '../observability'
 
-import type { Fetcher } from './api'
+import { ApiError, type Fetcher } from './api'
+
+export { ApiError as MediaSyncApiError } from './api'
 
 export type MediaSyncSubjectType = 'user' | 'role'
 
@@ -49,16 +51,33 @@ export type MediaSyncAclSubjectPage = {
 
 export type MediaSyncBindingCode = { command: string; expiresAt: string }
 
-export class MediaSyncApiError extends Error {
-  readonly status: number
-  readonly code?: string
+export type ManagedMediaItem = {
+  id: string
+  displayName: string
+  mimeType: string
+  sizeBytes: number
+  createdAt: string
+  retentionExempt: boolean
+}
 
-  constructor(status: number, code?: string) {
-    super(code ?? `media_sync_http_${status}`)
-    this.name = 'MediaSyncApiError'
-    this.status = status
-    this.code = code
-  }
+export type ManagedMediaCollection = MediaSyncCollection & { retentionDays: number }
+
+export type ManagedMediaPage = {
+  items: ManagedMediaItem[]
+  cursor?: string
+  hasMore: boolean
+}
+
+export type ManagedContentTicket = {
+  itemId: string
+  contentUrl: string
+  expiresAt: string
+  etag: string
+}
+
+export type ManagedContentTicketBatch = {
+  tickets: ManagedContentTicket[]
+  unavailableItemIds: string[]
 }
 
 export class MediaSyncApi {
@@ -88,6 +107,66 @@ export class MediaSyncApi {
     if (input.cursor !== undefined) query.set('cursor', input.cursor)
     if (input.limit !== undefined) query.set('limit', String(input.limit))
     return this.request<MediaSyncCollectionPage>(`/line/media-sync/collections${query.size ? `?${query}` : ''}`)
+  }
+
+  async listCollectionItems(inputCollectionId: string, input: {
+    query?: string
+    cursor?: string
+    limit?: number
+    signal?: AbortSignal
+  } = {}): Promise<ManagedMediaPage> {
+    const collectionId = requireOpaqueId(inputCollectionId)
+    const query = new URLSearchParams()
+    if (input.query !== undefined) query.set('q', input.query)
+    if (input.cursor !== undefined) query.set('cursor', input.cursor)
+    if (input.limit !== undefined) query.set('limit', String(input.limit))
+    return requireManagedMediaPage(await this.request<unknown>(
+      `/line/media-sync/collections/${encodeURIComponent(collectionId)}/items${query.size ? `?${query}` : ''}`,
+      { signal: input.signal },
+    ))
+  }
+
+  async updateCollectionRetention(inputCollectionId: string, retentionDays: number, idempotencyKey: string): Promise<ManagedMediaCollection> {
+    const collectionId = requireOpaqueId(inputCollectionId)
+    if (!Number.isSafeInteger(retentionDays) || retentionDays < 1 || retentionDays > 365) throw invalidRequest()
+    return requireMediaSyncCollection(await this.request<unknown>(
+      `/line/media-sync/collections/${encodeURIComponent(collectionId)}/retention`,
+      { method: 'PATCH', body: { retentionDays }, idempotencyKey: requireIdempotencyKey(idempotencyKey) },
+    ))
+  }
+
+  async renameCollectionItem(inputCollectionId: string, inputItemId: string, displayName: string, idempotencyKey: string): Promise<ManagedMediaItem> {
+    const collectionId = requireOpaqueId(inputCollectionId)
+    const itemId = requireOpaqueId(inputItemId)
+    return requireManagedMediaItem(await this.request<unknown>(
+      `/line/media-sync/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}`,
+      { method: 'PATCH', body: { displayName }, idempotencyKey: requireIdempotencyKey(idempotencyKey) },
+    ))
+  }
+
+  async setCollectionItemsRetention(inputCollectionId: string, itemIds: string[], retentionExempt: boolean, idempotencyKey: string): Promise<void> {
+    const collectionId = requireOpaqueId(inputCollectionId)
+    if (typeof retentionExempt !== 'boolean') throw invalidRequest()
+    await this.request<void>(`/line/media-sync/collections/${encodeURIComponent(collectionId)}/items/retention`, {
+      method: 'POST', body: { itemIds: requireItemIds(itemIds), retentionExempt }, idempotencyKey: requireIdempotencyKey(idempotencyKey),
+    })
+  }
+
+  async deleteCollectionItems(inputCollectionId: string, itemIds: string[], idempotencyKey: string): Promise<{ deleted: number; alreadyRemoved: number }> {
+    const collectionId = requireOpaqueId(inputCollectionId)
+    return requireDeleteCollectionItemsResult(await this.request<unknown>(
+      `/line/media-sync/collections/${encodeURIComponent(collectionId)}/items/delete`,
+      { method: 'POST', body: { itemIds: requireItemIds(itemIds) }, idempotencyKey: requireIdempotencyKey(idempotencyKey) },
+    ))
+  }
+
+  async issueCollectionItemTickets(inputCollectionId: string, itemIds: string[]): Promise<ManagedContentTicketBatch> {
+    const collectionId = requireOpaqueId(inputCollectionId)
+    const requestedItemIds = requireItemIds(itemIds)
+    return requireManagedContentTicketBatch(await this.request<unknown>(
+      `/line/media-sync/collections/${encodeURIComponent(collectionId)}/items/content-tickets`,
+      { method: 'POST', body: { itemIds: requestedItemIds } },
+    ), requestedItemIds)
   }
 
   createCollection(name: string, idempotencyKey: string) {
@@ -153,7 +232,14 @@ export class MediaSyncApi {
       if (freshToken) return this.request<T>(path, { ...options, retry: false, accessToken: freshToken })
     }
     if (!response.ok) throw await toError(response)
-    return await response.json() as T
+    if (response.status === 204) return undefined as T
+    const text = await response.text()
+    if (!text) return undefined as T
+    try {
+      return JSON.parse(text) as T
+    } catch {
+      throw invalidResponse()
+    }
   }
 
   private async getCsrfToken() {
@@ -169,5 +255,115 @@ export class MediaSyncApi {
 
 async function toError(response: Response) {
   const data = await response.json().catch(() => undefined) as { error?: unknown } | undefined
-  return new MediaSyncApiError(response.status, typeof data?.error === 'string' ? data.error : undefined)
+  const code = response.status === 403 ? 'forbidden' : safeErrorCode(data?.error)
+  return new ApiError(response.status, response.status === 403 ? 'Forbidden' : response.statusText, code)
+}
+
+function requireManagedMediaPage(value: unknown): ManagedMediaPage {
+  if (!isExactRecord(value, ['items', 'hasMore'], ['cursor']) || !Array.isArray(value.items) || value.items.length > 100 || typeof value.hasMore !== 'boolean' || (value.cursor !== undefined && !isCursor(value.cursor))) throw invalidResponse()
+  const items = value.items.map(parseManagedMediaItem)
+  if (items.some((item) => item === undefined)) throw invalidResponse()
+  return { items: items as ManagedMediaItem[], ...(typeof value.cursor === 'string' ? { cursor: value.cursor } : {}), hasMore: value.hasMore }
+}
+
+function requireManagedMediaItem(value: unknown): ManagedMediaItem {
+  const item = parseManagedMediaItem(value)
+  if (!item) throw invalidResponse()
+  return item
+}
+
+function parseManagedMediaItem(value: unknown): ManagedMediaItem | undefined {
+  if (!isExactRecord(value, ['id', 'displayName', 'mimeType', 'sizeBytes', 'createdAt', 'retentionExempt']) || !isOpaqueId(value.id) || !isSafeText(value.displayName, 255) || !isSafeText(value.mimeType, 255) || typeof value.sizeBytes !== 'number' || !Number.isSafeInteger(value.sizeBytes) || value.sizeBytes < 0 || !isDate(value.createdAt) || typeof value.retentionExempt !== 'boolean') return undefined
+  return value as ManagedMediaItem
+}
+
+function requireMediaSyncCollection(value: unknown): ManagedMediaCollection {
+  if (!isExactRecord(value, ['id', 'namespace', 'name', 'revision', 'retentionDays', 'createdAt', 'updatedAt'], ['deletedAt']) || !isOpaqueId(value.id) || value.namespace !== 'line.group.media-sync' || !isSafeText(value.name, 255) || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision) || value.revision < 1 || typeof value.retentionDays !== 'number' || !Number.isSafeInteger(value.retentionDays) || value.retentionDays < 1 || value.retentionDays > 365 || !isDate(value.createdAt) || !isDate(value.updatedAt) || (value.deletedAt !== undefined && !isDate(value.deletedAt))) throw invalidResponse()
+  return value as ManagedMediaCollection
+}
+
+function requireDeleteCollectionItemsResult(value: unknown): { deleted: number; alreadyRemoved: number } {
+  if (!isExactRecord(value, ['deleted', 'alreadyRemoved']) || typeof value.deleted !== 'number' || !Number.isSafeInteger(value.deleted) || value.deleted < 0 || typeof value.alreadyRemoved !== 'number' || !Number.isSafeInteger(value.alreadyRemoved) || value.alreadyRemoved < 0) throw invalidResponse()
+  return value as { deleted: number; alreadyRemoved: number }
+}
+
+function requireManagedContentTicketBatch(value: unknown, requestedItemIds: string[]): ManagedContentTicketBatch {
+  if (!isExactRecord(value, ['tickets', 'unavailableItemIds']) || !Array.isArray(value.tickets) || !Array.isArray(value.unavailableItemIds) || value.tickets.length + value.unavailableItemIds.length > 100) throw invalidResponse()
+  const requested = new Set(requestedItemIds)
+  const ticketIds = new Set<string>()
+  const unavailableIds = new Set<string>()
+  const tickets = value.tickets.map((ticket) => parseManagedContentTicket(ticket))
+  if (tickets.some((ticket) => !ticket || !requested.has(ticket.itemId) || ticketIds.has(ticket.itemId) || !ticketIds.add(ticket.itemId)) || value.unavailableItemIds.some((itemId) => !isOpaqueId(itemId) || !requested.has(itemId) || unavailableIds.has(itemId) || !unavailableIds.add(itemId)) || [...ticketIds].some((itemId) => unavailableIds.has(itemId))) throw invalidResponse()
+  return { tickets: tickets as ManagedContentTicket[], unavailableItemIds: value.unavailableItemIds as string[] }
+}
+
+function parseManagedContentTicket(value: unknown): ManagedContentTicket | undefined {
+  if (!isExactRecord(value, ['itemId', 'contentUrl', 'expiresAt', 'etag']) || !isOpaqueId(value.itemId) || !isContentTicketUrl(value.contentUrl) || !isFreshTicketExpiry(value.expiresAt) || !isSafeText(value.etag, 1024)) return undefined
+  return value as ManagedContentTicket
+}
+
+function requireItemIds(value: string[]): string[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 100 || value.some((itemId) => !isOpaqueId(itemId))) throw invalidRequest()
+  return value
+}
+
+function requireOpaqueId(value: string): string {
+  if (!isOpaqueId(value)) throw invalidRequest()
+  return value
+}
+
+function requireIdempotencyKey(value: string): string {
+  if (!isSafeText(value, 255)) throw invalidRequest()
+  return value
+}
+
+function isOpaqueId(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() === value && isSafeText(value, 255)
+}
+
+function isCursor(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && isSafeText(value, 2048)
+}
+
+function isSafeText(value: unknown, maxBytes: number): value is string {
+  return typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= maxBytes && !/[\p{Cc}\uD800-\uDFFF]/u.test(value)
+}
+
+function isDate(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && Number.isFinite(Date.parse(value))
+}
+
+function isFreshTicketExpiry(value: unknown): value is string {
+  if (!isDate(value)) return false
+  const expiresAt = Date.parse(value)
+  return expiresAt > Date.now() && expiresAt <= Date.now() + 5 * 60_000
+}
+
+function isContentTicketUrl(value: unknown) {
+  if (!isSafeText(value, 4096) || !value.startsWith('/api/assets/content?')) return false
+  try {
+    const url = new URL(value, 'https://media-sync.invalid')
+    const entries = [...url.searchParams.entries()]
+    return url.origin === 'https://media-sync.invalid' && url.pathname === '/api/assets/content' && !url.hash && entries.length === 1 && entries[0]?.[0] === 'ticket' && isSafeText(entries[0]?.[1], 4096)
+  } catch {
+    return false
+  }
+}
+
+function isExactRecord(value: unknown, requiredKeys: string[], optionalKeys: string[] = []): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const keys = Object.keys(value)
+  return requiredKeys.every((key) => keys.includes(key)) && keys.every((key) => requiredKeys.includes(key) || optionalKeys.includes(key))
+}
+
+function safeErrorCode(value: unknown) {
+  return isSafeText(value, 255) ? value : undefined
+}
+
+function invalidRequest() {
+  return new ApiError(400, 'Invalid media request.', 'invalid_request')
+}
+
+function invalidResponse() {
+  return new ApiError(502, 'Invalid media response.', 'invalid_response')
 }

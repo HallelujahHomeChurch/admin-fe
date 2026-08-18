@@ -99,8 +99,132 @@ describe('MediaSyncApi', () => {
       code: 'binding_code_already_issued',
     } satisfies Partial<MediaSyncApiError>)
   })
+
+  it('encodes managed item list query parameters and keeps only safe item fields', async () => {
+    const fetcher = vi.fn().mockResolvedValue(json({
+      items: [{
+        id: 'item-1',
+        displayName: 'Sunday.mp4',
+        mimeType: 'video/mp4',
+        sizeBytes: 1200,
+        createdAt: '2026-08-18T06:30:00.000Z',
+        retentionExempt: false,
+      }],
+      cursor: 'next page',
+      hasMore: true,
+    }))
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.listCollectionItems('collection / one', {
+      query: 'Sunday & hymn', cursor: 'next page', limit: 100,
+    })).resolves.toEqual({
+      items: [{
+        id: 'item-1',
+        displayName: 'Sunday.mp4',
+        mimeType: 'video/mp4',
+        sizeBytes: 1200,
+        createdAt: '2026-08-18T06:30:00.000Z',
+        retentionExempt: false,
+      }],
+      cursor: 'next page',
+      hasMore: true,
+    })
+
+    expect(String(fetcher.mock.calls[0][0])).toBe('/api/line/media-sync/collections/collection%20%2F%20one/items?q=Sunday+%26+hymn&cursor=next+page&limit=100')
+  })
+
+  it('sends exact managed mutation bodies with cached CSRF and idempotency keys', async () => {
+    const managedCollection = { ...collection, retentionDays: 14 }
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({ csrf_token: 'csrf-1' }))
+      .mockResolvedValueOnce(json(managedCollection))
+      .mockResolvedValueOnce(json({
+        id: 'item-1', displayName: 'Renamed.mp4', mimeType: 'video/mp4', sizeBytes: 1200,
+        createdAt: '2026-08-18T06:30:00.000Z', retentionExempt: false,
+      }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(json({ deleted: 1, alreadyRemoved: 0 }))
+      .mockResolvedValueOnce(json({
+        tickets: [{ itemId: 'item-1', contentUrl: '/api/assets/content?ticket=opaque', expiresAt: futureIso(), etag: 'etag-1' }],
+        unavailableItemIds: [],
+      }, 201))
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.updateCollectionRetention('collection / one', 30, 'retention-1')
+    await api.renameCollectionItem('collection / one', 'item / one', 'Renamed.mp4', 'rename-1')
+    await api.setCollectionItemsRetention('collection / one', ['item-1'], true, 'item-retention-1')
+    await api.deleteCollectionItems('collection / one', ['item-1'], 'delete-1')
+    const tickets = await api.issueCollectionItemTickets('collection / one', ['item-1'])
+
+    expect(tickets.tickets[0]?.contentUrl).toBe('/api/assets/content?ticket=opaque')
+    const mutations = fetcher.mock.calls.slice(1).map(([input, init]) => ({
+      url: String(input),
+      headers: new Headers((init as RequestInit).headers),
+      body: (init as RequestInit).body,
+    }))
+    expect(mutations.map(({ url }) => url)).toEqual([
+      '/api/line/media-sync/collections/collection%20%2F%20one/retention',
+      '/api/line/media-sync/collections/collection%20%2F%20one/items/item%20%2F%20one',
+      '/api/line/media-sync/collections/collection%20%2F%20one/items/retention',
+      '/api/line/media-sync/collections/collection%20%2F%20one/items/delete',
+      '/api/line/media-sync/collections/collection%20%2F%20one/items/content-tickets',
+    ])
+    expect(mutations.map(({ headers }) => headers.get('X-CSRF-Token'))).toEqual(['csrf-1', 'csrf-1', 'csrf-1', 'csrf-1', 'csrf-1'])
+    expect(mutations.map(({ headers }) => headers.get('Idempotency-Key'))).toEqual(['retention-1', 'rename-1', 'item-retention-1', 'delete-1', null])
+    await expect(Promise.all(mutations.map(async ({ body }) => new Response(body).json()))).resolves.toEqual([
+      { retentionDays: 30 },
+      { displayName: 'Renamed.mp4' },
+      { itemIds: ['item-1'], retentionExempt: true },
+      { itemIds: ['item-1'] },
+      { itemIds: ['item-1'] },
+    ])
+  })
+
+  it('refreshes the managed item request only once after a 401', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(json({ items: [], hasMore: false }))
+    const refreshAccessToken = vi.fn(async () => 'fresh')
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'expired', refreshAccessToken })
+
+    await expect(api.listCollectionItems('collection-1')).resolves.toEqual({ items: [], hasMore: false })
+    expect(refreshAccessToken).toHaveBeenCalledOnce()
+    expect(new Headers((fetcher.mock.calls[0][1] as RequestInit).headers).get('Authorization')).toBe('Bearer expired')
+    expect(new Headers((fetcher.mock.calls[1][1] as RequestInit).headers).get('Authorization')).toBe('Bearer fresh')
+  })
+
+  it('rejects malformed managed responses and keeps HTTP statuses distinguishable', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({ items: [{ id: 'item-1', contentUrl: '/api/assets/content?ticket=secret' }], hasMore: false }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'collection_not_found' }), { status: 403 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'not_found' }), { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'conflict' }), { status: 409 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.listCollectionItems('collection-1')).rejects.toMatchObject({ status: 502, code: 'invalid_response', data: undefined })
+    await expect(api.listCollectionItems('collection-1')).rejects.toMatchObject({ status: 403, code: 'forbidden', data: undefined })
+    await expect(api.listCollectionItems('collection-1')).rejects.toMatchObject({ status: 404, code: 'not_found' })
+    await expect(api.listCollectionItems('collection-1')).rejects.toMatchObject({ status: 409, code: 'conflict' })
+    await expect(api.listCollectionItems('collection-1')).rejects.toMatchObject({ status: 429, code: 'rate_limited' })
+    await expect(api.listCollectionItems('collection-1')).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('rejects empty or oversized mutation selections before sending a request', async () => {
+    const fetcher = vi.fn()
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.deleteCollectionItems('collection-1', [], 'delete-1')).rejects.toMatchObject({ status: 400, code: 'invalid_request' })
+    await expect(api.issueCollectionItemTickets('collection-1', Array.from({ length: 101 }, (_, index) => `item-${index}`))).rejects.toMatchObject({ status: 400, code: 'invalid_request' })
+    expect(fetcher).not.toHaveBeenCalled()
+  })
 })
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })
+}
+
+function futureIso() {
+  return new Date(Date.now() + 60_000).toISOString()
 }
