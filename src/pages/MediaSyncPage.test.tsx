@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
@@ -171,12 +171,15 @@ describe('MediaSyncPage', () => {
     expect(screen.getAllByText('mediaSyncBound')).toHaveLength(1)
     expect(screen.getByRole('heading', { name: 'mediaSyncBinding', level: 2 })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'mediaSyncAcl', level: 2 })).toBeInTheDocument()
-    expect(screen.getByText('roleMediaSyncViewer')).toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getByText('roleMediaSyncViewer')).toBeInTheDocument()
     expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
     expect(screen.queryByText('dangerZone')).not.toBeInTheDocument()
     expect(screen.queryByText('deleteMediaCollectionDescription')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'unbindMediaSync' })).toHaveClass('media-sync-unbind-action')
-    expect(screen.getByRole('combobox', { name: 'mediaSyncSearchSubjects' }).closest('.media-sync-subject-picker')).not.toBeNull()
+    const subjectPicker = screen.getByRole('button', { name: /mediaSyncSearchSubjects/ })
+    expect(subjectPicker).toHaveTextContent('mediaSyncSelectSubject')
+    expect(subjectPicker.closest('.media-sync-subject-picker')).not.toBeNull()
+    expect(screen.queryByRole('searchbox', { name: 'mediaSyncSearchSubjects' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('deleteMediaCollectionDescription')
   })
@@ -202,7 +205,11 @@ describe('MediaSyncPage', () => {
     }))
 
     renderPage('/media-sync/collection-1')
-    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument()
+    const aclList = await screen.findByRole('list')
+    await waitFor(() => expect(within(aclList).getByText('Ada Lovelace')).toBeInTheDocument())
+    expect(within(aclList).getByText('ada@example.com').tagName).toBe('SMALL')
+    expect(within(aclList).queryByText(userId)).not.toBeInTheDocument()
+    expect(within(aclList).queryByText('media_sync_user')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
 
     expect(await screen.findByRole('option', { name: /Grace Hopper/ })).toBeInTheDocument()
@@ -216,11 +223,14 @@ describe('MediaSyncPage', () => {
     )
     expect(search.mock.calls.filter(([input]) => input.query === '')).toHaveLength(2)
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Ada Lovelace · ada@example.com',
+      'Ada Lovelaceada@example.com',
       'roleMediaSyncViewer',
-      'Grace Hopper · grace@example.com',
+      'Grace Hoppergrace@example.com',
       'roleWebsiteReader',
     ])
+    const grace = screen.getByRole('option', { name: /Grace Hopper.*grace@example.com/ })
+    expect(within(grace).getByText('Grace Hopper')).toHaveClass('hhc-searchable-select__option-label')
+    expect(within(grace).getByText('grace@example.com')).toHaveClass('hhc-searchable-select__option-description')
     expect(listCollections).toHaveBeenCalledTimes(1)
   })
 
@@ -240,8 +250,8 @@ describe('MediaSyncPage', () => {
 
     renderPage('/media-sync/collection-1')
     await screen.findByRole('heading', { name: 'Sunday media' })
-    const input = screen.getByRole('combobox', { name: 'mediaSyncSearchSubjects' })
-    await userEvent.click(input)
+    await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
+    const input = screen.getByRole('searchbox', { name: 'mediaSyncSearchSubjects' })
     await userEvent.type(input, 'grace@example.com')
 
     expect(await screen.findByRole('option', { name: /Grace Hopper.*grace@example.com/ })).toBeInTheDocument()
@@ -279,7 +289,7 @@ describe('MediaSyncPage', () => {
     expect(screen.getByRole('option', { name: /Old user/ })).toBeInTheDocument()
     const initialSignals = search.mock.calls.map(([, signal]) => signal)
 
-    const input = screen.getByRole('combobox', { name: 'mediaSyncSearchSubjects' })
+    const input = screen.getByRole('searchbox', { name: 'mediaSyncSearchSubjects' })
     fireEvent.change(input, { target: { value: 'Ada' } })
     expect(initialSignals.every((signal) => signal?.aborted)).toBe(true)
     expect(screen.queryByRole('option', { name: /Old user/ })).not.toBeInTheDocument()
@@ -324,8 +334,10 @@ describe('MediaSyncPage', () => {
     await userEvent.click(await screen.findByRole('option', { name: /Grace Hopper/ }))
 
     expect(add).toHaveBeenCalledWith('collection-1', { subjectType: 'user', subjectId: 'user-2' }, expect.any(String))
+    expect(screen.queryByRole('searchbox', { name: 'mediaSyncSearchSubjects' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
     expect(await screen.findByRole('option', { name: /Grace Hopper/ })).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByRole('combobox', { name: 'mediaSyncSearchSubjects' })).toHaveValue('')
+    expect(screen.getByRole('searchbox', { name: 'mediaSyncSearchSubjects' })).toHaveValue('')
   })
 
   it('keeps an unavailable active user until revoke and reload both succeed', async () => {
@@ -343,9 +355,9 @@ describe('MediaSyncPage', () => {
     })
 
     renderPage('/media-sync/collection-1')
-    expect(await screen.findByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
+    await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
-    expect(screen.getByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
     await act(async () => resolveRevoke())
     expect(await screen.findByText('mediaSyncNoAcl')).toBeInTheDocument()
     expect(screen.queryByText('mediaSyncUnavailableSubject')).not.toBeInTheDocument()
@@ -380,10 +392,10 @@ describe('MediaSyncPage', () => {
     })
 
     renderPage('/media-sync/collection-1')
-    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument()
+    await waitFor(() => expect(within(screen.getByRole('list')).getByText('Ada Lovelace')).toBeInTheDocument())
     await userEvent.click(screen.getAllByRole('button', { name: 'revoke' })[1])
 
-    expect(await screen.findByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
+    await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
     expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument()
   })
 
