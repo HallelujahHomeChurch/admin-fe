@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
@@ -25,6 +25,10 @@ vi.mock('../preferences/locale-context', () => ({
 }))
 
 describe('MediaSyncPage', () => {
+  beforeEach(() => {
+    vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
+  })
+
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()

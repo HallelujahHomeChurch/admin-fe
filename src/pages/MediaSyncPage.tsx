@@ -27,6 +27,7 @@ import {
 } from '../lib/media-sync-api'
 import { roleLabel } from '../lib/rbac-catalog'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
+import { MediaLibrarySection } from './media-sync/MediaLibrarySection'
 
 type DialogState =
   | { kind: 'create' }
@@ -304,6 +305,7 @@ export function MediaSyncPage() {
       onUnbind={(item) =>
         void mutate(() => mediaApi.unbind(item.collection.id, newKey()), { closeDialog: false })
       }
+      mediaApi={mediaApi}
     />
   ) : (
     <MediaSyncList
@@ -474,6 +476,7 @@ type MediaSyncDetailProps = {
   item: MediaSyncManagedCollection | null
   loading: boolean
   messages: AdminMessages
+  mediaApi: MediaSyncApi
   subjectQuery: string
   subjectItems: SearchableSelectItem[]
   subjectUsers: Record<string, { displayName: string; email?: string }>
@@ -496,6 +499,7 @@ function MediaSyncDetail({
   item,
   loading,
   messages,
+  mediaApi,
   subjectQuery,
   subjectItems,
   subjectUsers,
@@ -693,6 +697,7 @@ function MediaSyncDetail({
             <p className="media-sync-empty-state">{messages.mediaSyncNoAcl}</p>
           )}
         </section>
+        <MediaLibrarySection api={mediaApi} collectionId={item.collection.id} />
         <div className="media-sync-actions">
           <AlertDialog
             cancelLabel={messages.cancel}
