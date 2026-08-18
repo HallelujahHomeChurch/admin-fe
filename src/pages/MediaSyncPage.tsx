@@ -24,6 +24,7 @@ import {
   MediaSyncApiError,
   type MediaSyncAclSubjectPage,
   type MediaSyncManagedCollection,
+  type ManagedMediaCollection,
 } from '../lib/media-sync-api'
 import { roleLabel } from '../lib/rbac-catalog'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
@@ -293,6 +294,11 @@ export function MediaSyncPage() {
         setName(item.collection.name)
         setDialog({ kind: 'rename', item })
       }}
+      onRetentionChange={(saved) => {
+        setCollections((current) => current.map((candidate) => candidate.collection.id === saved.id
+          ? { ...candidate, collection: saved }
+          : candidate))
+      }}
       onRevokeAcl={(item, aclId) =>
         void mutate(() => mediaApi.revokeAcl(item.collection.id, aclId, newKey()), {
           closeDialog: false,
@@ -485,6 +491,7 @@ type MediaSyncDetailProps = {
   onDelete: (item: MediaSyncManagedCollection) => void
   onIssueCode: (item: MediaSyncManagedCollection) => void
   onRename: (item: MediaSyncManagedCollection) => void
+  onRetentionChange: (collection: ManagedMediaCollection) => void
   onRevokeAcl: (item: MediaSyncManagedCollection, aclId: string) => void
   onRetry: () => void
   onRetrySubjectSearch: () => void
@@ -508,6 +515,7 @@ function MediaSyncDetail({
   onDelete,
   onIssueCode,
   onRename,
+  onRetentionChange,
   onRevokeAcl,
   onRetry,
   onRetrySubjectSearch,
@@ -701,6 +709,7 @@ function MediaSyncDetail({
           api={mediaApi}
           collectionId={item.collection.id}
           retentionDays={item.collection.retentionDays}
+          onRetentionChange={onRetentionChange}
         />
         <div className="media-sync-actions">
           <AlertDialog

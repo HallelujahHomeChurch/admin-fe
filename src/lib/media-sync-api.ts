@@ -163,12 +163,12 @@ export class MediaSyncApi {
     ))
   }
 
-  async issueCollectionItemTickets(inputCollectionId: string, itemIds: string[]): Promise<ManagedContentTicketBatch> {
+  async issueCollectionItemTickets(inputCollectionId: string, itemIds: string[], signal?: AbortSignal): Promise<ManagedContentTicketBatch> {
     const collectionId = requireOpaqueId(inputCollectionId)
     const requestedItemIds = requireItemIds(itemIds)
     return requireManagedContentTicketBatch(await this.request<unknown>(
       `/line/media-sync/collections/${encodeURIComponent(collectionId)}/items/content-tickets`,
-      { method: 'POST', body: { itemIds: requestedItemIds } },
+      { method: 'POST', body: { itemIds: requestedItemIds }, signal },
     ), requestedItemIds)
   }
 

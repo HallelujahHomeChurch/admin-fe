@@ -3,7 +3,13 @@ import { File, FileText, Grid2X2, Image, List, Music, Rows3, Video } from 'lucid
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import { selectMediaItem, type MediaSelectionState } from '../../lib/media-selection'
-import { MediaSyncApiError, type ManagedContentTicket, type ManagedMediaItem, type MediaSyncApi } from '../../lib/media-sync-api'
+import {
+  MediaSyncApiError,
+  type ManagedContentTicket,
+  type ManagedMediaCollection,
+  type ManagedMediaItem,
+  type MediaSyncApi,
+} from '../../lib/media-sync-api'
 import { useLocale } from '../../preferences/locale-context'
 import { MediaViewer } from './MediaViewer'
 
@@ -15,13 +21,14 @@ type MediaLibrarySectionProps = {
   api: MediaSyncApi
   collectionId: string
   retentionDays: number
+  onRetentionChange?: (collection: ManagedMediaCollection) => void
 }
 
 export function MediaLibrarySection(props: MediaLibrarySectionProps) {
   return <MediaLibraryCollection key={props.collectionId} {...props} />
 }
 
-function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibrarySectionProps) {
+function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionChange }: MediaLibrarySectionProps) {
   const { locale, messages } = useLocale()
   const toast = useToast()
   const [items, setItems] = useState<ManagedMediaItem[]>([])
@@ -35,12 +42,12 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
   const [searchError, setSearchError] = useState(false)
   const [actionError, setActionError] = useState(false)
   const [actionPending, setActionPending] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
   const [currentRetentionDays, setCurrentRetentionDays] = useState(retentionDays)
   const [retentionInput, setRetentionInput] = useState(String(retentionDays))
   const [renameItem, setRenameItem] = useState<ManagedMediaItem | null>(null)
   const [renameBase, setRenameBase] = useState('')
   const [renameError, setRenameError] = useState<string | null>(null)
+  const [deleteItemIds, setDeleteItemIds] = useState<string[] | null>(null)
   const [thumbnailTickets, setThumbnailTickets] = useState<Record<string, ManagedContentTicket>>({})
   const [thumbnailFailures, setThumbnailFailures] = useState<Set<string>>(new Set())
   const initialLoad = useRef(true)
@@ -51,6 +58,7 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
   const attemptedThumbnails = useRef(new Set<string>())
   const loadMoreController = useRef<AbortController | null>(null)
   const listController = useRef<AbortController | null>(null)
+  const downloadController = useRef<AbortController | null>(null)
   const requestGeneration = useRef(0)
   const active = useRef(true)
 
@@ -67,6 +75,7 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
     return () => {
       active.current = false
       invalidateListRequests()
+      downloadController.current?.abort()
     }
   }, [])
 
@@ -136,7 +145,34 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
       controller.abort()
       if (listController.current === controller) listController.current = null
     }
-  }, [api, collectionId, query, reloadKey])
+  }, [api, collectionId, query])
+
+  async function refreshCurrentQuery() {
+    invalidateListRequests()
+    const generation = requestGeneration.current
+    const controller = new AbortController()
+    listController.current = controller
+    setLoading(true)
+    try {
+      const search = query.trim()
+      const page = await api.listCollectionItems(collectionId, {
+        ...(search ? { query: search } : {}), limit: 100, signal: controller.signal,
+      })
+      if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return false
+      const next = page.items.slice(0, 100)
+      setItems(next)
+      setCursor(page.cursor)
+      setHasMore(page.hasMore && next.length < 100)
+      setSelection((current) => keepLoadedSelection(current, next))
+      return true
+    } catch {
+      if (active.current && !controller.signal.aborted && generation === requestGeneration.current) failAction()
+      return false
+    } finally {
+      if (active.current && !controller.signal.aborted && generation === requestGeneration.current) setLoading(false)
+      if (listController.current === controller) listController.current = null
+    }
+  }
 
   async function loadMore() {
     if (!cursor || loading || items.length >= 100) return
@@ -234,11 +270,12 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
     setViewerItem((current) => current && removed.has(current.id) ? null : current)
   }
 
-  function handleMissing(cause: unknown, itemIds: readonly string[]) {
+  async function handleMissing(cause: unknown, itemIds: readonly string[]) {
     if (!(cause instanceof MediaSyncApiError) || cause.status !== 404) return false
+    if (!active.current) return true
     removeItems(itemIds)
     setRenameItem(null)
-    setReloadKey((value) => value + 1)
+    await refreshCurrentQuery()
     return true
   }
 
@@ -253,13 +290,15 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
     setActionError(false)
     try {
       const saved = await api.updateCollectionRetention(collectionId, next, key())
+      if (!active.current) return
       setCurrentRetentionDays(saved.retentionDays)
       setRetentionInput(String(saved.retentionDays))
+      onRetentionChange?.(saved)
       toast.add({ message: messages.retentionSaved, tone: 'success' })
     } catch {
-      failAction()
+      if (active.current) failAction()
     } finally {
-      setActionPending(false)
+      if (active.current) setActionPending(false)
     }
   }
 
@@ -278,6 +317,8 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
     setActionPending(true)
     setRenameError(null)
     setActionError(false)
+    invalidateListRequests()
+    setLoading(false)
     try {
       const saved = await api.renameCollectionItem(
         collectionId,
@@ -285,11 +326,13 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
         `${renameBase.trim()}${extension}`,
         key(),
       )
+      if (!active.current) return
       setItems((current) => current.map((item) => item.id === saved.id ? saved : item))
       setRenameItem(null)
       toast.add({ message: messages.mediaRenamed, tone: 'success' })
     } catch (cause) {
-      if (!handleMissing(cause, [renameItem.id])) {
+      if (!active.current) return
+      if (!(await handleMissing(cause, [renameItem.id]))) {
         if (cause instanceof MediaSyncApiError && cause.status === 400) {
           setRenameError(messages.mediaRenameValidationError)
         } else {
@@ -297,7 +340,7 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
         }
       }
     } finally {
-      setActionPending(false)
+      if (active.current) setActionPending(false)
     }
   }
 
@@ -306,6 +349,8 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
     if (!selected.length || actionPending) return
     setActionPending(true)
     setActionError(false)
+    invalidateListRequests()
+    setLoading(false)
     try {
       await api.setCollectionItemsRetention(
         collectionId,
@@ -313,26 +358,37 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
         retentionExempt,
         key(),
       )
-      const selectedIds = new Set(selected.map((item) => item.id))
-      setItems((current) => current.map((item) => selectedIds.has(item.id)
-        ? { ...item, retentionExempt }
-        : item))
-      toast.add({ message: messages.permanentRetentionUpdated, tone: 'success' })
+      if (!active.current) return
+      if (await refreshCurrentQuery()) {
+        if (!active.current) return
+        toast.add({ message: messages.permanentRetentionUpdated, tone: 'success' })
+      }
     } catch (cause) {
-      if (!handleMissing(cause, selected.map((item) => item.id))) failAction()
+      if (!active.current) return
+      if (!(await handleMissing(cause, selected.map((item) => item.id)))) failAction()
     } finally {
-      setActionPending(false)
+      if (active.current) setActionPending(false)
     }
   }
 
+  function openDeleteConfirmation() {
+    const itemIds = selectedItems().map((item) => item.id)
+    if (itemIds.length) setDeleteItemIds(itemIds)
+  }
+
   async function deleteSelected() {
-    const selected = selectedItems()
-    if (!selected.length || actionPending) return
+    const itemIds = deleteItemIds ?? []
+    if (!itemIds.length || actionPending) return
     setActionPending(true)
     setActionError(false)
+    invalidateListRequests()
+    setLoading(false)
     try {
-      const result = await api.deleteCollectionItems(collectionId, selected.map((item) => item.id), key())
-      removeItems(selected.map((item) => item.id))
+      const result = await api.deleteCollectionItems(collectionId, itemIds, key())
+      if (!active.current) return
+      removeItems(itemIds)
+      await refreshCurrentQuery()
+      if (!active.current) return
       toast.add({
         message: formatMessage(messages.mediaDeleteResult, {
           deleted: String(result.deleted),
@@ -341,9 +397,10 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
         tone: 'success',
       })
     } catch (cause) {
-      if (!handleMissing(cause, selected.map((item) => item.id))) failAction()
+      if (!active.current) return
+      if (!(await handleMissing(cause, itemIds))) failAction()
     } finally {
-      setActionPending(false)
+      if (active.current) setActionPending(false)
     }
   }
 
@@ -352,16 +409,31 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
     if (!selected.length || actionPending) return
     setActionPending(true)
     setActionError(false)
+    invalidateListRequests()
+    setLoading(false)
+    const controller = new AbortController()
+    downloadController.current = controller
     try {
-      const result = await api.issueCollectionItemTickets(collectionId, selected.map((item) => item.id))
+      const result = await api.issueCollectionItemTickets(
+        collectionId,
+        selected.map((item) => item.id),
+        controller.signal,
+      )
+      if (!active.current || controller.signal.aborted) return
       const names = new Map(selected.map((item) => [item.id, item.displayName]))
       for (const ticket of result.tickets) {
+        if (!active.current || controller.signal.aborted) return
         const anchor = document.createElement('a')
         anchor.href = ticket.contentUrl
         anchor.download = names.get(ticket.itemId) ?? ''
         document.body.append(anchor)
         anchor.click()
         anchor.remove()
+      }
+      if (result.unavailableItemIds.length) {
+        removeItems(result.unavailableItemIds)
+        await refreshCurrentQuery()
+        if (!active.current) return
       }
       const message = formatMessage(messages.mediaDownloadResult, {
         started: String(result.tickets.length),
@@ -372,9 +444,11 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
         tone: result.tickets.length === selected.length ? 'success' : 'warning',
       })
     } catch (cause) {
-      if (!handleMissing(cause, selected.map((item) => item.id))) failAction()
+      if (!active.current || controller.signal.aborted) return
+      if (!(await handleMissing(cause, selected.map((item) => item.id)))) failAction()
     } finally {
-      setActionPending(false)
+      if (downloadController.current === controller) downloadController.current = null
+      if (active.current) setActionPending(false)
     }
   }
 
@@ -436,13 +510,19 @@ function MediaLibraryCollection({ api, collectionId, retentionDays }: MediaLibra
         <Button variant="outline" isDisabled={!selectedCount || actionPending} onPress={() => void setPermanent(true)}>{messages.keepPermanently}</Button>
         <Button variant="outline" isDisabled={!selectedCount || actionPending} onPress={() => void setPermanent(false)}>{messages.removePermanentRetention}</Button>
         <Button variant="outline" isDisabled={!selectedCount || actionPending} onPress={() => void downloadSelected()}>{messages.download}</Button>
+        <Button variant="danger" isDisabled={!selectedCount || actionPending} onPress={openDeleteConfirmation}>
+          {messages.deletePermanently}
+        </Button>
         <AlertDialog
           cancelLabel={messages.cancel}
           confirmLabel={messages.deletePermanently}
           confirmVariant="danger"
           description={messages.deleteIrreversible}
+          isOpen={deleteItemIds !== null}
           title={messages.deletePermanently}
-          trigger={<Button variant="danger" isDisabled={!selectedCount || actionPending}>{messages.deletePermanently}</Button>}
+          onOpenChange={(open) => {
+            if (!open) setDeleteItemIds(null)
+          }}
           onConfirm={deleteSelected}
         />
       </div>
@@ -624,7 +704,7 @@ function writeViewPreference(view: ViewMode) {
 
 function splitName(displayName: string): [string, string] {
   const index = displayName.lastIndexOf('.')
-  return index > 0 ? [displayName.slice(0, index), displayName.slice(index)] : [displayName, '']
+  return index >= 0 ? [displayName.slice(0, index), displayName.slice(index)] : [displayName, '']
 }
 
 function validRetentionDays(value: number) {

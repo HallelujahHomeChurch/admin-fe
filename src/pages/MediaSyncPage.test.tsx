@@ -202,6 +202,31 @@ describe('MediaSyncPage', () => {
     expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
   })
 
+  it('keeps a saved retention value when navigating back to the list and reopening the collection', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
+      collection: collection('collection-1', 'Sunday media'),
+      acls: [],
+      binding: null,
+      pendingBinding: null,
+    }], hasMore: false })))
+    vi.spyOn(MediaSyncApi.prototype, 'updateCollectionRetention').mockResolvedValue({
+      ...collection('collection-1', 'Sunday media'),
+      revision: 2,
+      retentionDays: 30,
+    })
+
+    renderPage('/media-sync/collection-1')
+    const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '30')
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(input).toHaveValue(30))
+
+    await userEvent.click(screen.getByRole('link', { name: 'back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'manageMediaCollection Sunday media' }))
+    expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
+  })
+
   it('loads bounded user and role suggestions and resolves active user labels', async () => {
     const userId = '11111111-1111-4111-8111-111111111111'
     const listCollections = vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({

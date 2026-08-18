@@ -46,7 +46,7 @@ vi.mock('../../preferences/locale-context', () => ({
       retentionDaysInvalid: '請輸入 1 到 365 天。',
       retentionReductionWarning: '已超過新保留期限的檔案，將在下一次排程永久刪除；永久保留的檔案不受影響。',
       retentionSaved: '保留天數已儲存。',
-      permanentRetentionUpdated: '永久保留設定已更新。',
+      permanentRetentionUpdated: '已更新目前可用檔案的永久保留設定。',
       save: '儲存',
       searchMediaLibrary: '搜尋媒體檔案',
       searchMediaLibraryError: '無法搜尋媒體檔案，目前的結果已保留。',
@@ -542,7 +542,10 @@ describe('MediaLibrarySection', () => {
 
   it('sets and clears permanent retention for a batch without clearing selection', async () => {
     const mediaApi = api()
-    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [item('one'), item('two')], hasMore: false })
+    vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one'), item('two')], hasMore: false })
+      .mockResolvedValueOnce({ items: [{ ...item('one'), retentionExempt: true }, { ...item('two'), retentionExempt: true }], hasMore: false })
+      .mockResolvedValueOnce({ items: [item('one'), item('two')], hasMore: false })
     const setRetention = vi.spyOn(mediaApi, 'setCollectionItemsRetention').mockResolvedValue()
     render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
 
@@ -565,7 +568,9 @@ describe('MediaLibrarySection', () => {
   it('waits for permanent-retention success before changing item state', async () => {
     const mediaApi = api()
     const pending = deferred<void>()
-    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [item('one')], hasMore: false })
+    vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
+      .mockResolvedValueOnce({ items: [{ ...item('one'), retentionExempt: true }], hasMore: false })
     vi.spyOn(mediaApi, 'setCollectionItemsRetention').mockImplementation(() => pending.promise)
     render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
 
@@ -578,6 +583,55 @@ describe('MediaLibrarySection', () => {
     await act(async () => pending.resolve())
     expect(within(one).getByText('永久保留')).toBeInTheDocument()
     expect(one).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('refreshes permanent-retention truth and drops items deleted before the batch mutation', async () => {
+    const mediaApi = api()
+    const refreshed = { ...item('one'), retentionExempt: true }
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one'), item('two')], hasMore: false })
+      .mockResolvedValueOnce({ items: [refreshed], hasMore: false })
+    vi.spyOn(mediaApi, 'setCollectionItemsRetention').mockResolvedValue()
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    const one = await screen.findByRole('option', { name: 'one.jpg' })
+    fireEvent.click(one)
+    fireEvent.click(screen.getByRole('option', { name: 'two.jpg' }), { metaKey: true })
+    await userEvent.click(screen.getByRole('button', { name: '永久保留' }))
+
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('option', { name: 'one.jpg' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByRole('option', { name: 'one.jpg' })).getByText('永久保留')).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'two.jpg' })).not.toBeInTheDocument()
+    expect(screen.getByText('已更新目前可用檔案的永久保留設定。')).toBeInTheDocument()
+  })
+
+  it('invalidates a stale list request before applying a rename result', async () => {
+    const mediaApi = api()
+    const stale = deferred<ManagedMediaPage>()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
+      .mockImplementationOnce(() => stale.promise)
+    vi.spyOn(mediaApi, 'renameCollectionItem').mockResolvedValue({ ...item('one'), displayName: 'renamed.jpg' })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+    await act(async () => undefined)
+
+    const one = screen.getByRole('option', { name: 'one.jpg' })
+    fireEvent.click(one)
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜尋媒體檔案' }), { target: { value: 'pending' } })
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    const staleSignal = list.mock.calls[1]![1]!.signal
+    await userEvent.click(screen.getByRole('button', { name: '重新命名' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: '檔案名稱' }))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: '檔案名稱' }), 'renamed')
+    await userEvent.click(within(dialog).getByRole('button', { name: '重新命名' }))
+
+    expect(staleSignal?.aborted).toBe(true)
+    expect(screen.getByText('renamed.jpg')).toBeInTheDocument()
+    await act(async () => stale.resolve({ items: [item('stale')], hasMore: false }))
+    expect(screen.queryByText('stale.jpg')).not.toBeInTheDocument()
+    expect(screen.getByText('renamed.jpg')).toBeInTheDocument()
   })
 
   it.each([
@@ -601,10 +655,12 @@ describe('MediaLibrarySection', () => {
 
   it('requires irreversible confirmation and deletes permanent and already-removed items', async () => {
     const mediaApi = api()
-    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({
-      items: [{ ...item('one'), retentionExempt: true }, item('two')],
-      hasMore: false,
-    })
+    vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({
+        items: [{ ...item('one'), retentionExempt: true }, item('two')],
+        hasMore: false,
+      })
+      .mockResolvedValueOnce({ items: [], hasMore: false })
     const remove = vi.spyOn(mediaApi, 'deleteCollectionItems').mockResolvedValue({ deleted: 1, alreadyRemoved: 1 })
     render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
 
@@ -622,9 +678,59 @@ describe('MediaLibrarySection', () => {
     expect(await screen.findByText(/1.*1/)).toBeInTheDocument()
   })
 
+  it('deletes the immutable selection snapshot captured when confirmation opens', async () => {
+    const mediaApi = api()
+    vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one'), item('two')], hasMore: false })
+      .mockResolvedValueOnce({ items: [item('two')], hasMore: false })
+    const remove = vi.spyOn(mediaApi, 'deleteCollectionItems').mockResolvedValue({ deleted: 1, alreadyRemoved: 0 })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    const one = await screen.findByRole('option', { name: 'one.jpg' })
+    const two = screen.getByRole('option', { name: 'two.jpg' })
+    fireEvent.click(one)
+    await userEvent.click(screen.getByRole('button', { name: '永久刪除' }))
+    fireEvent.click(two)
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '永久刪除' }))
+
+    expect(remove).toHaveBeenCalledWith('collection-1', ['one'], expect.any(String))
+    expect(await screen.findByRole('option', { name: 'two.jpg' })).toBeInTheDocument()
+  })
+
+  it('keeps a leading-dot extension immutable and does not submit a backend-invalid basename', async () => {
+    const mediaApi = api()
+    const dotfile = { ...item('dotfile'), displayName: '.env' }
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [dotfile], hasMore: false })
+    const rename = vi.spyOn(mediaApi, 'renameCollectionItem')
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    await userEvent.click(await screen.findByRole('option', { name: '.env' }))
+    await userEvent.click(screen.getByRole('button', { name: '重新命名' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('.env')).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: '檔案名稱' })).toHaveValue('')
+    expect(within(dialog).getByRole('button', { name: '重新命名' })).toBeDisabled()
+    expect(rename).not.toHaveBeenCalled()
+  })
+
+  it('treats a trailing dot as the immutable extension', async () => {
+    const mediaApi = api()
+    const trailingDot = { ...item('trailing'), displayName: 'notes.' }
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [trailingDot], hasMore: false })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    await userEvent.click(await screen.findByRole('option', { name: 'notes.' }))
+    await userEvent.click(screen.getByRole('button', { name: '重新命名' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('textbox', { name: '檔案名稱' })).toHaveValue('notes')
+    expect(within(dialog).getByText((content, element) => element?.tagName === 'SPAN' && content === '.')).toBeInTheDocument()
+  })
+
   it('downloads separate tickets and reports started, failed, and browser permission guidance', async () => {
     const mediaApi = api()
-    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [item('one'), item('two')], hasMore: false })
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one'), item('two')], hasMore: false })
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
     vi.spyOn(mediaApi, 'issueCollectionItemTickets').mockResolvedValue({
       tickets: [{ itemId: 'one', contentUrl: '/api/assets/content?ticket=one', expiresAt: new Date(Date.now() + 60_000).toISOString(), etag: 'one' }],
       unavailableItemIds: ['two'],
@@ -641,6 +747,58 @@ describe('MediaLibrarySection', () => {
     expect(await screen.findByText(/1.*1.*瀏覽器可能封鎖多檔下載/)).toBeInTheDocument()
     expect(document.body.textContent).not.toContain('ticket=one')
     expect(document.body.textContent).not.toContain('.zip')
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('option', { name: 'one.jpg' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('option', { name: 'two.jpg' })).not.toBeInTheDocument()
+  })
+
+  it('does not continue a pending download after unmount', async () => {
+    const mediaApi = api()
+    const pending = deferred<ManagedContentTicketBatch>()
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [item('one')], hasMore: false })
+    const tickets = vi.spyOn(mediaApi, 'issueCollectionItemTickets').mockImplementation(() => pending.promise)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const { unmount } = render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    await userEvent.click(await screen.findByRole('option', { name: 'one.jpg' }))
+    await userEvent.click(screen.getByRole('button', { name: '下載' }))
+    const signal = tickets.mock.calls[0]?.[2]
+    unmount()
+    expect(signal?.aborted).toBe(true)
+    await act(async () => pending.resolve({
+      tickets: [{ itemId: 'one', contentUrl: '/api/assets/content?ticket=late', expiresAt: new Date(Date.now() + 60_000).toISOString(), etag: 'late' }],
+      unavailableItemIds: [],
+    }))
+
+    expect(click).not.toHaveBeenCalled()
+    expect(document.querySelector('a[href*="ticket="]')).toBeNull()
+  })
+
+  it('does not notify the parent after an unmounted retention mutation resolves', async () => {
+    const mediaApi = api()
+    const pending = deferred<Awaited<ReturnType<MediaSyncApi['updateCollectionRetention']>>>()
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
+    vi.spyOn(mediaApi, 'updateCollectionRetention').mockImplementation(() => pending.promise)
+    const onRetentionChange = vi.fn()
+    const { unmount } = render(
+      <MediaLibrarySection
+        api={mediaApi}
+        collectionId="collection-1"
+        retentionDays={14}
+        onRetentionChange={onRetentionChange}
+      />,
+    )
+    const input = await screen.findByRole('spinbutton', { name: '保留天數' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '30')
+    await userEvent.click(screen.getByRole('button', { name: '儲存' }))
+    unmount()
+    await act(async () => pending.resolve({
+      id: 'collection-1', namespace: 'line.group.media-sync', name: 'Sunday media', revision: 2,
+      retentionDays: 30, createdAt, updatedAt: createdAt,
+    }))
+
+    expect(onRetentionChange).not.toHaveBeenCalled()
   })
 
   it('starts 100 distinct temporary-anchor downloads without creating a ZIP', async () => {
