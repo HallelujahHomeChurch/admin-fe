@@ -318,7 +318,7 @@ function requireIdempotencyKey(value: string): string {
 }
 
 function isOpaqueId(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() === value && isSafeText(value, 255)
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,255}$/u.test(value)
 }
 
 function isCursor(value: unknown): value is string {

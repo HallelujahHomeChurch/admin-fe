@@ -40,7 +40,8 @@ export function selectMediaItem(
 }
 
 function selection(selected: Set<string>, orderedIds: string[], anchorId: string | undefined, focusedId: string | undefined, max: number): MediaSelectionState {
-  const selectedIds = new Set(orderedIds.filter((id) => selected.has(id)).slice(0, Math.max(0, max)))
+  const effectiveMax = Number.isNaN(max) ? 0 : Math.min(100, Math.max(0, Math.floor(max)))
+  const selectedIds = new Set(orderedIds.filter((id) => selected.has(id)).slice(0, effectiveMax))
   return {
     selectedIds,
     ...(selectedIds.has(anchorId ?? '') ? { anchorId } : { anchorId: focusedId }),

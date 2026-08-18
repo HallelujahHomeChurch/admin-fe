@@ -100,7 +100,7 @@ describe('MediaSyncApi', () => {
     } satisfies Partial<MediaSyncApiError>)
   })
 
-  it('encodes managed item list query parameters and keeps only safe item fields', async () => {
+  it('encodes managed item queries for Gateway-valid underscore and hyphen IDs', async () => {
     const fetcher = vi.fn().mockResolvedValue(json({
       items: [{
         id: 'item-1',
@@ -115,7 +115,7 @@ describe('MediaSyncApi', () => {
     }))
     const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
 
-    await expect(api.listCollectionItems('collection / one', {
+    await expect(api.listCollectionItems('collection_one-1', {
       query: 'Sunday & hymn', cursor: 'next page', limit: 100,
     })).resolves.toEqual({
       items: [{
@@ -130,7 +130,7 @@ describe('MediaSyncApi', () => {
       hasMore: true,
     })
 
-    expect(String(fetcher.mock.calls[0][0])).toBe('/api/line/media-sync/collections/collection%20%2F%20one/items?q=Sunday+%26+hymn&cursor=next+page&limit=100')
+    expect(String(fetcher.mock.calls[0][0])).toBe('/api/line/media-sync/collections/collection_one-1/items?q=Sunday+%26+hymn&cursor=next+page&limit=100')
   })
 
   it('sends exact managed mutation bodies with cached CSRF and idempotency keys', async () => {
@@ -150,11 +150,11 @@ describe('MediaSyncApi', () => {
       }, 201))
     const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
 
-    await api.updateCollectionRetention('collection / one', 30, 'retention-1')
-    await api.renameCollectionItem('collection / one', 'item / one', 'Renamed.mp4', 'rename-1')
-    await api.setCollectionItemsRetention('collection / one', ['item-1'], true, 'item-retention-1')
-    await api.deleteCollectionItems('collection / one', ['item-1'], 'delete-1')
-    const tickets = await api.issueCollectionItemTickets('collection / one', ['item-1'])
+    await api.updateCollectionRetention('collection_one-1', 30, 'retention-1')
+    await api.renameCollectionItem('collection_one-1', 'item_one-1', 'Renamed.mp4', 'rename-1')
+    await api.setCollectionItemsRetention('collection_one-1', ['item-1'], true, 'item-retention-1')
+    await api.deleteCollectionItems('collection_one-1', ['item-1'], 'delete-1')
+    const tickets = await api.issueCollectionItemTickets('collection_one-1', ['item-1'])
 
     expect(tickets.tickets[0]?.contentUrl).toBe('/api/assets/content?ticket=opaque')
     const mutations = fetcher.mock.calls.slice(1).map(([input, init]) => ({
@@ -163,11 +163,11 @@ describe('MediaSyncApi', () => {
       body: (init as RequestInit).body,
     }))
     expect(mutations.map(({ url }) => url)).toEqual([
-      '/api/line/media-sync/collections/collection%20%2F%20one/retention',
-      '/api/line/media-sync/collections/collection%20%2F%20one/items/item%20%2F%20one',
-      '/api/line/media-sync/collections/collection%20%2F%20one/items/retention',
-      '/api/line/media-sync/collections/collection%20%2F%20one/items/delete',
-      '/api/line/media-sync/collections/collection%20%2F%20one/items/content-tickets',
+      '/api/line/media-sync/collections/collection_one-1/retention',
+      '/api/line/media-sync/collections/collection_one-1/items/item_one-1',
+      '/api/line/media-sync/collections/collection_one-1/items/retention',
+      '/api/line/media-sync/collections/collection_one-1/items/delete',
+      '/api/line/media-sync/collections/collection_one-1/items/content-tickets',
     ])
     expect(mutations.map(({ headers }) => headers.get('X-CSRF-Token'))).toEqual(['csrf-1', 'csrf-1', 'csrf-1', 'csrf-1', 'csrf-1'])
     expect(mutations.map(({ headers }) => headers.get('Idempotency-Key'))).toEqual(['retention-1', 'rename-1', 'item-retention-1', 'delete-1', null])
@@ -217,6 +217,15 @@ describe('MediaSyncApi', () => {
 
     await expect(api.deleteCollectionItems('collection-1', [], 'delete-1')).rejects.toMatchObject({ status: 400, code: 'invalid_request' })
     await expect(api.issueCollectionItemTickets('collection-1', Array.from({ length: 101 }, (_, index) => `item-${index}`))).rejects.toMatchObject({ status: 400, code: 'invalid_request' })
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('rejects Gateway-invalid collection and item IDs before fetching', async () => {
+    const fetcher = vi.fn()
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.listCollectionItems('collection / one')).rejects.toMatchObject({ status: 400, code: 'invalid_request' })
+    await expect(api.renameCollectionItem('collection_one-1', 'item / one', 'Renamed.mp4', 'rename-1')).rejects.toMatchObject({ status: 400, code: 'invalid_request' })
     expect(fetcher).not.toHaveBeenCalled()
   })
 })

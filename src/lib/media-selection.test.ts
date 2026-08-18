@@ -35,6 +35,15 @@ describe('selectMediaItem', () => {
     expect(range).toMatchObject({ anchorId: 'item-0', focusedId: 'item-119' })
   })
 
+  it('clamps a caller-supplied maximum above 100', () => {
+    const ids = Array.from({ length: 120 }, (_, index) => `item-${index}`)
+    const start = selectMediaItem({ selectedIds: new Set() }, ids, 'item-0', { toggle: false, range: false }, 101)
+    const range = selectMediaItem(start, ids, 'item-119', { toggle: false, range: true }, 101)
+
+    expect([...range.selectedIds]).toHaveLength(100)
+    expect(range.selectedIds.has('item-100')).toBe(false)
+  })
+
   it('keeps selection for loaded items when a later page is appended', () => {
     const selected = selectMediaItem(
       { selectedIds: new Set(['item-1']), anchorId: 'item-1' },
