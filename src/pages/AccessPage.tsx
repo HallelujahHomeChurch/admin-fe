@@ -106,7 +106,10 @@ export function AccessPage() {
             {filteredRoles.map((role) => (
               <tr key={role.id}>
                 <td data-column-kind="primary">
-                  <strong>{roleLabel(messages, role.name)}</strong>
+                  <span className="role-identity">
+                    <strong>{roleLabel(messages, role.name)}</strong>
+                    <code className="role-code">{role.name}</code>
+                  </span>
                 </td>
                 <td>
                   {role.permissions

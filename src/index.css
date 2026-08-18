@@ -1501,13 +1501,6 @@ textarea:focus-visible {
   text-align: right;
 }
 
-.media-sync-intro {
-  max-width: 680px;
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 14px;
-}
-
 .media-sync-empty {
   display: grid;
   min-height: 360px;
@@ -1521,18 +1514,25 @@ textarea:focus-visible {
   text-align: center;
 }
 
+.role-identity {
+  display: grid;
+  gap: 2px;
+}
+
+.role-code {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
 .media-sync-empty h2,
 .media-sync-empty p,
 .media-sync-card h2,
-.media-sync-card p,
-.media-sync-danger h2,
-.media-sync-danger p {
+.media-sync-card p {
   margin: 0;
 }
 
 .media-sync-empty p,
 .media-sync-card header p,
-.media-sync-danger p,
 .media-sync-empty-state {
   color: var(--color-muted);
   font-size: 13px;
@@ -1559,15 +1559,12 @@ textarea:focus-visible {
   margin-inline: auto;
 }
 
-.media-sync-detail-grid {
+.media-sync-editor-body {
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  align-items: start;
   gap: 16px;
 }
 
-.media-sync-card,
-.media-sync-danger {
+.media-sync-card {
   display: grid;
   gap: 18px;
   border: 1px solid var(--color-line);
@@ -1576,25 +1573,17 @@ textarea:focus-visible {
   padding: 20px;
 }
 
-.media-sync-card > header,
-.media-sync-danger {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-}
-
 .media-sync-card > header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
 }
 
-.media-sync-card h2,
-.media-sync-danger h2 {
+.media-sync-card h2 {
   font-size: 16px;
 }
 
-.media-sync-card header p,
-.media-sync-danger p {
+.media-sync-card header p {
   margin-top: 5px;
 }
 
@@ -1602,18 +1591,6 @@ textarea:focus-visible {
   display: grid;
   justify-items: start;
   gap: 12px;
-}
-
-.media-sync-acl-search {
-  display: grid;
-  grid-template-columns: minmax(140px, 0.35fr) minmax(220px, 1fr);
-  gap: 10px;
-}
-
-.media-sync-subject-results {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .media-sync-acl-list {
@@ -1650,20 +1627,14 @@ textarea:focus-visible {
   text-overflow: ellipsis;
 }
 
-.media-sync-danger {
-  align-items: center;
-  border-color: color-mix(in srgb, var(--color-danger) 30%, var(--color-line));
+.media-sync-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 @media (max-width: 820px) {
-  .media-sync-detail-grid,
-  .media-sync-acl-search,
-  .media-sync-danger {
-    grid-template-columns: 1fr;
-  }
-
-  .media-sync-danger {
-    justify-items: start;
+  .media-sync-actions .hhc-button {
+    width: 100%;
   }
 }
 

@@ -7,10 +7,11 @@ import {
   Input,
   Label,
   Modal,
-  Select,
+  SearchableSelect,
   StatusBadge,
   TextField,
   useToast,
+  type SearchableSelectItem,
 } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -23,7 +24,6 @@ import {
   MediaSyncApiError,
   type MediaSyncAclSubjectPage,
   type MediaSyncManagedCollection,
-  type MediaSyncSubjectType,
 } from '../lib/media-sync-api'
 import { roleLabel } from '../lib/rbac-catalog'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
@@ -32,6 +32,10 @@ type DialogState =
   | { kind: 'create' }
   | { kind: 'rename' | 'binding'; item: MediaSyncManagedCollection }
   | null
+
+function subjectKey(type: 'user' | 'role', id: string) {
+  return `${type}:${id}`
+}
 
 export function MediaSyncPage() {
   const { accessToken, api } = useAuth()
@@ -56,9 +60,12 @@ export function MediaSyncPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [name, setName] = useState('')
-  const [subjectType, setSubjectType] = useState<MediaSyncSubjectType>('user')
   const [subjectQuery, setSubjectQuery] = useState('')
-  const [subjects, setSubjects] = useState<MediaSyncAclSubjectPage['subjects']>([])
+  const [subjectSuggestions, setSubjectSuggestions] = useState<MediaSyncAclSubjectPage['subjects']>([])
+  const [subjectLabels, setSubjectLabels] = useState<Record<string, string>>({})
+  const [subjectSearchState, setSubjectSearchState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const [subjectSearchOpen, setSubjectSearchOpen] = useState(false)
+  const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
   const [issuingCode, setIssuingCode] = useState(false)
 
@@ -95,27 +102,6 @@ export function MediaSyncPage() {
   useEffect(() => {
     void load()
   }, [load])
-
-  useEffect(() => {
-    if (!collectionId || !subjectQuery.trim()) {
-      setSubjects([])
-      return
-    }
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      void mediaApi
-        .searchAclSubjects(
-          { subjectType, query: subjectQuery.trim(), page: 1, perPage: 20 },
-          controller.signal,
-        )
-        .then((result) => setSubjects(result.subjects))
-        .catch(() => setSubjects([]))
-    }, 200)
-    return () => {
-      window.clearTimeout(timer)
-      controller.abort()
-    }
-  }, [collectionId, mediaApi, subjectQuery, subjectType])
 
   function newKey() {
     return crypto.randomUUID()
@@ -169,6 +155,90 @@ export function MediaSyncPage() {
   const selected = collectionId
     ? collections.find((item) => item.collection.id === collectionId) ?? null
     : null
+  const activeAcls = useMemo(
+    () => selected?.acls.filter((acl) => !acl.revokedAt) ?? [],
+    [selected],
+  )
+  const activeUserIdsKey = useMemo(
+    () => [...new Set(activeAcls.filter((acl) => acl.subjectType === 'user').map((acl) => acl.subjectId))]
+      .sort()
+      .join('\0'),
+    [activeAcls],
+  )
+
+  useEffect(() => {
+    if (!collectionId || !subjectSearchOpen) return
+    const controller = new AbortController()
+    const query = subjectQuery.trim()
+    setSubjectSuggestions([])
+    setSubjectSearchState('loading')
+    const timer = window.setTimeout(() => {
+      void Promise.all([
+        mediaApi.searchAclSubjects({ subjectType: 'user', query, page: 1, perPage: 6 }, controller.signal),
+        mediaApi.searchAclSubjects({ subjectType: 'role', query, page: 1, perPage: 6 }, controller.signal),
+      ])
+        .then(([users, roles]) => {
+          if (controller.signal.aborted) return
+          setSubjectSuggestions([...users.subjects, ...roles.subjects])
+          setSubjectSearchState('ready')
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSubjectSearchState('error')
+        })
+    }, query ? 200 : 0)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [collectionId, mediaApi, subjectQuery, subjectSearchOpen, subjectSearchRetry])
+
+  useEffect(() => {
+    setSubjectLabels({})
+    if (!collectionId || !activeUserIdsKey) return
+    const activeUserIds = activeUserIdsKey.split('\0')
+    const controller = new AbortController()
+    void Promise.all(
+      activeUserIds.map((id) =>
+        mediaApi.searchAclSubjects(
+          { subjectType: 'user', query: id, page: 1, perPage: 6 },
+          controller.signal,
+        ),
+      ),
+    ).then((pages) => {
+      if (controller.signal.aborted) return
+      const labels = pages.flatMap((page) => page.subjects)
+        .filter((subject) => activeUserIds.includes(subject.id))
+        .reduce<Record<string, string>>((next, subject) => {
+          next[subject.id] = subject.displayName
+          return next
+        }, {})
+      setSubjectLabels(labels)
+    }).catch(() => undefined)
+    return () => controller.abort()
+  }, [activeUserIdsKey, collectionId, mediaApi])
+
+  const subjectItems = useMemo<SearchableSelectItem[]>(() => {
+    const active = new Set(activeAcls.map((acl) => subjectKey(acl.subjectType, acl.subjectId)))
+    return [
+      ...activeAcls.map((acl) => ({
+        id: subjectKey(acl.subjectType, acl.subjectId),
+        label: acl.subjectType === 'role'
+          ? roleLabel(messages, acl.subjectId)
+          : subjectLabels[acl.subjectId] ?? messages.mediaSyncUnavailableSubject,
+        description: acl.subjectId,
+        section: 'selected' as const,
+        isDisabled: true,
+      })),
+      ...subjectSuggestions
+        .filter((subject) => !active.has(subjectKey(subject.type, subject.id)))
+        .map((subject) => ({
+          id: subjectKey(subject.type, subject.id),
+          label: subject.displayName,
+          description: subject.id,
+          section: subject.type,
+        })),
+    ]
+  }, [activeAcls, messages, subjectLabels, subjectSuggestions])
   const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? ''
   const filteredCollections = query
     ? collections.filter((item) =>
@@ -192,8 +262,9 @@ export function MediaSyncPage() {
       loading={loading}
       messages={messages}
       subjectQuery={subjectQuery}
-      subjectType={subjectType}
-      subjects={subjects}
+      subjectItems={subjectItems}
+      subjectLabels={subjectLabels}
+      subjectSearchState={subjectSearchState}
       onAddAcl={(item, subject) =>
         void mutate(
           () =>
@@ -202,7 +273,7 @@ export function MediaSyncPage() {
               { subjectType: subject.type, subjectId: subject.id },
               newKey(),
             ),
-          { closeDialog: false },
+          { closeDialog: false, after: () => setSubjectQuery('') },
         )
       }
       onDelete={(item) =>
@@ -222,8 +293,9 @@ export function MediaSyncPage() {
         })
       }
       onRetry={() => void load()}
+      onRetrySubjectSearch={() => setSubjectSearchRetry((value) => value + 1)}
+      onSubjectOpen={setSubjectSearchOpen}
       onSubjectQuery={setSubjectQuery}
-      onSubjectType={setSubjectType}
       onUnbind={(item) =>
         void mutate(() => mediaApi.unbind(item.collection.id, newKey()), { closeDialog: false })
       }
@@ -291,7 +363,6 @@ function MediaSyncList({
     <section className="page-stack cms-list-page">
       <h1 className="sr-only">{messages.mediaSync}</h1>
       <div className="list-toolbar">
-        <p className="media-sync-intro">{messages.mediaSyncDescription}</p>
         {loading || collections.length ? (
           <Button onPress={onCreate}>
             <Plus size={17} aria-hidden="true" />
@@ -398,16 +469,18 @@ type MediaSyncDetailProps = {
   loading: boolean
   messages: AdminMessages
   subjectQuery: string
-  subjectType: MediaSyncSubjectType
-  subjects: MediaSyncAclSubjectPage['subjects']
+  subjectItems: SearchableSelectItem[]
+  subjectLabels: Record<string, string>
+  subjectSearchState: 'idle' | 'loading' | 'ready' | 'error'
   onAddAcl: (item: MediaSyncManagedCollection, subject: MediaSyncAclSubjectPage['subjects'][number]) => void
   onDelete: (item: MediaSyncManagedCollection) => void
   onIssueCode: (item: MediaSyncManagedCollection) => void
   onRename: (item: MediaSyncManagedCollection) => void
   onRevokeAcl: (item: MediaSyncManagedCollection, aclId: string) => void
   onRetry: () => void
+  onRetrySubjectSearch: () => void
+  onSubjectOpen: (open: boolean) => void
   onSubjectQuery: (value: string) => void
-  onSubjectType: (value: MediaSyncSubjectType) => void
   onUnbind: (item: MediaSyncManagedCollection) => void
 }
 
@@ -418,16 +491,18 @@ function MediaSyncDetail({
   loading,
   messages,
   subjectQuery,
-  subjectType,
-  subjects,
+  subjectItems,
+  subjectLabels,
+  subjectSearchState,
   onAddAcl,
   onDelete,
   onIssueCode,
   onRename,
   onRevokeAcl,
   onRetry,
+  onRetrySubjectSearch,
+  onSubjectOpen,
   onSubjectQuery,
-  onSubjectType,
   onUnbind,
 }: MediaSyncDetailProps) {
   if (loading && !item) return <section className="page-stack" aria-busy="true" />
@@ -485,13 +560,12 @@ function MediaSyncDetail({
           <span className="mobile-action-label">{messages.rename}</span>
         </Button>
       </header>
-      <p className="media-sync-intro">{messages.mediaSyncDescription}</p>
       {actionError ? (
         <p className="form-error" role="alert">
           {actionError}
         </p>
       ) : null}
-      <div className="media-sync-detail-grid">
+      <div className="media-sync-editor-body">
         <section className="media-sync-card">
           <header>
             <div>
@@ -550,39 +624,37 @@ function MediaSyncDetail({
             </div>
             <strong>{activeAcls.length}</strong>
           </header>
-          <div className="media-sync-acl-search">
-            <Select
-              items={[
-                { id: 'user', label: messages.mediaSyncUsers },
-                { id: 'role', label: messages.mediaSyncRoles },
-              ]}
-              label={messages.mediaSyncSubjectType}
-              selectedKey={subjectType}
-              onSelectionChange={(key) => onSubjectType(key as MediaSyncSubjectType)}
-            />
-            <Field
-              label={messages.mediaSyncSearchSubjects}
-              value={subjectQuery}
-              onChange={onSubjectQuery}
-            />
-          </div>
-          {subjects.length ? (
-            <div className="media-sync-subject-results">
-              {subjects.map((subject) => {
-                const exists = activeAcls.some(
-                  (acl) => acl.subjectType === subject.type && acl.subjectId === subject.id,
-                )
-                return (
-                  <Button
-                    isDisabled={exists}
-                    key={`${subject.type}:${subject.id}`}
-                    variant="outline"
-                    onPress={() => onAddAcl(item, subject)}
-                  >
-                    {subject.displayName}
-                  </Button>
-                )
-              })}
+          <SearchableSelect
+            emptyText={messages.mediaSyncNoSubjectResults}
+            inputValue={subjectQuery}
+            isLoading={subjectSearchState === 'loading'}
+            items={subjectItems}
+            label={messages.mediaSyncSearchSubjects}
+            loadingText={messages.loading}
+            sectionLabels={{
+              selected: messages.mediaSyncSelectedSubjects,
+              user: messages.mediaSyncUsers,
+              role: messages.mediaSyncRoles,
+            }}
+            onInputChange={onSubjectQuery}
+            onOpenChange={onSubjectOpen}
+            onSelectionChange={(key) => {
+              const subject = subjectItems.find((candidate) => candidate.id === key)
+              if (!subject || subject.isDisabled) return
+              const separator = key.indexOf(':')
+              onAddAcl(item, {
+                id: key.slice(separator + 1),
+                type: key.slice(0, separator) as 'user' | 'role',
+                displayName: subject.label,
+              })
+            }}
+          />
+          {subjectSearchState === 'error' ? (
+            <div className="error-notice" role="alert">
+              <span>{messages.mediaSyncSearchError}</span>
+              <Button size="sm" variant="outline" onPress={onRetrySubjectSearch}>
+                {messages.retry}
+              </Button>
             </div>
           ) : null}
           {activeAcls.length ? (
@@ -596,8 +668,9 @@ function MediaSyncDetail({
                     <strong>
                       {acl.subjectType === 'role'
                         ? roleLabel(messages, acl.subjectId)
-                        : acl.subjectId}
+                        : subjectLabels[acl.subjectId] ?? messages.mediaSyncUnavailableSubject}
                     </strong>
+                    <small>{acl.subjectId}</small>
                   </span>
                   <Button size="sm" variant="ghost" onPress={() => onRevokeAcl(item, acl.id)}>
                     {messages.revoke}
@@ -609,28 +682,23 @@ function MediaSyncDetail({
             <p className="media-sync-empty-state">{messages.mediaSyncNoAcl}</p>
           )}
         </section>
-      </div>
-
-      <section className="media-sync-danger">
-        <div>
-          <h2>{messages.dangerZone}</h2>
-          <p>{messages.deleteMediaCollectionDescription}</p>
+        <div className="media-sync-actions">
+          <AlertDialog
+            cancelLabel={messages.cancel}
+            confirmLabel={messages.delete}
+            confirmVariant="danger"
+            description={messages.deleteMediaCollectionDescription}
+            title={messages.deleteMediaCollection}
+            trigger={
+              <Button variant="danger">
+                <Trash2 size={16} aria-hidden="true" />
+                {messages.deleteMediaCollection}
+              </Button>
+            }
+            onConfirm={() => onDelete(item)}
+          />
         </div>
-        <AlertDialog
-          cancelLabel={messages.cancel}
-          confirmLabel={messages.delete}
-          confirmVariant="danger"
-          description={messages.deleteMediaCollectionDescription}
-          title={messages.deleteMediaCollection}
-          trigger={
-            <Button variant="danger">
-              <Trash2 size={16} aria-hidden="true" />
-              {messages.deleteMediaCollection}
-            </Button>
-          }
-          onConfirm={() => onDelete(item)}
-        />
-      </section>
+      </div>
     </section>
   )
 }

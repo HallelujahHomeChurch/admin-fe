@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { permissionGroup, permissionMessageKey, roleMessageKey } from './rbac-catalog'
+import { canonicalRoleCodes, permissionGroup, permissionMessageKey, roleMessageKey } from './rbac-catalog'
 
 describe('RBAC catalog presentation', () => {
   it('maps all canonical roles to stable locale keys', () => {
     expect([
       'admin', 'website_editor', 'website_reader', 'notification_editor',
-      'notification_reader', 'iam_editor', 'iam_reader', 'user', 'media_sync_user',
+      'notification_reader', 'iam_editor', 'iam_reader', 'user', 'media_sync_manager', 'media_sync_user',
     ].map(roleMessageKey)).toEqual([
       'roleAdmin', 'roleWebsiteEditor', 'roleWebsiteReader', 'roleNotificationEditor',
-      'roleNotificationReader', 'roleIamEditor', 'roleIamReader', 'roleUser', 'roleMediaSyncUser',
+      'roleNotificationReader', 'roleIamEditor', 'roleIamReader', 'roleUser',
+      'roleMediaSyncManager', 'roleMediaSyncViewer',
     ])
+    expect(canonicalRoleCodes).toContain('media_sync_manager')
+    expect(canonicalRoleCodes).toContain('media_sync_user')
   })
 
   it('groups known permissions by product boundary', () => {
