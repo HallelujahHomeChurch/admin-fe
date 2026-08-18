@@ -336,6 +336,7 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
       if (!active.current) return
       setItems((current) => current.map((item) => item.id === saved.id ? saved : item))
       setRenameItem(null)
+      setSearchError(false)
       const refreshed = await refreshCurrentQuery()
       if (!active.current) return
       toast.add({ message: messages.mediaRenamed, tone: 'success' })

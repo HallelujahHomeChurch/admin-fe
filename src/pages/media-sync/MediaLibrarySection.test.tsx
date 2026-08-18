@@ -549,19 +549,20 @@ describe('MediaLibrarySection', () => {
     expect(screen.getByText('檔案已重新命名。')).toBeInTheDocument()
   })
 
-  it('keeps a committed rename and success semantics when query refresh fails', async () => {
+  it('replaces a stale search error with a refresh warning after a committed rename', async () => {
     const mediaApi = api()
     const source = { ...item('source'), displayName: 'foo.jpg' }
     const list = vi.spyOn(mediaApi, 'listCollectionItems')
       .mockResolvedValueOnce({ items: [source], hasMore: false })
-      .mockResolvedValueOnce({ items: [source], hasMore: false })
-      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('search offline'))
+      .mockRejectedValueOnce(new Error('refresh offline'))
     vi.spyOn(mediaApi, 'renameCollectionItem').mockResolvedValue({ ...source, displayName: 'bar.jpg' })
     render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
 
     await screen.findByText('foo.jpg')
     fireEvent.change(screen.getByRole('searchbox', { name: '搜尋媒體檔案' }), { target: { value: 'foo' } })
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('無法搜尋媒體檔案，目前的結果已保留。')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('option', { name: 'foo.jpg' }))
     await userEvent.click(screen.getByRole('button', { name: '重新命名' }))
     const dialog = screen.getByRole('dialog')
@@ -572,6 +573,7 @@ describe('MediaLibrarySection', () => {
     expect(await screen.findByText('bar.jpg')).toBeInTheDocument()
     expect(screen.getByText('檔案已重新命名。')).toBeInTheDocument()
     expect(screen.getByText('已對目前可用檔案完成請求，但無法重新整理目前清單。')).toBeInTheDocument()
+    expect(screen.queryByText('無法搜尋媒體檔案，目前的結果已保留。')).not.toBeInTheDocument()
     expect(screen.queryByText('無法完成操作，目前的檔案與選取項目已保留，請重試。')).not.toBeInTheDocument()
   })
 
