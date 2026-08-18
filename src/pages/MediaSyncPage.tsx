@@ -37,6 +37,10 @@ function subjectKey(type: 'user' | 'role', id: string) {
   return `${type}:${id}`
 }
 
+function userSubjectLabel(subject: { displayName: string; email?: string }) {
+  return subject.email ? `${subject.displayName} · ${subject.email}` : subject.displayName
+}
+
 export function MediaSyncPage() {
   const { accessToken, api } = useAuth()
   const { messages } = useLocale()
@@ -62,7 +66,7 @@ export function MediaSyncPage() {
   const [name, setName] = useState('')
   const [subjectQuery, setSubjectQuery] = useState('')
   const [subjectSuggestions, setSubjectSuggestions] = useState<MediaSyncAclSubjectPage['subjects']>([])
-  const [subjectLabels, setSubjectLabels] = useState<Record<string, string>>({})
+  const [subjectUsers, setSubjectUsers] = useState<Record<string, { displayName: string; email?: string }>>({})
   const [subjectSearchState, setSubjectSearchState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [subjectSearchOpen, setSubjectSearchOpen] = useState(false)
   const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
@@ -193,7 +197,7 @@ export function MediaSyncPage() {
   }, [collectionId, mediaApi, subjectQuery, subjectSearchOpen, subjectSearchRetry])
 
   useEffect(() => {
-    setSubjectLabels({})
+    setSubjectUsers({})
     if (!collectionId || !activeUserIdsKey) return
     const activeUserIds = activeUserIdsKey.split('\0')
     const controller = new AbortController()
@@ -206,13 +210,13 @@ export function MediaSyncPage() {
       ),
     ).then((pages) => {
       if (controller.signal.aborted) return
-      const labels = pages.flatMap((page) => page.subjects)
-        .filter((subject) => activeUserIds.includes(subject.id))
-        .reduce<Record<string, string>>((next, subject) => {
-          next[subject.id] = subject.displayName
-          return next
-        }, {})
-      setSubjectLabels(labels)
+      const users: Record<string, { displayName: string; email?: string }> = {}
+      for (const subject of pages.flatMap((page) => page.subjects)) {
+        if (subject.type === 'user' && activeUserIds.includes(subject.id)) {
+          users[subject.id] = { displayName: subject.displayName, email: subject.email }
+        }
+      }
+      setSubjectUsers(users)
     }).catch(() => undefined)
     return () => controller.abort()
   }, [activeUserIdsKey, collectionId, mediaApi])
@@ -224,8 +228,9 @@ export function MediaSyncPage() {
         id: subjectKey(acl.subjectType, acl.subjectId),
         label: acl.subjectType === 'role'
           ? roleLabel(messages, acl.subjectId)
-          : subjectLabels[acl.subjectId] ?? messages.mediaSyncUnavailableSubject,
-        description: acl.subjectId,
+          : subjectUsers[acl.subjectId]
+            ? userSubjectLabel(subjectUsers[acl.subjectId])
+            : messages.mediaSyncUnavailableSubject,
         section: 'selected' as const,
         isDisabled: true,
       })),
@@ -233,12 +238,13 @@ export function MediaSyncPage() {
         .filter((subject) => !active.has(subjectKey(subject.type, subject.id)))
         .map((subject) => ({
           id: subjectKey(subject.type, subject.id),
-          label: subject.displayName,
-          description: subject.id,
+          label: subject.type === 'role'
+            ? roleLabel(messages, subject.id)
+            : userSubjectLabel(subject),
           section: subject.type,
         })),
     ]
-  }, [activeAcls, messages, subjectLabels, subjectSuggestions])
+  }, [activeAcls, messages, subjectSuggestions, subjectUsers])
   const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? ''
   const filteredCollections = query
     ? collections.filter((item) =>
@@ -263,7 +269,7 @@ export function MediaSyncPage() {
       messages={messages}
       subjectQuery={subjectQuery}
       subjectItems={subjectItems}
-      subjectLabels={subjectLabels}
+      subjectUsers={subjectUsers}
       subjectSearchState={subjectSearchState}
       onAddAcl={(item, subject) =>
         void mutate(
@@ -363,6 +369,7 @@ function MediaSyncList({
     <section className="page-stack cms-list-page">
       <h1 className="sr-only">{messages.mediaSync}</h1>
       <div className="list-toolbar">
+        <span />
         {loading || collections.length ? (
           <Button onPress={onCreate}>
             <Plus size={17} aria-hidden="true" />
@@ -470,7 +477,7 @@ type MediaSyncDetailProps = {
   messages: AdminMessages
   subjectQuery: string
   subjectItems: SearchableSelectItem[]
-  subjectLabels: Record<string, string>
+  subjectUsers: Record<string, { displayName: string; email?: string }>
   subjectSearchState: 'idle' | 'loading' | 'ready' | 'error'
   onAddAcl: (item: MediaSyncManagedCollection, subject: MediaSyncAclSubjectPage['subjects'][number]) => void
   onDelete: (item: MediaSyncManagedCollection) => void
@@ -492,7 +499,7 @@ function MediaSyncDetail({
   messages,
   subjectQuery,
   subjectItems,
-  subjectLabels,
+  subjectUsers,
   subjectSearchState,
   onAddAcl,
   onDelete,
@@ -591,7 +598,7 @@ function MediaSyncDetail({
                 confirmVariant="danger"
                 description={messages.unbindMediaSyncDescription}
                 title={messages.unbindMediaSync}
-                trigger={<Button variant="outline">{messages.unbindMediaSync}</Button>}
+                trigger={<Button className="media-sync-unbind-action" variant="outline">{messages.unbindMediaSync}</Button>}
                 onConfirm={() => onUnbind(item)}
               />
             </>
@@ -624,31 +631,33 @@ function MediaSyncDetail({
             </div>
             <strong>{activeAcls.length}</strong>
           </header>
-          <SearchableSelect
-            emptyText={messages.mediaSyncNoSubjectResults}
-            inputValue={subjectQuery}
-            isLoading={subjectSearchState === 'loading'}
-            items={subjectItems}
-            label={messages.mediaSyncSearchSubjects}
-            loadingText={messages.loading}
-            sectionLabels={{
-              selected: messages.mediaSyncSelectedSubjects,
-              user: messages.mediaSyncUsers,
-              role: messages.mediaSyncRoles,
-            }}
-            onInputChange={onSubjectQuery}
-            onOpenChange={onSubjectOpen}
-            onSelectionChange={(key) => {
-              const subject = subjectItems.find((candidate) => candidate.id === key)
-              if (!subject || subject.isDisabled) return
-              const separator = key.indexOf(':')
-              onAddAcl(item, {
-                id: key.slice(separator + 1),
-                type: key.slice(0, separator) as 'user' | 'role',
-                displayName: subject.label,
-              })
-            }}
-          />
+          <div className="media-sync-subject-picker">
+            <SearchableSelect
+              emptyText={messages.mediaSyncNoSubjectResults}
+              inputValue={subjectQuery}
+              isLoading={subjectSearchState === 'loading'}
+              items={subjectItems}
+              label={messages.mediaSyncSearchSubjects}
+              loadingText={messages.loading}
+              sectionLabels={{
+                selected: messages.mediaSyncSelectedSubjects,
+                user: messages.mediaSyncUsers,
+                role: messages.mediaSyncRoles,
+              }}
+              onInputChange={onSubjectQuery}
+              onOpenChange={onSubjectOpen}
+              onSelectionChange={(key) => {
+                const subject = subjectItems.find((candidate) => candidate.id === key)
+                if (!subject || subject.isDisabled) return
+                const separator = key.indexOf(':')
+                onAddAcl(item, {
+                  id: key.slice(separator + 1),
+                  type: key.slice(0, separator) as 'user' | 'role',
+                  displayName: subject.label,
+                })
+              }}
+            />
+          </div>
           {subjectSearchState === 'error' ? (
             <div className="error-notice" role="alert">
               <span>{messages.mediaSyncSearchError}</span>
@@ -668,7 +677,7 @@ function MediaSyncDetail({
                     <strong>
                       {acl.subjectType === 'role'
                         ? roleLabel(messages, acl.subjectId)
-                        : subjectLabels[acl.subjectId] ?? messages.mediaSyncUnavailableSubject}
+                        : subjectUsers[acl.subjectId]?.displayName ?? messages.mediaSyncUnavailableSubject}
                     </strong>
                     <small>{acl.subjectId}</small>
                   </span>

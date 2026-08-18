@@ -1538,6 +1538,14 @@ textarea:focus-visible {
   font-size: 13px;
 }
 
+.media-sync-unbind-action {
+  justify-self: start;
+}
+
+.media-sync-subject-picker {
+  width: min(440px, 100%);
+}
+
 .media-sync-pending-state {
   border-left: 3px solid var(--color-warning);
   padding-left: 14px;

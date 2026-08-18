@@ -38,7 +38,10 @@ export type MediaSyncCollectionPage = {
 }
 
 export type MediaSyncAclSubjectPage = {
-  subjects: Array<{ id: string; type: MediaSyncSubjectType; displayName: string }>
+  subjects: Array<
+    | { id: string; type: 'user'; displayName: string; email?: string }
+    | { id: string; type: 'role'; displayName: string }
+  >
   page: number
   perPage: number
   hasMore: boolean
