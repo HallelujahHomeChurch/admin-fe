@@ -40,7 +40,11 @@ describe('MediaSyncPage', () => {
     renderPage()
     expect(await screen.findByText('Sunday media')).toBeInTheDocument()
     expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'createMediaCollection' }))
+    const createButton = screen.getByRole('button', { name: 'createMediaCollection' })
+    const toolbar = createButton.closest('.list-toolbar')
+    expect(toolbar?.firstElementChild?.tagName).toBe('SPAN')
+    expect(toolbar?.lastElementChild).toBe(createButton)
+    await userEvent.click(createButton)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByLabelText('mediaCollectionName')).toBeInTheDocument()
   })
@@ -171,6 +175,8 @@ describe('MediaSyncPage', () => {
     expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
     expect(screen.queryByText('dangerZone')).not.toBeInTheDocument()
     expect(screen.queryByText('deleteMediaCollectionDescription')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'unbindMediaSync' })).toHaveClass('media-sync-unbind-action')
+    expect(screen.getByRole('combobox', { name: 'mediaSyncSearchSubjects' }).closest('.media-sync-subject-picker')).not.toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('deleteMediaCollectionDescription')
   })
@@ -186,9 +192,9 @@ describe('MediaSyncPage', () => {
     })
     const search = vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => ({
       subjects: input.query === userId
-        ? [{ id: userId, type: 'user', displayName: 'Ada Lovelace' }]
+        ? [{ id: userId, type: 'user', displayName: 'Ada Lovelace', email: 'ada@example.com' }]
         : input.subjectType === 'user'
-          ? [{ id: 'user-2', type: 'user', displayName: 'Grace Hopper' }]
+          ? [{ id: 'user-2', type: 'user', displayName: 'Grace Hopper', email: 'grace@example.com' }]
           : [{ id: 'website_reader', type: 'role', displayName: 'Website reader' }],
       page: 1,
       perPage: 6,
@@ -210,12 +216,39 @@ describe('MediaSyncPage', () => {
     )
     expect(search.mock.calls.filter(([input]) => input.query === '')).toHaveLength(2)
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      `Ada Lovelace${userId}`,
-      'roleMediaSyncViewermedia_sync_user',
-      'Grace Hopperuser-2',
-      'Website readerwebsite_reader',
+      'Ada Lovelace · ada@example.com',
+      'roleMediaSyncViewer',
+      'Grace Hopper · grace@example.com',
+      'roleWebsiteReader',
     ])
     expect(listCollections).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps user results visible when searching by email', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({
+      collections: [managedCollection([])],
+      hasMore: false,
+    })
+    const search = vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => ({
+      subjects: input.subjectType === 'user' && input.query === 'grace@example.com'
+        ? [{ id: 'user-2', type: 'user', displayName: 'Grace Hopper', email: 'grace@example.com' }]
+        : [],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    }))
+
+    renderPage('/media-sync/collection-1')
+    await screen.findByRole('heading', { name: 'Sunday media' })
+    const input = screen.getByRole('combobox', { name: 'mediaSyncSearchSubjects' })
+    await userEvent.click(input)
+    await userEvent.type(input, 'grace@example.com')
+
+    expect(await screen.findByRole('option', { name: /Grace Hopper.*grace@example.com/ })).toBeInTheDocument()
+    expect(search).toHaveBeenCalledWith(
+      { subjectType: 'user', query: 'grace@example.com', page: 1, perPage: 6 },
+      expect.any(AbortSignal),
+    )
   })
 
   it('debounces a query and aborts both earlier suggestion requests', async () => {
