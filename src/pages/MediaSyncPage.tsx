@@ -37,10 +37,6 @@ function subjectKey(type: 'user' | 'role', id: string) {
   return `${type}:${id}`
 }
 
-function userSubjectLabel(subject: { displayName: string; email?: string }) {
-  return subject.email ? `${subject.displayName} · ${subject.email}` : subject.displayName
-}
-
 export function MediaSyncPage() {
   const { accessToken, api } = useAuth()
   const { messages } = useLocale()
@@ -224,23 +220,26 @@ export function MediaSyncPage() {
   const subjectItems = useMemo<SearchableSelectItem[]>(() => {
     const active = new Set(activeAcls.map((acl) => subjectKey(acl.subjectType, acl.subjectId)))
     return [
-      ...activeAcls.map((acl) => ({
-        id: subjectKey(acl.subjectType, acl.subjectId),
-        label: acl.subjectType === 'role'
-          ? roleLabel(messages, acl.subjectId)
-          : subjectUsers[acl.subjectId]
-            ? userSubjectLabel(subjectUsers[acl.subjectId])
-            : messages.mediaSyncUnavailableSubject,
-        section: 'selected' as const,
-        isDisabled: true,
-      })),
+      ...activeAcls.map((acl) => {
+        const user = acl.subjectType === 'user' ? subjectUsers[acl.subjectId] : undefined
+        return {
+          id: subjectKey(acl.subjectType, acl.subjectId),
+          label: acl.subjectType === 'role'
+            ? roleLabel(messages, acl.subjectId)
+            : user?.displayName ?? messages.mediaSyncUnavailableSubject,
+          ...(user?.email ? { description: user.email } : {}),
+          section: 'selected' as const,
+          isDisabled: true,
+        }
+      }),
       ...subjectSuggestions
         .filter((subject) => !active.has(subjectKey(subject.type, subject.id)))
         .map((subject) => ({
           id: subjectKey(subject.type, subject.id),
           label: subject.type === 'role'
             ? roleLabel(messages, subject.id)
-            : userSubjectLabel(subject),
+            : subject.displayName,
+          ...(subject.type === 'user' && subject.email ? { description: subject.email } : {}),
           section: subject.type,
         })),
     ]
@@ -639,6 +638,7 @@ function MediaSyncDetail({
               items={subjectItems}
               label={messages.mediaSyncSearchSubjects}
               loadingText={messages.loading}
+              placeholder={messages.mediaSyncSelectSubject}
               sectionLabels={{
                 selected: messages.mediaSyncSelectedSubjects,
                 user: messages.mediaSyncUsers,
