@@ -156,7 +156,8 @@ describe('App', () => {
 		window.history.pushState({}, '', '/')
 		render(<App config={{ mockApi: true }} />)
 
-		await userEvent.click(await screen.findByRole('button', { name: /account menu/i }))
+		await screen.findByRole('heading', { name: 'Overview' })
+		await userEvent.click(screen.getByRole('button', { name: /account menu/i }))
 		await userEvent.click(screen.getByRole('menuitem', { name: /sign out/i }))
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Unable to sign out. Try again.')
