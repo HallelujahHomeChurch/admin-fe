@@ -1775,11 +1775,11 @@ textarea:focus-visible {
   background: var(--color-paper);
 }
 
-.media-library-table tbody [role="option"] {
+.media-library-table tbody [role="row"] {
   cursor: default;
 }
 
-.media-library-table tbody [role="option"]:focus-visible {
+.media-library-table tbody [role="row"]:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }

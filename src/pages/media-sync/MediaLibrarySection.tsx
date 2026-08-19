@@ -59,11 +59,13 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
   const listController = useRef<AbortController | null>(null)
   const downloadController = useRef<AbortController | null>(null)
   const requestGeneration = useRef(0)
+  const queryRef = useRef(query)
   const contextTriggerRef = useRef<HTMLElement | null>(null)
   const refreshRef = useRef<() => void>(() => undefined)
   const active = useRef(true)
 
   itemsRef.current = items
+  queryRef.current = query
 
   function invalidateListRequests() {
     requestGeneration.current += 1
@@ -125,6 +127,7 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
     listController.current = controller
     const search = query.trim()
     const run = () => {
+      if (controller.signal.aborted || generation !== requestGeneration.current) return
       setLoading(true)
       setSearchError(false)
       void api.listCollectionItems(collectionId, {
@@ -163,7 +166,7 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
     listController.current = controller
     setLoading(true)
     try {
-      const search = query.trim()
+      const search = queryRef.current.trim()
       const page = await api.listCollectionItems(collectionId, {
         ...(search ? { query: search } : {}), limit: 100, signal: controller.signal,
       })
@@ -589,7 +592,7 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
         <div className="media-library-table-frame" data-view={view} onClick={(event) => {
           if (event.currentTarget === event.target) setSelection({ selectedIds: new Set() })
         }}>
-          <table aria-label={messages.mediaLibrary} className="data-table media-library-table">
+          <table aria-label={messages.mediaLibrary} aria-multiselectable="true" className="data-table media-library-table" role="grid">
             <thead><tr><th data-column-kind="primary">{messages.fileName}</th><th>{messages.fileType}</th><th>{messages.fileSize}</th><th>{messages.createdAt}</th><th>{messages.retentionState}</th></tr></thead>
             <tbody aria-busy={loading}>
               {items.map((item) => (
@@ -598,7 +601,7 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
                   aria-selected={selection.selectedIds.has(item.id)}
                   className={selection.selectedIds.has(item.id) ? 'is-selected' : undefined}
                   key={item.id}
-                  role="option"
+                  role="row"
                   ref={(element) => setItemElement(item.id, element, itemElements)}
                   tabIndex={selection.focusedId === item.id || (!selection.focusedId && item === items[0]) ? 0 : -1}
                   onClick={(event) => { event.stopPropagation(); event.currentTarget.focus(); select(item, event) }}

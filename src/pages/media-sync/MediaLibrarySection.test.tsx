@@ -161,9 +161,12 @@ describe('MediaLibrarySection', () => {
       await userEvent.click(screen.getByRole('button', { name: '檢視方式' }))
       const choice = screen.getByRole('menuitemradio', { name: label })
       await userEvent.click(choice)
-      expect(library).toHaveAttribute('data-view', mode)
+      const surface = mode === 'list'
+        ? screen.getByRole('grid', { name: '媒體檔案' }).closest('.media-library-table-frame')
+        : screen.getByRole('listbox', { name: '媒體檔案' })
+      expect(surface).toHaveAttribute('data-view', mode)
       expect(screen.getByRole('button', { name: '檢視方式' })).toHaveAttribute('data-view-icon', icon)
-      expect(screen.getByRole('option', { name: /one\.jpg/ })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole(mode === 'list' ? 'row' : 'option', { name: /one\.jpg/ })).toHaveAttribute('aria-selected', 'true')
     }
     expect(localStorage.getItem('hhc-admin-media-view-mode')).toBe('large')
   })
@@ -230,14 +233,19 @@ describe('MediaLibrarySection', () => {
     await screen.findByText('one.jpg')
     await userEvent.click(screen.getByRole('button', { name: '檢視方式' }))
     await userEvent.click(screen.getByRole('menuitemradio', { name: '清單' }))
-    const table = screen.getByRole('table', { name: '媒體檔案' })
+    const table = screen.getByRole('grid', { name: '媒體檔案' })
+    expect(table.tagName).toBe('TABLE')
+    expect(table).toHaveAttribute('aria-multiselectable', 'true')
     expect(within(table).getByRole('columnheader', { name: '檔案名稱' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: '類型' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: '檔案大小' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: '建立時間' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: '保留狀態' })).toBeInTheDocument()
-    expect(within(table).getByTestId('list-icon-one')).toBeInTheDocument()
-    expect(within(table).queryByTestId('thumbnail-one')).not.toBeInTheDocument()
+    const row = within(table).getByRole('row', { name: 'one.jpg' })
+    expect(within(row).getByTestId('list-icon-one')).toBeInTheDocument()
+    expect(within(row).queryByTestId('thumbnail-one')).not.toBeInTheDocument()
+    fireEvent.click(row)
+    expect(row).toHaveAttribute('aria-selected', 'true')
 
     await userEvent.click(screen.getByRole('button', { name: '檢視方式' }))
     await userEvent.click(screen.getByRole('menuitemradio', { name: '小圖示' }))
@@ -372,6 +380,28 @@ describe('MediaLibrarySection', () => {
     expect(list).toHaveBeenLastCalledWith('collection-1', {
       query: 'new', limit: 100, signal: expect.any(AbortSignal),
     })
+  })
+
+  it('does not let a superseded debounced search restore loading after manual refresh', async () => {
+    const mediaApi = api()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('old')], hasMore: false })
+      .mockResolvedValueOnce({ items: [item('fresh')], hasMore: false })
+    const { rerender } = render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" />)
+    await screen.findByText('old.jpg')
+    vi.useFakeTimers()
+
+    rerender(<MediaLibrarySection api={mediaApi} collectionId="collection-1" query="new" />)
+    fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
+    await act(async () => undefined)
+    expect(screen.getByText('fresh.jpg')).toBeInTheDocument()
+
+    await act(async () => {
+      vi.advanceTimersByTime(250)
+      await Promise.resolve()
+    })
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('listbox', { name: '媒體檔案' })).toHaveAttribute('aria-busy', 'false')
   })
 
   it('requests thumbnails only after intersection and renders safe native previews', async () => {
@@ -595,6 +625,37 @@ describe('MediaLibrarySection', () => {
     expect(screen.getByRole('button', { name: '取消永久保留' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'two.jpg' })).not.toBeInTheDocument()
     expect(screen.getByText('已更新目前可用檔案的永久保留設定。')).toBeInTheDocument()
+  })
+
+  it('uses the latest route query for authoritative refresh after a pending mutation', async () => {
+    const mediaApi = api()
+    const mutation = deferred<void>()
+    const pendingSearch = deferred<ManagedMediaPage>()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
+      .mockImplementationOnce(() => pendingSearch.promise)
+      .mockResolvedValueOnce({ items: [{ ...item('latest'), retentionExempt: true }], hasMore: false })
+    vi.spyOn(mediaApi, 'setCollectionItemsRetention').mockImplementation(() => mutation.promise)
+    const { rerender } = render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" query="old" />)
+    await userEvent.click(await screen.findByRole('option', { name: 'one.jpg' }))
+    await userEvent.click(screen.getByRole('button', { name: '永久保留' }))
+    vi.useFakeTimers()
+
+    rerender(<MediaLibrarySection api={mediaApi} collectionId="collection-1" query="new" />)
+    await act(async () => {
+      vi.advanceTimersByTime(250)
+      await Promise.resolve()
+    })
+    const staleSignal = list.mock.calls[1]![1]!.signal
+    await act(async () => mutation.resolve())
+
+    expect(staleSignal?.aborted).toBe(true)
+    expect(list).toHaveBeenLastCalledWith('collection-1', {
+      query: 'new', limit: 100, signal: expect.any(AbortSignal),
+    })
+    expect(screen.getByText('latest.jpg')).toBeInTheDocument()
+    await act(async () => pendingSearch.resolve({ items: [item('stale')], hasMore: false }))
+    expect(screen.queryByText('stale.jpg')).not.toBeInTheDocument()
   })
 
   it('reports a committed permanent request separately when its authoritative refresh fails', async () => {
@@ -822,7 +883,9 @@ describe('MediaLibrarySection', () => {
     expect(remove).toHaveBeenCalledWith('collection-1', ['one', 'two'], expect.any(String))
     expect(screen.queryByText('one.jpg')).not.toBeInTheDocument()
     expect(screen.queryByText('two.jpg')).not.toBeInTheDocument()
-    expect(await screen.findByText(/1.*1/)).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Notifications' })).findByText(
+      '已刪除 1 個檔案；1 個檔案先前已移除。',
+    )).toBeInTheDocument()
   })
 
   it('deletes the immutable selection snapshot captured when confirmation opens', async () => {
@@ -857,7 +920,7 @@ describe('MediaLibrarySection', () => {
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '永久刪除' }))
 
     expect(screen.queryByRole('option', { name: 'one.jpg' })).not.toBeInTheDocument()
-    expect(screen.getByText('已刪除 1 個檔案。')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Notifications' })).getByText('已刪除 1 個檔案。')).toBeInTheDocument()
     expect(screen.queryByText(/0 個檔案先前已移除/)).not.toBeInTheDocument()
     expect(screen.getByText('已對目前可用檔案完成請求，但無法重新整理目前清單。')).toBeInTheDocument()
     expect(screen.queryByText('無法完成操作，目前的檔案與選取項目已保留，請重試。')).not.toBeInTheDocument()
