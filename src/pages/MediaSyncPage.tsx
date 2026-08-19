@@ -659,6 +659,7 @@ function MediaSyncDetail({
             </div>
           )}
           <CollectionRetention
+            key={item.collection.id}
             collection={item.collection}
             mediaApi={mediaApi}
             messages={messages}
@@ -715,25 +716,28 @@ function MediaSyncDetail({
           ) : null}
           {activeAcls.length ? (
             <ul className="media-sync-acl-chips">
-              {activeAcls.map((acl) => (
-                <li key={acl.id}>
-                  <span>
-                    {acl.subjectType === 'role'
-                      ? roleLabel(messages, acl.subjectId)
-                      : subjectUsers[acl.subjectId]?.displayName ?? messages.mediaSyncUnavailableSubject}
-                    {acl.subjectType === 'user' && subjectUsers[acl.subjectId]?.email ? (
-                      <small>{subjectUsers[acl.subjectId].email}</small>
-                    ) : null}
-                  </span>
-                  <IconButton
-                    aria-label={messages.revoke}
-                    icon={<X size={14} aria-hidden="true" />}
-                    size="sm"
-                    variant="ghost"
-                    onPress={() => onRevokeAcl(item, acl.id)}
-                  />
-                </li>
-              ))}
+              {activeAcls.map((acl) => {
+                const subjectLabel = acl.subjectType === 'role'
+                  ? roleLabel(messages, acl.subjectId)
+                  : subjectUsers[acl.subjectId]?.displayName ?? messages.mediaSyncUnavailableSubject
+                return (
+                  <li key={acl.id}>
+                    <span>
+                      {subjectLabel}
+                      {acl.subjectType === 'user' && subjectUsers[acl.subjectId]?.email ? (
+                        <small>{subjectUsers[acl.subjectId].email}</small>
+                      ) : null}
+                    </span>
+                    <IconButton
+                      aria-label={`${messages.revoke} ${subjectLabel}`}
+                      icon={<X size={14} aria-hidden="true" />}
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => onRevokeAcl(item, acl.id)}
+                    />
+                  </li>
+                )
+              })}
             </ul>
           ) : (
             <p className="media-sync-empty-state">{messages.mediaSyncNoAcl}</p>
@@ -768,6 +772,7 @@ function CollectionRetention({
   const [error, setError] = useState(false)
   const days = Number(value)
   const valid = Number.isSafeInteger(days) && days >= 1 && days <= 365
+  const isReduction = valid && days < collection.retentionDays
 
   useEffect(() => setValue(String(collection.retentionDays)), [collection.retentionDays])
 
@@ -797,6 +802,7 @@ function CollectionRetention({
       </TextField>
       <Button type="submit" isDisabled={!valid} isPending={saving}>{messages.save}</Button>
       {!valid ? <p className="form-error">{messages.retentionDaysInvalid}</p> : null}
+      {isReduction ? <p className="media-sync-code-warning">{messages.retentionReductionWarning}</p> : null}
       {error ? <p className="form-error" role="alert">{messages.saveMediaSyncError}</p> : null}
     </Form>
   )

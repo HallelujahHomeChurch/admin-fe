@@ -76,6 +76,12 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
     }
   }, [])
 
+  useLayoutEffect(() => {
+    invalidateListRequests()
+    setCursor(undefined)
+    setHasMore(false)
+  }, [api, collectionId, query])
+
   const requestThumbnail = useCallback((item: ManagedMediaItem) => {
     if (!supportsThumbnail(item) || attemptedThumbnails.current.has(item.id)) return
     attemptedThumbnails.current.add(item.id)
@@ -175,7 +181,7 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
   }
 
   async function loadMore() {
-    if (!cursor || loading) return
+    if (!cursor || !hasMore || loading) return
     loadMoreController.current?.abort()
     const controller = new AbortController()
     const generation = requestGeneration.current

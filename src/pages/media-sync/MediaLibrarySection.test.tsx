@@ -286,6 +286,54 @@ describe('MediaLibrarySection', () => {
     expect(screen.queryByText('stale.jpg')).not.toBeInTheDocument()
   })
 
+  it('invalidates stale pagination before loading a changed route query', async () => {
+    const mediaApi = api()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('old')], cursor: 'old-cursor', hasMore: true })
+      .mockResolvedValueOnce({ items: [item('new')], hasMore: false })
+    const { rerender } = render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" />)
+
+    expect(await screen.findByText('old.jpg')).toBeInTheDocument()
+    vi.useFakeTimers()
+    rerender(<MediaLibrarySection api={mediaApi} collectionId="collection-1" query="new" />)
+
+    expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
+    await act(async () => {
+      vi.advanceTimersByTime(250)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(list).toHaveBeenLastCalledWith('collection-1', {
+      query: 'new', limit: 100, signal: expect.any(AbortSignal),
+    })
+    expect(screen.getByText('new.jpg')).toBeInTheDocument()
+    expect(screen.queryByText('old.jpg')).not.toBeInTheDocument()
+  })
+
+  it('keeps visible results and reports a failed route search after invalidating pagination', async () => {
+    const mediaApi = api()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('old')], cursor: 'old-cursor', hasMore: true })
+      .mockRejectedValueOnce(new Error('offline'))
+    const { rerender } = render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" />)
+
+    expect(await screen.findByText('old.jpg')).toBeInTheDocument()
+    vi.useFakeTimers()
+    rerender(<MediaLibrarySection api={mediaApi} collectionId="collection-1" query="new" />)
+
+    expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
+    await act(async () => {
+      vi.advanceTimersByTime(250)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(screen.getByText('無法搜尋媒體檔案，目前的結果已保留。')).toBeInTheDocument()
+    expect(screen.getByText('old.jpg')).toBeInTheDocument()
+    expect(list).toHaveBeenLastCalledWith('collection-1', {
+      query: 'new', limit: 100, signal: expect.any(AbortSignal),
+    })
+  })
+
   it('requests thumbnails only after intersection and renders safe native previews', async () => {
     const mediaApi = api()
     const image = item('image', 'image/png')

@@ -208,7 +208,7 @@ describe('MediaSyncPage', () => {
     expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
     expect(within(aclCard).getByRole('list').closest('.media-sync-acl-chips')).not.toBeNull()
     expect(within(aclCard).getAllByText('roleMediaSyncViewer')).toHaveLength(2)
-    expect(within(aclCard).getByRole('button', { name: 'revoke' })).toBeInTheDocument()
+    expect(within(aclCard).getByRole('button', { name: 'revoke roleMediaSyncViewer' })).toBeInTheDocument()
     expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
     expect(screen.queryByText('dangerZone')).not.toBeInTheDocument()
     expect(screen.queryByText('deleteMediaCollectionDescription')).not.toBeInTheDocument()
@@ -251,6 +251,42 @@ describe('MediaSyncPage', () => {
     renderPage('/media-sync/collection-1')
 
     expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
+  })
+
+  it('warns before lowering a saved retention period while cleanup remains inactive', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
+      collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
+    }], hasMore: false })))
+
+    renderPage('/media-sync/collection-1')
+
+    const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '7')
+
+    expect(screen.getByText('retentionReductionWarning')).toBeInTheDocument()
+    expect(screen.getByText('retentionCleanupInactive')).toBeInTheDocument()
+  })
+
+  it('resets an unsaved retention value when directly switching to another same-retention collection', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({
+      collections: [
+        { collection: collection('collection-1', 'Sunday media'), acls: [], binding: null, pendingBinding: null },
+        { collection: collection('collection-2', 'Youth media'), acls: [], binding: null, pendingBinding: null },
+      ],
+      hasMore: false,
+    })
+
+    const { router } = renderPage('/media-sync/collection-1')
+    const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '7')
+
+    await act(async () => router.navigate('/media-sync/collection-2'))
+
+    expect(await screen.findByRole('heading', { name: 'Youth media', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
+    expect(screen.queryByText('retentionReductionWarning')).not.toBeInTheDocument()
   })
 
   it('keeps a saved retention value when navigating back to the list and reopening the collection', async () => {
@@ -491,7 +527,7 @@ describe('MediaSyncPage', () => {
 
     renderPage('/media-sync/collection-1')
     await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
+    await userEvent.click(screen.getByRole('button', { name: 'revoke mediaSyncUnavailableSubject' }))
     expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
     await act(async () => resolveRevoke())
     expect(await screen.findByText('mediaSyncNoAcl')).toBeInTheDocument()
@@ -528,7 +564,7 @@ describe('MediaSyncPage', () => {
 
     renderPage('/media-sync/collection-1')
     await waitFor(() => expect(within(screen.getByRole('list')).getByText('Ada Lovelace')).toBeInTheDocument())
-    await userEvent.click(screen.getAllByRole('button', { name: 'revoke' })[1])
+    await userEvent.click(screen.getByRole('button', { name: 'revoke Grace Hopper' }))
 
     await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
     expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument()
@@ -680,5 +716,5 @@ function renderPage(initialEntry = '/media-sync', withLayout = false) {
       { path: '/media-sync/:collectionId', element: <MediaSyncPage /> },
     ]),
   ], { initialEntries: [initialEntry] })
-  return render(<ToastProvider dismissLabel="close"><RouterProvider router={router} /></ToastProvider>)
+  return { ...render(<ToastProvider dismissLabel="close"><RouterProvider router={router} /></ToastProvider>), router }
 }
