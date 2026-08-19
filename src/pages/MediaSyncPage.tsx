@@ -14,7 +14,7 @@ import {
   type SearchableSelectItem,
 } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
@@ -24,9 +24,11 @@ import {
   MediaSyncApiError,
   type MediaSyncAclSubjectPage,
   type MediaSyncManagedCollection,
+  type ManagedMediaCollection,
 } from '../lib/media-sync-api'
 import { roleLabel } from '../lib/rbac-catalog'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
+import { MediaLibrarySection } from './media-sync/MediaLibrarySection'
 
 type DialogState =
   | { kind: 'create' }
@@ -68,9 +70,18 @@ export function MediaSyncPage() {
   const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
   const [issuingCode, setIssuingCode] = useState(false)
+  const active = useRef(true)
+
+  useLayoutEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+    }
+  }, [])
 
   const load = useCallback(
     async (errorTarget: 'page' | 'action' = 'page') => {
+      if (!active.current) return false
       setLoading(true)
       if (errorTarget === 'page') setError(null)
       else setActionError(null)
@@ -80,6 +91,7 @@ export function MediaSyncPage() {
         let cursor: string | undefined
         do {
           const result = await mediaApi.listCollections({ ...(cursor ? { cursor } : {}), limit: 100 })
+          if (!active.current) return false
           nextCollections.push(...result.collections)
           if (!result.hasMore) break
           if (!result.cursor || cursors.has(result.cursor)) throw new Error('invalid_collection_cursor')
@@ -89,11 +101,13 @@ export function MediaSyncPage() {
         setCollections(nextCollections)
         return true
       } catch {
-        if (errorTarget === 'page') setError(messages.loadMediaSyncError)
-        else setActionError(messages.loadMediaSyncError)
+        if (active.current) {
+          if (errorTarget === 'page') setError(messages.loadMediaSyncError)
+          else setActionError(messages.loadMediaSyncError)
+        }
         return false
       } finally {
-        setLoading(false)
+        if (active.current) setLoading(false)
       }
     },
     [mediaApi, messages.loadMediaSyncError],
@@ -292,6 +306,11 @@ export function MediaSyncPage() {
         setName(item.collection.name)
         setDialog({ kind: 'rename', item })
       }}
+      onRetentionChange={(saved) => {
+        setCollections((current) => current.map((candidate) => candidate.collection.id === saved.id
+          ? { ...candidate, collection: saved }
+          : candidate))
+      }}
       onRevokeAcl={(item, aclId) =>
         void mutate(() => mediaApi.revokeAcl(item.collection.id, aclId, newKey()), {
           closeDialog: false,
@@ -304,6 +323,7 @@ export function MediaSyncPage() {
       onUnbind={(item) =>
         void mutate(() => mediaApi.unbind(item.collection.id, newKey()), { closeDialog: false })
       }
+      mediaApi={mediaApi}
     />
   ) : (
     <MediaSyncList
@@ -313,7 +333,11 @@ export function MediaSyncPage() {
       loading={loading}
       messages={messages}
       onCreate={() => setDialog({ kind: 'create' })}
-      onManage={(item) => navigate(`/media-sync/${encodeURIComponent(item.collection.id)}`)}
+      onManage={(item) => {
+        void load().then((loaded) => {
+          if (active.current && loaded) navigate(`/media-sync/${encodeURIComponent(item.collection.id)}`)
+        })
+      }}
       onRetry={() => void load()}
     />
   )
@@ -474,6 +498,7 @@ type MediaSyncDetailProps = {
   item: MediaSyncManagedCollection | null
   loading: boolean
   messages: AdminMessages
+  mediaApi: MediaSyncApi
   subjectQuery: string
   subjectItems: SearchableSelectItem[]
   subjectUsers: Record<string, { displayName: string; email?: string }>
@@ -482,6 +507,7 @@ type MediaSyncDetailProps = {
   onDelete: (item: MediaSyncManagedCollection) => void
   onIssueCode: (item: MediaSyncManagedCollection) => void
   onRename: (item: MediaSyncManagedCollection) => void
+  onRetentionChange: (collection: ManagedMediaCollection) => void
   onRevokeAcl: (item: MediaSyncManagedCollection, aclId: string) => void
   onRetry: () => void
   onRetrySubjectSearch: () => void
@@ -496,6 +522,7 @@ function MediaSyncDetail({
   item,
   loading,
   messages,
+  mediaApi,
   subjectQuery,
   subjectItems,
   subjectUsers,
@@ -504,6 +531,7 @@ function MediaSyncDetail({
   onDelete,
   onIssueCode,
   onRename,
+  onRetentionChange,
   onRevokeAcl,
   onRetry,
   onRetrySubjectSearch,
@@ -693,6 +721,12 @@ function MediaSyncDetail({
             <p className="media-sync-empty-state">{messages.mediaSyncNoAcl}</p>
           )}
         </section>
+        <MediaLibrarySection
+          api={mediaApi}
+          collectionId={item.collection.id}
+          retentionDays={item.collection.retentionDays}
+          onRetentionChange={onRetentionChange}
+        />
         <div className="media-sync-actions">
           <AlertDialog
             cancelLabel={messages.cancel}
