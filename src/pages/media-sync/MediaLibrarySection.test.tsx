@@ -87,8 +87,12 @@ function render(ui: ReactNode) {
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>((next) => { resolve = next })
-  return { promise, resolve }
+  let reject!: (cause?: unknown) => void
+  const promise = new Promise<T>((next, fail) => {
+    resolve = next
+    reject = fail
+  })
+  return { promise, resolve, reject }
 }
 
 let intersectionCallback: IntersectionObserverCallback
@@ -658,19 +662,39 @@ describe('MediaLibrarySection', () => {
     expect(screen.queryByText('stale.jpg')).not.toBeInTheDocument()
   })
 
-  it('reports a committed permanent request separately when its authoritative refresh fails', async () => {
+  it.each([
+    ['keep', item('one'), '永久保留', true],
+    ['remove', { ...item('one'), retentionExempt: true }, '取消永久保留', false],
+  ] as const)('reports a committed %s request before its authoritative refresh settles', async (
+    _operation,
+    initialItem,
+    actionLabel,
+    retentionExempt,
+  ) => {
     const mediaApi = api()
+    const refresh = deferred<ManagedMediaPage>()
     vi.spyOn(mediaApi, 'listCollectionItems')
-      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
-      .mockRejectedValueOnce(new MediaSyncApiError(503, 'refresh unavailable'))
-    vi.spyOn(mediaApi, 'setCollectionItemsRetention').mockResolvedValue()
+      .mockResolvedValueOnce({ items: [initialItem], hasMore: false })
+      .mockImplementationOnce(() => refresh.promise)
+    const setRetention = vi.spyOn(mediaApi, 'setCollectionItemsRetention').mockResolvedValue()
     render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
 
     const one = await screen.findByRole('option', { name: 'one.jpg' })
     await userEvent.click(one)
-    await userEvent.click(screen.getByRole('button', { name: '永久保留' }))
+    await userEvent.click(screen.getByRole('button', { name: actionLabel }))
 
-    expect(screen.getByText('已對目前可用檔案完成請求，但無法重新整理目前清單。')).toBeInTheDocument()
+    expect(setRetention).toHaveBeenCalledWith(
+      'collection-1',
+      ['one'],
+      retentionExempt,
+      expect.any(String),
+    )
+    expect(screen.getByText('已更新目前可用檔案的永久保留設定。')).toBeInTheDocument()
+
+    await act(async () => refresh.reject(new MediaSyncApiError(503, 'refresh unavailable')))
+
+    expect(screen.getByText('已更新目前可用檔案的永久保留設定。')).toBeInTheDocument()
+    expect(await screen.findByText('已對目前可用檔案完成請求，但無法重新整理目前清單。')).toBeInTheDocument()
     expect(screen.queryByText('無法完成操作，目前的檔案與選取項目已保留，請重試。')).not.toBeInTheDocument()
     expect(within(one).queryByText('永久保留')).not.toBeInTheDocument()
   })

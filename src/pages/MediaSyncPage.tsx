@@ -15,7 +15,7 @@ import {
   useToast,
   type SearchableSelectItem,
 } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, ShieldCheck, Trash2, User, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -658,14 +658,16 @@ function MediaSyncDetail({
               <Button onPress={() => onIssueCode(item)}>{messages.issueBindingCode}</Button>
             </div>
           )}
-          <CollectionRetention
-            key={item.collection.id}
-            collection={item.collection}
-            mediaApi={mediaApi}
-            messages={messages}
-            onChange={onRetentionChange}
-          />
-          <p className="media-sync-retention-notice">{messages.retentionCleanupInactive}</p>
+          <div className="media-sync-retention-section">
+            <CollectionRetention
+              key={item.collection.id}
+              collection={item.collection}
+              mediaApi={mediaApi}
+              messages={messages}
+              onChange={onRetentionChange}
+            />
+            <p className="media-sync-retention-notice">{messages.retentionCleanupInactive}</p>
+          </div>
           </Card.Content>
         </Card>
 
@@ -720,10 +722,16 @@ function MediaSyncDetail({
                 const subjectLabel = acl.subjectType === 'role'
                   ? roleLabel(messages, acl.subjectId)
                   : subjectUsers[acl.subjectId]?.displayName ?? messages.mediaSyncUnavailableSubject
+                const subjectTypeLabel = acl.subjectType === 'role'
+                  ? messages.mediaSyncRoles
+                  : messages.mediaSyncUsers
                 return (
-                  <li key={acl.id}>
-                    <span>
-                      {subjectLabel}
+                  <li aria-label={`${subjectTypeLabel} ${subjectLabel}`} key={acl.id}>
+                    {acl.subjectType === 'role'
+                      ? <ShieldCheck aria-hidden="true" size={15} />
+                      : <User aria-hidden="true" size={15} />}
+                    <span className="media-sync-acl-chip-label">
+                      <span className="media-sync-acl-chip-name" title={subjectLabel}>{subjectLabel}</span>
                       {acl.subjectType === 'user' && subjectUsers[acl.subjectId]?.email ? (
                         <small>{subjectUsers[acl.subjectId].email}</small>
                       ) : null}

@@ -13,6 +13,11 @@ function MediaDeleteMessages() {
   return <><p>{messages.mediaDeleteResult}</p><p>{messages.mediaDeleteResultWithAlreadyRemoved}</p></>
 }
 
+function MediaBindingCardTitle() {
+  const { messages } = useLocale()
+  return <h2>{messages.mediaSyncBinding}</h2>
+}
+
 describe('LocaleProvider retention warning', () => {
   afterEach(() => {
     cleanup()
@@ -42,5 +47,17 @@ describe('LocaleProvider retention warning', () => {
 
     expect(screen.getByText(deleted)).toBeInTheDocument()
     expect(screen.getByText(withAlreadyRemoved)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['zh-Hant', 'LINE 群組與保留政策'],
+    ['zh-Hans', 'LINE 群组与保留政策'],
+    ['en', 'LINE group and retention policy'],
+  ] as const)('names the combined binding and retention card in %s', (locale, title) => {
+    document.cookie = `hhc_admin_locale=${locale}; Path=/`
+
+    render(<LocaleProvider><MediaBindingCardTitle /></LocaleProvider>)
+
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
   })
 })

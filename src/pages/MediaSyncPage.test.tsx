@@ -186,10 +186,24 @@ describe('MediaSyncPage', () => {
   })
 
   it('groups binding and access configuration into equal cards with retention and removable ACL chips', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockResolvedValue({
+      subjects: [{
+        id: 'user-1',
+        type: 'user',
+        displayName: 'A very long reader name that must not widen the access card',
+        email: 'reader@example.com',
+      }],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
       collection: collection('collection-1', 'Sunday media'),
       acls: [{
         id: 'acl-1', collectionId: 'collection-1', subjectType: 'role', subjectId: 'media_sync_user',
+        permission: 'read', createdAt: '2026-08-16T00:00:00.000Z',
+      }, {
+        id: 'acl-2', collectionId: 'collection-1', subjectType: 'user', subjectId: 'user-1',
         permission: 'read', createdAt: '2026-08-16T00:00:00.000Z',
       }],
       binding: { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' },
@@ -205,10 +219,20 @@ describe('MediaSyncPage', () => {
     expect(aclCard).toHaveClass('media-sync-acl-card')
     expect(bindingCard?.parentElement).toHaveClass('media-sync-config-grid')
     expect(within(bindingCard).getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
+    expect(within(bindingCard).getByRole('spinbutton', { name: 'retentionDays' }).closest('.media-sync-retention-section')).not.toBeNull()
     expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
-    expect(within(aclCard).getByRole('list').closest('.media-sync-acl-chips')).not.toBeNull()
+    const aclList = within(aclCard).getByRole('list')
+    expect(aclList.closest('.media-sync-acl-chips')).not.toBeNull()
     expect(within(aclCard).getAllByText('roleMediaSyncViewer')).toHaveLength(2)
     expect(within(aclCard).getByRole('button', { name: 'revoke roleMediaSyncViewer' })).toBeInTheDocument()
+    const roleChip = within(aclList).getByRole('listitem', { name: 'mediaSyncRoles roleMediaSyncViewer' })
+    const userChip = await within(aclList).findByRole('listitem', {
+      name: 'mediaSyncUsers A very long reader name that must not widen the access card',
+    })
+    expect(roleChip.querySelector('.lucide-shield-check')).not.toBeNull()
+    expect(userChip.querySelector('.lucide-user')).not.toBeNull()
+    expect(within(userChip).getByTitle('A very long reader name that must not widen the access card'))
+      .toHaveClass('media-sync-acl-chip-name')
     expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
     expect(screen.queryByText('dangerZone')).not.toBeInTheDocument()
     expect(screen.queryByText('deleteMediaCollectionDescription')).not.toBeInTheDocument()

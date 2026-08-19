@@ -1605,6 +1605,13 @@ textarea:focus-visible {
   font-size: 13px;
 }
 
+.media-sync-retention-section {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--color-line);
+  padding-top: 16px;
+}
+
 .media-sync-acl-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1622,6 +1629,25 @@ textarea:focus-visible {
   border-radius: 999px;
   background: var(--color-canvas);
   padding: 3px 4px 3px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.media-sync-acl-chips li > svg {
+  flex: 0 0 auto;
+}
+
+.media-sync-acl-chip-label {
+  min-width: 0;
+  max-width: 240px;
+}
+
+.media-sync-acl-chip-name,
+.media-sync-acl-chip-label small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .media-sync-acl-chips .hhc-icon-button {

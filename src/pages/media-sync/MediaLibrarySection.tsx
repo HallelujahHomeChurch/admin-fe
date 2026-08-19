@@ -372,11 +372,10 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
         key(),
       )
       if (!active.current) return
+      toast.add({ message: messages.permanentRetentionUpdated, tone: 'success' })
       const refreshed = await refreshCurrentQuery()
-      if (refreshed) {
+      if (refreshed === false) {
         if (!active.current) return
-        toast.add({ message: messages.permanentRetentionUpdated, tone: 'success' })
-      } else if (refreshed === false) {
         setRefreshWarning(true)
       }
     } catch (cause) {
