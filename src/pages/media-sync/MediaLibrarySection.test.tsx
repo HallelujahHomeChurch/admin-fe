@@ -27,15 +27,22 @@ vi.mock('../../preferences/locale-context', () => ({
       emptyMediaLibrary: '沒有媒體檔案。',
       fileCount: '{count} 個檔案',
       fileName: '檔案名稱',
+      fileSize: '檔案大小',
       fileType: '類型',
       keepPermanently: '永久保留',
       largeIcons: '大圖示',
       listView: '清單',
       loadMore: '載入更多',
       mediaLibrary: '媒體檔案',
+      mediaContextMenu: '檔案操作',
+      mediaLastUpdated: '最後更新 {time}',
+      refresh: '重新整理',
+      retentionState: '保留狀態',
+      standardRetention: '依保留政策',
       mediaMutationRetry: '無法完成操作，目前的檔案與選取項目已保留，請重試。',
       mediaRefreshWarning: '已對目前可用檔案完成請求，但無法重新整理目前清單。',
-      mediaDeleteResult: '已刪除 {deleted} 個檔案；{alreadyRemoved} 個檔案先前已移除。',
+      mediaDeleteResult: '已刪除 {deleted} 個檔案。',
+      mediaDeleteResultWithAlreadyRemoved: '已刪除 {deleted} 個檔案；{alreadyRemoved} 個檔案先前已移除。',
       mediaDownloadResult: '已開始下載 {started} 個檔案；{failed} 個檔案失敗。',
       mediaRenamed: '檔案已重新命名。',
       mediaRenameValidationError: '檔案名稱無效，請修正後重試。',
@@ -135,7 +142,7 @@ describe('MediaLibrarySection', () => {
     expect(await screen.findByRole('option', { name: /strict\.jpg/ })).toBeInTheDocument()
   })
 
-  it('switches four persisted views without losing loaded selection', async () => {
+  it('uses one view dropdown with a dynamic icon and checked persisted selection', async () => {
     const mediaApi = api()
     vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({
       items: [item('one'), item('two'), item('three')], hasMore: false,
@@ -149,9 +156,13 @@ describe('MediaLibrarySection', () => {
     expect(screen.getByRole('option', { name: /one\.jpg/ })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('option', { name: /two\.jpg/ })).toHaveAttribute('aria-selected', 'true')
 
-    for (const [label, mode] of [['清單', 'list'], ['小圖示', 'small'], ['中圖示', 'medium'], ['大圖示', 'large']] as const) {
-      await userEvent.click(screen.getByRole('button', { name: label }))
+    expect(screen.getAllByRole('button', { name: '檢視方式' })).toHaveLength(1)
+    for (const [label, mode, icon] of [['清單', 'list', 'list'], ['小圖示', 'small', 'rows'], ['中圖示', 'medium', 'grid'], ['大圖示', 'large', 'image']] as const) {
+      await userEvent.click(screen.getByRole('button', { name: '檢視方式' }))
+      const choice = screen.getByRole('menuitemradio', { name: label })
+      await userEvent.click(choice)
       expect(library).toHaveAttribute('data-view', mode)
+      expect(screen.getByRole('button', { name: '檢視方式' })).toHaveAttribute('data-view-icon', icon)
       expect(screen.getByRole('option', { name: /one\.jpg/ })).toHaveAttribute('aria-selected', 'true')
     }
     expect(localStorage.getItem('hhc-admin-media-view-mode')).toBe('large')
@@ -170,7 +181,7 @@ describe('MediaLibrarySection', () => {
     expect(await screen.findByRole('listbox', { name: '媒體檔案' })).toHaveAttribute('data-view', 'medium')
   })
 
-  it('supports selection, focused keyboard preview, double-click, and an action outside the listbox', async () => {
+  it('shows selected-only icon actions, derives lock state, and opens only through Enter or double-click', async () => {
     const mediaApi = api()
     vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({
       items: [item('one'), item('two'), item('three')], hasMore: false,
@@ -186,11 +197,18 @@ describe('MediaLibrarySection', () => {
     const three = screen.getByRole('option', { name: /three\.jpg/ })
     const library = screen.getByRole('listbox', { name: '媒體檔案' })
     expect(within(library).queryAllByRole('button')).toHaveLength(0)
-    expect(screen.getByRole('button', { name: '預覽' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: '預覽' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '重新命名' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '永久保留' })).not.toBeInTheDocument()
     fireEvent.click(one)
     fireEvent.click(two, { metaKey: true })
     fireEvent.click(three, { shiftKey: true })
     expect([one, two, three].every((node) => node.getAttribute('aria-selected') === 'true')).toBe(true)
+    expect(screen.queryByRole('button', { name: '重新命名' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '永久保留' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '取消永久保留' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '下載' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '永久刪除' })).toBeInTheDocument()
     two.focus()
     await userEvent.keyboard(' ')
     expect(two).toHaveAttribute('aria-selected', 'false')
@@ -201,8 +219,33 @@ describe('MediaLibrarySection', () => {
     fireEvent.doubleClick(two)
     expect(await screen.findByRole('dialog')).toHaveTextContent('two.jpg')
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '關閉' }))
-    await userEvent.click(screen.getByRole('button', { name: '預覽 two.jpg' }))
-    expect(await screen.findByRole('dialog')).toHaveTextContent('two.jpg')
+    expect(screen.queryByRole('button', { name: /預覽/ })).not.toBeInTheDocument()
+  })
+
+  it('renders an icon-only Admin table in list view and thumbnail plus filename only in grid views', async () => {
+    const mediaApi = api()
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [item('one')], hasMore: false })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    await screen.findByText('one.jpg')
+    await userEvent.click(screen.getByRole('button', { name: '檢視方式' }))
+    await userEvent.click(screen.getByRole('menuitemradio', { name: '清單' }))
+    const table = screen.getByRole('table', { name: '媒體檔案' })
+    expect(within(table).getByRole('columnheader', { name: '檔案名稱' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: '類型' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: '檔案大小' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: '建立時間' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: '保留狀態' })).toBeInTheDocument()
+    expect(within(table).getByTestId('list-icon-one')).toBeInTheDocument()
+    expect(within(table).queryByTestId('thumbnail-one')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: '檢視方式' }))
+    await userEvent.click(screen.getByRole('menuitemradio', { name: '小圖示' }))
+    const option = screen.getByRole('option', { name: 'one.jpg' })
+    expect(within(option).getByTestId('thumbnail-one')).toBeInTheDocument()
+    expect(within(option).getByText('one.jpg')).toBeInTheDocument()
+    expect(within(option).queryByText('類型')).not.toBeInTheDocument()
+    expect(within(option).queryByText('建立時間')).not.toBeInTheDocument()
   })
 
   it('uses roving option focus for ArrowUp, ArrowDown, Home, and End', async () => {
@@ -215,7 +258,7 @@ describe('MediaLibrarySection', () => {
     const one = await screen.findByRole('option', { name: /one\.jpg/ })
     const two = screen.getByRole('option', { name: /two\.jpg/ })
     const three = screen.getByRole('option', { name: /three\.jpg/ })
-    screen.getByRole('button', { name: '大圖示' }).focus()
+    screen.getByRole('button', { name: '檢視方式' }).focus()
     await userEvent.tab()
     expect(one).toHaveFocus()
     await userEvent.keyboard('{ArrowDown}')
@@ -230,16 +273,13 @@ describe('MediaLibrarySection', () => {
     expect([one, two, three].filter((option) => option.tabIndex === 0)).toEqual([one])
   })
 
-  it('clears selection from empty space and shows created time', async () => {
+  it('clears selection from empty space', async () => {
     const mediaApi = api()
     vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [item('one')], hasMore: false })
     render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
     const option = await screen.findByRole('option', { name: /one\.jpg/ })
     fireEvent.click(option)
     expect(option).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('建立時間')).toBeInTheDocument()
-    expect(screen.getByText(new Intl.DateTimeFormat('zh-Hant', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(createdAt)))).toBeInTheDocument()
-
     fireEvent.click(screen.getByRole('listbox', { name: '媒體檔案' }))
     expect(option).toHaveAttribute('aria-selected', 'false')
   })
@@ -508,12 +548,12 @@ describe('MediaLibrarySection', () => {
     expect(setRetention).toHaveBeenLastCalledWith('collection-1', ['one', 'two'], true, expect.any(String))
     expect(one).toHaveAttribute('aria-selected', 'true')
     expect(two).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getAllByText('永久保留')).toHaveLength(3)
+    expect(screen.getByRole('button', { name: '取消永久保留' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: '取消永久保留' }))
     expect(setRetention).toHaveBeenLastCalledWith('collection-1', ['one', 'two'], false, expect.any(String))
     expect(one).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryAllByText('永久保留')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '永久保留' })).toBeInTheDocument()
   })
 
   it('waits for permanent-retention success before changing item state', async () => {
@@ -528,11 +568,11 @@ describe('MediaLibrarySection', () => {
     const one = await screen.findByRole('option', { name: 'one.jpg' })
     await userEvent.click(one)
     await userEvent.click(screen.getByRole('button', { name: '永久保留' }))
-    expect(within(one).queryByText('永久保留')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '永久保留' })).toBeInTheDocument()
     expect(one).toHaveAttribute('aria-selected', 'true')
 
     await act(async () => pending.resolve())
-    expect(within(one).getByText('永久保留')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '取消永久保留' })).toBeInTheDocument()
     expect(one).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -552,7 +592,7 @@ describe('MediaLibrarySection', () => {
 
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
     expect(screen.getByRole('option', { name: 'one.jpg' })).toHaveAttribute('aria-selected', 'true')
-    expect(within(screen.getByRole('option', { name: 'one.jpg' })).getByText('永久保留')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '取消永久保留' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'two.jpg' })).not.toBeInTheDocument()
     expect(screen.getByText('已更新目前可用檔案的永久保留設定。')).toBeInTheDocument()
   })
@@ -621,6 +661,145 @@ describe('MediaLibrarySection', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('已保留，請重試')
   })
 
+  it('opens the shared file context menu from pointer and keyboard with state-derived actions', async () => {
+    const mediaApi = api()
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({
+      items: [item('one'), { ...item('two'), retentionExempt: true }], hasMore: false,
+    })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    const one = await screen.findByRole('option', { name: 'one.jpg' })
+    const two = screen.getByRole('option', { name: 'two.jpg' })
+    fireEvent.click(one)
+    fireEvent.contextMenu(two, { clientX: 40, clientY: 80 })
+    expect(one).toHaveAttribute('aria-selected', 'false')
+    expect(two).toHaveAttribute('aria-selected', 'true')
+    const menu = screen.getByRole('menu', { name: '檔案操作' })
+    expect(within(menu).getByRole('menuitem', { name: '重新命名' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: '取消永久保留' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: '下載' })).toBeInTheDocument()
+    const deleteAction = within(menu).getByRole('menuitem', { name: '永久刪除' })
+    expect(deleteAction).toHaveTextContent('Delete')
+    await userEvent.click(deleteAction)
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('刪除後無法復原。')
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '取消' }))
+
+    two.focus()
+    fireEvent.keyDown(two, { key: 'ContextMenu' })
+    expect(screen.getByRole('menu', { name: '檔案操作' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.keyDown(two, { key: 'F10', shiftKey: true })
+    expect(screen.getByRole('menu', { name: '檔案操作' })).toBeInTheDocument()
+  })
+
+  it('opens Delete confirmation only for an unmodified shortcut in an actionable state', async () => {
+    const mediaApi = api()
+    const pending = deferred<void>()
+    vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
+      .mockResolvedValueOnce({ items: [{ ...item('one'), retentionExempt: true }], hasMore: false })
+    vi.spyOn(mediaApi, 'setCollectionItemsRetention').mockImplementation(() => pending.promise)
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+
+    const option = await screen.findByRole('option', { name: 'one.jpg' })
+    fireEvent.keyDown(document, { key: 'Delete' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    fireEvent.click(option)
+    for (const event of [
+      { key: 'Backspace' },
+      { key: 'Delete', ctrlKey: true },
+      { key: 'Delete', metaKey: true },
+      { key: 'Delete', altKey: true },
+      { key: 'Delete', shiftKey: true },
+    ]) {
+      fireEvent.keyDown(document, event)
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    }
+
+    const externalDialog = document.createElement('div')
+    externalDialog.setAttribute('role', 'dialog')
+    document.body.append(externalDialog)
+    fireEvent.keyDown(document, { key: 'Delete' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    externalDialog.remove()
+
+    await userEvent.click(screen.getByRole('button', { name: '重新命名' }))
+    const input = within(screen.getByRole('dialog')).getByRole('textbox', { name: '檔案名稱' })
+    fireEvent.keyDown(input, { key: 'Delete' })
+    fireEvent.keyDown(document, { key: 'Delete' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }))
+
+    await userEvent.click(screen.getByRole('button', { name: '永久保留' }))
+    fireEvent.keyDown(document, { key: 'Delete' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await act(async () => pending.resolve())
+
+    fireEvent.keyDown(document, { key: 'Delete' })
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('刪除後無法復原。')
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '取消' }))
+    expect(option).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('polls only while visible, refreshes on focus and manual action, and preserves query and surviving selection', async () => {
+    vi.useFakeTimers()
+    let visibility: DocumentVisibilityState = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    const mediaApi = api()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one'), item('two')], hasMore: false })
+      .mockResolvedValueOnce({ items: [item('one'), item('three')], hasMore: false })
+      .mockResolvedValueOnce({ items: [item('one'), item('four')], hasMore: false })
+      .mockResolvedValueOnce({ items: [item('one'), item('five')], hasMore: false })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" query="photo" />)
+    await act(async () => undefined)
+    const one = screen.getByRole('option', { name: 'one.jpg' })
+    fireEvent.click(one)
+    fireEvent.click(screen.getByRole('option', { name: 'two.jpg' }), { metaKey: true })
+
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+      await Promise.resolve()
+    })
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('option', { name: 'one.jpg' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('option', { name: 'two.jpg' })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'three.jpg' })).toHaveAttribute('aria-selected', 'false')
+
+    visibility = 'hidden'
+    await act(async () => vi.advanceTimersByTime(10_000))
+    expect(list).toHaveBeenCalledTimes(2)
+    visibility = 'visible'
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(list).toHaveBeenCalledTimes(3)
+    fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
+    await act(async () => undefined)
+    expect(list).toHaveBeenCalledTimes(4)
+    expect(list.mock.calls.every(([, options]) => options?.query === 'photo')).toBe(true)
+    expect(screen.getByText(/最後更新/)).toBeInTheDocument()
+  })
+
+  it('aborts an obsolete poll when focus starts a newer refresh', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const mediaApi = api()
+    const stale = deferred<ManagedMediaPage>()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [item('one')], hasMore: false })
+      .mockImplementationOnce(() => stale.promise)
+      .mockResolvedValueOnce({ items: [item('fresh')], hasMore: false })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" query="photo" />)
+    await act(async () => undefined)
+    await act(async () => vi.advanceTimersByTime(10_000))
+    const staleSignal = list.mock.calls[1]![1]!.signal
+
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(staleSignal?.aborted).toBe(true)
+    expect(screen.getByText('fresh.jpg')).toBeInTheDocument()
+    await act(async () => stale.resolve({ items: [item('stale')], hasMore: false }))
+    expect(screen.queryByText('stale.jpg')).not.toBeInTheDocument()
+  })
+
   it('requires irreversible confirmation and deletes permanent and already-removed items', async () => {
     const mediaApi = api()
     vi.spyOn(mediaApi, 'listCollectionItems')
@@ -678,7 +857,8 @@ describe('MediaLibrarySection', () => {
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '永久刪除' }))
 
     expect(screen.queryByRole('option', { name: 'one.jpg' })).not.toBeInTheDocument()
-    expect(screen.getByText(/1.*0/)).toBeInTheDocument()
+    expect(screen.getByText('已刪除 1 個檔案。')).toBeInTheDocument()
+    expect(screen.queryByText(/0 個檔案先前已移除/)).not.toBeInTheDocument()
     expect(screen.getByText('已對目前可用檔案完成請求，但無法重新整理目前清單。')).toBeInTheDocument()
     expect(screen.queryByText('無法完成操作，目前的檔案與選取項目已保留，請重試。')).not.toBeInTheDocument()
   })

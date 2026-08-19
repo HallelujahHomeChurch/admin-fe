@@ -8,6 +8,11 @@ function RetentionReductionWarning() {
   return <p>{messages.retentionReductionWarning}</p>
 }
 
+function MediaDeleteMessages() {
+  const { messages } = useLocale()
+  return <><p>{messages.mediaDeleteResult}</p><p>{messages.mediaDeleteResultWithAlreadyRemoved}</p></>
+}
+
 describe('LocaleProvider retention warning', () => {
   afterEach(() => {
     cleanup()
@@ -24,5 +29,18 @@ describe('LocaleProvider retention warning', () => {
     render(<LocaleProvider><RetentionReductionWarning /></LocaleProvider>)
 
     expect(screen.getByText(warning)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['zh-Hant', '已刪除 {deleted} 個檔案。', '已刪除 {deleted} 個檔案；{alreadyRemoved} 個檔案先前已移除。'],
+    ['zh-Hans', '已删除 {deleted} 个文件。', '已删除 {deleted} 个文件；{alreadyRemoved} 个文件此前已移除。'],
+    ['en', 'Deleted {deleted} files.', 'Deleted {deleted} files; {alreadyRemoved} were already removed.'],
+  ] as const)('keeps conditional media deletion copy in %s', (locale, deleted, withAlreadyRemoved) => {
+    document.cookie = `hhc_admin_locale=${locale}; Path=/`
+
+    render(<LocaleProvider><MediaDeleteMessages /></LocaleProvider>)
+
+    expect(screen.getByText(deleted)).toBeInTheDocument()
+    expect(screen.getByText(withAlreadyRemoved)).toBeInTheDocument()
   })
 })
