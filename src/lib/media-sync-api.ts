@@ -207,12 +207,6 @@ export class MediaSyncApi {
     })
   }
 
-  unbind(collectionId: string, idempotencyKey: string) {
-    return this.request<{ unbound: boolean }>(`/line/media-sync/collections/${encodeURIComponent(collectionId)}/binding`, {
-      method: 'DELETE', idempotencyKey,
-    })
-  }
-
   private async request<T>(path: string, options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; idempotencyKey?: string; signal?: AbortSignal; retry?: boolean; accessToken?: string } = {}): Promise<T> {
     const method = options.method ?? 'GET'
     const headers = new Headers()

@@ -1,0 +1,63 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { LocaleProvider, useLocale } from './locale-context'
+
+function RetentionReductionWarning() {
+  const { messages } = useLocale()
+  return <p>{messages.retentionReductionWarning}</p>
+}
+
+function MediaDeleteMessages() {
+  const { messages } = useLocale()
+  return <><p>{messages.mediaDeleteResult}</p><p>{messages.mediaDeleteResultWithAlreadyRemoved}</p></>
+}
+
+function MediaBindingCardTitle() {
+  const { messages } = useLocale()
+  return <h2>{messages.mediaSyncBinding}</h2>
+}
+
+describe('LocaleProvider retention warning', () => {
+  afterEach(() => {
+    cleanup()
+    document.cookie = 'hhc_admin_locale=; Max-Age=0; Path=/'
+  })
+
+  it.each([
+    ['zh-Hant', '已超過新保留期限的檔案，將在下一次排程永久刪除；永久保留的檔案不受影響。'],
+    ['zh-Hans', '已超过新保留期限的文件，将在下次排程永久删除；永久保留的文件不受影响。'],
+    ['en', 'Files older than the new retention period will be permanently deleted on the next scheduled run. Permanently retained files are not affected.'],
+  ] as const)('keeps the destructive impact copy in %s', (locale, warning) => {
+    document.cookie = `hhc_admin_locale=${locale}; Path=/`
+
+    render(<LocaleProvider><RetentionReductionWarning /></LocaleProvider>)
+
+    expect(screen.getByText(warning)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['zh-Hant', '已刪除 {deleted} 個檔案。', '已刪除 {deleted} 個檔案；{alreadyRemoved} 個檔案先前已移除。'],
+    ['zh-Hans', '已删除 {deleted} 个文件。', '已删除 {deleted} 个文件；{alreadyRemoved} 个文件此前已移除。'],
+    ['en', 'Deleted {deleted} files.', 'Deleted {deleted} files; {alreadyRemoved} were already removed.'],
+  ] as const)('keeps conditional media deletion copy in %s', (locale, deleted, withAlreadyRemoved) => {
+    document.cookie = `hhc_admin_locale=${locale}; Path=/`
+
+    render(<LocaleProvider><MediaDeleteMessages /></LocaleProvider>)
+
+    expect(screen.getByText(deleted)).toBeInTheDocument()
+    expect(screen.getByText(withAlreadyRemoved)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['zh-Hant', 'LINE 群組與保留政策'],
+    ['zh-Hans', 'LINE 群组与保留政策'],
+    ['en', 'LINE group and retention policy'],
+  ] as const)('names the combined binding and retention card in %s', (locale, title) => {
+    document.cookie = `hhc_admin_locale=${locale}; Path=/`
+
+    render(<LocaleProvider><MediaBindingCardTitle /></LocaleProvider>)
+
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+  })
+})

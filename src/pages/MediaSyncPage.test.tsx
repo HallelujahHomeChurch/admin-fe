@@ -5,6 +5,7 @@ import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
 import { MediaSyncPage } from './MediaSyncPage'
+import { AppLayout } from '../components/AppLayout'
 import { MediaSyncApi } from '../lib/media-sync-api'
 
 const authApi = { refreshAccessToken: vi.fn(async () => 'fresh-token') }
@@ -13,11 +14,17 @@ vi.mock('../auth/auth-context', () => ({
   useAuth: () => ({
     accessToken: 'access-token',
     api: authApi,
+    logout: vi.fn(),
   }),
 }))
 
 vi.mock('../auth/runtime-config', () => ({
-  readRuntimeConfig: () => ({ accountApiBaseUrl: '/api/account/v1', hhcWebApiBaseUrl: '/api' }),
+  readRuntimeConfig: () => ({
+    accountApiBaseUrl: '/api/account/v1',
+    accountSiteUrl: 'https://account.example.test',
+    hhcWebApiBaseUrl: '/api',
+    publicSiteUrl: 'https://www.example.test',
+  }),
 }))
 
 vi.mock('../preferences/locale-context', () => ({
@@ -160,11 +167,43 @@ describe('MediaSyncPage', () => {
     expect(within(rows[2]).getAllByRole('cell')[2]).toHaveTextContent('Sunday group')
   })
 
-  it('opens a focused collection detail without permanent description or danger copy', async () => {
+  it('uses the detail header search q to load matching media without a local search field', async () => {
+    const listItems = vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{
+      collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
+    }], hasMore: false })))
+
+    renderPage('/media-sync/collection-1', true)
+
+    await screen.findByRole('heading', { name: 'Sunday media', level: 1 })
+    await userEvent.click(screen.getByRole('button', { name: 'searchMediaLibrary' }))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'searchMediaLibrary' }), 'choir')
+
+    await waitFor(() => expect(listItems).toHaveBeenLastCalledWith('collection-1', {
+      query: 'choir', limit: 100, signal: expect.any(AbortSignal),
+    }))
+    expect(screen.queryAllByRole('searchbox', { name: 'searchMediaLibrary' })).toHaveLength(1)
+  })
+
+  it('groups binding and access configuration into equal cards with retention and removable ACL chips', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockResolvedValue({
+      subjects: [{
+        id: 'user-1',
+        type: 'user',
+        displayName: 'A very long reader name that must not widen the access card',
+        email: 'reader@example.com',
+      }],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
       collection: collection('collection-1', 'Sunday media'),
       acls: [{
         id: 'acl-1', collectionId: 'collection-1', subjectType: 'role', subjectId: 'media_sync_user',
+        permission: 'read', createdAt: '2026-08-16T00:00:00.000Z',
+      }, {
+        id: 'acl-2', collectionId: 'collection-1', subjectType: 'user', subjectId: 'user-1',
         permission: 'read', createdAt: '2026-08-16T00:00:00.000Z',
       }],
       binding: { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' },
@@ -174,19 +213,55 @@ describe('MediaSyncPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sunday media', level: 1 })).toBeInTheDocument()
     expect(screen.getAllByText('mediaSyncBound')).toHaveLength(1)
-    expect(screen.getByRole('heading', { name: 'mediaSyncBinding', level: 2 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'mediaSyncAcl', level: 2 })).toBeInTheDocument()
-    expect(within(screen.getByRole('list')).getByText('roleMediaSyncViewer')).toBeInTheDocument()
+    const bindingCard = screen.getByRole('heading', { name: 'mediaSyncBinding', level: 2 }).closest('.media-sync-card') as HTMLElement
+    const aclCard = screen.getByRole('heading', { name: 'mediaSyncAcl', level: 2 }).closest('.media-sync-card') as HTMLElement
+    expect(bindingCard).toHaveClass('media-sync-binding-card')
+    expect(aclCard).toHaveClass('media-sync-acl-card')
+    expect(bindingCard?.parentElement).toHaveClass('media-sync-config-grid')
+    expect(within(bindingCard).getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
+    expect(within(bindingCard).getByRole('spinbutton', { name: 'retentionDays' }).closest('.media-sync-retention-section')).not.toBeNull()
+    expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
+    const aclList = within(aclCard).getByRole('list')
+    expect(aclList.closest('.media-sync-acl-chips')).not.toBeNull()
+    expect(within(aclCard).getAllByText('roleMediaSyncViewer')).toHaveLength(2)
+    expect(within(aclCard).getByRole('button', { name: 'revoke roleMediaSyncViewer' })).toBeInTheDocument()
+    const roleChip = within(aclList).getByRole('listitem', { name: 'mediaSyncRoles roleMediaSyncViewer' })
+    const userChip = await within(aclList).findByRole('listitem', {
+      name: 'mediaSyncUsers A very long reader name that must not widen the access card',
+    })
+    expect(roleChip.querySelector('.lucide-shield-check')).not.toBeNull()
+    expect(userChip.querySelector('.lucide-user')).not.toBeNull()
+    expect(within(userChip).getByTitle('A very long reader name that must not widen the access card'))
+      .toHaveClass('media-sync-acl-chip-name')
     expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
     expect(screen.queryByText('dangerZone')).not.toBeInTheDocument()
     expect(screen.queryByText('deleteMediaCollectionDescription')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'unbindMediaSync' })).toHaveClass('media-sync-unbind-action')
+    expect(screen.queryByRole('button', { name: 'unbindMediaSync' })).not.toBeInTheDocument()
     const subjectPicker = screen.getByRole('button', { name: /mediaSyncSearchSubjects/ })
     expect(subjectPicker).toHaveTextContent('mediaSyncSelectSubject')
     expect(subjectPicker.closest('.media-sync-subject-picker')).not.toBeNull()
     expect(screen.queryByRole('searchbox', { name: 'mediaSyncSearchSubjects' })).not.toBeInTheDocument()
+    const actions = document.querySelector('.media-sync-detail > .editor-page-header .editor-header-actions')
+    expect(actions).toHaveClass('editor-header-actions')
+    expect(actions?.lastElementChild).toContainElement(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     await userEvent.click(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('deleteMediaCollectionDescription')
+  })
+
+  it('keeps the focused collection and delete action after a failed folder deletion', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'deleteCollection').mockRejectedValue(new Error('offline'))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{
+      collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
+    }], hasMore: false })))
+
+    renderPage('/media-sync/collection-1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'deleteMediaCollection' }))
+    await userEvent.click(screen.getByRole('button', { name: 'delete' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('saveMediaSyncError')
+    expect(screen.getByRole('heading', { name: 'Sunday media', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'deleteMediaCollection' })).toBeInTheDocument()
   })
 
   it('passes the collection retention value into the media manager', async () => {
@@ -200,6 +275,42 @@ describe('MediaSyncPage', () => {
     renderPage('/media-sync/collection-1')
 
     expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
+  })
+
+  it('warns before lowering a saved retention period while cleanup remains inactive', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
+      collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
+    }], hasMore: false })))
+
+    renderPage('/media-sync/collection-1')
+
+    const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '7')
+
+    expect(screen.getByText('retentionReductionWarning')).toBeInTheDocument()
+    expect(screen.getByText('retentionCleanupInactive')).toBeInTheDocument()
+  })
+
+  it('resets an unsaved retention value when directly switching to another same-retention collection', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({
+      collections: [
+        { collection: collection('collection-1', 'Sunday media'), acls: [], binding: null, pendingBinding: null },
+        { collection: collection('collection-2', 'Youth media'), acls: [], binding: null, pendingBinding: null },
+      ],
+      hasMore: false,
+    })
+
+    const { router } = renderPage('/media-sync/collection-1')
+    const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '7')
+
+    await act(async () => router.navigate('/media-sync/collection-2'))
+
+    expect(await screen.findByRole('heading', { name: 'Youth media', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
+    expect(screen.queryByText('retentionReductionWarning')).not.toBeInTheDocument()
   })
 
   it('keeps a saved retention value when navigating back to the list and reopening the collection', async () => {
@@ -440,7 +551,7 @@ describe('MediaSyncPage', () => {
 
     renderPage('/media-sync/collection-1')
     await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
+    await userEvent.click(screen.getByRole('button', { name: 'revoke mediaSyncUnavailableSubject' }))
     expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
     await act(async () => resolveRevoke())
     expect(await screen.findByText('mediaSyncNoAcl')).toBeInTheDocument()
@@ -477,7 +588,7 @@ describe('MediaSyncPage', () => {
 
     renderPage('/media-sync/collection-1')
     await waitFor(() => expect(within(screen.getByRole('list')).getByText('Ada Lovelace')).toBeInTheDocument())
-    await userEvent.click(screen.getAllByRole('button', { name: 'revoke' })[1])
+    await userEvent.click(screen.getByRole('button', { name: 'revoke Grace Hopper' }))
 
     await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
     expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument()
@@ -615,10 +726,19 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function renderPage(initialEntry = '/media-sync') {
+function renderPage(initialEntry = '/media-sync', withLayout = false) {
   const router = createMemoryRouter([
-    { path: '/media-sync', element: <MediaSyncPage /> },
-    { path: '/media-sync/:collectionId', element: <MediaSyncPage /> },
+    ...(withLayout ? [{
+      path: '/',
+      element: <AppLayout />,
+      children: [
+        { path: 'media-sync', element: <MediaSyncPage /> },
+        { path: 'media-sync/:collectionId', element: <MediaSyncPage /> },
+      ],
+    }] : [
+      { path: '/media-sync', element: <MediaSyncPage /> },
+      { path: '/media-sync/:collectionId', element: <MediaSyncPage /> },
+    ]),
   ], { initialEntries: [initialEntry] })
-  return render(<ToastProvider dismissLabel="close"><RouterProvider router={router} /></ToastProvider>)
+  return { ...render(<ToastProvider dismissLabel="close"><RouterProvider router={router} /></ToastProvider>), router }
 }

@@ -144,9 +144,10 @@ function HeaderSearch() {
   const { messages } = useLocale()
   const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
   const isMediaSyncRoute = location.pathname === '/media-sync'
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/campaigns', '/campaign-schedules', '/media-sync'].includes(location.pathname) ? 'q' : null
-  const label = searchKey === 'search' ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isMediaSyncRoute ? messages.searchMediaCollections : messages.searchContent
-  const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isMediaSyncRoute ? messages.searchMediaCollectionsPlaceholder : messages.searchContentPlaceholder
+  const isMediaSyncDetail = location.pathname.startsWith('/media-sync/')
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/campaigns', '/campaign-schedules', '/media-sync'].includes(location.pathname) || isMediaSyncDetail ? 'q' : null
+  const label = searchKey === 'search' ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollections : messages.searchContent
+  const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollectionsPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
   const [value, setValue] = useState(parameterValue)
 
