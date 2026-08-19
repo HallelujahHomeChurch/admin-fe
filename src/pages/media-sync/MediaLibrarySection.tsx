@@ -6,7 +6,6 @@ import { selectMediaItem, type MediaSelectionState } from '../../lib/media-selec
 import {
   MediaSyncApiError,
   type ManagedContentTicket,
-  type ManagedMediaCollection,
   type ManagedMediaItem,
   type MediaSyncApi,
 } from '../../lib/media-sync-api'
@@ -20,15 +19,15 @@ type ViewMode = (typeof viewModes)[number]
 type MediaLibrarySectionProps = {
   api: MediaSyncApi
   collectionId: string
-  retentionDays: number
-  onRetentionChange?: (collection: ManagedMediaCollection) => void
+  query?: string
+  retentionDays?: number
 }
 
 export function MediaLibrarySection(props: MediaLibrarySectionProps) {
   return <MediaLibraryCollection key={props.collectionId} {...props} />
 }
 
-function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionChange }: MediaLibrarySectionProps) {
+function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibrarySectionProps) {
   const { locale, messages } = useLocale()
   const toast = useToast()
   const [items, setItems] = useState<ManagedMediaItem[]>([])
@@ -37,14 +36,11 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
   const [selection, setSelection] = useState<MediaSelectionState>({ selectedIds: new Set() })
   const [viewerItem, setViewerItem] = useState<ManagedMediaItem | null>(null)
   const [view, setView] = useState<ViewMode>(readViewPreference)
-  const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [searchError, setSearchError] = useState(false)
   const [actionError, setActionError] = useState(false)
   const [refreshWarning, setRefreshWarning] = useState(false)
   const [actionPending, setActionPending] = useState(false)
-  const [currentRetentionDays, setCurrentRetentionDays] = useState(retentionDays)
-  const [retentionInput, setRetentionInput] = useState(String(retentionDays))
   const [renameItem, setRenameItem] = useState<ManagedMediaItem | null>(null)
   const [renameBase, setRenameBase] = useState('')
   const [renameError, setRenameError] = useState<string | null>(null)
@@ -206,15 +202,6 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
     }
   }
 
-  function changeQuery(next: string) {
-    invalidateListRequests()
-    setCursor(undefined)
-    setHasMore(false)
-    setLoading(false)
-    setSearchError(false)
-    setQuery(next)
-  }
-
   function select(item: ManagedMediaItem, event: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>) {
     setSelection((current) => selectMediaItem(current, items.map((candidate) => candidate.id), item.id, {
       toggle: event.ctrlKey || event.metaKey,
@@ -286,26 +273,6 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
 
   function failAction() {
     setActionError(true)
-  }
-
-  async function saveRetention() {
-    const next = Number(retentionInput)
-    if (!validRetentionDays(next) || actionPending) return
-    setActionPending(true)
-    setActionError(false)
-    setRefreshWarning(false)
-    try {
-      const saved = await api.updateCollectionRetention(collectionId, next, key())
-      if (!active.current) return
-      setCurrentRetentionDays(saved.retentionDays)
-      setRetentionInput(String(saved.retentionDays))
-      onRetentionChange?.(saved)
-      toast.add({ message: messages.retentionSaved, tone: 'success' })
-    } catch {
-      if (active.current) failAction()
-    } finally {
-      if (active.current) setActionPending(false)
-    }
   }
 
   function openRename() {
@@ -472,37 +439,14 @@ function MediaLibraryCollection({ api, collectionId, retentionDays, onRetentionC
   const previewItem = items.find((item) => item.id === selection.focusedId)
     ?? items.find((item) => selection.selectedIds.has(item.id))
   const selectedCount = selection.selectedIds.size
-  const retentionValue = Number(retentionInput)
-  const retentionValid = validRetentionDays(retentionValue)
-
   return (
     <section className="media-library-section">
-      <Form
-        className="media-library-tools media-library-retention"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void saveRetention()
-        }}
-      >
-        <TextField value={retentionInput} onChange={setRetentionInput}>
-          <Label>{messages.retentionDays}</Label>
-          <Input inputMode="numeric" max={365} min={1} type="number" />
-        </TextField>
-        <Button type="submit" isDisabled={!retentionValid} isPending={actionPending}>{messages.save}</Button>
-        {!retentionValid ? <p className="form-error">{messages.retentionDaysInvalid}</p> : null}
-        {retentionValid && retentionValue < currentRetentionDays
-          ? <p className="media-sync-code-warning">{messages.retentionReductionWarning}</p>
-          : null}
-      </Form>
       <header className="media-library-header">
         <div>
           <h2>{messages.mediaLibrary}</h2>
           <p>{formatMessage(messages.fileCount, { count: String(items.length) })}</p>
         </div>
         <div className="media-library-tools">
-          <TextField aria-label={messages.searchMediaLibrary} value={query} onChange={changeQuery}>
-            <Input type="search" placeholder={messages.searchMediaLibrary} />
-          </TextField>
           <div className="media-library-view-switcher" aria-label={messages.viewMode} role="group">
             <ViewButton active={view === 'list'} label={messages.listView} onPress={() => changeView('list')}><List /></ViewButton>
             <ViewButton active={view === 'small'} label={messages.smallIcons} onPress={() => changeView('small')}><Rows3 /></ViewButton>
@@ -723,10 +667,6 @@ function writeViewPreference(view: ViewMode) {
 function splitName(displayName: string): [string, string] {
   const index = displayName.lastIndexOf('.')
   return index >= 0 ? [displayName.slice(0, index), displayName.slice(index)] : [displayName, '']
-}
-
-function validRetentionDays(value: number) {
-  return Number.isSafeInteger(value) && value >= 1 && value <= 365
 }
 
 function formatMessage(template: string, values: Record<string, string>) {

@@ -13,6 +13,11 @@ const collection = {
 }
 
 describe('MediaSyncApi', () => {
+  it('exposes collection deletion without a separate binding deletion API', () => {
+    expect(Object.hasOwn(MediaSyncApi.prototype, 'deleteCollection')).toBe(true)
+    expect(Object.hasOwn(MediaSyncApi.prototype, 'unbind')).toBe(false)
+  })
+
   it('uses only the media-sync Gateway routes with bearer, request ID, CSRF, and idempotency headers', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: 'csrf-1' }), { status: 200 }))

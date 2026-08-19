@@ -5,6 +5,7 @@ import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
 import { MediaSyncPage } from './MediaSyncPage'
+import { AppLayout } from '../components/AppLayout'
 import { MediaSyncApi } from '../lib/media-sync-api'
 
 const authApi = { refreshAccessToken: vi.fn(async () => 'fresh-token') }
@@ -13,11 +14,17 @@ vi.mock('../auth/auth-context', () => ({
   useAuth: () => ({
     accessToken: 'access-token',
     api: authApi,
+    logout: vi.fn(),
   }),
 }))
 
 vi.mock('../auth/runtime-config', () => ({
-  readRuntimeConfig: () => ({ accountApiBaseUrl: '/api/account/v1', hhcWebApiBaseUrl: '/api' }),
+  readRuntimeConfig: () => ({
+    accountApiBaseUrl: '/api/account/v1',
+    accountSiteUrl: 'https://account.example.test',
+    hhcWebApiBaseUrl: '/api',
+    publicSiteUrl: 'https://www.example.test',
+  }),
 }))
 
 vi.mock('../preferences/locale-context', () => ({
@@ -160,7 +167,25 @@ describe('MediaSyncPage', () => {
     expect(within(rows[2]).getAllByRole('cell')[2]).toHaveTextContent('Sunday group')
   })
 
-  it('opens a focused collection detail without permanent description or danger copy', async () => {
+  it('uses the detail header search q to load matching media without a local search field', async () => {
+    const listItems = vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{
+      collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
+    }], hasMore: false })))
+
+    renderPage('/media-sync/collection-1', true)
+
+    await screen.findByRole('heading', { name: 'Sunday media', level: 1 })
+    await userEvent.click(screen.getByRole('button', { name: 'searchMediaLibrary' }))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'searchMediaLibrary' }), 'choir')
+
+    await waitFor(() => expect(listItems).toHaveBeenLastCalledWith('collection-1', {
+      query: 'choir', limit: 100, signal: expect.any(AbortSignal),
+    }))
+    expect(screen.queryAllByRole('searchbox', { name: 'searchMediaLibrary' })).toHaveLength(1)
+  })
+
+  it('groups binding and access configuration into equal cards with retention and removable ACL chips', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
       collection: collection('collection-1', 'Sunday media'),
       acls: [{
@@ -174,19 +199,45 @@ describe('MediaSyncPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sunday media', level: 1 })).toBeInTheDocument()
     expect(screen.getAllByText('mediaSyncBound')).toHaveLength(1)
-    expect(screen.getByRole('heading', { name: 'mediaSyncBinding', level: 2 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'mediaSyncAcl', level: 2 })).toBeInTheDocument()
-    expect(within(screen.getByRole('list')).getByText('roleMediaSyncViewer')).toBeInTheDocument()
+    const bindingCard = screen.getByRole('heading', { name: 'mediaSyncBinding', level: 2 }).closest('.media-sync-card') as HTMLElement
+    const aclCard = screen.getByRole('heading', { name: 'mediaSyncAcl', level: 2 }).closest('.media-sync-card') as HTMLElement
+    expect(bindingCard).toHaveClass('media-sync-binding-card')
+    expect(aclCard).toHaveClass('media-sync-acl-card')
+    expect(bindingCard?.parentElement).toHaveClass('media-sync-config-grid')
+    expect(within(bindingCard).getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
+    expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
+    expect(within(aclCard).getByRole('list').closest('.media-sync-acl-chips')).not.toBeNull()
+    expect(within(aclCard).getAllByText('roleMediaSyncViewer')).toHaveLength(2)
+    expect(within(aclCard).getByRole('button', { name: 'revoke' })).toBeInTheDocument()
     expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
     expect(screen.queryByText('dangerZone')).not.toBeInTheDocument()
     expect(screen.queryByText('deleteMediaCollectionDescription')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'unbindMediaSync' })).toHaveClass('media-sync-unbind-action')
+    expect(screen.queryByRole('button', { name: 'unbindMediaSync' })).not.toBeInTheDocument()
     const subjectPicker = screen.getByRole('button', { name: /mediaSyncSearchSubjects/ })
     expect(subjectPicker).toHaveTextContent('mediaSyncSelectSubject')
     expect(subjectPicker.closest('.media-sync-subject-picker')).not.toBeNull()
     expect(screen.queryByRole('searchbox', { name: 'mediaSyncSearchSubjects' })).not.toBeInTheDocument()
+    const actions = document.querySelector('.media-sync-detail > .editor-page-header .editor-header-actions')
+    expect(actions).toHaveClass('editor-header-actions')
+    expect(actions?.lastElementChild).toContainElement(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     await userEvent.click(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('deleteMediaCollectionDescription')
+  })
+
+  it('keeps the focused collection and delete action after a failed folder deletion', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'deleteCollection').mockRejectedValue(new Error('offline'))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{
+      collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
+    }], hasMore: false })))
+
+    renderPage('/media-sync/collection-1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'deleteMediaCollection' }))
+    await userEvent.click(screen.getByRole('button', { name: 'delete' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('saveMediaSyncError')
+    expect(screen.getByRole('heading', { name: 'Sunday media', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'deleteMediaCollection' })).toBeInTheDocument()
   })
 
   it('passes the collection retention value into the media manager', async () => {
@@ -615,10 +666,19 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function renderPage(initialEntry = '/media-sync') {
+function renderPage(initialEntry = '/media-sync', withLayout = false) {
   const router = createMemoryRouter([
-    { path: '/media-sync', element: <MediaSyncPage /> },
-    { path: '/media-sync/:collectionId', element: <MediaSyncPage /> },
+    ...(withLayout ? [{
+      path: '/',
+      element: <AppLayout />,
+      children: [
+        { path: 'media-sync', element: <MediaSyncPage /> },
+        { path: 'media-sync/:collectionId', element: <MediaSyncPage /> },
+      ],
+    }] : [
+      { path: '/media-sync', element: <MediaSyncPage /> },
+      { path: '/media-sync/:collectionId', element: <MediaSyncPage /> },
+    ]),
   ], { initialEntries: [initialEntry] })
   return render(<ToastProvider dismissLabel="close"><RouterProvider router={router} /></ToastProvider>)
 }

@@ -1,11 +1,13 @@
 import {
   AlertDialog,
   Button,
+  Card,
   DataTableFrame,
   Field,
   Form,
   Input,
   Label,
+  IconButton,
   Modal,
   SearchableSelect,
   StatusBadge,
@@ -13,7 +15,7 @@ import {
   useToast,
   type SearchableSelectItem,
 } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -258,7 +260,8 @@ export function MediaSyncPage() {
         })),
     ]
   }, [activeAcls, messages, subjectSuggestions, subjectUsers])
-  const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? ''
+  const routeQuery = searchParams.get('q')?.trim() ?? ''
+  const query = routeQuery.toLocaleLowerCase()
   const filteredCollections = query
     ? collections.filter((item) =>
         `${item.collection.name} ${item.binding?.groupDisplayName ?? ''}`
@@ -320,9 +323,7 @@ export function MediaSyncPage() {
       onRetrySubjectSearch={() => setSubjectSearchRetry((value) => value + 1)}
       onSubjectOpen={setSubjectSearchOpen}
       onSubjectQuery={setSubjectQuery}
-      onUnbind={(item) =>
-        void mutate(() => mediaApi.unbind(item.collection.id, newKey()), { closeDialog: false })
-      }
+      query={routeQuery}
       mediaApi={mediaApi}
     />
   ) : (
@@ -513,7 +514,7 @@ type MediaSyncDetailProps = {
   onRetrySubjectSearch: () => void
   onSubjectOpen: (open: boolean) => void
   onSubjectQuery: (value: string) => void
-  onUnbind: (item: MediaSyncManagedCollection) => void
+  query: string
 }
 
 function MediaSyncDetail({
@@ -537,7 +538,7 @@ function MediaSyncDetail({
   onRetrySubjectSearch,
   onSubjectOpen,
   onSubjectQuery,
-  onUnbind,
+  query,
 }: MediaSyncDetailProps) {
   if (loading && !item) return <section className="page-stack" aria-busy="true" />
   if (error && !item) {
@@ -589,10 +590,26 @@ function MediaSyncDetail({
                 : messages.mediaSyncUnbound}
           </StatusBadge>
         </div>
-        <Button className="mobile-icon-action" variant="outline" onPress={() => onRename(item)}>
-          <Pencil size={16} aria-hidden="true" />
-          <span className="mobile-action-label">{messages.rename}</span>
-        </Button>
+        <div className="editor-header-actions">
+          <Button className="mobile-icon-action" variant="outline" onPress={() => onRename(item)}>
+            <Pencil size={16} aria-hidden="true" />
+            <span className="mobile-action-label">{messages.rename}</span>
+          </Button>
+          <AlertDialog
+            cancelLabel={messages.cancel}
+            confirmLabel={messages.delete}
+            confirmVariant="danger"
+            description={messages.deleteMediaCollectionDescription}
+            title={messages.deleteMediaCollection}
+            trigger={
+              <Button variant="danger">
+                <Trash2 size={16} aria-hidden="true" />
+                {messages.deleteMediaCollection}
+              </Button>
+            }
+            onConfirm={() => onDelete(item)}
+          />
+        </div>
       </header>
       {actionError ? (
         <p className="form-error" role="alert">
@@ -600,13 +617,15 @@ function MediaSyncDetail({
         </p>
       ) : null}
       <div className="media-sync-editor-body">
-        <section className="media-sync-card">
-          <header>
+        <div className="media-sync-config-grid">
+        <Card className="media-sync-card media-sync-binding-card">
+          <Card.Header>
             <div>
-              <h2>{messages.mediaSyncBinding}</h2>
-              <p>{messages.mediaSyncBindingHelp}</p>
+              <Card.Title>{messages.mediaSyncBinding}</Card.Title>
+              <Card.Description>{messages.mediaSyncBindingHelp}</Card.Description>
             </div>
-          </header>
+          </Card.Header>
+          <Card.Content className="media-sync-card-content">
           {item.binding ? (
             <>
               <dl className="detail-list">
@@ -619,15 +638,6 @@ function MediaSyncDetail({
                   <dd>{new Date(item.binding.boundAt).toLocaleString()}</dd>
                 </div>
               </dl>
-              <AlertDialog
-                cancelLabel={messages.cancel}
-                confirmLabel={messages.unbindMediaSync}
-                confirmVariant="danger"
-                description={messages.unbindMediaSyncDescription}
-                title={messages.unbindMediaSync}
-                trigger={<Button className="media-sync-unbind-action" variant="outline">{messages.unbindMediaSync}</Button>}
-                onConfirm={() => onUnbind(item)}
-              />
             </>
           ) : item.pendingBinding ? (
             <div className="media-sync-empty-state media-sync-pending-state">
@@ -648,16 +658,25 @@ function MediaSyncDetail({
               <Button onPress={() => onIssueCode(item)}>{messages.issueBindingCode}</Button>
             </div>
           )}
-        </section>
+          <CollectionRetention
+            collection={item.collection}
+            mediaApi={mediaApi}
+            messages={messages}
+            onChange={onRetentionChange}
+          />
+          <p className="media-sync-retention-notice">{messages.retentionCleanupInactive}</p>
+          </Card.Content>
+        </Card>
 
-        <section className="media-sync-card">
-          <header>
+        <Card className="media-sync-card media-sync-acl-card">
+          <Card.Header>
             <div>
-              <h2>{messages.mediaSyncAcl}</h2>
-              <p>{messages.mediaSyncAclHelp}</p>
+              <Card.Title>{messages.mediaSyncAcl}</Card.Title>
+              <Card.Description>{messages.mediaSyncAclHelp}</Card.Description>
             </div>
             <strong>{activeAcls.length}</strong>
-          </header>
+          </Card.Header>
+          <Card.Content className="media-sync-card-content">
           <div className="media-sync-subject-picker">
             <SearchableSelect
               emptyText={messages.mediaSyncNoSubjectResults}
@@ -695,56 +714,91 @@ function MediaSyncDetail({
             </div>
           ) : null}
           {activeAcls.length ? (
-            <ul className="media-sync-acl-list">
+            <ul className="media-sync-acl-chips">
               {activeAcls.map((acl) => (
                 <li key={acl.id}>
                   <span>
-                    <small>
-                      {acl.subjectType === 'role' ? messages.mediaSyncRoles : messages.mediaSyncUsers}
-                    </small>
-                    <strong>
-                      {acl.subjectType === 'role'
-                        ? roleLabel(messages, acl.subjectId)
-                        : subjectUsers[acl.subjectId]?.displayName ?? messages.mediaSyncUnavailableSubject}
-                    </strong>
+                    {acl.subjectType === 'role'
+                      ? roleLabel(messages, acl.subjectId)
+                      : subjectUsers[acl.subjectId]?.displayName ?? messages.mediaSyncUnavailableSubject}
                     {acl.subjectType === 'user' && subjectUsers[acl.subjectId]?.email ? (
                       <small>{subjectUsers[acl.subjectId].email}</small>
                     ) : null}
                   </span>
-                  <Button size="sm" variant="ghost" onPress={() => onRevokeAcl(item, acl.id)}>
-                    {messages.revoke}
-                  </Button>
+                  <IconButton
+                    aria-label={messages.revoke}
+                    icon={<X size={14} aria-hidden="true" />}
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => onRevokeAcl(item, acl.id)}
+                  />
                 </li>
               ))}
             </ul>
           ) : (
             <p className="media-sync-empty-state">{messages.mediaSyncNoAcl}</p>
           )}
-        </section>
+          </Card.Content>
+        </Card>
+        </div>
         <MediaLibrarySection
           api={mediaApi}
           collectionId={item.collection.id}
-          retentionDays={item.collection.retentionDays}
-          onRetentionChange={onRetentionChange}
+          query={query}
         />
-        <div className="media-sync-actions">
-          <AlertDialog
-            cancelLabel={messages.cancel}
-            confirmLabel={messages.delete}
-            confirmVariant="danger"
-            description={messages.deleteMediaCollectionDescription}
-            title={messages.deleteMediaCollection}
-            trigger={
-              <Button variant="danger">
-                <Trash2 size={16} aria-hidden="true" />
-                {messages.deleteMediaCollection}
-              </Button>
-            }
-            onConfirm={() => onDelete(item)}
-          />
-        </div>
       </div>
     </section>
+  )
+}
+
+function CollectionRetention({
+  collection,
+  mediaApi,
+  messages,
+  onChange,
+}: {
+  collection: MediaSyncManagedCollection['collection']
+  mediaApi: MediaSyncApi
+  messages: AdminMessages
+  onChange: (collection: ManagedMediaCollection) => void
+}) {
+  const toast = useToast()
+  const [value, setValue] = useState(String(collection.retentionDays))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(false)
+  const days = Number(value)
+  const valid = Number.isSafeInteger(days) && days >= 1 && days <= 365
+
+  useEffect(() => setValue(String(collection.retentionDays)), [collection.retentionDays])
+
+  async function save() {
+    if (!valid || saving) return
+    setSaving(true)
+    setError(false)
+    try {
+      const saved = await mediaApi.updateCollectionRetention(collection.id, days, crypto.randomUUID())
+      onChange(saved)
+      toast.add({ message: messages.retentionSaved, tone: 'success' })
+    } catch {
+      setError(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Form className="media-sync-retention" onSubmit={(event) => {
+      event.preventDefault()
+      void save()
+    }}>
+      <TextField value={value} onChange={setValue}>
+        <Label>{messages.retentionDays}</Label>
+        <Input inputMode="numeric" max={365} min={1} type="number" />
+      </TextField>
+      <Button type="submit" isDisabled={!valid} isPending={saving}>{messages.save}</Button>
+      {!valid ? <p className="form-error">{messages.retentionDaysInvalid}</p> : null}
+      {error ? <p className="form-error" role="alert">{messages.saveMediaSyncError}</p> : null}
+    </Form>
   )
 }
 

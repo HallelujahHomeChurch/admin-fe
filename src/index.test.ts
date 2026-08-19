@@ -27,17 +27,17 @@ describe('admin layout styles', () => {
     expect(styles).toMatch(/@media \(max-width: 760px\)[\s\S]*\.mobile-action-label[\s\S]*display:\s*none/)
   })
 
-  it('right-aligns the media sync unbind action', () => {
+  it('uses equal media sync configuration columns on desktop', () => {
     const style = document.createElement('style')
     style.textContent = styles
-    const action = document.createElement('button')
-    action.className = 'media-sync-unbind-action'
+    const grid = document.createElement('div')
+    grid.className = 'media-sync-config-grid'
     document.head.append(style)
-    document.body.append(action)
+    document.body.append(grid)
 
-    expect(getComputedStyle(action).justifySelf).toBe('end')
+    expect(getComputedStyle(grid).gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
 
-    action.remove()
+    grid.remove()
     style.remove()
   })
 })
