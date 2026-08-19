@@ -270,6 +270,9 @@ export function AuthProvider({
     if (revalidationRef.current) return revalidationRef.current
     const revision = revisionRef.current
     const resolveRevalidation = async (): Promise<AuthState> => {
+      if (stateRef.current.status === 'loading' && bootstrapRef.current) {
+        return bootstrapRef.current.promise
+      }
       if (stateRef.current.status !== 'authenticated' || !tokenRef.current) {
         return resolveState(revision)
       }
@@ -362,12 +365,15 @@ export function AuthProvider({
       if (document.visibilityState === 'visible') schedule()
     }
     window.addEventListener('focus', onFocus)
-    window.addEventListener('pageshow', schedule)
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) schedule()
+    }
+    window.addEventListener('pageshow', onPageShow)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       clearTimeout(timer)
       window.removeEventListener('focus', onFocus)
-      window.removeEventListener('pageshow', schedule)
+      window.removeEventListener('pageshow', onPageShow)
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [revalidateSession])
