@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -32,6 +32,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 	resetMockCmsApi()
 	vi.unstubAllGlobals()
@@ -692,6 +693,55 @@ describe('App', () => {
 		window.dispatchEvent(new Event('focus'))
 		await new Promise((resolve) => setTimeout(resolve, 250))
 		expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+	})
+
+	it('joins cold bootstrap lifecycle revalidation and only refreshes the profile after authentication', async () => {
+		vi.useFakeTimers()
+		let resolveSession: ((response: Response) => void) | undefined
+		let sessionRequests = 0
+		const fetcher = vi.fn((input: RequestInfo | URL) => {
+			const url = String(input)
+			if (url.endsWith('/session')) {
+				sessionRequests += 1
+				if (sessionRequests === 1) return new Promise<Response>((resolve) => { resolveSession = resolve })
+				return Promise.resolve(jsonResponse({ authenticated: true, user: sessionUser }))
+			}
+			if (url.endsWith('/csrf-token')) return Promise.resolve(jsonResponse({ csrf_token: 'csrf-123' }))
+			if (url.endsWith('/session/access-token')) return Promise.resolve(jsonResponse({ access_token: 'access-123', expires_in: 900 }))
+			if (url.endsWith('/me')) return Promise.resolve(jsonResponse(adminProfile))
+			throw new Error(`Unexpected request: ${url}`)
+		})
+		vi.stubGlobal('fetch', fetcher)
+		const countRequests = (path: string) => fetcher.mock.calls.filter(([input]) => String(input).endsWith(path)).length
+		window.history.pushState({}, '', '/')
+
+		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
+
+		window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }))
+		window.dispatchEvent(new Event('focus'))
+		document.dispatchEvent(new Event('visibilitychange'))
+		await vi.advanceTimersByTimeAsync(151)
+		await act(async () => {
+			resolveSession!(jsonResponse({ authenticated: true, user: sessionUser }))
+			await vi.advanceTimersByTimeAsync(0)
+		})
+
+		expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+		expect(countRequests('/session')).toBe(1)
+		expect(countRequests('/csrf-token')).toBe(1)
+		expect(countRequests('/session/access-token')).toBe(1)
+		expect(countRequests('/me')).toBe(1)
+
+		window.dispatchEvent(new Event('focus'))
+		await act(() => vi.advanceTimersByTimeAsync(151))
+		expect(countRequests('/me')).toBe(2)
+		expect(countRequests('/session')).toBe(1)
+		expect(countRequests('/csrf-token')).toBe(1)
+		expect(countRequests('/session/access-token')).toBe(1)
+
+		window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+		await act(() => vi.advanceTimersByTimeAsync(151))
+		expect(countRequests('/me')).toBe(3)
 	})
 
 		it('revalidates the profile without issuing another token while access remains valid', async () => {
