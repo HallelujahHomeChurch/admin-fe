@@ -658,7 +658,7 @@ function MediaSyncDetail({
               <Button onPress={() => onIssueCode(item)}>{messages.issueBindingCode}</Button>
             </div>
           )}
-          <div className="media-sync-retention-section">
+          <div className={`media-sync-retention-section${item.binding ? ' media-sync-retention-section--bound' : ''}`}>
             <CollectionRetention
               key={item.collection.id}
               collection={item.collection}
@@ -732,9 +732,6 @@ function MediaSyncDetail({
                       : <User aria-hidden="true" size={15} />}
                     <span className="media-sync-acl-chip-label">
                       <span className="media-sync-acl-chip-name" title={subjectLabel}>{subjectLabel}</span>
-                      {acl.subjectType === 'user' && subjectUsers[acl.subjectId]?.email ? (
-                        <small>{subjectUsers[acl.subjectId].email}</small>
-                      ) : null}
                     </span>
                     <IconButton
                       aria-label={`${messages.revoke} ${subjectLabel}`}
@@ -757,6 +754,7 @@ function MediaSyncDetail({
           api={mediaApi}
           collectionId={item.collection.id}
           query={query}
+          retentionDays={item.collection.retentionDays}
         />
       </div>
     </section>

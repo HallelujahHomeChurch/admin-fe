@@ -37,8 +37,9 @@ vi.mock('../../preferences/locale-context', () => ({
       mediaContextMenu: '檔案操作',
       mediaLastUpdated: '最後更新 {time}',
       refresh: '重新整理',
-      retentionState: '保留狀態',
-      standardRetention: '依保留政策',
+      retentionState: '保留',
+      retentionPeriod: '{days} 天',
+      permanentRetention: '永久',
       mediaMutationRetry: '無法完成操作，目前的檔案與選取項目已保留，請重試。',
       mediaRefreshWarning: '已對目前可用檔案完成請求，但無法重新整理目前清單。',
       mediaDeleteResult: '已刪除 {deleted} 個檔案。',
@@ -231,10 +232,18 @@ describe('MediaLibrarySection', () => {
 
   it('renders an icon-only Admin table in list view and thumbnail plus filename only in grid views', async () => {
     const mediaApi = api()
-    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [item('one')], hasMore: false })
-    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={14} />)
+    const slides = {
+      ...item('slides'),
+      displayName: 'service-slides.pptx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      retentionExempt: false,
+    }
+    const archive = { ...item('archive'), displayName: 'archive.pdf', mimeType: 'application/pdf', retentionExempt: true }
+    const readme = { ...item('readme'), displayName: 'README', mimeType: 'text/plain', retentionExempt: false }
+    vi.spyOn(mediaApi, 'listCollectionItems').mockResolvedValue({ items: [slides, archive, readme], hasMore: false })
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" retentionDays={30} />)
 
-    await screen.findByText('one.jpg')
+    await screen.findByText('service-slides.pptx')
     await userEvent.click(screen.getByRole('button', { name: '檢視方式' }))
     await userEvent.click(screen.getByRole('menuitemradio', { name: '清單' }))
     const table = screen.getByRole('grid', { name: '媒體檔案' })
@@ -244,18 +253,25 @@ describe('MediaLibrarySection', () => {
     expect(within(table).getByRole('columnheader', { name: '類型' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: '檔案大小' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: '建立時間' })).toBeInTheDocument()
-    expect(within(table).getByRole('columnheader', { name: '保留狀態' })).toBeInTheDocument()
-    const row = within(table).getByRole('row', { name: 'one.jpg' })
-    expect(within(row).getByTestId('list-icon-one')).toBeInTheDocument()
-    expect(within(row).queryByTestId('thumbnail-one')).not.toBeInTheDocument()
-    fireEvent.click(row)
-    expect(row).toHaveAttribute('aria-selected', 'true')
+    expect(within(table).getByRole('columnheader', { name: '保留' })).toBeInTheDocument()
+    const slidesRow = within(table).getByRole('row', { name: 'service-slides.pptx' })
+    const archiveRow = within(table).getByRole('row', { name: 'archive.pdf' })
+    const readmeRow = within(table).getByRole('row', { name: 'README' })
+    expect(within(slidesRow).getByTestId('list-icon-slides')).toBeInTheDocument()
+    expect(within(slidesRow).queryByTestId('thumbnail-slides')).not.toBeInTheDocument()
+    expect(within(slidesRow).getByText('PPTX')).toBeInTheDocument()
+    expect(within(slidesRow).queryByText(slides.mimeType)).not.toBeInTheDocument()
+    expect(within(slidesRow).getByText('30 天')).toBeInTheDocument()
+    expect(within(archiveRow).getByText('永久')).toBeInTheDocument()
+    expect(within(readmeRow).getByText('text/plain')).toBeInTheDocument()
+    fireEvent.click(slidesRow)
+    expect(slidesRow).toHaveAttribute('aria-selected', 'true')
 
     await userEvent.click(screen.getByRole('button', { name: '檢視方式' }))
     await userEvent.click(screen.getByRole('menuitemradio', { name: '小圖示' }))
-    const option = screen.getByRole('option', { name: 'one.jpg' })
-    expect(within(option).getByTestId('thumbnail-one')).toBeInTheDocument()
-    expect(within(option).getByText('one.jpg')).toBeInTheDocument()
+    const option = screen.getByRole('option', { name: 'service-slides.pptx' })
+    expect(within(option).getByTestId('thumbnail-slides')).toBeInTheDocument()
+    expect(within(option).getByText('service-slides.pptx')).toBeInTheDocument()
     expect(within(option).queryByText('類型')).not.toBeInTheDocument()
     expect(within(option).queryByText('建立時間')).not.toBeInTheDocument()
   })

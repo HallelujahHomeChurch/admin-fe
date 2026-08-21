@@ -27,7 +27,7 @@ export function MediaLibrarySection(props: MediaLibrarySectionProps) {
   return <MediaLibraryCollection key={props.collectionId} {...props} />
 }
 
-function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibrarySectionProps) {
+function MediaLibraryCollection({ api, collectionId, query = '', retentionDays = 14 }: MediaLibrarySectionProps) {
   const { locale, messages } = useLocale()
   const toast = useToast()
   const [items, setItems] = useState<ManagedMediaItem[]>([])
@@ -610,10 +610,10 @@ function MediaLibraryCollection({ api, collectionId, query = '' }: MediaLibraryS
                   onKeyDown={(event) => handleItemKeyDown(item, event)}
                 >
                   <td data-column-kind="primary"><span className="media-library-list-name"><span className="media-library-list-icon" data-testid={`list-icon-${item.id}`}><ThumbnailIcon item={item} /></span><strong>{item.displayName}</strong></span></td>
-                  <td>{item.mimeType}</td>
+                  <td>{formatFileType(item)}</td>
                   <td>{formatBytes(item.sizeBytes)}</td>
                   <td>{new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}</td>
-                  <td>{item.retentionExempt ? messages.keepPermanently : messages.standardRetention}</td>
+                  <td>{item.retentionExempt ? messages.permanentRetention : formatMessage(messages.retentionPeriod, { days: String(retentionDays) })}</td>
                 </tr>
               ))}
               {!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={5}>{messages.emptyMediaLibrary}</td></tr> : null}
@@ -797,6 +797,11 @@ function writeViewPreference(view: ViewMode) {
 function splitName(displayName: string): [string, string] {
   const index = displayName.lastIndexOf('.')
   return index >= 0 ? [displayName.slice(0, index), displayName.slice(index)] : [displayName, '']
+}
+
+function formatFileType(item: ManagedMediaItem) {
+  const extension = splitName(item.displayName)[1].slice(1)
+  return extension ? extension.toUpperCase() : item.mimeType
 }
 
 function formatMessage(template: string, values: Record<string, string>) {
