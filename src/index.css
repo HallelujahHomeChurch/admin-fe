@@ -1612,6 +1612,11 @@ textarea:focus-visible {
   padding-top: 16px;
 }
 
+.media-sync-retention-section--bound {
+  border-top: 0;
+  padding-top: 0;
+}
+
 .media-sync-acl-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1642,8 +1647,7 @@ textarea:focus-visible {
   max-width: 240px;
 }
 
-.media-sync-acl-chip-name,
-.media-sync-acl-chip-label small {
+.media-sync-acl-chip-name {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;

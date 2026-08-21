@@ -28,7 +28,12 @@ vi.mock('../auth/runtime-config', () => ({
 }))
 
 vi.mock('../preferences/locale-context', () => ({
-  useLocale: () => ({ messages: new Proxy({}, { get: (_target, key) => String(key) }) }),
+  useLocale: () => ({
+    locale: 'zh-Hant',
+    messages: new Proxy({ retentionPeriod: '{days} 天', permanentRetention: '永久' }, {
+      get: (target, key) => target[key as keyof typeof target] ?? String(key),
+    }),
+  }),
 }))
 
 describe('MediaSyncPage', () => {
@@ -219,7 +224,10 @@ describe('MediaSyncPage', () => {
     expect(aclCard).toHaveClass('media-sync-acl-card')
     expect(bindingCard?.parentElement).toHaveClass('media-sync-config-grid')
     expect(within(bindingCard).getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
-    expect(within(bindingCard).getByRole('spinbutton', { name: 'retentionDays' }).closest('.media-sync-retention-section')).not.toBeNull()
+    const retentionSection = within(bindingCard)
+      .getByRole('spinbutton', { name: 'retentionDays' })
+      .closest('.media-sync-retention-section')
+    expect(retentionSection).toHaveClass('media-sync-retention-section--bound')
     expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
     const aclList = within(aclCard).getByRole('list')
     expect(aclList.closest('.media-sync-acl-chips')).not.toBeNull()
@@ -233,6 +241,9 @@ describe('MediaSyncPage', () => {
     expect(userChip.querySelector('.lucide-user')).not.toBeNull()
     expect(within(userChip).getByTitle('A very long reader name that must not widen the access card'))
       .toHaveClass('media-sync-acl-chip-name')
+    expect(within(userChip).getByText('A very long reader name that must not widen the access card'))
+      .toBeInTheDocument()
+    expect(within(userChip).queryByText('reader@example.com')).not.toBeInTheDocument()
     expect(screen.queryByText('mediaSyncDescription')).not.toBeInTheDocument()
     expect(screen.queryByText('dangerZone')).not.toBeInTheDocument()
     expect(screen.queryByText('deleteMediaCollectionDescription')).not.toBeInTheDocument()
@@ -246,6 +257,24 @@ describe('MediaSyncPage', () => {
     expect(actions?.lastElementChild).toContainElement(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     await userEvent.click(screen.getByRole('button', { name: 'deleteMediaCollection' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('deleteMediaCollectionDescription')
+  })
+
+  it.each([
+    ['unbound', null, null, false],
+    ['pending', null, { expiresAt: '2026-08-16T01:00:00.000Z' }, false],
+    ['bound', { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' }, null, true],
+  ] as const)('marks the retention divider as bound only for an active %s binding', async (_state, binding, pendingBinding, bound) => {
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({
+      collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding, pendingBinding }],
+      hasMore: false,
+    })
+
+    renderPage('/media-sync/collection-1')
+
+    const retentionSection = (await screen.findByRole('spinbutton', { name: 'retentionDays' }))
+      .closest('.media-sync-retention-section')
+    if (bound) expect(retentionSection).toHaveClass('media-sync-retention-section--bound')
+    else expect(retentionSection).not.toHaveClass('media-sync-retention-section--bound')
   })
 
   it('keeps the focused collection and delete action after a failed folder deletion', async () => {
@@ -272,9 +301,21 @@ describe('MediaSyncPage', () => {
       pendingBinding: null,
     }], hasMore: false })))
 
+    vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({
+      items: [{
+        id: 'item-1', displayName: 'slides.pptx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        sizeBytes: 1234, createdAt: '2026-08-18T12:34:56.000Z', retentionExempt: false,
+      }],
+      hasMore: false,
+    })
+
     renderPage('/media-sync/collection-1')
 
     expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
+    await userEvent.click(screen.getByRole('button', { name: 'viewMode' }))
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'listView' }))
+    expect(await screen.findByText('30 天')).toBeInTheDocument()
   })
 
   it('warns before lowering a saved retention period while cleanup remains inactive', async () => {
@@ -402,7 +443,7 @@ describe('MediaSyncPage', () => {
     renderPage('/media-sync/collection-1')
     const aclList = await screen.findByRole('list')
     await waitFor(() => expect(within(aclList).getByText('Ada Lovelace')).toBeInTheDocument())
-    expect(within(aclList).getByText('ada@example.com').tagName).toBe('SMALL')
+    expect(within(aclList).queryByText('ada@example.com')).not.toBeInTheDocument()
     expect(within(aclList).queryByText(userId)).not.toBeInTheDocument()
     expect(within(aclList).queryByText('media_sync_user')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))

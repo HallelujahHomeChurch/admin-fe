@@ -18,6 +18,16 @@ function MediaBindingCardTitle() {
   return <h2>{messages.mediaSyncBinding}</h2>
 }
 
+function MediaFolderPresentationMessages() {
+  const { messages } = useLocale()
+  return <>
+    <p>{messages.deleteMediaCollection}</p>
+    <p>{messages.retentionState}</p>
+    <p>{messages.retentionPeriod}</p>
+    <p>{messages.permanentRetention}</p>
+  </>
+}
+
 describe('LocaleProvider retention warning', () => {
   afterEach(() => {
     cleanup()
@@ -59,5 +69,18 @@ describe('LocaleProvider retention warning', () => {
     render(<LocaleProvider><MediaBindingCardTitle /></LocaleProvider>)
 
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['zh-Hant', '刪除資料夾', '保留', '{days} 天', '永久'],
+    ['zh-Hans', '删除资料夹', '保留', '{days} 天', '永久'],
+    ['en', 'Delete folder', 'Retention', '{days} days', 'Permanent'],
+  ] as const)('keeps media folder presentation copy in %s', (locale, deleteFolder, retention, retentionPeriod, permanent) => {
+    document.cookie = `hhc_admin_locale=${locale}; Path=/`
+    render(<LocaleProvider><MediaFolderPresentationMessages /></LocaleProvider>)
+    expect(screen.getByText(deleteFolder)).toBeInTheDocument()
+    expect(screen.getByText(retention)).toBeInTheDocument()
+    expect(screen.getByText(retentionPeriod)).toBeInTheDocument()
+    expect(screen.getByText(permanent)).toBeInTheDocument()
   })
 })
