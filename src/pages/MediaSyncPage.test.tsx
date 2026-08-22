@@ -8,12 +8,17 @@ import { MediaSyncPage } from './MediaSyncPage'
 import { AppLayout } from '../components/AppLayout'
 import { MediaSyncApi } from '../lib/media-sync-api'
 
-const authApi = { refreshAccessToken: vi.fn(async () => 'fresh-token') }
+let currentAccessToken = 'access-token'
+const getAccessToken = () => currentAccessToken
+const refreshAccessToken = vi.fn(async () => {
+  currentAccessToken = 'fresh-token'
+  return currentAccessToken
+})
 
 vi.mock('../auth/auth-context', () => ({
   useAuth: () => ({
-    accessToken: 'access-token',
-    api: authApi,
+    getAccessToken,
+    refreshAccessToken,
     logout: vi.fn(),
   }),
 }))
@@ -38,6 +43,8 @@ vi.mock('../preferences/locale-context', () => ({
 
 describe('MediaSyncPage', () => {
   beforeEach(() => {
+    currentAccessToken = 'access-token'
+    refreshAccessToken.mockClear()
     vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
   })
 
@@ -64,6 +71,28 @@ describe('MediaSyncPage', () => {
     await userEvent.click(createButton)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByLabelText('mediaCollectionName')).toBeInTheDocument()
+  })
+
+  it('uses the refreshed token for the next independent request', async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const token = new Headers(init?.headers).get('Authorization')
+      if (token === 'Bearer access-token') return new Response(null, { status: 401 })
+      return json({ collections: [{
+        collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
+      }], hasMore: false })
+    })
+    vi.stubGlobal('fetch', fetcher)
+
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'manageMediaCollection Sunday media' }))
+    await screen.findByRole('heading', { name: 'Sunday media', level: 1 })
+
+    expect(refreshAccessToken).toHaveBeenCalledOnce()
+    expect(fetcher.mock.calls.map(([, init]) => new Headers(init?.headers).get('Authorization'))).toEqual([
+      'Bearer access-token',
+      'Bearer fresh-token',
+      'Bearer fresh-token',
+    ])
   })
 
   it('loads every collection cursor page into one management list', async () => {

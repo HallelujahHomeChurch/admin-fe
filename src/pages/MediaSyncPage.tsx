@@ -42,7 +42,7 @@ function subjectKey(type: 'user' | 'role', id: string) {
 }
 
 export function MediaSyncPage() {
-  const { accessToken, api } = useAuth()
+  const { getAccessToken, refreshAccessToken } = useAuth()
   const { messages } = useLocale()
   const { collectionId } = useParams()
   const navigate = useNavigate()
@@ -53,10 +53,10 @@ export function MediaSyncPage() {
       new MediaSyncApi({
         baseUrl: '/api',
         accountApiBaseUrl: readRuntimeConfig().accountApiBaseUrl,
-        getAccessToken: () => accessToken,
-        refreshAccessToken: () => api.refreshAccessToken(),
+        getAccessToken,
+        refreshAccessToken,
       }),
-    [accessToken, api],
+    [getAccessToken, refreshAccessToken],
   )
   const [collections, setCollections] = useState<MediaSyncManagedCollection[]>([])
   const [loading, setLoading] = useState(true)
