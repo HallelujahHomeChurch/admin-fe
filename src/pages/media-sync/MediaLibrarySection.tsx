@@ -532,6 +532,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
   }
 
   const currentSelection = selectedItems()
+  const showEmptyState = items.length === 0 && (!loading || lastUpdated !== null)
   const everySelectedPermanent = currentSelection.length > 0 && currentSelection.every((item) => item.retentionExempt)
   const viewLabels: Record<ViewMode, string> = {
     list: messages.listView,
@@ -616,7 +617,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
                   <td>{item.retentionExempt ? messages.permanentRetention : formatMessage(messages.retentionPeriod, { days: String(retentionDays) })}</td>
                 </tr>
               ))}
-              {!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={5}>{messages.emptyMediaLibrary}</td></tr> : null}
+              {showEmptyState ? <tr><td className="empty-table-cell" colSpan={5}>{messages.emptyMediaLibrary}</td></tr> : null}
             </tbody>
           </table>
         </div>
@@ -645,7 +646,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
               <strong>{item.displayName}</strong>
             </article>
           ))}
-          {!loading && items.length === 0 ? <p className="media-library-empty">{messages.emptyMediaLibrary}</p> : null}
+          {showEmptyState ? <p className="media-library-empty">{messages.emptyMediaLibrary}</p> : null}
         </div>
       )}
       {hasMore ? <Button variant="outline" onPress={() => void loadMore()}>{messages.loadMore}</Button> : null}

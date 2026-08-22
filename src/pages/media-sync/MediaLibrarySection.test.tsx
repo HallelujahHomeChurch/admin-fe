@@ -880,6 +880,23 @@ describe('MediaLibrarySection', () => {
     expect(screen.getByText(/最後更新/)).toBeInTheDocument()
   })
 
+  it.each(['medium', 'list'] as const)('keeps the empty state mounted while refreshing the %s view', async (view) => {
+    localStorage.setItem('hhc-admin-media-view-mode', view)
+    const mediaApi = api()
+    const refresh = deferred<ManagedMediaPage>()
+    const list = vi.spyOn(mediaApi, 'listCollectionItems')
+      .mockResolvedValueOnce({ items: [], hasMore: false })
+      .mockImplementationOnce(() => refresh.promise)
+    render(<MediaLibrarySection api={mediaApi} collectionId="collection-1" />)
+
+    expect(await screen.findByText('沒有媒體檔案。')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '重新整理' }))
+
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('沒有媒體檔案。')).toBeInTheDocument()
+    await act(async () => refresh.resolve({ items: [], hasMore: false }))
+  })
+
   it('aborts an obsolete poll when focus starts a newer refresh', async () => {
     vi.useFakeTimers()
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
