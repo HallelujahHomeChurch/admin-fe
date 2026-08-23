@@ -31,7 +31,8 @@ type AuthContextValue = {
   api: AdminApiClient
   cmsApi: CmsApiClient
   profile: Profile | null
-  accessToken: string | null
+  getAccessToken: () => string | null
+  refreshAccessToken: () => Promise<string | null>
   status: AuthStatus
   isBootstrapping: boolean
   authError: string | null
@@ -94,6 +95,14 @@ export function AuthProvider({
   const setTokenRef = useCallback((token: string | null) => {
     tokenRef.current = token
   }, [])
+  const syncAccessToken = useCallback((token: string | null) => {
+    tokenRef.current = token
+    if (stateRef.current.status !== 'authenticated' && stateRef.current.status !== 'unavailable') return
+    const next = { ...stateRef.current, accessToken: token }
+    stateRef.current = next
+    setState(next)
+  }, [])
+  const getAccessToken = useCallback(() => tokenRef.current, [])
 
   const commitState = useCallback((next: AuthState) => {
     tokenRef.current = next.accessToken
@@ -110,17 +119,17 @@ export function AuthProvider({
     return new AdminApi({
       baseUrl: config.accountApiBaseUrl,
       getAccessToken: () => tokenRef.current,
-      setAccessToken: setTokenRef,
+      setAccessToken: syncAccessToken,
     })
-  }, [config.accountApiBaseUrl, config.mockApi, setTokenRef])
+  }, [config.accountApiBaseUrl, config.mockApi, syncAccessToken])
 
   const refreshAccessToken = useCallback(async () => {
     const previousToken = tokenRef.current
     const token = await api.refreshAccessToken()
     if (!token || (tokenRef.current !== previousToken && tokenRef.current !== token)) return null
-    setTokenRef(token)
+    syncAccessToken(token)
     return token
-  }, [api, setTokenRef])
+  }, [api, syncAccessToken])
 
   const cmsApi = useMemo<CmsApiClient>(() => {
     if (config.mockApi) return new MockCmsApi()
@@ -381,14 +390,19 @@ export function AuthProvider({
   const value = useMemo(() => ({
     api,
     cmsApi,
-    ...state,
+    getAccessToken,
+    refreshAccessToken,
+    profile: state.profile,
+    status: state.status,
+    authError: state.authError,
+    logoutError: state.logoutError,
     isBootstrapping: state.status === 'loading',
     signIn,
     completeOAuthCallback,
     logout,
     refreshProfile,
     retrySession: revalidateSession,
-  }), [api, cmsApi, completeOAuthCallback, logout, refreshProfile, revalidateSession, signIn, state])
+  }), [api, cmsApi, completeOAuthCallback, getAccessToken, logout, refreshAccessToken, refreshProfile, revalidateSession, signIn, state])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
