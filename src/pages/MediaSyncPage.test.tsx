@@ -491,12 +491,41 @@ describe('MediaSyncPage', () => {
       'Ada Lovelaceada@example.com',
       'roleMediaSyncViewer',
       'Grace Hoppergrace@example.com',
-      'roleWebsiteReader',
+      'Website reader',
     ])
     const grace = screen.getByRole('option', { name: /Grace Hopper.*grace@example.com/ })
     expect(within(grace).getByText('Grace Hopper')).toHaveClass('hhc-searchable-select__option-label')
     expect(within(grace).getByText('grace@example.com')).toHaveClass('hhc-searchable-select__option-description')
     expect(listCollections).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders a role display name and submits its UUID as the ACL subject id', async () => {
+    const role = {
+      id: '018f0000-0000-7000-8000-000000000002',
+      type: 'role' as const,
+      displayName: 'Worship Team',
+    }
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({
+      collections: [managedCollection([])],
+      hasMore: false,
+    })
+    vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => ({
+      subjects: input.subjectType === 'role' ? [role] : [],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    }))
+    const add = vi.spyOn(MediaSyncApi.prototype, 'addAcl').mockResolvedValue({
+      collection: collection('collection-1', 'Sunday media'),
+      acl: acl('acl-role', 'role', role.id),
+    })
+
+    renderPage('/media-sync/collection-1')
+    await screen.findByRole('heading', { name: 'Sunday media' })
+    await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Worship Team' }))
+
+    expect(add).toHaveBeenCalledWith('collection-1', { subjectType: 'role', subjectId: role.id }, expect.any(String))
   })
 
   it('keeps user results visible when searching by email', async () => {

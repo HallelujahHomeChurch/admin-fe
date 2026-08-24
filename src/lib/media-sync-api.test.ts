@@ -12,6 +12,12 @@ const collection = {
   updatedAt: '2026-08-16T00:00:00.000Z',
 }
 
+const role = {
+  id: '018f0000-0000-7000-8000-000000000002',
+  type: 'role' as const,
+  displayName: 'Worship Team',
+}
+
 describe('MediaSyncApi', () => {
   it('exposes collection deletion without a separate binding deletion API', () => {
     expect(Object.hasOwn(MediaSyncApi.prototype, 'deleteCollection')).toBe(true)
@@ -53,6 +59,19 @@ describe('MediaSyncApi', () => {
     expect(String(fetcher.mock.calls[2][0])).toBe('/api/line/media-sync/acl-subjects?subjectType=user&q=Ada&page=1&perPage=20')
     expect(new Headers((fetcher.mock.calls[2][1] as RequestInit).headers).get('Authorization')).toBe('Bearer access-token')
     expect(fetcher.mock.calls.map(([input]) => String(input)).join('\n')).not.toMatch(/\/admin\/(users|rbac)/)
+  })
+
+  it('preserves role display names and sends role UUIDs as ACL subject ids', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({ subjects: [role], page: 1, perPage: 6, hasMore: false }))
+      .mockResolvedValueOnce(json({ csrf_token: 'csrf-1' }))
+      .mockResolvedValueOnce(json({ collection, acl: { id: 'acl-1', collectionId: collection.id, subjectType: 'role', subjectId: role.id, permission: 'read', createdAt: '2026-08-16T00:00:00.000Z' } }))
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.searchAclSubjects({ subjectType: 'role', query: '', page: 1, perPage: 6 })).resolves.toMatchObject({ subjects: [role] })
+    await api.addAcl(collection.id, { subjectType: role.type, subjectId: role.id }, 'role-1')
+
+    expect(await new Response((fetcher.mock.calls[2][1] as RequestInit).body).json()).toEqual({ subjectType: 'role', subjectId: role.id })
   })
 
   it('retries a protected request once with the fresh token returned by refresh', async () => {

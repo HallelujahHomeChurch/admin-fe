@@ -252,9 +252,7 @@ export function MediaSyncPage() {
         .filter((subject) => !active.has(subjectKey(subject.type, subject.id)))
         .map((subject) => ({
           id: subjectKey(subject.type, subject.id),
-          label: subject.type === 'role'
-            ? roleLabel(messages, subject.id)
-            : subject.displayName,
+          label: subject.displayName,
           ...(subject.type === 'user' && subject.email ? { description: subject.email } : {}),
           section: subject.type,
         })),
