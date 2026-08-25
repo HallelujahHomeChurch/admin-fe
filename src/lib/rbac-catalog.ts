@@ -2,7 +2,7 @@ import type { AdminMessages } from '../preferences/locale-context'
 
 export const canonicalRoleCodes = [
   'admin', 'website_editor', 'website_reader', 'notification_editor',
-  'notification_reader', 'iam_editor', 'iam_reader', 'user', 'media_sync_manager', 'media_sync_user',
+  'notification_reader', 'iam_editor', 'iam_reader', 'user', 'media_sync_manager',
 ] as const
 
 const roleMessageKeys = {
@@ -15,7 +15,6 @@ const roleMessageKeys = {
   iam_reader: 'roleIamReader',
   user: 'roleUser',
   media_sync_manager: 'roleMediaSyncManager',
-  media_sync_user: 'roleMediaSyncViewer',
 } as const
 
 const roleDescriptionMessageKeys = {
@@ -23,7 +22,6 @@ const roleDescriptionMessageKeys = {
   notification_editor: 'roleNotificationEditorDescription', notification_reader: 'roleNotificationReaderDescription',
   iam_editor: 'roleIamEditorDescription', iam_reader: 'roleIamReaderDescription', user: 'roleUserDescription',
   media_sync_manager: 'roleMediaSyncManagerDescription',
-  media_sync_user: 'roleMediaSyncViewerDescription',
 } as const
 
 const permissionMessageKeys = {
@@ -42,7 +40,6 @@ const permissionMessageKeys = {
   'oauth:manage': 'permissionOauthManage',
   'assets:read': 'permissionAssetsRead',
   'assets:write': 'permissionAssetsWrite',
-  'media-sync:read': 'permissionMediaSyncRead',
   'media-sync:manage': 'permissionMediaSyncManage',
 } as const
 

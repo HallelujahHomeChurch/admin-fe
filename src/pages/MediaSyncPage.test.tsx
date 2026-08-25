@@ -265,12 +265,11 @@ describe('MediaSyncPage', () => {
     expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
     const aclList = within(aclCard).getByRole('list')
     expect(aclList.closest('.media-sync-acl-chips')).not.toBeNull()
-    expect(within(aclCard).getAllByText('roleMediaSyncViewer')).toHaveLength(2)
-    expect(within(aclCard).getByRole('button', { name: 'revoke roleMediaSyncViewer' })).toBeInTheDocument()
-    const roleChip = within(aclList).getByRole('listitem', { name: 'mediaSyncRoles roleMediaSyncViewer' })
     const userChip = await within(aclList).findByRole('listitem', {
       name: 'mediaSyncUsers A very long reader name that must not widen the access card',
     })
+    expect(within(aclCard).getByRole('button', { name: 'revoke mediaSyncUnavailableSubject' })).toBeInTheDocument()
+    const roleChip = within(aclList).getByRole('listitem', { name: 'mediaSyncRoles mediaSyncUnavailableSubject' })
     expect(roleChip.querySelector('.lucide-shield-check')).not.toBeNull()
     expect(userChip.querySelector('.lucide-user')).not.toBeNull()
     expect(within(userChip).getByTitle('A very long reader name that must not widen the access card'))
@@ -494,7 +493,7 @@ describe('MediaSyncPage', () => {
     expect(search.mock.calls.filter(([input]) => input.query === '')).toHaveLength(2)
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Ada Lovelaceada@example.com',
-      'roleMediaSyncViewer',
+      'mediaSyncUnavailableSubject',
       'Grace Hoppergrace@example.com',
       'Website reader',
     ])
