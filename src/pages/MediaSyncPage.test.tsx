@@ -14,6 +14,11 @@ const refreshAccessToken = vi.fn(async () => {
   currentAccessToken = 'fresh-token'
   return currentAccessToken
 })
+const role = {
+  id: '018f0000-0000-7000-8000-000000000002',
+  type: 'role' as const,
+  displayName: 'Worship Team',
+}
 
 vi.mock('../auth/auth-context', () => ({
   useAuth: () => ({
@@ -491,12 +496,60 @@ describe('MediaSyncPage', () => {
       'Ada Lovelaceada@example.com',
       'roleMediaSyncViewer',
       'Grace Hoppergrace@example.com',
-      'roleWebsiteReader',
+      'Website reader',
     ])
     const grace = screen.getByRole('option', { name: /Grace Hopper.*grace@example.com/ })
     expect(within(grace).getByText('Grace Hopper')).toHaveClass('hhc-searchable-select__option-label')
     expect(within(grace).getByText('grace@example.com')).toHaveClass('hhc-searchable-select__option-description')
     expect(listCollections).toHaveBeenCalledTimes(1)
+  })
+
+  it('resolves an active role label after reload and revokes by ACL record ID', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections')
+      .mockResolvedValueOnce({ collections: [managedCollection([acl('acl-role', 'role', role.id)])], hasMore: false })
+      .mockResolvedValueOnce({ collections: [managedCollection([])], hasMore: false })
+    vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => ({
+      subjects: input.subjectType === role.type && input.query === role.id ? [role] : [],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    }))
+    const revoke = vi.spyOn(MediaSyncApi.prototype, 'revokeAcl').mockResolvedValue({
+      collection: collection('collection-1', 'Sunday media'),
+      acl: { ...acl('acl-role', 'role', role.id), revokedAt: '2026-08-18T00:00:00.000Z' },
+    })
+
+    renderPage('/media-sync/collection-1')
+    const revokeButton = await screen.findByRole('button', { name: `revoke ${role.displayName}` })
+    expect(screen.queryByText(role.id)).not.toBeInTheDocument()
+    await userEvent.click(revokeButton)
+
+    expect(revoke).toHaveBeenCalledWith('collection-1', 'acl-role', expect.any(String))
+  })
+
+  it('renders a role display name after add and submits its UUID as the ACL subject id', async () => {
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections')
+      .mockResolvedValueOnce({ collections: [managedCollection([])], hasMore: false })
+      .mockResolvedValueOnce({ collections: [managedCollection([acl('acl-role', 'role', role.id)])], hasMore: false })
+    vi.spyOn(MediaSyncApi.prototype, 'searchAclSubjects').mockImplementation(async (input) => ({
+      subjects: input.subjectType === 'role' ? [role] : [],
+      page: 1,
+      perPage: 6,
+      hasMore: false,
+    }))
+    const add = vi.spyOn(MediaSyncApi.prototype, 'addAcl').mockResolvedValue({
+      collection: collection('collection-1', 'Sunday media'),
+      acl: acl('acl-role', 'role', role.id),
+    })
+
+    renderPage('/media-sync/collection-1')
+    await screen.findByRole('heading', { name: 'Sunday media' })
+    await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Worship Team' }))
+
+    expect(add).toHaveBeenCalledWith('collection-1', { subjectType: 'role', subjectId: role.id }, expect.any(String))
+    expect(await screen.findByRole('button', { name: `revoke ${role.displayName}` })).toBeInTheDocument()
+    expect(screen.queryByText(role.id)).not.toBeInTheDocument()
   })
 
   it('keeps user results visible when searching by email', async () => {
