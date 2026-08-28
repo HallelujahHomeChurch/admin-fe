@@ -14,6 +14,7 @@ import { contentLocales, localeMetadata, type ContentLocale } from '../../prefer
 
 type NewsImageUsage = 'detail' | 'home'
 type NewsDetailLayout = 'top' | 'left' | 'right'
+type GenericContentModule = Exclude<ContentModule, 'pages'>
 type Draft = Omit<ContentWriteInput, 'translations' | 'deleteLocales'> & { homeCoverAssetId?: string; translations: Array<{ locale: ContentLocale; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
 type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean; retryable: boolean }
 
@@ -26,9 +27,9 @@ const simplifiedFields = {
   history: ['title', 'body'],
   videos: ['title'],
   locations: ['title', 'body'],
-} as const satisfies Record<ContentModule, readonly (keyof Draft['translations'][number])[]>
+} as const satisfies Record<GenericContentModule, readonly (keyof Draft['translations'][number])[]>
 
-export function ContentEditorPage({ module }: { module: ContentModule }) {
+export function ContentEditorPage({ module }: { module: GenericContentModule }) {
   const { contentId } = useParams<{ contentId: string }>()
   const navigate = useNavigate()
   const { cmsApi, profile } = useAuth()
@@ -383,7 +384,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   )
 }
 
-function ModuleFields({ module, draft, isCreating, onChange }: { module: ContentModule; draft: Draft; isCreating: boolean; onChange: (draft: Draft) => void }) {
+function ModuleFields({ module, draft, isCreating, onChange }: { module: GenericContentModule; draft: Draft; isCreating: boolean; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
   const dateLabels = { calendar: messages.displayDate, previous: messages.previous, next: messages.next }
   if (module === 'news') return <div className="content-fields"><DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /><LabeledInput label={messages.author} description={messages.authorHint} maxLength={200} value={draft.authorName ?? ''} onChange={(authorName) => onChange({ ...draft, authorName })} /></div>
@@ -393,7 +394,7 @@ function ModuleFields({ module, draft, isCreating, onChange }: { module: Content
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
 
-function TranslationFields({ module, locale, draft, previewState, onRetry, onChange }: { module: ContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void }) {
+function TranslationFields({ module, locale, draft, previewState, onRetry, onChange }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
   const value = draft.translations.find((item) => item.locale === locale)!
   const language = contentLocaleLabel(locale)
@@ -441,15 +442,15 @@ function LabeledInput({ label, value, description, disabled, maxLength, onChange
 function LabeledNumberInput({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} type="number" step="1" value={value} onChange={(event) => onChange(Number(event.target.value))} /></label> }
 function LabeledTextArea({ label, value, description, maxLength, onChange }: { label: string; value: string; description?: string; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description || maxLength ? <small className="form-hint">{description ? <span>{description}</span> : null}{maxLength ? <span>{value.length} / {maxLength}</span> : null}</small> : null}</label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
-function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, translations: contentLocales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
-function draftFromItem(module: ContentModule, item: ContentItem): Draft {
+function emptyDraft(_module: GenericContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, translations: contentLocales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
+function draftFromItem(module: GenericContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
   return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
 function cleanInput(module: 'locations', draft: Draft, persistedLocales?: readonly ContentLocale[]): LocationWriteInput
-function cleanInput(module: Exclude<ContentModule, 'locations'>, draft: Draft, persistedLocales?: readonly ContentLocale[]): ContentWriteInput
-function cleanInput(module: ContentModule, draft: Draft, persistedLocales?: readonly ContentLocale[]): ContentWriteInput | LocationWriteInput
-function cleanInput(module: ContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput | LocationWriteInput {
+function cleanInput(module: Exclude<GenericContentModule, 'locations'>, draft: Draft, persistedLocales?: readonly ContentLocale[]): ContentWriteInput
+function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales?: readonly ContentLocale[]): ContentWriteInput | LocationWriteInput
+function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput | LocationWriteInput {
   if (module === 'locations') return cleanLocationInput(draft)
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')
@@ -525,7 +526,7 @@ function isUnsafeLocationIp(host: string) {
   return host === '::' || host === '::1' || host.startsWith('::ffff:') || /^f[cd]/.test(host) || /^fe[89ab]/.test(host) || host.startsWith('ff')
 }
 function hasCompleteLocationTranslations(draft: Draft) { return draft.translations.length === contentLocales.length && draft.translations.every(({ title, body }) => title.trim() && body.trim()) }
-function convertDraftZhHans(module: ContentModule, draft: Draft, replace: boolean) {
+function convertDraftZhHans(module: GenericContentModule, draft: Draft, replace: boolean) {
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')
   if (!source || !target) return draft
@@ -537,8 +538,8 @@ function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pend
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
 function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; if (item.status === 'publishing' && item.isPublished) return messages.publishingChangesLive; return contentStatusLabel(item.status, messages) }
 function contentLocaleLabel(locale: ContentLocale) { return localeMetadata.find((item) => item.code === locale)!.nativeLabel }
-function hasEditableTranslationContent(module: ContentModule, value: Draft['translations'][number]) { return simplifiedFields[module].some((field) => value[field].trim()) }
-function applyContentPreview(module: ContentModule, draft: Draft, preview: TranslationPreview): Draft {
+function hasEditableTranslationContent(module: GenericContentModule, value: Draft['translations'][number]) { return simplifiedFields[module].some((field) => value[field].trim()) }
+function applyContentPreview(module: GenericContentModule, draft: Draft, preview: TranslationPreview): Draft {
   const translation = draft.translations.find((value) => value.locale === preview.targetLocale)!
   const allowed = module === 'news'
     ? { title: preview.translation.title ?? translation.title, body: preview.translation.body ?? translation.body, imageAlt: preview.translation.imageAlt ?? translation.imageAlt }

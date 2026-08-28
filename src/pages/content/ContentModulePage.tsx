@@ -11,8 +11,9 @@ import { contentLocales } from '../../preferences/preferences'
 
 const contentStatuses: ContentStatus[] = ['draft', 'publishing', 'published', 'publish_failed', 'unpublishing', 'unpublish_failed', 'unpublished']
 const PAGE_SIZE = 20
+type GenericContentModule = Exclude<ContentModule, 'pages'>
 
-export function ContentModulePage({ module }: { module: ContentModule }) {
+export function ContentModulePage({ module }: { module: GenericContentModule }) {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
@@ -92,7 +93,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
   )
 }
 
-function TableHead({ module }: { module: ContentModule }) {
+function TableHead({ module }: { module: GenericContentModule }) {
   const { messages } = useLocale()
   if (module === 'news') return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
   if (module === 'history') return <tr><th data-column-kind="primary">{messages.event}</th><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
@@ -100,7 +101,7 @@ function TableHead({ module }: { module: ContentModule }) {
   return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
 }
 
-function ContentRow({ module, item, canDelete, onDelete }: { module: ContentModule; item: ContentItem; canDelete: boolean; onDelete: (item: ContentItem) => Promise<void> }) {
+function ContentRow({ module, item, canDelete, onDelete }: { module: GenericContentModule; item: ContentItem; canDelete: boolean; onDelete: (item: ContentItem) => Promise<void> }) {
   const { messages } = useLocale()
   const translation = item.translations.find((value) => value.locale === 'zh-Hant') ?? item.translations[0]
   const title = translation?.title || messages.untitled
@@ -124,7 +125,7 @@ function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLoca
 function positiveInteger(value: string | null, fallback: number) { const parsed = Number(value); return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback }
 function contentStatus(value: string | null) { return contentStatuses.find((status) => status === value) }
 function contentSort(value: string | null): ['updatedAt' | 'displayDate' | 'eventDate', 'asc' | 'desc'] { const [sort, direction] = value?.split(':') ?? []; if (['updatedAt', 'displayDate', 'eventDate'].includes(sort) && (direction === 'asc' || direction === 'desc')) return [sort as 'updatedAt' | 'displayDate' | 'eventDate', direction]; return ['updatedAt', 'desc'] }
-function sortOptions(module: ContentModule, messages: ReturnType<typeof useLocale>['messages']) { const options = [{ id: 'updatedAt:desc', label: messages.recentlyUpdated }, { id: 'updatedAt:asc', label: messages.oldestUpdated }]; if (module === 'news') options.push({ id: 'displayDate:desc', label: messages.newestDisplayDate }); if (module === 'history') options.push({ id: 'eventDate:desc', label: messages.newestEventDate }); return options }
+function sortOptions(module: GenericContentModule, messages: ReturnType<typeof useLocale>['messages']) { const options = [{ id: 'updatedAt:desc', label: messages.recentlyUpdated }, { id: 'updatedAt:asc', label: messages.oldestUpdated }]; if (module === 'news') options.push({ id: 'displayDate:desc', label: messages.newestDisplayDate }); if (module === 'history') options.push({ id: 'eventDate:desc', label: messages.newestEventDate }); return options }
 function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }

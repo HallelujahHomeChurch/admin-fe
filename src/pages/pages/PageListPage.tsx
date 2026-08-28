@@ -1,0 +1,43 @@
+import { DataTableFrame, StatusBadge } from '@hallelujahhomechurch/ui'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+
+import { useAuth } from '../../auth/auth-context'
+import type { ContentItem } from '../../lib/cms-api'
+import { useLocale } from '../../preferences/locale-context'
+
+const pageOrder = ['home', 'about', 'privacy-policy', 'terms-of-use'] as const
+
+export function PageListPage() {
+  const { cmsApi } = useAuth()
+  const { messages } = useLocale()
+  const [items, setItems] = useState<ContentItem[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void cmsApi.listContent('pages', { page: 1, pageSize: 20, signal: controller.signal }).then((response) => {
+      setItems(pageOrder.flatMap((key) => response.data.filter((item) => item.pageKey === key)))
+    }).catch(() => { if (!controller.signal.aborted) setError(messages.loadContentError.replace('{module}', messages.pages)) }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false)
+    })
+    return () => controller.abort()
+  }, [cmsApi, messages.loadContentError, messages.pages])
+
+  return <section className="page-stack cms-list-page">
+    <h1 className="sr-only">{messages.pages}</h1>
+    {error ? <div className="error-notice" role="alert">{error}</div> : null}
+    <DataTableFrame className="cms-list-frame">
+      <table className="data-table" aria-busy={loading}>
+        <thead><tr><th data-column-kind="primary">{messages.title}</th><th>{messages.route}</th><th>{messages.languages}</th><th>{messages.status}</th></tr></thead>
+        <tbody>
+          {items.map((item) => {
+            const title = item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled
+            return <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/content/pages/${item.id}`}>{title}</Link></td><td>{item.routePath}</td><td>{item.translations.length}/5</td><td><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{item.isPublished ? messages.publishedStatus : messages.draftStatus}</StatusBadge></td></tr>
+          })}
+        </tbody>
+      </table>
+    </DataTableFrame>
+  </section>
+}

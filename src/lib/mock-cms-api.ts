@@ -10,6 +10,8 @@ import type {
   ContentStatus,
   ContentWriteInput,
   LocationWriteInput,
+  PageWriteInput,
+  PageContent,
   SiteSettings,
   SiteSettingsRevision,
   SiteSettingsWriteInput,
@@ -24,6 +26,7 @@ import type {
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
+const siteLocales = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'] as const
 const initialBulletins: BulletinIssue[] = [
   {
     id: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
@@ -42,15 +45,34 @@ const initialBulletins: BulletinIssue[] = [
   },
 ]
 
+function homePage(): Extract<PageContent, { template: 'home.v1' }> {
+  return { schemaVersion: 1, template: 'home.v1', data: { heroTitle: 'Welcome home', heroSubtitle: 'Hallelujah Home Church', newsTitle: 'Latest news', moreNews: 'More news', weeklyTitle: 'Weekly bulletin', downloadWeekly: 'Download', videosTitle: 'Kingdom Joy', videosSubtitle: 'Worship videos', watchMore: 'Watch more', aboutTitle: 'About us', aboutBody: 'A church built around homes.', aboutCta: 'Learn more', locationsTitle: 'Locations', mapLink: 'Open map' } }
+}
+
+function aboutPage(): Extract<PageContent, { template: 'about.v1' }> {
+  return { schemaVersion: 1, template: 'about.v1', data: { heroTitle: 'About', heroSubtitle: 'Hallelujah Home Church', vision: { intro: 'Our vision', imageAlt: 'Church gathering', actionsImageAlt: 'Church actions', sections: [{ eyebrow: 'Vision', title: 'Home', body: 'Meet in homes.' }, { eyebrow: 'Mission', title: 'Church', body: 'Build the church.' }, { eyebrow: 'Values', title: 'Together', cards: [{ title: 'Love', body: 'Love one another.' }] }, { eyebrow: 'Actions', title: 'Go', cards: [{ title: 'Serve', body: 'Serve together.' }] }] }, history: { scripture: [{ lines: ['Believe in the Lord Jesus.'], cite: 'Acts 16:31' }], imageAlt: 'Church history', intro: 'Our story', title: 'History' } } }
+}
+
+function legalPage(title: string): Extract<PageContent, { template: 'legal.v1' }> {
+  return { schemaVersion: 1, template: 'legal.v1', data: { heroTitle: title, heroSubtitle: '', updatedAtLabel: 'Updated', updatedAt: '2026-08-28', intro: 'Please read this document.', sections: [{ title: 'Overview', body: ['This is the current policy.'] }] } }
+}
+
+function fixedPage(pageKey: 'home' | 'about' | 'privacy-policy' | 'terms-of-use', routePath: '/' | '/about' | '/privacy-policy' | '/terms-of-use', content: PageContent): ContentItem {
+  return { id: `page-${pageKey}`, module: 'pages', status: 'draft', version: 1, isPublished: false, detailLayout: 'top', pageKey, pageTemplate: content.template, routePath, indexable: true, translations: siteLocales.map((locale) => ({ locale, title: content.data.heroTitle, bodyJson: structuredClone(content) })), createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
+}
+
 const initialContentItems: ContentItem[] = [
   { id: 'news-1', module: 'news', status: 'draft', version: 1, isPublished: false, slug: 'summer-gathering', displayDate: '2026-07-13', coverAssetId: '', detailLayout: 'top', featured: true, translations: [{ locale: 'zh-Hant', title: '夏季聚會', summary: '一起參與夏季聚會。', body: '活動內容', imageAlt: '夏季聚會' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
   { id: 'history-1', module: 'history', status: 'published', version: 2, isPublished: true, publishedVersion: 2, eventDate: '1990-09-02', detailLayout: 'top', translations: [{ locale: 'zh-Hant', title: '教會獻堂', dateLabel: '1990年9月2日', body: '哈利路亞家教會獻堂。' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
   { id: 'video-1', module: 'videos', status: 'published', version: 2, isPublished: true, publishedVersion: 2, youtubeVideoId: 'K3ckFWeSQ-k', detailLayout: 'top', homeEligible: true, translations: [{ locale: 'zh-Hant', title: '為祢而闖', imageAlt: '為祢而闖' }], createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now },
+  fixedPage('home', '/', homePage()),
+  fixedPage('about', '/about', aboutPage()),
+  fixedPage('privacy-policy', '/privacy-policy', legalPage('Privacy policy')),
+  fixedPage('terms-of-use', '/terms-of-use', legalPage('Terms of use')),
 ]
 
 let bulletins = structuredClone(initialBulletins)
 let contentItems = structuredClone(initialContentItems)
-const siteLocales = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'] as const
 const initialSiteSettings: SiteSettings = {
   id: 'default', status: 'published', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', publishedBy: 'admin-1', createdAt: now, updatedAt: now, publishedAt: now,
   links: { churchYoutube: 'https://www.youtube.com/@HHC', churchFacebook: 'https://www.facebook.com/HHC', musicYoutube: 'https://www.youtube.com/@HHCMusic' },
@@ -256,12 +278,12 @@ export class MockCmsApi {
       : module === 'history' ? { title: `${source.title} (${targetLocale})`, body: source.body ?? '' } : { title: `${source.title} (${targetLocale})` }
     return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation }
   }
-  async createContent(module: ContentModule, input: ContentWriteInput | LocationWriteInput) {
+  async createContent(module: Exclude<ContentModule, 'pages'>, input: ContentWriteInput | LocationWriteInput) {
     const item = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now } as ContentItem
     contentItems.unshift(item)
     return structuredClone(item)
   }
-  async updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput | LocationWriteInput) {
+  async updateContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number, input: ContentWriteInput | LocationWriteInput) {
     const item = findContent(module, id)
     if (item.version !== version) throw new Error('precondition_failed')
     Object.assign(item, structuredClone(input), { status: 'draft', version: item.version + 1, updatedAt: now })
@@ -269,9 +291,10 @@ export class MockCmsApi {
   }
   async createLocation(input: LocationWriteInput) { return this.createContent('locations', input) }
   async updateLocation(id: string, version: number, input: LocationWriteInput) { return this.updateContent('locations', id, version, input) }
+  async updatePage(id: string, version: number, input: PageWriteInput) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); Object.assign(item, structuredClone(input), { status: 'draft', version: item.version + 1, updatedAt: now }); return structuredClone(item) }
   async publishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
   async unpublishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
-  async deleteContent(module: ContentModule, id: string, version: number) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); contentItems = contentItems.filter((value) => value.id !== id) }
+  async deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); contentItems = contentItems.filter((value) => value.id !== id) }
   async listContentRevisions(module: ContentModule, id: string) { const item = findContent(module, id); return [{ version: item.version, snapshot: structuredClone(item), createdBy: item.updatedBy, createdAt: item.updatedAt }] }
   async restoreContentRevision(module: ContentModule, id: string, _revision: number, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
   async createNewsCoverUpload(id: string, input: { usage?: 'detail' | 'home' }) { findContent('news', id); const usage = input.usage ?? 'detail'; const assetId = `${usage}-cover-${id}`; newsImageUsages.set(assetId, usage); return { asset: { id: assetId }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }

@@ -3,6 +3,23 @@ import { describe, expect, it, vi } from 'vitest'
 import { CmsApi, CmsApiError } from './cms-api'
 
 describe('CmsApi', () => {
+  it('updates a fixed page with the typed page wrapper and optimistic version', async () => {
+    const item = { id: 'page-home', module: 'pages', status: 'draft', version: 4, detailLayout: 'top', translations: [], isPublished: false, createdBy: 'admin', updatedBy: 'admin', createdAt: '', updatedAt: '' }
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: item, meta: {}, error: null }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.updatePage('page-home', 3, {
+      pageKey: 'home', pageTemplate: 'home.v1', routePath: '/', indexable: true,
+      translations: [{ locale: 'en', bodyJson: { schemaVersion: 1, template: 'home.v1', data: { heroTitle: '', heroSubtitle: '', newsTitle: '', moreNews: '', weeklyTitle: '', downloadWeekly: '', videosTitle: '', videosSubtitle: '', watchMore: '', aboutTitle: '', aboutBody: '', aboutCta: '', locationsTitle: '', mapLink: '' } } }],
+    })
+
+    const request = fetcher.mock.calls[0][0] as Request
+    expect(request.url).toBe('https://www.alive.org.tw/api/admin/content/pages/page-home')
+    expect(request.method).toBe('PUT')
+    expect(request.headers.get('If-Match')).toBe('"3"')
+    expect(await request.clone().json()).toMatchObject({ pageKey: 'home', pageTemplate: 'home.v1', routePath: '/' })
+  })
+
   it('uses the typed Site Settings client with optimistic versions', async () => {
     const settings = {
       id: 'default', status: 'draft', version: 3, createdBy: 'admin', updatedBy: 'admin', createdAt: '', updatedAt: '',
