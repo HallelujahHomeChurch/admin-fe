@@ -3,6 +3,30 @@ import { describe, expect, it, vi } from 'vitest'
 import { CmsApi, CmsApiError } from './cms-api'
 
 describe('CmsApi', () => {
+  it('uses the typed Site Settings client with optimistic versions', async () => {
+    const settings = {
+      id: 'default', status: 'draft', version: 3, createdBy: 'admin', updatedBy: 'admin', createdAt: '', updatedAt: '',
+      locales: [], links: { churchYoutube: 'https://youtube.com/@hhc', churchFacebook: 'https://facebook.com/hhc', musicYoutube: 'https://youtube.com/@music' },
+    }
+    const fetcher = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ data: settings, meta: {}, error: null }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.saveSiteSettings(3, { locales: [], links: settings.links } as never)
+    await api.publishSiteSettings(4)
+    await api.unpublishSiteSettings(5)
+    await api.restoreSiteSettingsRevision(2, 6)
+
+    expect(fetcher.mock.calls.map(([input]) => {
+      const request = input as Request
+      return [request.url, request.method, request.headers.get('If-Match')]
+    })).toEqual([
+      ['https://www.alive.org.tw/api/admin/site-settings', 'PUT', '"3"'],
+      ['https://www.alive.org.tw/api/admin/site-settings/publish', 'POST', '"4"'],
+      ['https://www.alive.org.tw/api/admin/site-settings/unpublish', 'POST', '"5"'],
+      ['https://www.alive.org.tw/api/admin/site-settings/revisions/2/restore', 'POST', '"6"'],
+    ])
+  })
+
   it('lists bulletin issues with bearer auth and pagination', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       data: [{ id: 'issue-1', issueDate: '2026-07-13', status: 'draft', version: 1, versions: [] }],

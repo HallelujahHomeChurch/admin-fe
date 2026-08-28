@@ -23,6 +23,7 @@ const ContentModulePage = lazy(() => import('./pages/content/ContentModulePage')
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
 const MediaSyncPage = lazy(() => import('./pages/MediaSyncPage').then((module) => ({ default: module.MediaSyncPage })))
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
+const SiteSettingsPage = lazy(() => import('./pages/SiteSettingsPage').then((module) => ({ default: module.SiteSettingsPage })))
 const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module) => ({ default: module.UserDetailPage })))
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
 
@@ -89,6 +90,7 @@ function AppRoutes() {
                 <Route path="/content/locations" element={<Deferred><ContentModulePage module="locations" /></Deferred>} />
                 <Route path="/content/locations/new" element={<Deferred><ContentEditorPage module="locations" /></Deferred>} />
                 <Route path="/content/locations/:contentId" element={<Deferred><ContentEditorPage module="locations" /></Deferred>} />
+                <Route path="/site-settings" element={<Deferred><SiteSettingsPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/campaigns']} />}>
                 <Route path="/campaigns" element={<Deferred><CampaignsPage /></Deferred>} />

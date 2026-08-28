@@ -10,6 +10,9 @@ import type {
   ContentStatus,
   ContentWriteInput,
   LocationWriteInput,
+  SiteSettings,
+  SiteSettingsRevision,
+  SiteSettingsWriteInput,
   CreatedBulletinUpload,
   UploadTarget,
   Campaign,
@@ -47,6 +50,14 @@ const initialContentItems: ContentItem[] = [
 
 let bulletins = structuredClone(initialBulletins)
 let contentItems = structuredClone(initialContentItems)
+const siteLocales = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'] as const
+const initialSiteSettings: SiteSettings = {
+  id: 'default', status: 'published', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', publishedBy: 'admin-1', createdAt: now, updatedAt: now, publishedAt: now,
+  links: { churchYoutube: 'https://www.youtube.com/@HHC', churchFacebook: 'https://www.facebook.com/HHC', musicYoutube: 'https://www.youtube.com/@HHCMusic' },
+  locales: siteLocales.map((locale) => ({ locale, siteName: '哈利路亞家教會', englishName: 'Hallelujah Home Church', copyrightHolder: 'Hallelujah Home Church', allRightsReserved: 'All rights reserved.', seoTitleSuffix: 'Hallelujah Home Church', seoDescriptionFallback: 'Hallelujah Home Church', header: [{ key: 'about', label: 'About', href: '/{locale}/about', visible: true }, { key: 'news', label: 'News', href: '/{locale}/news', visible: true }, { key: 'literature-ministry', label: 'Literature', href: '/{locale}/literature-ministry', visible: true }], legal: [{ key: 'privacy-policy', label: 'Privacy', href: '/{locale}/privacy-policy', visible: true }, { key: 'terms-of-use', label: 'Terms', href: '/{locale}/terms-of-use', visible: true }] })) as SiteSettings['locales'],
+}
+let siteSettings = structuredClone(initialSiteSettings)
+let siteSettingsRevisions: SiteSettingsRevision[] = [{ revision: 1, revisionType: 'published', snapshot: structuredClone(initialSiteSettings), createdBy: 'admin-1', createdAt: now }]
 const initialCampaigns: Campaign[] = [{
   id: '6d387ca2-dfa0-4713-8fa5-490c1c9f8304', version: 1, name: '八月電子報', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [],
   translations: { 'zh-Hant': { subject: '哈利路亞家教會八月電子報', body: '本月消息與聚會資訊。' } },
@@ -66,12 +77,21 @@ const newsImageUsages = new Map<string, 'detail' | 'home'>()
 export function resetMockCmsApi() {
   bulletins = structuredClone(initialBulletins)
   contentItems = structuredClone(initialContentItems)
+  siteSettings = structuredClone(initialSiteSettings)
+  siteSettingsRevisions = [{ revision: 1, revisionType: 'published', snapshot: structuredClone(initialSiteSettings), createdBy: 'admin-1', createdAt: now }]
   campaigns = structuredClone(initialCampaigns)
   campaignSchedules = structuredClone(initialCampaignSchedules)
   newsImageUsages.clear()
 }
 
 export class MockCmsApi {
+  async getSiteSettings() { return structuredClone(siteSettings) }
+  async saveSiteSettings(version: number, input: SiteSettingsWriteInput) { return this.changeSiteSettings(version, input, 'draft', 'draft_saved') }
+  async publishSiteSettings(version: number) { return this.changeSiteSettings(version, {}, 'published', 'published') }
+  async unpublishSiteSettings(version: number) { return this.changeSiteSettings(version, {}, 'unpublished', 'unpublished') }
+  async listSiteSettingsRevisions() { return structuredClone(siteSettingsRevisions) }
+  async restoreSiteSettingsRevision(revision: number, version: number) { const snapshot = siteSettingsRevisions.find((item) => item.revision === revision)?.snapshot; if (!snapshot) throw new Error('not_found'); return this.changeSiteSettings(version, { locales: snapshot.locales, links: snapshot.links }, 'draft', 'restored_to_draft') }
+  private async changeSiteSettings(version: number, input: Partial<SiteSettingsWriteInput>, status: SiteSettings['status'], revisionType: 'draft_saved' | 'published' | 'unpublished' | 'restored_to_draft') { if (siteSettings.version !== version) throw new Error('precondition_failed'); siteSettings = { ...siteSettings, ...structuredClone(input), status, version: version + 1, updatedAt: now, updatedBy: 'admin-1', ...(status === 'published' ? { publishedAt: now, publishedBy: 'admin-1' } : {}) }; siteSettingsRevisions.push({ revision: siteSettings.version, revisionType, snapshot: structuredClone(siteSettings), createdBy: 'admin-1', createdAt: now }); return structuredClone(siteSettings) }
   async listCampaigns(page = 1, perPage = 20, query = '') {
     const normalized = query.trim().toLocaleLowerCase()
     const filtered = normalized ? campaigns.filter((item) => `${item.name} ${Object.values(item.translations).map((value) => `${value.subject} ${value.body}`).join(' ')}`.toLocaleLowerCase().includes(normalized)) : campaigns
