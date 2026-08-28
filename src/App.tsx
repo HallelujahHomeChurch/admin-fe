@@ -86,6 +86,9 @@ function AppRoutes() {
                 <Route path="/content/videos" element={<Deferred><ContentModulePage module="videos" /></Deferred>} />
                 <Route path="/content/videos/new" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
                 <Route path="/content/videos/:contentId" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
+                <Route path="/content/locations" element={<Deferred><ContentModulePage module="locations" /></Deferred>} />
+                <Route path="/content/locations/new" element={<Deferred><ContentEditorPage module="locations" /></Deferred>} />
+                <Route path="/content/locations/:contentId" element={<Deferred><ContentEditorPage module="locations" /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/campaigns']} />}>
                 <Route path="/campaigns" element={<Deferred><CampaignsPage /></Deferred>} />

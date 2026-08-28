@@ -13,6 +13,7 @@ describe('mobileEditorTitleKey', () => {
     ['/content/bulletins/issue-1', 'weeklyBulletins'],
     ['/content/history/history-1', 'history'],
     ['/content/videos/video-1', 'kingdomJoy'],
+    ['/content/locations/location-1', 'locations'],
     ['/users/user-1', 'users'],
     ['/access/roles/role-1', 'rolesPermissions'],
     ['/media-sync/collection-1', 'mediaSync'],
