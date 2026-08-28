@@ -84,7 +84,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
           <thead><TableHead module={module} /></thead>
           <tbody>
             {items.map((item) => <ContentRow key={item.id} module={module} item={item} canDelete={canWrite && !item.isPublished && !isPublicationPending(item.status)} onDelete={deleteItem} />)}
-            {!isLoading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.noContent}</td></tr> : null}
+            {!isLoading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={module === 'locations' ? 8 : 7}>{messages.noContent}</td></tr> : null}
           </tbody>
         </table>
       </DataTableFrame>
@@ -96,7 +96,7 @@ function TableHead({ module }: { module: ContentModule }) {
   const { messages } = useLocale()
   if (module === 'news') return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
   if (module === 'history') return <tr><th data-column-kind="primary">{messages.event}</th><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
-  if (module === 'locations') return <tr><th data-column-kind="primary">{messages.name}</th><th>{messages.stableKey}</th><th>{messages.mapUrl}</th><th>{messages.sortOrder}</th><th>{messages.languages}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
+  if (module === 'locations') return <tr><th data-column-kind="primary">{messages.name}</th><th>{messages.stableKey}</th><th>{messages.mapUrl}</th><th>{messages.sortOrder}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
   return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
 }
 

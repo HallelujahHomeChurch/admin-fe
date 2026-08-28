@@ -18,6 +18,8 @@ type Draft = Omit<ContentWriteInput, 'translations' | 'deleteLocales'> & { homeC
 type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean; retryable: boolean }
 
 const aiTranslationTargets = ['en', 'ja', 'ko'] as const satisfies readonly TranslationTargetLocale[]
+const internalLocationHosts = new Set(['localhost', 'api-gateway', 'account-api', 'asset-api', 'engagement-api', 'hhc-web-api', 'notification-api'])
+const locationSasParameters = new Set(['sig', 'sv', 'se', 'sp', 'sr', 'st', 'skoid', 'sktid', 'skt', 'ske', 'sks', 'skv'])
 
 const simplifiedFields = {
   news: ['title', 'body', 'imageAlt'],
@@ -488,14 +490,39 @@ function cleanLocationInput(draft: Draft): LocationWriteInput {
 }
 function locationValidationError(draft: Draft, messages: ReturnType<typeof useLocale>['messages']) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.locationKey?.trim() ?? '') || (draft.locationKey?.trim().length ?? 0) > 120) return messages.locationKeyInvalid
-  try {
-    const map = new URL(draft.mapHref?.trim() ?? '')
-    if (map.protocol !== 'https:' || !map.hostname || map.username || map.password || map.hash) return messages.locationMapInvalid
-  } catch { return messages.locationMapInvalid }
+  if (!isPublicLocationMapUrl(draft.mapHref?.trim() ?? '')) return messages.locationMapInvalid
   if (!Number.isInteger(draft.sortOrder) || (draft.sortOrder ?? -1) < 0) return messages.locationSortInvalid
   const translations = draft.translations.filter(({ title, body }) => title.trim() || body.trim())
   if (!translations.some(({ locale }) => locale === 'zh-Hant') || translations.some(({ title, body }) => !title.trim() || !body.trim())) return messages.locationTranslationRequired
   return null
+}
+function isPublicLocationMapUrl(value: string) {
+  try {
+    const map = new URL(value)
+    if (map.protocol !== 'https:' || !map.hostname || map.username || map.password || map.hash) return false
+    const host = map.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+    if (internalLocationHosts.has(host)
+      || ['.localhost', '.local', '.internal', '.svc', '.blob.core.windows.net', '.dfs.core.windows.net'].some((suffix) => host.endsWith(suffix))
+      || isUnsafeLocationIp(host)
+      || (!host.includes('.') && !host.includes(':'))) return false
+    const path = decodeURIComponent(map.pathname).toLowerCase().replace(/\/+/g, '/')
+    if (/^\/(?:api|priv)(?:\/|$)/.test(path)) return false
+    return ![...map.searchParams.keys()].some((key) => locationSasParameters.has(key.toLowerCase()))
+  } catch { return false }
+}
+function isUnsafeLocationIp(host: string) {
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)?.slice(1).map(Number)
+  if (ipv4) {
+    const [first, second] = ipv4
+    return ipv4.some((part) => part > 255)
+      || first === 0 || first === 10 || first === 127
+      || (first === 169 && second === 254)
+      || (first === 172 && second >= 16 && second <= 31)
+      || (first === 192 && second === 168)
+      || first >= 224
+  }
+  if (!host.includes(':')) return false
+  return host === '::' || host === '::1' || host.startsWith('::ffff:') || /^f[cd]/.test(host) || /^fe[89ab]/.test(host) || host.startsWith('ff')
 }
 function hasCompleteLocationTranslations(draft: Draft) { return draft.translations.length === contentLocales.length && draft.translations.every(({ title, body }) => title.trim() && body.trim()) }
 function convertDraftZhHans(module: ContentModule, draft: Draft, replace: boolean) {

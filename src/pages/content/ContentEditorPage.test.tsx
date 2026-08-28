@@ -734,9 +734,19 @@ describe('typed content routes', () => {
 
     expect(await screen.findByRole('link', { name: 'Create' })).toHaveAttribute('href', '/content/locations/new')
     expect(screen.getByRole('link', { name: '台北哈利路亞家教會' })).toHaveAttribute('href', '/content/locations/location-1')
-    expect(screen.getByRole('row', { name: /台北哈利路亞家教會/ })).toHaveTextContent('taipei')
+    const locationRow = screen.getByRole('row', { name: /台北哈利路亞家教會/ })
+    expect(locationRow).toHaveTextContent('taipei')
     expect(screen.getByRole('link', { name: 'https://maps.app.goo.gl/fDus6nVswbuhSEAd8' })).toHaveAttribute('target', '_blank')
-    expect(screen.getByRole('row', { name: /台北哈利路亞家教會/ })).toHaveTextContent('10')
+    expect(locationRow).toHaveTextContent('10')
+    expect(screen.getByRole('columnheader', { name: 'Recently updated' })).toBeInTheDocument()
+    expect(within(locationRow).getAllByRole('cell')).toHaveLength(screen.getAllByRole('columnheader').length)
+  })
+
+  it('spans every location column in the empty state', async () => {
+    cmsApi.listContent.mockResolvedValue({ data: [], meta: { page: 1, pageSize: 20, total: 0 } })
+    render(<Providers><MemoryRouter initialEntries={['/content/locations']}><ContentModulePage module="locations" /></MemoryRouter></Providers>)
+
+    expect((await screen.findByText('No content yet.')).closest('td')).toHaveAttribute('colspan', '8')
   })
 
   it('validates location identity, map, order, and localized address before creating', async () => {
@@ -762,7 +772,7 @@ describe('typed content routes', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter a public HTTPS map URL.')
 
     await userEvent.clear(screen.getByLabelText('Map URL'))
-    await userEvent.type(screen.getByLabelText('Map URL'), 'https://maps.example.com/taipei')
+    await userEvent.type(screen.getByLabelText('Map URL'), locationItem.mapHref)
     fireEvent.change(screen.getByLabelText('Sort order'), { target: { value: '-1' } })
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Sort order must be a non-negative whole number.')
@@ -770,7 +780,38 @@ describe('typed content routes', () => {
 
     fireEvent.change(screen.getByLabelText('Sort order'), { target: { value: '10' } })
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
-    await waitFor(() => expect(cmsApi.createLocation).toHaveBeenCalledWith(expect.objectContaining({ locationKey: 'taipei', sortOrder: 10 }), expect.any(String)))
+    await waitFor(() => expect(cmsApi.createLocation).toHaveBeenCalledWith(expect.objectContaining({ locationKey: 'taipei', mapHref: locationItem.mapHref, sortOrder: 10 }), expect.any(String)))
+  })
+
+  it.each([
+    ['localhost', 'https://localhost/taipei'],
+    ['loopback IP', 'https://127.0.0.1/taipei'],
+    ['private IP', 'https://10.0.0.1/taipei'],
+    ['link-local IP', 'https://169.254.1.1/taipei'],
+    ['internal host', 'https://maps.internal/taipei'],
+    ['internal service', 'https://asset-api/taipei'],
+    ['Azure Blob host', 'https://account.blob.core.windows.net/maps/taipei'],
+    ['Azure storage host', 'https://account.dfs.core.windows.net/maps/taipei'],
+    ['SAS query', 'https://maps.example.com/taipei?sv=2024&sig=secret'],
+    ['/api path', 'https://maps.example.com/api'],
+    ['/api descendant', 'https://maps.example.com/api/maps/taipei'],
+    ['/priv path', 'https://maps.example.com/priv'],
+    ['/priv descendant', 'https://maps.example.com/priv/maps/taipei'],
+  ])('rejects a %s map URL before creating', async (_case, mapHref) => {
+    const router = createMemoryRouter([
+      { path: '/content/locations/new', element: <Providers><ContentEditorPage module="locations" /></Providers> },
+    ], { initialEntries: ['/content/locations/new'] })
+    render(<RouterProvider router={router} />)
+
+    fireEvent.change(screen.getByLabelText('Stable key'), { target: { value: 'taipei' } })
+    fireEvent.change(screen.getByLabelText('Map URL'), { target: { value: mapHref } })
+    fireEvent.change(screen.getByLabelText('Sort order'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Taipei' } })
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'Taipei address' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a public HTTPS map URL.')
+    expect(cmsApi.createLocation).not.toHaveBeenCalled()
   })
 
   it('requires all five location names and addresses before publishing', async () => {
