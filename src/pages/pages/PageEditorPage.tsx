@@ -31,6 +31,7 @@ export function PageEditorPage() {
   const [revisions, setRevisions] = useState<ContentRevision[]>([])
   const [loadingRevisions, setLoadingRevisions] = useState(false)
   const allowNavigation = useRef(false)
+  const loadSequence = useRef(0)
   const isDirty = useMemo(() => Boolean(draft && baseline && JSON.stringify(draft) !== JSON.stringify(baseline)), [baseline, draft])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
   const replaceItem = useCallback((next: ContentItem) => {
@@ -48,10 +49,23 @@ export function PageEditorPage() {
   useEffect(() => {
     if (!contentId) return
     const controller = new AbortController()
+    const sequence = ++loadSequence.current
+    setItem(null)
+    setDraft(null)
+    setBaseline(null)
+    setError(null)
+    setRevisions([])
+    setLoadingRevisions(false)
+    setPending(false)
+    setSelectedLocale('zh-Hant')
     setLoading(true)
-    void cmsApi.getContent('pages', contentId, controller.signal).then(replaceItem).catch((nextError) => {
-      if (!controller.signal.aborted) setError(errorMessage(nextError, messages.loadContentItemError.replace('{module}', messages.pages)))
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    void cmsApi.getContent('pages', contentId, controller.signal).then((next) => {
+      if (!controller.signal.aborted && sequence === loadSequence.current) replaceItem(next)
+    }).catch((nextError) => {
+      if (!controller.signal.aborted && sequence === loadSequence.current) setError(errorMessage(nextError, messages.loadContentItemError.replace('{module}', messages.pages)))
+    }).finally(() => {
+      if (!controller.signal.aborted && sequence === loadSequence.current) setLoading(false)
+    })
     return () => controller.abort()
   }, [cmsApi, contentId, messages.loadContentItemError, messages.pages, replaceItem])
 
@@ -95,25 +109,29 @@ export function PageEditorPage() {
   }
 
   async function run(request: () => Promise<ContentItem>, success: string, fallback: string) {
+    const sequence = loadSequence.current
     setPending(true)
     setError(null)
     try {
-      replaceItem(await request())
+      const next = await request()
+      if (sequence !== loadSequence.current) return
+      replaceItem(next)
       toast.add({ message: success, tone: 'success' })
     } catch (nextError) {
-      setError(errorMessage(nextError, fallback))
+      if (sequence === loadSequence.current) setError(errorMessage(nextError, fallback))
     } finally {
-      setPending(false)
+      if (sequence === loadSequence.current) setPending(false)
     }
   }
 
   async function loadRevisions() {
     if (!item) return
+    const sequence = loadSequence.current
     setLoadingRevisions(true)
     setError(null)
-    try { setRevisions(await cmsApi.listContentRevisions('pages', item.id)) }
-    catch (nextError) { setError(errorMessage(nextError, messages.loadRevisionError)) }
-    finally { setLoadingRevisions(false) }
+    try { const next = await cmsApi.listContentRevisions('pages', item.id); if (sequence === loadSequence.current) setRevisions(next) }
+    catch (nextError) { if (sequence === loadSequence.current) setError(errorMessage(nextError, messages.loadRevisionError)) }
+    finally { if (sequence === loadSequence.current) setLoadingRevisions(false) }
   }
 
   async function restore(revision: number) {

@@ -291,7 +291,7 @@ export class MockCmsApi {
   }
   async createLocation(input: LocationWriteInput) { return this.createContent('locations', input) }
   async updateLocation(id: string, version: number, input: LocationWriteInput) { return this.updateContent('locations', id, version, input) }
-  async updatePage(id: string, version: number, input: PageWriteInput) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); Object.assign(item, structuredClone(input), { status: 'draft', version: item.version + 1, updatedAt: now }); return structuredClone(item) }
+  async updatePage(id: string, version: number, input: PageWriteInput) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); const next = structuredClone(input); Object.assign(item, next, { translations: next.translations.map((translation) => ({ ...translation, title: translation.bodyJson.data.heroTitle })), status: 'draft', version: item.version + 1, updatedAt: now }); return structuredClone(item) }
   async publishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
   async unpublishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
   async deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); contentItems = contentItems.filter((value) => value.id !== id) }

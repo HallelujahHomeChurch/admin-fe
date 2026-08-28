@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
-import type { ContentItem } from '../../lib/cms-api'
+import type { ContentItem, ContentStatus } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
 
 const pageOrder = ['home', 'about', 'privacy-policy', 'terms-of-use'] as const
@@ -34,10 +34,14 @@ export function PageListPage() {
         <tbody>
           {items.map((item) => {
             const title = item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled
-            return <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/content/pages/${item.id}`}>{title}</Link></td><td>{item.routePath}</td><td>{item.translations.length}/5</td><td><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{item.isPublished ? messages.publishedStatus : messages.draftStatus}</StatusBadge></td></tr>
+            return <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/content/pages/${item.id}`}>{title}</Link></td><td>{item.routePath}</td><td>{item.translations.length}/5</td><td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td></tr>
           })}
         </tbody>
       </table>
     </DataTableFrame>
   </section>
 }
+
+function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; if (item.status === 'publishing' && item.isPublished) return messages.publishingChangesLive; return contentStatusLabel(item.status, messages) }
+function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
+function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }

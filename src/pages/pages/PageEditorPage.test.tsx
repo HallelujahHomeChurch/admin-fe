@@ -122,7 +122,13 @@ describe('PageEditorPage', () => {
     const addParagraph = within(sections[0]).getByRole('button', { name: 'Add paragraph' })
     addParagraph.focus()
     await userEvent.keyboard('{Enter}')
-    expect(within(sections[0]).getAllByLabelText('Paragraph')).toHaveLength(3)
+    expect(within(sections[0]).getByLabelText('Paragraph 3')).toBeInTheDocument()
+
+    const removeParagraph = within(sections[0]).getByRole('button', { name: 'Remove paragraph 1' })
+    removeParagraph.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(within(sections[0]).getByLabelText('Paragraph 1')).toHaveFocus())
+    expect(within(sections[0]).getByLabelText('Paragraph 1')).toHaveValue('Second paragraph')
 
     const removeSection = within(sections[0]).getByRole('button', { name: 'Remove section' })
     removeSection.focus()
@@ -131,6 +137,35 @@ describe('PageEditorPage', () => {
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
     expect(screen.getAllByRole('group', { name: /Legal section/ })).toHaveLength(1)
     expect(screen.getByLabelText('Section title')).toHaveValue('Second section')
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Legal section 1' })).toHaveFocus())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove section' }))
+    await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add section' })).toHaveFocus())
+  })
+
+  it('does not let an aborted stale page response replace a failed current page load', async () => {
+    const home = deferred<ContentItem>()
+    const about = deferred<ContentItem>()
+    api.getContent.mockImplementation((_module, id) => id === 'page-home' ? home.promise : about.promise)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions: ['cms:read', 'cms:write', 'cms:publish'] } } as never)
+    const router = createMemoryRouter([
+      { path: '/content/pages/:contentId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
+    ], { initialEntries: ['/content/pages/page-home'] })
+    render(<RouterProvider router={router} />)
+    await waitFor(() => expect(api.getContent).toHaveBeenCalledWith('pages', 'page-home', expect.any(AbortSignal)))
+
+    await router.navigate('/content/pages/page-about')
+    await waitFor(() => expect(api.getContent).toHaveBeenCalledWith('pages', 'page-about', expect.any(AbortSignal)))
+    about.reject(new Error('About unavailable'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('About unavailable')
+    home.resolve(pageItem('home'))
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument()
+    expect(api.updatePage).not.toHaveBeenCalled()
+    expect(api.publishContent).not.toHaveBeenCalled()
   })
 
   it('blocks saving empty legal section titles and paragraphs', async () => {
@@ -184,3 +219,10 @@ describe('PageEditorPage', () => {
     expect(router.state.location.pathname).toBe('/content/pages/page-home')
   })
 })
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => { resolve = resolvePromise; reject = rejectPromise })
+  return { promise, resolve, reject }
+}

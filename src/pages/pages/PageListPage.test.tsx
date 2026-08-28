@@ -1,5 +1,5 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -59,5 +59,22 @@ describe('PageListPage', () => {
     await screen.findByRole('link', { name: 'Home' })
     expect(screen.queryByRole('link', { name: 'Create' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  it('shows live drafts, pending, failed, and unpublished states with generic publication semantics', async () => {
+    const statuses = ['draft', 'publishing', 'publish_failed', 'unpublished'] as const
+    const changedPages = pages.map((item, index) => ({ ...item, status: statuses[index], isPublished: index === 0 })) as ContentItem[]
+    vi.mocked(useAuth).mockReturnValue({
+      cmsApi: { listContent: vi.fn().mockResolvedValue({ data: changedPages, meta: { page: 1, pageSize: 20, total: 4 } }) },
+      profile: { permissions: ['cms:read'] },
+    } as never)
+    render(<LocaleProvider><ToastProvider dismissLabel="Close"><MemoryRouter><PageListPage /></MemoryRouter></ToastProvider></LocaleProvider>)
+
+    const row = (await screen.findByRole('link', { name: 'Home' })).closest('tr')!
+    expect(within(row).getByText('Draft changes · Live')).toBeInTheDocument()
+    expect(within(row).getByText('Draft changes · Live')).toHaveClass('hhc-status-badge--success')
+    expect(within((await screen.findByRole('link', { name: 'About' })).closest('tr')!).getByText('Publishing')).toHaveClass('hhc-status-badge--warning')
+    expect(within((await screen.findByRole('link', { name: 'Privacy policy' })).closest('tr')!).getByText('Publish failed')).toHaveClass('hhc-status-badge--neutral')
+    expect(within((await screen.findByRole('link', { name: 'Terms of use' })).closest('tr')!).getByText('Unpublished')).toHaveClass('hhc-status-badge--neutral')
   })
 })
