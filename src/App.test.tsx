@@ -341,6 +341,15 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/content/locations/new')
   })
 
+  it('routes authorized editors to Site settings', async () => {
+    window.history.pushState({}, '', '/site-settings')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Site settings' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Site settings' })).toHaveAttribute('href', '/site-settings')
+    expect(screen.getAllByRole('tab')).toHaveLength(5)
+  })
+
 	it('refreshes navigation permissions when the admin window regains focus', async () => {
     vi.spyOn(MockAdminApi.prototype, 'me')
       .mockResolvedValueOnce({

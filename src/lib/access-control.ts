@@ -8,6 +8,7 @@ export const routeCapabilities = {
   '/content/history': 'cms:read',
   '/content/videos': 'cms:read',
   '/content/locations': 'cms:read',
+  '/site-settings': 'cms:read',
   '/campaigns': 'campaigns:read',
   '/campaign-schedules': 'campaigns:read',
   '/users': 'users:read',

@@ -13,6 +13,9 @@ import {
   type ContentStatus,
   type ContentWriteInput,
   type LocationWriteInput,
+  type SiteSettings,
+  type SiteSettingsRevision,
+  type SiteSettingsWriteInput,
   type CreatedBulletinUpload,
   type HhcWebClient,
   type PageMeta,
@@ -42,6 +45,9 @@ export type {
   ContentStatus,
   ContentWriteInput,
   LocationWriteInput,
+  SiteSettings,
+  SiteSettingsRevision,
+  SiteSettingsWriteInput,
   CreatedBulletinUpload,
   PageMeta,
   UploadTarget,
@@ -251,6 +257,12 @@ export class CmsApi {
   deleteContent(module: ContentModule, id: string, version: number) { return this.client.deleteContent(module, id, version) }
   listContentRevisions(module: ContentModule, id: string) { return this.client.listContentRevisions(module, id) }
   restoreContentRevision(module: ContentModule, id: string, revision: number, version: number) { return this.client.restoreContentRevision(module, id, revision, version) }
+  getSiteSettings(signal?: AbortSignal) { return this.client.getSiteSettings(signal) }
+  saveSiteSettings(version: number, input: SiteSettingsWriteInput) { return this.client.saveSiteSettings(version, input) }
+  publishSiteSettings(version: number) { return this.client.publishSiteSettings(version) }
+  unpublishSiteSettings(version: number) { return this.client.unpublishSiteSettings(version) }
+  listSiteSettingsRevisions(signal?: AbortSignal) { return this.client.listSiteSettingsRevisions(signal) }
+  restoreSiteSettingsRevision(revision: number, version: number) { return this.client.restoreSiteSettingsRevision(revision, version) }
   createNewsCoverUpload(id: string, input: CreateImageUploadInput, key: string) { return this.client.createNewsCoverUpload(id, input, key) }
   completeNewsCoverUpload(id: string, assetId: string, version: number, input: CompleteImageUploadInput) { return this.client.completeNewsCoverUpload(id, assetId, version, input) }
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }

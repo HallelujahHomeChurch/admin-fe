@@ -14,6 +14,7 @@ describe('mobileEditorTitleKey', () => {
     ['/content/history/history-1', 'history'],
     ['/content/videos/video-1', 'kingdomJoy'],
     ['/content/locations/location-1', 'locations'],
+    ['/site-settings', 'siteSettings'],
     ['/users/user-1', 'users'],
     ['/access/roles/role-1', 'rolesPermissions'],
     ['/media-sync/collection-1', 'mediaSync'],
