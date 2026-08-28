@@ -13,6 +13,8 @@ import {
   type ContentStatus,
   type ContentWriteInput,
   type LocationWriteInput,
+  type PageContent,
+  type PageWriteInput,
   type SiteSettings,
   type SiteSettingsRevision,
   type SiteSettingsWriteInput,
@@ -45,6 +47,8 @@ export type {
   ContentStatus,
   ContentWriteInput,
   LocationWriteInput,
+  PageContent,
+  PageWriteInput,
   SiteSettings,
   SiteSettingsRevision,
   SiteSettingsWriteInput,
@@ -248,13 +252,14 @@ export class CmsApi {
     return this.client.listContent(module, params)
   }
   getContent(module: ContentModule, id: string, signal?: AbortSignal) { return this.client.getContent(module, id, signal) }
-  createContent(module: ContentModule, input: ContentWriteInput, key: string) { return this.client.createContent(module, input, key) }
+  createContent(module: Exclude<ContentModule, 'pages'>, input: ContentWriteInput, key: string) { return this.client.createContent(module, input, key) }
   updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) { return this.client.updateContent(module, id, version, input) }
   createLocation(input: LocationWriteInput, key: string) { return this.client.createLocation(input, key) }
   updateLocation(id: string, version: number, input: LocationWriteInput) { return this.client.updateLocation(id, version, input) }
+  updatePage(id: string, version: number, input: PageWriteInput) { return this.client.updatePage(id, version, input) }
   publishContent(module: ContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
   unpublishContent(module: ContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
-  deleteContent(module: ContentModule, id: string, version: number) { return this.client.deleteContent(module, id, version) }
+  deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) { return this.client.deleteContent(module, id, version) }
   listContentRevisions(module: ContentModule, id: string) { return this.client.listContentRevisions(module, id) }
   restoreContentRevision(module: ContentModule, id: string, revision: number, version: number) { return this.client.restoreContentRevision(module, id, revision, version) }
   getSiteSettings(signal?: AbortSignal) { return this.client.getSiteSettings(signal) }

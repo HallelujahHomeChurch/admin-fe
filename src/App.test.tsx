@@ -269,6 +269,16 @@ describe('App', () => {
     expect(mobileFooter.querySelector('.admin-locale-select')).toBeTruthy()
   })
 
+  it('routes fixed pages from the website-content navigation without a create action', async () => {
+    window.history.pushState({}, '', '/content/pages')
+    render(<App config={{ mockApi: true }} />)
+
+    const navigation = await screen.findByRole('navigation', { name: 'Admin' })
+    expect(within(navigation).getByRole('link', { name: 'Pages' })).toHaveAttribute('href', '/content/pages')
+    expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Create' })).not.toBeInTheDocument()
+  })
+
   it('shows a shared skeleton while a lazy route is pending', () => {
     const pending = new Promise<never>(() => undefined)
     function PendingRoute(): never { throw pending }
