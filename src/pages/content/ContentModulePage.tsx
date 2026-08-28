@@ -16,7 +16,7 @@ export function ContentModulePage({ module }: { module: ContentModule }) {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
-  const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
+  const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : module === 'videos' ? messages.kingdomJoy : messages.locations
   const canWrite = hasPermission(profile, 'cms:write')
   const [searchParams, setSearchParams] = useSearchParams()
   const page = positiveInteger(searchParams.get('page'), 1)
@@ -96,6 +96,7 @@ function TableHead({ module }: { module: ContentModule }) {
   const { messages } = useLocale()
   if (module === 'news') return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
   if (module === 'history') return <tr><th data-column-kind="primary">{messages.event}</th><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
+  if (module === 'locations') return <tr><th data-column-kind="primary">{messages.name}</th><th>{messages.stableKey}</th><th>{messages.mapUrl}</th><th>{messages.sortOrder}</th><th>{messages.languages}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
   return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
 }
 
@@ -108,6 +109,7 @@ function ContentRow({ module, item, canDelete, onDelete }: { module: ContentModu
       <td data-column-kind="primary"><Link className="table-row-action" to={`/content/${module}/${item.id}`}>{title}</Link></td>
       {module === 'history' ? <td>{item.eventDate || translation?.dateLabel || messages.none}</td> : null}
       {module === 'videos' ? <td>{item.youtubeVideoId}</td> : null}
+      {module === 'locations' ? <><td>{item.locationKey}</td><td><a href={item.mapHref} target="_blank" rel="noreferrer">{item.mapHref}</a></td><td>{item.sortOrder}</td></> : null}
       <td>{item.translations.length}/{contentLocales.length}</td>
       {module === 'videos' ? <td>{item.homeEligible ? messages.enabled : messages.off}</td> : null}
       <td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td>

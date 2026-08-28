@@ -9,6 +9,7 @@ import type {
   ContentModule,
   ContentStatus,
   ContentWriteInput,
+  LocationWriteInput,
   CreatedBulletinUpload,
   UploadTarget,
   Campaign,
@@ -235,17 +236,19 @@ export class MockCmsApi {
       : module === 'history' ? { title: `${source.title} (${targetLocale})`, body: source.body ?? '' } : { title: `${source.title} (${targetLocale})` }
     return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation }
   }
-  async createContent(module: ContentModule, input: ContentWriteInput) {
-    const item: ContentItem = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
+  async createContent(module: ContentModule, input: ContentWriteInput | LocationWriteInput) {
+    const item = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now } as ContentItem
     contentItems.unshift(item)
     return structuredClone(item)
   }
-  async updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) {
+  async updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput | LocationWriteInput) {
     const item = findContent(module, id)
     if (item.version !== version) throw new Error('precondition_failed')
     Object.assign(item, structuredClone(input), { status: 'draft', version: item.version + 1, updatedAt: now })
     return structuredClone(item)
   }
+  async createLocation(input: LocationWriteInput) { return this.createContent('locations', input) }
+  async updateLocation(id: string, version: number, input: LocationWriteInput) { return this.updateContent('locations', id, version, input) }
   async publishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
   async unpublishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
   async deleteContent(module: ContentModule, id: string, version: number) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); contentItems = contentItems.filter((value) => value.id !== id) }

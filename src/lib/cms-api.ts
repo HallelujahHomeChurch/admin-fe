@@ -12,6 +12,7 @@ import {
   type ContentRevision,
   type ContentStatus,
   type ContentWriteInput,
+  type LocationWriteInput,
   type CreatedBulletinUpload,
   type HhcWebClient,
   type PageMeta,
@@ -40,6 +41,7 @@ export type {
   ContentRevision,
   ContentStatus,
   ContentWriteInput,
+  LocationWriteInput,
   CreatedBulletinUpload,
   PageMeta,
   UploadTarget,
@@ -242,6 +244,8 @@ export class CmsApi {
   getContent(module: ContentModule, id: string, signal?: AbortSignal) { return this.client.getContent(module, id, signal) }
   createContent(module: ContentModule, input: ContentWriteInput, key: string) { return this.client.createContent(module, input, key) }
   updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) { return this.client.updateContent(module, id, version, input) }
+  createLocation(input: LocationWriteInput, key: string) { return this.client.createLocation(input, key) }
+  updateLocation(id: string, version: number, input: LocationWriteInput) { return this.client.updateLocation(id, version, input) }
   publishContent(module: ContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
   unpublishContent(module: ContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
   deleteContent(module: ContentModule, id: string, version: number) { return this.client.deleteContent(module, id, version) }

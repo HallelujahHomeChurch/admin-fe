@@ -8,6 +8,7 @@ describe('canonical Admin access control', () => {
     expect(routeCapabilities['/users']).toBe('users:read')
     expect(routeCapabilities['/access']).toBe('rbac:read')
     expect(routeCapabilities['/media-sync']).toBe('media-sync:manage')
+    expect(routeCapabilities['/content/locations']).toBe('cms:read')
     expect(routeCapabilities).not.toHaveProperty('/oauth-clients')
   })
 

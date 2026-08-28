@@ -6,7 +6,7 @@ import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
-import { CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type TranslationPreview } from '../../lib/cms-api'
+import { CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type LocationWriteInput, type TranslationPreview } from '../../lib/cms-api'
 import { mapWithConcurrency, type TranslationTargetLocale } from '../../lib/translation-previews'
 import { convertZhHans, fillBlankZhHans } from '../../lib/zh-hans'
 import { useLocale } from '../../preferences/locale-context'
@@ -23,6 +23,7 @@ const simplifiedFields = {
   news: ['title', 'body', 'imageAlt'],
   history: ['title', 'body'],
   videos: ['title'],
+  locations: ['title', 'body'],
 } as const satisfies Record<ContentModule, readonly (keyof Draft['translations'][number])[]>
 
 export function ContentEditorPage({ module }: { module: ContentModule }) {
@@ -31,7 +32,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
-  const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
+  const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : module === 'videos' ? messages.kingdomJoy : messages.locations
   const isCreating = !contentId || contentId === 'new'
   const canWrite = hasPermission(profile, 'cms:write')
   const canUpload = canWrite && hasPermission(profile, 'assets:write')
@@ -151,15 +152,22 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   async function saveDraft(event: React.FormEvent) {
     event.preventDefault()
     if (!canWrite) return
+    if (module === 'locations') {
+      const validationError = locationValidationError(draft, messages)
+      if (validationError) { setError(validationError); return }
+    }
     const source = draft.translations.find((translation) => translation.locale === 'zh-Hant')!
     if (!hasEditableTranslationContent(module, source)) { setError(messages.traditionalChineseRequired); return }
     setSaving(true)
     setError(null)
     try {
-      const input = cleanInput(module, draft, selected?.translations.map((translation) => translation.locale as ContentLocale) ?? [])
-      const saved = isCreating
-        ? await cmsApi.createContent(module, input, crypto.randomUUID())
-        : selected ? await cmsApi.updateContent(module, selected.id, selected.version, input) : null
+      const saved = module === 'locations'
+        ? isCreating
+          ? await cmsApi.createLocation(cleanLocationInput(draft), crypto.randomUUID())
+          : selected ? await cmsApi.updateLocation(selected.id, selected.version, cleanLocationInput(draft)) : null
+        : isCreating
+          ? await cmsApi.createContent(module, cleanInput(module, draft, selected?.translations.map((translation) => translation.locale as ContentLocale) ?? []), crypto.randomUUID())
+          : selected ? await cmsApi.updateContent(module, selected.id, selected.version, cleanInput(module, draft, selected.translations.map((translation) => translation.locale as ContentLocale))) : null
       if (!saved) return
       replaceItem(saved)
       toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
@@ -173,6 +181,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
 
   async function changePublication(action: 'publish' | 'unpublish') {
     if (!selected || !canPublish || isDirty) return
+    if (action === 'publish' && module === 'locations' && !hasCompleteLocationTranslations(draft)) { setError(messages.locationPublishIncomplete); return }
     setSaving(true)
     setError(null)
     try {
@@ -324,7 +333,7 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   const bulkTranslationAction = replacementLocales.length
     ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={aiActionDisabled}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(contentLocaleLabel).join(', ') })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateAITranslations(true)} />
     : <Button type="button" variant="secondary" isDisabled={aiActionDisabled} onPress={() => void generateAITranslations(false)}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>
-  const translationActions = selected ? <div className="page-actions">{selectedTranslationAction}{bulkTranslationAction}</div> : null
+  const translationActions = selected && module !== 'locations' ? <div className="page-actions">{selectedTranslationAction}{bulkTranslationAction}</div> : null
 
   const headerActions = <div className="editor-header-actions">
     {selected ? <Dialog trigger={<Button aria-label={messages.revisions} className="mobile-icon-action" type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.revisions}</span></Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null || isDirty} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
@@ -346,9 +355,9 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
       {isLoading ? <p>{messages.loadingContent}</p> : (
         <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
           <fieldset className="content-editor-fields" disabled={!canEdit}>
-            <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} /></EditorSection>
+            <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} isCreating={isCreating} onChange={setDraft} /></EditorSection>
             <EditorSection title={messages.contentSection} action={translationActions}>
-              {!hasSavedAISource ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
+              {module !== 'locations' && !hasSavedAISource ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
               {translationStale ? <div className="error-notice" role="alert"><span>{messages.translationSourceChanged}</span><Button type="button" variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.reloadContent}</Button></div> : null}
               <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} /> }))} />
             </EditorSection>
@@ -372,11 +381,12 @@ export function ContentEditorPage({ module }: { module: ContentModule }) {
   )
 }
 
-function ModuleFields({ module, draft, onChange }: { module: ContentModule; draft: Draft; onChange: (draft: Draft) => void }) {
+function ModuleFields({ module, draft, isCreating, onChange }: { module: ContentModule; draft: Draft; isCreating: boolean; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
   const dateLabels = { calendar: messages.displayDate, previous: messages.previous, next: messages.next }
   if (module === 'news') return <div className="content-fields"><DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /><LabeledInput label={messages.author} description={messages.authorHint} maxLength={200} value={draft.authorName ?? ''} onChange={(authorName) => onChange({ ...draft, authorName })} /></div>
   if (module === 'history') return <div className="content-fields"><Field label={messages.date} value={draft.eventDate ?? ''} placeholder="YYYY / YYYY-MM / YYYY-MM-DD" onChange={(eventDate) => onChange({ ...draft, eventDate })} /></div>
+  if (module === 'locations') return <div className="content-fields"><LabeledInput label={messages.stableKey} value={draft.locationKey ?? ''} disabled={!isCreating} maxLength={120} onChange={(locationKey) => onChange({ ...draft, locationKey })} /><LabeledInput label={messages.mapUrl} value={draft.mapHref ?? ''} onChange={(mapHref) => onChange({ ...draft, mapHref })} /><LabeledNumberInput label={messages.sortOrder} value={draft.sortOrder ?? 0} onChange={(sortOrder) => onChange({ ...draft, sortOrder })} /></div>
   const videoID = youtubeVideoID(draft.youtubeVideoId ?? '')
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
@@ -394,6 +404,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
     const event = value.body || value.title
     return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
+  if (module === 'locations') return <div className="translation-fields"><LabeledInput label={messages.name} value={value.title} onChange={(title) => update({ title })} /><LabeledTextArea label={messages.address} value={value.body} onChange={(body) => update({ body })} /></div>
   return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.summary} description={messages.summaryHint} maxLength={500} value={value.summary} onChange={(summary) => update({ summary })} /><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{previewControls}</div>
 }
 
@@ -424,7 +435,8 @@ function NewsLayoutPicker({ value, onChange }: { value: NewsDetailLayout; onChan
 }
 
 function EditorSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) { return <section className="content-editor-section"><div className="content-editor-section-header"><h2>{title}</h2>{action}</div>{children}</section> }
-function LabeledInput({ label, value, description, maxLength, onChange }: { label: string; value: string; description?: string; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description ? <small className="form-hint">{description}</small> : null}</label> }
+function LabeledInput({ label, value, description, disabled, maxLength, onChange }: { label: string; value: string; description?: string; disabled?: boolean; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} disabled={disabled} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description ? <small className="form-hint">{description}</small> : null}</label> }
+function LabeledNumberInput({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} type="number" step="1" value={value} onChange={(event) => onChange(Number(event.target.value))} /></label> }
 function LabeledTextArea({ label, value, description, maxLength, onChange }: { label: string; value: string; description?: string; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description || maxLength ? <small className="form-hint">{description ? <span>{description}</span> : null}{maxLength ? <span>{value.length} / {maxLength}</span> : null}</small> : null}</label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
 function emptyDraft(_module: ContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, translations: contentLocales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
@@ -432,7 +444,11 @@ function draftFromItem(module: ContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
   return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
-function cleanInput(module: ContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput {
+function cleanInput(module: 'locations', draft: Draft, persistedLocales?: readonly ContentLocale[]): LocationWriteInput
+function cleanInput(module: Exclude<ContentModule, 'locations'>, draft: Draft, persistedLocales?: readonly ContentLocale[]): ContentWriteInput
+function cleanInput(module: ContentModule, draft: Draft, persistedLocales?: readonly ContentLocale[]): ContentWriteInput | LocationWriteInput
+function cleanInput(module: ContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput | LocationWriteInput {
+  if (module === 'locations') return cleanLocationInput(draft)
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')
   const completed = source && target
@@ -462,6 +478,26 @@ function cleanInput(module: ContentModule, draft: Draft, persistedLocales: reado
   }
   return input
 }
+function cleanLocationInput(draft: Draft): LocationWriteInput {
+  return {
+    locationKey: draft.locationKey?.trim() ?? '',
+    mapHref: draft.mapHref?.trim() ?? '',
+    sortOrder: draft.sortOrder ?? 0,
+    translations: draft.translations.flatMap(({ locale, title, body }) => title.trim() || body.trim() ? [{ locale, title: title.trim(), body: body.trim() }] : []),
+  }
+}
+function locationValidationError(draft: Draft, messages: ReturnType<typeof useLocale>['messages']) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.locationKey?.trim() ?? '') || (draft.locationKey?.trim().length ?? 0) > 120) return messages.locationKeyInvalid
+  try {
+    const map = new URL(draft.mapHref?.trim() ?? '')
+    if (map.protocol !== 'https:' || !map.hostname || map.username || map.password || map.hash) return messages.locationMapInvalid
+  } catch { return messages.locationMapInvalid }
+  if (!Number.isInteger(draft.sortOrder) || (draft.sortOrder ?? -1) < 0) return messages.locationSortInvalid
+  const translations = draft.translations.filter(({ title, body }) => title.trim() || body.trim())
+  if (!translations.some(({ locale }) => locale === 'zh-Hant') || translations.some(({ title, body }) => !title.trim() || !body.trim())) return messages.locationTranslationRequired
+  return null
+}
+function hasCompleteLocationTranslations(draft: Draft) { return draft.translations.length === contentLocales.length && draft.translations.every(({ title, body }) => title.trim() && body.trim()) }
 function convertDraftZhHans(module: ContentModule, draft: Draft, replace: boolean) {
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')

@@ -330,6 +330,17 @@ describe('App', () => {
     expect(screen.getByText('Website content').closest('details')).toHaveAttribute('open')
   })
 
+  it('routes authorized editors through the Locations list and editor', async () => {
+    window.history.pushState({}, '', '/content/locations')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Locations' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Locations' })).toHaveAttribute('href', '/content/locations')
+    await userEvent.click(screen.getByRole('link', { name: 'Create' }))
+    expect(await screen.findByLabelText('Stable key')).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/content/locations/new')
+  })
+
 	it('refreshes navigation permissions when the admin window regains focus', async () => {
     vi.spyOn(MockAdminApi.prototype, 'me')
       .mockResolvedValueOnce({
