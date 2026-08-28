@@ -89,7 +89,7 @@ describe('SiteSettingsPage', () => {
     renderPage(['cms:read'])
     expect(await screen.findByRole('button', { name: 'Save draft' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Publish changes' })).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeDisabled()
     expect(screen.getByLabelText('Site name')).toBeDisabled()
     cleanup()
 
@@ -112,6 +112,22 @@ describe('SiteSettingsPage', () => {
     renderPage()
     expect(await screen.findByRole('button', { name: 'Publish changes' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument()
+  })
+
+  it('unpublishes a published projection after saving edits as a draft with the latest version', async () => {
+    api.saveSiteSettings.mockResolvedValue({ ...structuredClone(settings), version: 4, status: 'draft' })
+    api.unpublishSiteSettings.mockResolvedValue({ ...structuredClone(settings), version: 5, status: 'unpublished' })
+    renderPage()
+
+    await userEvent.type(await screen.findByLabelText('Site name'), ' updated')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(api.saveSiteSettings).toHaveBeenCalledWith(3, expect.any(Object)))
+    expect(screen.getByRole('button', { name: 'Publish changes' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeEnabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
+    await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Unpublish the live site layout?' })).getByRole('button', { name: 'Unpublish' }))
+    await waitFor(() => expect(api.unpublishSiteSettings).toHaveBeenCalledWith(4))
   })
 
   it('saves, publishes, unpublishes, restores, and saves with each latest aggregate version', async () => {

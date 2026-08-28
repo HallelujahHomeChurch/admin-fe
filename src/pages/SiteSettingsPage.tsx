@@ -63,7 +63,7 @@ export function SiteSettingsPage() {
 
   async function changePublication(action: 'publish' | 'unpublish') {
     if (!settings || !canPublish || isDirty) return
-    if (action === 'publish' ? settings.status === 'published' : settings.status !== 'published') return
+    if (action === 'publish' ? settings.status === 'published' : settings.status === 'unpublished') return
     await run(
       () => action === 'publish' ? cmsApi.publishSiteSettings(settings.version) : cmsApi.unpublishSiteSettings(settings.version),
       action === 'publish' ? messages.siteSettingsPublished : messages.siteSettingsUnpublished,
@@ -113,7 +113,7 @@ export function SiteSettingsPage() {
           </Dialog>
           <Button type="submit" form="site-settings-form" isDisabled={!canWrite || pending || !isDirty}><Save size={16} aria-hidden="true" />{messages.saveDraft}</Button>
           {settings.status !== 'published' ? <AlertDialog trigger={<Button variant="secondary" isDisabled={!canPublish || pending || isDirty}><Send size={16} aria-hidden="true" />{messages.publishChanges}</Button>} title={messages.publishSiteSettingsTitle} description={messages.publishSiteSettingsDescription} confirmLabel={messages.publishChanges} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
-          {settings.status === 'published' ? <AlertDialog trigger={<Button variant="danger" isDisabled={!canPublish || pending || isDirty}>{messages.unpublish}</Button>} title={messages.unpublishSiteSettingsTitle} description={messages.unpublishSiteSettingsDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
+          {settings.status !== 'unpublished' ? <AlertDialog trigger={<Button variant="danger" isDisabled={!canPublish || pending || isDirty}>{messages.unpublish}</Button>} title={messages.unpublishSiteSettingsTitle} description={messages.unpublishSiteSettingsDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
         </div>
       </header>
       {error ? <div className="error-notice" role="alert">{error}</div> : null}
