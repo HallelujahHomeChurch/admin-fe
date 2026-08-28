@@ -53,7 +53,7 @@ function renderPage(permissions = ['cms:read', 'cms:write', 'cms:publish']) {
 
 describe('SiteSettingsPage', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.getSiteSettings.mockResolvedValue(structuredClone(settings))
     api.saveSiteSettings.mockResolvedValue({ ...structuredClone(settings), version: 4, status: 'draft' })
@@ -85,13 +85,15 @@ describe('SiteSettingsPage', () => {
   })
 
   it('separates read, write, and publish permissions', async () => {
+    api.getSiteSettings.mockResolvedValue({ ...structuredClone(settings), status: 'draft' })
     renderPage(['cms:read'])
     expect(await screen.findByRole('button', { name: 'Save draft' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Publish changes' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Site name')).toBeDisabled()
     cleanup()
 
+    api.getSiteSettings.mockResolvedValue({ ...structuredClone(settings), status: 'draft' })
     renderPage(['cms:read', 'cms:write'])
     const siteName = await screen.findByLabelText('Site name')
     expect(siteName).toBeEnabled()
@@ -100,7 +102,27 @@ describe('SiteSettingsPage', () => {
     expect(screen.getByRole('button', { name: 'Publish changes' })).toBeDisabled()
   })
 
-  it('saves, publishes, unpublishes, and restores with the current aggregate version', async () => {
+  it('shows only lifecycle actions valid for the aggregate status', async () => {
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Unpublish' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Publish changes' })).not.toBeInTheDocument()
+    cleanup()
+
+    api.getSiteSettings.mockResolvedValue({ ...structuredClone(settings), status: 'unpublished' })
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Publish changes' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument()
+  })
+
+  it('saves, publishes, unpublishes, restores, and saves with each latest aggregate version', async () => {
+    const draft = { ...structuredClone(settings), status: 'draft' as const }
+    api.getSiteSettings.mockResolvedValue(draft)
+    api.saveSiteSettings
+      .mockResolvedValueOnce({ ...structuredClone(draft), version: 4 })
+      .mockResolvedValueOnce({ ...structuredClone(draft), version: 8 })
+    api.publishSiteSettings.mockResolvedValue({ ...structuredClone(settings), version: 5, status: 'published' })
+    api.unpublishSiteSettings.mockResolvedValue({ ...structuredClone(settings), version: 6, status: 'unpublished' })
+    api.restoreSiteSettingsRevision.mockResolvedValue({ ...structuredClone(draft), version: 7 })
     renderPage()
     await userEvent.type(await screen.findByLabelText('Site name'), ' updated')
     await userEvent.click(screen.getByLabelText('Show Literature'))
@@ -117,11 +139,37 @@ describe('SiteSettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
     const dialog = screen.getByRole('alertdialog', { name: 'Unpublish the live site layout?' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Unpublish' }))
-    await waitFor(() => expect(api.unpublishSiteSettings).toHaveBeenCalledWith(4))
+    await waitFor(() => expect(api.unpublishSiteSettings).toHaveBeenCalledWith(5))
 
     await userEvent.click(screen.getByRole('button', { name: 'Revisions' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Restore revision 3' }))
-    await waitFor(() => expect(api.restoreSiteSettingsRevision).toHaveBeenCalledWith(3, 4))
+    await waitFor(() => expect(api.restoreSiteSettingsRevision).toHaveBeenCalledWith(3, 6))
+    await waitFor(() => expect(screen.getByText('Draft')).toBeInTheDocument())
+    await userEvent.keyboard('{Escape}')
+
+    await userEvent.type(screen.getByLabelText('Site name'), ' again')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(api.saveSiteSettings).toHaveBeenLastCalledWith(7, expect.any(Object)))
+  })
+
+  it('renders and saves navigation in canonical fixed-key order', async () => {
+    const shuffled = structuredClone(settings)
+    shuffled.status = 'draft'
+    shuffled.locales = shuffled.locales.map((locale) => ({ ...locale, header: [...locale.header].reverse() as typeof locale.header, legal: [...locale.legal].reverse() as typeof locale.legal })) as SiteSettings['locales']
+    api.getSiteSettings.mockResolvedValue(shuffled)
+    renderPage()
+
+    const header = await screen.findByRole('group', { name: 'Header navigation' })
+    expect(within(header).getAllByRole('textbox').filter((field) => !field.hasAttribute('readonly')).map((field) => (field as HTMLInputElement).value)).toEqual(['About zh-Hant', 'News zh-Hant', 'Literature zh-Hant'])
+    const legal = screen.getByRole('group', { name: 'Legal navigation' })
+    expect(within(legal).getAllByRole('textbox').filter((field) => !field.hasAttribute('readonly')).map((field) => (field as HTMLInputElement).value)).toEqual(['Privacy zh-Hant', 'Terms zh-Hant'])
+
+    await userEvent.type(screen.getByLabelText('Site name'), ' dirty')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(api.saveSiteSettings).toHaveBeenCalled())
+    const input = api.saveSiteSettings.mock.calls[0][1]
+    expect(input.locales[0].header.map((item: { key: string }) => item.key)).toEqual(['about', 'news', 'literature-ministry'])
+    expect(input.locales[0].legal.map((item: { key: string }) => item.key)).toEqual(['privacy-policy', 'terms-of-use'])
   })
 
   it('guards navigation while local changes are dirty', async () => {

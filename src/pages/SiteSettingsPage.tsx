@@ -48,7 +48,7 @@ export function SiteSettingsPage() {
   }, [isDirty])
 
   function replaceSettings(next: SiteSettings) {
-    const nextDraft = { locales: structuredClone(next.locales), links: structuredClone(next.links) }
+    const nextDraft = normalizeDraft(next)
     setSettings(next)
     setDraft(nextDraft)
     setBaseline(structuredClone(nextDraft))
@@ -58,11 +58,12 @@ export function SiteSettingsPage() {
   async function save(event: React.FormEvent) {
     event.preventDefault()
     if (!settings || !draft || !canWrite || !isDirty) return
-    await run(() => cmsApi.saveSiteSettings(settings.version, draft), messages.siteSettingsSaved, messages.saveSiteSettingsError)
+    await run(() => cmsApi.saveSiteSettings(settings.version, normalizeDraft(draft)), messages.siteSettingsSaved, messages.saveSiteSettingsError)
   }
 
   async function changePublication(action: 'publish' | 'unpublish') {
     if (!settings || !canPublish || isDirty) return
+    if (action === 'publish' ? settings.status === 'published' : settings.status !== 'published') return
     await run(
       () => action === 'publish' ? cmsApi.publishSiteSettings(settings.version) : cmsApi.unpublishSiteSettings(settings.version),
       action === 'publish' ? messages.siteSettingsPublished : messages.siteSettingsUnpublished,
@@ -111,8 +112,8 @@ export function SiteSettingsPage() {
             {revisionLoading ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.revision}><span>{messages.version} {revision.revision}</span><Button variant="secondary" isDisabled={!canWrite || pending || isDirty} aria-label={`${messages.restoreRevision} ${revision.revision}`} onPress={() => void restore(revision.revision)}>{messages.restore}</Button></div>) : <p>{messages.noRevisions}</p>}
           </Dialog>
           <Button type="submit" form="site-settings-form" isDisabled={!canWrite || pending || !isDirty}><Save size={16} aria-hidden="true" />{messages.saveDraft}</Button>
-          <AlertDialog trigger={<Button variant="secondary" isDisabled={!canPublish || pending || isDirty}><Send size={16} aria-hidden="true" />{messages.publishChanges}</Button>} title={messages.publishSiteSettingsTitle} description={messages.publishSiteSettingsDescription} confirmLabel={messages.publishChanges} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} />
-          <AlertDialog trigger={<Button variant="danger" isDisabled={!canPublish || pending || isDirty}>{messages.unpublish}</Button>} title={messages.unpublishSiteSettingsTitle} description={messages.unpublishSiteSettingsDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} />
+          {settings.status !== 'published' ? <AlertDialog trigger={<Button variant="secondary" isDisabled={!canPublish || pending || isDirty}><Send size={16} aria-hidden="true" />{messages.publishChanges}</Button>} title={messages.publishSiteSettingsTitle} description={messages.publishSiteSettingsDescription} confirmLabel={messages.publishChanges} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
+          {settings.status === 'published' ? <AlertDialog trigger={<Button variant="danger" isDisabled={!canPublish || pending || isDirty}>{messages.unpublish}</Button>} title={messages.unpublishSiteSettingsTitle} description={messages.unpublishSiteSettingsDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
         </div>
       </header>
       {error ? <div className="error-notice" role="alert">{error}</div> : null}
@@ -160,3 +161,12 @@ function FixedRows({ label, names, rows, itemLabel, routeLabel, visibleLabel, sh
 }
 
 function errorMessage(error: unknown, fallback: string) { return error instanceof Error && error.message ? error.message : fallback }
+
+function normalizeDraft(value: Pick<SiteSettings, 'locales' | 'links'>): Draft {
+  const locales = structuredClone(value.locales).map((locale) => ({
+    ...locale,
+    header: (['about', 'news', 'literature-ministry'] as const).map((key) => locale.header.find((item) => item.key === key)!),
+    legal: (['privacy-policy', 'terms-of-use'] as const).map((key) => locale.legal.find((item) => item.key === key)!),
+  })) as Draft['locales']
+  return { locales, links: structuredClone(value.links) }
+}
