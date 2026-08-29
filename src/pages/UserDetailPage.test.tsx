@@ -96,6 +96,16 @@ describe('UserDetailPage', () => {
     expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
   })
 
+  it('leaves an absent name blank', async () => {
+    api.getUser.mockResolvedValue({ ...structuredClone(detail), first_name: '', last_name: '' })
+    renderPage()
+
+    const nameLabel = await screen.findByText('Name')
+    const nameValue = nameLabel.closest('div')?.querySelector('dd')
+    expect(nameValue).toBeEmptyDOMElement()
+    expect(screen.queryByText('No name')).not.toBeInTheDocument()
+  })
+
   it('localizes canonical role descriptions and puts role save in the header', async () => {
     api.listRoles.mockResolvedValue([
       { id: 'role-admin', name: 'admin', description: 'Full platform administration' },
