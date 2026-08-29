@@ -1,17 +1,21 @@
-import { AlertDialog, Button, Dialog, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, RotateCcw, Save, Send } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
+import { LocaleTabs } from '../../components/LocaleTabs'
 import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
-import type { ContentItem, ContentRevision, PageContent, PageWriteInput } from '../../lib/cms-api'
+import type { AssetStatus, ContentItem, ContentRevision, HomePageWriteInputV2, PageWriteInput } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
-import { contentLocales, localeMetadata, type ContentLocale } from '../../preferences/preferences'
+import { contentLocales, type ContentLocale } from '../../preferences/preferences'
 import { AboutFields } from './AboutFields'
 import { HomeFields } from './HomeFields'
 import { LegalFields } from './LegalFields'
+
+type PageBody = PageWriteInput['translations'][number]['bodyJson']
+type OutlineItem = { id: string; label: string }
 
 export function PageEditorPage() {
   const { contentId } = useParams<{ contentId: string }>()
@@ -20,6 +24,7 @@ export function PageEditorPage() {
   const { messages } = useLocale()
   const toast = useToast()
   const canWrite = hasPermission(profile, 'cms:write')
+  const canUpload = canWrite && hasPermission(profile, 'assets:write')
   const canPublish = hasPermission(profile, 'cms:publish')
   const [item, setItem] = useState<ContentItem | null>(null)
   const [draft, setDraft] = useState<PageWriteInput | null>(null)
@@ -30,8 +35,13 @@ export function PageEditorPage() {
   const [error, setError] = useState<string | null>(null)
   const [revisions, setRevisions] = useState<ContentRevision[]>([])
   const [loadingRevisions, setLoadingRevisions] = useState(false)
+  const [bannerStatus, setBannerStatus] = useState<AssetStatus>()
+  const [bannerPollingRevision, setBannerPollingRevision] = useState(0)
+  const [uploadingBanner, setUploadingBanner] = useState(false)
   const allowNavigation = useRef(false)
   const loadSequence = useRef(0)
+  const isLegacyHome = draft?.pageTemplate === 'home.v1'
+  const canEdit = canWrite && !isLegacyHome
   const isDirty = useMemo(() => Boolean(draft && baseline && JSON.stringify(draft) !== JSON.stringify(baseline)), [baseline, draft])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
   const replaceItem = useCallback((next: ContentItem) => {
@@ -50,15 +60,7 @@ export function PageEditorPage() {
     if (!contentId) return
     const controller = new AbortController()
     const sequence = ++loadSequence.current
-    setItem(null)
-    setDraft(null)
-    setBaseline(null)
-    setError(null)
-    setRevisions([])
-    setLoadingRevisions(false)
-    setPending(false)
-    setSelectedLocale('zh-Hant')
-    setLoading(true)
+    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hant'); setBannerStatus(undefined); setLoading(true)
     void cmsApi.getContent('pages', contentId, controller.signal).then((next) => {
       if (!controller.signal.aborted && sequence === loadSequence.current) replaceItem(next)
     }).catch((nextError) => {
@@ -81,26 +83,33 @@ export function PageEditorPage() {
   useEffect(() => {
     if (!pollingID || !pollingStatus || !isPublicationPending(pollingStatus)) return
     return startBoundedPolling({
-      poll: async (signal) => {
-        const next = await cmsApi.getContent('pages', pollingID, signal)
-        replaceItem(next)
-        return isPublicationPending(next.status)
-      },
+      poll: async (signal) => { const next = await cmsApi.getContent('pages', pollingID, signal); replaceItem(next); return isPublicationPending(next.status) },
       onError: () => setError(messages.refreshPublicationError),
       onTimeout: () => setError(messages.refreshPublicationError),
     })
   }, [cmsApi, messages.refreshPublicationError, pollingID, pollingStatus, replaceItem])
 
-  async function save(event: React.FormEvent) {
+  const bannerAssetID = item?.pageTemplate === 'home.v2' ? item.bannerAssetId : undefined
+  const itemID = item?.id
+  useEffect(() => {
+    if (!itemID || !bannerAssetID) { setBannerStatus(undefined); return }
+    return startBoundedPolling({
+      poll: async (signal) => { const next = await cmsApi.getHomeBannerStatus(itemID, bannerAssetID, signal); setBannerStatus(next); return next.scanStatus === 'pending' },
+      onError: () => setError(messages.bannerStatusError),
+      onTimeout: () => setError(messages.bannerStatusError),
+    })
+  }, [bannerAssetID, bannerPollingRevision, cmsApi, itemID, messages.bannerStatusError])
+
+  async function save(event: FormEvent) {
     event.preventDefault()
-    if (!item || !draft || !canWrite || !isDirty) return
+    if (!item || !draft || !canEdit || !isDirty) return
     const validation = legalValidationError(draft, messages.legalRequired)
     if (validation) { setError(validation); return }
-    await run(() => cmsApi.updatePage(item.id, item.version, draft), messages.saveDraftSuccess, messages.saveDraftError)
+    await run(() => cmsApi.updatePage(item.id, item.version, normalizeDraft(draft)), messages.saveDraftSuccess, messages.saveDraftError)
   }
 
   async function changePublication(action: 'publish' | 'unpublish') {
-    if (!item || !canPublish || isDirty) return
+    if (!item || !canPublish || isLegacyHome || isDirty) return
     await run(
       () => action === 'publish' ? cmsApi.publishContent('pages', item.id, item.version) : cmsApi.unpublishContent('pages', item.id, item.version),
       action === 'publish' ? messages.publishedSuccess : messages.unpublishedSuccess,
@@ -110,100 +119,156 @@ export function PageEditorPage() {
 
   async function run(request: () => Promise<ContentItem>, success: string, fallback: string) {
     const sequence = loadSequence.current
-    setPending(true)
-    setError(null)
-    try {
-      const next = await request()
-      if (sequence !== loadSequence.current) return
-      replaceItem(next)
-      toast.add({ message: success, tone: 'success' })
-    } catch (nextError) {
-      if (sequence === loadSequence.current) setError(errorMessage(nextError, fallback))
-    } finally {
-      if (sequence === loadSequence.current) setPending(false)
-    }
+    setPending(true); setError(null)
+    try { const next = await request(); if (sequence === loadSequence.current) { replaceItem(next); toast.add({ message: success, tone: 'success' }) } }
+    catch (nextError) { if (sequence === loadSequence.current) setError(errorMessage(nextError, fallback)) }
+    finally { if (sequence === loadSequence.current) setPending(false) }
   }
 
   async function loadRevisions() {
     if (!item) return
     const sequence = loadSequence.current
-    setLoadingRevisions(true)
-    setError(null)
+    setLoadingRevisions(true); setError(null)
     try { const next = await cmsApi.listContentRevisions('pages', item.id); if (sequence === loadSequence.current) setRevisions(next) }
     catch (nextError) { if (sequence === loadSequence.current) setError(errorMessage(nextError, messages.loadRevisionError)) }
     finally { if (sequence === loadSequence.current) setLoadingRevisions(false) }
   }
 
   async function restore(revision: number) {
-    if (!item || !canWrite || isDirty) return
+    if (!item || !canEdit || isDirty) return
     await run(() => cmsApi.restoreContentRevision('pages', item.id, revision, item.version), messages.revisionRestored.replace('{version}', String(revision)), messages.restoreRevisionError)
   }
 
+  async function uploadBanner(blob: Blob) {
+    if (!item || !canUpload || draft?.pageTemplate !== 'home.v2') throw new Error('Banner upload unavailable.')
+    setUploadingBanner(true); setError(null)
+    try {
+      const file = new File([blob], 'home-banner.jpg', { type: 'image/jpeg' })
+      const created = await cmsApi.createHomeBannerUpload(item.id, { usage: 'home_banner', fileName: file.name, mimeType: 'image/jpeg', sizeBytes: file.size }, crypto.randomUUID())
+      await cmsApi.uploadFile(created.uploadTarget, file)
+      const next = await cmsApi.completeHomeBannerUpload(item.id, created.asset.id, item.version, { mimeType: 'image/jpeg', sizeBytes: file.size, checksumSha256: await sha256(file) })
+      setItem(next)
+      setDraft((current) => current?.pageTemplate === 'home.v2' ? { ...current, bannerAssetId: next.bannerAssetId } : current)
+      setBaseline((current) => current?.pageTemplate === 'home.v2' ? { ...current, bannerAssetId: next.bannerAssetId } : current)
+      setBannerStatus(undefined); setBannerPollingRevision((value) => value + 1)
+      toast.add({ message: messages.bannerUploaded, tone: 'success' })
+    } catch (nextError) { setError(errorMessage(nextError, messages.bannerUploadError)); throw nextError }
+    finally { setUploadingBanner(false) }
+  }
+
+  async function retryBanner() {
+    if (!item?.bannerAssetId || !canUpload) return
+    try { setBannerStatus(await cmsApi.retryHomeBannerScan(item.id, item.bannerAssetId)); setBannerPollingRevision((value) => value + 1) }
+    catch { setError(messages.bannerStatusError) }
+  }
+
   const translation = draft?.translations.find((current) => current.locale === selectedLocale)
-  const updateContent = (bodyJson: PageContent) => setDraft((current) => current ? { ...current, translations: current.translations.map((value) => value.locale === selectedLocale ? { ...value, bodyJson } : value) } as PageWriteInput : current)
+  const updateContent = (bodyJson: PageBody) => setDraft((current) => current ? { ...current, translations: current.translations.map((value) => value.locale === selectedLocale ? { ...value, bodyJson } : value) } as PageWriteInput : current)
 
   if (loading) return <p>{messages.loadingContent}</p>
   if (!item || !draft || !translation) return <div className="error-notice" role="alert">{error ?? messages.loadContentItemError.replace('{module}', messages.pages)}</div>
 
-  const title = item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled
-  return <section className="page-stack">
-    <header className="editor-page-header">
+  const title = fixedPageTitle(item, messages)
+  const localeItems = contentLocales.map((locale) => ({ id: locale, label: ({ 'zh-Hant': '繁中', 'zh-Hans': '簡中', en: 'EN', ja: '日本語', ko: '한국어' } as const)[locale] }))
+  const outline = outlineItems(draft, translation.bodyJson, messages)
+  const publishReady = draft.pageTemplate !== 'home.v2' || Boolean(draft.bannerAssetId && bannerStatus?.uploadStatus === 'completed' && bannerStatus.scanStatus === 'clean' && bannerStatus.processingStatus === 'not_required')
+  return <section className="fixed-page-editor">
+    <header className="editor-page-header fixed-editor-header">
       <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/pages')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>
       <div className="editor-title-group"><h1>{title}</h1><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></div>
+      <LocaleTabs label={messages.contentLocale} items={localeItems} selectedKey={selectedLocale} onSelectionChange={(key) => setSelectedLocale(key as ContentLocale)} />
       <div className="editor-header-actions">
-        <Dialog trigger={<Button aria-label={messages.revisions} type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>
-          {loadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button aria-label={`Restore revision ${revision.version}`} variant="secondary" isDisabled={pending || isDirty} onPress={() => void restore(revision.version)}>{messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}
-        </Dialog>
-        {canWrite ? <Button type="submit" form="page-editor-form" isDisabled={pending || !isDirty}><Save size={16} aria-hidden="true" />{messages.saveDraft}</Button> : null}
-        {canPublish && !isPublicationPending(item.status) && item.status !== 'published' ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={pending || isDirty}><Send size={16} aria-hidden="true" />{item.isPublished ? messages.publishChanges : messages.publish}</Button>} title={item.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={item.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={item.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
-        {canPublish && item.isPublished && !isPublicationPending(item.status) ? <AlertDialog trigger={<Button type="button" variant="danger" isDisabled={pending || isDirty}><CloudOff size={16} aria-hidden="true" />{messages.unpublish}</Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
+        <Dialog trigger={<Button aria-label={messages.revisions} type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{loadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canEdit ? <Button aria-label={`Restore revision ${revision.version}`} variant="secondary" isDisabled={pending || isDirty} onPress={() => void restore(revision.version)}>{messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog>
+        {canEdit ? <Button type="submit" form="page-editor-form" isDisabled={pending || !isDirty}><Save size={16} aria-hidden="true" />{messages.saveDraft}</Button> : null}
+        {canPublish && !isLegacyHome && !isPublicationPending(item.status) && item.status !== 'published' ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={pending || isDirty || !publishReady}><Send size={16} aria-hidden="true" />{item.isPublished ? messages.publishChanges : messages.publish}</Button>} title={item.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={item.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={item.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
+        {canPublish && !isLegacyHome && item.isPublished && !isPublicationPending(item.status) ? <AlertDialog trigger={<Button type="button" variant="danger" isDisabled={pending || isDirty}><CloudOff size={16} aria-hidden="true" />{messages.unpublish}</Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
       </div>
     </header>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
-    <form id="page-editor-form" className="content-editor" onSubmit={(event) => void save(event)}>
-      <fieldset className="content-editor-fields" disabled={!canWrite || pending}>
-        <section className="content-editor-section">
-          <h2>{messages.contentSection}</h2>
-          <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={(key) => setSelectedLocale(key as ContentLocale)} items={contentLocales.map((locale) => ({ id: locale, label: localeMetadata.find((metadata) => metadata.code === locale)!.nativeLabel, content: locale === selectedLocale ? <TemplateFields key={`${item.id}-${item.version}-${locale}`} value={translation.bodyJson!} onChange={updateContent} /> : null }))} />
-        </section>
-      </fieldset>
-    </form>
+    {isLegacyHome ? <p className="migration-pending" role="status">{messages.migrationPending}</p> : null}
+    <div className="fixed-editor-body">
+      <EditorOutline items={outline} />
+      <form id="page-editor-form" className="fixed-editor-content" onSubmit={(event) => void save(event)}>
+        <fieldset disabled={!canEdit || pending}>
+          <div aria-labelledby={localeTabID(selectedLocale)} id={localePanelID(selectedLocale)} role="tabpanel">
+            <TemplateFields value={translation.bodyJson} draft={draft} locale={selectedLocale} bannerStatus={bannerStatus} uploadingBanner={uploadingBanner} canUpload={canUpload} onChange={updateContent} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
+          </div>
+        </fieldset>
+      </form>
+    </div>
     <AlertDialog isOpen={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open && blocker.state === 'blocked') blocker.reset() }} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={() => { if (blocker.state === 'blocked') blocker.proceed() }} />
   </section>
 }
 
-function TemplateFields({ value, onChange }: { value: PageContent; onChange: (value: PageContent) => void }) {
-  if (value.template === 'home.v1') return <HomeFields value={value} onChange={onChange} />
+function TemplateFields({ value, draft, locale, bannerStatus, uploadingBanner, canUpload, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
+  value: PageBody
+  draft: PageWriteInput
+  locale: ContentLocale
+  bannerStatus?: AssetStatus
+  uploadingBanner: boolean
+  canUpload: boolean
+  onChange: (value: PageBody) => void
+  onDraftChange: (value: PageWriteInput) => void
+  onUploadBanner: (blob: Blob) => Promise<void>
+  onRetryBanner: () => Promise<void>
+  onError: (message: string) => void
+}) {
+  if (value.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields value={value} draft={draft} locale={locale} bannerStatus={bannerStatus} uploading={uploadingBanner} disabled={!canUpload} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
+  if (value.template === 'home.v1') return <LegacyHomeFields value={value} />
   if (value.template === 'about.v1') return <AboutFields value={value} onChange={onChange} />
-  return <LegalFields value={value} onChange={onChange} />
+  if (value.template === 'legal.v1') return <LegalFields value={value} onChange={onChange} />
+  return null
+}
+
+function LegacyHomeFields({ value }: { value: Extract<PageBody, { template: 'home.v1' }> }) {
+  const { messages } = useLocale()
+  const keys = ['heroTitle', 'heroSubtitle', 'newsTitle', 'moreNews', 'weeklyTitle', 'downloadWeekly', 'videosTitle', 'videosSubtitle', 'watchMore', 'aboutTitle', 'aboutBody', 'aboutCta', 'locationsTitle', 'mapLink'] as const
+  return <section className="fixed-editor-card" id="home-banner"><h2>{messages.banner}</h2>{keys.map((key) => <Field key={key} label={messages[key]} value={value.data[key]} onChange={() => undefined} />)}</section>
+}
+
+function EditorOutline({ items }: { items: OutlineItem[] }) {
+  const [active, setActive] = useState(items[0]?.id ?? '')
+  useEffect(() => { if (!items.some((item) => item.id === active)) setActive(items[0]?.id ?? '') }, [active, items])
+  const go = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+    event.preventDefault(); setActive(id)
+    const target = document.getElementById(id)
+    if (target?.scrollIntoView) target.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  }
+  return <nav aria-label="Page outline" className="fixed-editor-outline">{items.map((item) => <a aria-current={active === item.id ? 'location' : undefined} href={`#${item.id}`} key={item.id} onClick={(event) => go(event, item.id)}>{item.label}</a>)}</nav>
+}
+
+function outlineItems(draft: PageWriteInput, value: PageBody, messages: ReturnType<typeof useLocale>['messages']): OutlineItem[] {
+  if (draft.pageTemplate === 'home.v2') return [{ id: 'home-banner', label: messages.banner }, { id: 'home-kingdom-joy', label: messages.kingdomJoy }, { id: 'home-about', label: messages.fixedPageAbout }, { id: 'home-locations', label: messages.locations }, { id: 'home-external-links', label: messages.externalLinks }]
+  if (draft.pageTemplate === 'home.v1') return [{ id: 'home-banner', label: messages.banner }]
+  if (draft.pageTemplate === 'about.v1') return [{ id: 'about-page-header', label: messages.contentPageTitle }, { id: 'about-vision', label: messages.visionIntro }, { id: 'about-scripture', label: messages.scriptureQuote.replace(' {number}', '') }, { id: 'about-history', label: messages.history }]
+  if (value.template !== 'legal.v1') return []
+  return [{ id: 'legal-page-header', label: value.data.heroTitle || messages.contentPageTitle }, ...value.data.sections.map((section, index) => ({ id: `legal-section-${index}`, label: section.title || messages.legalSection.replace('{number}', String(index + 1)) }))]
 }
 
 function pageDraft(item: ContentItem): PageWriteInput {
   const pageKey = item.pageKey
   if (!pageKey) throw new Error('Missing fixed page key.')
-  const metadata = {
-    home: { pageTemplate: 'home.v1', routePath: '/' },
-    about: { pageTemplate: 'about.v1', routePath: '/about' },
-    'privacy-policy': { pageTemplate: 'legal.v1', routePath: '/privacy-policy' },
-    'terms-of-use': { pageTemplate: 'legal.v1', routePath: '/terms-of-use' },
-  } as const
-  const expected = metadata[pageKey]
-  if (item.pageTemplate !== expected.pageTemplate || item.routePath !== expected.routePath) throw new Error('Fixed page metadata does not match its key.')
+  const routePath = { home: '/', about: '/about', 'privacy-policy': '/privacy-policy', 'terms-of-use': '/terms-of-use' } as const
+  const allowedTemplate = { home: ['home.v1', 'home.v2'], about: ['about.v1'], 'privacy-policy': ['legal.v1'], 'terms-of-use': ['legal.v1'] } as const
+  if (item.routePath !== routePath[pageKey] || !allowedTemplate[pageKey].includes(item.pageTemplate as never)) throw new Error('Fixed page metadata does not match its key.')
   const translations = contentLocales.map((locale) => {
     const bodyJson = item.translations.find((translation) => translation.locale === locale)?.bodyJson
-    if (!bodyJson || bodyJson.template !== expected.pageTemplate) throw new Error(`Missing ${locale} page content.`)
+    if (!bodyJson || bodyJson.template !== item.pageTemplate) throw new Error(`Missing ${locale} page content.`)
     return { locale, bodyJson }
   })
-  return { pageKey, pageTemplate: expected.pageTemplate, routePath: expected.routePath, indexable: item.indexable ?? true, translations } as PageWriteInput
+  if (item.pageTemplate === 'home.v2') {
+    if (!item.links || !item.locations || translations.some(({ bodyJson }) => bodyJson.template !== 'home.v2')) throw new Error('Missing Home v2 content.')
+    return { pageKey: 'home', pageTemplate: 'home.v2', routePath: '/', indexable: item.indexable ?? true, bannerAssetId: item.bannerAssetId, links: structuredClone(item.links), locations: structuredClone(item.locations), translations: translations as HomePageWriteInputV2['translations'] }
+  }
+  return { pageKey, pageTemplate: item.pageTemplate, routePath: routePath[pageKey], indexable: item.indexable ?? true, translations } as PageWriteInput
 }
 
-function legalValidationError(draft: PageWriteInput, message: string) {
-  if (draft.pageTemplate !== 'legal.v1') return null
-  return draft.translations.some(({ bodyJson }) => bodyJson.data.sections.length === 0 || bodyJson.data.sections.some((section) => !section.title.trim() || section.body.length === 0 || section.body.some((paragraph) => !paragraph.trim())))
-    ? message
-    : null
-}
-
+function normalizeDraft(draft: PageWriteInput): PageWriteInput { return draft.pageTemplate === 'home.v2' ? { ...draft, locations: [...draft.locations].sort((left, right) => left.sortOrder - right.sortOrder) } : draft }
+function legalValidationError(draft: PageWriteInput, message: string) { if (draft.pageTemplate !== 'legal.v1') return null; return draft.translations.some(({ bodyJson }) => bodyJson.data.sections.length === 0 || bodyJson.data.sections.some((section) => !section.title.trim() || section.body.length === 0 || section.body.some((paragraph) => !paragraph.trim()))) ? message : null }
+function fixedPageTitle(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { return item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled }
 function isPublicationPending(status: ContentItem['status']) { return status === 'publishing' || status === 'unpublishing' }
 function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; return item.status === 'published' ? messages.publishedStatus : item.status === 'unpublished' ? messages.unpublishedStatus : item.status === 'publishing' ? messages.publishingStatus : item.status === 'unpublishing' ? messages.unpublishingStatus : messages.draftStatus }
 function errorMessage(error: unknown, fallback: string) { return error instanceof Error && error.message ? error.message : fallback }
+async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
+function localeTabID(locale: string) { return `locale-tab-${locale}` }
+function localePanelID(locale: string) { return `locale-panel-${locale}` }

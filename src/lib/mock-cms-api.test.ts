@@ -11,10 +11,11 @@ describe('MockCmsApi fixed pages', () => {
     const item = await api.getContent('pages', 'page-home')
     const translations = item.translations.map(({ locale, bodyJson }) => ({
       locale, bodyJson: homeBody(bodyJson, `Changed ${locale}`),
-    })) satisfies Extract<PageWriteInput, { pageTemplate: 'home.v1' }>['translations']
+    })) satisfies Extract<PageWriteInput, { pageTemplate: 'home.v2' }>['translations']
 
     const updated = await api.updatePage(item.id, item.version, {
-      pageKey: 'home', pageTemplate: 'home.v1', routePath: '/', indexable: true, translations,
+      pageKey: 'home', pageTemplate: 'home.v2', routePath: '/', indexable: true, bannerAssetId: item.bannerAssetId,
+      links: item.links!, locations: item.locations!, translations,
     })
 
     expect(updated.translations).toHaveLength(5)
@@ -25,6 +26,6 @@ describe('MockCmsApi fixed pages', () => {
 })
 
 function homeBody(bodyJson: Awaited<ReturnType<MockCmsApi['getContent']>>['translations'][number]['bodyJson'], heroTitle: string) {
-  if (bodyJson?.template !== 'home.v1') throw new Error('Expected Home content')
+  if (bodyJson?.template !== 'home.v2') throw new Error('Expected Home content')
   return { ...bodyJson, data: { ...bodyJson.data, heroTitle } }
 }

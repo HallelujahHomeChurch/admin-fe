@@ -1,25 +1,41 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useEffect, useRef } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../../auth/auth-context'
-import { CmsApiError, type ContentItem } from '../../lib/cms-api'
+import { CmsApiError, type AssetStatus, type ContentItem } from '../../lib/cms-api'
+import { createCroppedBannerBlob } from '../../lib/banner-crop'
 import { LocaleProvider } from '../../preferences/locale-context'
 import { PageEditorPage } from './PageEditorPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
+vi.mock('../../lib/banner-crop', async (importActual) => ({
+  ...await importActual<typeof import('../../lib/banner-crop')>(),
+  createCroppedBannerBlob: vi.fn().mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' })),
+}))
+vi.mock('react-easy-crop', () => ({
+  default: function MockCropper({ aspect, onCropComplete }: { aspect: number; onCropComplete: (area: unknown, pixels: { x: number; y: number; width: number; height: number }) => void }) {
+    const complete = useRef(onCropComplete)
+    useEffect(() => complete.current({}, { x: 0, y: 0, width: 1900, height: 700 }), [])
+    return <div data-aspect={aspect} data-testid="banner-cropper" />
+  },
+}))
 
 const locales = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'] as const
 const homeContent = {
+  schemaVersion: 2 as const,
+  template: 'home.v2' as const,
+  data: {
+    heroTitle: 'Hero', heroSubtitle: 'Subtitle', kingdomJoyDescription: 'Kingdom Joy description', aboutDescription: 'About description',
+  },
+}
+const legacyHomeContent = {
   schemaVersion: 1 as const,
   template: 'home.v1' as const,
-  data: {
-    heroTitle: 'Hero', heroSubtitle: 'Subtitle', newsTitle: 'News', moreNews: 'More news', weeklyTitle: 'Weekly', downloadWeekly: 'Download weekly',
-    videosTitle: 'Videos', videosSubtitle: 'Video subtitle', watchMore: 'Watch more', aboutTitle: 'About', aboutBody: 'About body', aboutCta: 'Read more',
-    locationsTitle: 'Locations', mapLink: 'Open map',
-  },
+  data: { heroTitle: 'Hero', heroSubtitle: 'Subtitle', newsTitle: 'News', moreNews: 'More news', weeklyTitle: 'Weekly', downloadWeekly: 'Download weekly', videosTitle: 'Videos', videosSubtitle: 'Video subtitle', watchMore: 'Watch more', aboutTitle: 'About', aboutBody: 'About body', aboutCta: 'Read more', locationsTitle: 'Locations', mapLink: 'Open map' },
 }
 const aboutContent = {
   schemaVersion: 1 as const,
@@ -35,7 +51,7 @@ const aboutContent = {
         { eyebrow: 'Fourth eyebrow', title: 'Fourth title', cards: [{ title: 'Card two', body: 'Card body two' }] },
       ],
     },
-    history: { scripture: [{ lines: ['Line one', 'Line two'], cite: 'Citation' }], imageAlt: 'History image', intro: 'History intro', title: 'History title' },
+    history: { scripture: [{ lines: ['Listen to me, you islands'], cite: 'Isaiah 49:1' }, { lines: ['I will also make you a light'], cite: 'Isaiah 49:6' }], imageAlt: 'History image', intro: 'History intro', title: 'History title' },
   },
 }
 const legalContent = {
@@ -55,6 +71,11 @@ function pageItem(pageKey: 'home' | 'about' | 'privacy-policy' = 'home', overrid
   return {
     id: `page-${pageKey}`, module: 'pages', status: 'draft', version: 3, isPublished: false, detailLayout: 'top',
     pageKey, pageTemplate: bodyJson.template, routePath: pageKey === 'home' ? '/' : `/${pageKey}`, indexable: true,
+    ...(pageKey === 'home' ? {
+      bannerAssetId: 'banner-1',
+      links: { churchYoutube: 'https://youtube.com/@hhc', churchFacebook: 'https://facebook.com/hhc', musicYoutube: 'https://youtube.com/@music' },
+      locations: [{ key: 'taipei', mapHref: 'https://maps.example.com/taipei', sortOrder: 10, translations: locales.map((locale) => ({ locale, name: `Taipei ${locale}`, address: `Address ${locale}` })) }],
+    } : {}),
     translations: locales.map((locale) => ({ locale, title: bodyJson.data.heroTitle, bodyJson: structuredClone(bodyJson) })),
     createdBy: 'admin', updatedBy: 'admin', createdAt: '2026-08-28T00:00:00Z', updatedAt: '2026-08-28T00:00:00Z',
     ...overrides,
@@ -64,15 +85,19 @@ function pageItem(pageKey: 'home' | 'about' | 'privacy-policy' = 'home', overrid
 const api = {
   getContent: vi.fn(), updatePage: vi.fn(), publishContent: vi.fn(), unpublishContent: vi.fn(),
   listContentRevisions: vi.fn(), restoreContentRevision: vi.fn(),
+  createHomeBannerUpload: vi.fn(), completeHomeBannerUpload: vi.fn(), getHomeBannerStatus: vi.fn(), retryHomeBannerScan: vi.fn(), uploadFile: vi.fn(),
 }
 
-function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write', 'cms:publish']) {
+function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write', 'cms:publish'], bannerStatus: AssetStatus = { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false }) {
   api.getContent.mockResolvedValue(structuredClone(item))
   api.updatePage.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'draft' })
   api.publishContent.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'published', isPublished: true })
   api.unpublishContent.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'unpublished', isPublished: false })
   api.listContentRevisions.mockResolvedValue([{ version: 2, snapshot: item, createdBy: 'admin', createdAt: item.updatedAt }])
   api.restoreContentRevision.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'draft' })
+  api.createHomeBannerUpload.mockResolvedValue({ asset: { id: 'banner-2' }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: '2026-08-29T00:00:00Z' } })
+  api.completeHomeBannerUpload.mockResolvedValue({ ...structuredClone(item), bannerAssetId: 'banner-2', version: item.version + 1, status: 'draft' })
+  api.getHomeBannerStatus.mockResolvedValue(bannerStatus)
   vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions } } as never)
   const router = createMemoryRouter([
     { path: '/content/pages/:contentId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
@@ -85,38 +110,69 @@ function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write',
 describe('PageEditorPage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(createCroppedBannerBlob).mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }))
+    Object.defineProperties(URL, { createObjectURL: { configurable: true, value: vi.fn(() => 'blob:banner') }, revokeObjectURL: { configurable: true, value: vi.fn() } })
     document.cookie = 'hhc_admin_locale=en; Path=/'
   })
 
-  it('renders five locale tabs and only the fourteen Home editorial fields', async () => {
+  it('renders the five fixed Home sections and limits locale tabs to four localized fields', async () => {
     renderEditor(pageItem('home'))
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
-    expect(screen.getAllByRole('tab')).toHaveLength(5)
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['繁中', '簡中', 'EN', '日本語', '한국어'])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Banner', 'Kingdom Joy', 'About', 'Locations', 'External links'])
     expect(screen.getByLabelText('Hero title')).toHaveValue('Hero')
-    expect(screen.getByLabelText('Map link')).toHaveValue('Open map')
-    expect(screen.getAllByRole('textbox')).toHaveLength(14)
+    expect(screen.getByLabelText('Hero subtitle')).toHaveValue('Subtitle')
+    expect(screen.getByLabelText('Kingdom Joy description')).toHaveValue('Kingdom Joy description')
+    expect(screen.getByLabelText('About description')).toHaveValue('About description')
+    expect(screen.getByLabelText('Stable key')).toHaveValue('taipei')
+    expect(screen.getByLabelText('Location name')).toHaveValue('Taipei zh-Hant')
+    expect(screen.getByLabelText('Church YouTube URL')).toHaveValue('https://youtube.com/@hhc')
+    for (const removed of ['News title', 'More news', 'Weekly title', 'Download weekly', 'Videos title', 'Videos subtitle', 'Watch more', 'About title', 'About body', 'About CTA', 'Locations title', 'Map link', 'Banner alt', 'Meeting time', 'SEO title']) expect(screen.queryByLabelText(removed)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /translate/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /create/i })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     expect(screen.getByLabelText('Hero title')).toHaveValue('Hero')
+    expect(screen.getByLabelText('Location name')).toHaveValue('Taipei ja')
   })
 
-  it('preserves the fixed About section order and edits scripture lines and citations', async () => {
+  it('keeps a legacy Home v1 read-only until the migration is applied', async () => {
+    const item = pageItem('home', {
+      pageTemplate: 'home.v1',
+      translations: locales.map((locale) => ({ locale, title: legacyHomeContent.data.heroTitle, bodyJson: structuredClone(legacyHomeContent) })),
+    })
+    renderEditor(item)
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Migration pending')
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Hero title')).toBeDisabled()
+  })
+
+  it('keeps About fixed, hides image controls, and round-trips hidden payload while editing scripture', async () => {
     renderEditor(pageItem('about'))
 
     const headings = await screen.findAllByLabelText('Section title')
     expect(headings.map((field) => (field as HTMLInputElement).value)).toEqual(['First title', 'Second title', 'Third title', 'Fourth title'])
-    expect(screen.getByLabelText('Scripture lines')).toHaveValue('Line one\nLine two')
-    expect(screen.getByLabelText('Scripture citation')).toHaveValue('Citation')
+    expect(screen.getAllByLabelText('Scripture lines')).toHaveLength(2)
+    expect(screen.getAllByLabelText('Scripture citation').map((field) => (field as HTMLInputElement).value)).toEqual(['Isaiah 49:1', 'Isaiah 49:6'])
+    expect(screen.queryByLabelText('Vision image description')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Actions image description')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('History image description')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add|remove/i })).not.toBeInTheDocument()
     expect(screen.queryByText(/drag/i)).not.toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Vision intro'), ' updated')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(api.updatePage).toHaveBeenCalledWith('page-about', 3, expect.objectContaining({ translations: expect.arrayContaining([expect.objectContaining({ bodyJson: expect.objectContaining({ data: expect.objectContaining({ vision: expect.objectContaining({ imageAlt: 'Vision image', actionsImageAlt: 'Actions image' }), history: expect.objectContaining({ imageAlt: 'History image' }) }) }) })]) })))
   })
 
   it('adds paragraphs and confirms removal of a nonempty legal section without corrupting siblings', async () => {
     renderEditor(pageItem('privacy-policy'))
 
+    expect(await screen.findByLabelText('Page title')).toHaveValue('Privacy policy')
     const sections = await screen.findAllByRole('group', { name: /Legal section/ })
     expect(sections).toHaveLength(2)
     const addParagraph = within(sections[0]).getByRole('button', { name: 'Add paragraph' })
@@ -137,11 +193,33 @@ describe('PageEditorPage', () => {
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
     expect(screen.getAllByRole('group', { name: /Legal section/ })).toHaveLength(1)
     expect(screen.getByLabelText('Section title')).toHaveValue('Second section')
+    expect(screen.getByRole('link', { name: 'Second section' })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('group', { name: 'Legal section 1' })).toHaveFocus())
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove section' }))
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add section' })).toHaveFocus())
+  })
+
+  it('updates the Legal outline immediately when a section is renamed', async () => {
+    renderEditor(pageItem('privacy-policy'))
+    const title = (await screen.findAllByLabelText('Section title'))[0]
+    await userEvent.clear(title)
+    await userEvent.type(title, 'New privacy section')
+    await userEvent.click(screen.getByRole('link', { name: 'New privacy section' }))
+    expect(screen.getByRole('link', { name: 'New privacy section' })).toHaveAttribute('aria-current', 'location')
+  })
+
+  it('uses reduced-motion scrolling and tracks the selected outline item', async () => {
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: true })) })
+    renderEditor(pageItem('home'))
+
+    const link = await screen.findByRole('link', { name: 'Locations' })
+    await userEvent.click(link)
+    expect(link).toHaveAttribute('aria-current', 'location')
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
   })
 
   it('does not let an aborted stale page response replace a failed current page load', async () => {
@@ -177,13 +255,61 @@ describe('PageEditorPage', () => {
     expect(api.updatePage).not.toHaveBeenCalled()
   })
 
+  it('validates, crops, uploads, retries status, and preserves dirty Home fields across the returned version', async () => {
+    const item = pageItem('home')
+    renderEditor(item, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
+    const input = await screen.findByLabelText('Choose Banner image')
+
+    await userEvent.upload(input, new File(['gif'], 'banner.gif', { type: 'image/gif' }), { applyAccept: false })
+    expect(await screen.findByRole('alert')).toHaveTextContent('JPG, PNG, or WebP')
+    expect(screen.queryByTestId('banner-cropper')).not.toBeInTheDocument()
+    expect(api.createHomeBannerUpload).not.toHaveBeenCalled()
+
+    await userEvent.upload(input, new File(['source'], 'banner.png', { type: 'image/png' }))
+    expect(await screen.findByTestId('banner-cropper')).toHaveAttribute('data-aspect', String(19 / 7))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(api.createHomeBannerUpload).not.toHaveBeenCalled()
+
+    await userEvent.type(screen.getByLabelText('Hero title'), ' dirty')
+    await userEvent.clear(screen.getByLabelText('Church YouTube URL'))
+    await userEvent.type(screen.getByLabelText('Church YouTube URL'), 'https://youtube.com/@changed')
+    await userEvent.upload(input, new File(['source'], 'banner.webp', { type: 'image/webp' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Apply crop' }))
+
+    await waitFor(() => expect(api.createHomeBannerUpload).toHaveBeenCalledWith(item.id, expect.objectContaining({ usage: 'home_banner', mimeType: 'image/jpeg', sizeBytes: 4 }), expect.any(String)))
+    expect(api.uploadFile).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(api.completeHomeBannerUpload).toHaveBeenCalledWith(item.id, 'banner-2', 3, expect.objectContaining({ mimeType: 'image/jpeg', sizeBytes: 4, checksumSha256: expect.stringMatching(/^[a-f0-9]{64}$/) })))
+    expect(screen.getByLabelText('Hero title')).toHaveValue('Hero dirty')
+    expect(screen.getByLabelText('Church YouTube URL')).toHaveValue('https://youtube.com/@changed')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(api.updatePage).toHaveBeenCalledWith(item.id, 4, expect.objectContaining({ links: expect.objectContaining({ churchYoutube: 'https://youtube.com/@changed' }) })))
+  })
+
+  it('disables publish without a Banner and retries a failed owned Banner scan', async () => {
+    const item = pageItem('home', { bannerAssetId: undefined })
+    renderEditor(item, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
+    expect(await screen.findByRole('button', { name: 'Publish' })).toBeDisabled()
+    cleanup()
+
+    api.retryHomeBannerScan.mockResolvedValue({ id: 'banner-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
+    renderEditor(pageItem('home'), ['cms:read', 'cms:write', 'cms:publish', 'assets:write'], { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'failed', processingStatus: 'not_required', retryable: true })
+    expect(await screen.findByRole('button', { name: 'Publish' })).toBeDisabled()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(api.retryHomeBannerScan).toHaveBeenCalledWith('page-home', 'banner-1')
+    cleanup()
+
+    renderEditor(pageItem('home'), ['cms:read', 'cms:write', 'cms:publish', 'assets:write'], { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
+    expect(await screen.findByRole('button', { name: 'Publish' })).toBeDisabled()
+  })
+
   it('saves, publishes, unpublishes, and restores with the latest aggregate version', async () => {
     const item = pageItem('home')
     renderEditor(item)
 
     await userEvent.type(await screen.findByLabelText('Hero title'), ' updated')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
-    await waitFor(() => expect(api.updatePage).toHaveBeenCalledWith(item.id, 3, expect.objectContaining({ pageKey: 'home', pageTemplate: 'home.v1', routePath: '/' })))
+    await waitFor(() => expect(api.updatePage).toHaveBeenCalledWith(item.id, 3, expect.objectContaining({ pageKey: 'home', pageTemplate: 'home.v2', routePath: '/' })))
 
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Publish this content?' })).getByRole('button', { name: 'Publish' }))

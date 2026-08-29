@@ -9,12 +9,8 @@ import type {
   ContentModule,
   ContentStatus,
   ContentWriteInput,
-  LocationWriteInput,
   PageWriteInput,
   PageContent,
-  SiteSettings,
-  SiteSettingsRevision,
-  SiteSettingsWriteInput,
   CreatedBulletinUpload,
   UploadTarget,
   Campaign,
@@ -45,8 +41,8 @@ const initialBulletins: BulletinIssue[] = [
   },
 ]
 
-function homePage(): Extract<PageContent, { template: 'home.v1' }> {
-  return { schemaVersion: 1, template: 'home.v1', data: { heroTitle: 'Welcome home', heroSubtitle: 'Hallelujah Home Church', newsTitle: 'Latest news', moreNews: 'More news', weeklyTitle: 'Weekly bulletin', downloadWeekly: 'Download', videosTitle: 'Kingdom Joy', videosSubtitle: 'Worship videos', watchMore: 'Watch more', aboutTitle: 'About us', aboutBody: 'A church built around homes.', aboutCta: 'Learn more', locationsTitle: 'Locations', mapLink: 'Open map' } }
+function homePage(): Extract<PageWriteInput, { pageTemplate: 'home.v2' }>['translations'][number]['bodyJson'] {
+  return { schemaVersion: 2, template: 'home.v2', data: { heroTitle: 'Welcome home', heroSubtitle: 'Hallelujah Home Church', kingdomJoyDescription: 'Worship videos', aboutDescription: 'A church built around homes.' } }
 }
 
 function aboutPage(): Extract<PageContent, { template: 'about.v1' }> {
@@ -57,8 +53,8 @@ function legalPage(title: string): Extract<PageContent, { template: 'legal.v1' }
   return { schemaVersion: 1, template: 'legal.v1', data: { heroTitle: title, heroSubtitle: '', updatedAtLabel: 'Updated', updatedAt: '2026-08-28', intro: 'Please read this document.', sections: [{ title: 'Overview', body: ['This is the current policy.'] }] } }
 }
 
-function fixedPage(pageKey: 'home' | 'about' | 'privacy-policy' | 'terms-of-use', routePath: '/' | '/about' | '/privacy-policy' | '/terms-of-use', content: PageContent): ContentItem {
-  return { id: `page-${pageKey}`, module: 'pages', status: 'draft', version: 1, isPublished: false, detailLayout: 'top', pageKey, pageTemplate: content.template, routePath, indexable: true, translations: siteLocales.map((locale) => ({ locale, title: content.data.heroTitle, bodyJson: structuredClone(content) })), createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
+function fixedPage(pageKey: 'home' | 'about' | 'privacy-policy' | 'terms-of-use', routePath: '/' | '/about' | '/privacy-policy' | '/terms-of-use', content: PageWriteInput['translations'][number]['bodyJson']): ContentItem {
+  return { id: `page-${pageKey}`, module: 'pages', status: 'draft', version: 1, isPublished: false, detailLayout: 'top', pageKey, pageTemplate: content.template, routePath, indexable: true, ...(pageKey === 'home' ? { bannerAssetId: 'home-banner-1', links: { churchYoutube: 'https://www.youtube.com/@HHC', churchFacebook: 'https://www.facebook.com/HHC', musicYoutube: 'https://www.youtube.com/@HHCMusic' }, locations: [{ key: 'taipei', mapHref: 'https://maps.app.goo.gl/fDus6nVswbuhSEAd8', sortOrder: 10, translations: siteLocales.map((locale) => ({ locale, name: '台北哈利路亞家教會', address: '台北市' })) }] } : {}), translations: siteLocales.map((locale) => ({ locale, title: content.data.heroTitle, bodyJson: structuredClone(content) })), createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
 }
 
 const initialContentItems: ContentItem[] = [
@@ -73,13 +69,6 @@ const initialContentItems: ContentItem[] = [
 
 let bulletins = structuredClone(initialBulletins)
 let contentItems = structuredClone(initialContentItems)
-const initialSiteSettings: SiteSettings = {
-  id: 'default', status: 'published', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', publishedBy: 'admin-1', createdAt: now, updatedAt: now, publishedAt: now,
-  links: { churchYoutube: 'https://www.youtube.com/@HHC', churchFacebook: 'https://www.facebook.com/HHC', musicYoutube: 'https://www.youtube.com/@HHCMusic' },
-  locales: siteLocales.map((locale) => ({ locale, siteName: '哈利路亞家教會', englishName: 'Hallelujah Home Church', copyrightHolder: 'Hallelujah Home Church', allRightsReserved: 'All rights reserved.', seoTitleSuffix: 'Hallelujah Home Church', seoDescriptionFallback: 'Hallelujah Home Church', header: [{ key: 'about', label: 'About', href: '/{locale}/about', visible: true }, { key: 'news', label: 'News', href: '/{locale}/news', visible: true }, { key: 'literature-ministry', label: 'Literature', href: '/{locale}/literature-ministry', visible: true }], legal: [{ key: 'privacy-policy', label: 'Privacy', href: '/{locale}/privacy-policy', visible: true }, { key: 'terms-of-use', label: 'Terms', href: '/{locale}/terms-of-use', visible: true }] })) as SiteSettings['locales'],
-}
-let siteSettings = structuredClone(initialSiteSettings)
-let siteSettingsRevisions: SiteSettingsRevision[] = [{ revision: 1, revisionType: 'published', snapshot: structuredClone(initialSiteSettings), createdBy: 'admin-1', createdAt: now }]
 const initialCampaigns: Campaign[] = [{
   id: '6d387ca2-dfa0-4713-8fa5-490c1c9f8304', version: 1, name: '八月電子報', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [],
   translations: { 'zh-Hant': { subject: '哈利路亞家教會八月電子報', body: '本月消息與聚會資訊。' } },
@@ -99,21 +88,12 @@ const newsImageUsages = new Map<string, 'detail' | 'home'>()
 export function resetMockCmsApi() {
   bulletins = structuredClone(initialBulletins)
   contentItems = structuredClone(initialContentItems)
-  siteSettings = structuredClone(initialSiteSettings)
-  siteSettingsRevisions = [{ revision: 1, revisionType: 'published', snapshot: structuredClone(initialSiteSettings), createdBy: 'admin-1', createdAt: now }]
   campaigns = structuredClone(initialCampaigns)
   campaignSchedules = structuredClone(initialCampaignSchedules)
   newsImageUsages.clear()
 }
 
 export class MockCmsApi {
-  async getSiteSettings() { return structuredClone(siteSettings) }
-  async saveSiteSettings(version: number, input: SiteSettingsWriteInput) { return this.changeSiteSettings(version, input, 'draft', 'draft_saved') }
-  async publishSiteSettings(version: number) { return this.changeSiteSettings(version, {}, 'published', 'published') }
-  async unpublishSiteSettings(version: number) { return this.changeSiteSettings(version, {}, 'unpublished', 'unpublished') }
-  async listSiteSettingsRevisions() { return structuredClone(siteSettingsRevisions) }
-  async restoreSiteSettingsRevision(revision: number, version: number) { const snapshot = siteSettingsRevisions.find((item) => item.revision === revision)?.snapshot; if (!snapshot) throw new Error('not_found'); return this.changeSiteSettings(version, { locales: snapshot.locales, links: snapshot.links }, 'draft', 'restored_to_draft') }
-  private async changeSiteSettings(version: number, input: Partial<SiteSettingsWriteInput>, status: SiteSettings['status'], revisionType: 'draft_saved' | 'published' | 'unpublished' | 'restored_to_draft') { if (siteSettings.version !== version) throw new Error('precondition_failed'); siteSettings = { ...siteSettings, ...structuredClone(input), status, version: version + 1, updatedAt: now, updatedBy: 'admin-1', ...(status === 'published' ? { publishedAt: now, publishedBy: 'admin-1' } : {}) }; siteSettingsRevisions.push({ revision: siteSettings.version, revisionType, snapshot: structuredClone(siteSettings), createdBy: 'admin-1', createdAt: now }); return structuredClone(siteSettings) }
   async listCampaigns(page = 1, perPage = 20, query = '') {
     const normalized = query.trim().toLocaleLowerCase()
     const filtered = normalized ? campaigns.filter((item) => `${item.name} ${Object.values(item.translations).map((value) => `${value.subject} ${value.body}`).join(' ')}`.toLocaleLowerCase().includes(normalized)) : campaigns
@@ -278,19 +258,17 @@ export class MockCmsApi {
       : module === 'history' ? { title: `${source.title} (${targetLocale})`, body: source.body ?? '' } : { title: `${source.title} (${targetLocale})` }
     return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation }
   }
-  async createContent(module: Exclude<ContentModule, 'pages'>, input: ContentWriteInput | LocationWriteInput) {
+  async createContent(module: Exclude<ContentModule, 'locations' | 'pages'>, input: ContentWriteInput) {
     const item = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now } as ContentItem
     contentItems.unshift(item)
     return structuredClone(item)
   }
-  async updateContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number, input: ContentWriteInput | LocationWriteInput) {
+  async updateContent(module: Exclude<ContentModule, 'locations' | 'pages'>, id: string, version: number, input: ContentWriteInput) {
     const item = findContent(module, id)
     if (item.version !== version) throw new Error('precondition_failed')
     Object.assign(item, structuredClone(input), { status: 'draft', version: item.version + 1, updatedAt: now })
     return structuredClone(item)
   }
-  async createLocation(input: LocationWriteInput) { return this.createContent('locations', input) }
-  async updateLocation(id: string, version: number, input: LocationWriteInput) { return this.updateContent('locations', id, version, input) }
   async updatePage(id: string, version: number, input: PageWriteInput) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); const next = structuredClone(input); Object.assign(item, next, { translations: next.translations.map((translation) => ({ ...translation, title: translation.bodyJson.data.heroTitle })), status: 'draft', version: item.version + 1, updatedAt: now }); return structuredClone(item) }
   async publishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
   async unpublishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
@@ -301,6 +279,10 @@ export class MockCmsApi {
   async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); if (newsImageUsages.get(assetId) === 'home') item.homeCoverAssetId = assetId; else item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
   async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, retryable: false } }
   async retryNewsCoverScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'pending' as const, retryable: false } }
+  async createHomeBannerUpload(id: string) { findContent('pages', id); return { asset: { id: `banner-${id}` }, uploadTarget: { url: 'mock://upload', method: 'PUT' as const, headers: {}, expiresAt: now } } }
+  async completeHomeBannerUpload(id: string, assetId: string, version: number) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); item.bannerAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
+  async getHomeBannerStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'not_required' as const, retryable: false } }
+  async retryHomeBannerScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'not_required' as const, retryable: false } }
   private async changeContentStatus(module: ContentModule, id: string, version: number, status: ContentStatus) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); item.status = status; item.version++; item.isPublished = status === 'published' ? true : status === 'unpublished' ? false : item.isPublished; item.publishedVersion = item.isPublished ? item.version : undefined; item.updatedAt = now; return structuredClone(item) }
 }
 

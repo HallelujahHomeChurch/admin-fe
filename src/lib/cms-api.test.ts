@@ -20,27 +20,28 @@ describe('CmsApi', () => {
     expect(await request.clone().json()).toMatchObject({ pageKey: 'home', pageTemplate: 'home.v1', routePath: '/' })
   })
 
-  it('uses the typed Site Settings client with optimistic versions', async () => {
-    const settings = {
-      id: 'default', status: 'draft', version: 3, createdBy: 'admin', updatedBy: 'admin', createdAt: '', updatedAt: '',
-      locales: [], links: { churchYoutube: 'https://youtube.com/@hhc', churchFacebook: 'https://facebook.com/hhc', musicYoutube: 'https://youtube.com/@music' },
-    }
-    const fetcher = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ data: settings, meta: {}, error: null }), { status: 200 }))
+  it('uses the released typed Home Banner upload lifecycle', async () => {
+    const status = { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false }
+    const item = { id: 'page-home', module: 'pages', status: 'draft', version: 4, detailLayout: 'top', translations: [], isPublished: false, createdBy: 'admin', updatedBy: 'admin', createdAt: '', updatedAt: '', pageKey: 'home', pageTemplate: 'home.v2', routePath: '/' }
+    const fetcher = vi.fn().mockImplementation(async (input: Request) => {
+      const data = input.url.endsWith('/upload-sessions') ? { asset: { id: 'banner-1' }, uploadTarget: { url: 'https://upload.example.com', method: 'PUT', headers: {}, expiresAt: '' } } : input.url.endsWith('/complete') ? item : status
+      return new Response(JSON.stringify({ data, meta: {}, error: null }), { status: 200 })
+    })
     const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
 
-    await api.saveSiteSettings(3, { locales: [], links: settings.links } as never)
-    await api.publishSiteSettings(4)
-    await api.unpublishSiteSettings(5)
-    await api.restoreSiteSettingsRevision(2, 6)
+    await api.createHomeBannerUpload('page-home', { usage: 'home_banner', fileName: 'home-banner.jpg', mimeType: 'image/jpeg', sizeBytes: 42 }, 'upload-key')
+    await api.getHomeBannerStatus('page-home', 'banner-1')
+    await api.retryHomeBannerScan('page-home', 'banner-1')
+    await api.completeHomeBannerUpload('page-home', 'banner-1', 3, { mimeType: 'image/jpeg', sizeBytes: 42, checksumSha256: 'a'.repeat(64) })
 
     expect(fetcher.mock.calls.map(([input]) => {
       const request = input as Request
-      return [request.url, request.method, request.headers.get('If-Match')]
+      return [request.url, request.method, request.headers.get('If-Match'), request.headers.get('Idempotency-Key')]
     })).toEqual([
-      ['https://www.alive.org.tw/api/admin/site-settings', 'PUT', '"3"'],
-      ['https://www.alive.org.tw/api/admin/site-settings/publish', 'POST', '"4"'],
-      ['https://www.alive.org.tw/api/admin/site-settings/unpublish', 'POST', '"5"'],
-      ['https://www.alive.org.tw/api/admin/site-settings/revisions/2/restore', 'POST', '"6"'],
+      ['https://www.alive.org.tw/api/admin/content/pages/page-home/upload-sessions', 'POST', null, 'upload-key'],
+      ['https://www.alive.org.tw/api/admin/content/pages/page-home/assets/banner-1', 'GET', null, null],
+      ['https://www.alive.org.tw/api/admin/content/pages/page-home/assets/banner-1/scan/retry', 'POST', null, null],
+      ['https://www.alive.org.tw/api/admin/content/pages/page-home/assets/banner-1/complete', 'POST', '"3"', null],
     ])
   })
 
