@@ -12,8 +12,8 @@ importers:
         specifier: 0.6.18
         version: 0.6.18
       '@hallelujahhomechurch/hhc-web-client':
-        specifier: 0.6.17
-        version: 0.6.17
+        specifier: 0.6.19
+        version: 0.6.19
       '@hallelujahhomechurch/preferences':
         specifier: 0.6.7
         version: 0.6.7
@@ -38,6 +38,9 @@ importers:
       react-dom:
         specifier: 19.2.7
         version: 19.2.7(react@19.2.7)
+      react-easy-crop:
+        specifier: ^6.2.3
+        version: 6.2.3(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react-router-dom:
         specifier: ^7.18.1
         version: 7.18.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -240,8 +243,8 @@ packages:
   '@hallelujahhomechurch/account-client@0.6.18':
     resolution: {integrity: sha512-P74Ie4OSqFsvtkXS5NRux0iOt2F0NzHU9e2P+dEK8CJe2BddOaGo3Z1riNnzOae05tOTAk7j5RCtS35a6Pr9Yw==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/0.6.18/cbe6fc5e3ab090366c3fe462f4204fcf96a79b78}
 
-  '@hallelujahhomechurch/hhc-web-client@0.6.17':
-    resolution: {integrity: sha512-z6NhYjeqeGNQV43heX4ESAZLstW2J6dx4T96PYjQAw9402Ff///JzFclZ8xl9zzgmJRodDrSGMiYFXffwOIpew==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/0.6.17/a5206f60305e273b507afe48b57e5a67c7c3c560}
+  '@hallelujahhomechurch/hhc-web-client@0.6.19':
+    resolution: {integrity: sha512-2Qrum+eDHjDIsdNS11DcAagtrPPahxImvJFHpjg5C7uPFtw9N4AUZ8LYctqJ7iN26pi/t77jTjg0nqL4MdDJ9A==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/0.6.19/08f7df9f47e5a2f6b6b03ebb2997dd8c0e108120}
 
   '@hallelujahhomechurch/preferences@0.6.7':
     resolution: {integrity: sha512-MIe3PkdLo+AmgR7dAMhbSAOUmIYw9ZY0k2KNpTqNu6EXF5jGIj4+gSGdXB7ehDWKMhRan5eWpSvoO40dcXmH5A==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/preferences/0.6.7/67b3f9873c149f6654913544b08fd50557fbf5bd}
@@ -1214,6 +1217,9 @@ packages:
     resolution: {integrity: sha512-D9UOmYG3UH1V+ENW56t5QXBwJw1YEY18ruVeus89Rw+SyIgjPkCO84bRzO3uNIYosJbNwiabWVn48o3uJLjxFQ==}
     engines: {node: '>=18'}
 
+  normalize-wheel@1.0.1:
+    resolution: {integrity: sha512-1OnlAPZ3zgrk8B91HyRj+eVv+kS5u+Z0SCsak6Xil/kmgEia50ga7zfkumayonZrImffAxPU/5WcyGhzetHNPA==}
+
   obug@2.1.4:
     resolution: {integrity: sha512-4a+OsYv9UktOJKE+l1A4OufDgdRF9PifWj+tJnHURo/P+WOxpG4GzUFL9qCalmWauao6ogiG+QvnCovwPoyAWA==}
     engines: {node: '>=12.20.0'}
@@ -1304,6 +1310,12 @@ packages:
     resolution: {integrity: sha512-t0BRVXvbiE/o20Hfw669rLbMCDWtYZLvmJigy2f0MxsXF+71pxhR3xOkspmsO8h3ZlNzyibAmtCa3l4lYKk6gQ==}
     peerDependencies:
       react: ^19.2.7
+
+  react-easy-crop@6.2.3:
+    resolution: {integrity: sha512-ebimG3OGlzizjxEZ77Cj9CVLcg5vDZ6QVz8ud1rx4WmsCDWHIROEhgMi0GpJ/jKAuwHrH0M+QZUK4hyvxbYhOA==}
+    peerDependencies:
+      react: '>=16.4.0'
+      react-dom: '>=16.4.0'
 
   react-is@17.0.2:
     resolution: {integrity: sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==}
@@ -1754,7 +1766,7 @@ snapshots:
 
   '@hallelujahhomechurch/account-client@0.6.18': {}
 
-  '@hallelujahhomechurch/hhc-web-client@0.6.17':
+  '@hallelujahhomechurch/hhc-web-client@0.6.19':
     dependencies:
       openapi-fetch: 0.15.2
 
@@ -2537,6 +2549,8 @@ snapshots:
 
   node-releases@2.0.53: {}
 
+  normalize-wheel@1.0.1: {}
+
   obug@2.1.4: {}
 
   openapi-fetch@0.15.2:
@@ -2642,6 +2656,12 @@ snapshots:
     dependencies:
       react: 19.2.7
       scheduler: 0.27.0
+
+  react-easy-crop@6.2.3(react-dom@19.2.7(react@19.2.7))(react@19.2.7):
+    dependencies:
+      normalize-wheel: 1.0.1
+      react: 19.2.7
+      react-dom: 19.2.7(react@19.2.7)
 
   react-is@17.0.2: {}
 

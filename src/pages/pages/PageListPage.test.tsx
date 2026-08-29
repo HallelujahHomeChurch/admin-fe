@@ -48,15 +48,18 @@ describe('PageListPage', () => {
     render(<LocaleProvider><ToastProvider dismissLabel="Close"><MemoryRouter><PageListPage /></MemoryRouter></ToastProvider></LocaleProvider>)
 
     for (const [pageKey, name] of Object.entries(pageNames)) {
-      expect(await screen.findByRole('link', { name })).toHaveAttribute('href', `/content/pages/page-${pageKey}`)
+      expect(await screen.findByRole('link', { name: `Edit ${name}` })).toHaveAttribute('href', `/content/pages/page-${pageKey}`)
     }
     expect(screen.getAllByRole('row')).toHaveLength(5)
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Title', 'Status', 'Edit'])
+    expect(screen.queryByText('/about')).not.toBeInTheDocument()
+    expect(screen.queryByText('1/5')).not.toBeInTheDocument()
   })
 
   it('does not expose create or delete controls', async () => {
     render(<LocaleProvider><ToastProvider dismissLabel="Close"><MemoryRouter><PageListPage /></MemoryRouter></ToastProvider></LocaleProvider>)
 
-    await screen.findByRole('link', { name: 'Home' })
+    await screen.findByRole('link', { name: 'Edit Home' })
     expect(screen.queryByRole('link', { name: 'Create' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
   })
@@ -70,11 +73,11 @@ describe('PageListPage', () => {
     } as never)
     render(<LocaleProvider><ToastProvider dismissLabel="Close"><MemoryRouter><PageListPage /></MemoryRouter></ToastProvider></LocaleProvider>)
 
-    const row = (await screen.findByRole('link', { name: 'Home' })).closest('tr')!
+    const row = (await screen.findByRole('link', { name: 'Edit Home' })).closest('tr')!
     expect(within(row).getByText('Draft changes · Live')).toBeInTheDocument()
     expect(within(row).getByText('Draft changes · Live')).toHaveClass('hhc-status-badge--success')
-    expect(within((await screen.findByRole('link', { name: 'About' })).closest('tr')!).getByText('Publishing')).toHaveClass('hhc-status-badge--warning')
-    expect(within((await screen.findByRole('link', { name: 'Privacy policy' })).closest('tr')!).getByText('Publish failed')).toHaveClass('hhc-status-badge--neutral')
-    expect(within((await screen.findByRole('link', { name: 'Terms of use' })).closest('tr')!).getByText('Unpublished')).toHaveClass('hhc-status-badge--neutral')
+    expect(within((await screen.findByRole('link', { name: 'Edit About' })).closest('tr')!).getByText('Publishing')).toHaveClass('hhc-status-badge--warning')
+    expect(within((await screen.findByRole('link', { name: 'Edit Privacy policy' })).closest('tr')!).getByText('Publish failed')).toHaveClass('hhc-status-badge--neutral')
+    expect(within((await screen.findByRole('link', { name: 'Edit Terms of use' })).closest('tr')!).getByText('Unpublished')).toHaveClass('hhc-status-badge--neutral')
   })
 })

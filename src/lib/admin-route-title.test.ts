@@ -13,9 +13,7 @@ describe('mobileEditorTitleKey', () => {
     ['/content/bulletins/issue-1', 'weeklyBulletins'],
     ['/content/history/history-1', 'history'],
     ['/content/videos/video-1', 'kingdomJoy'],
-    ['/content/locations/location-1', 'locations'],
-    ['/content/pages/page-home', 'pages'],
-    ['/site-settings', 'siteSettings'],
+    ['/content/pages/page-home', 'siteSettings'],
     ['/users/user-1', 'users'],
     ['/access/roles/role-1', 'rolesPermissions'],
     ['/media-sync/collection-1', 'mediaSync'],
@@ -26,5 +24,7 @@ describe('mobileEditorTitleKey', () => {
   it('keeps list pages on the product brand', () => {
     expect(mobileEditorTitleKey('/campaigns')).toBeNull()
     expect(mobileEditorTitleKey('/content/news')).toBeNull()
+    expect(mobileEditorTitleKey('/content/locations/location-1')).toBeNull()
+    expect(mobileEditorTitleKey('/site-settings')).toBeNull()
   })
 })

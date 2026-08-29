@@ -11,13 +11,13 @@ import { contentLocales } from '../../preferences/preferences'
 
 const contentStatuses: ContentStatus[] = ['draft', 'publishing', 'published', 'publish_failed', 'unpublishing', 'unpublish_failed', 'unpublished']
 const PAGE_SIZE = 20
-type GenericContentModule = Exclude<ContentModule, 'pages'>
+type GenericContentModule = Exclude<ContentModule, 'locations' | 'pages'>
 
 export function ContentModulePage({ module }: { module: GenericContentModule }) {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
-  const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : module === 'videos' ? messages.kingdomJoy : messages.locations
+  const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
   const canWrite = hasPermission(profile, 'cms:write')
   const [searchParams, setSearchParams] = useSearchParams()
   const page = positiveInteger(searchParams.get('page'), 1)
@@ -85,7 +85,7 @@ export function ContentModulePage({ module }: { module: GenericContentModule }) 
           <thead><TableHead module={module} /></thead>
           <tbody>
             {items.map((item) => <ContentRow key={item.id} module={module} item={item} canDelete={canWrite && !item.isPublished && !isPublicationPending(item.status)} onDelete={deleteItem} />)}
-            {!isLoading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={module === 'locations' ? 8 : 7}>{messages.noContent}</td></tr> : null}
+            {!isLoading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.noContent}</td></tr> : null}
           </tbody>
         </table>
       </DataTableFrame>
@@ -97,7 +97,6 @@ function TableHead({ module }: { module: GenericContentModule }) {
   const { messages } = useLocale()
   if (module === 'news') return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
   if (module === 'history') return <tr><th data-column-kind="primary">{messages.event}</th><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
-  if (module === 'locations') return <tr><th data-column-kind="primary">{messages.name}</th><th>{messages.stableKey}</th><th>{messages.mapUrl}</th><th>{messages.sortOrder}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
   return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
 }
 
@@ -110,7 +109,6 @@ function ContentRow({ module, item, canDelete, onDelete }: { module: GenericCont
       <td data-column-kind="primary"><Link className="table-row-action" to={`/content/${module}/${item.id}`}>{title}</Link></td>
       {module === 'history' ? <td>{item.eventDate || translation?.dateLabel || messages.none}</td> : null}
       {module === 'videos' ? <td>{item.youtubeVideoId}</td> : null}
-      {module === 'locations' ? <><td>{item.locationKey}</td><td><a href={item.mapHref} target="_blank" rel="noreferrer">{item.mapHref}</a></td><td>{item.sortOrder}</td></> : null}
       <td>{item.translations.length}/{contentLocales.length}</td>
       {module === 'videos' ? <td>{item.homeEligible ? messages.enabled : messages.off}</td> : null}
       <td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td>

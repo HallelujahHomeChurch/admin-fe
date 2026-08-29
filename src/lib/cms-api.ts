@@ -12,12 +12,8 @@ import {
   type ContentRevision,
   type ContentStatus,
   type ContentWriteInput,
-  type LocationWriteInput,
   type PageContent,
   type PageWriteInput,
-  type SiteSettings,
-  type SiteSettingsRevision,
-  type SiteSettingsWriteInput,
   type CreatedBulletinUpload,
   type HhcWebClient,
   type PageMeta,
@@ -25,6 +21,9 @@ import {
   type AssetStatus,
   type CreateImageUploadInput,
   type CompleteImageUploadInput,
+  type HomePageWriteInputV2,
+  type HomeBannerUploadInput,
+  type HomeBannerCompleteInput,
 } from '@hallelujahhomechurch/hhc-web-client'
 import { recordRequestId } from '../observability'
 
@@ -46,18 +45,17 @@ export type {
   ContentRevision,
   ContentStatus,
   ContentWriteInput,
-  LocationWriteInput,
   PageContent,
   PageWriteInput,
-  SiteSettings,
-  SiteSettingsRevision,
-  SiteSettingsWriteInput,
   CreatedBulletinUpload,
   PageMeta,
   UploadTarget,
   AssetStatus,
   CreateImageUploadInput,
   CompleteImageUploadInput,
+  HomePageWriteInputV2,
+  HomeBannerUploadInput,
+  HomeBannerCompleteInput,
 }
 
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed'
@@ -254,24 +252,20 @@ export class CmsApi {
   getContent(module: ContentModule, id: string, signal?: AbortSignal) { return this.client.getContent(module, id, signal) }
   createContent(module: Exclude<ContentModule, 'pages'>, input: ContentWriteInput, key: string) { return this.client.createContent(module, input, key) }
   updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) { return this.client.updateContent(module, id, version, input) }
-  createLocation(input: LocationWriteInput, key: string) { return this.client.createLocation(input, key) }
-  updateLocation(id: string, version: number, input: LocationWriteInput) { return this.client.updateLocation(id, version, input) }
   updatePage(id: string, version: number, input: PageWriteInput) { return this.client.updatePage(id, version, input) }
   publishContent(module: ContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
   unpublishContent(module: ContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
   deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) { return this.client.deleteContent(module, id, version) }
   listContentRevisions(module: ContentModule, id: string) { return this.client.listContentRevisions(module, id) }
   restoreContentRevision(module: ContentModule, id: string, revision: number, version: number) { return this.client.restoreContentRevision(module, id, revision, version) }
-  getSiteSettings(signal?: AbortSignal) { return this.client.getSiteSettings(signal) }
-  saveSiteSettings(version: number, input: SiteSettingsWriteInput) { return this.client.saveSiteSettings(version, input) }
-  publishSiteSettings(version: number) { return this.client.publishSiteSettings(version) }
-  unpublishSiteSettings(version: number) { return this.client.unpublishSiteSettings(version) }
-  listSiteSettingsRevisions(signal?: AbortSignal) { return this.client.listSiteSettingsRevisions(signal) }
-  restoreSiteSettingsRevision(revision: number, version: number) { return this.client.restoreSiteSettingsRevision(revision, version) }
   createNewsCoverUpload(id: string, input: CreateImageUploadInput, key: string) { return this.client.createNewsCoverUpload(id, input, key) }
   completeNewsCoverUpload(id: string, assetId: string, version: number, input: CompleteImageUploadInput) { return this.client.completeNewsCoverUpload(id, assetId, version, input) }
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }
   retryNewsCoverScan(id: string, assetId: string) { return this.client.retryNewsCoverScan(id, assetId) }
+  createHomeBannerUpload(id: string, input: HomeBannerUploadInput, key: string, signal?: AbortSignal) { return this.client.createHomeBannerUpload(id, input, key, signal) }
+  completeHomeBannerUpload(id: string, assetId: string, version: number, input: HomeBannerCompleteInput, signal?: AbortSignal) { return this.client.completeHomeBannerUpload(id, assetId, version, input, signal) }
+  getHomeBannerStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getHomeBannerStatus(id, assetId, signal) }
+  retryHomeBannerScan(id: string, assetId: string) { return this.client.retryHomeBannerScan(id, assetId) }
 
   previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean) {
     return this.previewTranslation(`/admin/content/${module}/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)

@@ -26,15 +26,15 @@ export function PageListPage() {
   }, [cmsApi, messages.loadContentError, messages.pages])
 
   return <section className="page-stack cms-list-page">
-    <h1 className="sr-only">{messages.pages}</h1>
+    <h1 className="sr-only">{messages.siteSettings}</h1>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
     <DataTableFrame className="cms-list-frame">
       <table className="data-table" aria-busy={loading}>
-        <thead><tr><th data-column-kind="primary">{messages.title}</th><th>{messages.route}</th><th>{messages.languages}</th><th>{messages.status}</th></tr></thead>
+        <thead><tr><th data-column-kind="primary">{messages.title}</th><th>{messages.status}</th><th>{messages.edit}</th></tr></thead>
         <tbody>
           {items.map((item) => {
             const title = item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled
-            return <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/content/pages/${item.id}`}>{title}</Link></td><td>{item.routePath}</td><td>{item.translations.length}/5</td><td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td></tr>
+            return <tr key={item.id}><td data-column-kind="primary">{title}</td><td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td><td><Link aria-label={`${messages.edit} ${title}`} className="table-row-action" to={`/content/pages/${item.id}`}>{messages.edit}</Link></td></tr>
           })}
         </tbody>
       </table>

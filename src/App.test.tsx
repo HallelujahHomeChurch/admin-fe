@@ -359,13 +359,13 @@ describe('App', () => {
     expect(mobileFooter.querySelector('.admin-locale-select')).toBeTruthy()
   })
 
-  it('routes fixed pages from the website-content navigation without a create action', async () => {
+  it('routes website settings from the website-content navigation without a create action', async () => {
     window.history.pushState({}, '', '/content/pages')
     render(<App config={{ mockApi: true }} />)
 
     const navigation = await screen.findByRole('navigation', { name: 'Admin' })
-    expect(within(navigation).getByRole('link', { name: 'Pages' })).toHaveAttribute('href', '/content/pages')
-    expect(await screen.findByRole('heading', { name: 'Pages' })).toBeInTheDocument()
+    expect(within(navigation).getByRole('link', { name: 'Website settings' })).toHaveAttribute('href', '/content/pages')
+    expect(await screen.findByRole('heading', { name: 'Website settings' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Create' })).not.toBeInTheDocument()
   })
 
@@ -430,24 +430,15 @@ describe('App', () => {
     expect(screen.getByText('Website content').closest('details')).toHaveAttribute('open')
   })
 
-  it('routes authorized editors through the Locations list and editor', async () => {
-    window.history.pushState({}, '', '/content/locations')
+  it('makes Website settings the first Website content destination and removes legacy settings routes', async () => {
+    window.history.pushState({}, '', '/content/pages')
     render(<App config={{ mockApi: true }} />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Locations' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Locations' })).toHaveAttribute('href', '/content/locations')
-    await userEvent.click(screen.getByRole('link', { name: 'Create' }))
-    expect(await screen.findByLabelText('Stable key')).toBeInTheDocument()
-    expect(window.location.pathname).toBe('/content/locations/new')
-  })
-
-  it('routes authorized editors to Site settings', async () => {
-    window.history.pushState({}, '', '/site-settings')
-    render(<App config={{ mockApi: true }} />)
-
-    expect(await screen.findByRole('heading', { level: 1, name: 'Site settings' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Site settings' })).toHaveAttribute('href', '/site-settings')
-    expect(screen.getAllByRole('tab')).toHaveLength(5)
+    await screen.findByRole('link', { name: 'Edit Home' })
+    const websiteContent = screen.getByText('Website content').closest('details')!
+    expect(within(websiteContent).getAllByRole('link')[0]).toHaveAccessibleName('Website settings')
+    expect(screen.queryByRole('link', { name: 'Locations' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Site settings' })).not.toBeInTheDocument()
   })
 
 	it('refreshes navigation permissions when the admin window regains focus', async () => {
