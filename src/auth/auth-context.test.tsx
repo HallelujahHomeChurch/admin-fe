@@ -8,13 +8,42 @@ import { readRuntimeConfig } from './runtime-config'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('rejects a session without admin access before requesting console credentials', async () => {
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith('/session')) return json({
+      authenticated: true,
+      user: {
+        id: 'user-1',
+        email: 'user@example.test',
+        display_name: '',
+        avatar_url: null,
+        admin_access: false,
+      },
+    })
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  vi.stubGlobal('fetch', fetcher)
+
+  render(
+    <AuthProvider config={readRuntimeConfig({}, new URL('https://admin.alive.org.tw/'))}>
+      <StatusProbe />
+    </AuthProvider>,
+  )
+
+  expect(await screen.findByText('denied')).toBeInTheDocument()
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/session/access-token'))).toBe(false)
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/me'))).toBe(false)
+})
+
 it('keeps the refreshed token after focus revalidation', async () => {
   const meTokens: Array<string | null> = []
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     if (url.endsWith('/session')) return json({
       authenticated: true,
-      user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null },
+      user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: true },
     })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
     if (url.endsWith('/session/access-token')) return json({ access_token: 'expired-token', expires_in: 900 })
@@ -44,6 +73,11 @@ it('keeps the refreshed token after focus revalidation', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('fresh-token')
   expect(meTokens).toEqual(['Bearer expired-token', 'Bearer fresh-token'])
 })
+
+function StatusProbe() {
+  const { status } = useAuth()
+  return <span>{status}</span>
+}
 
 function TokenProbe() {
   const { getAccessToken, refreshAccessToken, status } = useAuth()

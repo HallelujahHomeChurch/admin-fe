@@ -123,7 +123,7 @@ export function CampaignDeliveryFields({ value, onChange, canManageRoles, canMan
                 onChange({ ...value, userIds: event.target.checked ? [...value.userIds, user.id] : value.userIds.filter((id) => id !== user.id) })
               }}
             />
-            <span><strong>{user.email}</strong><small>{[user.first_name, user.last_name].filter(Boolean).join(' ') || messages.noName}</small></span>
+            <span><strong>{user.email}</strong><small>{[user.first_name, user.last_name].filter(Boolean).join(' ')}</small></span>
           </label>
         })}
         {!users.length && !loadError ? <span className="campaign-user-empty">{messages.noUsers}</span> : null}

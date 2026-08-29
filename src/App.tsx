@@ -1,6 +1,6 @@
 import { BrandLoadingScreen, Button, Skeleton, ToastProvider } from '@hallelujahhomechurch/ui'
 import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
-import { lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 
 import { AuthProvider, useAuth } from './auth/auth-context'
 import { readRuntimeConfig, type RuntimeConfig } from './auth/runtime-config'
@@ -118,13 +118,15 @@ export function Deferred({ children }: { children: ReactNode }) {
 }
 
 function RequireAdmin() {
-  const { profile, status, isBootstrapping, authError, retrySession } = useAuth()
+  const { profile, status, isBootstrapping, authError, redirectToPublicSite, retrySession } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
 
   if (isBootstrapping) {
     return <BrandLoadingScreen label={messages.checkingSession} />
   }
+
+  if (status === 'denied') return <PublicSiteRedirect redirect={redirectToPublicSite} />
 
   if (status === 'unavailable' && !profile) {
     return (
@@ -142,11 +144,15 @@ function RequireAdmin() {
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 
-  if (!hasConsoleAccess(profile) && location.pathname !== '/forbidden') {
-    return <Navigate to="/forbidden" replace />
-  }
+  if (!hasConsoleAccess(profile)) return <PublicSiteRedirect redirect={redirectToPublicSite} />
 
   return <Outlet />
+}
+
+function PublicSiteRedirect({ redirect }: { redirect: () => void }) {
+  const { messages } = useLocale()
+  useEffect(() => redirect(), [redirect])
+  return <BrandLoadingScreen label={messages.checkingSession} />
 }
 
 function RequireCapability({ capability }: { capability: AdminCapability }) {

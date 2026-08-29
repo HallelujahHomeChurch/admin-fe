@@ -14,6 +14,7 @@ const sessionUser = {
 	email: 'admin@alive.org.tw',
 	display_name: 'HHC Admin',
 	avatar_url: null,
+	admin_access: true,
 }
 const adminProfile = {
 	id: 'admin-1',
@@ -103,7 +104,7 @@ describe('App', () => {
 		expect(`${window.location.pathname}${window.location.search}`).toBe('/forbidden?from=oauth')
 	})
 
-		it('enters the requested route directly when the admin session already exists', async () => {
+	it('enters the requested route directly when the admin session already exists', async () => {
 			const fetcher = vi.fn(async (input: RequestInfo | URL) => {
 				const url = String(input)
 				if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
@@ -123,6 +124,95 @@ describe('App', () => {
 			expect(screen.queryByRole('heading', { name: 'Cannot sign in' })).not.toBeInTheDocument()
 			expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/refresh'))).toHaveLength(0)
 		})
+
+	it('replaces the page with the public site for a session without admin access', async () => {
+		const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+			const url = String(input)
+			if (url.endsWith('/session')) return jsonResponse({
+				authenticated: true,
+				user: {
+					id: 'user-1',
+					email: 'user@example.test',
+					display_name: '',
+					avatar_url: null,
+					admin_access: false,
+				},
+			})
+			throw new Error(`Unexpected request: ${url}`)
+		})
+		vi.stubGlobal('fetch', fetcher)
+		const navigateExternal = vi.fn()
+		window.history.pushState({}, '', '/')
+
+		render(<App config={{ mockApi: false }} navigateExternal={navigateExternal} />)
+
+		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www.alive.org.tw', true))
+		expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
+		expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
+		expect(screen.queryByText('Your account does not have permission to access this area.')).not.toBeInTheDocument()
+	})
+
+	it('rejects a denied session before exchanging a real OAuth callback', async () => {
+		const transaction = await createOAuthTransaction('/users')
+		saveOAuthTransaction(transaction)
+		const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+			const url = String(input)
+			if (url.endsWith('/session')) return jsonResponse({
+				authenticated: true,
+				user: {
+					id: 'user-1',
+					email: 'user@example.test',
+					display_name: '',
+					avatar_url: null,
+					admin_access: false,
+				},
+			})
+			throw new Error(`Unexpected request: ${url}`)
+		})
+		vi.stubGlobal('fetch', fetcher)
+		const navigateExternal = vi.fn()
+		window.history.pushState({}, '', `/oauth/callback?code=code-1&state=${transaction.state}`)
+
+		render(<App config={{ mockApi: false }} navigateExternal={navigateExternal} />)
+
+		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www.alive.org.tw', true))
+		expect(fetcher).toHaveBeenCalledOnce()
+		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/oauth/token'))).toBe(false)
+		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/session/access-token'))).toBe(false)
+		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/me'))).toBe(false)
+		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toBeNull()
+		expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
+		expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
+	})
+
+	it('checks an authorized real OAuth callback session before exchange and profile loading', async () => {
+		const transaction = await createOAuthTransaction('/forbidden?from=oauth')
+		saveOAuthTransaction(transaction)
+		const calls: string[] = []
+		const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+			const url = String(input)
+			if (url.endsWith('/session')) {
+				calls.push('/session')
+				return jsonResponse({ authenticated: true, user: sessionUser })
+			}
+			if (url.endsWith('/oauth/token')) {
+				calls.push('/oauth/token')
+				return jsonResponse({ access_token: 'access-123', expires_in: 900 })
+			}
+			if (url.endsWith('/me')) {
+				calls.push('/me')
+				return jsonResponse(adminProfile)
+			}
+			throw new Error(`Unexpected request: ${url}`)
+		})
+		vi.stubGlobal('fetch', fetcher)
+		window.history.pushState({}, '', `/oauth/callback?code=code-1&state=${transaction.state}`)
+
+		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
+
+		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+		expect(calls).toEqual(['/session', '/oauth/token', '/me'])
+	})
 
 	it('recovers one OAuth state mismatch without losing the original return route', async () => {
 		const transaction = await createOAuthTransaction('/users?page=2#member')

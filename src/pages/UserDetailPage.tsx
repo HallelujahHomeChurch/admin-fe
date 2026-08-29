@@ -145,7 +145,7 @@ export function UserDetailPage() {
             <header><h2 id="account-information-title">{messages.accountInformation}</h2></header>
             <dl className="settings-rows">
               <div><dt>{messages.email}</dt><dd>{detail.email}</dd></div>
-              <div><dt>{messages.name}</dt><dd>{[detail.first_name, detail.last_name].filter(Boolean).join(' ') || messages.noName}</dd></div>
+              <div><dt>{messages.name}</dt><dd>{[detail.first_name, detail.last_name].filter(Boolean).join(' ')}</dd></div>
               <div><dt>{messages.emailVerification}</dt><dd><StatusBadge tone={detail.is_email_verified ? 'success' : 'warning'}>{detail.is_email_verified ? messages.verified : messages.notVerified}</StatusBadge></dd></div>
             </dl>
           </section>

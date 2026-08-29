@@ -23,4 +23,14 @@ describe('UsersPage', () => {
     expect(row.children[0]).not.toHaveTextContent('Ada Lin')
     expect(row.children[1]).toHaveTextContent('Ada Lin')
   })
+
+  it('leaves an absent name blank', async () => {
+    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'blank@example.com', first_name: '', last_name: '', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
+
+    render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
+
+    const row = (await screen.findByText('blank@example.com')).closest('tr')!
+    expect(row.children[1]).toBeEmptyDOMElement()
+    expect(screen.queryByText('No name')).not.toBeInTheDocument()
+  })
 })
