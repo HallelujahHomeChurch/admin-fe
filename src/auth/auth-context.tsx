@@ -198,6 +198,14 @@ export function AuthProvider({
         throw new Error('OAuth state did not match this browser session.')
       }
 
+      const session = await resolveAccountAuth(api)
+      if (session.status === 'authenticated' && !session.user.admin_access) {
+        revisionRef.current += 1
+        commitState({ ...emptyState, status: 'denied' })
+        clearOAuthTransaction()
+        return transaction.returnTo
+      }
+
       revisionRef.current += 1
       const revision = revisionRef.current
       const response = await api.exchangeCode({
