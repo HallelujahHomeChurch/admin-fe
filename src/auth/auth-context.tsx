@@ -42,9 +42,10 @@ type AuthContextValue = {
   logout: () => Promise<void>
   refreshProfile: () => Promise<Profile>
   retrySession: () => Promise<void>
+  redirectToPublicSite: () => void
 }
 
-export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'unavailable'
+export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'denied' | 'unavailable'
 
 type AuthState = {
   status: AuthStatus
@@ -162,6 +163,10 @@ export function AuthProvider({
     return request
   }, [config, navigateExternal])
 
+  const redirectToPublicSite = useCallback(() => {
+    navigateExternal(config.publicSiteUrl, true)
+  }, [config.publicSiteUrl, navigateExternal])
+
   const signIn = useCallback(async (returnTo = currentReturnTo(window.location)) => {
     patchState({ authError: null })
     if (config.mockApi) {
@@ -248,6 +253,7 @@ export function AuthProvider({
     if (session.status === 'unavailable') {
       return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
     }
+    if (!session.user.admin_access) return { ...emptyState, status: 'denied' }
 
     try {
       const token = await api.issueAccessToken()
@@ -402,7 +408,8 @@ export function AuthProvider({
     logout,
     refreshProfile,
     retrySession: revalidateSession,
-  }), [api, cmsApi, completeOAuthCallback, getAccessToken, logout, refreshAccessToken, refreshProfile, revalidateSession, signIn, state])
+    redirectToPublicSite,
+  }), [api, cmsApi, completeOAuthCallback, getAccessToken, logout, redirectToPublicSite, refreshAccessToken, refreshProfile, revalidateSession, signIn, state])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
