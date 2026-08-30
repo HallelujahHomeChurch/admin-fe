@@ -38,7 +38,6 @@ export function PageEditorPage() {
   const [bannerStatus, setBannerStatus] = useState<AssetStatus>()
   const [bannerPollingRevision, setBannerPollingRevision] = useState(0)
   const [uploadingBanner, setUploadingBanner] = useState(false)
-  const [publishedBannerImageUrl, setPublishedBannerImageUrl] = useState('')
   const allowNavigation = useRef(false)
   const loadSequence = useRef(0)
   const isLegacyHome = draft?.pageTemplate === 'home.v1'
@@ -61,7 +60,7 @@ export function PageEditorPage() {
     if (!contentId) return
     const controller = new AbortController()
     const sequence = ++loadSequence.current
-    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hant'); setBannerStatus(undefined); setPublishedBannerImageUrl(''); setLoading(true)
+    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hant'); setBannerStatus(undefined); setLoading(true)
     void cmsApi.getContent('pages', contentId, controller.signal).then((next) => {
       if (!controller.signal.aborted && sequence === loadSequence.current) replaceItem(next)
     }).catch((nextError) => {
@@ -71,16 +70,6 @@ export function PageEditorPage() {
     })
     return () => controller.abort()
   }, [cmsApi, contentId, messages.loadContentItemError, messages.pages, replaceItem])
-
-  useEffect(() => {
-    if (item?.pageTemplate !== 'home.v2') { setPublishedBannerImageUrl(''); return }
-    const controller = new AbortController()
-    setPublishedBannerImageUrl('')
-    void cmsApi.getPublicPage('home', 'zh-Hant', controller.signal).then((page) => {
-      if (!controller.signal.aborted && page.content.template === 'home.v2') setPublishedBannerImageUrl(page.content.data.bannerImageUrl)
-    }).catch(() => { if (!controller.signal.aborted) setPublishedBannerImageUrl('') })
-    return () => controller.abort()
-  }, [cmsApi, item?.id, item?.pageTemplate, item?.status, item?.version])
 
   useEffect(() => {
     if (!isDirty) return
@@ -184,6 +173,7 @@ export function PageEditorPage() {
   const localeItems = contentLocales.map((locale) => ({ id: locale, label: ({ 'zh-Hant': '繁中', 'zh-Hans': '簡中', en: 'EN', ja: '日本語', ko: '한국어' } as const)[locale] }))
   const outline = outlineItems(draft, translation.bodyJson, messages)
   const publishReady = draft.pageTemplate !== 'home.v2' || Boolean(draft.bannerAssetId && bannerStatus?.uploadStatus === 'completed' && bannerStatus.scanStatus === 'clean' && bannerStatus.processingStatus === 'not_required')
+  const bannerImageUrl = draft.pageTemplate === 'home.v2' && draft.bannerAssetId ? `https://www.alive.org.tw/assets/${encodeURIComponent(draft.bannerAssetId)}` : ''
   return <section className="fixed-page-editor">
     <header className="editor-page-header fixed-editor-header">
       <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/pages')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>
@@ -203,7 +193,7 @@ export function PageEditorPage() {
       <form id="page-editor-form" className="fixed-editor-content" onSubmit={(event) => void save(event)}>
         <fieldset disabled={!canEdit || pending}>
           <div aria-labelledby={localeTabID(selectedLocale)} id={localePanelID(selectedLocale)} role="tabpanel">
-            <TemplateFields value={translation.bodyJson} draft={draft} locale={selectedLocale} bannerStatus={bannerStatus} bannerImageUrl={publishedBannerImageUrl} uploadingBanner={uploadingBanner} canUpload={canUpload} onChange={updateContent} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
+            <TemplateFields value={translation.bodyJson} draft={draft} locale={selectedLocale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={item.version} uploadingBanner={uploadingBanner} canUpload={canUpload} onChange={updateContent} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
           </div>
         </fieldset>
       </form>
@@ -212,12 +202,13 @@ export function PageEditorPage() {
   </section>
 }
 
-function TemplateFields({ value, draft, locale, bannerStatus, bannerImageUrl, uploadingBanner, canUpload, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
+function TemplateFields({ value, draft, locale, bannerStatus, bannerImageUrl, bannerPreviewRevision, uploadingBanner, canUpload, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
   value: PageBody
   draft: PageWriteInput
   locale: ContentLocale
   bannerStatus?: AssetStatus
   bannerImageUrl: string
+  bannerPreviewRevision: number
   uploadingBanner: boolean
   canUpload: boolean
   onChange: (value: PageBody) => void
@@ -226,7 +217,7 @@ function TemplateFields({ value, draft, locale, bannerStatus, bannerImageUrl, up
   onRetryBanner: () => Promise<void>
   onError: (message: string) => void
 }) {
-  if (value.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields value={value} draft={draft} locale={locale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} uploading={uploadingBanner} disabled={!canUpload} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
+  if (value.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields value={value} draft={draft} locale={locale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={bannerPreviewRevision} uploading={uploadingBanner} disabled={!canUpload} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
   if (value.template === 'home.v1') return <LegacyHomeFields value={value} />
   if (value.template === 'about.v1') return <AboutFields value={value} onChange={onChange} />
   if (value.template === 'legal.v1') return <LegalFields value={value} onChange={onChange} />

@@ -18,7 +18,6 @@ import type {
   CampaignSchedule,
   CampaignScheduleInput,
   CampaignTranslationTargetLocale,
-  PublicEditorialPage,
 } from './cms-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
@@ -55,7 +54,7 @@ function legalPage(title: string): Extract<PageContent, { template: 'legal.v1' }
 }
 
 function fixedPage(pageKey: 'home' | 'about' | 'privacy-policy' | 'terms-of-use', routePath: '/' | '/about' | '/privacy-policy' | '/terms-of-use', content: PageWriteInput['translations'][number]['bodyJson']): ContentItem {
-  return { id: `page-${pageKey}`, module: 'pages', status: 'draft', version: 1, isPublished: false, detailLayout: 'top', pageKey, pageTemplate: content.template, routePath, indexable: true, ...(pageKey === 'home' ? { bannerAssetId: 'home-banner-1', links: { churchYoutube: 'https://www.youtube.com/@HHC', churchFacebook: 'https://www.facebook.com/HHC', musicYoutube: 'https://www.youtube.com/@HHCMusic' }, locations: [{ key: 'taipei', mapHref: 'https://maps.app.goo.gl/fDus6nVswbuhSEAd8', sortOrder: 10, translations: siteLocales.map((locale) => ({ locale, name: '台北哈利路亞家教會', address: '台北市' })) }] } : {}), translations: siteLocales.map((locale) => ({ locale, title: content.data.heroTitle, bodyJson: structuredClone(content) })), createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
+  return { id: `page-${pageKey}`, module: 'pages', status: 'draft', version: 1, isPublished: false, detailLayout: 'top', pageKey, pageTemplate: content.template, routePath, indexable: true, ...(pageKey === 'home' ? { bannerAssetId: 'e8d2f76b736f6bdb742871beb538cbe0', links: { churchYoutube: 'https://www.youtube.com/@HHC', churchFacebook: 'https://www.facebook.com/HHC', musicYoutube: 'https://www.youtube.com/@HHCMusic' }, locations: [{ key: 'taipei', mapHref: 'https://maps.app.goo.gl/fDus6nVswbuhSEAd8', sortOrder: 10, translations: siteLocales.map((locale) => ({ locale, name: '台北哈利路亞家教會', address: '台北市' })) }] } : {}), translations: siteLocales.map((locale) => ({ locale, title: content.data.heroTitle, bodyJson: structuredClone(content) })), createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now }
 }
 
 const initialContentItems: ContentItem[] = [
@@ -248,19 +247,6 @@ export class MockCmsApi {
     return { data: structuredClone(filtered.slice((page - 1) * pageSize, page * pageSize)), meta: { page, pageSize, total: filtered.length } }
   }
   async getContent(module: ContentModule, id: string) { return structuredClone(findContent(module, id)) }
-  async getPublicPage(pageKey: 'home' | 'about' | 'privacy-policy' | 'terms-of-use', locale: (typeof siteLocales)[number]): Promise<PublicEditorialPage> {
-    const item = findContent('pages', `page-${pageKey}`)
-    const content = item.translations.find((translation) => translation.locale === locale)?.bodyJson
-    if (!content) throw new Error('Page not found')
-    if (content.template === 'home.v2') {
-      if (!item.bannerAssetId || !item.links || !item.locations) throw new Error('Home projection unavailable')
-      return {
-        pageKey, template: 'home.v2', routePath: '/', indexable: true, resolvedLocale: locale, availableLocales: [...siteLocales], version: item.version, publishedAt: item.updatedAt,
-        content: { ...structuredClone(content), data: { ...structuredClone(content.data), bannerImageUrl: 'https://www.alive.org.tw/assets/e8d2f76b736f6bdb742871beb538cbe0', links: structuredClone(item.links), locations: item.locations.map((location) => { const translation = location.translations.find((value) => value.locale === locale)!; return { key: location.key, name: translation.name, address: translation.address, mapHref: location.mapHref, sortOrder: location.sortOrder } }) } },
-      }
-    }
-    return { pageKey, template: content.template, routePath: item.routePath!, indexable: true, resolvedLocale: locale, availableLocales: [...siteLocales], content: structuredClone(content), version: item.version, publishedAt: item.updatedAt } as PublicEditorialPage
-  }
   async previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
     const item = findContent(module, id)
     if (item.version !== version) throw new CmsApiError(412, 'version_mismatch', 'Translation preview unavailable.')
