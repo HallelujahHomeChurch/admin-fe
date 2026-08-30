@@ -9,6 +9,8 @@ import {
   type CompleteBulletinUploadInput,
   type ContentItem,
   type ContentModule,
+  type PublicationContentModule,
+  type PageGroupManifest,
   type ContentRevision,
   type ContentStatus,
   type ContentWriteInput,
@@ -42,6 +44,8 @@ export type {
   CompleteBulletinUploadInput,
   ContentItem,
   ContentModule,
+  PublicationContentModule,
+  PageGroupManifest,
   ContentRevision,
   ContentStatus,
   ContentWriteInput,
@@ -253,11 +257,11 @@ export class CmsApi {
   createContent(module: Exclude<ContentModule, 'pages'>, input: ContentWriteInput, key: string) { return this.client.createContent(module, input, key) }
   updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) { return this.client.updateContent(module, id, version, input) }
   updatePage(id: string, version: number, input: PageWriteInput) { return this.client.updatePage(id, version, input) }
-  publishContent(module: ContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
-  unpublishContent(module: ContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
+  publishContent(module: PublicationContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
+  unpublishContent(module: PublicationContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
   deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) { return this.client.deleteContent(module, id, version) }
   listContentRevisions(module: ContentModule, id: string) { return this.client.listContentRevisions(module, id) }
-  restoreContentRevision(module: ContentModule, id: string, revision: number, version: number) { return this.client.restoreContentRevision(module, id, revision, version) }
+  restoreContentRevision(module: PublicationContentModule, id: string, revision: number, version: number) { return this.client.restoreContentRevision(module, id, revision, version) }
   createNewsCoverUpload(id: string, input: CreateImageUploadInput, key: string) { return this.client.createNewsCoverUpload(id, input, key) }
   completeNewsCoverUpload(id: string, assetId: string, version: number, input: CompleteImageUploadInput) { return this.client.completeNewsCoverUpload(id, assetId, version, input) }
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }

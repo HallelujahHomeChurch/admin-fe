@@ -1,5 +1,5 @@
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, CalendarClock, ChevronDown, FileText, History, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, Video, FolderCog } from 'lucide-react'
+import { BookOpen, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, FolderCog } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
@@ -17,8 +17,6 @@ const navGroups = [
     { to: '/content/pages', label: 'siteSettings', icon: FileText, capability: routeCapabilities['/content/pages'] },
     { to: '/content/news', label: 'latestNews', icon: Newspaper, capability: routeCapabilities['/content/news'] },
     { to: '/content/bulletins', label: 'weeklyBulletins', icon: BookOpen, capability: routeCapabilities['/content/bulletins'] },
-    { to: '/content/history', label: 'history', icon: History, capability: routeCapabilities['/content/history'] },
-    { to: '/content/videos', label: 'kingdomJoy', icon: Video, capability: routeCapabilities['/content/videos'] },
   ] },
   { label: 'messaging', collapsible: true, items: [
     { to: '/campaigns', label: 'newsletters', icon: Mail, capability: routeCapabilities['/campaigns'] },
@@ -146,7 +144,7 @@ function HeaderSearch() {
   const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
   const isMediaSyncRoute = location.pathname === '/media-sync'
   const isMediaSyncDetail = location.pathname.startsWith('/media-sync/')
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/content/history', '/content/videos', '/access', '/campaigns', '/campaign-schedules', '/media-sync'].includes(location.pathname) || isMediaSyncDetail ? 'q' : null
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/media-sync'].includes(location.pathname) || isMediaSyncDetail ? 'q' : null
   const label = searchKey === 'search' ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollections : messages.searchContent
   const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollectionsPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''

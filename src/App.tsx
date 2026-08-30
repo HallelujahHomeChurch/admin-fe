@@ -82,14 +82,14 @@ function AppRoutes() {
                 <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />
                 <Route path="/content/news/new" element={<Deferred><ContentEditorPage module="news" /></Deferred>} />
                 <Route path="/content/news/:contentId" element={<Deferred><ContentEditorPage module="news" /></Deferred>} />
-                <Route path="/content/history" element={<Deferred><ContentModulePage module="history" /></Deferred>} />
-                <Route path="/content/history/new" element={<Deferred><ContentEditorPage module="history" /></Deferred>} />
-                <Route path="/content/history/:contentId" element={<Deferred><ContentEditorPage module="history" /></Deferred>} />
-                <Route path="/content/videos" element={<Deferred><ContentModulePage module="videos" /></Deferred>} />
-                <Route path="/content/videos/new" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
-                <Route path="/content/videos/:contentId" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/content/pages']} />}>
                 <Route path="/content/pages" element={<Deferred><PageListPage /></Deferred>} />
-                <Route path="/content/pages/:contentId" element={<Deferred><PageEditorPage /></Deferred>} />
+                <Route path="/content/pages/:pageId" element={<Deferred><PageEditorPage /></Deferred>} />
+                <Route path="/content/pages/:pageId/history/new" element={<Deferred><ContentEditorPage module="history" /></Deferred>} />
+                <Route path="/content/pages/:pageId/history/:contentId" element={<Deferred><ContentEditorPage module="history" /></Deferred>} />
+                <Route path="/content/pages/:pageId/videos/new" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
+                <Route path="/content/pages/:pageId/videos/:contentId" element={<Deferred><ContentEditorPage module="videos" /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/campaigns']} />}>
                 <Route path="/campaigns" element={<Deferred><CampaignsPage /></Deferred>} />
@@ -102,7 +102,6 @@ function AppRoutes() {
               <Route path="/cms" element={<Navigate to="/content/bulletins" replace />} />
             </Route>
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }

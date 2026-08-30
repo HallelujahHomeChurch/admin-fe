@@ -1,6 +1,6 @@
 import { AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, RotateCcw, Save, Send } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
@@ -10,15 +10,17 @@ import { startBoundedPolling } from '../../lib/bounded-polling'
 import type { AssetStatus, ContentItem, ContentRevision, HomePageWriteInputV2, PageWriteInput } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
 import { contentLocales, type ContentLocale } from '../../preferences/preferences'
+import { ContentModulePage } from '../content/ContentModulePage'
 import { AboutFields } from './AboutFields'
 import { HomeFields } from './HomeFields'
 import { LegalFields } from './LegalFields'
 
 type PageBody = PageWriteInput['translations'][number]['bodyJson']
 type OutlineItem = { id: string; label: string }
+type GroupSummary = { additions: number; changes: number; removals: number; missingLocales: number }
 
 export function PageEditorPage() {
-  const { contentId } = useParams<{ contentId: string }>()
+  const { pageId } = useParams<{ pageId: string }>()
   const navigate = useNavigate()
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
@@ -38,6 +40,11 @@ export function PageEditorPage() {
   const [bannerStatus, setBannerStatus] = useState<AssetStatus>()
   const [bannerPollingRevision, setBannerPollingRevision] = useState(0)
   const [uploadingBanner, setUploadingBanner] = useState(false)
+  const [groupItems, setGroupItems] = useState<ContentItem[]>([])
+  const [groupLoading, setGroupLoading] = useState(true)
+  const [groupReady, setGroupReady] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [groupRefreshKey, setGroupRefreshKey] = useState(0)
   const allowNavigation = useRef(false)
   const loadSequence = useRef(0)
   const isLegacyHome = draft?.pageTemplate === 'home.v1'
@@ -57,11 +64,11 @@ export function PageEditorPage() {
   }, [messages.loadContentItemError, messages.pages])
 
   useEffect(() => {
-    if (!contentId) return
+    if (!pageId) return
     const controller = new AbortController()
     const sequence = ++loadSequence.current
-    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hant'); setBannerStatus(undefined); setLoading(true)
-    void cmsApi.getContent('pages', contentId, controller.signal).then((next) => {
+    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hant'); setBannerStatus(undefined); setGroupLoading(true); setGroupReady(false); setLoading(true)
+    void cmsApi.getContent('pages', pageId, controller.signal).then((next) => {
       if (!controller.signal.aborted && sequence === loadSequence.current) replaceItem(next)
     }).catch((nextError) => {
       if (!controller.signal.aborted && sequence === loadSequence.current) setError(errorMessage(nextError, messages.loadContentItemError.replace('{module}', messages.pages)))
@@ -69,7 +76,30 @@ export function PageEditorPage() {
       if (!controller.signal.aborted && sequence === loadSequence.current) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, contentId, messages.loadContentItemError, messages.pages, replaceItem])
+  }, [cmsApi, messages.loadContentItemError, messages.pages, pageId, reloadKey, replaceItem])
+
+  const groupModule = item?.pageKey === 'home' ? 'videos' : item?.pageKey === 'about' ? 'history' : null
+  useEffect(() => {
+    if (!groupModule) { setGroupItems([]); setGroupLoading(false); setGroupReady(true); return }
+    const controller = new AbortController()
+    setGroupLoading(true)
+    setGroupReady(false)
+    void (async () => {
+      const values: ContentItem[] = []
+      for (let page = 1; ; page++) {
+        const response = await cmsApi.listContent(groupModule, { page, pageSize: 100, signal: controller.signal })
+        values.push(...response.data)
+        if (values.length >= response.meta.total) break
+        if (response.data.length === 0) throw new Error('Incomplete group response.')
+      }
+      if (!controller.signal.aborted) { setGroupItems(values); setGroupReady(true) }
+    })().catch(() => {
+      if (!controller.signal.aborted) setError(messages.loadContentItemError.replace('{module}', groupModule === 'videos' ? messages.kingdomJoy : messages.history))
+    }).finally(() => {
+      if (!controller.signal.aborted) setGroupLoading(false)
+    })
+    return () => controller.abort()
+  }, [cmsApi, groupModule, groupRefreshKey, messages.history, messages.kingdomJoy, messages.loadContentItemError, reloadKey])
 
   useEffect(() => {
     if (!isDirty) return
@@ -83,7 +113,7 @@ export function PageEditorPage() {
   useEffect(() => {
     if (!pollingID || !pollingStatus || !isPublicationPending(pollingStatus)) return
     return startBoundedPolling({
-      poll: async (signal) => { const next = await cmsApi.getContent('pages', pollingID, signal); replaceItem(next); return isPublicationPending(next.status) },
+      poll: async (signal) => { const next = await cmsApi.getContent('pages', pollingID, signal); replaceItem(next); const active = isPublicationPending(next.status); if (!active) refreshGroup(); return active },
       onError: () => setError(messages.refreshPublicationError),
       onTimeout: () => setError(messages.refreshPublicationError),
     })
@@ -100,6 +130,9 @@ export function PageEditorPage() {
     })
   }, [bannerAssetID, bannerPollingRevision, cmsApi, itemID, messages.bannerStatusError])
 
+  function reloadGroup() { setGroupLoading(true); setGroupReady(false); setReloadKey((value) => value + 1) }
+  function refreshGroup() { setGroupLoading(true); setGroupReady(false); setGroupRefreshKey((value) => value + 1) }
+
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!item || !draft || !canEdit || !isDirty) return
@@ -110,19 +143,20 @@ export function PageEditorPage() {
 
   async function changePublication(action: 'publish' | 'unpublish') {
     if (!item || !canPublish || isLegacyHome || isDirty) return
-    await run(
+    if (await run(
       () => action === 'publish' ? cmsApi.publishContent('pages', item.id, item.version) : cmsApi.unpublishContent('pages', item.id, item.version),
       action === 'publish' ? messages.publishedSuccess : messages.unpublishedSuccess,
       action === 'publish' ? messages.publishContentError : messages.unpublishContentError,
-    )
+    )) refreshGroup()
   }
 
   async function run(request: () => Promise<ContentItem>, success: string, fallback: string) {
     const sequence = loadSequence.current
     setPending(true); setError(null)
-    try { const next = await request(); if (sequence === loadSequence.current) { replaceItem(next); toast.add({ message: success, tone: 'success' }) } }
+    try { const next = await request(); if (sequence === loadSequence.current) { replaceItem(next); toast.add({ message: success, tone: 'success' }); return true } }
     catch (nextError) { if (sequence === loadSequence.current) setError(errorMessage(nextError, fallback)) }
     finally { if (sequence === loadSequence.current) setPending(false) }
+    return false
   }
 
   async function loadRevisions() {
@@ -136,7 +170,7 @@ export function PageEditorPage() {
 
   async function restore(revision: number) {
     if (!item || !canEdit || isDirty) return
-    await run(() => cmsApi.restoreContentRevision('pages', item.id, revision, item.version), messages.revisionRestored.replace('{version}', String(revision)), messages.restoreRevisionError)
+    if (await run(() => cmsApi.restoreContentRevision('pages', item.id, revision, item.version), messages.revisionRestored.replace('{version}', String(revision)), messages.restoreRevisionError)) refreshGroup()
   }
 
   async function uploadBanner(blob: Blob) {
@@ -172,7 +206,11 @@ export function PageEditorPage() {
   const title = fixedPageTitle(item, messages)
   const localeItems = contentLocales.map((locale) => ({ id: locale, label: ({ 'zh-Hant': '繁中', 'zh-Hans': '簡中', en: 'EN', ja: '日本語', ko: '한국어' } as const)[locale] }))
   const outline = outlineItems(draft, translation.bodyJson, messages)
-  const publishReady = draft.pageTemplate !== 'home.v2' || Boolean(draft.bannerAssetId && bannerStatus?.uploadStatus === 'completed' && bannerStatus.scanStatus === 'clean' && bannerStatus.processingStatus === 'not_required')
+  const groupSummary = summarizeGroup(groupItems)
+  const bannerReady = draft.pageTemplate !== 'home.v2' || Boolean(draft.bannerAssetId && bannerStatus?.uploadStatus === 'completed' && bannerStatus.scanStatus === 'clean' && bannerStatus.processingStatus === 'not_required')
+  const publishReady = bannerReady && !groupLoading && groupReady && groupSummary.missingLocales === 0
+  const groupDescription = groupModule ? formatGroupDescription(messages.groupPublicationDescription, title, groupSummary) : item.isPublished ? messages.publishChangesDescription : messages.publishContentDescription
+  const groupContent = groupModule ? <fieldset className="embedded-content-group" disabled={isDirty || pending}><ContentModulePage key={groupRefreshKey} module={groupModule} embedded basePath={`/content/pages/${item.id}/${groupModule}`} onItemsChanged={reloadGroup} /></fieldset> : null
   const bannerImageUrl = draft.pageTemplate === 'home.v2' && draft.bannerAssetId ? `https://www.alive.org.tw/assets/${encodeURIComponent(draft.bannerAssetId)}` : ''
   return <section className="fixed-page-editor">
     <header className="editor-page-header fixed-editor-header">
@@ -182,7 +220,7 @@ export function PageEditorPage() {
       <div className="editor-header-actions">
         <Dialog trigger={<Button aria-label={messages.revisions} type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{loadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canEdit ? <Button aria-label={`Restore revision ${revision.version}`} variant="secondary" isDisabled={pending || isDirty} onPress={() => void restore(revision.version)}>{messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog>
         {canEdit ? <Button type="submit" form="page-editor-form" isDisabled={pending || !isDirty}><Save size={16} aria-hidden="true" />{messages.saveDraft}</Button> : null}
-        {canPublish && !isLegacyHome && !isPublicationPending(item.status) && item.status !== 'published' ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={pending || isDirty || !publishReady}><Send size={16} aria-hidden="true" />{item.isPublished ? messages.publishChanges : messages.publish}</Button>} title={item.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={item.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={item.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
+        {canPublish && !isLegacyHome && !isPublicationPending(item.status) && item.status !== 'published' ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={pending || isDirty || !publishReady}><Send size={16} aria-hidden="true" />{item.isPublished ? messages.publishChanges : messages.publish}</Button>} title={item.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={groupDescription} confirmLabel={item.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
         {canPublish && !isLegacyHome && item.isPublished && !isPublicationPending(item.status) ? <AlertDialog trigger={<Button type="button" variant="danger" isDisabled={pending || isDirty}><CloudOff size={16} aria-hidden="true" />{messages.unpublish}</Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
       </div>
     </header>
@@ -193,7 +231,7 @@ export function PageEditorPage() {
       <form id="page-editor-form" className="fixed-editor-content" onSubmit={(event) => void save(event)}>
         <fieldset disabled={!canEdit || pending}>
           <div aria-labelledby={localeTabID(selectedLocale)} id={localePanelID(selectedLocale)} role="tabpanel">
-            <TemplateFields value={translation.bodyJson} draft={draft} locale={selectedLocale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={item.version} uploadingBanner={uploadingBanner} canUpload={canUpload} onChange={updateContent} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
+            <TemplateFields value={translation.bodyJson} draft={draft} locale={selectedLocale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={item.version} uploadingBanner={uploadingBanner} canUpload={canUpload} groupContent={groupContent} onChange={updateContent} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
           </div>
         </fieldset>
       </form>
@@ -202,7 +240,7 @@ export function PageEditorPage() {
   </section>
 }
 
-function TemplateFields({ value, draft, locale, bannerStatus, bannerImageUrl, bannerPreviewRevision, uploadingBanner, canUpload, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
+function TemplateFields({ value, draft, locale, bannerStatus, bannerImageUrl, bannerPreviewRevision, uploadingBanner, canUpload, groupContent, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
   value: PageBody
   draft: PageWriteInput
   locale: ContentLocale
@@ -211,15 +249,16 @@ function TemplateFields({ value, draft, locale, bannerStatus, bannerImageUrl, ba
   bannerPreviewRevision: number
   uploadingBanner: boolean
   canUpload: boolean
+  groupContent?: ReactNode
   onChange: (value: PageBody) => void
   onDraftChange: (value: PageWriteInput) => void
   onUploadBanner: (blob: Blob) => Promise<string>
   onRetryBanner: () => Promise<void>
   onError: (message: string) => void
 }) {
-  if (value.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields value={value} draft={draft} locale={locale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={bannerPreviewRevision} uploading={uploadingBanner} disabled={!canUpload} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
+  if (value.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields value={value} draft={draft} locale={locale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={bannerPreviewRevision} uploading={uploadingBanner} disabled={!canUpload} kingdomJoyContent={groupContent} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
   if (value.template === 'home.v1') return <LegacyHomeFields value={value} />
-  if (value.template === 'about.v1') return <AboutFields value={value} onChange={onChange} />
+  if (value.template === 'about.v1') return <AboutFields value={value} historyContent={groupContent} onChange={onChange} />
   if (value.template === 'legal.v1') return <LegalFields value={value} onChange={onChange} />
   return null
 }
@@ -276,3 +315,18 @@ function errorMessage(error: unknown, fallback: string) { return error instanceo
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
 function localeTabID(locale: string) { return `locale-tab-${locale}` }
 function localePanelID(locale: string) { return `locale-panel-${locale}` }
+
+function summarizeGroup(items: ContentItem[]): GroupSummary {
+  return items.reduce((summary, item) => {
+    if (item.status === 'pending_removal') summary.removals++
+    else if (item.status === 'unpublished') return summary
+    else if (!item.isPublished) summary.additions++
+    else if (item.status === 'draft') summary.changes++
+    if (!['pending_removal', 'unpublished'].includes(item.status) && item.translations.length !== contentLocales.length) summary.missingLocales++
+    return summary
+  }, { additions: 0, changes: 0, removals: 0, missingLocales: 0 })
+}
+
+function formatGroupDescription(template: string, page: string, summary: GroupSummary) {
+  return template.replace('{page}', page).replace('{additions}', String(summary.additions)).replace('{changes}', String(summary.changes)).replace('{removals}', String(summary.removals))
+}

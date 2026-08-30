@@ -1,10 +1,11 @@
 import { Field } from '@hallelujahhomechurch/ui'
+import type { ReactNode } from 'react'
 import type { PageContent } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
 
 type AboutContent = Extract<PageContent, { template: 'about.v1' }>
 
-export function AboutFields({ value, onChange }: { value: AboutContent; onChange: (value: AboutContent) => void }) {
+export function AboutFields({ value, historyContent, onChange }: { value: AboutContent; historyContent?: ReactNode; onChange: (value: AboutContent) => void }) {
   const { messages } = useLocale()
   const updateData = (patch: Partial<AboutContent['data']>) => onChange({ ...value, data: { ...value.data, ...patch } })
   const updateVision = (patch: Partial<AboutContent['data']['vision']>) => updateData({ vision: { ...value.data.vision, ...patch } })
@@ -23,7 +24,7 @@ export function AboutFields({ value, onChange }: { value: AboutContent; onChange
       <TextArea label={messages.scriptureLines} value={quote.lines.join('\n')} onChange={(lines) => updateScripture(value, index, { ...quote, lines: lines.split('\n') }, onChange)} />
       <Field label={messages.scriptureCitation} value={quote.cite} onChange={(cite) => updateScripture(value, index, { ...quote, cite }, onChange)} />
     </fieldset>)}</section>
-    <section className="fixed-editor-card" id="about-history"><h2>{messages.history}</h2><Field label={messages.historyTitle} value={value.data.history.title} onChange={(title) => updateHistory({ title })} /><TextArea label={messages.historyIntro} value={value.data.history.intro} onChange={(intro) => updateHistory({ intro })} /></section>
+    <section className="fixed-editor-card" id="about-history"><h2>{messages.history}</h2><Field label={messages.historyTitle} value={value.data.history.title} onChange={(title) => updateHistory({ title })} /><TextArea label={messages.historyIntro} value={value.data.history.intro} onChange={(intro) => updateHistory({ intro })} />{historyContent}</section>
   </div>
 }
 

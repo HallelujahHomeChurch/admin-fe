@@ -26,12 +26,15 @@ const simplifiedFields = {
 } as const satisfies Record<GenericContentModule, readonly (keyof Draft['translations'][number])[]>
 
 export function ContentEditorPage({ module }: { module: GenericContentModule }) {
-  const { contentId } = useParams<{ contentId: string }>()
+  const { contentId, pageId } = useParams<{ contentId: string; pageId: string }>()
   const navigate = useNavigate()
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
   const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
+  const nested = Boolean(pageId)
+  const basePath = nested ? `/content/pages/${pageId}/${module}` : `/content/${module}`
+  const parentPath = pageId ? `/content/pages/${pageId}${module === 'videos' ? '#home-kingdom-joy' : '#about-history'}` : basePath
   const isCreating = !contentId || contentId === 'new'
   const canWrite = hasPermission(profile, 'cms:write')
   const canUpload = canWrite && hasPermission(profile, 'assets:write')
@@ -162,7 +165,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       if (!saved) return
       replaceItem(saved)
       toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
-      if (isCreating) { allowNavigation.current = true; navigate(`/content/${module}/${saved.id}`, { replace: true }) }
+      if (isCreating) { allowNavigation.current = true; navigate(`${basePath}/${saved.id}`, { replace: true }) }
     } catch {
       setError(messages.saveDraftError)
     } finally {
@@ -171,11 +174,11 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   }
 
   async function changePublication(action: 'publish' | 'unpublish') {
-    if (!selected || !canPublish || isDirty) return
+    if (!selected || !canPublish || isDirty || nested || module !== 'news') return
     setSaving(true)
     setError(null)
     try {
-      const next = action === 'publish' ? await cmsApi.publishContent(module, selected.id, selected.version) : await cmsApi.unpublishContent(module, selected.id, selected.version)
+      const next = action === 'publish' ? await cmsApi.publishContent('news', selected.id, selected.version) : await cmsApi.unpublishContent('news', selected.id, selected.version)
       replaceItem(next)
       toast.add({ message: action === 'publish' && module === 'news' ? messages.publicationQueued : action === 'unpublish' && module === 'news' ? messages.unpublishQueued : action === 'publish' ? messages.publishedSuccess : messages.unpublishedSuccess, tone: 'success' })
     } catch {
@@ -187,15 +190,30 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
 
   async function deleteContent() {
     if (!selected || !canWrite) return
+    const requestRemoval = nested && selected.isPublished
     setSaving(true)
     setError(null)
     try {
       await cmsApi.deleteContent(module, selected.id, selected.version)
-      toast.add({ message: messages.contentDeleted, tone: 'success' })
+      toast.add({ message: requestRemoval ? messages.requestRemovalSuccess : messages.contentDeleted, tone: 'success' })
       allowNavigation.current = true
-      navigate(`/content/${module}`, { replace: true })
+      navigate(parentPath, { replace: true })
     } catch {
-      setError(messages.deleteContentError)
+      setError(requestRemoval ? messages.requestRemovalError : messages.deleteContentError)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function cancelRemoval() {
+    if (!selected || !canWrite || selected.status !== 'pending_removal') return
+    setSaving(true)
+    setError(null)
+    try {
+      replaceItem(await cmsApi.updateContent(module, selected.id, selected.version, cleanInput(module, draft, selected.translations.map((translation) => translation.locale as ContentLocale))))
+      toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
+    } catch {
+      setError(messages.saveDraftError)
     } finally {
       setSaving(false)
     }
@@ -265,11 +283,11 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   }
 
   async function restoreRevision(revision: number) {
-    if (!selected || !canWrite || restoringRevision !== null || isDirty) return
+    if (!selected || !canWrite || restoringRevision !== null || isDirty || nested || module !== 'news') return
     const sequence = revisionRequestSequence.current
     setRestoringRevision(revision)
     try {
-      const next = await cmsApi.restoreContentRevision(module, selected.id, revision, selected.version)
+      const next = await cmsApi.restoreContentRevision('news', selected.id, revision, selected.version)
       if (sequence === revisionRequestSequence.current) { replaceItem(next); toast.add({ message: formatMessage(messages.revisionRestored, { version: String(revision) }), tone: 'success' }) }
     } catch {
       if (sequence === revisionRequestSequence.current) setError(messages.restoreRevisionError)
@@ -311,7 +329,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     }
   }
 
-  const leaveEditor = () => navigate(`/content/${module}`)
+  const leaveEditor = () => navigate(parentPath)
 
   const selectedAITarget = aiTranslationTargets.find((locale) => locale === selectedLocale)
   const selectedTargetHasContent = Boolean(selectedAITarget && hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === selectedAITarget)!))
@@ -326,18 +344,18 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const translationActions = selected ? <div className="page-actions">{selectedTranslationAction}{bulkTranslationAction}</div> : null
 
   const headerActions = <div className="editor-header-actions">
-    {selected ? <Dialog trigger={<Button aria-label={messages.revisions} className="mobile-icon-action" type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.revisions}</span></Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null || isDirty} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
+    {selected && !nested ? <Dialog trigger={<Button aria-label={messages.revisions} className="mobile-icon-action" type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.revisions}</span></Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null || isDirty} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
     {canEdit ? <Button aria-label={isSaving ? messages.saving : messages.saveDraft} className="mobile-icon-action" type="submit" form="content-editor-form" isDisabled={isSaving || !isDirty}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{isSaving ? messages.saving : messages.saveDraft}</span></Button> : null}
-    {canPublish && selected && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={selected.isPublished ? messages.publishChanges : messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{selected.isPublished ? messages.publishChanges : messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
-    {canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
-    {canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
+    {!nested && canPublish && selected && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={selected.isPublished ? messages.publishChanges : messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{selected.isPublished ? messages.publishChanges : messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
+    {!nested && canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
+    {!nested && canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
   </div>
 
   return (
     <section className="page-stack">
       <header className="editor-page-header">
         <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leaveEditor}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>
-        <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}</div>
+        <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.status === 'pending_removal' ? 'warning' : selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}</div>
         {headerActions}
       </header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
@@ -353,7 +371,8 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
             </EditorSection>
             {module === 'news' ? <EditorSection title={messages.coverImage}><NewsLayoutPicker value={draft.detailLayout ?? 'top'} onChange={(detailLayout) => setDraft({ ...draft, detailLayout })} /><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
           </fieldset>
-          {canWrite && selected && !selected.isPublished && !isPublicationPending(selected.status) ? <div className="content-editor-danger"><AlertDialog trigger={<Button aria-label={messages.delete} className="mobile-icon-action" type="button" variant="danger"><Trash2 size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.delete}</span></Button>} title={messages.deleteContentTitle} description={messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /></div> : null}
+          {nested && canWrite && selected?.status === 'pending_removal' ? <div className="content-editor-danger"><Button type="button" variant="secondary" isDisabled={isSaving} onPress={() => void cancelRemoval()}><RotateCcw size={16} aria-hidden="true" />{messages.cancelRemoval}</Button></div> : null}
+          {canWrite && selected && !isPublicationPending(selected.status) && selected.status !== 'pending_removal' && (nested || !selected.isPublished) ? <div className="content-editor-danger"><AlertDialog trigger={<Button aria-label={messages.delete} className="mobile-icon-action" type="button" variant="danger"><Trash2 size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.delete}</span></Button>} title={nested && selected.isPublished ? messages.requestRemovalTitle : messages.deleteContentTitle} description={nested && selected.isPublished ? messages.requestRemovalDescription : messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /></div> : null}
         </form>
       )}
       <AlertDialog
@@ -494,7 +513,7 @@ function translationErrorMessage(error: unknown, messages: ReturnType<typeof use
   if (error.status === 502 || error.status === 503) return messages.translationProviderError
   return messages.translationPreviewError
 }
-function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
+function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus, pending_removal: messages.pendingRemovalStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
 function youtubeVideoID(value: string) {
