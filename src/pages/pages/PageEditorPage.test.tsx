@@ -82,25 +82,37 @@ function pageItem(pageKey: 'home' | 'about' | 'privacy-policy' = 'home', overrid
   } as unknown as ContentItem
 }
 
+function childItem(module: 'history' | 'videos', overrides: Partial<ContentItem> = {}): ContentItem {
+  return {
+    id: `${module}-child`, module, status: 'draft', version: 1, isPublished: false, detailLayout: 'top',
+    ...(module === 'history' ? { eventDate: '1990' } : { youtubeVideoId: 'K3ckFWeSQ-k', homeEligible: true }),
+    translations: locales.map((locale) => ({ locale, title: `${module} ${locale}`, body: '' })),
+    createdBy: 'admin', updatedBy: 'admin', createdAt: '2026-08-28T00:00:00Z', updatedAt: '2026-08-28T00:00:00Z',
+    ...overrides,
+  } as ContentItem
+}
+
 const api = {
   getContent: vi.fn(), updatePage: vi.fn(), publishContent: vi.fn(), unpublishContent: vi.fn(),
+  listContent: vi.fn(),
   listContentRevisions: vi.fn(), restoreContentRevision: vi.fn(),
   createHomeBannerUpload: vi.fn(), completeHomeBannerUpload: vi.fn(), getHomeBannerStatus: vi.fn(), retryHomeBannerScan: vi.fn(), uploadFile: vi.fn(),
 }
 
-function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write', 'cms:publish'], bannerStatus: AssetStatus = { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false }) {
-  api.getContent.mockResolvedValue(structuredClone(item))
+function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write', 'cms:publish'], bannerStatus: AssetStatus = { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false }, groupItems: ContentItem[] = [], polledItem?: ContentItem) {
+  api.getContent.mockResolvedValueOnce(structuredClone(item)).mockResolvedValue(structuredClone(polledItem ?? item))
   api.updatePage.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'draft' })
   api.publishContent.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'published', isPublished: true })
   api.unpublishContent.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'unpublished', isPublished: false })
   api.listContentRevisions.mockResolvedValue([{ version: 2, snapshot: item, createdBy: 'admin', createdAt: item.updatedAt }])
+  api.listContent.mockResolvedValue({ data: groupItems, meta: { page: 1, pageSize: 100, total: groupItems.length } })
   api.restoreContentRevision.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'draft' })
   api.createHomeBannerUpload.mockResolvedValue({ asset: { id: 'banner-2' }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: '2026-08-29T00:00:00Z' } })
   api.completeHomeBannerUpload.mockResolvedValue({ ...structuredClone(item), bannerAssetId: 'banner-2', version: item.version + 1, status: 'draft' })
   api.getHomeBannerStatus.mockResolvedValue(bannerStatus)
   vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions } } as never)
   const router = createMemoryRouter([
-    { path: '/content/pages/:contentId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
+    { path: '/content/pages/:pageId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
     { path: '/content/pages', element: <h1>Page list</h1> },
   ], { initialEntries: [`/content/pages/${item.id}`] })
   render(<RouterProvider router={router} />)
@@ -130,11 +142,54 @@ describe('PageEditorPage', () => {
     for (const removed of ['News title', 'More news', 'Weekly title', 'Download weekly', 'Videos title', 'Videos subtitle', 'Watch more', 'About title', 'About body', 'About CTA', 'Locations title', 'Map link', 'Banner alt', 'Meeting time', 'SEO title']) expect(screen.queryByLabelText(removed)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /translate/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /create/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /create/i })).toHaveAttribute('href', '/content/pages/page-home/videos/new')
 
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     expect(screen.getByLabelText('Hero title')).toHaveValue('Hero')
     expect(screen.getByLabelText('Location name')).toHaveValue('Taipei ja')
+  })
+
+  it('embeds Videos only in Home, History only in About, and no collection in Legal pages', async () => {
+    renderEditor(pageItem('home'), undefined, undefined, [childItem('videos')])
+    expect(await screen.findByRole('link', { name: 'videos zh-Hant' })).toHaveAttribute('href', '/content/pages/page-home/videos/videos-child')
+    cleanup()
+
+    renderEditor(pageItem('about'), undefined, undefined, [childItem('history')])
+    expect(await screen.findByRole('link', { name: 'history zh-Hant' })).toHaveAttribute('href', '/content/pages/page-about/history/history-child')
+    cleanup()
+
+    renderEditor(pageItem('privacy-policy'))
+    await screen.findByRole('heading', { name: 'Privacy policy' })
+    expect(screen.queryByRole('link', { name: /zh-Hant/ })).not.toBeInTheDocument()
+  })
+
+  it('blocks group publication for missing locales and reports exact confirmation counts', async () => {
+    const missing = childItem('videos', { translations: [{ locale: 'zh-Hant', title: 'Missing locales' }] })
+    renderEditor(pageItem('home'), undefined, undefined, [missing])
+    expect(await screen.findByRole('button', { name: 'Publish' })).toBeDisabled()
+    cleanup()
+
+    renderEditor(pageItem('home'), undefined, undefined, [
+      childItem('videos', { id: 'addition' }),
+      childItem('videos', { id: 'change', status: 'draft', isPublished: true, publishedVersion: 1 }),
+      childItem('videos', { id: 'removal', status: 'pending_removal', isPublished: true, publishedVersion: 1 }),
+      childItem('videos', { id: 'unpublished', status: 'unpublished' }),
+    ])
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Home will publish 1 additions, 1 changes, and 1 removals.')
+    const listCalls = api.listContent.mock.calls.length
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Publish' }))
+    await waitFor(() => expect(api.listContent.mock.calls.length).toBeGreaterThan(listCalls))
+  })
+
+  it('refreshes the group table and summary when async Page publication completes', async () => {
+    const publishing = pageItem('home', { status: 'publishing', isPublished: true })
+    renderEditor(publishing, undefined, undefined, [childItem('videos')], { ...publishing, status: 'published' })
+
+    const title = await screen.findByRole('heading', { name: 'Home' })
+    await waitFor(() => expect(within(title.parentElement!).getByText('Published')).toBeInTheDocument())
+    await waitFor(() => expect(api.listContent.mock.calls.length).toBeGreaterThanOrEqual(3))
   })
 
   it('shows a clickable empty Banner dropzone, the published Banner, and the uploaded crop immediately', async () => {
@@ -297,7 +352,7 @@ describe('PageEditorPage', () => {
     api.getContent.mockImplementation((_module, id) => id === 'page-home' ? home.promise : about.promise)
     vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions: ['cms:read', 'cms:write', 'cms:publish'] } } as never)
     const router = createMemoryRouter([
-      { path: '/content/pages/:contentId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
+      { path: '/content/pages/:pageId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
     ], { initialEntries: ['/content/pages/page-home'] })
     render(<RouterProvider router={router} />)
     await waitFor(() => expect(api.getContent).toHaveBeenCalledWith('pages', 'page-home', expect.any(AbortSignal)))

@@ -10,7 +10,7 @@ import { contentLocales, type ContentLocale } from '../../preferences/preference
 
 type HomeContent = HomePageWriteInputV2['translations'][number]['bodyJson']
 
-export function HomeFields({ value, draft, locale, bannerStatus, bannerImageUrl, bannerPreviewRevision, uploading, disabled, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
+export function HomeFields({ value, draft, locale, bannerStatus, bannerImageUrl, bannerPreviewRevision, uploading, disabled, kingdomJoyContent, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
   value: HomeContent
   draft: HomePageWriteInputV2
   locale: ContentLocale
@@ -19,6 +19,7 @@ export function HomeFields({ value, draft, locale, bannerStatus, bannerImageUrl,
   bannerPreviewRevision: number
   uploading: boolean
   disabled: boolean
+  kingdomJoyContent?: ReactNode
   onChange: (value: HomeContent) => void
   onDraftChange: (draft: HomePageWriteInputV2) => void
   onUploadBanner: (blob: Blob) => Promise<string>
@@ -95,7 +96,7 @@ export function HomeFields({ value, draft, locale, bannerStatus, bannerImageUrl,
       <Field label={messages.heroTitle} value={value.data.heroTitle} onChange={(heroTitle) => updateData({ heroTitle })} />
       <Field label={messages.heroSubtitle} value={value.data.heroSubtitle} onChange={(heroSubtitle) => updateData({ heroSubtitle })} />
     </EditorCard>
-    <EditorCard id="home-kingdom-joy" title={messages.kingdomJoy}><TextArea label={messages.kingdomJoyDescription} value={value.data.kingdomJoyDescription} onChange={(kingdomJoyDescription) => updateData({ kingdomJoyDescription })} /></EditorCard>
+    <EditorCard id="home-kingdom-joy" title={messages.kingdomJoy}><TextArea label={messages.kingdomJoyDescription} value={value.data.kingdomJoyDescription} onChange={(kingdomJoyDescription) => updateData({ kingdomJoyDescription })} />{kingdomJoyContent}</EditorCard>
     <EditorCard id="home-about" title={messages.fixedPageAbout}><TextArea label={messages.aboutDescription} value={value.data.aboutDescription} onChange={(aboutDescription) => updateData({ aboutDescription })} /></EditorCard>
     <EditorCard id="home-locations" title={messages.locations} description={messages.locationsDescription}>
       <div className="location-workspace">

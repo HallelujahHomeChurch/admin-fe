@@ -7,6 +7,7 @@ import type {
   CompleteBulletinUploadInput,
   ContentItem,
   ContentModule,
+  PublicationContentModule,
   ContentStatus,
   ContentWriteInput,
   PageWriteInput,
@@ -261,20 +262,28 @@ export class MockCmsApi {
   async createContent(module: Exclude<ContentModule, 'locations' | 'pages'>, input: ContentWriteInput) {
     const item = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now } as ContentItem
     contentItems.unshift(item)
+    bumpParentPage(module)
     return structuredClone(item)
   }
   async updateContent(module: Exclude<ContentModule, 'locations' | 'pages'>, id: string, version: number, input: ContentWriteInput) {
     const item = findContent(module, id)
     if (item.version !== version) throw new Error('precondition_failed')
     Object.assign(item, structuredClone(input), { status: 'draft', version: item.version + 1, updatedAt: now })
+    bumpParentPage(module)
     return structuredClone(item)
   }
   async updatePage(id: string, version: number, input: PageWriteInput) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); const next = structuredClone(input); Object.assign(item, next, { translations: next.translations.map((translation) => ({ ...translation, title: translation.bodyJson.data.heroTitle })), status: 'draft', version: item.version + 1, updatedAt: now }); return structuredClone(item) }
-  async publishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
-  async unpublishContent(module: ContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
-  async deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); contentItems = contentItems.filter((value) => value.id !== id) }
+  async publishContent(module: PublicationContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
+  async unpublishContent(module: PublicationContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
+  async deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) {
+    const item = findContent(module, id)
+    if (item.version !== version) throw new Error('precondition_failed')
+    if ((module === 'history' || module === 'videos') && item.isPublished) Object.assign(item, { status: 'pending_removal' as const, version: item.version + 1, updatedAt: now })
+    else contentItems = contentItems.filter((value) => value.id !== id)
+    bumpParentPage(module)
+  }
   async listContentRevisions(module: ContentModule, id: string) { const item = findContent(module, id); return [{ version: item.version, snapshot: structuredClone(item), createdBy: item.updatedBy, createdAt: item.updatedAt }] }
-  async restoreContentRevision(module: ContentModule, id: string, _revision: number, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
+  async restoreContentRevision(module: PublicationContentModule, id: string, _revision: number, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
   async createNewsCoverUpload(id: string, input: { usage?: 'detail' | 'home' }) { findContent('news', id); const usage = input.usage ?? 'detail'; const assetId = `${usage}-cover-${id}`; newsImageUsages.set(assetId, usage); return { asset: { id: assetId }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }
   async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); if (newsImageUsages.get(assetId) === 'home') item.homeCoverAssetId = assetId; else item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
   async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, retryable: false } }
@@ -283,7 +292,41 @@ export class MockCmsApi {
   async completeHomeBannerUpload(id: string, assetId: string, version: number) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); item.bannerAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
   async getHomeBannerStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'not_required' as const, retryable: false } }
   async retryHomeBannerScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'not_required' as const, retryable: false } }
-  private async changeContentStatus(module: ContentModule, id: string, version: number, status: ContentStatus) { const item = findContent(module, id); if (item.version !== version) throw new Error('precondition_failed'); item.status = status; item.version++; item.isPublished = status === 'published' ? true : status === 'unpublished' ? false : item.isPublished; item.publishedVersion = item.isPublished ? item.version : undefined; item.updatedAt = now; return structuredClone(item) }
+  private async changeContentStatus(module: PublicationContentModule, id: string, version: number, status: ContentStatus) {
+    const item = findContent(module, id)
+    if (item.version !== version) throw new Error('precondition_failed')
+    item.status = status
+    item.version++
+    item.isPublished = status === 'published' ? true : status === 'unpublished' ? false : item.isPublished
+    item.publishedVersion = item.isPublished ? item.version : undefined
+    item.updatedAt = now
+    if (module === 'pages' && status === 'published' && (item.pageKey === 'home' || item.pageKey === 'about')) publishGroup(item.pageKey)
+    return structuredClone(item)
+  }
+}
+
+function bumpParentPage(module: ContentModule) {
+  const pageKey = module === 'videos' ? 'home' : module === 'history' ? 'about' : null
+  if (!pageKey) return
+  const page = findContent('pages', `page-${pageKey}`)
+  Object.assign(page, { status: 'draft' as const, version: page.version + 1, updatedAt: now })
+}
+
+function publishGroup(pageKey: 'home' | 'about') {
+  const module = pageKey === 'home' ? 'videos' : 'history'
+  for (const child of contentItems.filter((item) => item.module === module)) {
+    child.version++
+    child.updatedAt = now
+    if (child.status === 'pending_removal') {
+      child.status = 'unpublished'
+      child.isPublished = false
+      child.publishedVersion = undefined
+    } else if (child.status !== 'unpublished') {
+      child.status = 'published'
+      child.isPublished = true
+      child.publishedVersion = child.version
+    }
+  }
 }
 
 function findBulletin(id: string) {

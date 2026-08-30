@@ -5,8 +5,6 @@ export type AdminCapability = 'cms:read' | 'campaigns:read' | 'users:read' | 'rb
 export const routeCapabilities = {
   '/content/bulletins': 'cms:read',
   '/content/news': 'cms:read',
-  '/content/history': 'cms:read',
-  '/content/videos': 'cms:read',
   '/content/pages': 'cms:read',
   '/campaigns': 'campaigns:read',
   '/campaign-schedules': 'campaigns:read',

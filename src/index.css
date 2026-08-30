@@ -242,7 +242,7 @@ textarea:focus-visible {
   grid-template-rows: auto 1fr;
 }
 
-.admin-content:has(.cms-list-page) {
+.admin-content:has(.page-stack.cms-list-page) {
   height: 100dvh;
   overflow: hidden;
 }
@@ -375,7 +375,7 @@ textarea:focus-visible {
   padding: 18px 24px 24px;
 }
 
-.workspace:has(.cms-list-page) {
+.workspace:has(.page-stack.cms-list-page) {
   min-height: 0;
   overflow: hidden;
 }
@@ -405,6 +405,22 @@ textarea:focus-visible {
 
 .cms-list-frame {
   min-height: 360px;
+}
+
+.embedded-content-group {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.cms-list-page--embedded {
+  display: grid;
+  gap: 12px;
+}
+
+.cms-list-page--embedded .cms-list-frame {
+  min-height: 0;
 }
 
 .table-static-footer {

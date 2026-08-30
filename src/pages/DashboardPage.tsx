@@ -1,4 +1,4 @@
-import { BookOpen, History, Newspaper, ShieldCheck, Users, Video } from 'lucide-react'
+import { BookOpen, Newspaper, ShieldCheck, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -6,7 +6,7 @@ import { useAuth } from '../auth/auth-context'
 import { hasCapability } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
 
-type CountKey = 'news' | 'bulletins' | 'history' | 'videos' | 'users' | 'roles'
+type CountKey = 'news' | 'bulletins' | 'users' | 'roles'
 
 export function DashboardPage() {
   const { api, cmsApi, profile } = useAuth()
@@ -24,8 +24,6 @@ export function DashboardPage() {
       requests.push(
         cmsApi.listContent('news', { pageSize: 1, signal: controller.signal }).then((result) => ['news', result.meta.total]),
         cmsApi.listBulletins({ pageSize: 1, signal: controller.signal }).then((result) => ['bulletins', result.meta.total]),
-        cmsApi.listContent('history', { pageSize: 1, signal: controller.signal }).then((result) => ['history', result.meta.total]),
-        cmsApi.listContent('videos', { pageSize: 1, signal: controller.signal }).then((result) => ['videos', result.meta.total]),
       )
     }
     if (canReadUsers) {
@@ -45,8 +43,6 @@ export function DashboardPage() {
   const contentLinks = canReadContent ? [
     { to: '/content/news', label: messages.latestNews, icon: Newspaper, count: counts.news },
     { to: '/content/bulletins', label: messages.weeklyBulletins, icon: BookOpen, count: counts.bulletins },
-    { to: '/content/history', label: messages.history, icon: History, count: counts.history },
-    { to: '/content/videos', label: messages.kingdomJoy, icon: Video, count: counts.videos },
   ] : []
   const accessLinks = [
     canReadUsers ? { to: '/users', label: messages.users, icon: Users, count: counts.users } : null,

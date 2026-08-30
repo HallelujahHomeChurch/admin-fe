@@ -441,6 +441,73 @@ describe('App', () => {
     expect(screen.queryByRole('link', { name: 'Site settings' })).not.toBeInTheDocument()
   })
 
+  it('removes standalone History and Kingdom Joy navigation and dashboard shortcuts', async () => {
+    window.history.pushState({}, '', '/')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByRole('heading', { name: 'Overview' })
+    expect(screen.queryByRole('link', { name: 'History' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Kingdom Joy' })).not.toBeInTheDocument()
+  })
+
+  it('renders nested History editors as Website Settings draft-only routes', async () => {
+    window.history.pushState({}, '', '/content/pages/page-about/history/history-1')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByLabelText('Date')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Publish/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Revisions' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(window.location.pathname).toBe('/content/pages/page-about')
+    expect(window.location.hash).toBe('#about-history')
+  })
+
+  it('cancels a nested pending removal by saving the current draft', async () => {
+    const current = await new MockCmsApi().getContent('history', 'history-1')
+    const pending = { ...current, status: 'pending_removal' as const, version: current.version + 1 }
+    vi.spyOn(MockCmsApi.prototype, 'getContent').mockResolvedValue(pending)
+    const update = vi.spyOn(MockCmsApi.prototype, 'updateContent').mockResolvedValue({ ...pending, status: 'draft', version: pending.version + 1 })
+    window.history.pushState({}, '', '/content/pages/page-about/history/history-1')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel removal' }))
+    expect(update).toHaveBeenCalledWith('history', pending.id, pending.version, expect.objectContaining({ translations: expect.any(Array) }))
+    expect(await screen.findByText('Draft changes · Live')).toBeInTheDocument()
+  })
+
+  it('keeps a published embedded child visible as pending removal', async () => {
+    window.history.pushState({}, '', '/content/pages/page-home')
+    render(<App config={{ mockApi: true }} />)
+
+    await screen.findByRole('link', { name: '為祢而闖' })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove this content with its Page group?' })
+    expect(dialog).toHaveTextContent('The public content stays live until its Page is published. You can cancel removal before then.')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Content queued for Page removal.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('Pending page removal').some((element) => element.classList.contains('hhc-status-badge'))).toBe(true))
+    expect(screen.getByRole('link', { name: '為祢而闖' })).toBeInTheDocument()
+  })
+
+  it('uses request-removal copy in a published nested child editor', async () => {
+    window.history.pushState({}, '', '/content/pages/page-about/history/history-1')
+    render(<App config={{ mockApi: true }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Remove this content with its Page group?' })).toHaveTextContent('You can cancel removal before then.')
+  })
+
+  it.each(['/content/history', '/content/videos/video-1'])('leaves removed standalone URL %s unmatched', async (path) => {
+    const me = vi.spyOn(MockAdminApi.prototype, 'me')
+    window.history.pushState({}, '', path)
+    render(<App config={{ mockApi: true }} />)
+
+    await waitFor(() => expect(me).toHaveBeenCalled())
+    expect(window.location.pathname).toBe(path)
+    expect(screen.queryByRole('heading', { name: 'Overview' })).not.toBeInTheDocument()
+  })
+
 	it('refreshes navigation permissions when the admin window regains focus', async () => {
     vi.spyOn(MockAdminApi.prototype, 'me')
       .mockResolvedValueOnce({
@@ -565,7 +632,7 @@ describe('App', () => {
 
   it('localizes the content editor fields and workflow status', async () => {
     document.cookie = 'hhc_admin_locale=zh-Hant; Path=/'
-    window.history.pushState({}, '', '/content/videos/video-1')
+    window.history.pushState({}, '', '/content/pages/page-home/videos/video-1')
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByLabelText('YouTube 連結或影片 ID')).toBeInTheDocument()
@@ -578,8 +645,6 @@ describe('App', () => {
     ['/access', 'Roles & permissions'],
     ['/content/bulletins', 'Weekly bulletins'],
     ['/content/news', 'Latest news'],
-    ['/content/history', 'History'],
-    ['/content/videos', 'Kingdom Joy'],
   ])('uses the nav label as the page h1 for %s', async (path, title) => {
     window.history.pushState({}, '', path)
     render(<App config={{ mockApi: true }} />)
@@ -999,7 +1064,7 @@ describe('App', () => {
 
   it('creates a typed video draft from the editorial workspace', async () => {
     const createContent = vi.spyOn(MockCmsApi.prototype, 'createContent')
-    window.history.pushState({}, '', '/content/videos/new')
+    window.history.pushState({}, '', '/content/pages/page-home/videos/new')
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByLabelText('YouTube link or video ID')).toBeInTheDocument()
@@ -1015,6 +1080,7 @@ describe('App', () => {
       ]),
     }), expect.any(String))
     expect(await screen.findByText('Draft saved.')).toBeInTheDocument()
+    expect(window.location.pathname).toMatch(/^\/content\/pages\/page-home\/videos\/videos-/)
   })
 
   it('loads content detail before saving so list summaries cannot erase the body', async () => {
@@ -1088,7 +1154,7 @@ describe('App', () => {
 
   it('shows revision loading failures instead of an empty revision history', async () => {
     vi.spyOn(MockCmsApi.prototype, 'listContentRevisions').mockRejectedValue(new Error('unavailable'))
-    window.history.pushState({}, '', '/content/history/history-1')
+    window.history.pushState({}, '', '/content/news/news-1')
     render(<App config={{ mockApi: true }} />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Revisions' }))
@@ -1100,26 +1166,25 @@ describe('App', () => {
     let finishRestore!: (value: Awaited<ReturnType<MockCmsApi['restoreContentRevision']>>) => void
     const pendingRestore = new Promise<Awaited<ReturnType<MockCmsApi['restoreContentRevision']>>>((resolve) => { finishRestore = resolve })
     const restore = vi.spyOn(MockCmsApi.prototype, 'restoreContentRevision').mockReturnValue(pendingRestore)
-    window.history.pushState({}, '', '/content/history/history-1')
+    window.history.pushState({}, '', '/content/news/news-1')
     render(<App config={{ mockApi: true }} />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Revisions' }))
     const restoreButton = await screen.findByRole('button', { name: 'Restore' })
     await userEvent.dblClick(restoreButton)
     expect(restore).toHaveBeenCalledTimes(1)
-    finishRestore(await new MockCmsApi().getContent('history', 'history-1'))
+    finishRestore(await new MockCmsApi().getContent('news', 'news-1'))
   })
 
   it('requires confirmation before changing content publication', async () => {
-    const unpublish = vi.spyOn(MockCmsApi.prototype, 'unpublishContent')
-    window.history.pushState({}, '', '/content/history/history-1')
+    const publish = vi.spyOn(MockCmsApi.prototype, 'publishContent')
+    window.history.pushState({}, '', '/content/news/news-1')
     render(<App config={{ mockApi: true }} />)
 
-    await screen.findByLabelText('Date')
-    await userEvent.click(await screen.findByRole('button', { name: 'Unpublish' }))
-    expect(await screen.findByRole('alertdialog', { name: 'Unpublish the live content?' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
-    expect(unpublish).toHaveBeenCalled()
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Publish this content?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    expect(publish).toHaveBeenCalled()
   })
 
 	it('deletes unpublished content with explicit confirmation', async () => {
@@ -1135,25 +1200,27 @@ describe('App', () => {
 
   it('keeps live content removable while draft changes are pending', async () => {
     vi.spyOn(MockCmsApi.prototype, 'updateContent').mockResolvedValue({
-      id: 'history-1',
-      module: 'history',
+      id: 'news-1',
+      module: 'news',
       detailLayout: 'top',
       status: 'draft',
       version: 3,
       isPublished: true,
       publishedVersion: 2,
-	      eventDate: '1990-09-02',
-      translations: [{ locale: 'zh-Hant', title: '教會獻堂', dateLabel: '1990年9月2日', body: '更新內容。' }],
+      slug: 'summer-gathering',
+      displayDate: '2026-07-13',
+      coverAssetId: '',
+      featured: false,
+      translations: [{ locale: 'zh-Hant', title: '夏季聚會', summary: '摘要', body: '更新內容。', imageAlt: '' }],
       createdBy: 'admin-1',
       updatedBy: 'admin-1',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     })
-    window.history.pushState({}, '', '/content/history/history-1')
+    window.history.pushState({}, '', '/content/news/news-1')
     render(<App config={{ mockApi: true }} />)
 
-    await screen.findByLabelText('Date')
-    await userEvent.type(screen.getByLabelText('Event'), ' updated')
+    await userEvent.type(await screen.findByLabelText('Title'), ' updated')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     expect(await screen.findByText('Draft changes · Live')).toBeInTheDocument()
