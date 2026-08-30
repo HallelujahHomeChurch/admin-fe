@@ -38,6 +38,7 @@ export function PageEditorPage() {
   const [bannerStatus, setBannerStatus] = useState<AssetStatus>()
   const [bannerPollingRevision, setBannerPollingRevision] = useState(0)
   const [uploadingBanner, setUploadingBanner] = useState(false)
+  const [publishedBannerImageUrl, setPublishedBannerImageUrl] = useState('')
   const allowNavigation = useRef(false)
   const loadSequence = useRef(0)
   const isLegacyHome = draft?.pageTemplate === 'home.v1'
@@ -60,7 +61,7 @@ export function PageEditorPage() {
     if (!contentId) return
     const controller = new AbortController()
     const sequence = ++loadSequence.current
-    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hant'); setBannerStatus(undefined); setLoading(true)
+    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hant'); setBannerStatus(undefined); setPublishedBannerImageUrl(''); setLoading(true)
     void cmsApi.getContent('pages', contentId, controller.signal).then((next) => {
       if (!controller.signal.aborted && sequence === loadSequence.current) replaceItem(next)
     }).catch((nextError) => {
@@ -70,6 +71,16 @@ export function PageEditorPage() {
     })
     return () => controller.abort()
   }, [cmsApi, contentId, messages.loadContentItemError, messages.pages, replaceItem])
+
+  useEffect(() => {
+    if (item?.pageTemplate !== 'home.v2') { setPublishedBannerImageUrl(''); return }
+    const controller = new AbortController()
+    setPublishedBannerImageUrl('')
+    void cmsApi.getPublicPage('home', 'zh-Hant', controller.signal).then((page) => {
+      if (!controller.signal.aborted && page.content.template === 'home.v2') setPublishedBannerImageUrl(page.content.data.bannerImageUrl)
+    }).catch(() => { if (!controller.signal.aborted) setPublishedBannerImageUrl('') })
+    return () => controller.abort()
+  }, [cmsApi, item?.id, item?.pageTemplate, item?.status, item?.version])
 
   useEffect(() => {
     if (!isDirty) return
@@ -152,6 +163,7 @@ export function PageEditorPage() {
       setBaseline((current) => current?.pageTemplate === 'home.v2' ? { ...current, bannerAssetId: next.bannerAssetId } : current)
       setBannerStatus(undefined); setBannerPollingRevision((value) => value + 1)
       toast.add({ message: messages.bannerUploaded, tone: 'success' })
+      return created.asset.id
     } catch (nextError) { setError(errorMessage(nextError, messages.bannerUploadError)); throw nextError }
     finally { setUploadingBanner(false) }
   }
@@ -191,7 +203,7 @@ export function PageEditorPage() {
       <form id="page-editor-form" className="fixed-editor-content" onSubmit={(event) => void save(event)}>
         <fieldset disabled={!canEdit || pending}>
           <div aria-labelledby={localeTabID(selectedLocale)} id={localePanelID(selectedLocale)} role="tabpanel">
-            <TemplateFields value={translation.bodyJson} draft={draft} locale={selectedLocale} bannerStatus={bannerStatus} uploadingBanner={uploadingBanner} canUpload={canUpload} onChange={updateContent} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
+            <TemplateFields value={translation.bodyJson} draft={draft} locale={selectedLocale} bannerStatus={bannerStatus} bannerImageUrl={publishedBannerImageUrl} uploadingBanner={uploadingBanner} canUpload={canUpload} onChange={updateContent} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
           </div>
         </fieldset>
       </form>
@@ -200,20 +212,21 @@ export function PageEditorPage() {
   </section>
 }
 
-function TemplateFields({ value, draft, locale, bannerStatus, uploadingBanner, canUpload, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
+function TemplateFields({ value, draft, locale, bannerStatus, bannerImageUrl, uploadingBanner, canUpload, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
   value: PageBody
   draft: PageWriteInput
   locale: ContentLocale
   bannerStatus?: AssetStatus
+  bannerImageUrl: string
   uploadingBanner: boolean
   canUpload: boolean
   onChange: (value: PageBody) => void
   onDraftChange: (value: PageWriteInput) => void
-  onUploadBanner: (blob: Blob) => Promise<void>
+  onUploadBanner: (blob: Blob) => Promise<string>
   onRetryBanner: () => Promise<void>
   onError: (message: string) => void
 }) {
-  if (value.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields value={value} draft={draft} locale={locale} bannerStatus={bannerStatus} uploading={uploadingBanner} disabled={!canUpload} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
+  if (value.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields value={value} draft={draft} locale={locale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} uploading={uploadingBanner} disabled={!canUpload} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
   if (value.template === 'home.v1') return <LegacyHomeFields value={value} />
   if (value.template === 'about.v1') return <AboutFields value={value} onChange={onChange} />
   if (value.template === 'legal.v1') return <LegalFields value={value} onChange={onChange} />
@@ -242,7 +255,7 @@ function outlineItems(draft: PageWriteInput, value: PageBody, messages: ReturnTy
   if (draft.pageTemplate === 'home.v1') return [{ id: 'home-banner', label: messages.banner }]
   if (draft.pageTemplate === 'about.v1') return [{ id: 'about-page-header', label: messages.contentPageTitle }, { id: 'about-vision', label: messages.visionIntro }, { id: 'about-scripture', label: messages.scriptureQuote.replace(' {number}', '') }, { id: 'about-history', label: messages.history }]
   if (value.template !== 'legal.v1') return []
-  return [{ id: 'legal-page-header', label: value.data.heroTitle || messages.contentPageTitle }, ...value.data.sections.map((section, index) => ({ id: `legal-section-${index}`, label: section.title || messages.legalSection.replace('{number}', String(index + 1)) }))]
+  return [{ id: 'legal-page-header', label: messages.pageInformation }, ...value.data.sections.map((section, index) => ({ id: `legal-section-${index}`, label: section.title || messages.legalSection.replace('{number}', String(index + 1)) }))]
 }
 
 function pageDraft(item: ContentItem): PageWriteInput {

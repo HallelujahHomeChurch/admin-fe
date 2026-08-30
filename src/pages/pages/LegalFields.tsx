@@ -1,4 +1,5 @@
 import { AlertDialog, Button, Field } from '@hallelujahhomechurch/ui'
+import { Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { PageContent } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
@@ -25,9 +26,10 @@ export function LegalFields({ value, onChange }: { value: LegalContent; onChange
     setIDs(remainingIDs)
   }
   const removeButton = (section: LegalContent['data']['sections'][number], index: number) => {
+    const trigger = <Button aria-label={messages.removeSection} className="legal-icon-action" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>
     return section.title.trim() || section.body.some((paragraph) => paragraph.trim())
-      ? <AlertDialog trigger={<Button className="compact-danger" type="button" variant="danger">{messages.removeSection}</Button>} title={messages.removeNonemptySectionTitle} description={messages.removeNonemptySectionDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => removeSection(index)} />
-      : <Button className="compact-danger" type="button" variant="danger" onPress={() => removeSection(index)}>{messages.removeSection}</Button>
+      ? <AlertDialog trigger={trigger} title={messages.removeNonemptySectionTitle} description={messages.removeNonemptySectionDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => removeSection(index)} />
+      : <Button aria-label={messages.removeSection} className="legal-icon-action" type="button" variant="ghost" onPress={() => removeSection(index)}><Trash2 size={16} aria-hidden="true" /></Button>
   }
   const removeParagraph = (sectionIndex: number, paragraphIndex: number) => {
     const row = ids[sectionIndex]
@@ -40,21 +42,22 @@ export function LegalFields({ value, onChange }: { value: LegalContent; onChange
     setIDs((current) => current.map((currentRow, currentIndex) => currentIndex === sectionIndex ? { ...currentRow, paragraphs: remainingIDs } : currentRow))
   }
   return <div className="translation-fields" ref={container}>
-    <section className="fixed-editor-card legal-page-card" id="legal-page-header"><header><Field label={messages.contentPageTitle} value={value.data.heroTitle} onChange={(heroTitle) => updateData({ heroTitle })} /></header>
-    <Field label={messages.heroSubtitle} value={value.data.heroSubtitle ?? ''} onChange={(heroSubtitle) => updateData({ heroSubtitle })} />
-    <Field label={messages.updatedDateLabel} value={value.data.updatedAtLabel} onChange={(updatedAtLabel) => updateData({ updatedAtLabel })} />
-    <Field label={messages.updatedDate} value={value.data.updatedAt} onChange={(updatedAt) => updateData({ updatedAt })} />
-    <TextArea label={messages.introduction} value={value.data.intro} onChange={(intro) => updateData({ intro })} /></section>
-    {value.data.sections.map((section, index) => <fieldset aria-label={numbered(messages.legalSection, index)} className="fixed-editor-card content-editor-section" data-focus-key={sectionFocus(ids[index]?.section ?? String(index))} id={`legal-section-${index}`} key={ids[index]?.section ?? index} tabIndex={-1}>
-      <legend>{numbered(messages.legalSection, index)}</legend>
-      <Field label={messages.sectionTitle} value={section.title} onChange={(title) => updateSection(index, { ...section, title })} />
-      {section.body.map((paragraph, paragraphIndex) => <div className="content-fields" key={ids[index]?.paragraphs[paragraphIndex] ?? paragraphIndex}>
-        <TextArea focusKey={paragraphFocus(ids[index]?.paragraphs[paragraphIndex] ?? String(paragraphIndex))} label={numbered(messages.paragraphNumber, paragraphIndex)} value={paragraph} onChange={(body) => updateSection(index, { ...section, body: section.body.map((current, currentIndex) => currentIndex === paragraphIndex ? body : current) })} />
-        <Button aria-label={numbered(messages.removeParagraphNumber, paragraphIndex)} className="compact-danger" type="button" variant="danger" onPress={() => removeParagraph(index, paragraphIndex)}>{messages.removeParagraph}</Button>
+    <section className="fixed-editor-card legal-page-card" id="legal-page-header"><header><div><h2>{messages.pageInformation}</h2></div></header>
+      <Field label={messages.contentPageTitle} value={value.data.heroTitle} onChange={(heroTitle) => updateData({ heroTitle })} />
+      <Field label={messages.heroSubtitle} value={value.data.heroSubtitle ?? ''} onChange={(heroSubtitle) => updateData({ heroSubtitle })} />
+      <div className="legal-date-fields"><Field label={messages.updatedDateLabel} value={value.data.updatedAtLabel} onChange={(updatedAtLabel) => updateData({ updatedAtLabel })} /><Field label={messages.updatedDate} value={value.data.updatedAt} onChange={(updatedAt) => updateData({ updatedAt })} /></div>
+      <TextArea label={messages.introduction} value={value.data.intro} onChange={(intro) => updateData({ intro })} />
+    </section>
+    {value.data.sections.map((section, index) => <fieldset aria-label={numbered(messages.legalSection, index)} className="fixed-editor-card legal-section-card" data-focus-key={sectionFocus(ids[index]?.section ?? String(index))} id={`legal-section-${index}`} key={ids[index]?.section ?? index} tabIndex={-1}>
+      <legend className="sr-only">{numbered(messages.legalSection, index)}</legend>
+      <header><span aria-hidden="true" className="legal-section-mark">§</span><div><span>{numbered(messages.legalSection, index)}</span><input aria-label={messages.sectionTitle} className="legal-section-title" value={section.title} onChange={(event) => updateSection(index, { ...section, title: event.target.value })} /></div>{removeButton(section, index)}</header>
+      {section.body.map((paragraph, paragraphIndex) => <div className="legal-paragraph-card" key={ids[index]?.paragraphs[paragraphIndex] ?? paragraphIndex}>
+        <div className="legal-paragraph-header"><strong>{numbered(messages.paragraphNumber, paragraphIndex)}</strong><Button aria-label={numbered(messages.removeParagraphNumber, paragraphIndex)} className="legal-icon-action" type="button" variant="ghost" onPress={() => removeParagraph(index, paragraphIndex)}><Trash2 size={15} aria-hidden="true" /></Button></div>
+        <textarea aria-label={numbered(messages.paragraphNumber, paragraphIndex)} data-focus-key={paragraphFocus(ids[index]?.paragraphs[paragraphIndex] ?? String(paragraphIndex))} value={paragraph} onChange={(event) => updateSection(index, { ...section, body: section.body.map((current, currentIndex) => currentIndex === paragraphIndex ? event.target.value : current) })} />
       </div>)}
-      <div className="page-actions"><Button data-focus-key={addParagraphFocus(ids[index]?.section ?? String(index))} type="button" variant="secondary" onPress={() => { const id = crypto.randomUUID(); updateSection(index, { ...section, body: [...section.body, ''] }); setIDs((current) => current.map((row, currentIndex) => currentIndex === index ? { ...row, paragraphs: [...row.paragraphs, id] } : row)); setFocusTarget(paragraphFocus(id)) }}>{messages.addParagraph}</Button>{removeButton(section, index)}</div>
+      <Button className="legal-add-paragraph" data-focus-key={addParagraphFocus(ids[index]?.section ?? String(index))} type="button" variant="ghost" onPress={() => { const id = crypto.randomUUID(); updateSection(index, { ...section, body: [...section.body, ''] }); setIDs((current) => current.map((row, currentIndex) => currentIndex === index ? { ...row, paragraphs: [...row.paragraphs, id] } : row)); setFocusTarget(paragraphFocus(id)) }}><Plus size={15} aria-hidden="true" />{messages.addParagraph}</Button>
     </fieldset>)}
-    <Button data-focus-key="add-section" type="button" variant="secondary" onPress={() => { const id = crypto.randomUUID(); updateData({ sections: [...value.data.sections, { title: '', body: [''] }] }); setIDs((current) => [...current, { section: id, paragraphs: [crypto.randomUUID()] }]); setFocusTarget(sectionFocus(id)) }}>{messages.addSection}</Button>
+    <Button className="legal-add-section" data-focus-key="add-section" type="button" variant="secondary" onPress={() => { const id = crypto.randomUUID(); updateData({ sections: [...value.data.sections, { title: '', body: [''] }] }); setIDs((current) => [...current, { section: id, paragraphs: [crypto.randomUUID()] }]); setFocusTarget(sectionFocus(id)) }}><Plus size={16} aria-hidden="true" />{messages.addSection}</Button>
   </div>
 }
 
