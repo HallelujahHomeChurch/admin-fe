@@ -23,15 +23,6 @@ describe('MockCmsApi fixed pages', () => {
       expect(translation.title).toBe(translation.bodyJson?.data.heroTitle)
     }
   })
-
-  it('returns the published Home Banner projection used by the editor preview', async () => {
-    const page = await new MockCmsApi().getPublicPage('home', 'zh-Hant')
-
-    expect(page.content).toMatchObject({
-      template: 'home.v2',
-      data: { bannerImageUrl: 'https://www.alive.org.tw/assets/e8d2f76b736f6bdb742871beb538cbe0', locations: [{ key: 'taipei', name: '台北哈利路亞家教會', address: '台北市' }] },
-    })
-  })
 })
 
 function homeBody(bodyJson: Awaited<ReturnType<MockCmsApi['getContent']>>['translations'][number]['bodyJson'], heroTitle: string) {

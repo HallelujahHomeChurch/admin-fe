@@ -10,12 +10,13 @@ import { contentLocales, type ContentLocale } from '../../preferences/preference
 
 type HomeContent = HomePageWriteInputV2['translations'][number]['bodyJson']
 
-export function HomeFields({ value, draft, locale, bannerStatus, bannerImageUrl, uploading, disabled, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
+export function HomeFields({ value, draft, locale, bannerStatus, bannerImageUrl, bannerPreviewRevision, uploading, disabled, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
   value: HomeContent
   draft: HomePageWriteInputV2
   locale: ContentLocale
   bannerStatus?: AssetStatus
   bannerImageUrl: string
+  bannerPreviewRevision: number
   uploading: boolean
   disabled: boolean
   onChange: (value: HomeContent) => void
@@ -31,12 +32,14 @@ export function HomeFields({ value, draft, locale, bannerStatus, bannerImageUrl,
   const [zoom, setZoom] = useState(1)
   const [croppedArea, setCroppedArea] = useState<Area | null>(null)
   const [localPreview, setLocalPreview] = useState<{ assetId: string; url: string }>()
+  const [failedBannerImageUrl, setFailedBannerImageUrl] = useState('')
   const [selectedLocation, setSelectedLocation] = useState(0)
   const sourceURL = useRef('')
   const previewURL = useRef('')
   const locationList = useRef<HTMLElement>(null)
   const focusLocationList = useRef(false)
   useEffect(() => () => { releaseObjectURL(sourceURL); releaseObjectURL(previewURL) }, [])
+  useEffect(() => setFailedBannerImageUrl(''), [bannerImageUrl, bannerPreviewRevision])
   useEffect(() => { if (selectedLocation >= draft.locations.length) setSelectedLocation(Math.max(0, draft.locations.length - 1)) }, [draft.locations.length, selectedLocation])
   useEffect(() => {
     if (!focusLocationList.current) return
@@ -78,13 +81,14 @@ export function HomeFields({ value, draft, locale, bannerStatus, bannerImageUrl,
   }
 
   const bannerPreview = localPreview && localPreview.assetId === draft.bannerAssetId ? localPreview.url : bannerImageUrl
+  const visibleBannerPreview = bannerPreview === failedBannerImageUrl ? '' : bannerPreview
   const location = draft.locations[selectedLocation]
   const locationTranslation = location?.translations.find((item) => item.locale === locale)
 
   return <div className="home-settings-fields">
     <EditorCard id="home-banner" title={messages.banner} description={messages.bannerDescription}>
       <div className="banner-editor">
-        {bannerPreview ? <div className="banner-preview-frame"><img alt={messages.bannerPreview} src={bannerPreview} /><div className="banner-preview-actions"><label className="banner-change-action"><ImagePlus size={16} aria-hidden="true" />{messages.replaceBannerImage}<input accept="image/jpeg,image/png,image/webp" aria-label={messages.replaceBannerImage} className="sr-only" disabled={disabled || uploading} type="file" onChange={choose} /></label></div></div>
+        {visibleBannerPreview ? <div className="banner-preview-frame"><img alt={messages.bannerPreview} src={visibleBannerPreview} onError={() => setFailedBannerImageUrl(visibleBannerPreview)} /><div className="banner-preview-actions"><label className="banner-change-action"><ImagePlus size={16} aria-hidden="true" />{messages.replaceBannerImage}<input accept="image/jpeg,image/png,image/webp" aria-label={messages.replaceBannerImage} className="sr-only" disabled={disabled || uploading} type="file" onChange={choose} /></label></div></div>
           : <label className="banner-empty-state"><input accept="image/jpeg,image/png,image/webp" aria-label={messages.uploadBannerImage} className="sr-only" disabled={disabled || uploading} type="file" onChange={choose} /><ImagePlus size={28} aria-hidden="true" /><strong>{messages.clickToUpload}</strong><span>{messages.bannerUploadHint}</span></label>}
         <div className="banner-status-row"><StatusBadge tone={bannerStatus?.scanStatus === 'clean' ? 'success' : bannerStatus?.retryable ? 'danger' : 'neutral'}>{uploading ? messages.processingPending : bannerStatus ? assetStatusLabel(bannerStatus, messages) : draft.bannerAssetId ? messages.checkingImageStatus : messages.none}</StatusBadge>{bannerStatus?.retryable ? <Button type="button" variant="secondary" isDisabled={disabled || uploading} onPress={() => void onRetryBanner()}>{messages.retry}</Button> : null}</div>
       </div>

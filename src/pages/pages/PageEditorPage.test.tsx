@@ -1,5 +1,5 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect, useRef } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -84,7 +84,6 @@ function pageItem(pageKey: 'home' | 'about' | 'privacy-policy' = 'home', overrid
 
 const api = {
   getContent: vi.fn(), updatePage: vi.fn(), publishContent: vi.fn(), unpublishContent: vi.fn(),
-  getPublicPage: vi.fn(),
   listContentRevisions: vi.fn(), restoreContentRevision: vi.fn(),
   createHomeBannerUpload: vi.fn(), completeHomeBannerUpload: vi.fn(), getHomeBannerStatus: vi.fn(), retryHomeBannerScan: vi.fn(), uploadFile: vi.fn(),
 }
@@ -99,10 +98,6 @@ function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write',
   api.createHomeBannerUpload.mockResolvedValue({ asset: { id: 'banner-2' }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: '2026-08-29T00:00:00Z' } })
   api.completeHomeBannerUpload.mockResolvedValue({ ...structuredClone(item), bannerAssetId: 'banner-2', version: item.version + 1, status: 'draft' })
   api.getHomeBannerStatus.mockResolvedValue(bannerStatus)
-  api.getPublicPage.mockResolvedValue({
-    pageKey: 'home', template: 'home.v2', routePath: '/', locale: 'zh-Hant', version: 13, publishedAt: '2026-08-29T16:33:19Z',
-    content: { ...structuredClone(homeContent), data: { ...structuredClone(homeContent.data), bannerImageUrl: 'https://www.alive.org.tw/assets/banner-1', links: item.links, locations: [] } },
-  })
   vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions } } as never)
   const router = createMemoryRouter([
     { path: '/content/pages/:contentId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
@@ -144,7 +139,6 @@ describe('PageEditorPage', () => {
 
   it('shows a clickable empty Banner dropzone, the published Banner, and the uploaded crop immediately', async () => {
     const empty = pageItem('home', { bannerAssetId: undefined })
-    api.getPublicPage.mockRejectedValueOnce(new CmsApiError(404, 'not_found', 'Not found'))
     renderEditor(empty, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
 
     expect(await screen.findByLabelText('Upload Banner image')).toBeInTheDocument()
@@ -165,15 +159,27 @@ describe('PageEditorPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Restore revision 2' }))
     await waitFor(() => expect(api.restoreContentRevision).toHaveBeenCalled())
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(screen.getByRole('img', { name: 'Banner preview' })).toHaveAttribute('src', 'https://www.alive.org.tw/assets/banner-1'))
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Banner preview' })).toHaveAttribute('src', 'https://www.alive.org.tw/assets/restored-banner'))
 
     cleanup()
     renderEditor(pageItem('home', { status: 'published', isPublished: true }))
     expect(await screen.findByRole('img', { name: 'Banner preview' })).toBeInTheDocument()
-    api.getPublicPage.mockRejectedValue(new CmsApiError(404, 'not_found', 'Not found'))
     await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Unpublish the live content?' })).getByRole('button', { name: 'Unpublish' }))
-    await waitFor(() => expect(screen.queryByRole('img', { name: 'Banner preview' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Banner preview' })).toHaveAttribute('src', 'https://www.alive.org.tw/assets/banner-1'))
+  })
+
+  it('uses the stable public asset route without the unavailable admin-host page projection', async () => {
+    renderEditor(pageItem('home'))
+
+    const preview = await screen.findByRole('img', { name: 'Banner preview' })
+    expect(preview).toHaveAttribute('src', 'https://www.alive.org.tw/assets/banner-1')
+    fireEvent.error(preview)
+    expect(screen.getByText('Click to upload')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Publish this content?' })).getByRole('button', { name: 'Publish' }))
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Banner preview' })).toHaveAttribute('src', 'https://www.alive.org.tw/assets/banner-1'))
   })
 
   it('edits Locations in the demo master-detail workspace', async () => {
