@@ -84,6 +84,7 @@ function pageItem(pageKey: 'home' | 'about' | 'privacy-policy' = 'home', overrid
 
 const api = {
   getContent: vi.fn(), updatePage: vi.fn(), publishContent: vi.fn(), unpublishContent: vi.fn(),
+  getPublicPage: vi.fn(),
   listContentRevisions: vi.fn(), restoreContentRevision: vi.fn(),
   createHomeBannerUpload: vi.fn(), completeHomeBannerUpload: vi.fn(), getHomeBannerStatus: vi.fn(), retryHomeBannerScan: vi.fn(), uploadFile: vi.fn(),
 }
@@ -98,6 +99,10 @@ function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write',
   api.createHomeBannerUpload.mockResolvedValue({ asset: { id: 'banner-2' }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: '2026-08-29T00:00:00Z' } })
   api.completeHomeBannerUpload.mockResolvedValue({ ...structuredClone(item), bannerAssetId: 'banner-2', version: item.version + 1, status: 'draft' })
   api.getHomeBannerStatus.mockResolvedValue(bannerStatus)
+  api.getPublicPage.mockResolvedValue({
+    pageKey: 'home', template: 'home.v2', routePath: '/', locale: 'zh-Hant', version: 13, publishedAt: '2026-08-29T16:33:19Z',
+    content: { ...structuredClone(homeContent), data: { ...structuredClone(homeContent.data), bannerImageUrl: 'https://www.alive.org.tw/assets/banner-1', links: item.links, locations: [] } },
+  })
   vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions } } as never)
   const router = createMemoryRouter([
     { path: '/content/pages/:contentId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
@@ -123,8 +128,7 @@ describe('PageEditorPage', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Banner', 'Kingdom Joy', 'About', 'Locations', 'External links'])
     expect(screen.getByLabelText('Hero title')).toHaveValue('Hero')
     expect(screen.getByLabelText('Hero subtitle')).toHaveValue('Subtitle')
-    expect(screen.getByLabelText('Kingdom Joy description')).toHaveValue('Kingdom Joy description')
-    expect(screen.getByLabelText('About description')).toHaveValue('About description')
+    expect(screen.getAllByLabelText('Description').map((field) => (field as HTMLTextAreaElement).value)).toEqual(['Kingdom Joy description', 'About description'])
     expect(screen.getByLabelText('Stable key')).toHaveValue('taipei')
     expect(screen.getByLabelText('Location name')).toHaveValue('Taipei zh-Hant')
     expect(screen.getByLabelText('Church YouTube URL')).toHaveValue('https://youtube.com/@hhc')
@@ -136,6 +140,62 @@ describe('PageEditorPage', () => {
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     expect(screen.getByLabelText('Hero title')).toHaveValue('Hero')
     expect(screen.getByLabelText('Location name')).toHaveValue('Taipei ja')
+  })
+
+  it('shows a clickable empty Banner dropzone, the published Banner, and the uploaded crop immediately', async () => {
+    const empty = pageItem('home', { bannerAssetId: undefined })
+    api.getPublicPage.mockRejectedValueOnce(new CmsApiError(404, 'not_found', 'Not found'))
+    renderEditor(empty, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
+
+    expect(await screen.findByLabelText('Upload Banner image')).toBeInTheDocument()
+    expect(screen.getByText('Click to upload')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Banner preview' })).not.toBeInTheDocument()
+    cleanup()
+
+    const item = pageItem('home')
+    renderEditor(item, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
+    expect(await screen.findByRole('img', { name: 'Banner preview' })).toHaveAttribute('src', 'https://www.alive.org.tw/assets/banner-1')
+
+    await userEvent.upload(screen.getByLabelText('Replace Banner image'), new File(['source'], 'banner.webp', { type: 'image/webp' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Apply crop' }))
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Banner preview' })).toHaveAttribute('src', 'blob:banner'))
+
+    api.restoreContentRevision.mockResolvedValue({ ...structuredClone(item), bannerAssetId: 'restored-banner', version: item.version + 2 })
+    await userEvent.click(screen.getByRole('button', { name: 'Revisions' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore revision 2' }))
+    await waitFor(() => expect(api.restoreContentRevision).toHaveBeenCalled())
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Banner preview' })).toHaveAttribute('src', 'https://www.alive.org.tw/assets/banner-1'))
+
+    cleanup()
+    renderEditor(pageItem('home', { status: 'published', isPublished: true }))
+    expect(await screen.findByRole('img', { name: 'Banner preview' })).toBeInTheDocument()
+    api.getPublicPage.mockRejectedValue(new CmsApiError(404, 'not_found', 'Not found'))
+    await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
+    await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Unpublish the live content?' })).getByRole('button', { name: 'Unpublish' }))
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Banner preview' })).not.toBeInTheDocument())
+  })
+
+  it('edits Locations in the demo master-detail workspace', async () => {
+    const item = pageItem('home')
+    const first = item.locations![0]
+    item.locations = [first, {
+      key: 'zhongli', mapHref: 'https://maps.example.com/zhongli', sortOrder: 20,
+      translations: locales.map((locale) => ({ locale, name: `Zhongli ${locale}`, address: `Zhongli address ${locale}` })),
+    }]
+    renderEditor(item)
+
+    const list = await screen.findByRole('region', { name: 'Location list' })
+    const editor = screen.getByRole('region', { name: 'Edit location' })
+    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Taipei zh-Hant'), expect.stringContaining('Zhongli zh-Hant')]))
+    expect(within(editor).getByLabelText('Location name')).toHaveValue('Taipei zh-Hant')
+
+    await userEvent.click(within(list).getByRole('button', { name: /Zhongli zh-Hant/ }))
+    expect(within(editor).getByLabelText('Location name')).toHaveValue('Zhongli zh-Hant')
+    expect(within(editor).getByLabelText('Stable key')).toHaveValue('zhongli')
+
+    await userEvent.click(within(editor).getByRole('button', { name: 'Remove location' }))
+    await waitFor(() => expect(within(list).getByRole('button', { name: /Taipei zh-Hant/ })).toHaveFocus())
   })
 
   it('keeps a legacy Home v1 read-only until the migration is applied', async () => {
@@ -173,8 +233,11 @@ describe('PageEditorPage', () => {
     renderEditor(pageItem('privacy-policy'))
 
     expect(await screen.findByLabelText('Page title')).toHaveValue('Privacy policy')
+    expect(screen.getByRole('heading', { name: 'Page information' })).toBeInTheDocument()
     const sections = await screen.findAllByRole('group', { name: /Legal section/ })
     expect(sections).toHaveLength(2)
+    expect(within(sections[0]).getByDisplayValue('First section')).toHaveAccessibleName('Section title')
+    expect(within(sections[0]).getByText('Paragraph 1')).toBeInTheDocument()
     const addParagraph = within(sections[0]).getByRole('button', { name: 'Add paragraph' })
     addParagraph.focus()
     await userEvent.keyboard('{Enter}')
@@ -258,7 +321,7 @@ describe('PageEditorPage', () => {
   it('validates, crops, uploads, retries status, and preserves dirty Home fields across the returned version', async () => {
     const item = pageItem('home')
     renderEditor(item, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
-    const input = await screen.findByLabelText('Choose Banner image')
+    const input = await screen.findByLabelText('Replace Banner image')
 
     await userEvent.upload(input, new File(['gif'], 'banner.gif', { type: 'image/gif' }), { applyAccept: false })
     expect(await screen.findByRole('alert')).toHaveTextContent('JPG, PNG, or WebP')

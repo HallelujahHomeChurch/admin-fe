@@ -24,6 +24,7 @@ import {
   type HomePageWriteInputV2,
   type HomeBannerUploadInput,
   type HomeBannerCompleteInput,
+  type PublicEditorialPage,
 } from '@hallelujahhomechurch/hhc-web-client'
 import { recordRequestId } from '../observability'
 
@@ -56,6 +57,7 @@ export type {
   HomePageWriteInputV2,
   HomeBannerUploadInput,
   HomeBannerCompleteInput,
+  PublicEditorialPage,
 }
 
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed'
@@ -250,6 +252,7 @@ export class CmsApi {
     return this.client.listContent(module, params)
   }
   getContent(module: ContentModule, id: string, signal?: AbortSignal) { return this.client.getContent(module, id, signal) }
+  getPublicPage(pageKey: 'home' | 'about' | 'privacy-policy' | 'terms-of-use', locale: ContentLocale, signal?: AbortSignal) { return this.client.getPublicPage(pageKey, locale, signal) }
   createContent(module: Exclude<ContentModule, 'pages'>, input: ContentWriteInput, key: string) { return this.client.createContent(module, input, key) }
   updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) { return this.client.updateContent(module, id, version, input) }
   updatePage(id: string, version: number, input: PageWriteInput) { return this.client.updatePage(id, version, input) }

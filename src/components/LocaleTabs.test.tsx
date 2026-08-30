@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { LocaleTabs } from './LocaleTabs'
@@ -41,5 +42,22 @@ describe('LocaleTabs', () => {
     expect(tabs[4]).toHaveFocus()
     await userEvent.keyboard('{ArrowRight}')
     expect(tabs[0]).toHaveFocus()
+  })
+
+  it('slides one shared glass indicator to the selected tab', async () => {
+    function Harness() {
+      const [selected, setSelected] = useState('zh-Hant')
+      return <LocaleTabs label="Content locale" items={items} selectedKey={selected} onSelectionChange={setSelected} />
+    }
+    const { container } = render(<Harness />)
+    const tabs = screen.getAllByRole('tab')
+    Object.defineProperties(tabs[0], { offsetLeft: { configurable: true, value: 4 }, offsetWidth: { configurable: true, value: 54 } })
+    Object.defineProperties(tabs[3], { offsetLeft: { configurable: true, value: 172 }, offsetWidth: { configurable: true, value: 76 } })
+
+    await userEvent.click(tabs[3])
+
+    const indicator = container.querySelector<HTMLElement>('[data-locale-indicator]')
+    await waitFor(() => expect(indicator).toHaveStyle({ width: '76px', transform: 'translate3d(172px, 0, 0)' }))
+    expect(tabs[3]).toHaveAttribute('aria-selected', 'true')
   })
 })

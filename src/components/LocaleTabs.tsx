@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 type LocaleTab = { id: string; label: string }
 
@@ -11,7 +11,22 @@ export function LocaleTabs({ label, items, selectedKey, onSelectionChange }: {
   selectedKey: string
   onSelectionChange: (key: string) => void
 }) {
+  const container = useRef<HTMLDivElement>(null)
   const tabs = useRef<Array<HTMLButtonElement | null>>([])
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 })
+  const selectedIndex = items.findIndex((item) => item.id === selectedKey)
+  const measure = useCallback(() => {
+    const tab = tabs.current[selectedIndex]
+    if (tab) setIndicator({ left: tab.offsetLeft, width: tab.offsetWidth })
+  }, [selectedIndex])
+  useLayoutEffect(measure, [measure])
+  useEffect(() => {
+    const root = container.current
+    if (!root || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [measure])
   const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const next = event.key === 'Home' ? 0
       : event.key === 'End' ? items.length - 1
@@ -23,7 +38,8 @@ export function LocaleTabs({ label, items, selectedKey, onSelectionChange }: {
     tabs.current[next]?.focus()
     onSelectionChange(items[next].id)
   }
-  return <div aria-label={label} className="locale-tabs" role="tablist">
+  return <div aria-label={label} className="locale-tabs" ref={container} role="tablist">
+    <span aria-hidden="true" className="locale-tabs-indicator" data-locale-indicator style={{ transform: `translate3d(${indicator.left}px, 0, 0)`, width: `${indicator.width}px` }} />
     {items.map((item, index) => <button
       aria-controls={localePanelID(item.id)}
       aria-selected={item.id === selectedKey}
