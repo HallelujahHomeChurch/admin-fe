@@ -260,7 +260,7 @@ export class CmsApi {
   publishContent(module: PublicationContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
   unpublishContent(module: PublicationContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
   deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) { return this.client.deleteContent(module, id, version) }
-  listContentRevisions(module: ContentModule, id: string) { return this.client.listContentRevisions(module, id) }
+  async listContentRevisions(module: ContentModule, id: string) { return (await this.client.listContentRevisions(module, id)) ?? [] }
   restoreContentRevision(module: PublicationContentModule, id: string, revision: number, version: number) { return this.client.restoreContentRevision(module, id, revision, version) }
   createNewsCoverUpload(id: string, input: CreateImageUploadInput, key: string) { return this.client.createNewsCoverUpload(id, input, key) }
   completeNewsCoverUpload(id: string, assetId: string, version: number, input: CompleteImageUploadInput) { return this.client.completeNewsCoverUpload(id, assetId, version, input) }

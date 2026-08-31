@@ -3,6 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { CmsApi, CmsApiError } from './cms-api'
 
 describe('CmsApi', () => {
+  it('normalizes an empty content revision response to an empty list', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: null, meta: {}, error: null }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await expect(api.listContentRevisions('pages', 'page-home')).resolves.toEqual([])
+  })
+
   it('updates a fixed page with the typed page wrapper and optimistic version', async () => {
     const item = { id: 'page-home', module: 'pages', status: 'draft', version: 4, detailLayout: 'top', translations: [], isPublished: false, createdBy: 'admin', updatedBy: 'admin', createdAt: '', updatedAt: '' }
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: item, meta: {}, error: null }), { status: 200 }))
