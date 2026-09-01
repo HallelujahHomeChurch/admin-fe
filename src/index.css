@@ -1983,6 +1983,145 @@ textarea:focus-visible {
   gap: 16px;
 }
 
+.operations-meeting-editor {
+  width: min(1040px, 100%);
+  margin-inline: auto;
+}
+
+.operations-list-toolbar > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.operations-editor-form > fieldset {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.operations-editor-card {
+  display: grid;
+  gap: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-paper);
+  padding: 20px;
+}
+
+.operations-editor-card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.operations-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.operations-field {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.operations-field > input,
+.operations-field > select,
+.operations-field > textarea {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  padding: 9px 11px;
+  font: inherit;
+  font-weight: 500;
+}
+
+.operations-field > textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.weekday-picker {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  border: 0;
+  padding: 0;
+}
+
+.weekday-picker legend {
+  width: 100%;
+  margin-bottom: 7px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.weekday-picker label,
+.operations-card-header,
+.operations-status-actions,
+.operations-override-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.operations-card-header,
+.operations-override-list li {
+  justify-content: space-between;
+}
+
+.operations-override-list,
+.operations-linked-meetings {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.operations-linked-meetings li {
+  display: grid;
+  gap: 4px;
+}
+
+.operations-linked-meetings span {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.operations-meeting-editor > dialog {
+  position: fixed;
+  z-index: 60;
+  inset: 50% auto auto 50%;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  margin: 0;
+  transform: translate(-50%, -50%);
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  padding: 22px;
+  box-shadow: var(--shadow-warm);
+}
+
+.operations-meeting-editor > dialog h2 {
+  margin: 0 0 18px;
+}
+
 .media-sync-config-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2848,6 +2987,20 @@ textarea:focus-visible {
 }
 
 @media (max-width: 760px) {
+  .operations-form-grid,
+  .media-sync-config-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .operations-editor-card {
+    padding: 16px;
+  }
+
+  .operations-list-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
   .editor-page-header.fixed-editor-header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

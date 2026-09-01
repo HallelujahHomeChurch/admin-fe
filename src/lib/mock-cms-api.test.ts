@@ -42,6 +42,21 @@ describe('MockCmsApi fixed pages', () => {
     await api.publishContent('pages', currentPage.id, currentPage.version)
     expect(await api.getContent('history', history.id)).toMatchObject({ status: 'unpublished', isPublished: false })
   })
+
+  it('models meeting bindings, occurrence overrides, and optimistic versions', async () => {
+    const api = new MockCmsApi()
+    const [meeting] = await api.listMeetings()
+
+    const updated = await api.updateMeeting(meeting.id, meeting.version, { key: meeting.key, name: 'Updated meeting', churchUnitId: meeting.churchUnitId, venueResourceId: meeting.venueResourceId, timezone: meeting.timezone, schedule: meeting.schedule, durationMinutes: meeting.durationMinutes, visibility: meeting.visibility })
+    await api.replaceMeetingCollectionBindings(updated.id, updated.version, ['collection-2'])
+    const current = await api.getMeeting(updated.id)
+    await api.putMeetingOccurrenceOverride(current.id, '2026-09-06', current.version, { cancelled: true, reason: 'Typhoon' })
+
+    const overridden = await api.getMeeting(current.id)
+    expect(overridden.collectionIds).toEqual(['collection-2'])
+    expect(overridden.overrides).toEqual([expect.objectContaining({ occurrenceDate: '2026-09-06', cancelled: true })])
+    await expect(api.updateMeeting(current.id, 1, { key: current.key, name: current.name, churchUnitId: current.churchUnitId, venueResourceId: current.venueResourceId, timezone: current.timezone, schedule: current.schedule, durationMinutes: current.durationMinutes, visibility: current.visibility })).rejects.toMatchObject({ status: 412 })
+  })
 })
 
 function contentInput(item: Awaited<ReturnType<MockCmsApi['getContent']>>): ContentWriteInput {

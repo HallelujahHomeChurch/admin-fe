@@ -8,6 +8,8 @@ describe('canonical Admin access control', () => {
     expect(routeCapabilities['/users']).toBe('users:read')
     expect(routeCapabilities['/access']).toBe('rbac:read')
     expect(routeCapabilities['/media-sync']).toBe('media-sync:manage')
+    expect(routeCapabilities['/operations/meetings']).toBe('cms:read')
+    expect(routeCapabilities['/operations/media-sync']).toBe('media-sync:manage')
     expect(routeCapabilities['/content/pages']).toBe('cms:read')
     expect(routeCapabilities).not.toHaveProperty('/content/history')
     expect(routeCapabilities).not.toHaveProperty('/content/videos')

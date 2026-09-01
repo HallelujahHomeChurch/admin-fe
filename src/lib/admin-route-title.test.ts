@@ -16,7 +16,9 @@ describe('mobileEditorTitleKey', () => {
     ['/content/pages/page-home/videos/new', 'siteSettings'],
     ['/users/user-1', 'users'],
     ['/access/roles/role-1', 'rolesPermissions'],
-    ['/media-sync/collection-1', 'mediaSync'],
+    ['/operations/media-sync/collection-1', 'mediaSync'],
+    ['/operations/meetings/new', 'meetings'],
+    ['/operations/meetings/meeting-1', 'meetings'],
   ] as const)('maps %s to %s', (pathname, expected) => {
     expect(mobileEditorTitleKey(pathname)).toBe(expected)
   })

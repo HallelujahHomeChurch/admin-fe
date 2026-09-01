@@ -1,0 +1,152 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { MeetingEditorPage } from './MeetingEditorPage'
+import { useAuth } from '../../auth/auth-context'
+import { CmsApiError } from '../../lib/cms-api'
+
+vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
+vi.mock('../../preferences/locale-context', () => ({
+  useLocale: () => ({ messages: new Proxy({}, { get: (_target, key) => String(key) }) }),
+}))
+
+const meeting = {
+  id: 'meeting-1', key: 'sunday', name: 'Sunday Service', description: 'Weekly worship', churchUnitId: 'unit-1', venueResourceId: 'venue-1', timezone: 'Asia/Taipei',
+  schedule: { type: 'weekly' as const, daysOfWeek: [0], startTime: '10:00' }, durationMinutes: 90, visibility: 'public' as const, status: 'active' as const, version: 3,
+  collectionIds: ['collection-1'], overrides: [{ meetingId: 'meeting-1', occurrenceDate: '2026-09-06', cancelled: true, reason: 'Typhoon', version: 1 }],
+}
+const api = {
+  getMeeting: vi.fn(), listChurchUnits: vi.fn(), listOperationsResources: vi.fn(), listPublicMeetings: vi.fn(),
+  createMeeting: vi.fn(), updateMeeting: vi.fn(), replaceMeetingCollectionBindings: vi.fn(),
+  putMeetingOccurrenceOverride: vi.fn(), deleteMeetingOccurrenceOverride: vi.fn(), setMeetingStatus: vi.fn(),
+  createChurchUnit: vi.fn(), createOperationsResource: vi.fn(),
+}
+
+describe('MeetingEditorPage', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    api.getMeeting.mockResolvedValue(structuredClone(meeting))
+    api.listChurchUnits.mockResolvedValue([{ id: 'unit-1', key: 'main', name: 'Main Church', status: 'active', version: 1 }])
+    api.listOperationsResources.mockResolvedValue([{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }])
+    api.listPublicMeetings.mockResolvedValue([{ key: 'sunday', name: 'Sunday Service', timezone: 'Asia/Taipei', schedule: meeting.schedule, durationMinutes: 90, nextOccurrence: { occurrenceId: 'occurrence-1', meetingKey: 'sunday', startsAt: '2026-09-13T02:00:00Z', endsAt: '2026-09-13T03:30:00Z', status: 'scheduled' } }])
+    api.updateMeeting.mockResolvedValue({ ...meeting, version: 4 })
+    api.replaceMeetingCollectionBindings.mockResolvedValue({ ...meeting, version: 5 })
+    api.putMeetingOccurrenceOverride.mockResolvedValue({ meetingId: meeting.id, occurrenceDate: '2026-09-13', cancelled: true, version: 1 })
+    api.deleteMeetingOccurrenceOverride.mockResolvedValue({ ...meeting, version: 4 })
+    api.setMeetingStatus.mockResolvedValue({ ...meeting, status: 'paused', version: 4 })
+    api.createChurchUnit.mockResolvedValue({ id: 'unit-2', key: 'branch', name: 'Branch Church', status: 'active', version: 1 })
+    api.createOperationsResource.mockResolvedValue({ id: 'venue-2', key: 'hall', name: 'Hall', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 })
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+  })
+
+  it('edits the approved meeting fields and collection bindings with native controls', async () => {
+    renderEditor()
+
+    expect(await screen.findByRole('heading', { name: 'Sunday Service' })).toBeInTheDocument()
+    expect(screen.getByLabelText('meetingKey')).toHaveValue('sunday')
+    expect(screen.getByLabelText('meetingScheduleType')).toHaveValue('weekly')
+    expect(screen.getByLabelText('meetingStartTime')).toHaveAttribute('type', 'time')
+    expect(screen.getByLabelText('meetingTimezone')).toHaveValue('Asia/Taipei')
+    expect(screen.getByLabelText('weekdaySunday')).toBeChecked()
+    expect(screen.getByLabelText('linkedCollections')).toHaveValue('collection-1')
+    expect(screen.getByText('nextQuickSyncWindow')).toBeInTheDocument()
+    for (const hidden of ['cron', 'RRULE', 'queue', 'scanner', 'replica', 'lease', 'polling']) expect(screen.queryByText(hidden, { exact: false })).not.toBeInTheDocument()
+
+    await userEvent.clear(screen.getByLabelText('meetingName'))
+    await userEvent.type(screen.getByLabelText('meetingName'), 'Updated Service')
+    await userEvent.clear(screen.getByLabelText('linkedCollections'))
+    await userEvent.type(screen.getByLabelText('linkedCollections'), 'collection-1, collection-2')
+    await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
+
+    await waitFor(() => expect(api.updateMeeting).toHaveBeenCalledWith('meeting-1', 3, expect.objectContaining({ name: 'Updated Service' })))
+    expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, ['collection-1', 'collection-2'])
+  })
+
+  it('changes, cancels, and restores one occurrence', async () => {
+    renderEditor()
+    await screen.findByRole('heading', { name: 'Sunday Service' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'changeOccurrence' }))
+    const dialog = screen.getByRole('dialog', { name: 'changeOccurrence' })
+    expect(within(dialog).getByLabelText('occurrenceDate')).toHaveAttribute('type', 'date')
+    expect(within(dialog).getByLabelText('occurrenceStartsAt')).toHaveAttribute('type', 'datetime-local')
+    expect(within(dialog).getByLabelText('occurrenceDuration')).toHaveAttribute('type', 'number')
+    expect(within(dialog).getByLabelText('occurrenceVenue')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('occurrenceReason')).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText('occurrenceDate'), '2026-09-13')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'cancelOccurrence' }))
+    await waitFor(() => expect(api.putMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-13', 3, expect.objectContaining({ cancelled: true })))
+
+    await userEvent.click(screen.getByRole('button', { name: 'changeOccurrence' }))
+    const changeDialog = screen.getByRole('dialog', { name: 'changeOccurrence' })
+    await userEvent.type(within(changeDialog).getByLabelText('occurrenceDate'), '2026-09-20')
+    await userEvent.type(within(changeDialog).getByLabelText('occurrenceReason'), 'Guest service')
+    await userEvent.click(within(changeDialog).getByRole('button', { name: 'saveOccurrence' }))
+    await waitFor(() => expect(api.putMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-20', 3, { venueResourceId: 'venue-1', reason: 'Guest service' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'restoreOccurrence 2026-09-06' }))
+    await waitFor(() => expect(api.deleteMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-06', 3))
+  })
+
+  it('offers a focused reload after an optimistic version conflict', async () => {
+    api.updateMeeting.mockRejectedValueOnce(new CmsApiError(412, 'version_mismatch', 'conflict'))
+    renderEditor()
+    await screen.findByRole('heading', { name: 'Sunday Service' })
+
+    await userEvent.clear(screen.getByLabelText('meetingName'))
+    await userEvent.type(screen.getByLabelText('meetingName'), 'Concurrent change')
+    await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('meetingVersionConflict')
+    await userEvent.click(within(alert).getByRole('button', { name: 'reloadMeeting' }))
+    await waitFor(() => expect(api.getMeeting).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('meetingName')).toHaveFocus()
+  })
+
+  it('switches to a native one-time schedule and exposes reversible status actions', async () => {
+    renderEditor()
+    await screen.findByRole('heading', { name: 'Sunday Service' })
+
+    await userEvent.selectOptions(screen.getByLabelText('meetingScheduleType'), 'once')
+    expect(screen.getByLabelText('meetingStartsAt')).toHaveAttribute('type', 'datetime-local')
+    await userEvent.type(screen.getByLabelText('meetingStartsAt'), '2026-09-12T19:00')
+    await userEvent.click(screen.getByRole('button', { name: 'pauseMeeting' }))
+
+    await waitFor(() => expect(api.setMeetingStatus).toHaveBeenCalledWith('meeting-1', 3, 'pause'))
+    expect(screen.getByRole('button', { name: 'archiveMeeting' })).toBeInTheDocument()
+  })
+
+  it('creates church units and venues in compact focused dialogs', async () => {
+    renderEditor()
+    await screen.findByRole('heading', { name: 'Sunday Service' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'createChurchUnit' }))
+    let dialog = screen.getByRole('dialog', { name: 'createChurchUnit' })
+    const unitKey = within(dialog).getByLabelText('stableKey')
+    expect(unitKey).toHaveFocus()
+    await userEvent.type(unitKey, 'branch')
+    await userEvent.type(within(dialog).getByLabelText('name'), 'Branch Church')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'create' }))
+    await waitFor(() => expect(api.createChurchUnit).toHaveBeenCalledWith({ key: 'branch', name: 'Branch Church' }, expect.any(String)))
+
+    await userEvent.click(screen.getByRole('button', { name: 'createVenue' }))
+    dialog = screen.getByRole('dialog', { name: 'createVenue' })
+    const venueKey = within(dialog).getByText('stableKey').closest('label')!.querySelector('input')!
+    expect(venueKey).toHaveFocus()
+    await userEvent.type(venueKey, 'hall')
+    await userEvent.type(within(dialog).getByText('name').closest('label')!.querySelector('input')!, 'Hall')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'create' }))
+    await waitFor(() => expect(api.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ key: 'hall', name: 'Hall', kind: 'venue' }), expect.any(String)))
+  })
+})
+
+function renderEditor() {
+  const router = createMemoryRouter([
+    { path: '/operations/meetings/:meetingId', element: <MeetingEditorPage /> },
+    { path: '/operations/meetings', element: <h1>meetingList</h1> },
+  ], { initialEntries: ['/operations/meetings/meeting-1'] })
+  return render(<RouterProvider router={router} />)
+}

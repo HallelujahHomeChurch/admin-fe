@@ -320,7 +320,9 @@ describe('App', () => {
     expect(within(navigation).getByRole('link', { name: /^newsletters$/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^schedules$/i })).toBeInTheDocument()
     const mediaSyncLink = within(navigation).getByRole('link', { name: /line media sync/i })
-    expect(mediaSyncLink.closest('details')?.querySelector('summary')).toHaveTextContent('LINE services')
+    expect(mediaSyncLink).toHaveAttribute('href', '/operations/media-sync')
+    expect(mediaSyncLink.closest('details')?.querySelector('summary')).toHaveTextContent('Meeting operations')
+    expect(within(mediaSyncLink.closest('details')!).getByRole('link', { name: 'Meetings' })).toHaveAttribute('href', '/operations/meetings')
     expect(Array.from(navigation.querySelectorAll('.sidebar-nav-group-label'), (element) => element.textContent)).toContain('Website content')
     expect(screen.queryByText('CMS')).not.toBeInTheDocument()
     expect(screen.queryByText('admin@alive.org.tw')).not.toBeInTheDocument()
@@ -367,6 +369,13 @@ describe('App', () => {
     expect(within(navigation).getByRole('link', { name: 'Website settings' })).toHaveAttribute('href', '/content/pages')
     expect(await screen.findByRole('heading', { name: 'Website settings' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Create' })).not.toBeInTheDocument()
+  })
+
+  it('redirects existing media-sync bookmarks into meeting operations', async () => {
+    window.history.pushState({}, '', '/media-sync/collection-1')
+    render(<App config={{ mockApi: true }} />)
+
+    await waitFor(() => expect(window.location.pathname).toBe('/operations/media-sync/collection-1'))
   })
 
   it('shows a shared skeleton while a lazy route is pending', () => {

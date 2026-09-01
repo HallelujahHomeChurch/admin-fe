@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@hallelujahhomechurch/account-client": "0.6.18",
-    "@hallelujahhomechurch/hhc-web-client": "0.6.20",
+    "@hallelujahhomechurch/hhc-web-client": "0.6.21",
     "@hallelujahhomechurch/preferences": "0.6.7",
     "@hallelujahhomechurch/ui": "0.6.13",
     "@internationalized/date": "3.12.3",

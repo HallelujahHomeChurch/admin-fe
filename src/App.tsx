@@ -1,5 +1,5 @@
 import { BrandLoadingScreen, Button, Skeleton, ToastProvider } from '@hallelujahhomechurch/ui'
-import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router-dom'
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 
 import { AuthProvider, useAuth } from './auth/auth-context'
@@ -24,6 +24,8 @@ const PageEditorPage = lazy(() => import('./pages/pages/PageEditorPage').then((m
 const PageListPage = lazy(() => import('./pages/pages/PageListPage').then((module) => ({ default: module.PageListPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
 const MediaSyncPage = lazy(() => import('./pages/MediaSyncPage').then((module) => ({ default: module.MediaSyncPage })))
+const MeetingListPage = lazy(() => import('./pages/operations/MeetingListPage').then((module) => ({ default: module.MeetingListPage })))
+const MeetingEditorPage = lazy(() => import('./pages/operations/MeetingEditorPage').then((module) => ({ default: module.MeetingEditorPage })))
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
 const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module) => ({ default: module.UserDetailPage })))
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
@@ -72,9 +74,15 @@ function AppRoutes() {
                 <Route path="/access" element={<Deferred><AccessPage /></Deferred>} />
                 <Route path="/access/roles/:roleId" element={<Deferred><RoleDetailPage /></Deferred>} />
               </Route>
-              <Route element={<RequireCapability capability={routeCapabilities['/media-sync']} />}>
-                <Route path="/media-sync" element={<Deferred><MediaSyncPage /></Deferred>} />
-                <Route path="/media-sync/:collectionId" element={<Deferred><MediaSyncPage /></Deferred>} />
+              <Route element={<RequireCapability capability={routeCapabilities['/operations/meetings']} />}>
+                <Route path="/operations/meetings" element={<Deferred><MeetingListPage /></Deferred>} />
+                <Route path="/operations/meetings/:meetingId" element={<Deferred><MeetingEditorPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/operations/media-sync']} />}>
+                <Route path="/operations/media-sync" element={<Deferred><MediaSyncPage /></Deferred>} />
+                <Route path="/operations/media-sync/:collectionId" element={<Deferred><MediaSyncPage /></Deferred>} />
+                <Route path="/media-sync" element={<Navigate to="/operations/media-sync" replace />} />
+                <Route path="/media-sync/:collectionId" element={<LegacyMediaSyncRedirect />} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
@@ -152,6 +160,11 @@ function PublicSiteRedirect({ redirect }: { redirect: () => void }) {
 function RequireCapability({ capability }: { capability: AdminCapability }) {
   const { profile } = useAuth()
   return hasCapability(profile, capability) ? <Outlet /> : <Navigate to="/forbidden" replace />
+}
+
+function LegacyMediaSyncRedirect() {
+  const { collectionId } = useParams()
+  return <Navigate to={`/operations/media-sync/${encodeURIComponent(collectionId ?? '')}`} replace />
 }
 
 export default App

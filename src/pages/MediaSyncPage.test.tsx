@@ -14,6 +14,11 @@ const refreshAccessToken = vi.fn(async () => {
   currentAccessToken = 'fresh-token'
   return currentAccessToken
 })
+const cmsApi = {
+  listMeetings: vi.fn().mockResolvedValue([]),
+  listPublicMeetings: vi.fn().mockResolvedValue([]),
+  getMeeting: vi.fn(),
+}
 const role = {
   id: '018f0000-0000-7000-8000-000000000002',
   type: 'role' as const,
@@ -22,6 +27,7 @@ const role = {
 
 vi.mock('../auth/auth-context', () => ({
   useAuth: () => ({
+    cmsApi,
     getAccessToken,
     refreshAccessToken,
     logout: vi.fn(),
@@ -50,6 +56,9 @@ describe('MediaSyncPage', () => {
   beforeEach(() => {
     currentAccessToken = 'access-token'
     refreshAccessToken.mockClear()
+    cmsApi.listMeetings.mockReset().mockResolvedValue([])
+    cmsApi.listPublicMeetings.mockReset().mockResolvedValue([])
+    cmsApi.getMeeting.mockReset()
     vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
   })
 
@@ -98,6 +107,20 @@ describe('MediaSyncPage', () => {
       'Bearer fresh-token',
       'Bearer fresh-token',
     ])
+  })
+
+  it('cross-links linked meetings and their next quick sync window', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false })))
+    cmsApi.listMeetings.mockResolvedValue([{ id: 'meeting-1', key: 'sunday', name: 'Sunday Service' }])
+    cmsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'] })
+    cmsApi.listPublicMeetings.mockResolvedValue([{ key: 'sunday', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } }])
+
+    renderPage('/operations/media-sync/collection-1')
+
+    const card = (await screen.findByRole('heading', { name: 'linkedMeetings' })).closest('.media-sync-card') as HTMLElement
+    expect(within(card).getByRole('link', { name: 'Sunday Service' })).toHaveAttribute('href', '/operations/meetings/meeting-1')
+    expect(card).toHaveTextContent('mediaSyncQuickWindow')
+    expect(card).toHaveTextContent('2026')
   })
 
   it('loads every collection cursor page into one management list', async () => {
@@ -164,7 +187,7 @@ describe('MediaSyncPage', () => {
       hasMore: false,
     })))
 
-    renderPage('/media-sync?q=Youth')
+    renderPage('/operations/media-sync?q=Youth')
 
     expect(await screen.findByText('Youth media')).toBeInTheDocument()
     expect(screen.queryByText('Sunday media')).not.toBeInTheDocument()
@@ -212,7 +235,7 @@ describe('MediaSyncPage', () => {
       collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
     }], hasMore: false })))
 
-    renderPage('/media-sync/collection-1', true)
+    renderPage('/operations/media-sync/collection-1', true)
 
     await screen.findByRole('heading', { name: 'Sunday media', level: 1 })
     await userEvent.click(screen.getByRole('button', { name: 'searchMediaLibrary' }))
@@ -248,7 +271,7 @@ describe('MediaSyncPage', () => {
       binding: { groupId: 'group-1', groupDisplayName: 'Sunday group', boundAt: '2026-08-16T00:30:00.000Z' },
     }], hasMore: false })))
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
 
     expect(await screen.findByRole('heading', { name: 'Sunday media', level: 1 })).toBeInTheDocument()
     expect(screen.getAllByText('mediaSyncBound')).toHaveLength(1)
@@ -302,7 +325,7 @@ describe('MediaSyncPage', () => {
       hasMore: false,
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
 
     const retentionSection = (await screen.findByRole('spinbutton', { name: 'retentionDays' }))
       .closest('.media-sync-retention-section')
@@ -316,7 +339,7 @@ describe('MediaSyncPage', () => {
       collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
     }], hasMore: false })))
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
 
     await userEvent.click(await screen.findByRole('button', { name: 'deleteMediaCollection' }))
     await userEvent.click(screen.getByRole('button', { name: 'delete' }))
@@ -343,7 +366,7 @@ describe('MediaSyncPage', () => {
       hasMore: false,
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
 
     expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
     await userEvent.click(screen.getByRole('button', { name: 'viewMode' }))
@@ -356,7 +379,7 @@ describe('MediaSyncPage', () => {
       collection: collection('collection-1', 'Sunday media'), acls: [], binding: null,
     }], hasMore: false })))
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
 
     const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
     await userEvent.clear(input)
@@ -375,12 +398,12 @@ describe('MediaSyncPage', () => {
       hasMore: false,
     })
 
-    const { router } = renderPage('/media-sync/collection-1')
+    const { router } = renderPage('/operations/media-sync/collection-1')
     const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
     await userEvent.clear(input)
     await userEvent.type(input, '7')
 
-    await act(async () => router.navigate('/media-sync/collection-2'))
+    await act(async () => router.navigate('/operations/media-sync/collection-2'))
 
     expect(await screen.findByRole('heading', { name: 'Youth media', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
@@ -408,7 +431,7 @@ describe('MediaSyncPage', () => {
       retentionDays: 30,
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
     await userEvent.clear(input)
     await userEvent.type(input, '30')
@@ -434,7 +457,7 @@ describe('MediaSyncPage', () => {
     const pending = deferred<ReturnType<typeof collection>>()
     vi.spyOn(MediaSyncApi.prototype, 'updateCollectionRetention').mockImplementation(() => pending.promise)
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     const input = await screen.findByRole('spinbutton', { name: 'retentionDays' })
     await userEvent.clear(input)
     await userEvent.type(input, '30')
@@ -473,7 +496,7 @@ describe('MediaSyncPage', () => {
       hasMore: false,
     }))
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     const aclList = await screen.findByRole('list')
     await waitFor(() => expect(within(aclList).getByText('Ada Lovelace')).toBeInTheDocument())
     expect(within(aclList).queryByText('ada@example.com')).not.toBeInTheDocument()
@@ -518,7 +541,7 @@ describe('MediaSyncPage', () => {
       acl: { ...acl('acl-role', 'role', role.id), revokedAt: '2026-08-18T00:00:00.000Z' },
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     const revokeButton = await screen.findByRole('button', { name: `revoke ${role.displayName}` })
     expect(screen.queryByText(role.id)).not.toBeInTheDocument()
     await userEvent.click(revokeButton)
@@ -541,7 +564,7 @@ describe('MediaSyncPage', () => {
       acl: acl('acl-role', 'role', role.id),
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     await screen.findByRole('heading', { name: 'Sunday media' })
     await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
     await userEvent.click(await screen.findByRole('option', { name: 'Worship Team' }))
@@ -565,7 +588,7 @@ describe('MediaSyncPage', () => {
       hasMore: false,
     }))
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     await screen.findByRole('heading', { name: 'Sunday media' })
     await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
     const input = screen.getByRole('searchbox', { name: 'mediaSyncSearchSubjects' })
@@ -597,7 +620,7 @@ describe('MediaSyncPage', () => {
       }
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     await act(async () => undefined)
     expect(screen.getByRole('heading', { name: 'Sunday media' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
@@ -645,7 +668,7 @@ describe('MediaSyncPage', () => {
       acl: acl('acl-user', 'user', subject.id),
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     await screen.findByRole('heading', { name: 'Sunday media' })
     await userEvent.click(screen.getByRole('button', { name: /mediaSyncSearchSubjects/ }))
     await userEvent.click(await screen.findByRole('option', { name: /Grace Hopper/ }))
@@ -671,7 +694,7 @@ describe('MediaSyncPage', () => {
       return { collection: collection('collection-1', 'Sunday media'), acl: { ...acl('acl-user', 'user', 'missing-user'), revokedAt: '2026-08-18T00:00:00.000Z' } }
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'revoke mediaSyncUnavailableSubject' }))
     expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
@@ -708,7 +731,7 @@ describe('MediaSyncPage', () => {
       acl: { ...acl('acl-two', 'user', userTwo), revokedAt: '2026-08-18T00:00:00.000Z' },
     })
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     await waitFor(() => expect(within(screen.getByRole('list')).getByText('Ada Lovelace')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'revoke Grace Hopper' }))
 
@@ -725,7 +748,7 @@ describe('MediaSyncPage', () => {
         pendingBinding: { expiresAt: '2026-08-16T01:00:00.000Z' },
       }], hasMore: false }))
       .mockResolvedValueOnce(json({ csrf_token: 'csrf-1' }))
-      .mockResolvedValueOnce(json({ command: '/media-sync NEW-CODE', expiresAt: '2026-08-16T02:00:00.000Z' }, 201))
+      .mockResolvedValueOnce(json({ command: '/operations/media-sync NEW-CODE', expiresAt: '2026-08-16T02:00:00.000Z' }, 201))
       .mockResolvedValueOnce(json({ collections: [{
         collection: collection('collection-1', 'Sunday media'),
         acls: [],
@@ -734,12 +757,12 @@ describe('MediaSyncPage', () => {
       }], hasMore: false }))
     vi.stubGlobal('fetch', fetcher)
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     expect(await screen.findByText('mediaSyncPending')).toBeInTheDocument()
     expect(screen.getByText(/2026-08-16T01:00:00.000Z/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'reissueBindingCode' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'reissueBindingCode' }))
-    expect(await screen.findByDisplayValue('/media-sync NEW-CODE')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('/operations/media-sync NEW-CODE')).toBeInTheDocument()
 
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByRole('button', { name: 'copyBindingCode' })).toBeInTheDocument()
@@ -768,7 +791,7 @@ describe('MediaSyncPage', () => {
       }], hasMore: false }))
     vi.stubGlobal('fetch', fetcher)
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     expect(await screen.findByText('mediaSyncPending')).toBeInTheDocument()
     await act(() => vi.advanceTimersByTimeAsync(10_000))
 
@@ -783,10 +806,10 @@ describe('MediaSyncPage', () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false }))
       .mockResolvedValueOnce(json({ csrf_token: 'csrf-1' }))
-      .mockResolvedValueOnce(json({ error: 'binding_code_already_issued', command: '/media-sync SECRET' }, 409))
+      .mockResolvedValueOnce(json({ error: 'binding_code_already_issued', command: '/operations/media-sync SECRET' }, 409))
     vi.stubGlobal('fetch', fetcher)
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
     await userEvent.click(await screen.findByRole('button', { name: 'issueBindingCode' }))
     await userEvent.click(screen.getByRole('button', { name: 'issueBindingCode' }))
 
@@ -798,7 +821,7 @@ describe('MediaSyncPage', () => {
   it('shows the load error and retry action on a failed detail request', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')))
 
-    renderPage('/media-sync/collection-1')
+    renderPage('/operations/media-sync/collection-1')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('loadMediaSyncError')
     expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
@@ -848,18 +871,18 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function renderPage(initialEntry = '/media-sync', withLayout = false) {
+function renderPage(initialEntry = '/operations/media-sync', withLayout = false) {
   const router = createMemoryRouter([
     ...(withLayout ? [{
       path: '/',
       element: <AppLayout />,
       children: [
-        { path: 'media-sync', element: <MediaSyncPage /> },
-        { path: 'media-sync/:collectionId', element: <MediaSyncPage /> },
+        { path: 'operations/media-sync', element: <MediaSyncPage /> },
+        { path: 'operations/media-sync/:collectionId', element: <MediaSyncPage /> },
       ],
     }] : [
-      { path: '/media-sync', element: <MediaSyncPage /> },
-      { path: '/media-sync/:collectionId', element: <MediaSyncPage /> },
+      { path: '/operations/media-sync', element: <MediaSyncPage /> },
+      { path: '/operations/media-sync/:collectionId', element: <MediaSyncPage /> },
     ]),
   ], { initialEntries: [initialEntry] })
   return { ...render(<ToastProvider dismissLabel="close"><RouterProvider router={router} /></ToastProvider>), router }

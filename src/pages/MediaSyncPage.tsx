@@ -42,7 +42,7 @@ function subjectKey(type: 'user' | 'role', id: string) {
 }
 
 export function MediaSyncPage() {
-  const { getAccessToken, refreshAccessToken } = useAuth()
+  const { cmsApi, getAccessToken, refreshAccessToken } = useAuth()
   const { messages } = useLocale()
   const { collectionId } = useParams()
   const navigate = useNavigate()
@@ -72,6 +72,7 @@ export function MediaSyncPage() {
   const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
   const [issuingCode, setIssuingCode] = useState(false)
+  const [linkedMeetings, setLinkedMeetings] = useState<{ id: string; name: string; nextOccurrence?: string }[]>([])
   const active = useRef(true)
 
   useLayoutEffect(() => {
@@ -171,6 +172,19 @@ export function MediaSyncPage() {
   const selected = collectionId
     ? collections.find((item) => item.collection.id === collectionId) ?? null
     : null
+
+  useEffect(() => {
+    setLinkedMeetings([])
+    if (!collectionId) return
+    const controller = new AbortController()
+    void Promise.all([cmsApi.listMeetings({ signal: controller.signal }), cmsApi.listPublicMeetings(controller.signal)]).then(async ([meetingItems, publicItems]) => {
+      const details = await Promise.all(meetingItems.map((item) => cmsApi.getMeeting(item.id, controller.signal)))
+      if (controller.signal.aborted) return
+      const publicByKey = new Map(publicItems.map((item) => [item.key, item]))
+      setLinkedMeetings(details.filter((item) => item.collectionIds.includes(collectionId)).map((item) => ({ id: item.id, name: item.name, ...(publicByKey.get(item.key)?.nextOccurrence?.startsAt ? { nextOccurrence: publicByKey.get(item.key)!.nextOccurrence!.startsAt } : {}) })))
+    }).catch(() => undefined)
+    return () => controller.abort()
+  }, [cmsApi, collectionId])
   const activeAcls = useMemo(
     () => selected?.acls.filter((acl) => !acl.revokedAt) ?? [],
     [selected],
@@ -289,6 +303,7 @@ export function MediaSyncPage() {
       error={error}
       item={selected}
       loading={loading}
+      linkedMeetings={linkedMeetings}
       messages={messages}
       subjectQuery={subjectQuery}
       subjectItems={subjectItems}
@@ -308,7 +323,7 @@ export function MediaSyncPage() {
       onDelete={(item) =>
         void mutate(() => mediaApi.deleteCollection(item.collection.id, newKey()), {
           closeDialog: false,
-          after: () => navigate('/media-sync'),
+          after: () => navigate('/operations/media-sync'),
         })
       }
       onIssueCode={(item) => setDialog({ kind: 'binding', item })}
@@ -343,7 +358,7 @@ export function MediaSyncPage() {
       onCreate={() => setDialog({ kind: 'create' })}
       onManage={(item) => {
         void load().then((loaded) => {
-          if (active.current && loaded) navigate(`/media-sync/${encodeURIComponent(item.collection.id)}`)
+          if (active.current && loaded) navigate(`/operations/media-sync/${encodeURIComponent(item.collection.id)}`)
         })
       }}
       onRetry={() => void load()}
@@ -505,6 +520,7 @@ type MediaSyncDetailProps = {
   error: string | null
   item: MediaSyncManagedCollection | null
   loading: boolean
+  linkedMeetings: { id: string; name: string; nextOccurrence?: string }[]
   messages: AdminMessages
   mediaApi: MediaSyncApi
   subjectQuery: string
@@ -529,6 +545,7 @@ function MediaSyncDetail({
   error,
   item,
   loading,
+  linkedMeetings,
   messages,
   mediaApi,
   subjectQuery,
@@ -565,7 +582,7 @@ function MediaSyncDetail({
       <section className="page-stack">
         <div className="error-notice" role="alert">
           <span>{messages.mediaCollectionNotFound}</span>
-          <Link className="hhc-button hhc-button--outline hhc-button--sm" to="/media-sync">
+          <Link className="hhc-button hhc-button--outline hhc-button--sm" to="/operations/media-sync">
             {messages.back}
           </Link>
         </div>
@@ -582,7 +599,7 @@ function MediaSyncDetail({
         <Link
           aria-label={messages.back}
           className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action"
-          to="/media-sync"
+          to="/operations/media-sync"
         >
           <ArrowLeft size={17} aria-hidden="true" />
           <span className="mobile-action-label">{messages.back}</span>
@@ -755,6 +772,12 @@ function MediaSyncDetail({
           ) : (
             <p className="media-sync-empty-state">{messages.mediaSyncNoAcl}</p>
           )}
+          </Card.Content>
+        </Card>
+        <Card className="media-sync-card media-sync-meetings-card">
+          <Card.Header><Card.Title>{messages.linkedMeetings}</Card.Title></Card.Header>
+          <Card.Content className="media-sync-card-content">
+            {linkedMeetings.length ? <ul className="operations-linked-meetings">{linkedMeetings.map((meeting) => <li key={meeting.id}><Link to={`/operations/meetings/${encodeURIComponent(meeting.id)}`}>{meeting.name}</Link><span>{messages.mediaSyncQuickWindow}: {meeting.nextOccurrence ? new Date(meeting.nextOccurrence).toLocaleString() : '—'}</span></li>)}</ul> : <p>{messages.noLinkedMeetings}</p>}
           </Card.Content>
         </Card>
         </div>

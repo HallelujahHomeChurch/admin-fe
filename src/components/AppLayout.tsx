@@ -26,8 +26,9 @@ const navGroups = [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
   ] },
-  { label: 'lineServices', collapsible: true, items: [
-    { to: '/media-sync', label: 'mediaSync', icon: FolderCog, capability: routeCapabilities['/media-sync'] },
+  { label: 'operationsManagement', collapsible: true, items: [
+    { to: '/operations/meetings', label: 'meetings', icon: CalendarClock, capability: routeCapabilities['/operations/meetings'] },
+    { to: '/operations/media-sync', label: 'mediaSync', icon: FolderCog, capability: routeCapabilities['/operations/media-sync'] },
   ] },
 ] as const
 
@@ -142,9 +143,9 @@ function HeaderSearch() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { messages } = useLocale()
   const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
-  const isMediaSyncRoute = location.pathname === '/media-sync'
-  const isMediaSyncDetail = location.pathname.startsWith('/media-sync/')
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/media-sync'].includes(location.pathname) || isMediaSyncDetail ? 'q' : null
+  const isMediaSyncRoute = location.pathname === '/operations/media-sync'
+  const isMediaSyncDetail = location.pathname.startsWith('/operations/media-sync/')
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/operations/media-sync'].includes(location.pathname) || isMediaSyncDetail ? 'q' : null
   const label = searchKey === 'search' ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollections : messages.searchContent
   const placeholder = searchKey === 'search' ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollectionsPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
