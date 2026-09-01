@@ -11,6 +11,8 @@ export const routeCapabilities = {
   '/users': 'users:read',
   '/access': 'rbac:read',
   '/media-sync': 'media-sync:manage',
+  '/operations/meetings': 'cms:read',
+  '/operations/media-sync': 'media-sync:manage',
 } as const satisfies Record<string, AdminCapability>
 
 export function hasPermission(profile: Profile | null, permission: string) {

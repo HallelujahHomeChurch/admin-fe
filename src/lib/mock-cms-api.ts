@@ -19,6 +19,16 @@ import type {
   CampaignSchedule,
   CampaignScheduleInput,
   CampaignTranslationTargetLocale,
+  ChurchUnit,
+  ChurchUnitInput,
+  Meeting,
+  MeetingDetail,
+  MeetingInput,
+  MeetingOccurrenceOverrideInput,
+  OperationsResource,
+  OperationsResourceInput,
+  OperationsStatusAction,
+  PublicMeeting,
 } from './cms-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
@@ -84,6 +94,16 @@ const initialCampaignSchedules: CampaignSchedule[] = [{
 }]
 let campaigns = structuredClone(initialCampaigns)
 let campaignSchedules = structuredClone(initialCampaignSchedules)
+const initialChurchUnits: ChurchUnit[] = [{ id: 'unit-main', key: 'main', name: '台北主堂', status: 'active', version: 1 }]
+const initialOperationsResources: OperationsResource[] = [{ id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }]
+const initialMeetings: MeetingDetail[] = [{
+  id: 'meeting-sunday', key: 'sunday-service', name: '主日聚會', description: '每週主日聚會', churchUnitId: 'unit-main', venueResourceId: 'venue-sanctuary', timezone: 'Asia/Taipei',
+  schedule: { type: 'weekly', daysOfWeek: [0], startTime: '10:00' }, durationMinutes: 90, visibility: 'public', status: 'active', version: 1,
+  overrides: [], collectionIds: ['collection-1'],
+}]
+let churchUnits = structuredClone(initialChurchUnits)
+let operationsResources = structuredClone(initialOperationsResources)
+let meetings = structuredClone(initialMeetings)
 const newsImageUsages = new Map<string, 'detail' | 'home'>()
 
 export function resetMockCmsApi() {
@@ -91,10 +111,33 @@ export function resetMockCmsApi() {
   contentItems = structuredClone(initialContentItems)
   campaigns = structuredClone(initialCampaigns)
   campaignSchedules = structuredClone(initialCampaignSchedules)
+  churchUnits = structuredClone(initialChurchUnits)
+  operationsResources = structuredClone(initialOperationsResources)
+  meetings = structuredClone(initialMeetings)
   newsImageUsages.clear()
 }
 
 export class MockCmsApi {
+  async listPublicMeetings(): Promise<PublicMeeting[]> {
+    return meetings.filter((item) => item.status === 'active' && item.visibility === 'public').map((item) => ({
+      key: item.key, name: item.name, description: item.description, timezone: item.timezone, schedule: structuredClone(item.schedule), durationMinutes: item.durationMinutes,
+      nextOccurrence: { occurrenceId: `mock-${item.id}`, meetingKey: item.key, startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T03:30:00Z', status: 'scheduled' },
+    }))
+  }
+  async listChurchUnits(params: { includeArchived?: boolean } = {}) { return structuredClone(churchUnits.filter((item) => params.includeArchived || item.status !== 'archived')) }
+  async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1 }; churchUnits.push(item); return structuredClone(item) }
+  async setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) { const item = findChurchUnit(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
+  async listOperationsResources(params: { includeArchived?: boolean } = {}) { return structuredClone(operationsResources.filter((item) => params.includeArchived || item.status !== 'archived')) }
+  async createOperationsResource(input: OperationsResourceInput) { const item: OperationsResource = { ...structuredClone(input), id: crypto.randomUUID(), reservationEnabled: false, status: 'active', version: 1 }; operationsResources.push(item); return structuredClone(item) }
+  async setOperationsResourceStatus(id: string, version: number, action: OperationsStatusAction) { const item = findOperationsResource(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
+  async listMeetings(params: { includeArchived?: boolean } = {}): Promise<Meeting[]> { return structuredClone(meetings.filter((item) => params.includeArchived || item.status !== 'archived').map(({ overrides: _overrides, collectionIds: _collectionIds, ...item }) => item)) }
+  async getMeeting(id: string) { return structuredClone(findMeeting(id)) }
+  async createMeeting(input: MeetingInput) { const item: MeetingDetail = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1, overrides: [], collectionIds: [] }; meetings.unshift(item); return structuredClone(item) }
+  async updateMeeting(id: string, version: number, input: MeetingInput) { const item = findMeeting(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { version: item.version + 1 }); return structuredClone(item) }
+  async setMeetingStatus(id: string, version: number, action: OperationsStatusAction) { const item = findMeeting(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
+  async putMeetingOccurrenceOverride(id: string, date: string, version: number, input: MeetingOccurrenceOverrideInput) { const item = findMeeting(id); requireVersion(item, version); const previous = item.overrides.find((value) => value.occurrenceDate === date); const override = { ...structuredClone(input), meetingId: id, occurrenceDate: date, version: (previous?.version ?? 0) + 1 }; item.overrides = [...item.overrides.filter((value) => value.occurrenceDate !== date), override]; item.version++; return structuredClone(override) }
+  async deleteMeetingOccurrenceOverride(id: string, date: string, version: number) { const item = findMeeting(id); requireVersion(item, version); item.overrides = item.overrides.filter((value) => value.occurrenceDate !== date); item.version++; return structuredClone(item) }
+  async replaceMeetingCollectionBindings(id: string, version: number, collectionIds: string[]) { const item = findMeeting(id); requireVersion(item, version); item.collectionIds = [...collectionIds]; item.version++; return structuredClone(item) }
   async listCampaigns(page = 1, perPage = 20, query = '') {
     const normalized = query.trim().toLocaleLowerCase()
     const filtered = normalized ? campaigns.filter((item) => `${item.name} ${Object.values(item.translations).map((value) => `${value.subject} ${value.body}`).join(' ')}`.toLocaleLowerCase().includes(normalized)) : campaigns
@@ -341,6 +384,11 @@ function findContent(module: ContentModule, id: string) {
 }
 function findCampaign(id: string) { const item = campaigns.find((value) => value.id === id); if (!item) throw new Error('Campaign not found'); return item }
 function findCampaignSchedule(id: string) { const item = campaignSchedules.find((value) => value.id === id); if (!item) throw new Error('Schedule not found'); return item }
+function findChurchUnit(id: string) { const item = churchUnits.find((value) => value.id === id); if (!item) throw new Error('Church unit not found'); return item }
+function findOperationsResource(id: string) { const item = operationsResources.find((value) => value.id === id); if (!item) throw new Error('Operations resource not found'); return item }
+function findMeeting(id: string) { const item = meetings.find((value) => value.id === id); if (!item) throw new Error('Meeting not found'); return item }
+function requireVersion(item: { version: number }, version: number) { if (item.version !== version) throw new CmsApiError(412, 'version_mismatch', 'The item changed.') }
+function statusForAction(action: OperationsStatusAction) { return action === 'pause' ? 'paused' as const : action === 'archive' ? 'archived' as const : 'active' as const }
 function previewCampaignSource(item: Campaign | CampaignSchedule, version: number, targetLocale: CampaignTranslationTargetLocale, replaceExisting: boolean): TranslationPreview {
   if (item.version !== version) throw new CmsApiError(412, 'version_mismatch', 'Translation preview unavailable.')
   if (item.translations[targetLocale] && !replaceExisting) throw new CmsApiError(409, 'translation_exists', 'Translation preview unavailable.')
