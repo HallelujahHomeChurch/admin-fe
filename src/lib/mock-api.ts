@@ -3,6 +3,10 @@ import type {
   AdminUserDetail,
   AdminUserListResponse,
   AdminUserSummary,
+  AdminCapabilities,
+  DSRAdminRequestList,
+  DSRRequest,
+  DSROwner,
   Permission,
   Profile,
   Role,
@@ -100,6 +104,13 @@ const users: AdminUserDetail[] = [
   },
 ]
 
+const dsrRequest: DSRRequest = {
+  id: '019c0000-0000-7000-8000-000000000001', request_type: 'correction', status: 'in_review',
+  identity_verified_at: now, submitted_at: now, version: 1,
+  executions: [{ owner: 'website_manual', action: 'correct', status: 'manual', attempt_count: 0, result_summary: { reason_codes: ['DSR_WEBSITE_MANUAL_REVIEW_REQUIRED'] }, updated_at: now }],
+  events: [{ actor_type: 'subject', action: 'submitted', created_at: now }],
+}
+
 export class MockAdminApi {
   async getSession(): Promise<AccountSession> {
     return { authenticated: true as const, user: {
@@ -132,6 +143,10 @@ export class MockAdminApi {
       roles: ['admin'],
       permissions: ['*'],
     }
+  }
+
+  async getCapabilities(): Promise<AdminCapabilities> {
+    return { dsr: { enabled: true } }
   }
 
   async logout() {
@@ -183,6 +198,21 @@ export class MockAdminApi {
     if (index < 0) throw new Error('User not found')
     users.splice(index, 1)
   }
+
+  async listDSRRequests(params: { page?: number; perPage?: number } = {}): Promise<DSRAdminRequestList> {
+    const page = params.page ?? 1
+    return { requests: page === 1 ? [structuredClone(dsrRequest)] : [], page, per_page: params.perPage ?? 20 }
+  }
+
+  async getDSRRequest(requestID: string) {
+    if (requestID !== dsrRequest.id) throw new Error('DSR request not found')
+    return structuredClone(dsrRequest)
+  }
+
+  async approveDSRRequest(_requestID: string, _version: number) { return { ...structuredClone(dsrRequest), status: 'processing' as const, version: 2 } }
+  async rejectDSRRequest(_requestID: string, _version: number, reasonCode: string) { return { ...structuredClone(dsrRequest), status: 'rejected' as const, rejected_reason_code: reasonCode, version: 2 } }
+  async retryDSRExecution(_requestID: string, _owner: DSROwner, _version: number) { return { ...structuredClone(dsrRequest), status: 'processing' as const, version: 2 } }
+  async resolveDSRExecution() { return { resolved: true, request_completed: false } }
 
   async assignRolesToUser(userID: string, roleIDs: string[]) {
     const user = mustFindUser(userID)

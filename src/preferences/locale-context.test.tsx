@@ -28,6 +28,11 @@ function MediaFolderPresentationMessages() {
   </>
 }
 
+function DSRMessages() {
+  const { messages } = useLocale()
+  return <><h1>{messages.dataRequests}</h1><p>{messages.dsrStatusActionRequired}</p><p>{messages.dsrTypeRestrictProcessing}</p></>
+}
+
 describe('LocaleProvider retention warning', () => {
   afterEach(() => {
     cleanup()
@@ -82,5 +87,17 @@ describe('LocaleProvider retention warning', () => {
     expect(screen.getByText(retention)).toBeInTheDocument()
     expect(screen.getByText(retentionPeriod)).toBeInTheDocument()
     expect(screen.getByText(permanent)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['zh-Hant', '資料請求', '需要處理', '限制處理'],
+    ['zh-Hans', '资料请求', '需要处理', '限制处理'],
+    ['en', 'Data requests', 'Action required', 'Restrict processing'],
+  ] as const)('provides neutral DSR operations labels in %s', (locale, title, status, type) => {
+    document.cookie = `hhc_admin_locale=${locale}; Path=/`
+    render(<LocaleProvider><DSRMessages /></LocaleProvider>)
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+    expect(screen.getByText(status)).toBeInTheDocument()
+    expect(screen.getByText(type)).toBeInTheDocument()
   })
 })

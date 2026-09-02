@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { hasConsoleAccess, hasPermission, routeCapabilities } from './access-control'
+import { hasCapability, hasConsoleAccess, hasPermission, routeCapabilities } from './access-control'
 
 describe('canonical Admin access control', () => {
   it('maps reader routes to their bounded read permissions', () => {
@@ -29,5 +29,12 @@ describe('canonical Admin access control', () => {
       expect(hasConsoleAccess({ id: '1', email: 'a', permissions: [permission] })).toBe(true)
     }
     expect(hasConsoleAccess({ id: '1', email: 'a', roles: ['user'], permissions: [] })).toBe(false)
+  })
+
+  it('gates DSR routes with only DSR permissions', () => {
+    expect(routeCapabilities['/data-requests']).toBe('dsr:read')
+    expect(hasCapability({ id: '1', email: 'a', permissions: ['dsr:read'] }, 'dsr:read')).toBe(true)
+    expect(hasCapability({ id: '1', email: 'a', permissions: ['dsr:manage'] }, 'dsr:read')).toBe(true)
+    expect(hasCapability({ id: '1', email: 'a', permissions: ['users:manage'] }, 'dsr:read')).toBe(false)
   })
 })
