@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { DSRRequest } from '../lib/api'
+import { ApiError, type DSRRequest } from '../lib/api'
+import { MockAdminApi } from '../lib/mock-api'
 import { LocaleProvider } from '../preferences/locale-context'
 import { DataRequestsPage } from './DataRequestsPage'
 
@@ -20,13 +21,19 @@ vi.mock('../auth/auth-context', () => ({
 }))
 
 const request: DSRRequest = {
-  id: '019c-request-1', request_type: 'erasure', status: 'in_review', identity_verified_at: '2026-09-02T01:00:00Z',
+  id: '019c-request-1', request_type: 'correction', status: 'in_review', identity_verified_at: '2026-09-02T01:00:00Z',
   submitted_at: '2026-09-02T01:00:00Z', version: 7,
-  executions: [
-    { owner: 'engagement', action: 'erase', status: 'failed', attempt_count: 2, result_summary: {}, last_error_code: 'DSR_OWNER_ACTION_REQUIRED' },
-    { owner: 'website_manual', action: 'erase', status: 'manual', attempt_count: 0, result_summary: { reason_codes: ['DSR_WEBSITE_MANUAL_REVIEW_REQUIRED'] } },
-  ],
+  executions: [{ owner: 'website_manual', action: 'correct', status: 'manual', attempt_count: 0, result_summary: { reason_codes: ['DSR_WEBSITE_MANUAL_REVIEW_REQUIRED'] } }],
   events: [{ actor_type: 'subject', action: 'submitted', created_at: '2026-09-02T01:00:00Z' }],
+}
+
+const retryableRequest: DSRRequest = {
+  ...request, id: '019c-request-retry', request_type: 'access_export', status: 'action_required',
+  executions: [{ owner: 'engagement', action: 'export', status: 'failed', attempt_count: 2, result_summary: {}, last_error_code: 'DSR_OWNER_ACTION_REQUIRED' }],
+}
+
+const resolvableRequest: DSRRequest = {
+  ...request, id: '019c-request-resolve', status: 'processing',
 }
 
 beforeEach(() => {
@@ -60,29 +67,61 @@ describe('DataRequestsPage', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
   })
 
-  it('allows dsr manage users to approve reject retry and resolve', async () => {
+  it.each([
+    [{ ...request, request_type: 'correction' as const, status: 'submitted' as const }, true, true],
+    [request, true, true],
+    [{ ...request, request_type: 'erasure' as const }, true, true],
+    [{ ...request, request_type: 'erasure' as const, status: 'submitted' as const }, false, true],
+    [{ ...request, request_type: 'access_export' as const, status: 'submitted' as const }, false, true],
+    [{ ...request, status: 'processing' as const }, false, false],
+  ])('derives approve and reject controls from request type and state', async (fixture, approve, reject) => {
+    api.getDSRRequest.mockResolvedValue(fixture)
     renderPage()
     await openRequest()
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Resolve' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Approve' }) !== null).toBe(approve)
+    expect(screen.queryByRole('button', { name: 'Reject' }) !== null).toBe(reject)
+  })
+
+  it.each([
+    [retryableRequest, true],
+    [{ ...retryableRequest, status: 'processing' as const }, false],
+    [{ ...retryableRequest, executions: [{ ...retryableRequest.executions![0], status: 'running' as const }] }, false],
+  ])('shows retry only for a failed execution on an action-required request', async (fixture, visible) => {
+    api.getDSRRequest.mockResolvedValue(fixture)
+    renderPage()
+    await openRequest()
+    expect(screen.queryByRole('button', { name: 'Retry' }) !== null).toBe(visible)
+  })
+
+  it.each([
+    [resolvableRequest, true],
+    [{ ...resolvableRequest, status: 'action_required' as const }, false],
+    [{ ...resolvableRequest, executions: [{ ...resolvableRequest.executions![0], status: 'running' as const }] }, false],
+  ])('shows resolve only for a manual execution on a processing request', async (fixture, visible) => {
+    api.getDSRRequest.mockResolvedValue(fixture)
+    renderPage()
+    await openRequest()
+    expect(screen.queryByRole('button', { name: 'Resolve' }) !== null).toBe(visible)
   })
 
   it('targets one owner with its action and expected attempt', async () => {
+    api.getDSRRequest.mockResolvedValueOnce(retryableRequest)
     renderPage()
     await openRequest()
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(api.retryDSRExecution).toHaveBeenCalledWith('019c-request-1', 'engagement', 7)
+    expect(api.retryDSRExecution).toHaveBeenCalledWith('019c-request-retry', 'engagement', 7)
 
+    api.getDSRRequest.mockResolvedValueOnce(resolvableRequest)
+    await userEvent.click(screen.getByRole('button', { name: /019c-request-1/ }))
+    await screen.findByRole('button', { name: 'Resolve' })
     await userEvent.click(screen.getByRole('button', { name: 'Resolve' }))
     const dialog = await screen.findByRole('dialog', { name: 'Resolve owner execution' })
     await userEvent.selectOptions(within(dialog).getByLabelText('Outcome'), 'not_applicable')
     await userEvent.selectOptions(within(dialog).getByLabelText('Reason'), 'DSR_REQUEST_OUT_OF_SCOPE')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve owner execution' }))
 
-    expect(api.resolveDSRExecution).toHaveBeenCalledWith('019c-request-1', 'website_manual', {
-      version: 7, action: 'erase', expectedAttempt: 0, status: 'not_applicable', reasonCodes: ['DSR_REQUEST_OUT_OF_SCOPE'],
+    expect(api.resolveDSRExecution).toHaveBeenCalledWith('019c-request-resolve', 'website_manual', {
+      version: 7, action: 'correct', expectedAttempt: 0, status: 'not_applicable', reasonCodes: ['DSR_REQUEST_OUT_OF_SCOPE'],
     })
   })
 
@@ -98,6 +137,7 @@ describe('DataRequestsPage', () => {
   })
 
   it('requires destructive confirmation before erasure approval', async () => {
+    api.getDSRRequest.mockResolvedValue({ ...request, request_type: 'erasure' })
     renderPage()
     await openRequest()
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
@@ -112,6 +152,37 @@ describe('DataRequestsPage', () => {
     await openRequest()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.queryByText(/notes/i)).not.toBeInTheDocument()
+  })
+
+  it('reloads persisted mock state after an action', async () => {
+    const mock = new MockAdminApi()
+    api.listDSRRequests.mockImplementation((params) => mock.listDSRRequests(params))
+    api.getDSRRequest.mockImplementation((id) => mock.getDSRRequest(id))
+    api.approveDSRRequest.mockImplementation((id, version) => mock.approveDSRRequest(id, version))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: '019c0000-0000-7000-8000-000000000001' }))
+    await screen.findByRole('heading', { name: 'Request details' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Approve this request?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve request' }))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resolve' })).toBeInTheDocument()
+  })
+
+  it('reloads the request after an optimistic conflict', async () => {
+    api.approveDSRRequest.mockRejectedValue(new ApiError(409, 'changed', 'ACC_DSR_CONFLICT'))
+    renderPage()
+    await openRequest()
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Approve this request?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve request' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This request changed. The latest details were loaded.')
+    expect(api.getDSRRequest).toHaveBeenCalledTimes(2)
+    expect(api.listDSRRequests).toHaveBeenCalledTimes(2)
   })
 
   it('returns to the prior page when an inferred next page is empty', async () => {
