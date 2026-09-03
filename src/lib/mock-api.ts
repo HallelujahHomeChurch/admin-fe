@@ -1,12 +1,18 @@
 import type { AccountSession } from '@hallelujahhomechurch/account-client'
-import type {
-  AdminUserDetail,
-  AdminUserListResponse,
-  AdminUserSummary,
-  Permission,
-  Profile,
-  Role,
-  TokenResponse,
+import {
+  ApiError,
+  type AdminUserDetail,
+  type AdminUserListResponse,
+  type AdminUserSummary,
+  type AdminCapabilities,
+  type DSRAction,
+  type DSRAdminRequestList,
+  type DSRRequest,
+  type DSROwner,
+  type Permission,
+  type Profile,
+  type Role,
+  type TokenResponse,
 } from './api'
 
 const now = new Date().toISOString()
@@ -100,7 +106,19 @@ const users: AdminUserDetail[] = [
   },
 ]
 
+function createDSRRequests(): DSRRequest[] {
+  const base = () => ({ identity_verified_at: now, submitted_at: now, version: 1, events: [{ actor_type: 'subject' as const, action: 'submitted', created_at: now }] })
+  return [
+    { ...base(), id: '019c0000-0000-7000-8000-000000000001', request_type: 'correction', status: 'in_review', executions: [{ owner: 'website_manual', action: 'correct', status: 'manual', attempt_count: 0, result_summary: { reason_codes: ['DSR_WEBSITE_MANUAL_REVIEW_REQUIRED'] }, updated_at: now }] },
+    { ...base(), id: '019c0000-0000-7000-8000-000000000002', request_type: 'erasure', status: 'submitted', executions: [{ owner: 'account', action: 'erase', status: 'pending', attempt_count: 0, result_summary: {}, updated_at: now }] },
+    { ...base(), id: '019c0000-0000-7000-8000-000000000003', request_type: 'access_export', status: 'action_required', executions: [{ owner: 'engagement', action: 'export', status: 'failed', attempt_count: 2, result_summary: {}, last_error_code: 'DSR_OWNER_ACTION_REQUIRED', updated_at: now }] },
+    { ...base(), id: '019c0000-0000-7000-8000-000000000004', request_type: 'correction', status: 'processing', executions: [{ owner: 'account', action: 'correct', status: 'succeeded', attempt_count: 1, result_summary: {}, updated_at: now }, { owner: 'website_manual', action: 'correct', status: 'manual', attempt_count: 0, result_summary: { reason_codes: ['DSR_WEBSITE_MANUAL_REVIEW_REQUIRED'] }, updated_at: now }] },
+  ]
+}
+
 export class MockAdminApi {
+  private readonly dsrRequests = createDSRRequests()
+
   async getSession(): Promise<AccountSession> {
     return { authenticated: true as const, user: {
       id: users[0].id,
@@ -132,6 +150,10 @@ export class MockAdminApi {
       roles: ['admin'],
       permissions: ['*'],
     }
+  }
+
+  async getCapabilities(): Promise<AdminCapabilities> {
+    return { dsr: { enabled: true } }
   }
 
   async logout() {
@@ -182,6 +204,82 @@ export class MockAdminApi {
     const index = users.findIndex((item) => item.id === userID && item.email === confirmationEmail)
     if (index < 0) throw new Error('User not found')
     users.splice(index, 1)
+  }
+
+  async listDSRRequests(params: { requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
+    const page = params.page ?? 1
+    const perPage = params.perPage ?? 20
+    const filtered = this.dsrRequests.filter((request) => (!params.requestType || request.request_type === params.requestType) && (!params.status || request.status === params.status))
+    const start = (page - 1) * perPage
+    return { requests: structuredClone(filtered.slice(start, start + perPage)), page, per_page: perPage }
+  }
+
+  async getDSRRequest(requestID: string) {
+    return structuredClone(this.findDSRRequest(requestID))
+  }
+
+  async approveDSRRequest(requestID: string, version: number) {
+    const request = this.findDSRRequest(requestID)
+    const validState = request.request_type === 'correction' && ['submitted', 'in_review'].includes(request.status) || request.request_type === 'erasure' && request.status === 'in_review'
+    if (request.version !== version || !validState) throw dsrConflict()
+    request.status = 'processing'
+    request.version++
+    request.approved_at = now
+    request.started_at = now
+    request.events?.push({ actor_type: 'administrator', action: 'approved', created_at: now })
+    return structuredClone(request)
+  }
+
+  async rejectDSRRequest(requestID: string, version: number, reasonCode: string) {
+    if (!['DSR_IDENTITY_UNVERIFIED', 'DSR_REQUEST_OUT_OF_SCOPE', 'DSR_REQUEST_DUPLICATE', 'DSR_REQUEST_INVALID'].includes(reasonCode)) throw dsrInvalid()
+    const request = this.findDSRRequest(requestID)
+    if (request.version !== version || !['submitted', 'in_review'].includes(request.status)) throw dsrConflict()
+    request.status = 'rejected'
+    request.version++
+    request.rejected_reason_code = reasonCode
+    request.events?.push({ actor_type: 'administrator', action: 'rejected', reason_code: reasonCode, created_at: now })
+    return structuredClone(request)
+  }
+
+  async retryDSRExecution(requestID: string, owner: DSROwner, version: number) {
+    const request = this.findDSRRequest(requestID)
+    if (request.version !== version || request.status !== 'action_required') throw dsrConflict()
+    const execution = request.executions?.find((candidate) => candidate.owner === owner && candidate.status === 'failed')
+    if (!execution) throw dsrInvalid()
+    execution.status = 'pending'
+    delete execution.last_error_code
+    execution.updated_at = now
+    request.status = 'processing'
+    request.version++
+    request.events?.push({ actor_type: 'administrator', action: 'execution_retried', reason_code: 'DSR_EXECUTION_RETRY_REQUESTED', created_at: now })
+    return structuredClone(request)
+  }
+
+  async resolveDSRExecution(requestID: string, owner: DSROwner, input: { version: number; action: DSRAction; expectedAttempt: number; status: 'succeeded' | 'failed' | 'not_applicable'; reasonCodes: string[]; errorCode?: string }) {
+    const request = this.findDSRRequest(requestID)
+    if (!['succeeded', 'failed', 'not_applicable'].includes(input.status) || input.reasonCodes.length === 0 || input.reasonCodes.length > 20 || !input.reasonCodes.every(validReasonCode) || input.errorCode && !validReasonCode(input.errorCode)) throw dsrInvalid()
+    if (request.version !== input.version || request.status !== 'processing') throw dsrConflict()
+    const execution = request.executions?.find((candidate) => candidate.owner === owner && candidate.action === input.action && candidate.attempt_count === input.expectedAttempt && candidate.status === 'manual')
+    if (!execution) throw dsrConflict()
+    execution.status = input.status
+    execution.result_summary = { reason_codes: [...input.reasonCodes] }
+    execution.last_error_code = input.errorCode
+    execution.completed_at = now
+    execution.updated_at = now
+    request.events?.push({ actor_type: 'administrator', action: 'execution_resolved', reason_code: input.errorCode ?? input.reasonCodes[0], created_at: now })
+    const completed = input.status !== 'failed' && request.executions?.every((candidate) => ['succeeded', 'not_applicable'].includes(candidate.status)) === true
+    if (input.status === 'failed' || completed) {
+      request.status = input.status === 'failed' ? 'action_required' : 'completed'
+      request.version++
+      if (completed) request.completed_at = now
+    }
+    return { resolved: true, request_completed: completed }
+  }
+
+  private findDSRRequest(requestID: string) {
+    const request = this.dsrRequests.find((candidate) => candidate.id === requestID)
+    if (!request) throw new ApiError(404, 'DSR request not found', 'ACC_DSR_NOT_FOUND')
+    return request
   }
 
   async assignRolesToUser(userID: string, roleIDs: string[]) {
@@ -240,6 +338,10 @@ export class MockAdminApi {
   }
 
 }
+
+function dsrConflict() { return new ApiError(409, 'DSR request changed', 'ACC_DSR_CONFLICT') }
+function dsrInvalid() { return new ApiError(400, 'Invalid DSR request', 'ACC_DSR_INVALID') }
+function validReasonCode(value: string) { return /^[A-Z][A-Z0-9_]{2,63}$/.test(value) }
 
 function summaryFromDetail(user: AdminUserDetail): AdminUserSummary {
   const {

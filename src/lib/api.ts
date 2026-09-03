@@ -29,6 +29,8 @@ export type TokenResponse = {
   scope?: string
 }
 
+export type AdminCapabilities = { dsr: { enabled: boolean } }
+
 export type AdminUserSummary = {
   id: string
   email: string
@@ -56,6 +58,54 @@ export type AdminUserDetail = AdminUserSummary & {
 export type AdminUserListResponse = {
   users: AdminUserSummary[]
   total: number
+  page: number
+  per_page: number
+}
+
+export type DSRRequestType = 'access_export' | 'correction' | 'restrict_processing' | 'erasure'
+export type DSRRequestStatus = 'submitted' | 'in_review' | 'processing' | 'action_required' | 'completed' | 'rejected' | 'cancelled'
+export type DSRExecutionStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'manual' | 'not_applicable'
+export type DSROwner = 'account' | 'engagement' | 'notification' | 'asset' | 'website_manual'
+export type DSRAction = 'export' | 'correct' | 'restrict_processing' | 'erase'
+
+export type DSRExecution = {
+  owner: DSROwner
+  action: DSRAction
+  status: DSRExecutionStatus
+  attempt_count: number
+  result_summary: { record_count?: number; checksum?: string; reason_codes?: string[] }
+  last_error_code?: string
+  started_at?: string
+  completed_at?: string
+  updated_at?: string
+}
+
+export type DSREvent = {
+  actor_type: 'administrator' | 'subject' | 'system'
+  actor_id?: string
+  action: string
+  reason_code?: string
+  created_at: string
+}
+
+export type DSRRequest = {
+  id: string
+  request_type: DSRRequestType
+  status: DSRRequestStatus
+  identity_verified_at: string
+  approved_at?: string
+  rejected_reason_code?: string
+  export_expires_at?: string
+  submitted_at: string
+  started_at?: string
+  completed_at?: string
+  version: number
+  executions?: DSRExecution[]
+  events?: DSREvent[]
+}
+
+export type DSRAdminRequestList = {
+  requests: DSRRequest[]
   page: number
   per_page: number
 }
@@ -185,6 +235,11 @@ export class AdminApi {
     return this.request<Profile>('/me')
   }
 
+  async getCapabilities(): Promise<AdminCapabilities> {
+    const response = await this.request<{ dsr?: { enabled?: boolean } }>('/oauth-providers', { auth: false })
+    return { dsr: { enabled: response.dsr?.enabled === true } }
+  }
+
   logout() {
     return this.request<void>('/logout', { method: 'POST', body: {} })
   }
@@ -216,6 +271,60 @@ export class AdminApi {
     if (params.mfaEnabled !== undefined) query.set('mfa_enabled', String(params.mfaEnabled))
 
     return this.request<AdminUserListResponse>(`/admin/users${query.size ? `?${query}` : ''}`, { signal: params.signal })
+  }
+
+  listDSRRequests(params: {
+    requestType?: DSRRequestType
+    status?: DSRRequestStatus
+    page?: number
+    perPage?: number
+    signal?: AbortSignal
+  } = {}) {
+    const query = new URLSearchParams()
+    if (params.requestType) query.set('request_type', params.requestType)
+    if (params.status) query.set('status', params.status)
+    if (params.page) query.set('page', String(params.page))
+    if (params.perPage) query.set('per_page', String(params.perPage))
+    return this.request<DSRAdminRequestList>(`/admin/dsr/requests${query.size ? `?${query}` : ''}`, { signal: params.signal })
+  }
+
+  getDSRRequest(requestID: string, signal?: AbortSignal) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}`, { signal })
+  }
+
+  approveDSRRequest(requestID: string, version: number) {
+    return this.dsrMutation(requestID, 'approve', { version })
+  }
+
+  rejectDSRRequest(requestID: string, version: number, reasonCode: string) {
+    return this.dsrMutation(requestID, 'reject', { version, reason_code: reasonCode })
+  }
+
+  retryDSRExecution(requestID: string, owner: DSROwner, version: number) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/executions/${encodeURIComponent(owner)}/retry`, {
+      method: 'POST', body: { version },
+    })
+  }
+
+  resolveDSRExecution(requestID: string, owner: DSROwner, input: {
+    version: number
+    action: DSRAction
+    expectedAttempt: number
+    status: Extract<DSRExecutionStatus, 'succeeded' | 'failed' | 'not_applicable'>
+    reasonCodes: string[]
+    errorCode?: string
+  }) {
+    return this.request<{ resolved: boolean; request_completed: boolean }>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/executions/${encodeURIComponent(owner)}/resolve`, {
+      method: 'POST',
+      body: {
+        version: input.version,
+        action: input.action,
+        expected_attempt: input.expectedAttempt,
+        status: input.status,
+        reason_codes: input.reasonCodes,
+        ...(input.errorCode ? { error_code: input.errorCode } : {}),
+      },
+    })
   }
 
   getUser(userID: string, signal?: AbortSignal) {
@@ -292,6 +401,10 @@ export class AdminApi {
       method: 'DELETE',
       body: { permission_ids: permissionIDs },
     })
+  }
+
+  private dsrMutation(requestID: string, action: 'approve' | 'reject', body: { version: number; reason_code?: string }) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/${action}`, { method: 'POST', body })
   }
 
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {

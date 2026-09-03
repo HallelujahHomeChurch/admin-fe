@@ -231,3 +231,58 @@ describe('AdminApi token refresh', () => {
     await expect(api.deleteUser('user/1', 'member@example.com')).resolves.toBeUndefined()
   })
 })
+
+describe('AdminApi DSR contract', () => {
+  it('lists DSR requests with exact snake-case filters and paging', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ requests: [], page: 2, per_page: 20 })))
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+
+    await api.listDSRRequests({ requestType: 'erasure', status: 'in_review', page: 2, perPage: 20 })
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://account.example.test/admin/dsr/requests?request_type=erasure&status=in_review&page=2&per_page=20',
+      expect.objectContaining({ method: 'GET' }),
+    )
+  })
+
+  it('gets one DSR request using an encoded identifier', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ id: 'request/1', version: 1 })))
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+    await api.getDSRRequest('request/1')
+    expect(fetcher).toHaveBeenCalledWith('https://account.example.test/admin/dsr/requests/request%2F1', expect.objectContaining({ method: 'GET' }))
+  })
+
+  it('sends exact optimistic DSR mutation bodies', async () => {
+    const requests: Request[] = []
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
+      requests.push(new Request(input, init))
+      return new Response(JSON.stringify({ id: 'request-1', version: 8 }))
+    })
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+
+    await api.approveDSRRequest('request/1', 7)
+    await api.rejectDSRRequest('request/1', 7, 'DSR_REQUEST_INVALID')
+    await api.retryDSRExecution('request/1', 'website_manual', 7)
+    await api.resolveDSRExecution('request/1', 'website_manual', {
+      version: 7,
+      action: 'correct',
+      expectedAttempt: 2,
+      status: 'not_applicable',
+      reasonCodes: ['DSR_REQUEST_OUT_OF_SCOPE'],
+    })
+
+    expect(requests.map((request) => request.url)).toEqual([
+      'https://account.example.test/admin/dsr/requests/request%2F1/approve',
+      'https://account.example.test/admin/dsr/requests/request%2F1/reject',
+      'https://account.example.test/admin/dsr/requests/request%2F1/executions/website_manual/retry',
+      'https://account.example.test/admin/dsr/requests/request%2F1/executions/website_manual/resolve',
+    ])
+    await expect(Promise.all(requests.map((request) => request.clone().json()))).resolves.toEqual([
+      { version: 7 },
+      { version: 7, reason_code: 'DSR_REQUEST_INVALID' },
+      { version: 7 },
+      { version: 7, action: 'correct', expected_attempt: 2, status: 'not_applicable', reason_codes: ['DSR_REQUEST_OUT_OF_SCOPE'] },
+    ])
+  })
+})

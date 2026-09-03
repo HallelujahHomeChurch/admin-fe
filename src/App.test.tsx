@@ -43,6 +43,32 @@ afterEach(() => {
 })
 
 describe('App', () => {
+	it('hides DSR navigation and rejects its direct route when capability is false', async () => {
+		vi.spyOn(MockAdminApi.prototype, 'getCapabilities').mockResolvedValue({ dsr: { enabled: false } })
+		window.history.pushState({}, '', '/data-requests')
+		render(<App config={{ mockApi: true }} />)
+
+		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+		expect(screen.queryByRole('link', { name: 'Data requests' })).not.toBeInTheDocument()
+	})
+
+	it('requires a DSR read or manage permission for navigation and route access', async () => {
+		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'viewer', email: 'viewer@example.test', permissions: ['cms:read'] })
+		window.history.pushState({}, '', '/data-requests')
+		render(<App config={{ mockApi: true }} />)
+
+		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+		expect(screen.queryByRole('link', { name: 'Data requests' })).not.toBeInTheDocument()
+	})
+
+	it('lets DSR managers use the read route without a separate read grant', async () => {
+		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'manager', email: 'manager@example.test', permissions: ['dsr:manage'] })
+		window.history.pushState({}, '', '/data-requests')
+		render(<App config={{ mockApi: true }} />)
+
+		expect(await screen.findByRole('heading', { name: 'Data requests' })).toBeInTheDocument()
+		expect(screen.getByRole('link', { name: 'Data requests' })).toBeInTheDocument()
+	})
 	it('automatically starts Account authorization when the admin host has no session', async () => {
 		const fetcher = vi.fn()
 			.mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: false }), {

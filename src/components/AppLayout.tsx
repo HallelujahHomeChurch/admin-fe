@@ -1,5 +1,5 @@
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, FolderCog } from 'lucide-react'
+import { BookOpen, CalendarClock, ChevronDown, ClipboardList, FileText, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, FolderCog } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
@@ -25,6 +25,7 @@ const navGroups = [
   { label: 'accountAccess', collapsible: true, items: [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
+    { to: '/data-requests', label: 'dataRequests', icon: ClipboardList, capability: routeCapabilities['/data-requests'], feature: 'dsr' },
   ] },
   { label: 'operationsManagement', collapsible: true, items: [
     { to: '/operations/meetings', label: 'meetings', icon: CalendarClock, capability: routeCapabilities['/operations/meetings'] },
@@ -33,7 +34,7 @@ const navGroups = [
 ] as const
 
 export function AppLayout() {
-	const { profile, logout, logoutError } = useAuth()
+	const { capabilities, profile, logout, logoutError } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
   const displayName = displayAccountName(profile, 'Admin')
@@ -49,7 +50,7 @@ export function AppLayout() {
           <strong>{messages.brand}</strong>
         </a>
 
-        <Navigation />
+        <Navigation dsrEnabled={capabilities?.dsr.enabled === true} />
         <SidebarFooter />
       </aside>
 
@@ -73,7 +74,7 @@ export function AppLayout() {
           >
             {(close) => (
               <div className="mobile-navigation-body">
-                <Navigation className="mobile-navigation-links" label={messages.adminNavigation} onNavigate={close} />
+                <Navigation className="mobile-navigation-links" dsrEnabled={capabilities?.dsr.enabled === true} label={messages.adminNavigation} onNavigate={close} />
                 <SidebarFooter className="mobile-navigation-footer" />
               </div>
             )}
@@ -180,14 +181,14 @@ function HeaderSearch() {
   )
 }
 
-function Navigation({ className = '', label = 'Admin', onNavigate }: { className?: string; label?: string; onNavigate?: () => void }) {
+function Navigation({ className = '', dsrEnabled, label = 'Admin', onNavigate }: { className?: string; dsrEnabled: boolean; label?: string; onNavigate?: () => void }) {
   const { profile } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
   const groups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !('capability' in item) || hasCapability(profile, item.capability)),
+      items: group.items.filter((item) => (!('capability' in item) || hasCapability(profile, item.capability)) && (!('feature' in item) || item.feature !== 'dsr' || dsrEnabled)),
     }))
     .filter((group) => group.items.length > 0)
 

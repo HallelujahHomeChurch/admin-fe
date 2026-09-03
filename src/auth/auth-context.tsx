@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import { AdminApi, ApiError, type Profile } from '../lib/api'
+import { AdminApi, ApiError, type AdminCapabilities, type Profile } from '../lib/api'
 import { CmsApi } from '../lib/cms-api'
 import { MockAdminApi } from '../lib/mock-api'
 import { MockCmsApi } from '../lib/mock-cms-api'
@@ -31,6 +31,7 @@ type AuthContextValue = {
   api: AdminApiClient
   cmsApi: CmsApiClient
   profile: Profile | null
+  capabilities: AdminCapabilities
   getAccessToken: () => string | null
   refreshAccessToken: () => Promise<string | null>
   status: AuthStatus
@@ -53,6 +54,7 @@ type AuthState = {
   accessToken: string | null
   authError: string | null
   logoutError: string | null
+  capabilities: AdminCapabilities
 }
 
 const emptyState: AuthState = {
@@ -61,6 +63,7 @@ const emptyState: AuthState = {
   accessToken: null,
   authError: null,
   logoutError: null,
+  capabilities: { dsr: { enabled: false } },
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -92,6 +95,7 @@ export function AuthProvider({
       && !(window.location.pathname === '/login' && new URLSearchParams(window.location.search).get('signed_out') === '1'),
   )
   const bootstrapRef = useRef<{ revision: number; promise: Promise<AuthState> } | null>(null)
+  const capabilitiesRef = useRef<Promise<AdminCapabilities> | null>(null)
 
   const setTokenRef = useCallback((token: string | null) => {
     tokenRef.current = token
@@ -131,6 +135,11 @@ export function AuthProvider({
     syncAccessToken(token)
     return token
   }, [api, syncAccessToken])
+
+  const discoverCapabilities = useCallback(() => {
+    capabilitiesRef.current ??= api.getCapabilities().catch(() => ({ dsr: { enabled: false } }))
+    return capabilitiesRef.current
+  }, [api])
 
   const cmsApi = useMemo<CmsApiClient>(() => {
     if (config.mockApi) return new MockCmsApi()
@@ -178,16 +187,16 @@ export function AuthProvider({
         return returnTo
       }
       setTokenRef(token)
-      const nextProfile = await api.me()
+      const [nextProfile, capabilities] = await Promise.all([api.me(), discoverCapabilities()])
       if (revision === revisionRef.current) {
-        commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile })
+        commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile, capabilities })
       }
       return returnTo
     }
 
     await beginAuthorization(returnTo)
     return null
-  }, [api, beginAuthorization, commitState, config.mockApi, patchState, setTokenRef])
+  }, [api, beginAuthorization, commitState, config.mockApi, discoverCapabilities, patchState, setTokenRef])
 
   const completeOAuthCallback = useCallback(async (code: string, state: string) => {
     const key = `${code}:${state}`
@@ -219,8 +228,9 @@ export function AuthProvider({
       const previousToken = tokenRef.current
       setTokenRef(token)
       let nextProfile: Profile
+      let capabilities: AdminCapabilities
       try {
-        nextProfile = await api.me()
+        [nextProfile, capabilities] = await Promise.all([api.me(), discoverCapabilities()])
       } catch (error) {
         if (revision === revisionRef.current) setTokenRef(previousToken)
         throw error
@@ -229,13 +239,13 @@ export function AuthProvider({
         setTokenRef(stateRef.current.accessToken)
         return transaction.returnTo
       }
-      commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile })
+      commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile, capabilities })
       clearOAuthTransaction()
       return transaction.returnTo
     })()
     callbackRef.current = { key, promise }
     return promise
-  }, [api, commitState, config.adminClientId, config.redirectUri, setTokenRef])
+  }, [api, commitState, config.adminClientId, config.redirectUri, discoverCapabilities, setTokenRef])
 
   const logout = useCallback(async () => {
     revisionRef.current += 1
@@ -271,12 +281,12 @@ export function AuthProvider({
         return stateRef.current
       }
       setTokenRef(token)
-      const nextProfile = await api.me()
+      const [nextProfile, capabilities] = await Promise.all([api.me(), discoverCapabilities()])
       if (revision !== revisionRef.current) {
         setTokenRef(stateRef.current.accessToken)
         return stateRef.current
       }
-      return { ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile }
+      return { ...emptyState, status: 'authenticated', accessToken: token, profile: nextProfile, capabilities }
     } catch (error) {
       if (error instanceof ApiError && (
         error.status === 401
@@ -287,7 +297,7 @@ export function AuthProvider({
       }
       return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
     }
-  }, [api, setTokenRef])
+  }, [api, discoverCapabilities, setTokenRef])
 
   const revalidateSession = useCallback(() => {
     if (revalidationRef.current) return revalidationRef.current
@@ -407,6 +417,7 @@ export function AuthProvider({
     getAccessToken,
     refreshAccessToken,
     profile: state.profile,
+    capabilities: state.capabilities,
     status: state.status,
     authError: state.authError,
     logoutError: state.logoutError,

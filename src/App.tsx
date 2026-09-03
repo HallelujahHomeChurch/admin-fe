@@ -29,6 +29,7 @@ const MeetingEditorPage = lazy(() => import('./pages/operations/MeetingEditorPag
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
 const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module) => ({ default: module.UserDetailPage })))
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
+const DataRequestsPage = lazy(() => import('./pages/DataRequestsPage').then((module) => ({ default: module.DataRequestsPage })))
 
 type AppProps = {
   config?: Partial<RuntimeConfig>
@@ -73,6 +74,9 @@ function AppRoutes() {
               <Route element={<RequireCapability capability={routeCapabilities['/access']} />}>
                 <Route path="/access" element={<Deferred><AccessPage /></Deferred>} />
                 <Route path="/access/roles/:roleId" element={<Deferred><RoleDetailPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireDSR />}>
+                <Route path="/data-requests" element={<Deferred><DataRequestsPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/meetings']} />}>
                 <Route path="/operations/meetings" element={<Deferred><MeetingListPage /></Deferred>} />
@@ -160,6 +164,13 @@ function PublicSiteRedirect({ redirect }: { redirect: () => void }) {
 function RequireCapability({ capability }: { capability: AdminCapability }) {
   const { profile } = useAuth()
   return hasCapability(profile, capability) ? <Outlet /> : <Navigate to="/forbidden" replace />
+}
+
+function RequireDSR() {
+  const { capabilities, profile } = useAuth()
+  return capabilities.dsr.enabled && hasCapability(profile, routeCapabilities['/data-requests'])
+    ? <Outlet />
+    : <Navigate to="/forbidden" replace />
 }
 
 function LegacyMediaSyncRedirect() {
