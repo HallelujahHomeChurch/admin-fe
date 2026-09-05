@@ -89,18 +89,8 @@ export function MediaSyncPage() {
       if (errorTarget === 'page') setError(null)
       else setActionError(null)
       try {
-        const nextCollections: MediaSyncManagedCollection[] = []
-        const cursors = new Set<string>()
-        let cursor: string | undefined
-        do {
-          const result = await mediaApi.listCollections({ ...(cursor ? { cursor } : {}), limit: 100 })
-          if (!active.current) return false
-          nextCollections.push(...result.collections)
-          if (!result.hasMore) break
-          if (!result.cursor || cursors.has(result.cursor)) throw new Error('invalid_collection_cursor')
-          cursors.add(result.cursor)
-          cursor = result.cursor
-        } while (cursor)
+        const nextCollections = await mediaApi.listAllCollections()
+        if (!active.current) return false
         setCollections(nextCollections)
         return true
       } catch {

@@ -1,8 +1,10 @@
 import { Button, StatusBadge } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Plus, Save } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
+import { MediaSyncApi, type MediaSyncManagedCollection } from '../../lib/media-sync-api'
+import { readRuntimeConfig } from '../../auth/runtime-config'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { CmsApiError, type ChurchUnit, type MeetingDetail, type MeetingInput, type MeetingOccurrenceOverrideInput, type OperationsResource, type OperationsStatusAction, type PublicMeeting } from '../../lib/cms-api'
@@ -135,7 +137,7 @@ export function MeetingEditorPage() {
           <Field label={messages.meetingScheduleType}><select aria-label={messages.meetingScheduleType} value={draft.scheduleType} onChange={(event) => setDraft({ ...draft, scheduleType: event.currentTarget.value as MeetingDraft['scheduleType'] })}><option value="weekly">{messages.weeklySchedule}</option><option value="once">{messages.oneTimeSchedule}</option></select></Field>
           {draft.scheduleType === 'weekly' ? <><fieldset className="weekday-picker"><legend>{messages.meetingWeekdays}</legend>{weekdayKeys.map((key, day) => <label key={key}><input aria-label={messages[key]} checked={draft.daysOfWeek.includes(day)} type="checkbox" onChange={(event) => setDraft({ ...draft, daysOfWeek: event.currentTarget.checked ? [...draft.daysOfWeek, day].sort() : draft.daysOfWeek.filter((value) => value !== day) })} /> {messages[key]}</label>)}</fieldset><Field label={messages.meetingStartTime}><input aria-label={messages.meetingStartTime} required type="time" value={draft.startTime} onChange={(event) => setDraft({ ...draft, startTime: event.currentTarget.value })} /></Field></> : <Field label={messages.meetingStartsAt}><input aria-label={messages.meetingStartsAt} required type="datetime-local" value={draft.startsAt} onChange={(event) => setDraft({ ...draft, startsAt: event.currentTarget.value })} /></Field>}
         </div></section>
-        <section className="operations-editor-card"><h2>{messages.lineMediaCollections}</h2><Field label={messages.linkedCollections}><input aria-label={messages.linkedCollections} placeholder={messages.collectionIdsHint} value={draft.collectionIds} onChange={(event) => setDraft({ ...draft, collectionIds: event.currentTarget.value })} /></Field>{meeting?.collectionIds.map((id) => <Link key={id} to={`/operations/media-sync/${encodeURIComponent(id)}`}>{id}</Link>)}<p><strong>{messages.nextQuickSyncWindow}</strong> {formatDateTime(publicMeeting?.nextOccurrence?.startsAt)}</p></section>
+        <section className="operations-editor-card"><h2>{messages.lineMediaCollections}</h2><MeetingCollections value={parseCollectionIds(draft.collectionIds)} onChange={(ids) => setDraft({ ...draft, collectionIds: ids.join(', ') })} /><p><strong>{messages.nextQuickSyncWindow}</strong> {formatDateTime(publicMeeting?.nextOccurrence?.startsAt)}</p></section>
       </fieldset>
     </form>
     {meeting ? <section className="operations-editor-card"><header className="operations-card-header"><h2>{messages.occurrenceChanges}</h2>{canWrite ? <Button variant="outline" onPress={() => { setOccurrence({ date: '', startsAt: '', duration: '', venueId: meeting.venueResourceId, reason: '' }); setDialog('occurrence') }}>{messages.changeOccurrence}</Button> : null}</header>{meeting.overrides.length ? <ul className="operations-override-list">{meeting.overrides.map((item) => <li key={item.occurrenceDate}><span>{item.occurrenceDate} · {item.cancelled ? messages.cancelledOccurrence : messages.changedOccurrence}{item.reason ? ` · ${item.reason}` : ''}</span>{canWrite ? <Button aria-label={`${messages.restoreOccurrence} ${item.occurrenceDate}`} size="sm" variant="ghost" onPress={() => void restoreOccurrence(item.occurrenceDate)}>{messages.restoreOccurrence}</Button> : null}</li>)}</ul> : <p>{messages.noOccurrenceChanges}</p>}</section> : null}
@@ -156,3 +158,36 @@ function statusActions(status: MeetingDetail['status']): OperationsStatusAction[
 
 function CreateUnitDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (key: string, name: string) => Promise<void> }) { const { messages } = useLocale(); const [key, setKey] = useState(''); const [name, setName] = useState(''); return <dialog aria-labelledby="unit-dialog-title" onKeyDown={(event) => { if (event.key === 'Escape') onClose() }} open><h2 id="unit-dialog-title">{messages.createChurchUnit}</h2><form onSubmit={(event) => { event.preventDefault(); void onCreate(key.trim(), name.trim()) }}><Field label={messages.stableKey}><input autoFocus required value={key} onChange={(event) => setKey(event.currentTarget.value)} /></Field><Field label={messages.name}><input required value={name} onChange={(event) => setName(event.currentTarget.value)} /></Field><div className="modal-actions"><Button variant="ghost" onPress={onClose}>{messages.cancel}</Button><Button type="submit">{messages.create}</Button></div></form></dialog> }
 function CreateVenueDialog({ defaultUnitId, onClose, onCreate, units }: { defaultUnitId: string; onClose: () => void; onCreate: (input: { key: string; name: string; kind: 'venue'; churchUnitId: string; timezone: string; visibility: 'public' }) => Promise<void>; units: ChurchUnit[] }) { const { messages } = useLocale(); const [key, setKey] = useState(''); const [name, setName] = useState(''); const [unitId, setUnitId] = useState(defaultUnitId); const [timezone, setTimezone] = useState('Asia/Taipei'); return <dialog aria-labelledby="venue-dialog-title" onKeyDown={(event) => { if (event.key === 'Escape') onClose() }} open><h2 id="venue-dialog-title">{messages.createVenue}</h2><form onSubmit={(event) => { event.preventDefault(); void onCreate({ key: key.trim(), name: name.trim(), kind: 'venue', churchUnitId: unitId, timezone, visibility: 'public' }) }}><Field label={messages.stableKey}><input autoFocus required value={key} onChange={(event) => setKey(event.currentTarget.value)} /></Field><Field label={messages.name}><input required value={name} onChange={(event) => setName(event.currentTarget.value)} /></Field><Field label={messages.churchUnit}><select required value={unitId} onChange={(event) => setUnitId(event.currentTarget.value)}>{units.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><Field label={messages.meetingTimezone}><input required value={timezone} onChange={(event) => setTimezone(event.currentTarget.value)} /></Field><div className="modal-actions"><Button variant="ghost" onPress={onClose}>{messages.cancel}</Button><Button type="submit">{messages.create}</Button></div></form></dialog> }
+
+
+function MeetingCollections({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const { getAccessToken, refreshAccessToken } = useAuth()
+  const { messages } = useLocale()
+  const api = useMemo(() => new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: readRuntimeConfig().accountApiBaseUrl, getAccessToken, refreshAccessToken }), [getAccessToken, refreshAccessToken])
+  const [collections, setCollections] = useState<MediaSyncManagedCollection[]>([])
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    let active = true
+    setStatus('loading')
+    void api.listAllCollections().then((items) => {
+      if (active) { setCollections(items); setStatus('ready') }
+    }).catch(() => { if (active) setStatus('error') })
+    return () => { active = false }
+  }, [api, retry])
+  const missing = value.filter((id) => !collections.some((item) => item.collection.id === id))
+  return <fieldset aria-label={messages.linkedCollections}>
+    <legend>{messages.linkedCollections}</legend>
+    <p>{messages.meetingCollectionSelectionHint}</p>
+    {status === 'loading' ? <p role="status">{messages.loading}</p> : null}
+    {status === 'error' ? <div role="alert">{messages.loadMediaSyncError} <Button type="button" variant="ghost" onPress={() => setRetry((count) => count + 1)}>{messages.retry}</Button></div> : null}
+    {status === 'ready' ? <>
+      {collections.length === 0 ? <p>{messages.noMediaCollections}</p> : null}
+      {collections.map(({ collection, binding }) => <div key={collection.id}>
+        <label><input type="checkbox" checked={value.includes(collection.id)} onChange={(event) => onChange(event.currentTarget.checked ? [...value, collection.id] : value.filter((id) => id !== collection.id))} /> {collection.name}{binding ? ` · ${binding.groupDisplayName}` : ` · ${messages.meetingCollectionUnbound}`}</label>
+      </div>)}
+      {missing.map((id) => <div key={id}><label><input type="checkbox" checked onChange={() => onChange(value.filter((item) => item !== id))} /> {messages.meetingCollectionUnavailable} ({id})</label></div>)}
+    </> : null}
+    <Link to="/operations/media-sync">{messages.lineMediaCollections}</Link>
+  </fieldset>
+}
