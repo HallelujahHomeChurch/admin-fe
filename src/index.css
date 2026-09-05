@@ -1106,22 +1106,6 @@ textarea:focus-visible {
   gap: 8px;
 }
 
-.source-locale-label {
-  display: grid;
-  flex: 0 0 auto;
-  min-height: 44px;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 55%, var(--color-line));
-  border-radius: 12px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: 13px;
-  font-weight: 760;
-  padding: 0 15px;
-}
-
-.locale-comparison-plus { color: var(--color-muted); font-weight: 760; }
-
 .locale-tabs {
   position: relative;
   display: flex;
