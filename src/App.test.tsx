@@ -411,6 +411,7 @@ describe('App', () => {
     render(<LocaleProvider><Deferred><PendingRoute /></Deferred></LocaleProvider>)
 
     expect(screen.getByRole('status', { name: 'Loading' })).toHaveClass('hhc-skeleton')
+    expect(document.querySelector('.hhc-brand-loading-screen')).not.toBeInTheDocument()
   })
 
   it('uses the shared branded loading screen during auth initialization', async () => {
