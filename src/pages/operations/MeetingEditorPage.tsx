@@ -7,7 +7,7 @@ import { MediaSyncApi, type MediaSyncManagedCollection } from '../../lib/media-s
 import { readRuntimeConfig } from '../../auth/runtime-config'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
-import { CmsApiError, type ChurchUnit, type MeetingDetail, type MeetingInput, type MeetingOccurrenceOverrideInput, type OperationsResource, type OperationsStatusAction, type PublicMeeting } from '../../lib/cms-api'
+import { CmsApiError, type ChurchUnit, type MeetingDetail, type MeetingInput, type MeetingOccurrenceOverrideInput, type OperationsResource, type OperationsStatusAction } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
 
 type MeetingDraft = {
@@ -31,7 +31,6 @@ export function MeetingEditorPage() {
   const [draft, setDraft] = useState<MeetingDraft>(emptyDraft)
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [venues, setVenues] = useState<OperationsResource[]>([])
-  const [publicMeeting, setPublicMeeting] = useState<PublicMeeting | null>(null)
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,17 +39,15 @@ export function MeetingEditorPage() {
   const [occurrence, setOccurrence] = useState({ date: '', startsAt: '', duration: '', venueId: '', reason: '' })
 
   const load = useCallback(async (focus = false) => {
-    const [nextUnits, nextVenues, publicMeetings, nextMeeting] = await Promise.all([
+    const [nextUnits, nextVenues, nextMeeting] = await Promise.all([
       cmsApi.listChurchUnits({ includeArchived: false }),
       cmsApi.listOperationsResources({ includeArchived: false }),
-      cmsApi.listPublicMeetings(),
       isNew ? Promise.resolve(null) : cmsApi.getMeeting(meetingId!),
     ])
     setUnits(nextUnits)
     setVenues(nextVenues)
     setMeeting(nextMeeting)
     setDraft(nextMeeting ? meetingDraft(nextMeeting) : { ...emptyDraft, churchUnitId: nextUnits[0]?.id ?? '', venueResourceId: nextVenues[0]?.id ?? '' })
-    setPublicMeeting(nextMeeting ? publicMeetings.find((item) => item.key === nextMeeting.key) ?? null : null)
     setError(null)
     setConflict(false)
     if (focus) window.setTimeout(() => nameRef.current?.focus(), 0)
@@ -137,7 +134,7 @@ export function MeetingEditorPage() {
           <Field label={messages.meetingScheduleType}><select aria-label={messages.meetingScheduleType} value={draft.scheduleType} onChange={(event) => setDraft({ ...draft, scheduleType: event.currentTarget.value as MeetingDraft['scheduleType'] })}><option value="weekly">{messages.weeklySchedule}</option><option value="once">{messages.oneTimeSchedule}</option></select></Field>
           {draft.scheduleType === 'weekly' ? <><fieldset className="weekday-picker"><legend>{messages.meetingWeekdays}</legend>{weekdayKeys.map((key, day) => <label key={key}><input aria-label={messages[key]} checked={draft.daysOfWeek.includes(day)} type="checkbox" onChange={(event) => setDraft({ ...draft, daysOfWeek: event.currentTarget.checked ? [...draft.daysOfWeek, day].sort() : draft.daysOfWeek.filter((value) => value !== day) })} /> {messages[key]}</label>)}</fieldset><Field label={messages.meetingStartTime}><input aria-label={messages.meetingStartTime} required type="time" value={draft.startTime} onChange={(event) => setDraft({ ...draft, startTime: event.currentTarget.value })} /></Field></> : <Field label={messages.meetingStartsAt}><input aria-label={messages.meetingStartsAt} required type="datetime-local" value={draft.startsAt} onChange={(event) => setDraft({ ...draft, startsAt: event.currentTarget.value })} /></Field>}
         </div></section>
-        <section className="operations-editor-card"><h2>{messages.lineMediaCollections}</h2><MeetingCollections value={parseCollectionIds(draft.collectionIds)} onChange={(ids) => setDraft({ ...draft, collectionIds: ids.join(', ') })} /><p><strong>{messages.nextQuickSyncWindow}</strong> {formatDateTime(publicMeeting?.nextOccurrence?.startsAt)}</p></section>
+        <section className="operations-editor-card"><h2>{messages.lineMediaCollections}</h2><MeetingCollections value={parseCollectionIds(draft.collectionIds)} onChange={(ids) => setDraft({ ...draft, collectionIds: ids.join(', ') })} /><p><strong>{messages.nextQuickSyncWindow}</strong> {formatDateTime(meeting?.nextOccurrence?.startsAt)}</p></section>
       </fieldset>
     </form>
     {meeting ? <section className="operations-editor-card"><header className="operations-card-header"><h2>{messages.occurrenceChanges}</h2>{canWrite ? <Button variant="outline" onPress={() => { setOccurrence({ date: '', startsAt: '', duration: '', venueId: meeting.venueResourceId, reason: '' }); setDialog('occurrence') }}>{messages.changeOccurrence}</Button> : null}</header>{meeting.overrides.length ? <ul className="operations-override-list">{meeting.overrides.map((item) => <li key={item.occurrenceDate}><span>{item.occurrenceDate} · {item.cancelled ? messages.cancelledOccurrence : messages.changedOccurrence}{item.reason ? ` · ${item.reason}` : ''}</span>{canWrite ? <Button aria-label={`${messages.restoreOccurrence} ${item.occurrenceDate}`} size="sm" variant="ghost" onPress={() => void restoreOccurrence(item.occurrenceDate)}>{messages.restoreOccurrence}</Button> : null}</li>)}</ul> : <p>{messages.noOccurrenceChanges}</p>}</section> : null}

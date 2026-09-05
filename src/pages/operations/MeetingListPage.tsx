@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
-import type { ChurchUnit, Meeting, OperationsResource, PublicMeeting } from '../../lib/cms-api'
+import type { ChurchUnit, Meeting, OperationsResource } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
 
 export function MeetingListPage() {
@@ -12,7 +12,6 @@ export function MeetingListPage() {
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [venues, setVenues] = useState<OperationsResource[]>([])
-  const [publicMeetings, setPublicMeetings] = useState<PublicMeeting[]>([])
   const [includeArchived, setIncludeArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -25,13 +24,11 @@ export function MeetingListPage() {
       cmsApi.listMeetings({ includeArchived, signal: controller.signal }),
       cmsApi.listChurchUnits({ includeArchived: true, signal: controller.signal }),
       cmsApi.listOperationsResources({ includeArchived: true, signal: controller.signal }),
-      cmsApi.listPublicMeetings(controller.signal),
-    ]).then(([nextMeetings, nextUnits, nextVenues, nextPublic]) => {
+    ]).then(([nextMeetings, nextUnits, nextVenues]) => {
       if (controller.signal.aborted) return
       setMeetings(nextMeetings)
       setUnits(nextUnits)
       setVenues(nextVenues)
-      setPublicMeetings(nextPublic)
     }).catch(() => { if (!controller.signal.aborted) setError(true) }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
@@ -40,7 +37,6 @@ export function MeetingListPage() {
 
   const unitNames = new Map(units.map((item) => [item.id, item.name]))
   const venueNames = new Map(venues.map((item) => [item.id, item.name]))
-  const publicByKey = new Map(publicMeetings.map((item) => [item.key, item]))
 
   return <section className="page-stack cms-list-page operations-meeting-list">
     <h1 className="sr-only">{messages.meetings}</h1>
@@ -59,7 +55,7 @@ export function MeetingListPage() {
           <td>{unitNames.get(item.churchUnitId) ?? item.churchUnitId}</td>
           <td>{venueNames.get(item.venueResourceId) ?? item.venueResourceId}</td>
           <td>{scheduleLabel(item, messages)}</td>
-          <td>{formatDateTime(publicByKey.get(item.key)?.nextOccurrence?.startsAt)}</td>
+          <td>{formatDateTime(item.nextOccurrence?.startsAt)}</td>
           <td>{messages[item.visibility === 'public' ? 'publicVisibility' : 'internalVisibility']}</td>
           <td><StatusBadge tone={item.status === 'active' ? 'success' : item.status === 'paused' ? 'warning' : 'neutral'}>{messages[`${item.status}MeetingStatus`]}</StatusBadge></td>
           <td><Link className="table-row-action" aria-label={`${messages.edit} ${item.name}`} to={`/operations/meetings/${encodeURIComponent(item.id)}`}>{messages.edit}</Link></td>

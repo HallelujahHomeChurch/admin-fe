@@ -167,11 +167,10 @@ export function MediaSyncPage() {
     setLinkedMeetings([])
     if (!collectionId) return
     const controller = new AbortController()
-    void Promise.all([cmsApi.listMeetings({ signal: controller.signal }), cmsApi.listPublicMeetings(controller.signal)]).then(async ([meetingItems, publicItems]) => {
+    void cmsApi.listMeetings({ signal: controller.signal }).then(async (meetingItems) => {
       const details = await Promise.all(meetingItems.map((item) => cmsApi.getMeeting(item.id, controller.signal)))
       if (controller.signal.aborted) return
-      const publicByKey = new Map(publicItems.map((item) => [item.key, item]))
-      setLinkedMeetings(details.filter((item) => item.collectionIds.includes(collectionId)).map((item) => ({ id: item.id, name: item.name, ...(publicByKey.get(item.key)?.nextOccurrence?.startsAt ? { nextOccurrence: publicByKey.get(item.key)!.nextOccurrence!.startsAt } : {}) })))
+      setLinkedMeetings(details.filter((item) => item.collectionIds.includes(collectionId)).map((item) => ({ id: item.id, name: item.name, ...(item.nextOccurrence?.startsAt ? { nextOccurrence: item.nextOccurrence.startsAt } : {}) })))
     }).catch(() => undefined)
     return () => controller.abort()
   }, [cmsApi, collectionId])
