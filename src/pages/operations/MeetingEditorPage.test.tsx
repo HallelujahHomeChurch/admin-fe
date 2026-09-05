@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MeetingEditorPage } from './MeetingEditorPage'
 import { useAuth } from '../../auth/auth-context'
+import { MediaSyncApi } from '../../lib/media-sync-api'
 import { CmsApiError } from '../../lib/cms-api'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -27,6 +28,10 @@ const api = {
 describe('MeetingEditorPage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({ collections: [
+      { collection: { id: 'collection-1', name: 'Video Team' }, binding: { groupDisplayName: 'Taipei Video' } },
+      { collection: { id: 'collection-2', name: 'Worship Team' }, binding: { groupDisplayName: 'Taipei Worship' } },
+    ], hasMore: false } as never)
     api.getMeeting.mockResolvedValue(structuredClone(meeting))
     api.listChurchUnits.mockResolvedValue([{ id: 'unit-1', key: 'main', name: 'Main Church', status: 'active', version: 1 }])
     api.listOperationsResources.mockResolvedValue([{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }])
@@ -50,18 +55,32 @@ describe('MeetingEditorPage', () => {
     expect(screen.getByLabelText('meetingStartTime')).toHaveAttribute('type', 'time')
     expect(screen.getByLabelText('meetingTimezone')).toHaveValue('Asia/Taipei')
     expect(screen.getByLabelText('weekdaySunday')).toBeChecked()
-    expect(screen.getByLabelText('linkedCollections')).toHaveValue('collection-1')
+    expect(await screen.findByRole('checkbox', { name: 'Video Team · Taipei Video' })).toBeChecked()
     expect(screen.getByText('nextQuickSyncWindow')).toBeInTheDocument()
     for (const hidden of ['cron', 'RRULE', 'queue', 'scanner', 'replica', 'lease', 'polling']) expect(screen.queryByText(hidden, { exact: false })).not.toBeInTheDocument()
 
     await userEvent.clear(screen.getByLabelText('meetingName'))
     await userEvent.type(screen.getByLabelText('meetingName'), 'Updated Service')
-    await userEvent.clear(screen.getByLabelText('linkedCollections'))
-    await userEvent.type(screen.getByLabelText('linkedCollections'), 'collection-1, collection-2')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Worship Team · Taipei Worship' }))
     await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
 
     await waitFor(() => expect(api.updateMeeting).toHaveBeenCalledWith('meeting-1', 3, expect.objectContaining({ name: 'Updated Service' })))
     expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, ['collection-1', 'collection-2'])
+  })
+
+  it('preserves existing bindings when collection lookup fails', async () => {
+    vi.mocked(MediaSyncApi.prototype.listCollections).mockRejectedValue(new Error('unavailable'))
+    renderEditor()
+    await screen.findByText('loadMediaSyncError')
+    await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
+    await waitFor(() => expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, ['collection-1']))
+  })
+
+  it('can remove every binding without deleting a collection', async () => {
+    renderEditor()
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Video Team · Taipei Video' }))
+    await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
+    await waitFor(() => expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, []))
   })
 
   it('changes, cancels, and restores one occurrence', async () => {

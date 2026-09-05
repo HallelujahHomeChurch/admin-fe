@@ -112,6 +112,21 @@ export class MediaSyncApi {
     ))
   }
 
+  async listAllCollections(): Promise<MediaSyncManagedCollection[]> {
+    const collections: MediaSyncManagedCollection[] = []
+    const cursors = new Set<string>()
+    let cursor: string | undefined
+    do {
+      const page = await this.listCollections({ ...(cursor ? { cursor } : {}), limit: 100 })
+      collections.push(...page.collections)
+      if (!page.hasMore) break
+      if (!page.cursor || cursors.has(page.cursor)) throw new Error('invalid_collection_cursor')
+      cursors.add(page.cursor)
+      cursor = page.cursor
+    } while (cursor)
+    return collections
+  }
+
   async listCollectionItems(inputCollectionId: string, input: {
     query?: string
     cursor?: string
