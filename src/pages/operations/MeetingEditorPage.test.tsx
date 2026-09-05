@@ -16,7 +16,7 @@ vi.mock('../../preferences/locale-context', () => ({
 const meeting = {
   id: 'meeting-1', key: 'sunday', name: 'Sunday Service', description: 'Weekly worship', churchUnitId: 'unit-1', venueResourceId: 'venue-1', timezone: 'Asia/Taipei',
   schedule: { type: 'weekly' as const, daysOfWeek: [0], startTime: '10:00' }, durationMinutes: 90, visibility: 'public' as const, status: 'active' as const, version: 3,
-  collectionIds: ['collection-1'], overrides: [{ meetingId: 'meeting-1', occurrenceDate: '2026-09-06', cancelled: true, reason: 'Typhoon', version: 1 }],
+  nextOccurrence: { startsAt: '2026-09-13T02:00:00Z' }, collectionIds: ['collection-1'], overrides: [{ meetingId: 'meeting-1', occurrenceDate: '2026-09-06', cancelled: true, reason: 'Typhoon', version: 1 }],
 }
 const api = {
   getMeeting: vi.fn(), listChurchUnits: vi.fn(), listOperationsResources: vi.fn(), listPublicMeetings: vi.fn(),
@@ -57,6 +57,7 @@ describe('MeetingEditorPage', () => {
     expect(screen.getByLabelText('weekdaySunday')).toBeChecked()
     expect(await screen.findByRole('checkbox', { name: 'Video Team · Taipei Video' })).toBeChecked()
     expect(screen.getByText('nextQuickSyncWindow')).toBeInTheDocument()
+    expect(api.listPublicMeetings).not.toHaveBeenCalled()
     for (const hidden of ['cron', 'RRULE', 'queue', 'scanner', 'replica', 'lease', 'polling']) expect(screen.queryByText(hidden, { exact: false })).not.toBeInTheDocument()
 
     await userEvent.clear(screen.getByLabelText('meetingName'))

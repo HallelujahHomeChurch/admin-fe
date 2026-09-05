@@ -112,7 +112,7 @@ describe('MediaSyncPage', () => {
   it('cross-links linked meetings and their next quick sync window', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false })))
     cmsApi.listMeetings.mockResolvedValue([{ id: 'meeting-1', key: 'sunday', name: 'Sunday Service' }])
-    cmsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'] })
+    cmsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'], nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } })
     cmsApi.listPublicMeetings.mockResolvedValue([{ key: 'sunday', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } }])
 
     renderPage('/operations/media-sync/collection-1')
@@ -120,6 +120,7 @@ describe('MediaSyncPage', () => {
     const card = (await screen.findByRole('heading', { name: 'linkedMeetings' })).closest('.media-sync-card') as HTMLElement
     expect(within(card).getByRole('link', { name: 'Sunday Service' })).toHaveAttribute('href', '/operations/meetings/meeting-1')
     expect(card).toHaveTextContent('mediaSyncQuickWindow')
+    expect(cmsApi.listPublicMeetings).not.toHaveBeenCalled()
     expect(card).toHaveTextContent('2026')
   })
 
