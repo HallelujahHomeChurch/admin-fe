@@ -127,26 +127,44 @@ describe('PageEditorPage', () => {
     document.cookie = 'hhc_admin_locale=en; Path=/'
   })
 
-  it('renders the five fixed Home sections and limits locale tabs to four localized fields', async () => {
-    renderEditor(pageItem('home'))
+  it('edits Traditional Chinese beside one selected translation without duplicating shared Home settings', async () => {
+    const item = pageItem('home')
+    for (const translation of item.translations) {
+      if (translation.bodyJson?.template === 'home.v2') translation.bodyJson.data.heroTitle = `Hero ${translation.locale}`
+    }
+    renderEditor(item)
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['繁中', '簡中', 'EN', '日本語', '한국어'])
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['簡中', 'EN', '日本語', '한국어'])
+    expect(screen.getAllByRole('group', { name: '繁中' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('group', { name: '簡中' }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Banner', 'Kingdom Joy', 'About', 'Locations', 'External links'])
-    expect(screen.getByLabelText('Hero title')).toHaveValue('Hero')
-    expect(screen.getByLabelText('Hero subtitle')).toHaveValue('Subtitle')
-    expect(screen.getAllByLabelText('Description').map((field) => (field as HTMLTextAreaElement).value)).toEqual(['Kingdom Joy description', 'About description'])
+    expect(screen.getAllByLabelText('Hero title').map((field) => (field as HTMLInputElement).value)).toEqual(['Hero zh-Hant', 'Hero zh-Hans'])
+    expect(screen.getAllByLabelText('Hero subtitle')).toHaveLength(2)
+    expect(screen.getAllByLabelText('Description')).toHaveLength(4)
     expect(screen.getByLabelText('Stable key')).toHaveValue('taipei')
-    expect(screen.getByLabelText('Location name')).toHaveValue('Taipei zh-Hant')
+    expect(screen.getAllByLabelText('Location name').map((field) => (field as HTMLInputElement).value)).toEqual(['Taipei zh-Hant', 'Taipei zh-Hans'])
     expect(screen.getByLabelText('Church YouTube URL')).toHaveValue('https://youtube.com/@hhc')
+    expect(screen.getAllByLabelText('Replace Banner image')).toHaveLength(1)
     for (const removed of ['News title', 'More news', 'Weekly title', 'Download weekly', 'Videos title', 'Videos subtitle', 'Watch more', 'About title', 'About body', 'About CTA', 'Locations title', 'Map link', 'Banner alt', 'Meeting time', 'SEO title']) expect(screen.queryByLabelText(removed)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /translate/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /create/i })).toHaveAttribute('href', '/content/pages/page-home/videos/new')
 
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
-    expect(screen.getByLabelText('Hero title')).toHaveValue('Hero')
-    expect(screen.getByLabelText('Location name')).toHaveValue('Taipei ja')
+    expect(screen.getAllByLabelText('Hero title').map((field) => (field as HTMLInputElement).value)).toEqual(['Hero zh-Hant', 'Hero ja'])
+    expect(screen.getAllByLabelText('Location name').map((field) => (field as HTMLInputElement).value)).toEqual(['Taipei zh-Hant', 'Taipei ja'])
+
+    const [sourceTitle, targetTitle] = screen.getAllByLabelText('Hero title')
+    await userEvent.clear(sourceTitle)
+    await userEvent.type(sourceTitle, '繁中首頁')
+    await userEvent.clear(targetTitle)
+    await userEvent.type(targetTitle, 'ホーム')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(api.updatePage).toHaveBeenCalledWith(item.id, item.version, expect.objectContaining({ translations: expect.arrayContaining([
+      expect.objectContaining({ locale: 'zh-Hant', bodyJson: expect.objectContaining({ data: expect.objectContaining({ heroTitle: '繁中首頁' }) }) }),
+      expect.objectContaining({ locale: 'ja', bodyJson: expect.objectContaining({ data: expect.objectContaining({ heroTitle: 'ホーム' }) }) }),
+    ]) })))
   })
 
   it('embeds Videos only in Home, History only in About, and no collection in Legal pages', async () => {
@@ -248,27 +266,28 @@ describe('PageEditorPage', () => {
 
     const list = await screen.findByRole('region', { name: 'Location list' })
     const editor = screen.getByRole('region', { name: 'Edit location' })
-    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Taipei zh-Hant'), expect.stringContaining('Zhongli zh-Hant')]))
-    expect(within(editor).getByLabelText('Location name')).toHaveValue('Taipei zh-Hant')
+    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Taipei zh-Hans'), expect.stringContaining('Zhongli zh-Hans')]))
+    expect(within(editor).getAllByLabelText('Location name').map((field) => (field as HTMLInputElement).value)).toEqual(['Taipei zh-Hant', 'Taipei zh-Hans'])
 
-    await userEvent.click(within(list).getByRole('button', { name: /Zhongli zh-Hant/ }))
-    expect(within(editor).getByLabelText('Location name')).toHaveValue('Zhongli zh-Hant')
+    await userEvent.click(within(list).getByRole('button', { name: /Zhongli zh-Hans/ }))
+    expect(within(editor).getAllByLabelText('Location name').map((field) => (field as HTMLInputElement).value)).toEqual(['Zhongli zh-Hant', 'Zhongli zh-Hans'])
     expect(within(editor).getByLabelText('Stable key')).toHaveValue('zhongli')
 
     await userEvent.click(within(editor).getByRole('button', { name: 'Remove location' }))
-    await waitFor(() => expect(within(list).getByRole('button', { name: /Taipei zh-Hant/ })).toHaveFocus())
+    await waitFor(() => expect(within(list).getByRole('button', { name: /Taipei zh-Hans/ })).toHaveFocus())
   })
 
   it('keeps a legacy Home v1 read-only until the migration is applied', async () => {
     const item = pageItem('home', {
       pageTemplate: 'home.v1',
-      translations: locales.map((locale) => ({ locale, title: legacyHomeContent.data.heroTitle, bodyJson: structuredClone(legacyHomeContent) })),
+      translations: locales.map((locale) => ({ locale, title: legacyHomeContent.data.heroTitle, bodyJson: { ...structuredClone(legacyHomeContent), data: { ...legacyHomeContent.data, heroTitle: `Hero ${locale}` } } })),
     })
     renderEditor(item)
 
     expect(await screen.findByRole('status')).toHaveTextContent('Migration pending')
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Hero title')).toHaveValue('Hero zh-Hant')
     expect(screen.getByLabelText('Hero title')).toBeDisabled()
   })
 
@@ -276,26 +295,47 @@ describe('PageEditorPage', () => {
     renderEditor(pageItem('about'))
 
     const headings = await screen.findAllByLabelText('Section title')
-    expect(headings.map((field) => (field as HTMLInputElement).value)).toEqual(['First title', 'Second title', 'Third title', 'Fourth title'])
-    expect(screen.getAllByLabelText('Scripture lines')).toHaveLength(2)
-    expect(screen.getAllByLabelText('Scripture citation').map((field) => (field as HTMLInputElement).value)).toEqual(['Isaiah 49:1', 'Isaiah 49:6'])
+    expect(headings.map((field) => (field as HTMLInputElement).value)).toEqual(['First title', 'First title', 'Second title', 'Second title', 'Third title', 'Third title', 'Fourth title', 'Fourth title'])
+    expect(screen.getAllByLabelText('Scripture lines')).toHaveLength(4)
+    expect(screen.getAllByLabelText('Scripture citation').map((field) => (field as HTMLInputElement).value)).toEqual(['Isaiah 49:1', 'Isaiah 49:6', 'Isaiah 49:1', 'Isaiah 49:6'])
     expect(screen.queryByLabelText('Vision image description')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Actions image description')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('History image description')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /add|remove/i })).not.toBeInTheDocument()
     expect(screen.queryByText(/drag/i)).not.toBeInTheDocument()
 
-    await userEvent.type(screen.getByLabelText('Vision intro'), ' updated')
+    await userEvent.type(screen.getAllByLabelText('Vision intro')[1], ' updated')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await waitFor(() => expect(api.updatePage).toHaveBeenCalledWith('page-about', 3, expect.objectContaining({ translations: expect.arrayContaining([expect.objectContaining({ bodyJson: expect.objectContaining({ data: expect.objectContaining({ vision: expect.objectContaining({ imageAlt: 'Vision image', actionsImageAlt: 'Actions image' }), history: expect.objectContaining({ imageAlt: 'History image' }) }) }) })]) })))
+  })
+
+  it('keeps differently sized About cards and scripture visible in both languages', async () => {
+    const item = pageItem('about')
+    const source = item.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson!
+    const target = item.translations.find((translation) => translation.locale === 'zh-Hans')!.bodyJson!
+    if (source.template !== 'about.v1' || target.template !== 'about.v1') throw new Error('Expected About content.')
+    source.data.vision.sections[2].cards = source.data.vision.sections[2].cards.slice(0, 1)
+    target.data.vision.sections[2].cards.push({ title: 'Second target card', body: 'Second target body' })
+    source.data.vision.sections[3].cards.push({ title: 'Second source card', body: 'Second source body' })
+    target.data.history.scripture = target.data.history.scripture.slice(0, 1)
+
+    renderEditor(item)
+
+    expect(await screen.findAllByLabelText('Card title')).toHaveLength(6)
+    expect(screen.getAllByLabelText('Scripture lines')).toHaveLength(3)
+    expect(screen.getByDisplayValue('Second target card')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Second source card')).toBeInTheDocument()
   })
 
   it('adds paragraphs and confirms removal of a nonempty legal section without corrupting siblings', async () => {
     renderEditor(pageItem('privacy-policy'))
 
-    expect(await screen.findByLabelText('Page title')).toHaveValue('Privacy policy')
-    expect(screen.getByRole('heading', { name: 'Page information' })).toBeInTheDocument()
-    const sections = await screen.findAllByRole('group', { name: /Legal section/ })
+    const target = await screen.findByRole('group', { name: '簡中' })
+    const ids = [...document.querySelectorAll<HTMLElement>('[id]')].map((element) => element.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(within(target).getByLabelText('Page title')).toHaveValue('Privacy policy')
+    expect(within(target).getByRole('heading', { name: 'Page information' })).toBeInTheDocument()
+    const sections = within(target).getAllByRole('group', { name: /Legal section/ })
     expect(sections).toHaveLength(2)
     expect(within(sections[0]).getByDisplayValue('First section')).toHaveAccessibleName('Section title')
     expect(within(sections[0]).getByText('Paragraph 1')).toBeInTheDocument()
@@ -315,19 +355,20 @@ describe('PageEditorPage', () => {
     await userEvent.keyboard('{Enter}')
     expect(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).toBeInTheDocument()
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
-    expect(screen.getAllByRole('group', { name: /Legal section/ })).toHaveLength(1)
-    expect(screen.getByLabelText('Section title')).toHaveValue('Second section')
+    expect(within(target).getAllByRole('group', { name: /Legal section/ })).toHaveLength(1)
+    expect(within(target).getByLabelText('Section title')).toHaveValue('Second section')
     expect(screen.getByRole('link', { name: 'Second section' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('group', { name: 'Legal section 1' })).toHaveFocus())
+    await waitFor(() => expect(within(target).getByRole('group', { name: 'Legal section 1' })).toHaveFocus())
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove section' }))
+    await userEvent.click(within(target).getByRole('button', { name: 'Remove section' }))
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Add section' })).toHaveFocus())
+    await waitFor(() => expect(within(target).getByRole('button', { name: 'Add section' })).toHaveFocus())
   })
 
   it('updates the Legal outline immediately when a section is renamed', async () => {
     renderEditor(pageItem('privacy-policy'))
-    const title = (await screen.findAllByLabelText('Section title'))[0]
+    const target = await screen.findByRole('group', { name: '簡中' })
+    const title = within(target).getAllByLabelText('Section title')[0]
     await userEvent.clear(title)
     await userEvent.type(title, 'New privacy section')
     await userEvent.click(screen.getByRole('link', { name: 'New privacy section' }))
@@ -372,7 +413,8 @@ describe('PageEditorPage', () => {
 
   it('blocks saving empty legal section titles and paragraphs', async () => {
     renderEditor(pageItem('privacy-policy'))
-    await userEvent.click(await screen.findByRole('button', { name: 'Add section' }))
+    const target = await screen.findByRole('group', { name: '簡中' })
+    await userEvent.click(within(target).getByRole('button', { name: 'Add section' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Every legal section title and paragraph is required.')
@@ -394,7 +436,7 @@ describe('PageEditorPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(api.createHomeBannerUpload).not.toHaveBeenCalled()
 
-    await userEvent.type(screen.getByLabelText('Hero title'), ' dirty')
+    await userEvent.type(screen.getAllByLabelText('Hero title')[0], ' dirty')
     await userEvent.clear(screen.getByLabelText('Church YouTube URL'))
     await userEvent.type(screen.getByLabelText('Church YouTube URL'), 'https://youtube.com/@changed')
     await userEvent.upload(input, new File(['source'], 'banner.webp', { type: 'image/webp' }))
@@ -403,7 +445,7 @@ describe('PageEditorPage', () => {
     await waitFor(() => expect(api.createHomeBannerUpload).toHaveBeenCalledWith(item.id, expect.objectContaining({ usage: 'home_banner', mimeType: 'image/jpeg', sizeBytes: 4 }), expect.any(String)))
     expect(api.uploadFile).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(api.completeHomeBannerUpload).toHaveBeenCalledWith(item.id, 'banner-2', 3, expect.objectContaining({ mimeType: 'image/jpeg', sizeBytes: 4, checksumSha256: expect.stringMatching(/^[a-f0-9]{64}$/) })))
-    expect(screen.getByLabelText('Hero title')).toHaveValue('Hero dirty')
+    expect(screen.getAllByLabelText('Hero title')[0]).toHaveValue('Hero dirty')
     expect(screen.getByLabelText('Church YouTube URL')).toHaveValue('https://youtube.com/@changed')
 
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
@@ -431,7 +473,7 @@ describe('PageEditorPage', () => {
     const item = pageItem('home')
     renderEditor(item)
 
-    await userEvent.type(await screen.findByLabelText('Hero title'), ' updated')
+    await userEvent.type((await screen.findAllByLabelText('Hero title'))[0], ' updated')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await waitFor(() => expect(api.updatePage).toHaveBeenCalledWith(item.id, 3, expect.objectContaining({ pageKey: 'home', pageTemplate: 'home.v2', routePath: '/' })))
 
@@ -450,13 +492,13 @@ describe('PageEditorPage', () => {
 
   it('enforces permissions, preserves dirty input on server validation, and guards navigation', async () => {
     const router = renderEditor(pageItem('home'), ['cms:read'])
-    expect(await screen.findByLabelText('Hero title')).toBeDisabled()
+    for (const field of await screen.findAllByLabelText('Hero title')) expect(field).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
     cleanup()
 
     const writableRouter = renderEditor(pageItem('home'), ['cms:read', 'cms:write'])
     api.updatePage.mockRejectedValue(new CmsApiError(422, 'validation_failed', 'Hero title is required.'))
-    const field = await screen.findByLabelText('Hero title')
+    const field = (await screen.findAllByLabelText('Hero title'))[0]
     await userEvent.type(field, ' dirty')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Hero title is required.')
