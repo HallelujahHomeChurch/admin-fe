@@ -134,8 +134,10 @@ describe('PageEditorPage', () => {
     }
     renderEditor(item)
 
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    const editorHeader = (await screen.findByRole('heading', { name: 'Home' })).closest('header')!
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['簡中', 'EN', '日本語', '한국어'])
+    expect(within(editorHeader).queryByText('繁中')).not.toBeInTheDocument()
+    expect(within(editorHeader).queryByText('+')).not.toBeInTheDocument()
     expect(screen.getAllByRole('group', { name: '繁中' }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('group', { name: '簡中' }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Banner', 'Kingdom Joy', 'About', 'Locations', 'External links'])
