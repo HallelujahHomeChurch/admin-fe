@@ -14,6 +14,7 @@ import { ContentModulePage } from '../content/ContentModulePage'
 import { AboutFields } from './AboutFields'
 import { HomeFields } from './HomeFields'
 import { LegalFields } from './LegalFields'
+import { TranslationPair } from './TranslationPair'
 
 type PageBody = PageWriteInput['translations'][number]['bodyJson']
 type OutlineItem = { id: string; label: string }
@@ -31,7 +32,7 @@ export function PageEditorPage() {
   const [item, setItem] = useState<ContentItem | null>(null)
   const [draft, setDraft] = useState<PageWriteInput | null>(null)
   const [baseline, setBaseline] = useState<PageWriteInput | null>(null)
-  const [selectedLocale, setSelectedLocale] = useState<ContentLocale>('zh-Hant')
+  const [selectedLocale, setSelectedLocale] = useState<ContentLocale>('zh-Hans')
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -67,7 +68,7 @@ export function PageEditorPage() {
     if (!pageId) return
     const controller = new AbortController()
     const sequence = ++loadSequence.current
-    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hant'); setBannerStatus(undefined); setGroupLoading(true); setGroupReady(false); setLoading(true)
+    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hans'); setBannerStatus(undefined); setGroupLoading(true); setGroupReady(false); setLoading(true)
     void cmsApi.getContent('pages', pageId, controller.signal).then((next) => {
       if (!controller.signal.aborted && sequence === loadSequence.current) replaceItem(next)
     }).catch((nextError) => {
@@ -197,14 +198,16 @@ export function PageEditorPage() {
     catch { setError(messages.bannerStatusError) }
   }
 
+  const sourceTranslation = draft?.translations.find((current) => current.locale === 'zh-Hant')
   const translation = draft?.translations.find((current) => current.locale === selectedLocale)
-  const updateContent = (bodyJson: PageBody) => setDraft((current) => current ? { ...current, translations: current.translations.map((value) => value.locale === selectedLocale ? { ...value, bodyJson } : value) } as PageWriteInput : current)
+  const updateContent = (locale: ContentLocale, bodyJson: PageBody) => setDraft((current) => current ? { ...current, translations: current.translations.map((value) => value.locale === locale ? { ...value, bodyJson } : value) } as PageWriteInput : current)
 
   if (loading) return <p>{messages.loadingContent}</p>
-  if (!item || !draft || !translation) return <div className="error-notice" role="alert">{error ?? messages.loadContentItemError.replace('{module}', messages.pages)}</div>
+  if (!item || !draft || !sourceTranslation || !translation) return <div className="error-notice" role="alert">{error ?? messages.loadContentItemError.replace('{module}', messages.pages)}</div>
 
   const title = fixedPageTitle(item, messages)
-  const localeItems = contentLocales.map((locale) => ({ id: locale, label: ({ 'zh-Hant': '繁中', 'zh-Hans': '簡中', en: 'EN', ja: '日本語', ko: '한국어' } as const)[locale] }))
+  const localeLabels = { 'zh-Hant': '繁中', 'zh-Hans': '簡中', en: 'EN', ja: '日本語', ko: '한국어' } as const
+  const localeItems = contentLocales.filter((locale) => locale !== 'zh-Hant').map((locale) => ({ id: locale, label: localeLabels[locale] }))
   const outline = outlineItems(draft, translation.bodyJson, messages)
   const groupSummary = summarizeGroup(groupItems)
   const bannerReady = draft.pageTemplate !== 'home.v2' || Boolean(draft.bannerAssetId && bannerStatus?.uploadStatus === 'completed' && bannerStatus.scanStatus === 'clean' && bannerStatus.processingStatus === 'not_required')
@@ -216,7 +219,7 @@ export function PageEditorPage() {
     <header className="editor-page-header fixed-editor-header">
       <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/pages')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>
       <div className="editor-title-group"><h1>{title}</h1><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></div>
-      <LocaleTabs label={messages.contentLocale} items={localeItems} selectedKey={selectedLocale} onSelectionChange={(key) => setSelectedLocale(key as ContentLocale)} />
+      <div className="locale-comparison-selector"><span className="source-locale-label">{localeLabels['zh-Hant']}</span><span aria-hidden="true" className="locale-comparison-plus">+</span><LocaleTabs label={messages.contentLocale} items={localeItems} selectedKey={selectedLocale} onSelectionChange={(key) => setSelectedLocale(key as ContentLocale)} /></div>
       <div className="editor-header-actions">
         <Dialog trigger={<Button aria-label={messages.revisions} type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" />{messages.revisions}</Button>} title={messages.revisionHistory}>{loadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canEdit ? <Button aria-label={`Restore revision ${revision.version}`} variant="secondary" isDisabled={pending || isDirty} onPress={() => void restore(revision.version)}>{messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog>
         {canEdit ? <Button type="submit" form="page-editor-form" isDisabled={pending || !isDirty}><Save size={16} aria-hidden="true" />{messages.saveDraft}</Button> : null}
@@ -231,7 +234,8 @@ export function PageEditorPage() {
       <form id="page-editor-form" className="fixed-editor-content" onSubmit={(event) => void save(event)}>
         <fieldset disabled={!canEdit || pending}>
           <div aria-labelledby={localeTabID(selectedLocale)} id={localePanelID(selectedLocale)} role="tabpanel">
-            <TemplateFields value={translation.bodyJson} draft={draft} locale={selectedLocale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={item.version} uploadingBanner={uploadingBanner} canUpload={canUpload} groupContent={groupContent} onChange={updateContent} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
+            <div className="translation-column-headings"><strong>{localeLabels['zh-Hant']}</strong><strong>{localeLabels[selectedLocale]}</strong></div>
+            <TemplateFields sourceValue={sourceTranslation.bodyJson} value={translation.bodyJson} draft={draft} locale={selectedLocale} sourceLabel={localeLabels['zh-Hant']} targetLabel={localeLabels[selectedLocale]} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={item.version} uploadingBanner={uploadingBanner} canUpload={canUpload} groupContent={groupContent} onSourceChange={(value) => updateContent('zh-Hant', value)} onChange={(value) => updateContent(selectedLocale, value)} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
           </div>
         </fieldset>
       </form>
@@ -240,26 +244,31 @@ export function PageEditorPage() {
   </section>
 }
 
-function TemplateFields({ value, draft, locale, bannerStatus, bannerImageUrl, bannerPreviewRevision, uploadingBanner, canUpload, groupContent, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
+function TemplateFields({ sourceValue, value, draft, locale, sourceLabel, targetLabel, bannerStatus, bannerImageUrl, bannerPreviewRevision, uploadingBanner, canUpload, groupContent, onSourceChange, onChange, onDraftChange, onUploadBanner, onRetryBanner, onError }: {
+  sourceValue: PageBody
   value: PageBody
   draft: PageWriteInput
   locale: ContentLocale
+  sourceLabel: string
+  targetLabel: string
   bannerStatus?: AssetStatus
   bannerImageUrl: string
   bannerPreviewRevision: number
   uploadingBanner: boolean
   canUpload: boolean
   groupContent?: ReactNode
+  onSourceChange: (value: PageBody) => void
   onChange: (value: PageBody) => void
   onDraftChange: (value: PageWriteInput) => void
   onUploadBanner: (blob: Blob) => Promise<string>
   onRetryBanner: () => Promise<void>
   onError: (message: string) => void
 }) {
-  if (value.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields value={value} draft={draft} locale={locale} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={bannerPreviewRevision} uploading={uploadingBanner} disabled={!canUpload} kingdomJoyContent={groupContent} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
-  if (value.template === 'home.v1') return <LegacyHomeFields value={value} />
-  if (value.template === 'about.v1') return <AboutFields value={value} historyContent={groupContent} onChange={onChange} />
-  if (value.template === 'legal.v1') return <LegalFields value={value} onChange={onChange} />
+  if (sourceValue.template !== value.template) return null
+  if (value.template === 'home.v2' && sourceValue.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields sourceValue={sourceValue} value={value} draft={draft} locale={locale} sourceLabel={sourceLabel} targetLabel={targetLabel} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={bannerPreviewRevision} uploading={uploadingBanner} disabled={!canUpload} kingdomJoyContent={groupContent} onSourceChange={onSourceChange} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
+  if (value.template === 'home.v1' && sourceValue.template === 'home.v1') return <LegacyHomeFields value={sourceValue} />
+  if (value.template === 'about.v1' && sourceValue.template === 'about.v1') return <AboutFields sourceValue={sourceValue} value={value} sourceLabel={sourceLabel} targetLabel={targetLabel} historyContent={groupContent} onSourceChange={onSourceChange} onChange={onChange} />
+  if (value.template === 'legal.v1' && sourceValue.template === 'legal.v1') return <div className="translation-document-pair"><TranslationPair sourceLabel={sourceLabel} targetLabel={targetLabel} source={<LegalFields idPrefix="source-" value={sourceValue} onChange={onSourceChange} />} target={<LegalFields value={value} onChange={onChange} />} /></div>
   return null
 }
 

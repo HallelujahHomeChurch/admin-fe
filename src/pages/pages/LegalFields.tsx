@@ -7,7 +7,7 @@ import { useLocale } from '../../preferences/locale-context'
 type LegalContent = Extract<PageContent, { template: 'legal.v1' }>
 type IDs = { section: string; paragraphs: string[] }
 
-export function LegalFields({ value, onChange }: { value: LegalContent; onChange: (value: LegalContent) => void }) {
+export function LegalFields({ idPrefix = '', value, onChange }: { idPrefix?: string; value: LegalContent; onChange: (value: LegalContent) => void }) {
   const { messages } = useLocale()
   const [ids, setIDs] = useState<IDs[]>(() => value.data.sections.map((section) => ({ section: crypto.randomUUID(), paragraphs: section.body.map(() => crypto.randomUUID()) })))
   const [focusTarget, setFocusTarget] = useState<string | null>(null)
@@ -42,13 +42,13 @@ export function LegalFields({ value, onChange }: { value: LegalContent; onChange
     setIDs((current) => current.map((currentRow, currentIndex) => currentIndex === sectionIndex ? { ...currentRow, paragraphs: remainingIDs } : currentRow))
   }
   return <div className="translation-fields" ref={container}>
-    <section className="fixed-editor-card legal-page-card" id="legal-page-header"><header><div><h2>{messages.pageInformation}</h2></div></header>
+    <section className="fixed-editor-card legal-page-card" id={`${idPrefix}legal-page-header`}><header><div><h2>{messages.pageInformation}</h2></div></header>
       <Field label={messages.contentPageTitle} value={value.data.heroTitle} onChange={(heroTitle) => updateData({ heroTitle })} />
       <Field label={messages.heroSubtitle} value={value.data.heroSubtitle ?? ''} onChange={(heroSubtitle) => updateData({ heroSubtitle })} />
       <div className="legal-date-fields"><Field label={messages.updatedDateLabel} value={value.data.updatedAtLabel} onChange={(updatedAtLabel) => updateData({ updatedAtLabel })} /><Field label={messages.updatedDate} value={value.data.updatedAt} onChange={(updatedAt) => updateData({ updatedAt })} /></div>
       <TextArea label={messages.introduction} value={value.data.intro} onChange={(intro) => updateData({ intro })} />
     </section>
-    {value.data.sections.map((section, index) => <fieldset aria-label={numbered(messages.legalSection, index)} className="fixed-editor-card legal-section-card" data-focus-key={sectionFocus(ids[index]?.section ?? String(index))} id={`legal-section-${index}`} key={ids[index]?.section ?? index} tabIndex={-1}>
+    {value.data.sections.map((section, index) => <fieldset aria-label={numbered(messages.legalSection, index)} className="fixed-editor-card legal-section-card" data-focus-key={sectionFocus(ids[index]?.section ?? String(index))} id={`${idPrefix}legal-section-${index}`} key={ids[index]?.section ?? index} tabIndex={-1}>
       <legend className="sr-only">{numbered(messages.legalSection, index)}</legend>
       <header><span aria-hidden="true" className="legal-section-mark">§</span><div><span>{numbered(messages.legalSection, index)}</span><input aria-label={messages.sectionTitle} className="legal-section-title" value={section.title} onChange={(event) => updateSection(index, { ...section, title: event.target.value })} /></div>{removeButton(section, index)}</header>
       {section.body.map((paragraph, paragraphIndex) => <div className="legal-paragraph-card" key={ids[index]?.paragraphs[paragraphIndex] ?? paragraphIndex}>
