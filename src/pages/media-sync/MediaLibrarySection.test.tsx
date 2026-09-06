@@ -39,6 +39,7 @@ vi.mock('../../preferences/locale-context', () => ({
       refresh: '重新整理',
       retentionState: '保留',
       retentionPeriod: '{days} 天',
+      retentionRemaining: '剩餘 {days} 天', retentionExpired: '已到期', retentionLessThanDay: '不到 1 天',
       permanentRetention: '永久',
       mediaMutationRetry: '無法完成操作，目前的檔案與選取項目已保留，請重試。',
       mediaRefreshWarning: '已對目前可用檔案完成請求，但無法重新整理目前清單。',
@@ -231,6 +232,7 @@ describe('MediaLibrarySection', () => {
   })
 
   it('renders an icon-only Admin table in list view and thumbnail plus filename only in grid views', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-21T12:34:56.000Z'))
     const mediaApi = api()
     const slides = {
       ...item('slides'),
@@ -261,7 +263,7 @@ describe('MediaLibrarySection', () => {
     expect(within(slidesRow).queryByTestId('thumbnail-slides')).not.toBeInTheDocument()
     expect(within(slidesRow).getByText('PPTX')).toBeInTheDocument()
     expect(within(slidesRow).queryByText(slides.mimeType)).not.toBeInTheDocument()
-    expect(within(slidesRow).getByText('30 天')).toBeInTheDocument()
+    expect(within(slidesRow).getByText('剩餘 27 天')).toBeInTheDocument()
     expect(within(archiveRow).getByText('永久')).toBeInTheDocument()
     expect(within(readmeRow).getByText('text/plain')).toBeInTheDocument()
     fireEvent.click(slidesRow)

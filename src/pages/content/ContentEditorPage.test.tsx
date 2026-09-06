@@ -23,7 +23,7 @@ const item = {
   displayDate: '2026-07-13',
   featured: true,
   detailLayout: 'left' as const,
-  translations: [{ locale: 'zh-Hant' as const, title: 'Summer gathering', summary: 'Summary', body: 'Body', imageAlt: 'Cover' }],
+  translations: [{ locale: 'zh-Hant' as const, title: 'Summer gathering', summary: 'Summary', summaryStatus: 'ready' as const, body: 'Body', imageAlt: 'Cover' }],
   createdBy: 'admin',
   updatedBy: 'admin',
   createdAt: '2026-07-13T00:00:00Z',
@@ -98,7 +98,7 @@ describe('typed content routes', () => {
     expect(document.querySelector('.content-field input[type="date"]')).not.toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Display date' })).toHaveClass('hhc-date-picker__group')
     expect(screen.queryByLabelText('Slug')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Summary')).toHaveValue('Summary')
+    expect(screen.queryByLabelText('Summary')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Feature on home')).not.toBeInTheDocument()
     await userEvent.clear(screen.getByLabelText('Body'))
     await userEvent.type(screen.getByLabelText('Body'), 'Updated body')
@@ -111,7 +111,40 @@ describe('typed content routes', () => {
     ))
   })
 
-  it('edits the public author and localized search summary', async () => {
+  it('preserves local edits when background summary processing finishes', async () => {
+    const pending = { ...item, translations: item.translations.map((value) => ({ ...value, summaryStatus: 'pending' })) }
+    let finish: (value: typeof item) => void = () => {}
+    cmsApi.getContent.mockResolvedValueOnce(pending).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const router = createMemoryRouter([{ path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers> }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+    await screen.findByLabelText('Author')
+    expect(screen.getByText('Preparing content in the background. Save to start or retry.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Author'), 'Unsaved author')
+    finish(item)
+    await waitFor(() => expect(screen.queryByText('Preparing content in the background. Save to start or retry.')).not.toBeInTheDocument())
+    expect(screen.getByLabelText('Author')).toHaveValue('Unsaved author')
+  })
+
+  it('retries failed background processing through ordinary draft save', async () => {
+    cmsApi.getContent.mockResolvedValue({ ...item, translations: item.translations.map((value) => ({ ...value, summaryStatus: 'failed' })) })
+    const router = createMemoryRouter([{ path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers> }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
+    expect(screen.queryByLabelText('Summary')).not.toBeInTheDocument()
+  })
+
+  it('explains the background-processing publication guard without exposing provider errors', async () => {
+    cmsApi.publishContent.mockRejectedValue(new CmsApiError(409, 'summary_processing', 'private provider detail'))
+    const router = createMemoryRouter([{ path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers> }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Publish' }))
+    expect(await screen.findByText('Preparing content in the background. Save to start or retry.')).toBeInTheDocument()
+    expect(screen.queryByText('private provider detail')).not.toBeInTheDocument()
+  })
+
+  it('edits the author without exposing or submitting AI-owned summaries', async () => {
     cmsApi.getContent.mockResolvedValue({ ...item, authorName: '王牧師' })
     const router = createMemoryRouter([{
       path: '/content/news/:contentId',
@@ -121,15 +154,11 @@ describe('typed content routes', () => {
 
     expect(await screen.findByLabelText('Author')).toHaveValue('王牧師')
     expect(screen.getByLabelText('Author')).toHaveAttribute('maxlength', '200')
-    expect(screen.getByLabelText('Summary')).toHaveValue('Summary')
-    expect(screen.getByLabelText('Summary')).toHaveAttribute('maxlength', '500')
-    expect(screen.getByText('7 / 500')).toBeInTheDocument()
-    expect(screen.getByText(/Used by search engines and news lists/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Summary')).not.toBeInTheDocument()
+    expect(screen.queryByText('Summary')).not.toBeInTheDocument()
 
     await userEvent.clear(screen.getByLabelText('Author'))
     await userEvent.type(screen.getByLabelText('Author'), '編輯團隊')
-    await userEvent.clear(screen.getByLabelText('Summary'))
-    await userEvent.type(screen.getByLabelText('Summary'), 'Updated summary')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledWith(
@@ -138,7 +167,7 @@ describe('typed content routes', () => {
       1,
       expect.objectContaining({
         authorName: '編輯團隊',
-        translations: expect.arrayContaining([expect.objectContaining({ locale: 'zh-Hant', summary: 'Updated summary' })]),
+        translations: expect.arrayContaining([expect.not.objectContaining({ summary: expect.anything() })]),
       }),
     ))
   })
@@ -169,8 +198,8 @@ describe('typed content routes', () => {
       1,
       expect.objectContaining({
         translations: expect.arrayContaining([
-          { locale: 'ja', title: '夏の集い', summary: '案内', body: '本文そのまま', dateLabel: '', imageAlt: '表紙' },
-          { locale: 'ko', title: '여름 모임', summary: '안내', body: '본문 그대로', dateLabel: '', imageAlt: '표지' },
+          { locale: 'ja', title: '夏の集い', body: '本文そのまま', dateLabel: '', imageAlt: '表紙' },
+          { locale: 'ko', title: '여름 모임', body: '본문 그대로', dateLabel: '', imageAlt: '표지' },
         ]),
       }),
     ))
@@ -306,7 +335,7 @@ describe('typed content routes', () => {
     await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
     const saved = cmsApi.updateContent.mock.calls.at(-1)?.[3] as ContentWriteInput
     expect(saved.translations.find((translation) => translation.locale === 'ja')).toMatchObject({
-      title: 'AI 日本語', body: '本文', imageAlt: '画像', summary: '', dateLabel: '',
+      title: 'AI 日本語', body: '本文', imageAlt: '画像', dateLabel: '',
     })
   })
 
@@ -332,7 +361,7 @@ describe('typed content routes', () => {
     }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
 
-    expect(await screen.findByRole('button', { name: '翻譯全部' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '翻譯全部' })).toHaveClass('hhc-button--primary')
     expect(screen.queryByRole('button', { name: '翻譯繁體中文' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
     await userEvent.click(screen.getByRole('button', { name: '翻譯日本語' }))
@@ -525,6 +554,7 @@ describe('typed content routes', () => {
     expect(await screen.findByRole('heading', { name: 'News images' })).toBeInTheDocument()
     expect(screen.getByText('Shown on the news detail page. Optional.')).toBeInTheDocument()
     expect(screen.getByText('Used on the home page and news list. Falls back to the detail image.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload Home and list image' })).toHaveClass('hhc-button--primary')
 
     const file = new File(['image'], 'home.jpg', { type: 'image/jpeg' })
     await userEvent.upload(screen.getByLabelText('Home and list image'), file)

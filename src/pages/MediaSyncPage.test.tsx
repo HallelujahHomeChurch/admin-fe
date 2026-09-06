@@ -46,7 +46,7 @@ vi.mock('../auth/runtime-config', () => ({
 vi.mock('../preferences/locale-context', () => ({
   useLocale: () => ({
     locale: 'zh-Hant',
-    messages: new Proxy({ retentionPeriod: '{days} 天', permanentRetention: '永久' }, {
+    messages: new Proxy({ retentionPeriod: '{days} 天', retentionRemaining: '剩餘 {days} 天', permanentRetention: '永久' }, {
       get: (target, key) => target[key as keyof typeof target] ?? String(key),
     }),
   }),
@@ -351,6 +351,7 @@ describe('MediaSyncPage', () => {
   })
 
   it('passes the collection retention value into the media manager', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-21T12:34:56.000Z'))
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ collections: [{
       collection: { ...collection('collection-1', 'Sunday media'), retentionDays: 30 },
       acls: [],
@@ -372,7 +373,7 @@ describe('MediaSyncPage', () => {
     expect(await screen.findByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(30)
     await userEvent.click(screen.getByRole('button', { name: 'viewMode' }))
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'listView' }))
-    expect(await screen.findByText('30 天')).toBeInTheDocument()
+    expect(await screen.findByText('剩餘 27 天')).toBeInTheDocument()
   })
 
   it('warns before lowering a saved retention period while cleanup remains inactive', async () => {

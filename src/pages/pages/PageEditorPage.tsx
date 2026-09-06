@@ -208,7 +208,7 @@ export function PageEditorPage() {
   const title = fixedPageTitle(item, messages)
   const localeLabels = { 'zh-Hant': '繁中', 'zh-Hans': '簡中', en: 'EN', ja: '日本語', ko: '한국어' } as const
   const localeItems = contentLocales.filter((locale) => locale !== 'zh-Hant').map((locale) => ({ id: locale, label: localeLabels[locale] }))
-  const outline = outlineItems(draft, translation.bodyJson, messages)
+  const outline = outlineItems(draft, sourceTranslation.bodyJson, messages)
   const groupSummary = summarizeGroup(groupItems)
   const bannerReady = draft.pageTemplate !== 'home.v2' || Boolean(draft.bannerAssetId && bannerStatus?.uploadStatus === 'completed' && bannerStatus.scanStatus === 'clean' && bannerStatus.processingStatus === 'not_required')
   const publishReady = bannerReady && !groupLoading && groupReady && groupSummary.missingLocales === 0
@@ -216,6 +216,7 @@ export function PageEditorPage() {
   const groupContent = groupModule ? <fieldset className="embedded-content-group" disabled={isDirty || pending}><ContentModulePage key={groupRefreshKey} module={groupModule} embedded basePath={`/content/pages/${item.id}/${groupModule}`} onItemsChanged={reloadGroup} /></fieldset> : null
   const bannerImageUrl = draft.pageTemplate === 'home.v2' && draft.bannerAssetId ? `https://www.alive.org.tw/assets/${encodeURIComponent(draft.bannerAssetId)}` : ''
   return <section className="fixed-page-editor">
+    <div className="fixed-editor-heading">
     <header className="editor-page-header fixed-editor-header">
       <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/pages')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>
       <div className="editor-title-group"><h1>{title}</h1><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></div>
@@ -229,12 +230,12 @@ export function PageEditorPage() {
     </header>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
     {isLegacyHome ? <p className="migration-pending" role="status">{messages.migrationPending}</p> : null}
+    </div>
     <div className="fixed-editor-body">
       <EditorOutline items={outline} />
       <form id="page-editor-form" className="fixed-editor-content" onSubmit={(event) => void save(event)}>
         <fieldset disabled={!canEdit || pending}>
           <div aria-labelledby={localeTabID(selectedLocale)} id={localePanelID(selectedLocale)} role="tabpanel">
-            <div className="translation-column-headings"><strong>{localeLabels['zh-Hant']}</strong><strong>{localeLabels[selectedLocale]}</strong></div>
             <TemplateFields sourceValue={sourceTranslation.bodyJson} value={translation.bodyJson} draft={draft} locale={selectedLocale} sourceLabel={localeLabels['zh-Hant']} targetLabel={localeLabels[selectedLocale]} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={item.version} uploadingBanner={uploadingBanner} canUpload={canUpload} groupContent={groupContent} onSourceChange={(value) => updateContent('zh-Hant', value)} onChange={(value) => updateContent(selectedLocale, value)} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
           </div>
         </fieldset>
@@ -279,14 +280,16 @@ function LegacyHomeFields({ value }: { value: Extract<PageBody, { template: 'hom
 }
 
 function EditorOutline({ items }: { items: OutlineItem[] }) {
+  const { messages } = useLocale()
   const [active, setActive] = useState(items[0]?.id ?? '')
   useEffect(() => { if (!items.some((item) => item.id === active)) setActive(items[0]?.id ?? '') }, [active, items])
-  const go = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
-    event.preventDefault(); setActive(id)
+  const jump = (id: string) => {
+    setActive(id)
     const target = document.getElementById(id)
     if (target?.scrollIntoView) target.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   }
-  return <nav aria-label="Page outline" className="fixed-editor-outline">{items.map((item) => <a aria-current={active === item.id ? 'location' : undefined} href={`#${item.id}`} key={item.id} onClick={(event) => go(event, item.id)}>{item.label}</a>)}</nav>
+  const go = (event: MouseEvent<HTMLAnchorElement>, id: string) => { event.preventDefault(); jump(id) }
+  return <><label className="fixed-editor-jump"><span>{messages.jumpToSection}</span><select value={active} onChange={(event) => jump(event.currentTarget.value)}>{items.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><nav aria-label="Page outline" className="fixed-editor-outline">{items.map((item) => <a aria-current={active === item.id ? 'location' : undefined} href={`#${item.id}`} key={item.id} onClick={(event) => go(event, item.id)}>{item.label}</a>)}</nav></>
 }
 
 function outlineItems(draft: PageWriteInput, value: PageBody, messages: ReturnType<typeof useLocale>['messages']): OutlineItem[] {
@@ -294,7 +297,7 @@ function outlineItems(draft: PageWriteInput, value: PageBody, messages: ReturnTy
   if (draft.pageTemplate === 'home.v1') return [{ id: 'home-banner', label: messages.banner }]
   if (draft.pageTemplate === 'about.v1') return [{ id: 'about-page-header', label: messages.contentPageTitle }, { id: 'about-vision', label: messages.visionIntro }, { id: 'about-scripture', label: messages.scriptureQuote.replace(' {number}', '') }, { id: 'about-history', label: messages.history }]
   if (value.template !== 'legal.v1') return []
-  return [{ id: 'legal-page-header', label: messages.pageInformation }, ...value.data.sections.map((section, index) => ({ id: `legal-section-${index}`, label: section.title || messages.legalSection.replace('{number}', String(index + 1)) }))]
+  return [{ id: 'source-legal-page-header', label: messages.pageInformation }, ...value.data.sections.map((section, index) => ({ id: `source-legal-section-${index}`, label: section.title || messages.legalSection.replace('{number}', String(index + 1)) }))]
 }
 
 function pageDraft(item: ContentItem): PageWriteInput {

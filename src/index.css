@@ -114,7 +114,9 @@ textarea:focus-visible {
 
 .admin-shell {
   display: grid;
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   grid-template-columns: 244px minmax(0, 1fr);
   background: var(--color-canvas);
 }
@@ -239,7 +241,7 @@ textarea:focus-visible {
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .admin-content:has(.page-stack.cms-list-page) {
@@ -371,19 +373,46 @@ textarea:focus-visible {
 }
 
 .workspace {
+  position: relative;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   padding: 18px 24px 24px;
 }
 
-.workspace:has(.page-stack.cms-list-page) {
+.workspace:has(.page-stack.cms-list-page),
+.workspace:has(> .fixed-page-editor) {
   min-height: 0;
   overflow: hidden;
+}
+
+/* Admin form controls share one editable surface; utility navigation stays clear. */
+.hhc-field input,
+.content-field input,
+.content-field textarea,
+.hhc-select__trigger:not(.hhc-select__trigger--utility),
+.hhc-date-picker__group {
+  background: var(--color-paper-raised);
+}
+
+.hhc-field input:disabled,
+.hhc-field input:read-only,
+.content-field input:disabled,
+.content-field input:read-only,
+.content-field textarea:disabled,
+.hhc-select__trigger[data-disabled],
+.hhc-date-picker[data-disabled] .hhc-date-picker__group {
+  background: var(--color-paper);
 }
 
 .cms-list-page {
   height: 100%;
   min-height: 0;
-  grid-template-rows: auto minmax(360px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.cms-list-page:has(> .error-notice) {
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .list-toolbar,
@@ -404,7 +433,7 @@ textarea:focus-visible {
 }
 
 .cms-list-frame {
-  min-height: 360px;
+  min-height: 0;
 }
 
 .data-requests-layout {
@@ -444,7 +473,7 @@ textarea:focus-visible {
   min-height: 38px;
   border: 1px solid var(--color-line);
   border-radius: 6px;
-  background: var(--color-paper);
+  background: var(--color-paper-raised);
   color: var(--color-ink);
   padding: 0 10px;
 }
@@ -724,7 +753,7 @@ textarea:focus-visible {
   gap: 8px;
   border: 1px solid var(--color-line);
   border-radius: 999px;
-  background: var(--color-paper);
+  background: var(--color-paper-raised);
   padding: 0 14px;
 }
 
@@ -737,7 +766,7 @@ textarea:focus-visible {
   min-height: 42px;
   border: 1px solid var(--color-line);
   border-radius: 8px;
-  background: var(--color-paper);
+  background: var(--color-paper-raised);
   color: var(--color-ink);
   padding: 0 12px;
 }
@@ -1083,8 +1112,8 @@ textarea:focus-visible {
 .fixed-page-editor {
   display: grid;
   min-height: 0;
-  height: calc(100dvh - 112px);
-  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -1188,6 +1217,10 @@ textarea:focus-visible {
   overflow-y: auto;
   padding: 6px 4px 6px 0;
 }
+.fixed-editor-jump { display: none; }
+.meeting-collection-picker { display: flex; align-items: end; gap: 12px; }
+.meeting-collection-picker > :first-child { flex: 1; min-width: 0; }
+.operations-editor-card > summary { cursor: pointer; font-weight: 700; padding-bottom: 12px; }
 
 .fixed-editor-outline a {
   border-left: 3px solid transparent;
@@ -1204,6 +1237,8 @@ textarea:focus-visible {
 .fixed-editor-outline a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 .fixed-editor-content {
+  /* Contain absolute screen-reader labels inside the scroll viewport. */
+  position: relative;
   min-width: 0;
   overflow-y: auto;
   padding: 2px 8px 32px 2px;
@@ -1221,31 +1256,10 @@ textarea:focus-visible {
   padding: 0;
 }
 
-.translation-column-headings,
 .translation-field-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-}
-
-.translation-column-headings {
-  position: sticky;
-  z-index: 8;
-  top: 0;
-  margin-bottom: 10px;
-  border: 1px solid var(--color-line);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--color-paper-raised) 94%, transparent);
-  box-shadow: 0 6px 18px rgb(28 38 54 / 7%);
-  padding: 9px 14px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.translation-column-headings strong {
-  color: var(--color-primary);
-  font-size: 12px;
-  letter-spacing: .04em;
 }
 
 .translation-field-pair > [role="group"] { min-width: 0; }
@@ -1493,7 +1507,7 @@ textarea:focus-visible {
   .data-requests-layout { grid-template-columns: 1fr; }
   .data-requests-empty-detail { min-height: 180px; }
 
-  .fixed-page-editor { height: calc(100dvh - 88px); }
+  .fixed-page-editor { height: auto; }
   .fixed-editor-header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1646,6 +1660,7 @@ textarea:focus-visible {
 }
 
 .content-fields {
+  align-items: start;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
@@ -1733,6 +1748,13 @@ textarea:focus-visible {
   gap: 7px;
   color: var(--color-ink);
   font-size: 13px;
+  font-weight: 650;
+}
+
+.content-fields .hhc-date-picker {
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.5;
   font-weight: 650;
 }
 
@@ -2008,21 +2030,6 @@ textarea:focus-visible {
   font-size: 13px;
 }
 
-.news-image-upload input[type="file"] {
-  color: var(--color-muted);
-  font: inherit;
-}
-
-.news-image-upload input[type="file"]::file-selector-button {
-  margin-right: 10px;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  background: var(--color-paper);
-  color: var(--color-ink);
-  cursor: pointer;
-  padding: 8px 12px;
-}
-
 .news-image-upload input[type="file"]::file-selector-button:hover {
   border-color: var(--color-primary);
   color: var(--color-primary);
@@ -2217,6 +2224,20 @@ textarea:focus-visible {
   font: inherit;
   font-weight: 500;
 }
+
+.operations-field > input,
+.operations-field > select,
+.operations-field > textarea,
+.legal-paragraph-card textarea,
+.hhc-input,
+.hhc-searchable-select__trigger,
+.hhc-searchable-select__input {
+  background: var(--color-paper-raised);
+}
+.operations-field > input:disabled,
+.operations-field > input:read-only,
+.operations-field > select:disabled,
+.operations-field > textarea:disabled { background: var(--color-paper); }
 
 .operations-field > textarea {
   min-height: 96px;
@@ -2998,8 +3019,23 @@ textarea:focus-visible {
 
 @media (max-width: 960px) {
   .admin-shell {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
     grid-template-columns: 1fr;
   }
+
+  .admin-content:has(.page-stack.cms-list-page) { height: auto; overflow: visible; }
+  .workspace,
+  .workspace:has(.page-stack.cms-list-page),
+  .workspace:has(> .fixed-page-editor) { overflow: visible; }
+  .fixed-page-editor { height: auto; }
+  .fixed-editor-body { grid-template-columns: 1fr; grid-template-rows: auto auto; overflow: visible; }
+  .fixed-editor-content { overflow: visible; }
+  .fixed-editor-outline { display: none; }
+  .fixed-editor-jump { display: grid; gap: 6px; }
+  .fixed-editor-header .editor-header-actions { min-width: 0; flex-wrap: wrap; }
+  .fixed-editor-jump select { width: 100%; min-height: 44px; border: 1px solid var(--color-line); border-radius: 8px; color: var(--color-ink); background: var(--color-paper-raised); font: inherit; }
 
   .sidebar {
     display: none;
@@ -3181,7 +3217,6 @@ textarea:focus-visible {
   .fixed-editor-header .locale-comparison-selector { grid-column: 1 / -1; grid-row: 2; }
   .fixed-editor-header .editor-header-actions { grid-column: 2; grid-row: 1; }
 
-  .translation-column-headings { display: none; }
   .translation-field-pair { grid-template-columns: 1fr; gap: 12px; }
   .translation-field-pair > [role="group"]::before {
     content: attr(data-locale-label);
