@@ -71,6 +71,24 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const aiActionDisabled = !hasSavedAISource || translationStale || translationInFlight || cooldownSeconds > 0
   const pollingContentID = selected?.id
   const pollingContentStatus = selected?.status
+  const summaryStatus = module === 'news' && selected ? newsSummaryStatus(selected) : 'ready'
+  const summaryVersion = selected?.version
+
+  useEffect(() => {
+    if (module !== 'news' || !pollingContentID || summaryStatus !== 'pending') return
+    return startBoundedPolling({
+      poll: async (signal) => {
+        const next = await cmsApi.getContent('news', pollingContentID, signal)
+        if (signal.aborted) return false
+        if (next.version !== summaryVersion) { setError(messages.translationSourceChanged); return false }
+        // Derived data refresh must never replace an unsaved editor draft.
+        setSelected(next)
+        return newsSummaryStatus(next) === 'pending'
+      },
+      onError: () => setError(messages.refreshPublicationError),
+      onTimeout: () => setError(messages.refreshPublicationError),
+    })
+  }, [cmsApi, module, pollingContentID, summaryVersion, summaryStatus, messages.translationSourceChanged, messages.refreshPublicationError])
 
   useEffect(() => {
     const empty = emptyDraft(module)
@@ -181,8 +199,8 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       const next = action === 'publish' ? await cmsApi.publishContent('news', selected.id, selected.version) : await cmsApi.unpublishContent('news', selected.id, selected.version)
       replaceItem(next)
       toast.add({ message: action === 'publish' && module === 'news' ? messages.publicationQueued : action === 'unpublish' && module === 'news' ? messages.unpublishQueued : action === 'publish' ? messages.publishedSuccess : messages.unpublishedSuccess, tone: 'success' })
-    } catch {
-      setError(action === 'publish' && module === 'news' ? messages.newsPublishError : action === 'publish' ? messages.publishContentError : messages.unpublishContentError)
+    } catch (error) {
+      setError(error instanceof CmsApiError && error.code === 'summary_processing' ? messages.summaryPending : action === 'publish' && module === 'news' ? messages.newsPublishError : action === 'publish' ? messages.publishContentError : messages.unpublishContentError)
     } finally {
       setSaving(false)
     }
@@ -335,17 +353,17 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const selectedTargetHasContent = Boolean(selectedAITarget && hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === selectedAITarget)!))
   const selectedTranslationAction = selectedAITarget
     ? selectedTargetHasContent
-      ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={aiActionDisabled}>{formatMessage(messages.translateLocale, { language: contentLocaleLabel(selectedAITarget) })}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: contentLocaleLabel(selectedAITarget) })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateTranslation(selectedAITarget, true)} />
-      : <Button type="button" variant="secondary" isDisabled={aiActionDisabled} onPress={() => void generateTranslation(selectedAITarget, false)}>{formatMessage(messages.translateLocale, { language: contentLocaleLabel(selectedAITarget) })}</Button>
+      ? <AlertDialog trigger={<Button type="button" variant="primary" isDisabled={aiActionDisabled}>{formatMessage(messages.translateLocale, { language: contentLocaleLabel(selectedAITarget) })}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: contentLocaleLabel(selectedAITarget) })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateTranslation(selectedAITarget, true)} />
+      : <Button type="button" variant="primary" isDisabled={aiActionDisabled} onPress={() => void generateTranslation(selectedAITarget, false)}>{formatMessage(messages.translateLocale, { language: contentLocaleLabel(selectedAITarget) })}</Button>
     : null
   const bulkTranslationAction = replacementLocales.length
-    ? <AlertDialog trigger={<Button type="button" variant="secondary" isDisabled={aiActionDisabled}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(contentLocaleLabel).join(', ') })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateAITranslations(true)} />
-    : <Button type="button" variant="secondary" isDisabled={aiActionDisabled} onPress={() => void generateAITranslations(false)}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>
+    ? <AlertDialog trigger={<Button type="button" variant="primary" isDisabled={aiActionDisabled}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(contentLocaleLabel).join(', ') })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateAITranslations(true)} />
+    : <Button type="button" variant="primary" isDisabled={aiActionDisabled} onPress={() => void generateAITranslations(false)}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>
   const translationActions = selected ? <div className="page-actions">{selectedTranslationAction}{bulkTranslationAction}</div> : null
 
   const headerActions = <div className="editor-header-actions">
     {selected && !nested ? <Dialog trigger={<Button aria-label={messages.revisions} className="mobile-icon-action" type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.revisions}</span></Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null || isDirty} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
-    {canEdit ? <Button aria-label={isSaving ? messages.saving : messages.saveDraft} className="mobile-icon-action" type="submit" form="content-editor-form" isDisabled={isSaving || !isDirty}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{isSaving ? messages.saving : messages.saveDraft}</span></Button> : null}
+    {canEdit ? <Button aria-label={isSaving ? messages.saving : messages.saveDraft} className="mobile-icon-action" type="submit" form="content-editor-form" isDisabled={isSaving || (!isDirty && summaryStatus === "ready")}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{isSaving ? messages.saving : messages.saveDraft}</span></Button> : null}
     {!nested && canPublish && selected && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={selected.isPublished ? messages.publishChanges : messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{selected.isPublished ? messages.publishChanges : messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
     {!nested && canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
     {!nested && canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
@@ -359,6 +377,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
         {headerActions}
       </header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
+      {summaryStatus !== 'ready' ? <div className={summaryStatus === 'failed' ? 'error-notice' : 'form-hint'} role="status"><span>{summaryStatus === 'failed' ? messages.summaryFailed : messages.summaryPending}</span>{canEdit ? <Button type="submit" form="content-editor-form" isDisabled={isSaving}>{messages.retry}</Button> : null}</div> : null}
 
       {isLoading ? <p>{messages.loadingContent}</p> : (
         <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
@@ -412,7 +431,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
     const event = value.body || value.title
     return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
-  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.summary} description={messages.summaryHint} maxLength={500} value={value.summary} onChange={(summary) => update({ summary })} /><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{previewControls}</div>
+  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} /><LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /></> : null}{previewControls}</div>
 }
 
 function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
@@ -428,7 +447,9 @@ function NewsImageField({ usage, label, hint, assetId, status, disabled, uploadi
   onRetry: (usage: NewsImageUsage) => Promise<void>
 }) {
   const statusText = uploading ? messages.processingPending : status ? assetStatusLabel(status, messages) : assetId ? messages.checkingImageStatus : messages.imageFileHint
-  return <div className="news-image-row"><div className="news-image-copy"><strong>{label}</strong><span>{hint}</span></div><label className="news-image-upload"><span>{statusText}</span><input aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={(event) => { const file = event.target.files?.[0]; if (file) void onUpload(file, usage); event.target.value = '' }} /></label>{status?.retryable ? <Button type="button" variant="secondary" onPress={() => void onRetry(usage)}>{messages.retry}</Button> : null}</div>
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [fileName, setFileName] = useState('')
+  return <div className="news-image-row"><div className="news-image-copy"><strong>{label}</strong><span>{hint}</span></div><div className="news-image-upload"><span role="status">{statusText}</span><Button type="button" aria-label={`${messages.upload} ${label}`} isDisabled={disabled} onPress={() => inputRef.current?.click()}>{messages.upload}</Button><input ref={inputRef} hidden aria-label={label} type="file" accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={(event) => { const file = event.target.files?.[0]; if (file) { setFileName(file.name); void onUpload(file, usage) } event.target.value = '' }} />{fileName ? <span>{fileName}</span> : null}</div>{status?.retryable ? <Button type="button" variant="secondary" onPress={() => void onRetry(usage)}>{messages.retry}</Button> : null}</div>
 }
 
 function NewsLayoutPicker({ value, onChange }: { value: NewsDetailLayout; onChange: (value: NewsDetailLayout) => void }) {
@@ -462,6 +483,7 @@ function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales
       return event ? [{ ...value, title: event, body: event }] : []
     }
     if (!value.title.trim()) return []
+    if (module === 'news') return [{ locale: value.locale, title: value.title.trim(), body: value.body, dateLabel: value.dateLabel, imageAlt: value.imageAlt }]
     return [{ ...value, title: value.title.trim() }]
   })
   const deleteLocales = persistedLocales.filter((locale) => aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) && !hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
@@ -488,6 +510,11 @@ function convertDraftZhHans(module: GenericContentModule, draft: Draft, replace:
 }
 function homeCoverAssetId(item: ContentItem) { return item.homeCoverAssetId }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
+function newsSummaryStatus(item: ContentItem): 'ready' | 'pending' | 'failed' {
+  const statuses = item.translations.map((value) => 'summaryStatus' in value ? value.summaryStatus : 'pending')
+  if (statuses.includes('failed')) return 'failed'
+  return statuses.length > 0 && statuses.every((value) => value === 'ready') ? 'ready' : 'pending'
+}
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
 function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; if (item.status === 'publishing' && item.isPublished) return messages.publishingChangesLive; return contentStatusLabel(item.status, messages) }

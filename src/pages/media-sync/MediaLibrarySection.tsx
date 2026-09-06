@@ -3,6 +3,7 @@ import { Download, File, FileText, Grid2X2, Image, List, Lock, Music, Pencil, Re
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject } from 'react'
 
 import { selectMediaItem, type MediaSelectionState } from '../../lib/media-selection'
+import { remainingRetention } from '../../lib/media-retention'
 import {
   MediaSyncApiError,
   type ManagedContentTicket,
@@ -29,6 +30,16 @@ export function MediaLibrarySection(props: MediaLibrarySectionProps) {
 
 function MediaLibraryCollection({ api, collectionId, query = '', retentionDays = 14 }: MediaLibrarySectionProps) {
   const { locale, messages } = useLocale()
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  function retentionLabel(item: ManagedMediaItem) {
+    const remaining = remainingRetention(item, retentionDays, now)
+    if (typeof remaining === 'number') return formatMessage(messages.retentionRemaining, { days: String(remaining) })
+    return { permanent: messages.permanentRetention, expired: messages.retentionExpired, lessThanDay: messages.retentionLessThanDay, unknown: '—' }[remaining]
+  }
   const toast = useToast()
   const [items, setItems] = useState<ManagedMediaItem[]>([])
   const [cursor, setCursor] = useState<string>()
@@ -614,7 +625,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
                   <td>{formatFileType(item)}</td>
                   <td>{formatBytes(item.sizeBytes)}</td>
                   <td>{new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}</td>
-                  <td>{item.retentionExempt ? messages.permanentRetention : formatMessage(messages.retentionPeriod, { days: String(retentionDays) })}</td>
+                  <td>{retentionLabel(item)}</td>
                 </tr>
               ))}
               {showEmptyState ? <tr><td className="empty-table-cell" colSpan={5}>{messages.emptyMediaLibrary}</td></tr> : null}

@@ -268,15 +268,15 @@ describe('PageEditorPage', () => {
 
     const list = await screen.findByRole('region', { name: 'Location list' })
     const editor = screen.getByRole('region', { name: 'Edit location' })
-    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Taipei zh-Hans'), expect.stringContaining('Zhongli zh-Hans')]))
+    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Taipei zh-Hant'), expect.stringContaining('Zhongli zh-Hant')]))
     expect(within(editor).getAllByLabelText('Location name').map((field) => (field as HTMLInputElement).value)).toEqual(['Taipei zh-Hant', 'Taipei zh-Hans'])
 
-    await userEvent.click(within(list).getByRole('button', { name: /Zhongli zh-Hans/ }))
+    await userEvent.click(within(list).getByRole('button', { name: /Zhongli zh-Hant/ }))
     expect(within(editor).getAllByLabelText('Location name').map((field) => (field as HTMLInputElement).value)).toEqual(['Zhongli zh-Hant', 'Zhongli zh-Hans'])
     expect(within(editor).getByLabelText('Stable key')).toHaveValue('zhongli')
 
     await userEvent.click(within(editor).getByRole('button', { name: 'Remove location' }))
-    await waitFor(() => expect(within(list).getByRole('button', { name: /Taipei zh-Hans/ })).toHaveFocus())
+    await waitFor(() => expect(within(list).getByRole('button', { name: /Taipei zh-Hant/ })).toHaveFocus())
   })
 
   it('keeps a legacy Home v1 read-only until the migration is applied', async () => {
@@ -369,12 +369,13 @@ describe('PageEditorPage', () => {
 
   it('updates the Legal outline immediately when a section is renamed', async () => {
     renderEditor(pageItem('privacy-policy'))
-    const target = await screen.findByRole('group', { name: '簡中' })
+    const target = await screen.findByRole('group', { name: '繁中' })
     const title = within(target).getAllByLabelText('Section title')[0]
     await userEvent.clear(title)
     await userEvent.type(title, 'New privacy section')
     await userEvent.click(screen.getByRole('link', { name: 'New privacy section' }))
     expect(screen.getByRole('link', { name: 'New privacy section' })).toHaveAttribute('aria-current', 'location')
+    expect(screen.getByRole('link', { name: 'New privacy section' })).toHaveAttribute('href', '#source-legal-section-0')
   })
 
   it('uses reduced-motion scrolling and tracks the selected outline item', async () => {

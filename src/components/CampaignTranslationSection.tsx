@@ -70,14 +70,14 @@ export function CampaignTranslationSection({
 
   const action = canWrite ? replacementLocales.length ? (
     <AlertDialog
-      trigger={<Button type="button" variant="secondary" isDisabled={disabled}>{inFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{actionLabel(messages, inFlight, cooldownSeconds)}</Button>}
+      trigger={<Button type="button" variant="primary" isDisabled={disabled}>{inFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{actionLabel(messages, inFlight, cooldownSeconds)}</Button>}
       title={messages.replaceAITranslationsTitle}
       description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(localeLabel).join(', ') })}
       confirmLabel={messages.replaceAITranslations}
       cancelLabel={messages.cancel}
       onConfirm={() => generateAll(true)}
     />
-  ) : <Button type="button" variant="secondary" isDisabled={disabled} onPress={() => void generateAll(false)}>{inFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{actionLabel(messages, inFlight, cooldownSeconds)}</Button> : null
+  ) : <Button type="button" variant="primary" isDisabled={disabled} onPress={() => void generateAll(false)}>{inFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{actionLabel(messages, inFlight, cooldownSeconds)}</Button> : null
 
   return <section className="content-editor-section campaign-editor-content campaign-editor-card">
     <div className="content-editor-section-header"><h2>{messages.contentSection}</h2>{action}</div>
@@ -107,7 +107,7 @@ function CampaignTranslationFields({ channel, locale, value = { subject: '', bod
     {channel === 'web_push' ? <Select label={messages.notificationClickBehavior} items={[{ id: 'home', label: messages.notificationOpenHome }, { id: 'url', label: messages.notificationOpenUrl }, { id: 'dismiss', label: messages.notificationDismissOnly }]} selectedKey={clickBehavior} onSelectionChange={(next) => onChange({ ...value, clickBehavior: next as typeof clickBehavior })} /> : null}
     {channel === 'web_push' && clickBehavior === 'url' ? <Field isRequired label={messages.actionUrl} description={messages.actionUrlHint} value={value.actionUrl ?? ''} onChange={(actionUrl) => onChange({ ...value, actionUrl })} /> : null}
     {state?.status === 'generated' ? <StatusBadge tone="warning">{messages.generatedPreviewNotSaved}</StatusBadge> : null}
-    {state?.status === 'error' && onRetry ? <div className="error-notice" role="alert"><span>{state.message}</span>{state.retryable ? <Button type="button" variant="secondary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language: localeLabel(locale) })} onPress={() => void onRetry(state.replaceExisting)}>{messages.retry}</Button> : null}</div> : null}
+    {state?.status === 'error' && onRetry ? <div className="error-notice" role="alert"><span>{state.message}</span>{state.retryable ? <Button type="button" variant="primary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language: localeLabel(locale) })} onPress={() => void onRetry(state.replaceExisting)}>{messages.retry}</Button> : null}</div> : null}
   </div>
 }
 

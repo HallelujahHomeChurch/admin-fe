@@ -55,14 +55,16 @@ describe('MeetingEditorPage', () => {
     expect(screen.getByLabelText('meetingStartTime')).toHaveAttribute('type', 'time')
     expect(screen.getByLabelText('meetingTimezone')).toHaveValue('Asia/Taipei')
     expect(screen.getByLabelText('weekdaySunday')).toBeChecked()
-    expect(await screen.findByRole('checkbox', { name: 'Video Team · Taipei Video' })).toBeChecked()
+    expect(await screen.findByRole('button', { name: 'remove Video Team' })).toBeInTheDocument()
     expect(screen.getByText('nextQuickSyncWindow')).toBeInTheDocument()
     expect(api.listPublicMeetings).not.toHaveBeenCalled()
     for (const hidden of ['cron', 'RRULE', 'queue', 'scanner', 'replica', 'lease', 'polling']) expect(screen.queryByText(hidden, { exact: false })).not.toBeInTheDocument()
 
     await userEvent.clear(screen.getByLabelText('meetingName'))
     await userEvent.type(screen.getByLabelText('meetingName'), 'Updated Service')
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Worship Team · Taipei Worship' }))
+    await userEvent.click(screen.getByRole('button', { name: 'searchMediaCollections: searchMediaCollections' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Worship Team/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'bindCollection' }))
     await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
 
     await waitFor(() => expect(api.updateMeeting).toHaveBeenCalledWith('meeting-1', 3, expect.objectContaining({ name: 'Updated Service' })))
@@ -79,7 +81,7 @@ describe('MeetingEditorPage', () => {
 
   it('can remove every binding without deleting a collection', async () => {
     renderEditor()
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Video Team · Taipei Video' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'remove Video Team' }))
     await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
     await waitFor(() => expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, []))
   })
