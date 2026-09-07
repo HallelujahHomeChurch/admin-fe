@@ -102,6 +102,15 @@ describe('typed content routes', () => {
     expect(cmsApi.publishContent.mock.calls[0]).toEqual(cmsApi.publishContent.mock.calls[1])
   })
 
+  it('shows a preview link without notification history or polling', async () => {
+    const content = {...item, kind:'statement' as const, status:'published' as const, isPublished:true}
+    render(<Providers><MemoryRouter><StatementPublicationPanel item={content} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
+    expect(screen.getByRole('link',{name:'Preview'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/statements/summer-gathering')
+    expect(screen.queryByText('Notification batches')).not.toBeInTheDocument()
+    expect(cmsApi.listStatementNotifications).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', {name:'End popup now'})).not.toBeInTheDocument()
+  })
+
   it('publishes a statement through one confirmation with both channels', async () => {
     const statement = {...item, kind:'statement' as const}
     cmsApi.publishContent.mockResolvedValue({...statement,status:'publishing'})
