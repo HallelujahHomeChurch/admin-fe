@@ -1,3 +1,4 @@
+import type {StatementNotificationRequest, StatementNotificationBatch} from '@hallelujahhomechurch/hhc-web-client'
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
@@ -271,6 +272,7 @@ export class MockCmsApi {
     return structuredClone(issue)
   }
   async listContent(module: ContentModule, params: {
+    kind?: 'general' | 'statement'
     page?: number
     pageSize?: number
     query?: string
@@ -280,7 +282,7 @@ export class MockCmsApi {
   } = {}) {
     const query = params.query?.toLocaleLowerCase()
     const filtered = contentItems.filter((item) =>
-      item.module === module &&
+      item.module === module && (!params.kind || (item.kind ?? 'general') === params.kind) &&
       (!params.status || item.status === params.status) &&
       (!query || item.translations.some((translation) =>
         [translation.title, translation.summary, translation.body].some((value) => value?.toLocaleLowerCase().includes(query)),
@@ -303,7 +305,7 @@ export class MockCmsApi {
     return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation }
   }
   async createContent(module: Exclude<ContentModule, 'locations' | 'pages'>, input: ContentWriteInput) {
-    const item = { ...structuredClone(input), id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now } as ContentItem
+    const item = { ...structuredClone(input), slug: input.slug || `${module}-${crypto.randomUUID()}`, id: `${module}-${crypto.randomUUID()}`, module, status: 'draft', version: 1, isPublished: false, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now } as ContentItem
     contentItems.unshift(item)
     bumpParentPage(module)
     return structuredClone(item)
@@ -316,7 +318,26 @@ export class MockCmsApi {
     return structuredClone(item)
   }
   async updatePage(id: string, version: number, input: PageWriteInput) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); const next = structuredClone(input); Object.assign(item, next, { translations: next.translations.map((translation) => ({ ...translation, title: translation.bodyJson.data.heroTitle })), status: 'draft', version: item.version + 1, updatedAt: now }); return structuredClone(item) }
-  async publishContent(module: PublicationContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'published') }
+  async publishContent(module: PublicationContentModule, id: string, version: number, notification?: StatementNotificationRequest) {
+    const item = await this.changeContentStatus(module, id, version, 'published')
+    if (notification) await this.requestStatementNotification(id, item.version, item.version, notification)
+    return item
+  }
+  private statementBatches: StatementNotificationBatch[] = []
+  async listStatementNotifications(id: string) { return structuredClone(this.statementBatches.filter((batch) => batch.contentId === id)) }
+  async previewStatementNotification(id: string, input: StatementNotificationRequest) { return {subject: input.subject, body: input.body, href: `/zh-Hant/statements/${findContent('news', id).slug}`, channels: input.channels, eligibleCounts: Object.fromEntries(input.channels.map((channel) => [channel, 0]))} }
+  async requestStatementNotification(id: string, version: number, publishedVersion: number, input: StatementNotificationRequest) {
+    const item = findContent('news', id)
+    if (item.version !== version || item.publishedVersion !== publishedVersion) throw new Error('precondition_failed')
+    for (const channel of input.channels) if (!this.statementBatches.some((batch) => batch.contentId === id && batch.requestId === input.requestId && batch.channel === channel)) this.statementBatches.push({id: crypto.randomUUID(), contentId: id, publishedVersion, requestId: input.requestId, channel, status: 'queued', subject: input.subject, body: input.body, href: `/zh-Hant/statements/${item.slug}`, createdAt: new Date().toISOString()})
+    return this.listStatementNotifications(id)
+  }
+  async endStatementPopup(id: string, version: number) {
+    const item = findContent('news', id)
+    if (item.version !== version || item.status !== 'published') throw new Error('draft_changes_present')
+    item.popupEndsAt = new Date().toISOString()
+    return this.changeContentStatus('news', id, version, 'published')
+  }
   async unpublishContent(module: PublicationContentModule, id: string, version: number) { return this.changeContentStatus(module, id, version, 'unpublished') }
   async deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) {
     const item = findContent(module, id)
@@ -338,6 +359,7 @@ export class MockCmsApi {
   private async changeContentStatus(module: PublicationContentModule, id: string, version: number, status: ContentStatus) {
     const item = findContent(module, id)
     if (item.version !== version) throw new Error('precondition_failed')
+    if (item.kind === 'statement' && status === 'published') {item.publishedPopupStartsAt = item.popupStartsAt; item.publishedPopupEndsAt = item.popupEndsAt}
     item.status = status
     item.version++
     item.isPublished = status === 'published' ? true : status === 'unpublished' ? false : item.isPublished

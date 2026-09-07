@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/auth-context'
 import { CmsApiError, type ContentWriteInput } from '../../lib/cms-api'
 import { LocaleProvider } from '../../preferences/locale-context'
 import { ContentEditorPage } from './ContentEditorPage'
+import { StatementPublicationPanel } from './StatementPublicationPanel'
 import { ContentModulePage } from './ContentModulePage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -31,6 +32,9 @@ const item = {
 }
 
 const cmsApi = {
+  previewStatementNotification: vi.fn(),
+  requestStatementNotification: vi.fn(),
+  listStatementNotifications: vi.fn().mockResolvedValue([]),
   listContent: vi.fn(),
   getContent: vi.fn(),
   createContent: vi.fn(),
@@ -64,6 +68,42 @@ describe('typed content routes', () => {
       cmsApi,
       profile: { permissions: ['cms:read', 'cms:write', 'cms:publish', 'assets:write'] },
     } as never)
+  })
+
+  it('preserves statement dates, manual summary and existing simplified conversion', async () => {
+    cmsApi.getContent.mockResolvedValue({...item,kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:[{locale:'zh-Hant',title:'教會聲明',body:'建立家庭祭壇。',summary:'社區關懷',imageAlt:''}]})
+    const router=createMemoryRouter([{path:'/content/news/:contentId',element:<Providers><ContentEditorPage module="news" /></Providers>}],{initialEntries:['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await screen.findByDisplayValue('教會聲明')
+    expect(screen.getByLabelText('Popup start (Taipei)')).toHaveValue('2026-09-07T18:01:16.000')
+    expect(screen.getByLabelText('Manual summary (optional)')).toHaveValue('社區關懷')
+    expect(screen.getByRole('button',{name:'Translate all'})).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Manual summary (optional)'), '。')
+    await userEvent.click(screen.getByRole('button',{name:'Save draft'}))
+    await waitFor(()=>expect(cmsApi.updateContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:expect.arrayContaining([expect.objectContaining({locale:'zh-Hant',summary:'社區關懷。'}),expect.objectContaining({locale:'zh-Hans',summary:'社区关怀。',body:'建立家庭祭坛。'})])})))
+  })
+
+  it('previews both channels and preserves request identity after an uncertain send', async () => {
+    const statement = {...item, kind: 'statement' as const, status: 'published' as const, isPublished: true, publishedVersion: 1}
+    cmsApi.previewStatementNotification.mockResolvedValue({subject: 'Notice', body: 'Message', href: '/zh-Hant/statements/summer-gathering', eligibleCounts: {email: 0, web_push: 3}})
+    cmsApi.requestStatementNotification.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce([])
+    render(<Providers><MemoryRouter><StatementPublicationPanel item={statement} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
+    expect(screen.getByRole('checkbox', {name:'Email'})).not.toBeChecked()
+    await userEvent.click(screen.getByRole('checkbox', {name:'Email'}))
+    await userEvent.click(screen.getByRole('checkbox', {name:'Web Push'}))
+    await userEvent.type(screen.getByLabelText('Notification subject'), 'Notice')
+    await userEvent.type(screen.getByLabelText('Notification body'), 'Message')
+    await userEvent.click(screen.getByRole('button', {name:'Preview notification and audience'}))
+    await screen.findByText('email: Estimated eligible recipients 0')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await userEvent.click(screen.getByRole('button', {name:'Send website notification'}))
+      const dialog = await screen.findByRole('alertdialog')
+      await userEvent.click(within(dialog).getByRole('button', {name:'Send website notification'}))
+      await waitFor(() => expect(cmsApi.requestStatementNotification).toHaveBeenCalledTimes(attempt + 1))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    }
+    expect(cmsApi.requestStatementNotification.mock.calls[0]).toEqual(cmsApi.requestStatementNotification.mock.calls[1])
+    expect(screen.getByRole('checkbox', {name:'Email'})).not.toBeChecked()
   })
 
   it('renders a typed list with create and manage routes', async () => {

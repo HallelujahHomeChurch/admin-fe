@@ -7,6 +7,7 @@ import {
   type BulletinStatus,
   type BulletinTranslationTargetEdition,
   type CompleteBulletinUploadInput,
+  type StatementNotificationRequest,
   type ContentItem,
   type ContentModule,
   type PublicationContentModule,
@@ -263,6 +264,7 @@ export class CmsApi {
   }
 
   listContent(module: ContentModule, params: {
+    kind?: 'general' | 'statement'
     page?: number
     pageSize?: number
     query?: string
@@ -277,7 +279,11 @@ export class CmsApi {
   createContent(module: Exclude<ContentModule, 'pages'>, input: ContentWriteInput, key: string) { return this.client.createContent(module, input, key) }
   updateContent(module: ContentModule, id: string, version: number, input: ContentWriteInput) { return this.client.updateContent(module, id, version, input) }
   updatePage(id: string, version: number, input: PageWriteInput) { return this.client.updatePage(id, version, input) }
-  publishContent(module: PublicationContentModule, id: string, version: number) { return this.client.publishContent(module, id, version) }
+  publishContent(module: PublicationContentModule, id: string, version: number, notification?: StatementNotificationRequest) { return this.client.publishContent(module, id, version, notification) }
+  endStatementPopup(id: string, version: number) { return this.client.endStatementPopup(id, version) }
+  listStatementNotifications(id: string) { return this.client.listStatementNotifications(id) }
+  previewStatementNotification(id: string, input: StatementNotificationRequest) { return this.client.previewStatementNotification(id, input) }
+  requestStatementNotification(id: string, version: number, publishedVersion: number, input: StatementNotificationRequest) { return this.client.requestStatementNotification(id, version, publishedVersion, input) }
   unpublishContent(module: PublicationContentModule, id: string, version: number) { return this.client.unpublishContent(module, id, version) }
   deleteContent(module: Exclude<ContentModule, 'pages'>, id: string, version: number) { return this.client.deleteContent(module, id, version) }
   async listContentRevisions(module: ContentModule, id: string) { return (await this.client.listContentRevisions(module, id)) ?? [] }

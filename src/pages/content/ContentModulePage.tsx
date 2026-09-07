@@ -23,6 +23,7 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
   const page = positiveInteger(searchParams.get('page'), 1)
   const query = searchParams.get('q')?.trim() ?? ''
   const status = contentStatus(searchParams.get('status'))
+  const kind = module === 'news' && ['general', 'statement'].includes(searchParams.get('kind') ?? '') ? searchParams.get('kind') as 'general' | 'statement' : undefined
   const [sort, direction] = contentSort(searchParams.get('sort'))
   const [items, setItems] = useState<ContentItem[]>([])
   const [isLoading, setLoading] = useState(true)
@@ -30,8 +31,9 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
   const [total, setTotal] = useState(0)
   const [reloadKey, setReloadKey] = useState(0)
   const requestSequence = useRef(0)
-  const updateSearchParams = useCallback((updates: { page?: number; status?: ContentStatus | ''; sort?: string }) => {
+  const updateSearchParams = useCallback((updates: { kind?: string; page?: number; status?: ContentStatus | ''; sort?: string }) => {
     const next = new URLSearchParams(searchParams)
+    if (updates.kind !== undefined) setOptionalParam(next, 'kind', updates.kind)
     if (updates.page !== undefined) setOptionalParam(next, 'page', updates.page === 1 ? '' : String(updates.page))
     if (updates.status !== undefined) setOptionalParam(next, 'status', updates.status)
     if (updates.sort !== undefined) setOptionalParam(next, 'sort', updates.sort === 'updatedAt:desc' ? '' : updates.sort)
@@ -43,7 +45,7 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
     const sequence = ++requestSequence.current
     setLoading(true)
     setError(null)
-    void cmsApi.listContent(module, { page, pageSize: PAGE_SIZE, query: query || undefined, status, sort, direction, signal: controller.signal }).then((response) => {
+    void cmsApi.listContent(module, { kind, page, pageSize: PAGE_SIZE, query: query || undefined, status, sort, direction, signal: controller.signal }).then((response) => {
       if (sequence !== requestSequence.current) return
       setItems(response.data)
       setTotal(response.meta.total)
@@ -55,7 +57,7 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
       if (sequence === requestSequence.current && !controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, direction, messages.loadContentError, module, moduleLabel, page, query, reloadKey, sort, status, updateSearchParams])
+  }, [cmsApi, kind, direction, messages.loadContentError, module, moduleLabel, page, query, reloadKey, sort, status, updateSearchParams])
 
   async function deleteItem(item: ContentItem) {
     const requestRemoval = embedded && item.isPublished
@@ -74,7 +76,7 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
     <section className={embedded ? 'cms-list-page cms-list-page--embedded' : 'page-stack cms-list-page'}>
       {!embedded ? <h1 className="sr-only">{moduleLabel}</h1> : null}
       <div className="list-toolbar">
-        <div className="toolbar-left">
+        <div className="toolbar-left">{module === 'news' ? <Select label={messages.statementKind} hideLabel items={[{id:'all',label:messages.statementKind},{id:'general',label:messages.latestNews},{id:'statement',label:messages.churchStatement}]} selectedKey={kind ?? 'all'} onSelectionChange={(key)=>updateSearchParams({kind:key === 'all' ? '' : key,page:1})} /> : null}
           <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...contentStatuses.map((value) => ({ id: value, label: contentStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key as ContentStatus, page: 1 })} />
           <Select label={messages.sort} hideLabel items={sortOptions(module, messages)} selectedKey={`${sort}:${direction}`} onSelectionChange={(key) => updateSearchParams({ sort: key, page: 1 })} />
         </div>
@@ -107,7 +109,7 @@ function ContentRow({ module, item, basePath, canDelete, requestRemoval, onDelet
   const title = translation?.title || messages.untitled
   return (
     <tr>
-      <td data-column-kind="primary"><Link className="table-row-action" to={`${basePath}/${item.id}`}>{title}</Link></td>
+      <td data-column-kind="primary"><Link className="table-row-action" to={`${basePath}/${item.id}`}>{title}</Link>{item.kind === 'statement' ? <StatusBadge>{messages.churchStatement}</StatusBadge> : null}</td>
       {module === 'history' ? <td>{item.eventDate || translation?.dateLabel || messages.none}</td> : null}
       {module === 'videos' ? <td>{item.youtubeVideoId}</td> : null}
       <td>{item.translations.length}/{contentLocales.length}</td>
