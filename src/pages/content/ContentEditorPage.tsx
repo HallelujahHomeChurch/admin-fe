@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {StatementPublicationPanel} from './StatementPublicationPanel'
-import {taipeiInput, fromTaipeiInput, validStatementWindow} from './statement-time'
+import {taipeiInput, fromTaipeiInput, validStatementWindow, newStatementDates} from './statement-time'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
@@ -101,7 +101,11 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     const empty = emptyDraft(module)
     if (isCreating && module === 'news' && (newKind === 'general' || newKind === 'statement')) {
       empty.kind = newKind
-      if (newKind === 'statement') empty.translations[0].title = '哈利路亞家教會聲明'
+      empty.displayDate = taipeiInput(new Date().toISOString())
+      if (newKind === 'statement') {
+        Object.assign(empty, newStatementDates())
+        empty.translations[0].title = '哈利路亞家教會聲明'
+      }
     }
     setSelected(null)
     setDraft(empty)
@@ -185,8 +189,8 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     event.preventDefault()
     if (!canWrite) return
     const source = draft.translations.find((translation) => translation.locale === 'zh-Hant')!
-    if (!hasEditableTranslationContent(module, source)) { setError(messages.traditionalChineseRequired); return }
-    if (module === 'news' && !validStatementWindow(draft.popupStartsAt, draft.popupEndsAt)) {setError(messages.statementWindowInvalid);return}
+    if (module === 'history' ? !hasEditableTranslationContent(module, source) : !source.title.trim()) { toast.add({ message: messages.traditionalChineseRequired, tone: 'danger' }); return }
+    if (module === 'news' && !validStatementWindow(draft.popupStartsAt, draft.popupEndsAt)) {toast.add({ message: messages.statementWindowInvalid, tone: 'danger' }); return}
     setSaving(true)
     setError(null)
     setConflictId(undefined)
@@ -199,7 +203,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
       if (isCreating) { allowNavigation.current = true; navigate(`${basePath}/${saved.id}`, { replace: true }) }
     } catch {
-      setError(messages.saveDraftError)
+      toast.add({ message: messages.saveDraftError, tone: 'danger' })
     } finally {
       setSaving(false)
     }
@@ -249,7 +253,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       replaceItem(await cmsApi.updateContent(module, selected.id, selected.version, cleanInput(module, draft, selected.translations.map((translation) => translation.locale as ContentLocale))))
       toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
     } catch {
-      setError(messages.saveDraftError)
+      toast.add({ message: messages.saveDraftError, tone: 'danger' })
     } finally {
       setSaving(false)
     }
@@ -438,7 +442,6 @@ function ModuleFields({ module, draft, onChange }: { module: GenericContentModul
     {draft.kind === 'statement' ? <>
       <DatePicker label={messages.statementStart} value={taipeiInput(draft.popupStartsAt)} onChange={(value) => onChange({...draft, popupStartsAt:fromTaipeiInput(value)})} labels={{...dateLabels, calendar:messages.statementStart}} />
       <DatePicker label={messages.statementEnd} value={taipeiInput(draft.popupEndsAt, true)} onChange={(value) => onChange({...draft, popupEndsAt:fromTaipeiInput(value, true)})} labels={{...dateLabels, calendar:messages.statementEnd}} />
-      {!validStatementWindow(draft.popupStartsAt,draft.popupEndsAt) ? <p className="form-error" role="alert">{messages.statementWindowInvalid}</p> : null}
     </> : null}
     <DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} />
     <LabeledInput label={messages.author} maxLength={200} value={draft.authorName ?? ''} onChange={(authorName) => onChange({ ...draft, authorName })} />
@@ -461,7 +464,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
     const event = value.body || value.title
     return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
-  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
+  return <div className="translation-fields"><LabeledInput isRequired={locale === 'zh-Hant'} label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
 }
 
 function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
@@ -493,7 +496,7 @@ function NewsLayoutPicker({ value, onChange }: { value: NewsDetailLayout; onChan
 }
 
 function EditorSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) { return <section className="content-editor-section"><div className="content-editor-section-header"><h2>{title}</h2>{action}</div>{children}</section> }
-function LabeledInput({ label, value, description, disabled, maxLength, onChange }: { label: string; value: string; description?: string; disabled?: boolean; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} disabled={disabled} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description ? <small className="form-hint">{description}</small> : null}</label> }
+function LabeledInput({ label, isRequired, value, description, disabled, maxLength, onChange }: { label: string; isRequired?: boolean; value: string; description?: string; disabled?: boolean; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><input aria-label={label} aria-required={isRequired || undefined} disabled={disabled} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description ? <small className="form-hint">{description}</small> : null}</label> }
 function LabeledTextArea({ label, value, description, maxLength, onChange }: { label: string; value: string; description?: string; maxLength?: number; onChange: (value: string) => void }) { return <label className="content-field"><span>{label}</span><textarea aria-label={label} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />{description || maxLength ? <small className="form-hint">{description ? <span>{description}</span> : null}{maxLength ? <span>{value.length} / {maxLength}</span> : null}</small> : null}</label> }
 function LabeledCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) { return <label className="content-checkbox"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label> }
 function emptyDraft(_module: GenericContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, translations: contentLocales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }

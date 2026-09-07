@@ -1775,7 +1775,7 @@ textarea:focus-visible {
 }
 
 .content-field textarea {
-  min-height: 232px;
+  min-height: 332px;
   resize: vertical;
 }
 
@@ -3232,3 +3232,17 @@ textarea:focus-visible {
 .news-image-upload { width: 100%; max-width: 320px; }
 
 .content-publication-status:empty { display: none; }
+
+/* Shared Admin feedback and required-field indicators. */
+.hhc-toast-region {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+[data-required] > :is(.hhc-field__label, .react-aria-Label)::after,
+.content-field:has(> [aria-required="true"]) > span:first-child::after,
+.content-field:has(> :required) > span:first-child::after {
+  content: " *";
+  color: var(--hhc-danger);
+}

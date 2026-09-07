@@ -11,3 +11,9 @@ export function fromTaipeiInput(value: string | null, end = false): string | nul
 export function validStatementWindow(start?: string | null, end?: string | null) {
   return (!start && !end) || Boolean(start && end && Date.parse(start) < Date.parse(end))
 }
+
+export function newStatementDates(now = new Date()) {
+  const displayDate = taipeiInput(now.toISOString())
+  const endDate = taipeiInput(new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString())
+  return { displayDate, popupStartsAt: fromTaipeiInput(displayDate), popupEndsAt: fromTaipeiInput(endDate, true) }
+}
