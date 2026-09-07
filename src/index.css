@@ -1775,7 +1775,7 @@ textarea:focus-visible {
 }
 
 .content-field textarea {
-  min-height: 132px;
+  min-height: 232px;
   resize: vertical;
 }
 

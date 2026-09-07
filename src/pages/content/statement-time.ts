@@ -1,11 +1,12 @@
-export function taipeiInput(value?: string | null) {
+// API intervals are half-open; the editor presents an inclusive Taipei end date.
+export function taipeiInput(value?: string | null, end = false) {
   if (!value || Number.isNaN(Date.parse(value))) return ''
-  return new Date(Date.parse(value) + 8 * 60 * 60 * 1000).toISOString().slice(0, 19)
+  return new Date(Date.parse(value) + 8 * 60 * 60 * 1000 - (end ? 1 : 0)).toISOString().slice(0, 10)
 }
-export function fromTaipeiInput(value: string): string | null {
+export function fromTaipeiInput(value: string | null, end = false): string | null {
   if (!value) return null
-  const parsed = new Date(`${value}+08:00`)
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+  const parsed = Date.parse(`${value}T00:00:00+08:00`)
+  return Number.isNaN(parsed) ? null : new Date(parsed + (end ? 24 * 60 * 60 * 1000 : 0)).toISOString()
 }
 export function validStatementWindow(start?: string | null, end?: string | null) {
   return (!start && !end) || Boolean(start && end && Date.parse(start) < Date.parse(end))

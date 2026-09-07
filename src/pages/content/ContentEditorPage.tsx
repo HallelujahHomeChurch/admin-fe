@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DatePicker, Dialog, Field, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DatePicker, Dialog, Field, Select, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
@@ -41,6 +41,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const canWrite = hasPermission(profile, 'cms:write')
   const canUpload = canWrite && hasPermission(profile, 'assets:write')
   const canPublish = hasPermission(profile, 'cms:publish')
+  const [newKind, setNewKind] = useState<'general' | 'statement'>('general')
   const [selected, setSelected] = useState<ContentItem | null>(null)
   const [draft, setDraft] = useState<Draft>(() => emptyDraft(module))
   const [baselineDraft, setBaselineDraft] = useState<Draft>(() => emptyDraft(module))
@@ -375,7 +376,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const headerActions = <div className="editor-header-actions">
     {selected && !nested ? <Dialog trigger={<Button aria-label={messages.revisions} className="mobile-icon-action" type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.revisions}</span></Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null || isDirty} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
     {canEdit ? <Button aria-label={isSaving ? messages.saving : messages.saveDraft} className="mobile-icon-action" type="submit" form="content-editor-form" isDisabled={isSaving || (!isDirty && summaryStatus === "ready")}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{isSaving ? messages.saving : messages.saveDraft}</span></Button> : null}
-    {!nested && canPublish && selected && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={selected.isPublished ? messages.publishChanges : messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{selected.isPublished ? messages.publishChanges : messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
+    {!nested && canPublish && selected && selected.kind !== 'statement' && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={selected.isPublished ? messages.publishChanges : messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{selected.isPublished ? messages.publishChanges : messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
     {!nested && canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
     {!nested && canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
   </div>
@@ -384,7 +385,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     <section className="page-stack">
       <header className="editor-page-header">
         <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leaveEditor}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>
-        <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.status === 'pending_removal' ? 'warning' : selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}</div>
+        <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: module === 'news' && draft.kind === 'statement' ? messages.churchStatement : moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.status === 'pending_removal' ? 'warning' : selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}{module === 'news' && (selected || draft.kind) ? <StatusBadge>{draft.kind === 'statement' ? messages.churchStatement : messages.latestNews}</StatusBadge> : null}</div>
         {headerActions}
       </header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span>{conflictId ? <a href={`/content/news/${encodeURIComponent(conflictId)}`} target="_blank" rel="noreferrer">{messages.churchStatement}</a> : null}<Button variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
@@ -393,7 +394,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       {isLoading ? <p>{messages.loadingContent}</p> : (
         <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
           <fieldset className="content-editor-fields" disabled={!canEdit}>
-            <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} kindLocked={Boolean(selected?.isPublished || selected?.publishedAt)} /></EditorSection>
+            <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} /></EditorSection>
             <EditorSection title={messages.contentSection} action={translationActions}>
               {!hasSavedAISource ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
               {translationStale ? <div className="error-notice" role="alert"><span>{messages.translationSourceChanged}</span><Button type="button" variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.reloadContent}</Button></div> : null}
@@ -406,6 +407,12 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
         </form>
       )}
       {module === 'news' && selected?.kind === 'statement' ? <StatementPublicationPanel item={selected} dirty={isDirty} onUpdated={replaceItem} /> : null}
+      <Dialog isOpen={isCreating && module === 'news' && !draft.kind} onOpenChange={(open) => {if (!open) leaveEditor()}} title={messages.statementKind} closeLabel={messages.cancel}>
+        <div className="page-stack">
+          <Select label={messages.statementKind} items={[{id:'general',label:messages.latestNews},{id:'statement',label:messages.churchStatement}]} selectedKey={newKind} onSelectionChange={(kind) => setNewKind(kind as 'general' | 'statement')} />
+          <Button onPress={() => {const next={...draft,kind:newKind,translations:draft.translations.map((translation) => newKind === 'statement' && translation.locale === 'zh-Hant' ? {...translation,title:'哈利路亞家教會聲明'} : translation)};setDraft(next);setBaselineDraft(next)}}>{messages.create}</Button>
+        </div>
+      </Dialog>
       <AlertDialog
         isOpen={blocker.state === 'blocked'}
         onOpenChange={(isOpen) => { if (!isOpen && blocker.state === 'blocked') blocker.reset() }}
@@ -421,10 +428,19 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   )
 }
 
-function ModuleFields({ module, draft, onChange, kindLocked }: { module: GenericContentModule; draft: Draft; onChange: (draft: Draft) => void; kindLocked?: boolean }) {
+function ModuleFields({ module, draft, onChange }: { module: GenericContentModule; draft: Draft; onChange: (draft: Draft) => void }) {
   const { messages } = useLocale()
   const dateLabels = { calendar: messages.displayDate, previous: messages.previous, next: messages.next }
-  if (module === 'news') return <div className="content-fields"><label className="field"><span>{messages.statementKind}</span><select disabled={kindLocked} value={draft.kind ?? 'general'} onChange={(event) => onChange({...draft, kind:event.target.value as 'general' | 'statement', popupStartsAt:null, popupEndsAt:null})}><option value="general">{messages.latestNews}</option><option value="statement">{messages.churchStatement}</option></select></label>{draft.kind === 'statement' ? <><label className="field"><span>{messages.statementStart}</span><input type="datetime-local" step="1" value={taipeiInput(draft.popupStartsAt)} onChange={(event)=>onChange({...draft,popupStartsAt:fromTaipeiInput(event.target.value)})} /></label><label className="field"><span>{messages.statementEnd}</span><input type="datetime-local" step="1" value={taipeiInput(draft.popupEndsAt)} onChange={(event)=>onChange({...draft,popupEndsAt:fromTaipeiInput(event.target.value)})} /></label><p className="form-hint">{messages.statementWindowHint}</p>{!validStatementWindow(draft.popupStartsAt,draft.popupEndsAt) ? <p className="form-error" role="alert">{messages.statementWindowInvalid}</p> : null}</> : null}<DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} /><LabeledInput label={messages.author} description={messages.authorHint} maxLength={200} value={draft.authorName ?? ''} onChange={(authorName) => onChange({ ...draft, authorName })} /></div>
+  if (module === 'news') return <div className="content-fields">
+    {draft.kind === 'statement' ? <>
+      <DatePicker label={messages.statementStart} value={taipeiInput(draft.popupStartsAt)} onChange={(value) => onChange({...draft, popupStartsAt:fromTaipeiInput(value)})} labels={{...dateLabels, calendar:messages.statementStart}} />
+      <DatePicker label={messages.statementEnd} value={taipeiInput(draft.popupEndsAt, true)} onChange={(value) => onChange({...draft, popupEndsAt:fromTaipeiInput(value, true)})} labels={{...dateLabels, calendar:messages.statementEnd}} />
+      <p className="form-hint">{messages.statementWindowHint}</p>
+      {!validStatementWindow(draft.popupStartsAt,draft.popupEndsAt) ? <p className="form-error" role="alert">{messages.statementWindowInvalid}</p> : null}
+    </> : null}
+    <DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} />
+    <LabeledInput label={messages.author} maxLength={200} value={draft.authorName ?? ''} onChange={(authorName) => onChange({ ...draft, authorName })} />
+  </div>
   if (module === 'history') return <div className="content-fields"><Field label={messages.date} value={draft.eventDate ?? ''} placeholder="YYYY / YYYY-MM / YYYY-MM-DD" onChange={(eventDate) => onChange({ ...draft, eventDate })} /></div>
   const videoID = youtubeVideoID(draft.youtubeVideoId ?? '')
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
@@ -443,7 +459,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
     const event = value.body || value.title
     return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
-  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />{draft.kind === 'statement' ? <LabeledTextArea label={messages.statementSummary} value={value.summary} onChange={(summary) => update({summary})} /> : null}{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
+  return <div className="translation-fields"><LabeledInput label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
 }
 
 function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
@@ -487,7 +503,7 @@ function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')
   const completed = source && target
-    ? draft.translations.map((value) => value.locale === 'zh-Hans' ? fillBlankZhHans(source, target, draft.kind === 'statement' ? [...simplifiedFields[module], 'summary'] : simplifiedFields[module]) : value)
+    ? draft.translations.map((value) => value.locale === 'zh-Hans' ? fillBlankZhHans(source, target, simplifiedFields[module]) : value)
     : draft.translations
   const translations = completed.flatMap((value) => {
     if (module === 'history') {
@@ -495,7 +511,7 @@ function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales
       return event ? [{ ...value, title: event, body: event }] : []
     }
     if (!value.title.trim()) return []
-    if (module === 'news') return [{ locale: value.locale, title: value.title.trim(), ...(draft.kind === 'statement' ? {summary: value.summary} : {}), body: value.body, dateLabel: value.dateLabel, imageAlt: value.imageAlt }]
+    if (module === 'news') return [{ locale: value.locale, title: value.title.trim(), body: value.body, dateLabel: value.dateLabel, imageAlt: value.imageAlt }]
     return [{ ...value, title: value.title.trim() }]
   })
   const deleteLocales = persistedLocales.filter((locale) => aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) && !hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
@@ -519,7 +535,7 @@ function convertDraftZhHans(module: GenericContentModule, draft: Draft, replace:
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')
   if (!source || !target) return draft
-  return { ...draft, translations: draft.translations.map((value) => value.locale === 'zh-Hans' ? convertZhHans(source, target, draft.kind === 'statement' ? [...simplifiedFields[module], 'summary'] : simplifiedFields[module], replace) : value) }
+  return { ...draft, translations: draft.translations.map((value) => value.locale === 'zh-Hans' ? convertZhHans(source, target, simplifiedFields[module], replace) : value) }
 }
 function homeCoverAssetId(item: ContentItem) { return item.homeCoverAssetId }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
