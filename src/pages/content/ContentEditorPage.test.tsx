@@ -70,6 +70,20 @@ describe('typed content routes', () => {
     } as never)
   })
 
+  it('shows invalid dates only as a save error toast without retry or API writes', async () => {
+    cmsApi.getContent.mockResolvedValue({...item, kind: 'statement', popupStartsAt: '2026-09-20T16:00:00Z', popupEndsAt: '2026-09-08T16:00:00Z'})
+    const router = createMemoryRouter([{path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers>}], {initialEntries: ['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await screen.findByDisplayValue('Summer gathering')
+    expect(document.querySelector('.form-error')).toBeNull()
+    expect(document.querySelector('.hhc-toast--danger')).toBeNull()
+    await userEvent.type(screen.getByLabelText('Title'), '!')
+    await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
+    await waitFor(() => expect(document.querySelector('.hhc-toast--danger')).not.toBeNull())
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument()
+    expect(cmsApi.updateContent).not.toHaveBeenCalled()
+  })
+
   it('locks statement type and removes summary while preserving saved dates and simplified conversion', async () => {
     cmsApi.getContent.mockResolvedValue({...item,kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:[{locale:'zh-Hant',title:'教會聲明',body:'建立家庭祭壇。',summary:'社區關懷',imageAlt:''}]})
     const router=createMemoryRouter([{path:'/content/news/:contentId',element:<Providers><ContentEditorPage module="news" /></Providers>}],{initialEntries:['/content/news/news-1']})
@@ -676,7 +690,7 @@ describe('typed content routes', () => {
     expect(cmsApi.restoreContentRevision).not.toHaveBeenCalled()
   })
 
-  it('requires discard confirmation before generic error Retry reloads a dirty content draft', async () => {
+  it('keeps edits after a save failure and retries through Save draft', async () => {
     cmsApi.updateContent.mockRejectedValue(new Error('save failed'))
     const router = createMemoryRouter([{
       path: '/content/news/:contentId',
@@ -686,12 +700,13 @@ describe('typed content routes', () => {
 
     await userEvent.type(await screen.findByLabelText('Body'), ' dirty')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
-
-    expect(screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
+    await waitFor(() => expect(document.querySelector('.hhc-toast--danger')).not.toBeNull())
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Body')).toHaveValue('Body dirty')
+    cmsApi.updateContent.mockResolvedValueOnce({...item, version: 2})
+    await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledTimes(2))
     expect(cmsApi.getContent).toHaveBeenCalledTimes(1)
-    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
-    await waitFor(() => expect(cmsApi.getContent).toHaveBeenCalledTimes(2))
   })
 
   it('stops on a failed cover scan and allows an authorized retry', async () => {
