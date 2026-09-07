@@ -1260,7 +1260,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     expect(await screen.findByText('Draft changes · Live')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Publish changes' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Unpublish' })).toBeInTheDocument()
   })
 

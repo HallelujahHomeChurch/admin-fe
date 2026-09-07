@@ -3228,3 +3228,7 @@ textarea:focus-visible {
     letter-spacing: .04em;
   }
 }
+
+.news-image-upload { width: 100%; max-width: 320px; }
+
+.content-publication-status:empty { display: none; }

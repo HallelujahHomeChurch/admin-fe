@@ -329,7 +329,7 @@ export class MockCmsApi {
   async requestStatementNotification(id: string, version: number, publishedVersion: number, input: StatementNotificationRequest) {
     const item = findContent('news', id)
     if (item.version !== version || item.publishedVersion !== publishedVersion) throw new Error('precondition_failed')
-    for (const channel of input.channels) if (!this.statementBatches.some((batch) => batch.contentId === id && batch.requestId === input.requestId && batch.channel === channel)) this.statementBatches.push({id: crypto.randomUUID(), contentId: id, publishedVersion, requestId: input.requestId, channel, status: 'queued', subject: input.subject, body: input.body, href: `/zh-Hant/statements/${item.slug}`, createdAt: new Date().toISOString()})
+    for (const channel of input.channels) if (!this.statementBatches.some((batch) => batch.contentId === id && batch.requestId === input.requestId && batch.channel === channel)) this.statementBatches.push({id: crypto.randomUUID(), contentId: id, publishedVersion, requestId: input.requestId, channel, status: 'queued', subject: input.subject, body: input.body, href: `/zh-Hant/${item.kind === 'statement' ? 'statements' : 'news'}/${item.slug}`, createdAt: new Date().toISOString()})
     return this.listStatementNotifications(id)
   }
   async endStatementPopup(id: string, version: number) {
