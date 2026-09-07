@@ -3240,7 +3240,7 @@ textarea:focus-visible {
   transform: translateX(-50%);
 }
 
-[data-required] > .hhc-field__label::after,
+[data-required] > :is(.hhc-field__label, .react-aria-Label)::after,
 .content-field:has(> [aria-required="true"]) > span:first-child::after,
 .content-field:has(> :required) > span:first-child::after {
   content: " *";
