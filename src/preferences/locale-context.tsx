@@ -14,7 +14,6 @@ const statementMessages = {
     "statementWindowConflict": "顯示期間與另一份已發布或發布中的聲明重疊，請調整期間。",
     "statementNotifications": "網站通知",
     "statementSubject": "通知標題",
-    "statementPreview": "預覽通知與人數",
     "statementPublishNotify": "發布並發送通知",
     "statementSend": "發送網站通知",
     "statementNotifyHint": "發布時會同時發送 Email 與 Web Push，沿用既有網站訂閱。",
@@ -22,15 +21,13 @@ const statementMessages = {
     "statementEndHint": "只結束彈窗與提示列，獨立頁面與已寄送通知保留。請先處理未發布的草稿。",
     "statementSendUnavailable": "目前權限可發布內容，但不能發送通知。",
     "statementOperationError": "操作未完成，請檢查狀態後重試。",
-    "statementPendingCount": "預估符合條件人數",
     "statementPublishedPeriod": "正式版顯示期間",
     "statementScheduled": "尚未開始",
     "statementActive": "顯示中",
     "statementExpired": "已結束",
     "statementDeliveryProgress": "寄送進度（總計／待送／送出／送達／失敗／取消）",
     "statementNoPeriod": "未設定",
-    "statementNotificationHistory": "通知批次",
-    "statementPreviewRequired": "請先儲存草稿，再預覽通知與人數。"
+    "statementNotificationHistory": "通知批次"
   },
   "zh-Hans": {
     "churchStatement": "教会声明",
@@ -42,7 +39,6 @@ const statementMessages = {
     "statementWindowConflict": "显示期间与另一份已发布或发布中的声明重叠，请调整期间。",
     "statementNotifications": "网站通知",
     "statementSubject": "通知标题",
-    "statementPreview": "预览通知与人数",
     "statementPublishNotify": "发布并发送通知",
     "statementSend": "发送网站通知",
     "statementNotifyHint": "发布时会同时发送 Email 与 Web Push，沿用现有网站订阅。",
@@ -50,15 +46,13 @@ const statementMessages = {
     "statementEndHint": "只结束弹窗与提示栏，独立页面与已发送通知保留。请先处理未发布的草稿。",
     "statementSendUnavailable": "当前权限可发布内容，但不能发送通知。",
     "statementOperationError": "操作未完成，请检查状态后重试。",
-    "statementPendingCount": "预计符合条件人数",
     "statementPublishedPeriod": "正式版显示期间",
     "statementScheduled": "尚未开始",
     "statementActive": "显示中",
     "statementExpired": "已结束",
     "statementDeliveryProgress": "发送进度（总计／待发／发出／送达／失败／取消）",
     "statementNoPeriod": "未设置",
-    "statementNotificationHistory": "通知批次",
-    "statementPreviewRequired": "请先保存草稿，再预览通知与人数。"
+    "statementNotificationHistory": "通知批次"
   },
   "en": {
     "churchStatement": "Church statement",
@@ -70,7 +64,6 @@ const statementMessages = {
     "statementWindowConflict": "This period overlaps another published or publishing statement.",
     "statementNotifications": "Website notifications",
     "statementSubject": "Notification subject",
-    "statementPreview": "Preview notification and audience",
     "statementPublishNotify": "Publish and notify",
     "statementSend": "Send website notification",
     "statementNotifyHint": "Publication sends both Email and Web Push using existing website subscriptions.",
@@ -78,15 +71,13 @@ const statementMessages = {
     "statementEndHint": "Ends the popup and strip; retains the standalone page and sent notifications. Resolve draft changes first.",
     "statementSendUnavailable": "You can publish, but do not have notification send permission.",
     "statementOperationError": "The operation did not complete. Check status before retrying.",
-    "statementPendingCount": "Estimated eligible recipients",
     "statementPublishedPeriod": "Published display period",
     "statementScheduled": "Scheduled",
     "statementActive": "Active",
     "statementExpired": "Ended",
     "statementDeliveryProgress": "Delivery (total / pending / submitted / sent / failed / suppressed)",
     "statementNoPeriod": "Not set",
-    "statementNotificationHistory": "Notification batches",
-    "statementPreviewRequired": "Save the draft, then preview the notification and audience."
+    "statementNotificationHistory": "Notification batches"
   }
 }
 

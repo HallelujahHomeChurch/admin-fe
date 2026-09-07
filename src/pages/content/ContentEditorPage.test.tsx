@@ -84,7 +84,7 @@ describe('typed content routes', () => {
     await waitFor(()=>expect(cmsApi.updateContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:expect.arrayContaining([expect.objectContaining({locale:'zh-Hant',body:'建立家庭祭壇。愛'}),expect.objectContaining({locale:'zh-Hans',body:'建立家庭祭坛。爱'})])})))
   })
 
-  it('previews both channels and preserves request identity after an uncertain send', async () => {
+  it('sends both channels without a preview step and preserves retry identity', async () => {
     const statement = {...item, kind: 'statement' as const, status: 'published' as const, isPublished: true, publishedVersion: 1}
     cmsApi.previewStatementNotification.mockResolvedValue({subject: 'Notice', body: 'Message', href: '/zh-Hant/statements/summer-gathering', eligibleCounts: {email: 0, web_push: 3}})
     cmsApi.requestStatementNotification.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce([])
@@ -94,9 +94,7 @@ describe('typed content routes', () => {
     expect(screen.queryByLabelText('Notification body')).not.toBeInTheDocument()
     await userEvent.clear(screen.getByLabelText('Notification subject'))
     await userEvent.type(screen.getByLabelText('Notification subject'), 'Notice')
-    await userEvent.click(screen.getByRole('button', {name:'Preview notification and audience'}))
-    await screen.findByText('email: Estimated eligible recipients 0')
-    expect(cmsApi.previewStatementNotification).toHaveBeenCalledWith('news-1',expect.objectContaining({channels:['email','web_push'],subject:'Notice',body:expect.any(String)}))
+    expect(screen.queryByRole('button', {name:'Preview notification and audience'})).not.toBeInTheDocument()
     for (let attempt = 0; attempt < 2; attempt++) {
       await userEvent.click(screen.getByRole('button', {name:'Send website notification'}))
       const dialog = await screen.findByRole('alertdialog')
@@ -104,8 +102,21 @@ describe('typed content routes', () => {
       await waitFor(() => expect(cmsApi.requestStatementNotification).toHaveBeenCalledTimes(attempt + 1))
       await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     }
+    expect(cmsApi.requestStatementNotification).toHaveBeenCalledWith('news-1',1,1,expect.objectContaining({channels:['email','web_push'],subject:'Notice',body:expect.any(String)}))
     expect(cmsApi.requestStatementNotification.mock.calls[0]).toEqual(cmsApi.requestStatementNotification.mock.calls[1])
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+
+  it('publishes a statement through one confirmation with both channels', async () => {
+    const statement = {...item, kind:'statement' as const}
+    cmsApi.publishContent.mockResolvedValue({...statement,status:'publishing'})
+    render(<Providers><MemoryRouter><StatementPublicationPanel item={statement} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
+    expect(cmsApi.publishContent).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button',{name:'Publish and notify'}))
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button',{name:'Publish and notify'}))
+    await waitFor(() => expect(cmsApi.publishContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({channels:['email','web_push'],subject:'哈利路亞家教會聲明'})))
+    expect(cmsApi.previewStatementNotification).not.toHaveBeenCalled()
   })
 
   it('renders a typed list with create and manage routes', async () => {
@@ -579,6 +590,8 @@ describe('typed content routes', () => {
     expect(screen.queryByLabelText('Content type')).not.toBeInTheDocument()
     expect(screen.getByText('Save the Traditional Chinese content before generating AI translations.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Translate all' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toHaveValue(kind === 'statement' ? '哈利路亞家教會聲明' : '')
+    await userEvent.clear(screen.getByLabelText('Title'))
     await userEvent.type(screen.getByLabelText('Title'), 'New story')
     await userEvent.type(screen.getByLabelText('Body'), 'Story body')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))

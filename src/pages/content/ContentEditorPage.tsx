@@ -410,7 +410,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       <Dialog isOpen={isCreating && module === 'news' && !draft.kind} onOpenChange={(open) => {if (!open) leaveEditor()}} title={messages.statementKind} closeLabel={messages.cancel}>
         <div className="page-stack">
           <Select label={messages.statementKind} items={[{id:'general',label:messages.latestNews},{id:'statement',label:messages.churchStatement}]} selectedKey={newKind} onSelectionChange={(kind) => setNewKind(kind as 'general' | 'statement')} />
-          <Button onPress={() => {const next={...draft,kind:newKind};setDraft(next);setBaselineDraft(next)}}>{messages.create}</Button>
+          <Button onPress={() => {const next={...draft,kind:newKind,translations:draft.translations.map((translation) => newKind === 'statement' && translation.locale === 'zh-Hant' ? {...translation,title:'哈利路亞家教會聲明'} : translation)};setDraft(next);setBaselineDraft(next)}}>{messages.create}</Button>
         </div>
       </Dialog>
       <AlertDialog
