@@ -1,9 +1,13 @@
 import {expect,it} from 'vitest'
 import {taipeiInput,fromTaipeiInput,validStatementWindow} from './statement-time'
-it('preserves Taipei seconds independently of device timezone',()=>{
- expect(taipeiInput('2026-09-07T10:01:16Z')).toBe('2026-09-07T18:01:16')
- expect(fromTaipeiInput('2026-09-07T18:01:16')).toBe('2026-09-07T10:01:16.000Z')
+it('uses inclusive Taipei dates across month and year boundaries',()=>{
+ expect(taipeiInput('2026-09-07T10:01:16Z')).toBe('2026-09-07')
+ expect(fromTaipeiInput('2026-09-07')).toBe('2026-09-06T16:00:00.000Z')
+ expect(fromTaipeiInput('2026-12-31',true)).toBe('2026-12-31T16:00:00.000Z')
+ expect(taipeiInput('2026-12-31T16:00:00Z',true)).toBe('2026-12-31')
+ expect(taipeiInput('2026-09-21T10:01:16Z',true)).toBe('2026-09-21')
+ expect(validStatementWindow(fromTaipeiInput('2026-09-07'),fromTaipeiInput('2026-09-07',true))).toBe(true)
  expect(validStatementWindow(null,null)).toBe(true)
  expect(validStatementWindow('2026-09-07T10:01:16Z',null)).toBe(false)
- expect(validStatementWindow('2026-09-07T10:01:16Z','2026-09-07T10:01:16Z')).toBe(false)
+ expect(fromTaipeiInput('')).toBeNull()
 })
