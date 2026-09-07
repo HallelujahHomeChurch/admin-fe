@@ -578,7 +578,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Admin' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Latest news' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'News' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
 
@@ -643,7 +643,7 @@ describe('App', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /open navigation/i }))
     const drawer = await screen.findByRole('dialog', { name: /admin navigation/i })
-    expect(within(drawer).getByRole('link', { name: 'Latest news' })).toBeInTheDocument()
+    expect(within(drawer).getByRole('link', { name: 'News' })).toBeInTheDocument()
     expect(within(drawer).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
 
@@ -681,7 +681,7 @@ describe('App', () => {
     ['/access', 'Roles & permissions'],
     ['/content/bulletins', 'Weekly bulletins'],
     ['/content/news', 'Latest news'],
-  ])('uses the nav label as the page h1 for %s', async (path, title) => {
+  ])('uses the module title as the page h1 for %s', async (path, title) => {
     window.history.pushState({}, '', path)
     render(<App config={{ mockApi: true }} />)
 

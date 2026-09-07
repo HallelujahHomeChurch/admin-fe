@@ -15,7 +15,7 @@ const navGroups = [
   { label: 'overview', collapsible: false, items: [{ to: '/', label: 'overview', icon: LayoutDashboard }] },
   { label: 'websiteContent', collapsible: true, items: [
     { to: '/content/pages', label: 'siteSettings', icon: FileText, capability: routeCapabilities['/content/pages'] },
-    { to: '/content/news', label: 'latestNews', icon: Newspaper, capability: routeCapabilities['/content/news'] },
+    { to: '/content/news', label: 'newsNav', icon: Newspaper, capability: routeCapabilities['/content/news'] },
     { to: '/content/bulletins', label: 'weeklyBulletins', icon: BookOpen, capability: routeCapabilities['/content/bulletins'] },
   ] },
   { label: 'messaging', collapsible: true, items: [
