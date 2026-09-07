@@ -1,7 +1,7 @@
-import { AlertDialog, Button, DatePicker, Dialog, Field, Select, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { IconButton, AlertDialog, Button, DatePicker, Dialog, Field, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {StatementPublicationPanel} from './StatementPublicationPanel'
 import {taipeiInput, fromTaipeiInput, validStatementWindow} from './statement-time'
@@ -41,7 +41,9 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const canWrite = hasPermission(profile, 'cms:write')
   const canUpload = canWrite && hasPermission(profile, 'assets:write')
   const canPublish = hasPermission(profile, 'cms:publish')
-  const [newKind, setNewKind] = useState<'general' | 'statement'>('general')
+  const [searchParams] = useSearchParams()
+  const newKind = searchParams.get('kind')
+  const validNewKind = newKind === 'general' || newKind === 'statement'
   const [selected, setSelected] = useState<ContentItem | null>(null)
   const [draft, setDraft] = useState<Draft>(() => emptyDraft(module))
   const [baselineDraft, setBaselineDraft] = useState<Draft>(() => emptyDraft(module))
@@ -55,6 +57,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const [cooldownSeconds, setCooldownSeconds] = useState(0)
   const [translationStale, setTranslationStale] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
+  const [statementActions, setStatementActions] = useState<HTMLSpanElement | null>(null)
   const [revisions, setRevisions] = useState<ContentRevision[]>([])
   const [isLoadingRevisions, setLoadingRevisions] = useState(false)
   const [revisionError, setRevisionError] = useState<string | null>(null)
@@ -96,6 +99,10 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
 
   useEffect(() => {
     const empty = emptyDraft(module)
+    if (isCreating && module === 'news' && (newKind === 'general' || newKind === 'statement')) {
+      empty.kind = newKind
+      if (newKind === 'statement') empty.translations[0].title = '哈利路亞家教會聲明'
+    }
     setSelected(null)
     setDraft(empty)
     setBaselineDraft(empty)
@@ -119,7 +126,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, contentId, isCreating, messages.loadContentItemError, module, moduleLabel, reloadKey])
+  }, [cmsApi, contentId, isCreating, messages.loadContentItemError, module, moduleLabel, reloadKey, newKind])
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return
@@ -365,21 +372,24 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const selectedTargetHasContent = Boolean(selectedAITarget && hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === selectedAITarget)!))
   const selectedTranslationAction = selectedAITarget
     ? selectedTargetHasContent
-      ? <AlertDialog trigger={<Button type="button" variant="primary" isDisabled={aiActionDisabled}>{formatMessage(messages.translateLocale, { language: contentLocaleLabel(selectedAITarget) })}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: contentLocaleLabel(selectedAITarget) })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateTranslation(selectedAITarget, true)} />
-      : <Button type="button" variant="primary" isDisabled={aiActionDisabled} onPress={() => void generateTranslation(selectedAITarget, false)}>{formatMessage(messages.translateLocale, { language: contentLocaleLabel(selectedAITarget) })}</Button>
+      ? <AlertDialog trigger={<Button type="button" variant="primary" isDisabled={aiActionDisabled}>{formatMessage(messages.translateLocale, { language: '' }).trim()}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: contentLocaleLabel(selectedAITarget) })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateTranslation(selectedAITarget, true)} />
+      : <Button type="button" variant="primary" isDisabled={aiActionDisabled} onPress={() => void generateTranslation(selectedAITarget, false)}>{formatMessage(messages.translateLocale, { language: '' }).trim()}</Button>
     : null
   const bulkTranslationAction = replacementLocales.length
     ? <AlertDialog trigger={<Button type="button" variant="primary" isDisabled={aiActionDisabled}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>} title={messages.replaceAITranslationsTitle} description={formatMessage(messages.replaceAITranslationsDescription, { languages: replacementLocales.map(contentLocaleLabel).join(', ') })} confirmLabel={messages.replaceAITranslations} cancelLabel={messages.cancel} onConfirm={() => generateAITranslations(true)} />
     : <Button type="button" variant="primary" isDisabled={aiActionDisabled} onPress={() => void generateAITranslations(false)}>{translationInFlight ? <LoaderCircle className="translation-spinner" size={16} aria-hidden="true" /> : null}{translationInFlight ? messages.generatingTranslations : cooldownSeconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(cooldownSeconds) }) : messages.generateMissingTranslations}</Button>
-  const translationActions = selected ? <div className="page-actions">{selectedTranslationAction}{bulkTranslationAction}</div> : null
+  const translationActions = selected ? <div className="page-actions">{selectedLocale === 'zh-Hant' ? bulkTranslationAction : selectedLocale === 'zh-Hans' ? <Button type="button" isDisabled={aiActionDisabled} onPress={() => setDraft((current) => convertDraftZhHans(module, current, true))}>{formatMessage(messages.translateLocale, {language:''}).trim()}</Button> : selectedTranslationAction}</div> : null
 
   const headerActions = <div className="editor-header-actions">
-    {selected && !nested ? <Dialog trigger={<Button aria-label={messages.revisions} className="mobile-icon-action" type="button" variant="ghost" onPress={() => void loadRevisions()}><RotateCcw size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.revisions}</span></Button>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null || isDirty} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
-    {canEdit ? <Button aria-label={isSaving ? messages.saving : messages.saveDraft} className="mobile-icon-action" type="submit" form="content-editor-form" isDisabled={isSaving || (!isDirty && summaryStatus === "ready")}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{isSaving ? messages.saving : messages.saveDraft}</span></Button> : null}
-    {!nested && canPublish && selected && selected.kind !== 'statement' && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={selected.isPublished ? messages.publishChanges : messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{selected.isPublished ? messages.publishChanges : messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
-    {!nested && canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
+    {selected && !nested ? <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions}  type="button" variant="ghost" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null || isDirty} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
+    {canEdit ? <span title={isSaving ? messages.saving : messages.saveDraft}><IconButton aria-label={isSaving ? messages.saving : messages.saveDraft}  type="submit" form="content-editor-form" isDisabled={isSaving || (!isDirty && summaryStatus === "ready")} icon={<Save size={16} aria-hidden="true" />} /></span> : null}
+    <span ref={setStatementActions} className="editor-header-actions" />
+    {!nested && canPublish && selected && module !== 'news' && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<span title={selected.isPublished ? messages.publishChanges : messages.publish}><IconButton aria-label={selected.isPublished ? messages.publishChanges : messages.publish}  type="button" variant="secondary" isDisabled={isDirty} icon={<Send size={16} aria-hidden="true" />} /></span>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
+    {!nested && canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<span title={messages.unpublish}><IconButton aria-label={messages.unpublish}  type="button" variant="danger" isDisabled={isDirty} icon={<CloudOff size={16} aria-hidden="true" />} /></span>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
     {!nested && canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
   </div>
+
+  if (isCreating && module === 'news' && !validNewKind) return <Navigate to={`${basePath}?create=1`} replace />
 
   return (
     <section className="page-stack">
@@ -389,7 +399,6 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
         {headerActions}
       </header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span>{conflictId ? <a href={`/content/news/${encodeURIComponent(conflictId)}`} target="_blank" rel="noreferrer">{messages.churchStatement}</a> : null}<Button variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
-      {summaryStatus !== 'ready' ? <div className={summaryStatus === 'failed' ? 'error-notice' : 'form-hint'} role="status"><span>{summaryStatus === 'failed' ? messages.summaryFailed : messages.summaryPending}</span>{canEdit ? <Button type="submit" form="content-editor-form" isDisabled={isSaving}>{messages.retry}</Button> : null}</div> : null}
 
       {isLoading ? <p>{messages.loadingContent}</p> : (
         <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
@@ -403,16 +412,10 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
             {module === 'news' && draft.kind !== 'statement' ? <EditorSection title={messages.coverImage}><NewsLayoutPicker value={draft.detailLayout ?? 'top'} onChange={(detailLayout) => setDraft({ ...draft, detailLayout })} /><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
           </fieldset>
           {nested && canWrite && selected?.status === 'pending_removal' ? <div className="content-editor-danger"><Button type="button" variant="secondary" isDisabled={isSaving} onPress={() => void cancelRemoval()}><RotateCcw size={16} aria-hidden="true" />{messages.cancelRemoval}</Button></div> : null}
-          {canWrite && selected && !isPublicationPending(selected.status) && selected.status !== 'pending_removal' && (nested || !selected.isPublished) ? <div className="content-editor-danger"><AlertDialog trigger={<Button aria-label={messages.delete} className="mobile-icon-action" type="button" variant="danger"><Trash2 size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.delete}</span></Button>} title={nested && selected.isPublished ? messages.requestRemovalTitle : messages.deleteContentTitle} description={nested && selected.isPublished ? messages.requestRemovalDescription : messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /></div> : null}
         </form>
       )}
-      {module === 'news' && selected?.kind === 'statement' ? <StatementPublicationPanel item={selected} dirty={isDirty} onUpdated={replaceItem} /> : null}
-      <Dialog isOpen={isCreating && module === 'news' && !draft.kind} onOpenChange={(open) => {if (!open) leaveEditor()}} title={messages.statementKind} closeLabel={messages.cancel}>
-        <div className="page-stack">
-          <Select label={messages.statementKind} items={[{id:'general',label:messages.latestNews},{id:'statement',label:messages.churchStatement}]} selectedKey={newKind} onSelectionChange={(kind) => setNewKind(kind as 'general' | 'statement')} />
-          <Button onPress={() => {const next={...draft,kind:newKind,translations:draft.translations.map((translation) => newKind === 'statement' && translation.locale === 'zh-Hant' ? {...translation,title:'哈利路亞家教會聲明'} : translation)};setDraft(next);setBaselineDraft(next)}}>{messages.create}</Button>
-        </div>
-      </Dialog>
+      {module === 'news' && selected ? <StatementPublicationPanel item={selected} dirty={isDirty} onUpdated={replaceItem} actionsContainer={statementActions} /> : null}
+          {canWrite && selected && !isPublicationPending(selected.status) && selected.status !== 'pending_removal' && (nested || !selected.isPublished) ? <div className="content-editor-danger"><AlertDialog trigger={<Button aria-label={messages.delete} className="mobile-icon-action" type="button" variant="danger"><Trash2 size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.delete}</span></Button>} title={nested && selected.isPublished ? messages.requestRemovalTitle : messages.deleteContentTitle} description={nested && selected.isPublished ? messages.requestRemovalDescription : messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteContent} /></div> : null}
       <AlertDialog
         isOpen={blocker.state === 'blocked'}
         onOpenChange={(isOpen) => { if (!isOpen && blocker.state === 'blocked') blocker.reset() }}
@@ -435,7 +438,6 @@ function ModuleFields({ module, draft, onChange }: { module: GenericContentModul
     {draft.kind === 'statement' ? <>
       <DatePicker label={messages.statementStart} value={taipeiInput(draft.popupStartsAt)} onChange={(value) => onChange({...draft, popupStartsAt:fromTaipeiInput(value)})} labels={{...dateLabels, calendar:messages.statementStart}} />
       <DatePicker label={messages.statementEnd} value={taipeiInput(draft.popupEndsAt, true)} onChange={(value) => onChange({...draft, popupEndsAt:fromTaipeiInput(value, true)})} labels={{...dateLabels, calendar:messages.statementEnd}} />
-      <p className="form-hint">{messages.statementWindowHint}</p>
       {!validStatementWindow(draft.popupStartsAt,draft.popupEndsAt) ? <p className="form-error" role="alert">{messages.statementWindowInvalid}</p> : null}
     </> : null}
     <DatePicker label={messages.displayDate} value={draft.displayDate} onChange={(displayDate) => onChange({ ...draft, displayDate: displayDate ?? '' })} labels={dateLabels} />

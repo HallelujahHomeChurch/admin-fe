@@ -269,10 +269,7 @@ export function CampaignScheduleEditorPage() {
           {item ? <StatusBadge tone={item.enabled ? 'success' : 'neutral'}>{item.enabled ? messages.enabled : messages.off}</StatusBadge> : null}
         </div>
         {canWrite ? (
-          <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="schedule-form" isDisabled={!isDirty || saving || ((isCreating || draft.enabled) && !canSend)}>
-            <Save size={16} aria-hidden="true" />
-            <span className="mobile-action-label">{messages.saveDraft}</span>
-          </Button>
+          <span title={messages.saveDraft}><IconButton aria-label={messages.saveDraft}  type="submit" form="schedule-form" isDisabled={!isDirty || saving || ((isCreating || draft.enabled) && !canSend)} icon={<Save size={16} aria-hidden="true" />} /></span>
         ) : null}
       </header>
       {error ? (

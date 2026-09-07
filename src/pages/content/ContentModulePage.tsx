@@ -1,7 +1,7 @@
-import { AlertDialog, Button, DataTableFrame, IconButton, PaginationBar, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, DataTableFrame, IconButton, PaginationBar, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
@@ -20,6 +20,13 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
   const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
   const canWrite = hasPermission(profile, 'cms:write')
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const [creating, setCreating] = useState(searchParams.get('create') === '1')
+  const [newKind, setNewKind] = useState<'general' | 'statement'>('general')
+  function closeCreation() {
+    setCreating(false)
+    if (searchParams.has('create')) { const next = new URLSearchParams(searchParams); next.delete('create'); setSearchParams(next, {replace:true}) }
+  }
   const page = positiveInteger(searchParams.get('page'), 1)
   const query = searchParams.get('q')?.trim() ?? ''
   const status = contentStatus(searchParams.get('status'))
@@ -80,9 +87,15 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
           <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...contentStatuses.map((value) => ({ id: value, label: contentStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key as ContentStatus, page: 1 })} />
           <Select label={messages.sort} hideLabel items={sortOptions(module, messages)} selectedKey={`${sort}:${direction}`} onSelectionChange={(key) => updateSearchParams({ sort: key, page: 1 })} />
         </div>
-        {canWrite ? <Link aria-label={messages.create} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to={`${basePath}/new`}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Link> : null}
+        {canWrite && module === 'news' ? <Button aria-label={messages.create} onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" />{messages.create}</Button> : canWrite ? <Link aria-label={messages.create} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to={`${basePath}/new`}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Link> : null}
       </div>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button variant="secondary" onPress={() => setReloadKey((value) => value + 1)}>{messages.retry}</Button></div> : null}
+      {module === 'news' && canWrite ? <Dialog isOpen={creating} onOpenChange={(open) => {if (!open) closeCreation()}} title={messages.statementKind} closeLabel={messages.cancel}>
+        <div className="page-stack">
+          <Select label={messages.statementKind} items={[{id:'general',label:messages.latestNews},{id:'statement',label:messages.churchStatement}]} selectedKey={newKind} onSelectionChange={(kind) => setNewKind(kind as 'general' | 'statement')} />
+          <Button onPress={() => navigate(`${basePath}/new?kind=${newKind}`)}>{messages.create}</Button>
+        </div>
+      </Dialog> : null}
       <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
         <table className="data-table" aria-busy={isLoading}>
           <thead><TableHead module={module} /></thead>

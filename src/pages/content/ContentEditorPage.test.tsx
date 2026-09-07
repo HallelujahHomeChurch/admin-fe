@@ -84,45 +84,40 @@ describe('typed content routes', () => {
     await waitFor(()=>expect(cmsApi.updateContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:expect.arrayContaining([expect.objectContaining({locale:'zh-Hant',body:'建立家庭祭壇。愛'}),expect.objectContaining({locale:'zh-Hans',body:'建立家庭祭坛。爱'})])})))
   })
 
-  it('sends both channels without a preview step and preserves retry identity', async () => {
-    const statement = {...item, kind: 'statement' as const, status: 'published' as const, isPublished: true, publishedVersion: 1}
-    cmsApi.previewStatementNotification.mockResolvedValue({subject: 'Notice', body: 'Message', href: '/zh-Hant/statements/summer-gathering', eligibleCounts: {email: 0, web_push: 3}})
-    cmsApi.requestStatementNotification.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce([])
-    render(<Providers><MemoryRouter><StatementPublicationPanel item={statement} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
+  it.each(['general', 'statement'] as const)('publishes %s with its title and both channels, retaining retry identity', async (kind) => {
+    const content = {...item, kind}
+    cmsApi.publishContent.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({...content,status:'publishing'})
+    render(<Providers><MemoryRouter><StatementPublicationPanel item={content} dirty={false} onUpdated={vi.fn()} actionsContainer={document.body} /></MemoryRouter></Providers>)
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Notification subject')).toHaveValue('哈利路亞家教會聲明')
+    expect(screen.queryByLabelText('Notification subject')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Notification body')).not.toBeInTheDocument()
-    await userEvent.clear(screen.getByLabelText('Notification subject'))
-    await userEvent.type(screen.getByLabelText('Notification subject'), 'Notice')
-    expect(screen.queryByRole('button', {name:'Preview notification and audience'})).not.toBeInTheDocument()
+    expect(cmsApi.publishContent).not.toHaveBeenCalled()
     for (let attempt = 0; attempt < 2; attempt++) {
-      await userEvent.click(screen.getByRole('button', {name:'Send website notification'}))
-      const dialog = await screen.findByRole('alertdialog')
-      await userEvent.click(within(dialog).getByRole('button', {name:'Send website notification'}))
-      await waitFor(() => expect(cmsApi.requestStatementNotification).toHaveBeenCalledTimes(attempt + 1))
+      await userEvent.click(screen.getByRole('button', {name:'Publish'}))
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name:'Publish'}))
+      await waitFor(() => expect(cmsApi.publishContent).toHaveBeenCalledTimes(attempt + 1))
       await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     }
-    expect(cmsApi.requestStatementNotification).toHaveBeenCalledWith('news-1',1,1,expect.objectContaining({channels:['email','web_push'],subject:'Notice',body:expect.any(String)}))
-    expect(cmsApi.requestStatementNotification.mock.calls[0]).toEqual(cmsApi.requestStatementNotification.mock.calls[1])
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(cmsApi.publishContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({channels:['email','web_push'],subject:'Summer gathering',body:expect.any(String)}))
+    expect(cmsApi.publishContent.mock.calls[0]).toEqual(cmsApi.publishContent.mock.calls[1])
   })
 
   it('publishes a statement through one confirmation with both channels', async () => {
     const statement = {...item, kind:'statement' as const}
     cmsApi.publishContent.mockResolvedValue({...statement,status:'publishing'})
-    render(<Providers><MemoryRouter><StatementPublicationPanel item={statement} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
+    render(<Providers><MemoryRouter><StatementPublicationPanel item={statement} dirty={false} onUpdated={vi.fn()} actionsContainer={document.body} /></MemoryRouter></Providers>)
     expect(cmsApi.publishContent).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button',{name:'Publish and notify'}))
+    await userEvent.click(screen.getByRole('button',{name:'Publish'}))
     const dialog = await screen.findByRole('alertdialog')
-    await userEvent.click(within(dialog).getByRole('button',{name:'Publish and notify'}))
-    await waitFor(() => expect(cmsApi.publishContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({channels:['email','web_push'],subject:'哈利路亞家教會聲明'})))
+    await userEvent.click(within(dialog).getByRole('button',{name:'Publish'}))
+    await waitFor(() => expect(cmsApi.publishContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({channels:['email','web_push'],subject:'Summer gathering'})))
     expect(cmsApi.previewStatementNotification).not.toHaveBeenCalled()
   })
 
   it('renders a typed list with create and manage routes', async () => {
     render(<Providers><MemoryRouter initialEntries={['/content/news']}><ContentModulePage module="news" /></MemoryRouter></Providers>)
 
-    expect(await screen.findByRole('link', { name: 'Create' })).toHaveAttribute('href', '/content/news/new')
+    expect(await screen.findByRole('button', { name: 'Create' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /summer gathering/i })).toHaveAttribute('href', '/content/news/news-1')
     const cells = screen.getByRole('row', { name: /summer gathering/i }).querySelectorAll('td')
     expect(cells[2]).toHaveTextContent('Draft')
@@ -171,7 +166,7 @@ describe('typed content routes', () => {
     const router = createMemoryRouter([{ path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers> }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
     await screen.findByLabelText('Author')
-    expect(screen.getByText('Preparing content in the background. Save to start or retry.')).toBeInTheDocument()
+    expect(screen.queryByText('Preparing content in the background. Save to start or retry.')).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Author'), 'Unsaved author')
     finish(item)
     await waitFor(() => expect(screen.queryByText('Preparing content in the background. Save to start or retry.')).not.toBeInTheDocument())
@@ -182,7 +177,7 @@ describe('typed content routes', () => {
     cmsApi.getContent.mockResolvedValue({ ...item, translations: item.translations.map((value) => ({ ...value, summaryStatus: 'failed' })) })
     const router = createMemoryRouter([{ path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers> }], { initialEntries: ['/content/news/news-1'] })
     render(<RouterProvider router={router} />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save draft' }))
     await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
     expect(screen.queryByLabelText('Summary')).not.toBeInTheDocument()
   })
@@ -417,7 +412,7 @@ describe('typed content routes', () => {
     expect(await screen.findByRole('button', { name: '翻譯全部' })).toHaveClass('hhc-button--primary')
     expect(screen.queryByRole('button', { name: '翻譯繁體中文' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: '日本語' }))
-    await userEvent.click(screen.getByRole('button', { name: '翻譯日本語' }))
+    await userEvent.click(screen.getByRole('button', { name: '翻譯' }))
 
     expect(cmsApi.previewContentTranslation).not.toHaveBeenCalled()
     expect(screen.getByRole('alertdialog', { name: '取代現有翻譯？' })).toBeInTheDocument()
@@ -428,7 +423,7 @@ describe('typed content routes', () => {
     expect(cmsApi.publishContent).not.toHaveBeenCalled()
     expect(screen.getByLabelText('標題')).toHaveValue('第432回福音食事会 - 璨恩のルーツ探し')
     await userEvent.click(screen.getByRole('tab', { name: '한국어' }))
-    expect(screen.getByRole('button', { name: '翻譯한국어' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '翻譯' })).toBeInTheDocument()
   })
 
   it('confirms once before replacing all AI target locales', async () => {
@@ -574,12 +569,16 @@ describe('typed content routes', () => {
 
   it.each(['general', 'statement'] as const)('chooses and locks %s before creating a draft', async (kind) => {
     cmsApi.createContent.mockResolvedValue({ ...item, id: 'news-2' })
-    const router = createMemoryRouter([{
-      path: '/content/news/new',
+    const router = createMemoryRouter([{path:'/content/news',element:<Providers><ContentModulePage module="news" /></Providers>}, {
+      path: '/content/news/:contentId',
       element: <Providers><ContentEditorPage module="news" /></Providers>,
-    }], { initialEntries: ['/content/news/new'] })
+    }], { initialEntries: ['/content/news'] })
     render(<RouterProvider router={router} />)
 
+    await userEvent.click(await screen.findByRole('button', {name:'Create'}))
+    expect(router.state.location.pathname).toBe('/content/news')
+    expect(document.querySelector('table')).not.toBeNull()
+    expect(document.querySelector('#content-editor-form')).toBeNull()
     const kindDialog = await screen.findByRole('dialog', {name:'Content type'})
     if (kind === 'statement') {
       await userEvent.click(within(kindDialog).getByRole('button', {name:/Latest news/}))
