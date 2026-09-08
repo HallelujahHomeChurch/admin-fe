@@ -125,7 +125,7 @@ export class MockAdminApi {
       email: users[0].email,
       display_name: `${users[0].first_name} ${users[0].last_name}`,
       avatar_url: users[0].avatar_url ?? null,
-      admin_access: true,
+      admin_access: true, permissions: ['*'],
     } }
   }
 

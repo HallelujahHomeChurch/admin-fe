@@ -18,7 +18,7 @@ it('rejects a session without admin access before requesting console credentials
         email: 'user@example.test',
         display_name: '',
         avatar_url: null,
-        admin_access: false,
+        admin_access: false, permissions: [],
       },
     })
     throw new Error(`Unexpected request: ${url}`)
@@ -43,7 +43,7 @@ it('keeps the refreshed token after focus revalidation', async () => {
     const url = String(input)
     if (url.endsWith('/session')) return json({
       authenticated: true,
-      user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: true },
+      user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: false, permissions: ['dsr:read'] },
     })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
     if (url.endsWith('/session/access-token')) return json({ access_token: 'expired-token', expires_in: 900 })
@@ -80,7 +80,7 @@ it.each([
 ] as const)('discovers DSR capability as %s once during authenticated bootstrap', async (_name, enabled, status) => {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
-    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: true } })
+    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: false, permissions: ['dsr:read'] } })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
     if (url.endsWith('/session/access-token')) return json({ access_token: 'access-token', expires_in: 900 })
     if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['dsr:read'] })
@@ -100,7 +100,7 @@ it.each([
 it('fails DSR discovery closed without making the Admin session unavailable', async () => {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
-    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: true } })
+    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: false, permissions: ['dsr:read'] } })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
     if (url.endsWith('/session/access-token')) return json({ access_token: 'access-token', expires_in: 900 })
     if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['dsr:read'] })
@@ -138,3 +138,11 @@ function CapabilityProbe() {
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
+
+it('treats legacy-only permissions as unavailable rather than trusting admin_access', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => json({authenticated: true, user: {
+    id: 'legacy', email: 'legacy@example.test', display_name: 'Legacy', avatar_url: null, admin_access: true
+  }})))
+  render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><StatusProbe /></AuthProvider>)
+  expect(await screen.findByText('unavailable')).toBeInTheDocument()
+})

@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components */
-import { currentReturnTo, resolveAccountAuth } from '@hallelujahhomechurch/account-client'
+import { canAccessAdmin, isPermissionList, currentReturnTo, resolveAccountAuth } from '@hallelujahhomechurch/account-client'
 import {
   createContext,
   useCallback,
@@ -208,7 +208,10 @@ export function AuthProvider({
       }
 
       const session = await resolveAccountAuth(api)
-      if (session.status === 'authenticated' && !session.user.admin_access) {
+      if (session.status === 'unavailable' || (session.status === 'authenticated' && !isPermissionList(session.user.permissions))) {
+        throw new Error('Unable to check account permissions. Try again.')
+      }
+      if (session.status === 'authenticated' && !canAccessAdmin(session.user.permissions!)) {
         revisionRef.current += 1
         commitState({ ...emptyState, status: 'denied' })
         clearOAuthTransaction()
@@ -271,7 +274,8 @@ export function AuthProvider({
     if (session.status === 'unavailable') {
       return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
     }
-    if (!session.user.admin_access) return { ...emptyState, status: 'denied' }
+    if (!isPermissionList(session.user.permissions)) return { ...emptyState, status: 'unavailable', authError: 'Unable to check account permissions. Try again.' }
+    if (!canAccessAdmin(session.user.permissions)) return { ...emptyState, status: 'denied' }
 
     try {
       const token = await api.issueAccessToken()
