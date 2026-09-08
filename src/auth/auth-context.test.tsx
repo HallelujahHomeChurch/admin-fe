@@ -18,7 +18,7 @@ it('rejects a session without admin access before requesting console credentials
         email: 'user@example.test',
         display_name: '',
         avatar_url: null,
-        admin_access: false, permissions: [],
+        permissions: [],
       },
     })
     throw new Error(`Unexpected request: ${url}`)
@@ -43,7 +43,7 @@ it('keeps the refreshed token after focus revalidation', async () => {
     const url = String(input)
     if (url.endsWith('/session')) return json({
       authenticated: true,
-      user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: false, permissions: ['dsr:read'] },
+      user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, permissions: ['dsr:read'] },
     })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
     if (url.endsWith('/session/access-token')) return json({ access_token: 'expired-token', expires_in: 900 })
@@ -80,7 +80,7 @@ it.each([
 ] as const)('discovers DSR capability as %s once during authenticated bootstrap', async (_name, enabled, status) => {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
-    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: false, permissions: ['dsr:read'] } })
+    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, permissions: ['dsr:read'] } })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
     if (url.endsWith('/session/access-token')) return json({ access_token: 'access-token', expires_in: 900 })
     if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['dsr:read'] })
@@ -100,7 +100,7 @@ it.each([
 it('fails DSR discovery closed without making the Admin session unavailable', async () => {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
-    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, admin_access: false, permissions: ['dsr:read'] } })
+    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null, permissions: ['dsr:read'] } })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
     if (url.endsWith('/session/access-token')) return json({ access_token: 'access-token', expires_in: 900 })
     if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['dsr:read'] })
