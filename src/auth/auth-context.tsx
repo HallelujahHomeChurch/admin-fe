@@ -73,6 +73,10 @@ function defaultNavigateExternal(url: string, replace = false) {
   else window.location.assign(url)
 }
 
+function hasSharedSignOut() {
+  return document.cookie.split(';').some((cookie) => cookie.trim() === 'hhc_sso_hint=0')
+}
+
 export function AuthProvider({
   children,
   config = readRuntimeConfig(),
@@ -268,12 +272,29 @@ export function AuthProvider({
     }
   }, [api, commitState, navigateExternal, patchState])
 
+  const resolveSharedSignOut = useCallback(async (): Promise<AuthState | null> => {
+    if (config.mockApi || !hasSharedSignOut()) return null
+    try {
+      await api.logoutAll()
+      return { ...emptyState, status: 'anonymous' }
+    } catch {
+      return {
+        ...stateRef.current,
+        status: 'unavailable',
+        accessToken: null,
+        authError: 'Unable to check your HHC account. Try again.',
+      }
+    }
+  }, [api, config.mockApi])
+
   const resolveState = useCallback(async (revision: number): Promise<AuthState> => {
     const session = await resolveAccountAuth(api)
     if (session.status === 'anonymous') return { ...emptyState, status: 'anonymous' }
     if (session.status === 'unavailable') {
       return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
     }
+    const sharedSignOut = await resolveSharedSignOut()
+    if (sharedSignOut) return sharedSignOut
     if (!isPermissionList(session.user.permissions)) return { ...emptyState, status: 'unavailable', authError: 'Unable to check account permissions. Try again.' }
     if (!canAccessAdmin(session.user.permissions)) return { ...emptyState, status: 'denied' }
 
@@ -301,7 +322,7 @@ export function AuthProvider({
       }
       return { ...stateRef.current, status: 'unavailable', authError: 'Unable to check your HHC account. Try again.' }
     }
-  }, [api, discoverCapabilities, setTokenRef])
+  }, [api, discoverCapabilities, resolveSharedSignOut, setTokenRef])
 
   const revalidateSession = useCallback(() => {
     if (revalidationRef.current) return revalidationRef.current
@@ -313,6 +334,8 @@ export function AuthProvider({
       if (stateRef.current.status !== 'authenticated' || !tokenRef.current) {
         return resolveState(revision)
       }
+      const sharedSignOut = await resolveSharedSignOut()
+      if (sharedSignOut) return sharedSignOut
       try {
         const profile = await api.me()
         return { ...stateRef.current, profile, authError: null }
@@ -340,6 +363,7 @@ export function AuthProvider({
         if (
           next.status === 'anonymous'
           && !config.mockApi
+          && !hasSharedSignOut()
           && window.location.pathname !== '/oauth/callback'
           && !(window.location.pathname === '/login' && new URLSearchParams(window.location.search).get('signed_out') === '1')
         ) {
@@ -352,7 +376,7 @@ export function AuthProvider({
       })
     revalidationRef.current = request
     return request
-  }, [api, beginAuthorization, commitState, config.mockApi, refreshAccessToken, resolveState])
+  }, [api, beginAuthorization, commitState, config.mockApi, refreshAccessToken, resolveSharedSignOut, resolveState])
 
   useEffect(() => {
     let alive = true
@@ -377,7 +401,7 @@ export function AuthProvider({
     bootstrapRef.current.promise
       .then(async (result) => {
         if (!alive || bootstrapRef.current?.revision !== revisionRef.current) return
-        if (result.status === 'anonymous' && !config.mockApi && shouldAuthorizeInitialRef.current) {
+        if (result.status === 'anonymous' && !config.mockApi && !hasSharedSignOut() && shouldAuthorizeInitialRef.current) {
           await beginAuthorization(initialReturnToRef.current, 'none')
           return
         }
