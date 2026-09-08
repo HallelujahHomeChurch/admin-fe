@@ -19,8 +19,6 @@ export const routeCapabilities = {
 
 export function hasPermission(profile: Profile | null, permission: string) {
   if (!profile) return false
-  // Preserve legacy profile compatibility until all supported Admin role grants are verified.
-  if (profile.roles?.includes('admin') === true) return true
   return hasAdminCapability(profile.permissions ?? [], permission)
 }
 

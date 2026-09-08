@@ -38,3 +38,10 @@ describe('canonical Admin access control', () => {
     expect(hasCapability({ id: '1', email: 'a', permissions: ['users:manage'] }, 'dsr:read')).toBe(false)
   })
 })
+
+it('uses effective grants rather than the admin role name', () => {
+  const profile = {id: 'u1', email: 'a@example.test', roles: ['admin'], permissions: []}
+  expect(hasPermission(profile, 'cms:read')).toBe(false)
+  expect(hasConsoleAccess(profile)).toBe(false)
+  expect(hasPermission({...profile, permissions: ['*']}, 'cms:read')).toBe(true)
+})
