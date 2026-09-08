@@ -14,7 +14,7 @@ const sessionUser = {
 	email: 'admin@alive.org.tw',
 	display_name: 'HHC Admin',
 	avatar_url: null,
-	admin_access: true,
+	admin_access: true, permissions: ['*'],
 }
 const adminProfile = {
 	id: 'admin-1',
@@ -161,7 +161,7 @@ describe('App', () => {
 					email: 'user@example.test',
 					display_name: '',
 					avatar_url: null,
-					admin_access: false,
+					admin_access: false, permissions: [],
 				},
 			})
 			throw new Error(`Unexpected request: ${url}`)
@@ -190,7 +190,7 @@ describe('App', () => {
 					email: 'user@example.test',
 					display_name: '',
 					avatar_url: null,
-					admin_access: false,
+					admin_access: false, permissions: [],
 				},
 			})
 			throw new Error(`Unexpected request: ${url}`)

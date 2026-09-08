@@ -1,5 +1,6 @@
 import {
   AccountSessionError,
+  isPermissionList,
   createAccountSessionClient,
   createRefreshCoordinator,
   retrySupersededRefresh,
@@ -231,8 +232,10 @@ export class AdminApi {
     }
   }
 
-  me() {
-    return this.request<Profile>('/me')
+  async me() {
+    const profile = await this.request<Profile>('/me')
+    if (!isPermissionList(profile.permissions)) throw new Error('Invalid account permissions')
+    return profile
   }
 
   async getCapabilities(): Promise<AdminCapabilities> {
