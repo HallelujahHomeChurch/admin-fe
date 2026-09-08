@@ -286,3 +286,10 @@ describe('AdminApi DSR contract', () => {
     ])
   })
 })
+
+it.each([undefined, null, 'cms:read', ['*', false]])('rejects a malformed profile permission list: %j', async (permissions) => {
+  const api = new AdminApi({baseUrl: '/api/account/v1', fetcher: async () => new Response(JSON.stringify({
+    id: 'u1', email: 'a@example.test', permissions
+  }), {headers: {'content-type': 'application/json'}})})
+  await expect(api.me()).rejects.toThrow('Invalid account permissions')
+})
