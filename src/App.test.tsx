@@ -40,6 +40,7 @@ afterEach(() => {
 	sessionStorage.clear()
 	document.cookie = 'hhc_locale=; Max-Age=0; Path=/'
 	document.cookie = 'hhc_admin_locale=; Max-Age=0; Path=/'
+	document.cookie = 'hhc_sso_hint=; Max-Age=0; Path=/'
 })
 
 describe('App', () => {
@@ -985,6 +986,33 @@ describe('App', () => {
 			await waitFor(() => expect(me).toHaveBeenCalledTimes(2))
 			expect(issueAccessToken).toHaveBeenCalledTimes(1)
 			expect(refreshAccessToken).not.toHaveBeenCalled()
+		})
+
+		it('clears a host session when another HHC site publishes the shared sign-out marker', async () => {
+			const requests: string[] = []
+			const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+				const url = String(input)
+				requests.push(url)
+				if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
+				if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
+				if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
+				if (url.endsWith('/session/logout-all')) return jsonResponse({ message: 'Logged out successfully' })
+				if (url.endsWith('/me')) return jsonResponse(adminProfile)
+				return jsonResponse({ dsr: { enabled: false } })
+			})
+			vi.stubGlobal('fetch', fetcher)
+			const navigateExternal = vi.fn()
+			window.history.pushState({}, '', '/')
+
+			render(<App config={{ mockApi: false }} navigateExternal={navigateExternal} />)
+			expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+
+			document.cookie = 'hhc_sso_hint=0; Path=/'
+			window.dispatchEvent(new Event('focus'))
+
+			expect(await screen.findByRole('heading', { name: 'Sign in required' })).toBeInTheDocument()
+			expect(navigateExternal).not.toHaveBeenCalled()
+			expect(requests.some((url) => url.endsWith('/session/logout-all'))).toBe(true)
 		})
 
 		it('silently reauthorizes a protected route after terminal refresh failure', async () => {
