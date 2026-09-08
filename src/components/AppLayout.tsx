@@ -35,7 +35,7 @@ const navGroups = [
 
 export function AppLayout() {
 	const { capabilities, profile, logout, logoutError } = useAuth()
-  const { messages } = useLocale()
+  const { locale, messages } = useLocale()
   const location = useLocation()
   const displayName = displayAccountName(profile, 'Admin')
   const runtimeConfig = readRuntimeConfig()
@@ -95,6 +95,10 @@ export function AppLayout() {
               manageAccount: messages.manageAccount,
               signOut: messages.signOut,
             }}
+            links={[
+              { id: 'official-site', label: messages.officialSite, href: `${runtimeConfig.publicSiteUrl}/${locale}` },
+              { id: 'projection', label: messages.projectionSystem, href: 'https://client.alive.org.tw/' },
+            ]}
             manageAccountHref={`${runtimeConfig.accountSiteUrl}/profile`}
             onSignOut={() => void logout()}
             user={{
