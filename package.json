@@ -20,7 +20,7 @@
     "@hallelujahhomechurch/account-client": "0.7.0",
     "@hallelujahhomechurch/hhc-web-client": "0.6.23",
     "@hallelujahhomechurch/preferences": "0.6.7",
-    "@hallelujahhomechurch/ui": "0.6.13",
+    "@hallelujahhomechurch/ui": "0.6.18",
     "@internationalized/date": "3.12.3",
     "@sentry/react": "10.69.0",
     "lucide-react": "^1.24.0",

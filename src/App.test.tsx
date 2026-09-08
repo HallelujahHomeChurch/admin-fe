@@ -358,6 +358,21 @@ describe('App', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /account menu/i }))
     expect(document.querySelector('.hhc-account-menu__identity')).toHaveTextContent('HHC Admin')
+    const productLinks = screen.getAllByRole('menuitem')
+    expect(productLinks.map((item) => item.textContent)).toEqual([
+      'Official site',
+      'Projection system',
+      'Manage account',
+      'Sign out',
+    ])
+    expect(screen.getByRole('menuitem', { name: 'Official site' })).toHaveAttribute(
+      'href',
+      'https://www.alive.org.tw/en',
+    )
+    expect(screen.getByRole('menuitem', { name: 'Projection system' })).toHaveAttribute(
+      'href',
+      'https://client.alive.org.tw/',
+    )
     expect(screen.getByRole('menuitem', { name: 'Manage account' })).toHaveAttribute(
       'href',
       'http://localhost:5173/profile',
