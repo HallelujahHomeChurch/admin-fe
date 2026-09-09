@@ -67,3 +67,16 @@ GitHub Actions builds the Vite application and publishes it to the public
 uploaded before `index.html`; a failed verification restores the previous
 index. `api-gateway` remains the public origin for SPA fallback, security
 headers, and `/api/*` routing.
+
+## Bulletin download access
+
+The bulletin list includes a global **Allow bulletin downloads** switch.
+Reading its state requires `cms:read`; changing or retrying it requires
+`cms:publish`. Both directions require confirmation. The console shows progress
+and locks reverse changes until PDF grants reconcile; failures retry the same
+operation. Draft editing remains available while downloads are closed.
+Publication records are preserved, and reopening never resends skipped notices.
+
+This UI uses the published `@hallelujahhomechurch/hhc-web-client@0.7.1`
+bulletin-access methods. Deploy the matching API and gateway contracts before
+releasing this console.

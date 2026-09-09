@@ -415,6 +415,9 @@ textarea:focus-visible {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
 
+.bulletin-list-page { grid-template-rows: auto auto minmax(0, 1fr); }
+.bulletin-list-page:has(> .error-notice) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+
 .list-toolbar,
 .toolbar-left,
 .table-row-actions,

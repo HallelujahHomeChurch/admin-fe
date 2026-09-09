@@ -1,6 +1,7 @@
 import {
   createHhcWebClient,
   HhcWebApiError,
+  type BulletinAccess,
   type BulletinIssue,
   type BulletinLocale,
   type BulletinRevision,
@@ -47,6 +48,7 @@ import type { TranslationTargetLocale } from './translation-previews'
 
 export { HhcWebApiError as CmsApiError }
 export type {
+  BulletinAccess,
   BulletinIssue,
   BulletinLocale,
   BulletinRevision,
@@ -193,6 +195,10 @@ export class CmsApi {
       getAccessToken: options.getAccessToken,
     })
   }
+
+  getAdminBulletinAccess(signal?: AbortSignal) { return this.client.getAdminBulletinAccess(signal) }
+  setBulletinAccess(enabled: boolean, version: number, key: string, signal?: AbortSignal) { return this.client.setBulletinAccess(enabled, version, key, signal) }
+  retryBulletinAccess(version: number, key: string, signal?: AbortSignal) { return this.client.retryBulletinAccess(version, key, signal) }
 
   listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
     return this.client.listAdminBulletins(params)

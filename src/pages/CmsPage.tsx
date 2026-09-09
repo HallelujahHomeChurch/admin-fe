@@ -1,3 +1,5 @@
+import { BulletinAccessPanel } from './BulletinAccessPanel'
+import { useBulletinAccess } from './bulletin-access'
 import { AlertDialog, Button, DataTableFrame, DatePicker, Form, IconButton, Input, Label, Modal, PaginationBar, Select, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -16,6 +18,7 @@ const bulletinStatuses: BulletinStatus[] = ['draft', 'publishing', 'published', 
 export function CmsPage() {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
+  const access = useBulletinAccess()
   const toast = useToast()
   const navigate = useNavigate()
   const canWrite = hasPermission(profile, 'cms:write')
@@ -95,8 +98,9 @@ export function CmsPage() {
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   return (
-    <section className="page-stack cms-list-page">
+    <section className="page-stack cms-list-page bulletin-list-page">
       <h1 className="sr-only">{messages.weeklyBulletins}</h1>
+      <BulletinAccessPanel access={access} />
       <div className="list-toolbar"><div className="toolbar-left">
         <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...bulletinStatuses.map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })} />
         <Select label={messages.rowsPerPage} hideLabel items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))} selectedKey={String(pageSize)} onSelectionChange={(key) => updateSearchParams({ pageSize: Number(key), page: 1 })} />
@@ -104,7 +108,7 @@ export function CmsPage() {
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
       <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.issues}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
         <table className="data-table" aria-busy={isLoading}><thead><tr><th>{messages.issueNumber}</th><th>{messages.date}</th><th data-column-kind="primary">{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead><tbody>
-          {issues.map((issue) => { const title = issue.versions.find((version) => version.locale === 'zh-Hant')?.title ?? ''; const hasLegacyEditions = issue.versions.some((version) => !isBulletinEdition(version.locale)); const canDelete = canWrite && !hasLegacyEditions && !issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status); return <tr key={issue.id}><td><strong>{issue.issueNumber ?? messages.none}</strong></td><td>{issue.issueDate}</td><td data-column-kind="primary">{title}</td><td>{issue.versions.filter((version) => isBulletinEdition(version.locale)).map((version) => bulletinLocaleShortLabel(version.locale)).join(' / ') || messages.none}{hasLegacyEditions ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}</td><td><IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /></td><td>{issue.updatedAt.slice(0, 10)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteIssue(issue)} /> : null}</div></td></tr> })}
+          {issues.map((issue) => { const title = issue.versions.find((version) => version.locale === 'zh-Hant')?.title ?? ''; const hasLegacyEditions = issue.versions.some((version) => !isBulletinEdition(version.locale)); const canDelete = access.stable && canWrite && !hasLegacyEditions && !issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status); return <tr key={issue.id}><td><strong>{issue.issueNumber ?? messages.none}</strong></td><td>{issue.issueDate}</td><td data-column-kind="primary">{title}</td><td>{issue.versions.filter((version) => isBulletinEdition(version.locale)).map((version) => bulletinLocaleShortLabel(version.locale)).join(' / ') || messages.none}{hasLegacyEditions ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}</td><td><IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /></td><td>{issue.updatedAt.slice(0, 10)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteIssue(issue)} /> : null}</div></td></tr> })}
           {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.createFirstIssue}</td></tr> : null}
         </tbody></table>
       </DataTableFrame>

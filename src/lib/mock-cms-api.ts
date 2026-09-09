@@ -1,6 +1,7 @@
 import type {StatementNotificationRequest, StatementNotificationBatch} from '@hallelujahhomechurch/hhc-web-client'
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
+  BulletinAccess,
   BulletinIssue,
   BulletinLocale,
   BulletinTranslationTargetEdition,
@@ -107,7 +108,11 @@ let operationsResources = structuredClone(initialOperationsResources)
 let meetings = structuredClone(initialMeetings)
 const newsImageUsages = new Map<string, 'detail' | 'home'>()
 
+const initialBulletinAccess: BulletinAccess = { requestedEnabled: true, effectiveEnabled: true, status: 'enabled', version: 1, operationId: null, completed: 0, total: 0, errorCode: null, updatedAt: new Date().toISOString() }
+let bulletinAccess = structuredClone(initialBulletinAccess)
+
 export function resetMockCmsApi() {
+  bulletinAccess = structuredClone(initialBulletinAccess)
   bulletins = structuredClone(initialBulletins)
   contentItems = structuredClone(initialContentItems)
   campaigns = structuredClone(initialCampaigns)
@@ -162,6 +167,19 @@ export class MockCmsApi {
   async createCampaignSchedule(input: Omit<CampaignScheduleInput, 'enabled'>) { const item: CampaignSchedule = { ...structuredClone(input), id: crypto.randomUUID(), version: 1, enabled: true, nextRunAt: input.runAt ?? now, lastRunAt: null, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaignSchedules.unshift(item); return structuredClone(item) }
   async updateCampaignSchedule(id: string, input: CampaignScheduleInput) { const item = findCampaignSchedule(id); Object.assign(item, structuredClone(input), { version: (item.version ?? 0) + 1, nextRunAt: input.enabled ? input.runAt ?? now : null, updatedAt: now }); return structuredClone(item) }
   async deleteCampaignSchedule(id: string) { findCampaignSchedule(id); campaignSchedules = campaignSchedules.filter((value) => value.id !== id) }
+  async getAdminBulletinAccess(_signal?: AbortSignal): Promise<BulletinAccess> {
+    if (bulletinAccess.status === 'enabling' || bulletinAccess.status === 'disabling') {
+      bulletinAccess = { ...bulletinAccess, status: bulletinAccess.requestedEnabled ? 'enabled' : 'disabled', effectiveEnabled: bulletinAccess.requestedEnabled, completed: bulletinAccess.total, version: bulletinAccess.version + 1 }
+    }
+    return structuredClone(bulletinAccess)
+  }
+  async setBulletinAccess(enabled: boolean, version: number, _key: string, _signal?: AbortSignal): Promise<BulletinAccess> {
+    requireVersion(bulletinAccess, version)
+    bulletinAccess = { ...bulletinAccess, requestedEnabled: enabled, effectiveEnabled: false, status: enabled ? 'enabling' : 'disabling', version: version + 1, operationId: crypto.randomUUID(), completed: 0, total: 1, updatedAt: new Date().toISOString() }
+    return structuredClone(bulletinAccess)
+  }
+  async retryBulletinAccess(version: number, key: string, signal?: AbortSignal) { return this.setBulletinAccess(bulletinAccess.requestedEnabled, version, key, signal) }
+
   async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
     const query = params.query?.toLocaleLowerCase()
     const filtered = bulletins.filter((item) => (!params.status || item.status === params.status) && (!query || String(item.issueNumber).includes(query) || item.versions.some((version) => `${version.title} ${version.subtitle}`.toLocaleLowerCase().includes(query))))
