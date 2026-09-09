@@ -33,9 +33,29 @@ describe('RoleDetailPage', () => {
     api.listPermissions.mockResolvedValue([
       { id: 'perm-rbac', code: 'rbac:manage' },
       { id: 'perm-cms', code: 'cms:read' },
+      { id: 'perm-cloud', code: 'presenter:cloud:manage' },
+      { id: 'perm-line', code: 'presenter:line:manage' },
+      { id: 'legacy-cloud', code: 'presenter:cloud:use' },
+      { id: 'legacy-line', code: 'media-sync:manage' },
     ])
     api.assignPermissionsToRole.mockResolvedValue({})
     api.removePermissionsFromRole.mockResolvedValue(undefined)
+  })
+
+  it('shows canonical Presenter permissions without legacy duplicates', async () => {
+    render(
+      <MemoryRouter initialEntries={['/access/roles/role-editor']}>
+        <Routes>
+          <Route path="/access/roles/:roleId" element={<RoleDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'HHC Presenter' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Use cloud folders' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Manage LINE media sync' })).toBeInTheDocument()
+    expect(screen.queryByText('presenter:cloud:use')).not.toBeInTheDocument()
+    expect(screen.queryByText('media-sync:manage')).not.toBeInTheDocument()
   })
 
   it('edits localized permission switches and saves from the editor header', async () => {

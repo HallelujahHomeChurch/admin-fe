@@ -40,10 +40,13 @@ const permissionMessageKeys = {
   'oauth:manage': 'permissionOauthManage',
   'assets:read': 'permissionAssetsRead',
   'assets:write': 'permissionAssetsWrite',
-  'media-sync:manage': 'permissionMediaSyncManage',
+  'presenter:cloud:manage': 'permissionPresenterCloudManage',
+  'presenter:cloud:use': 'permissionPresenterCloudManage',
+  'presenter:line:manage': 'permissionPresenterLineManage',
+  'media-sync:manage': 'permissionPresenterLineManage',
 } as const
 
-export type PermissionGroup = 'website' | 'notifications' | 'iam' | 'assets' | 'mediaSync' | 'audit' | 'system'
+export type PermissionGroup = 'website' | 'notifications' | 'iam' | 'assets' | 'presenter' | 'audit' | 'system'
 
 export function roleMessageKey(code: string) {
   return roleMessageKeys[code as keyof typeof roleMessageKeys]
@@ -58,7 +61,7 @@ export function permissionGroup(code: string): PermissionGroup {
   if (code.startsWith('campaigns:')) return 'notifications'
   if (code.startsWith('users:') || code.startsWith('rbac:') || code.startsWith('oauth:')) return 'iam'
   if (code.startsWith('assets:')) return 'assets'
-  if (code.startsWith('media-sync:')) return 'mediaSync'
+  if (code.startsWith('presenter:') || code.startsWith('media-sync:')) return 'presenter'
   if (code.startsWith('audit:')) return 'audit'
   return 'system'
 }
@@ -84,7 +87,7 @@ export function permissionGroupLabel(messages: AdminMessages, group: PermissionG
     notifications: 'permissionGroupNotifications',
     iam: 'permissionGroupIam',
     assets: 'permissionGroupAssets',
-    mediaSync: 'permissionGroupMediaSync',
+    presenter: 'permissionGroupPresenter',
     audit: 'permissionGroupAudit',
     system: 'permissionGroupSystem',
   }[group] as keyof AdminMessages]
