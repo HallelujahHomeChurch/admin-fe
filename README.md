@@ -77,6 +77,6 @@ and locks reverse changes until PDF grants reconcile; failures retry the same
 operation. Draft editing remains available while downloads are closed.
 Publication records are preserved, and reopening never resends skipped notices.
 
-This UI requires the bulletin-access methods in the shared website client.
-During local feature verification, use the matching packed client; release that
-client and pin the published version before accepting a clean-checkout build.
+This UI uses the published `@hallelujahhomechurch/hhc-web-client@0.7.1`
+bulletin-access methods. Deploy the matching API and gateway contracts before
+releasing this console.
