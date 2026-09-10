@@ -17,10 +17,24 @@ const api = vi.hoisted(() => ({
   addDirectPermissionsToUser: vi.fn(),
   removeDirectPermissionsFromUser: vi.fn(),
   deleteUser: vi.fn(),
+  getAccessToken: vi.fn(() => 'token'),
+  refreshAccessToken: vi.fn(),
+}))
+
+const cloudApi = vi.hoisted(() => ({
+  getUserQuota: vi.fn(),
+  setUserQuota: vi.fn(),
+}))
+
+vi.mock('../lib/presenter-cloud-api', () => ({
+  PresenterCloudApi: class {
+    getUserQuota = cloudApi.getUserQuota
+    setUserQuota = cloudApi.setUserQuota
+  },
 }))
 
 vi.mock('../auth/auth-context', () => ({
-  useAuth: () => ({ api, profile: { id: 'admin-1', permissions: ['users:read', 'users:manage'] } }),
+  useAuth: () => ({ api, profile: { id: 'admin-1', permissions: ['users:read', 'users:manage'] }, getAccessToken: api.getAccessToken, refreshAccessToken: api.refreshAccessToken }),
 }))
 
 const detail = {
@@ -71,6 +85,8 @@ describe('UserDetailPage', () => {
     api.addDirectPermissionsToUser.mockReset().mockResolvedValue({})
     api.removeDirectPermissionsFromUser.mockReset().mockResolvedValue(undefined)
     api.deleteUser.mockReset().mockResolvedValue(undefined)
+    cloudApi.getUserQuota.mockReset().mockResolvedValue({ activeBytes: 10, trashBytes: 5, protectedBytes: 0, usedBytes: 15, quotaBytes: 107374182400, overrideBytes: null })
+    cloudApi.setUserQuota.mockReset().mockResolvedValue({ activeBytes: 10, trashBytes: 5, protectedBytes: 0, usedBytes: 15, quotaBytes: 128849018880, overrideBytes: 128849018880 })
   })
 
   it('loads the routed user and owns its security and access actions', async () => {
@@ -94,6 +110,21 @@ describe('UserDetailPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Disable' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Disable user' }))
     expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
+  })
+
+  it('shows and updates the Presenter cloud quota in whole GiB', async () => {
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Presenter cloud storage' })).toBeInTheDocument()
+    expect(screen.getByText('15 B / 100 GiB')).toBeInTheDocument()
+    const input = screen.getByRole('spinbutton', { name: 'Quota override (GiB)' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '120')
+    await userEvent.click(screen.getByRole('button', { name: 'Save cloud quota' }))
+    expect(cloudApi.setUserQuota).toHaveBeenCalledWith('user-42', 120 * 1024 ** 3)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Use default quota' }))
+    expect(cloudApi.setUserQuota).toHaveBeenCalledWith('user-42', null)
   })
 
   it('leaves an absent name blank', async () => {
