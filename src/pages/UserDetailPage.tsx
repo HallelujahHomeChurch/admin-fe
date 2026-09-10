@@ -7,6 +7,7 @@ import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import { ApiError, type AdminUserDetail, type Role } from '../lib/api'
 import { permissionLabel, roleDescription, roleLabel } from '../lib/rbac-catalog'
+import { PresenterCloudApi, type PresenterCloudQuota } from '../lib/presenter-cloud-api'
 import { useLocale } from '../preferences/locale-context'
 
 function isAbortError(error: unknown) {
@@ -23,7 +24,7 @@ function providerLabel(provider: string) {
 export function UserDetailPage() {
   const { userId } = useParams()
   const navigate = useNavigate()
-  const { api, profile } = useAuth()
+  const { api, profile, getAccessToken, refreshAccessToken } = useAuth()
   const { locale, messages } = useLocale()
   const toast = useToast()
   const [detail, setDetail] = useState<AdminUserDetail | null>(null)
@@ -34,17 +35,29 @@ export function UserDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState('')
+  const [cloudQuota, setCloudQuota] = useState<PresenterCloudQuota | null>(null)
+  const [quotaGiB, setQuotaGiB] = useState('')
+  const [quotaError, setQuotaError] = useState<string | null>(null)
+  const cloudApi = useMemo(() => new PresenterCloudApi({ baseUrl: window.location.origin, getAccessToken, refreshAccessToken }), [getAccessToken, refreshAccessToken])
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!userId) return
-    const [nextDetail, nextRoles] = await Promise.all([
+    const [nextDetail, nextRoles, nextQuota] = await Promise.all([
       api.getUser(userId, signal),
       api.listRoles(),
+      cloudApi.getUserQuota(userId, signal).catch((error) => {
+        if (isAbortError(error)) throw error
+        return null
+      }),
     ])
+    signal?.throwIfAborted()
     setDetail(nextDetail)
     setRoles(nextRoles)
     setSelectedRoleIDs(new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id)))
-  }, [api, userId])
+    setCloudQuota(nextQuota)
+    setQuotaGiB(nextQuota ? String((nextQuota.overrideBytes ?? nextQuota.quotaBytes) / 1024 ** 3) : '')
+    setQuotaError(nextQuota ? null : messages.loadCloudQuotaError)
+  }, [api, cloudApi, messages.loadCloudQuotaError, userId])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -92,6 +105,22 @@ export function UserDetailPage() {
       if (addedRoleIDs.length) await api.assignRolesToUser(detail.id, addedRoleIDs)
       if (removedRoleIDs.length) await api.removeRolesFromUser(detail.id, removedRoleIDs)
     }, messages.userRolesUpdated, messages.updateUserRoleError)
+  }
+
+  async function saveCloudQuota(value: number | null) {
+    if (!detail || !canManageUsers) return
+    setMutating(true)
+    setQuotaError(null)
+    try {
+      const next = await cloudApi.setUserQuota(detail.id, value)
+      setCloudQuota(next)
+      setQuotaGiB(String((next.overrideBytes ?? next.quotaBytes) / 1024 ** 3))
+      setMessage(messages.cloudQuotaUpdated)
+    } catch {
+      setQuotaError(messages.saveCloudQuotaError)
+    } finally {
+      setMutating(false)
+    }
   }
 
   function toggleRole(roleID: string) {
@@ -178,6 +207,24 @@ export function UserDetailPage() {
             <div className="permission-list">{detail.effective_permissions?.length ? detail.effective_permissions.map((code) => <span key={code}>{permissionLabel(messages, code)}</span>) : <span>{messages.none}</span>}</div>
           </section>
 
+          <section className="user-settings-section user-settings-section--wide" aria-labelledby="presenter-cloud-title">
+            <header><div><h2 id="presenter-cloud-title">{messages.presenterCloudStorage}</h2><p>{messages.presenterCloudStorageHelp}</p></div></header>
+            {cloudQuota ? <>
+              <dl className="settings-rows">
+                <div><dt>{messages.cloudStorageUsed}</dt><dd>{formatBytes(cloudQuota.usedBytes)} / {formatBytes(cloudQuota.quotaBytes)}</dd></div>
+                <div><dt>{messages.cloudQuotaSource}</dt><dd>{cloudQuota.overrideBytes === null ? messages.defaultCloudQuota : messages.overriddenCloudQuota}</dd></div>
+              </dl>
+              {canManageUsers ? <div className="operations-form-grid">
+                <Field label={messages.cloudQuotaOverrideGiB} type="number" value={quotaGiB} onChange={setQuotaGiB} />
+                <div className="modal-actions">
+                  <Button variant="secondary" isDisabled={isMutating || cloudQuota.overrideBytes === null} onPress={() => void saveCloudQuota(null)}>{messages.useDefaultCloudQuota}</Button>
+                  <Button isDisabled={isMutating || !validGiB(quotaGiB)} onPress={() => void saveCloudQuota(Number(quotaGiB) * 1024 ** 3)}>{messages.saveCloudQuota}</Button>
+                </div>
+              </div> : null}
+            </> : null}
+            {quotaError ? <p className="error-notice" role="alert">{quotaError}</p> : null}
+          </section>
+
           <section className="user-settings-danger" aria-labelledby="account-state-title">
             <div><h2 id="account-state-title">{messages.accountState}</h2><p>{detail.is_active ? messages.activeAccountHelp : messages.inactiveAccountHelp}</p></div>
             {canManageUsers ? <AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError)} /> : null}
@@ -211,4 +258,20 @@ export function UserDetailPage() {
 
 function formatMessage(template: string, values: Record<string, string>) {
   return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template)
+}
+
+function validGiB(value: string) {
+  const gib = Number(value)
+  return Number.isSafeInteger(gib) && gib > 0 && Number.isSafeInteger(gib * 1024 ** 3)
+}
+
+function formatBytes(bytes: number) {
+  const units = ['B', 'KiB', 'MiB', 'GiB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value)} ${units[unit]}`
 }
