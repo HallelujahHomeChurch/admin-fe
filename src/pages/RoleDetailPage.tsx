@@ -30,7 +30,11 @@ export function RoleDetailPage() {
       const nextRole = roles.find((item) => item.id === roleId)
       if (!nextRole) throw new Error('role-not-found')
       setRole(nextRole)
-      setPermissions(nextPermissions.filter((permission) => !permission.code.startsWith('oauth:')))
+      setPermissions(nextPermissions.filter((permission) =>
+        !permission.code.startsWith('oauth:')
+        && permission.code !== 'presenter:cloud:use'
+        && permission.code !== 'media-sync:manage'
+      ))
       setSelected(new Set(nextRole.permissions?.map((item) => item.id)))
     } catch {
       setError(messages.loadAccessError)
@@ -46,7 +50,7 @@ export function RoleDetailPage() {
   const added = [...selected].filter((id) => !original.has(id))
   const removed = [...original].filter((id) => !selected.has(id))
   const changed = added.length > 0 || removed.length > 0
-  const groups = (['website', 'notifications', 'iam', 'assets', 'mediaSync', 'audit', 'system'] as PermissionGroup[])
+  const groups = (['website', 'notifications', 'iam', 'assets', 'presenter', 'audit', 'system'] as PermissionGroup[])
     .map((group) => ({
       group,
       items: permissions.filter((permission) => permissionGroup(permission.code) === group),

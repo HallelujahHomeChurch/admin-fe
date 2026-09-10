@@ -7,9 +7,9 @@ describe('canonical Admin access control', () => {
     expect(routeCapabilities['/campaigns']).toBe('campaigns:read')
     expect(routeCapabilities['/users']).toBe('users:read')
     expect(routeCapabilities['/access']).toBe('rbac:read')
-    expect(routeCapabilities['/media-sync']).toBe('media-sync:manage')
+    expect(routeCapabilities['/media-sync']).toBe('presenter:line:manage')
     expect(routeCapabilities['/operations/meetings']).toBe('cms:read')
-    expect(routeCapabilities['/operations/media-sync']).toBe('media-sync:manage')
+    expect(routeCapabilities['/operations/media-sync']).toBe('presenter:line:manage')
     expect(routeCapabilities['/content/pages']).toBe('cms:read')
     expect(routeCapabilities).not.toHaveProperty('/content/history')
     expect(routeCapabilities).not.toHaveProperty('/content/videos')
@@ -22,10 +22,11 @@ describe('canonical Admin access control', () => {
     expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:read'] }, 'campaigns:read')).toBe(true)
     expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:write'] }, 'campaigns:write')).toBe(true)
     expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:write'] }, 'campaigns:send')).toBe(true)
+    expect(hasPermission({ id: '1', email: 'a', permissions: ['media-sync:manage'] }, 'presenter:line:manage')).toBe(true)
   })
 
   it('allows every canonical reader into the console and excludes a plain user', () => {
-    for (const permission of ['cms:read', 'campaigns:read', 'users:read', 'rbac:read', 'media-sync:manage']) {
+    for (const permission of ['cms:read', 'campaigns:read', 'users:read', 'rbac:read', 'presenter:line:manage', 'media-sync:manage']) {
       expect(hasConsoleAccess({ id: '1', email: 'a', permissions: [permission] })).toBe(true)
     }
     expect(hasConsoleAccess({ id: '1', email: 'a', roles: ['user'], permissions: [] })).toBe(false)
