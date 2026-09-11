@@ -72,7 +72,7 @@ describe('UserDetailPage', () => {
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.getUser.mockReset().mockResolvedValue(structuredClone(detail))
     api.listRoles.mockReset().mockResolvedValue([
-      { id: 'role-admin', name: 'admin' },
+      { id: 'role-admin', name: 'admin', permissions: [{ code: 'cms:read' }] },
       { id: 'role-editor', name: 'editor' },
       { id: 'role-verified-member', name: 'verified_member', description: 'Member bulletin access' },
     ])
@@ -203,7 +203,8 @@ describe('UserDetailPage', () => {
     }
     renderPage()
 
-    expect(await screen.findByText('This account has bulletin access from another grant and will keep access when verified membership is off.')).toBeVisible()
+    expect(await screen.findByText('Admin Console access automatically includes verified membership.')).toBeVisible()
+    expect(screen.getByRole('switch', { name: /Verified member/ })).toBeDisabled()
   })
 
   it('requires an inactive eligible account and exact email before permanent deletion', async () => {
@@ -215,7 +216,7 @@ describe('UserDetailPage', () => {
     renderPage()
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
-    await userEvent.click(screen.getByRole('button', { name: 'Permanently delete account' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Permanently delete' }))
     const confirmation = screen.getByRole('textbox', { name: 'Type editor@alive.org.tw to confirm' })
     const deleteButton = screen.getByRole('button', { name: 'Permanently delete' })
     expect(deleteButton).toBeDisabled()

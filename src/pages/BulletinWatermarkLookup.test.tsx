@@ -21,8 +21,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 async function submit() {
   await waitFor(() => expect(versions).toHaveBeenCalled())
-  fireEvent.change(await screen.findByLabelText('查核理由'), {target: {value: '調查測試文件來源與核發紀錄'}})
-  fireEvent.change(screen.getByLabelText('PDF 頁碼'), {target: {value: '3'}})
   fireEvent.change(screen.getByLabelText('截圖'), {target: {files: [new File(['png'], 'screenshot.png', {type: 'image/png'})]}})
   await waitFor(() => expect(screen.getByRole('button', {name: '開始查核'})).toBeEnabled())
   fireEvent.click(screen.getByRole('button', {name: '開始查核'}))
@@ -30,7 +28,7 @@ async function submit() {
 it('uploads the selected exact scope, polls and only links accounts with separate permission', async () => {
   read.mockResolvedValue({id: 'job-1', status: 'completed', result: 'matched', receipt})
   render(view()); await submit()
-  await waitFor(() => expect(create).toHaveBeenCalledWith({scope: expect.objectContaining({issueId: 'issue-1', revision: 3, sourceSha256: 'a'.repeat(64)}), page: 3, reason: '調查測試文件來源與核發紀錄'}, expect.any(File), expect.any(String), expect.any(AbortSignal)))
+  await waitFor(() => expect(create).toHaveBeenCalledWith({scope: expect.objectContaining({issueId: 'issue-1', revision: 3, sourceSha256: 'a'.repeat(64)})}, expect.any(File), expect.any(String), expect.any(AbortSignal)))
   expect(await screen.findByText('account-1')).toBeVisible()
   expect(screen.queryByRole('link')).not.toBeInTheDocument()
   expect(screen.queryByLabelText('完整識別碼')).not.toBeInTheDocument()
@@ -49,7 +47,7 @@ it('aborts and clears pending work when the account changes', async () => {
   expect(signal.aborted).toBe(true)
   await act(async () => complete({id: 'job-1', status: 'completed', result: 'matched', receipt}))
   expect(screen.queryByText('account-1')).not.toBeInTheDocument()
-  expect(screen.getByLabelText('查核理由')).toHaveValue('')
+  expect(screen.getByLabelText('截圖')).toBeInTheDocument()
 })
 it.each([['completed', 'inconclusive', '無法辨識核發來源，請勿猜測帳號。'], ['failed', 'matched', '查核失敗，未釋出核發來源。'], ['expired', 'matched', '查核與截圖已到期，請重新上傳。']])('never displays a receipt for %s / %s', async (status, result, message) => {
   read.mockResolvedValue({id: 'job-1', status, result, receipt})

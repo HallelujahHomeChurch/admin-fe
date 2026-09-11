@@ -317,25 +317,24 @@ describe('weekly bulletin routes', () => {
     await waitFor(() => expect(cmsApi.deleteBulletin).toHaveBeenCalledWith('issue-1', 2))
   })
 
-  it('explains member mode and keeps publishing and draft controls available', async () => {
+  it('keeps member mode controls out of the editor', async () => {
     cmsApi.getAdminBulletinAccess.mockResolvedValue({ membershipEnabled: true, requestedEnabled: false, effectiveEnabled: false, status: 'disabled', version: 2 })
     renderDetail()
-    expect(await screen.findByText('Member mode is active. Only verified members can view, download, and receive notifications.')).toBeVisible()
-    expect(await screen.findByRole('button', { name: 'Publish 繁體中文' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Upload PDF for 繁體中文' })).toBeEnabled()
-    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+    await screen.findByRole('button', { name: 'Publish 繁體中文' })
+    expect(screen.queryByText('Member mode is active. Only verified members can view, download, and receive notifications.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Weekly bulletins' })).not.toBeInTheDocument()
   })
 
-  it('publishes with subscriber notification selected by default', async () => {
+  it('always publishes with dual-channel notification', async () => {
     cmsApi.publishBulletin.mockResolvedValue(issue)
     renderDetail()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
-    expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
+    expect(screen.queryByRole('switch', { name: 'Notify subscribers' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
     await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: true }))
-    expect(await screen.findByText('Publishing started. Email and Web Push will be queued after completion.')).toBeInTheDocument()
+    expect(await screen.findByText('Publication started.')).toBeInTheDocument()
   })
 
   it('guards the bulletin publish handler if metadata becomes dirty after the modal opens', async () => {
@@ -358,36 +357,6 @@ describe('weekly bulletin routes', () => {
     expect(within(row).getByRole('button', { name: 'Unpublish 繁體中文' })).toBeDisabled()
   })
 
-  it('does not offer another notification after one is already queued', async () => {
-    cmsApi.getBulletin.mockResolvedValue({ ...issue, notificationStatus: 'queued' })
-    cmsApi.publishBulletin.mockResolvedValue(issue)
-    renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
-    expect(screen.queryByRole('switch', { name: 'Notify subscribers' })).not.toBeInTheDocument()
-    expect(screen.getByText('Subscribers were already notified for this issue.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
-    await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: false }))
-  })
-
-  it('publishes without notification when the editor turns it off', async () => {
-    cmsApi.publishBulletin.mockResolvedValue(issue)
-    renderDetail()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
-    await userEvent.click(screen.getByRole('switch', { name: 'Notify subscribers' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
-
-    await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: false }))
-  })
-
-  it('offers notification retry after a previous failure', async () => {
-    cmsApi.getBulletin.mockResolvedValue({ ...issue, notificationStatus: 'failed' })
-    renderDetail()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
-    expect(screen.getByRole('switch', { name: 'Notify subscribers' })).toBeChecked()
-    expect(screen.getByText('The last notification could not be queued. Try again after this publication.')).toBeInTheDocument()
-  })
 })

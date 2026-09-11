@@ -1,4 +1,5 @@
-import { AlertDialog, Button, Dialog, Field, StatusBadge, Switch, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, Field, IconButton, StatusBadge, Switch, useToast } from '@hallelujahhomechurch/ui'
+import { canAccessAdmin } from '@hallelujahhomechurch/account-client'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -27,6 +28,14 @@ const alternateBulletinAccessCopy = {
   en: 'This account has bulletin access from another grant and will keep access when verified membership is off.',
   ja: 'このアカウントには別の週報閲覧権限があり、認証会員をオフにしてもアクセスできます。',
   ko: '이 계정은 다른 주보 읽기 권한이 있어 인증 교인을 꺼도 계속 접근할 수 있습니다.',
+} as const
+
+const adminBulletinAccessCopy = {
+  'zh-Hant': '此帳號的管理中心權限已自動包含認證會員資格。',
+  'zh-Hans': '此帐号的管理中心权限已自动包含认证会员资格。',
+  en: 'Admin Console access automatically includes verified membership.',
+  ja: '管理画面へのアクセス権により認証会員資格が自動的に付与されます。',
+  ko: '관리자 콘솔 접근 권한에 인증 교인 자격이 자동으로 포함됩니다.',
 } as const
 
 export function UserDetailPage() {
@@ -89,6 +98,11 @@ export function UserDetailPage() {
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
   const verifiedMemberRole = roles.find((role) => role.name === 'verified_member')
+  const selectedPermissions = new Set([
+    ...(detail?.direct_permissions ?? []),
+    ...roles.filter((role) => selectedRoleIDs.has(role.id)).flatMap((role) => role.permissions?.map((permission) => permission.code) ?? []),
+  ])
+  const hasDerivedAdminMembership = Boolean(detail?.is_active && detail.is_email_verified && (canAccessAdmin([...selectedPermissions]) || selectedPermissions.has('presenter:line:manage')))
   const hasAlternateBulletinAccess = Boolean(
     detail?.direct_permissions.some((permission) => permission === '*' || permission === 'bulletin:read')
     || roles.some((role) => role.name !== 'verified_member' && selectedRoleIDs.has(role.id) && role.permissions?.some((permission) => permission.code === '*' || permission.code === 'bulletin:read')),
@@ -97,6 +111,7 @@ export function UserDetailPage() {
   const canManageUsers = hasPermission(profile, 'users:manage')
   const canDeleteUser = canManageUsers && detail?.id !== profile?.id
   const deletionEligible = Boolean(detail && !detail.is_active && detail.deletion_eligible_at && new Date(detail.deletion_eligible_at).getTime() <= Date.now())
+  const accountStateNote = detail?.is_active ? messages.activeAccountHelp : [messages.inactiveAccountHelp, detail?.deletion_eligible_at && !deletionEligible ? formatMessage(messages.deleteAccountAvailableAt, { date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(detail.deletion_eligible_at)) }) : messages.deleteAccountConsequences].join(' ')
 
   async function mutate(action: () => Promise<unknown>, successMessage: string, failureMessage: string) {
     setMutating(true)
@@ -174,7 +189,13 @@ export function UserDetailPage() {
       <header className="editor-page-header user-settings-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{displayName}</h1></div>
-        {canManageUsers ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveRoleChanges}</span></Button> : null}
+        {canManageUsers ? <div className="editor-header-actions">{verifiedMemberRole ? <Switch
+          label={roleLabel(messages, verifiedMemberRole.name)}
+          description={hasDerivedAdminMembership ? adminBulletinAccessCopy[locale] : hasAlternateBulletinAccess && !selectedRoleIDs.has(verifiedMemberRole.id) ? alternateBulletinAccessCopy[locale] : roleDescription(messages, verifiedMemberRole.name, verifiedMemberRole.description)}
+          isSelected={hasDerivedAdminMembership || selectedRoleIDs.has(verifiedMemberRole.id)}
+          isDisabled={isMutating || hasDerivedAdminMembership}
+          onChange={() => toggleRole(verifiedMemberRole.id)}
+        /> : null}<IconButton aria-label={messages.saveRoleChanges} isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()} icon={<Save size={16} aria-hidden="true" />} /></div> : null}
       </header>
 
       {message ? <p className="notice">{message}</p> : null}
@@ -206,13 +227,6 @@ export function UserDetailPage() {
               <div><h2 id="roles-title">{messages.roles}</h2><p>{messages.roleAssignmentHelp}</p></div>
             </header>
             <div className="role-options">
-              {verifiedMemberRole ? <Switch
-                label={roleLabel(messages, verifiedMemberRole.name)}
-                description={hasAlternateBulletinAccess && !selectedRoleIDs.has(verifiedMemberRole.id) ? alternateBulletinAccessCopy[locale] : roleDescription(messages, verifiedMemberRole.name, verifiedMemberRole.description)}
-                isSelected={selectedRoleIDs.has(verifiedMemberRole.id)}
-                isDisabled={isMutating || !canManageUsers}
-                onChange={() => toggleRole(verifiedMemberRole.id)}
-              /> : null}
               {roles.filter((role) => role.name !== 'verified_member').map((role) => (
                 <label key={role.id} className="role-option">
                   <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers} onChange={() => toggleRole(role.id)} />
@@ -246,15 +260,9 @@ export function UserDetailPage() {
           </section>
 
           <section className="user-settings-danger" aria-labelledby="account-state-title">
-            <div><h2 id="account-state-title">{messages.accountState}</h2><p>{detail.is_active ? messages.activeAccountHelp : messages.inactiveAccountHelp}</p></div>
-            {canManageUsers ? <AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError)} /> : null}
-          </section>
-          {canDeleteUser ? <section className="user-settings-danger" aria-labelledby="delete-account-title">
-            <div>
-              <h2 id="delete-account-title">{messages.permanentAccountDeletion}</h2>
-              <p>{detail.is_active ? messages.deleteAccountDisableFirst : detail.deletion_eligible_at && !deletionEligible ? formatMessage(messages.deleteAccountAvailableAt, { date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(detail.deletion_eligible_at)) }) : messages.deleteAccountConsequences}</p>
-            </div>
-            <Dialog
+            <div><h2 id="account-state-title">{messages.accountState}</h2><p>{accountStateNote}</p></div>
+            {canManageUsers ? <div className="user-settings-danger-actions"><AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError)} />
+            {!detail.is_active && canDeleteUser ? <Dialog
               trigger={<Button variant="danger" isDisabled={isMutating || !deletionEligible}>{messages.permanentlyDeleteAccount}</Button>}
               title={messages.permanentlyDeleteAccount}
               isDismissable={false}
@@ -268,8 +276,8 @@ export function UserDetailPage() {
                   <Button variant="danger" isDisabled={isMutating || confirmationEmail !== detail.email} onPress={() => void deleteAccount(close)}>{messages.permanentlyDelete}</Button>
                 </div>
               </div>}
-            </Dialog>
-          </section> : null}
+            </Dialog> : null}</div> : null}
+          </section>
         </div>
       ) : null}
     </section>

@@ -942,6 +942,13 @@ textarea:focus-visible {
   font-size: 16px;
 }
 
+.bulletin-investigation-actions,
+.user-settings-danger-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
 .bulletin-basic-fields {
   display: grid;
   gap: 14px;
