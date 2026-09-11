@@ -3,6 +3,7 @@ import type { AdminMessages } from '../preferences/locale-context'
 export const canonicalRoleCodes = [
   'admin', 'website_editor', 'website_reader', 'notification_editor',
   'notification_reader', 'iam_editor', 'iam_reader', 'user', 'media_sync_manager',
+  'verified_member',
 ] as const
 
 const roleMessageKeys = {
@@ -15,6 +16,7 @@ const roleMessageKeys = {
   iam_reader: 'roleIamReader',
   user: 'roleUser',
   media_sync_manager: 'roleMediaSyncManager',
+  verified_member: 'roleVerifiedMember',
 } as const
 
 const roleDescriptionMessageKeys = {
@@ -22,6 +24,7 @@ const roleDescriptionMessageKeys = {
   notification_editor: 'roleNotificationEditorDescription', notification_reader: 'roleNotificationReaderDescription',
   iam_editor: 'roleIamEditorDescription', iam_reader: 'roleIamReaderDescription', user: 'roleUserDescription',
   media_sync_manager: 'roleMediaSyncManagerDescription',
+  verified_member: 'roleVerifiedMemberDescription',
 } as const
 
 const permissionMessageKeys = {
@@ -44,6 +47,7 @@ const permissionMessageKeys = {
   'presenter:cloud:use': 'permissionPresenterCloudManage',
   'presenter:line:manage': 'permissionPresenterLineManage',
   'media-sync:manage': 'permissionPresenterLineManage',
+  'bulletin:read': 'permissionBulletinRead',
 } as const
 
 export type PermissionGroup = 'website' | 'notifications' | 'iam' | 'assets' | 'presenter' | 'audit' | 'system'

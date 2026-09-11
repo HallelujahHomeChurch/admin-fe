@@ -159,7 +159,7 @@ export function BulletinDetailPage() {
   }
 
   async function changePublication() {
-    if (!canPublish || !access.stable || !issue || !publicationDialog || isDirty || (publicationDialog.action === 'publish' && !access.state?.effectiveEnabled)) return
+    if (!canPublish || !access.stable || !issue || !publicationDialog || isDirty) return
     const { locale, action } = publicationDialog
     setSaving(true)
     setError(null)
@@ -325,7 +325,7 @@ export function BulletinDetailPage() {
                       {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(locale)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
                       {canWrite && version && version.status !== 'published' && !isPublicationPending(version.status) ? <AlertDialog trigger={<Button size="sm" variant="danger" isDisabled={!access.stable}>{messages.remove}</Button>} title={messages.removePdfTitle} description={messages.removePdfDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteVersion(locale)} /> : null}
                       {canUpload && version?.pdfAssetId && assetStatus?.retryable ? <Button size="sm" variant="outline" onPress={() => void retryAssetScan(version.pdfAssetId!)}>{messages.retry}</Button> : null}
-                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <IconButton icon={<CloudOff size={16} aria-hidden="true" />} size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={!access.stable || isDirty} onPress={() => openPublication(locale, 'unpublish')} /> : canPublish && version ? <IconButton icon={<Send size={16} aria-hidden="true" />} size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={!access.stable || !access.state?.effectiveEnabled || isDirty || isPublicationPending(issue.status) || !canPublishVersion} onPress={() => openPublication(locale, 'publish')} /> : null}
+                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <IconButton icon={<CloudOff size={16} aria-hidden="true" />} size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={!access.stable || isDirty} onPress={() => openPublication(locale, 'unpublish')} /> : canPublish && version ? <IconButton icon={<Send size={16} aria-hidden="true" />} size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={!access.stable || isDirty || isPublicationPending(issue.status) || !canPublishVersion} onPress={() => openPublication(locale, 'publish')} /> : null}
                     </div>
                   </section>
                 )
