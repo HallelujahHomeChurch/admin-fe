@@ -208,7 +208,7 @@ export class CmsApi {
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   createBulletinWatermarkInvestigation(input: BulletinWatermarkInvestigationInput, image: Blob, key: string, signal?: AbortSignal) { return this.client.createBulletinWatermarkInvestigation(input, image, key, signal) }
   getBulletinWatermarkInvestigation(id: string, signal?: AbortSignal) { return this.client.getBulletinWatermarkInvestigation(id, signal) }
-  lookupBulletinWatermark(code: string, reason: string, signal?: AbortSignal) { return this.client.lookupBulletinWatermark(code, reason, signal) }
+  lookupBulletinWatermark(code: string, signal?: AbortSignal) { return this.client.lookupBulletinWatermark(code, signal) }
   activateBulletinMembership(version: number, key: string, signal?: AbortSignal) { return this.client.activateBulletinMembership(version, key, signal) }
   getAdminBulletinAccess(signal?: AbortSignal) { return this.client.getAdminBulletinAccess(signal) }
   setBulletinAccess(enabled: boolean, version: number, key: string, signal?: AbortSignal) { return this.client.setBulletinAccess(enabled, version, key, signal) }

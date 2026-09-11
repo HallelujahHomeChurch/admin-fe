@@ -1,7 +1,6 @@
-import {BulletinNotificationStatus} from './BulletinNotificationStatus'
 import {BulletinWatermarkLookup} from './BulletinWatermarkLookup'
 import { accessCopy, useBulletinAccess } from './bulletin-access'
-import { IconButton, AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, Switch, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { IconButton, AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, Send, FileText, RotateCcw, Save, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
@@ -38,7 +37,6 @@ export function BulletinDetailPage() {
   const [confirmReload, setConfirmReload] = useState(false)
   const [uploadDialog, setUploadDialog] = useState<UploadDialog>(null)
   const [publicationDialog, setPublicationDialog] = useState<PublicationDialog>(null)
-  const [notifySubscribers, setNotifySubscribers] = useState(true)
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadSubtitle, setUploadSubtitle] = useState('')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
@@ -166,12 +164,11 @@ export function BulletinDetailPage() {
     setSaving(true)
     setError(null)
     try {
-      const shouldNotify = action === 'publish' && notifySubscribers
-      if (action === 'publish') await cmsApi.publishBulletin(issue.id, issue.version, locale, { notifySubscribers: shouldNotify })
+      if (action === 'publish') await cmsApi.publishBulletin(issue.id, issue.version, locale, { notifySubscribers: true })
       else await cmsApi.unpublishBulletin(issue.id, issue.version, locale)
       replaceIssue(await cmsApi.getBulletin(issue.id))
       setPublicationDialog(null)
-      toast.add({ message: action === 'publish' ? (shouldNotify ? messages.publicationStartedWithNotification : messages.publicationStarted) : messages.unpublishingStarted, tone: 'success' })
+      toast.add({ message: action === 'publish' ? messages.publicationStarted : messages.unpublishingStarted, tone: 'success' })
     } catch {
       setError(action === 'publish' ? messages.publishBulletinError : messages.unpublishBulletinError)
     } finally {
@@ -181,7 +178,6 @@ export function BulletinDetailPage() {
 
   function openPublication(locale: BulletinEdition, action: 'publish' | 'unpublish') {
     if (isDirty) return
-    setNotifySubscribers(action === 'publish' && (issue?.notificationStatus === 'not_requested' || issue?.notificationStatus === 'failed'))
     setPublicationDialog({ locale, action })
   }
 
@@ -282,12 +278,10 @@ export function BulletinDetailPage() {
 
   return (
     <section className="page-stack">
-      {access.error ? <p role="alert">{accessCopy[uiLocale].error} <Button onPress={access.refresh}>{accessCopy[uiLocale].retry}</Button></p> : access.state && !access.state.effectiveEnabled ? <p role="status">{access.state.status === 'disabled' ? (access.state.membershipEnabled ? accessCopy[uiLocale].paused : uiLocale === 'en' ? 'Bulletin downloads are closed.' : uiLocale === 'zh-Hans' ? '周报下载已关闭。' : '週報下載已關閉。') : access.state.status === 'failed' ? accessCopy[uiLocale].failed : accessCopy[uiLocale].progress} <Button variant="ghost" onPress={() => navigate('/content/bulletins')}>{messages.weeklyBulletins}</Button></p> : null}
+      {access.error ? <p role="alert">{accessCopy[uiLocale].error} <Button onPress={access.refresh}>{accessCopy[uiLocale].retry}</Button></p> : null}
       <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions}  variant="outline" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => { const hasLegacyRevision = revision.snapshot.versions.some((version) => !isBulletinEdition(version.locale)); return <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{hasLegacyRevision ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}<Button variant="secondary" isDisabled={!access.stable || isDirty || hasLegacyEditions || hasLegacyRevision} onPress={() => void restoreRevision(revision)}>{messages.restore}</Button></div> }) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <span title={messages.saveDraft}><IconButton aria-label={messages.saveDraft}  isDisabled={isSaving || !canSave} onPress={() => void saveDraft()} icon={<Save size={16} aria-hidden="true" />} /></span> : null}</div></header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
 
-      {issue ? <BulletinNotificationStatus key={issue.id} issueId={issue.id} version={issue.version} pending={issue.notificationStatus === 'pending' || issue.notificationStatus === 'queued'} /> : null}
-      {issueId ? <BulletinWatermarkLookup issueId={issueId} /> : null}
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
         <div className="bulletin-editor-body">
           {hasLegacyEditions ? <div className="error-notice" role="alert">{messages.legacyBulletinEditionsWarning}</div> : null}
@@ -341,6 +335,7 @@ export function BulletinDetailPage() {
           </div>
         </div>
       ) : null}
+      {issueId ? <BulletinWatermarkLookup issueId={issueId} /> : null}
 
       <Modal isOpen={Boolean(uploadDialog)} onOpenChange={(open) => !open && setUploadDialog(null)}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
@@ -362,10 +357,6 @@ export function BulletinDetailPage() {
           <Modal.Header><Modal.Heading>{publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: bulletinLocaleLabel(publicationDialog.locale, messages) }) : ''}</Modal.Heading></Modal.Header>
           <Modal.Body className="modal-form-grid">
             <p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p>
-            {publicationDialog?.action === 'publish' ? issue?.notificationStatus === 'skipped' ? <p className="modal-copy">{accessCopy[uiLocale].skipped}</p> : issue?.notificationStatus === 'queued' || issue?.notificationStatus === 'pending'
-              ? <p className="modal-copy">{messages.bulletinNotificationAlreadyQueued}</p>
-              : <Switch label={messages.notifySubscribers} description={issue?.notificationStatus === 'failed' ? messages.retryBulletinNotificationDescription : messages.notifySubscribersDescription} isSelected={notifySubscribers} onChange={setNotifySubscribers} />
-              : null}
           </Modal.Body>
           <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : messages.publish}</Button></Modal.Footer>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
