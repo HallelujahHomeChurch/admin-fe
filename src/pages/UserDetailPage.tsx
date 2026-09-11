@@ -1,4 +1,4 @@
-import { AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, Field, StatusBadge, Switch, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -20,6 +20,14 @@ function providerLabel(provider: string) {
   if (provider.toLowerCase() === 'google') return 'Google'
   return provider
 }
+
+const alternateBulletinAccessCopy = {
+  'zh-Hant': '此帳號另有週報閱讀權限；關閉認證會員後仍可存取。',
+  'zh-Hans': '此帐号另有周报阅读权限；关闭认证会员后仍可访问。',
+  en: 'This account has bulletin access from another grant and will keep access when verified membership is off.',
+  ja: 'このアカウントには別の週報閲覧権限があり、認証会員をオフにしてもアクセスできます。',
+  ko: '이 계정은 다른 주보 읽기 권한이 있어 인증 교인을 꺼도 계속 접근할 수 있습니다.',
+} as const
 
 export function UserDetailPage() {
   const { userId } = useParams()
@@ -80,6 +88,11 @@ export function UserDetailPage() {
   const addedRoleIDs = [...selectedRoleIDs].filter((id) => !originalRoleIDs.has(id))
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
+  const verifiedMemberRole = roles.find((role) => role.name === 'verified_member')
+  const hasAlternateBulletinAccess = Boolean(
+    detail?.direct_permissions.some((permission) => permission === '*' || permission === 'bulletin:read')
+    || roles.some((role) => role.name !== 'verified_member' && selectedRoleIDs.has(role.id) && role.permissions?.some((permission) => permission.code === '*' || permission.code === 'bulletin:read')),
+  )
   const displayName = [detail?.first_name, detail?.last_name].filter(Boolean).join(' ') || detail?.email || messages.loadingUserDetails
   const canManageUsers = hasPermission(profile, 'users:manage')
   const canDeleteUser = canManageUsers && detail?.id !== profile?.id
@@ -193,7 +206,14 @@ export function UserDetailPage() {
               <div><h2 id="roles-title">{messages.roles}</h2><p>{messages.roleAssignmentHelp}</p></div>
             </header>
             <div className="role-options">
-              {roles.map((role) => (
+              {verifiedMemberRole ? <Switch
+                label={roleLabel(messages, verifiedMemberRole.name)}
+                description={hasAlternateBulletinAccess && !selectedRoleIDs.has(verifiedMemberRole.id) ? alternateBulletinAccessCopy[locale] : roleDescription(messages, verifiedMemberRole.name, verifiedMemberRole.description)}
+                isSelected={selectedRoleIDs.has(verifiedMemberRole.id)}
+                isDisabled={isMutating || !canManageUsers}
+                onChange={() => toggleRole(verifiedMemberRole.id)}
+              /> : null}
+              {roles.filter((role) => role.name !== 'verified_member').map((role) => (
                 <label key={role.id} className="role-option">
                   <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers} onChange={() => toggleRole(role.id)} />
                   <span><strong>{roleLabel(messages, role.name)}</strong><small>{roleDescription(messages, role.name, role.description)}</small></span>

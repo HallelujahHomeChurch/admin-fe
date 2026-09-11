@@ -42,6 +42,7 @@ const issue = {
 const cmsApi = {
   getAdminBulletinAccess: vi.fn(),
   listBulletins: vi.fn(),
+  listCampaigns: vi.fn(),
   getBulletin: vi.fn(),
   getBulletinAssetStatus: vi.fn(),
   retryBulletinAssetScan: vi.fn(),
@@ -79,6 +80,7 @@ describe('weekly bulletin routes', () => {
     for (const method of Object.values(cmsApi)) method.mockReset()
     cmsApi.getAdminBulletinAccess.mockResolvedValue({ requestedEnabled: true, effectiveEnabled: true, status: 'enabled', version: 1, operationId: null, completed: 0, total: 0 })
     cmsApi.listBulletins.mockResolvedValue({ data: [issue], meta: { page: 1, pageSize: 20, total: 1 } })
+    cmsApi.listCampaigns.mockResolvedValue({items:[],page:1,perPage:20,total:0})
     cmsApi.getBulletin.mockResolvedValue(issue)
     cmsApi.getBulletinAssetStatus.mockResolvedValue({ id: 'asset-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false })
     cmsApi.createBulletinUpload.mockResolvedValue({ asset: { id: 'asset-2' }, uploadTarget: { url: 'https://upload.example.test/file', method: 'PUT', headers: {}, expiresAt: '2026-07-13T01:00:00Z' } })
@@ -315,11 +317,11 @@ describe('weekly bulletin routes', () => {
     await waitFor(() => expect(cmsApi.deleteBulletin).toHaveBeenCalledWith('issue-1', 2))
   })
 
-  it('explains paused downloads and blocks publishing while preserving draft controls', async () => {
-    cmsApi.getAdminBulletinAccess.mockResolvedValue({ requestedEnabled: false, effectiveEnabled: false, status: 'disabled', version: 2 })
+  it('explains member mode and keeps publishing and draft controls available', async () => {
+    cmsApi.getAdminBulletinAccess.mockResolvedValue({ membershipEnabled: true, requestedEnabled: false, effectiveEnabled: false, status: 'disabled', version: 2 })
     renderDetail()
-    expect(await screen.findByText('Bulletin downloads are paused. Publishing is unavailable.')).toBeVisible()
-    expect(await screen.findByRole('button', { name: 'Publish 繁體中文' })).toBeDisabled()
+    expect(await screen.findByText('Member mode is active. Only verified members can view, download, and receive notifications.')).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Publish 繁體中文' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Upload PDF for 繁體中文' })).toBeEnabled()
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
@@ -333,7 +335,7 @@ describe('weekly bulletin routes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
     await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: true }))
-    expect(await screen.findByText('Publishing started. A notification will be queued after the bulletin is public.')).toBeInTheDocument()
+    expect(await screen.findByText('Publishing started. Email and Web Push will be queued after completion.')).toBeInTheDocument()
   })
 
   it('guards the bulletin publish handler if metadata becomes dirty after the modal opens', async () => {

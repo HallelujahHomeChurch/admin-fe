@@ -1,3 +1,5 @@
+import {BulletinNotificationStatus} from './BulletinNotificationStatus'
+import {BulletinWatermarkLookup} from './BulletinWatermarkLookup'
 import { accessCopy, useBulletinAccess } from './bulletin-access'
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, Switch, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, Send, FileText, RotateCcw, Save, Upload } from 'lucide-react'
@@ -159,7 +161,7 @@ export function BulletinDetailPage() {
   }
 
   async function changePublication() {
-    if (!canPublish || !access.stable || !issue || !publicationDialog || isDirty || (publicationDialog.action === 'publish' && !access.state?.effectiveEnabled)) return
+    if (!canPublish || !access.stable || !issue || !publicationDialog || isDirty) return
     const { locale, action } = publicationDialog
     setSaving(true)
     setError(null)
@@ -280,10 +282,12 @@ export function BulletinDetailPage() {
 
   return (
     <section className="page-stack">
-      {access.error ? <p role="alert">{accessCopy[uiLocale].error} <Button onPress={access.refresh}>{accessCopy[uiLocale].retry}</Button></p> : access.state && !access.state.effectiveEnabled ? <p role="status">{access.state.status === 'disabled' ? accessCopy[uiLocale].paused : access.state.status === 'failed' ? accessCopy[uiLocale].failed : accessCopy[uiLocale].progress} <Button variant="ghost" onPress={() => navigate('/content/bulletins')}>{messages.weeklyBulletins}</Button></p> : null}
+      {access.error ? <p role="alert">{accessCopy[uiLocale].error} <Button onPress={access.refresh}>{accessCopy[uiLocale].retry}</Button></p> : access.state && !access.state.effectiveEnabled ? <p role="status">{access.state.status === 'disabled' ? (access.state.membershipEnabled ? accessCopy[uiLocale].paused : uiLocale === 'en' ? 'Bulletin downloads are closed.' : uiLocale === 'zh-Hans' ? '周报下载已关闭。' : '週報下載已關閉。') : access.state.status === 'failed' ? accessCopy[uiLocale].failed : accessCopy[uiLocale].progress} <Button variant="ghost" onPress={() => navigate('/content/bulletins')}>{messages.weeklyBulletins}</Button></p> : null}
       <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions}  variant="outline" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => { const hasLegacyRevision = revision.snapshot.versions.some((version) => !isBulletinEdition(version.locale)); return <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{hasLegacyRevision ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}<Button variant="secondary" isDisabled={!access.stable || isDirty || hasLegacyEditions || hasLegacyRevision} onPress={() => void restoreRevision(revision)}>{messages.restore}</Button></div> }) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <span title={messages.saveDraft}><IconButton aria-label={messages.saveDraft}  isDisabled={isSaving || !canSave} onPress={() => void saveDraft()} icon={<Save size={16} aria-hidden="true" />} /></span> : null}</div></header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
 
+      {issue ? <BulletinNotificationStatus key={issue.id} issueId={issue.id} version={issue.version} pending={issue.notificationStatus === 'pending' || issue.notificationStatus === 'queued'} /> : null}
+      {issueId ? <BulletinWatermarkLookup issueId={issueId} /> : null}
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
         <div className="bulletin-editor-body">
           {hasLegacyEditions ? <div className="error-notice" role="alert">{messages.legacyBulletinEditionsWarning}</div> : null}
@@ -325,7 +329,7 @@ export function BulletinDetailPage() {
                       {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(locale)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
                       {canWrite && version && version.status !== 'published' && !isPublicationPending(version.status) ? <AlertDialog trigger={<Button size="sm" variant="danger" isDisabled={!access.stable}>{messages.remove}</Button>} title={messages.removePdfTitle} description={messages.removePdfDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteVersion(locale)} /> : null}
                       {canUpload && version?.pdfAssetId && assetStatus?.retryable ? <Button size="sm" variant="outline" onPress={() => void retryAssetScan(version.pdfAssetId!)}>{messages.retry}</Button> : null}
-                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <IconButton icon={<CloudOff size={16} aria-hidden="true" />} size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={!access.stable || isDirty} onPress={() => openPublication(locale, 'unpublish')} /> : canPublish && version ? <IconButton icon={<Send size={16} aria-hidden="true" />} size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={!access.stable || !access.state?.effectiveEnabled || isDirty || isPublicationPending(issue.status) || !canPublishVersion} onPress={() => openPublication(locale, 'publish')} /> : null}
+                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <IconButton icon={<CloudOff size={16} aria-hidden="true" />} size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={!access.stable || isDirty} onPress={() => openPublication(locale, 'unpublish')} /> : canPublish && version ? <IconButton icon={<Send size={16} aria-hidden="true" />} size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={!access.stable || isDirty || isPublicationPending(issue.status) || !canPublishVersion} onPress={() => openPublication(locale, 'publish')} /> : null}
                     </div>
                   </section>
                 )
