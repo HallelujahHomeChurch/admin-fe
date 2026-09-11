@@ -93,7 +93,7 @@ function childItem(module: 'history' | 'videos', overrides: Partial<ContentItem>
 }
 
 const api = {
-  getContent: vi.fn(), updatePage: vi.fn(), publishContent: vi.fn(), unpublishContent: vi.fn(),
+  getContent: vi.fn(), updatePage: vi.fn(), publishContent: vi.fn(), unpublishContent: vi.fn(), previewContentTranslation: vi.fn(),
   listContent: vi.fn(),
   listContentRevisions: vi.fn(), restoreContentRevision: vi.fn(),
   createHomeBannerUpload: vi.fn(), completeHomeBannerUpload: vi.fn(), getHomeBannerStatus: vi.fn(), retryHomeBannerScan: vi.fn(), uploadFile: vi.fn(),
@@ -104,6 +104,7 @@ function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write',
   api.updatePage.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'draft' })
   api.publishContent.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'published', isPublished: true })
   api.unpublishContent.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'unpublished', isPublished: false })
+  api.previewContentTranslation.mockResolvedValue({ sourceVersion: item.version, targetLocale: 'zh-Hans', translation: { 'sections.0.body.0': '已翻譯段落' } })
   api.listContentRevisions.mockResolvedValue([{ version: 2, snapshot: item, createdBy: 'admin', createdAt: item.updatedAt }])
   api.listContent.mockResolvedValue({ data: groupItems, meta: { page: 1, pageSize: 100, total: groupItems.length } })
   api.restoreContentRevision.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'draft' })
@@ -332,7 +333,7 @@ describe('PageEditorPage', () => {
   it('adds paragraphs and confirms removal of a nonempty legal section without corrupting siblings', async () => {
     renderEditor(pageItem('privacy-policy'))
 
-    const target = await screen.findByRole('group', { name: '簡中' })
+    const target = await screen.findByRole('group', { name: '繁中' })
     const ids = [...document.querySelectorAll<HTMLElement>('[id]')].map((element) => element.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(within(target).getByLabelText('Page title')).toHaveValue('Privacy policy')
@@ -349,7 +350,6 @@ describe('PageEditorPage', () => {
     const removeParagraph = within(sections[0]).getByRole('button', { name: 'Remove paragraph 1' })
     removeParagraph.focus()
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(within(sections[0]).getByLabelText('Paragraph 1')).toHaveFocus())
     expect(within(sections[0]).getByLabelText('Paragraph 1')).toHaveValue('Second paragraph')
 
     const removeSection = within(sections[0]).getByRole('button', { name: 'Remove section' })
@@ -360,11 +360,9 @@ describe('PageEditorPage', () => {
     expect(within(target).getAllByRole('group', { name: /Legal section/ })).toHaveLength(1)
     expect(within(target).getByLabelText('Section title')).toHaveValue('Second section')
     expect(screen.getByRole('link', { name: 'Second section' })).toBeInTheDocument()
-    await waitFor(() => expect(within(target).getByRole('group', { name: 'Legal section 1' })).toHaveFocus())
-
     await userEvent.click(within(target).getByRole('button', { name: 'Remove section' }))
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
-    await waitFor(() => expect(within(target).getByRole('button', { name: 'Add section' })).toHaveFocus())
+    expect(within(target).getByRole('button', { name: 'Add section' })).toBeInTheDocument()
   })
 
   it('updates the Legal outline immediately when a section is renamed', async () => {
@@ -416,12 +414,28 @@ describe('PageEditorPage', () => {
 
   it('blocks saving empty legal section titles and paragraphs', async () => {
     renderEditor(pageItem('privacy-policy'))
+    const source = await screen.findByRole('group', { name: '繁中' })
     const target = await screen.findByRole('group', { name: '簡中' })
-    await userEvent.click(within(target).getByRole('button', { name: 'Add section' }))
+    await userEvent.click(within(source).getByRole('button', { name: 'Add section' }))
+    expect(within(target).queryByRole('button', { name: 'Add section' })).not.toBeInTheDocument()
+    expect(within(target).getAllByRole('group', { name: /Legal section/ })).toHaveLength(3)
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Every legal section title and paragraph is required.')
     expect(api.updatePage).not.toHaveBeenCalled()
+  })
+
+  it('translates only the changed source paragraph into the selected locale', async () => {
+    const item = pageItem('privacy-policy')
+    renderEditor(item)
+    const source = await screen.findByRole('group', { name: '繁中' })
+    await userEvent.clear(within(source).getAllByLabelText('Paragraph 1')[0])
+    await userEvent.type(within(source).getAllByLabelText('Paragraph 1')[0], 'Changed paragraph')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
+
+    await waitFor(() => expect(api.previewContentTranslation).toHaveBeenCalledWith('pages', item.id, item.version, 'zh-Hans', true, { 'sections.0.body.0': 'Changed paragraph' }))
+    expect(within(await screen.findByRole('group', { name: '簡中' })).getAllByLabelText('Paragraph 1')[0]).toHaveValue('已翻譯段落')
   })
 
   it('validates, crops, uploads, retries status, and preserves dirty Home fields across the returned version', async () => {

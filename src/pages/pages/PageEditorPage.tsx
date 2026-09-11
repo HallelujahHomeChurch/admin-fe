@@ -15,6 +15,7 @@ import { AboutFields } from './AboutFields'
 import { HomeFields } from './HomeFields'
 import { LegalFields } from './LegalFields'
 import { TranslationPair } from './TranslationPair'
+import { applyLegalTranslation, legalTranslationFields } from './page-translation'
 
 type PageBody = PageWriteInput['translations'][number]['bodyJson']
 type OutlineItem = { id: string; label: string }
@@ -46,6 +47,7 @@ export function PageEditorPage() {
   const [groupReady, setGroupReady] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [groupRefreshKey, setGroupRefreshKey] = useState(0)
+  const [translating, setTranslating] = useState(false)
   const allowNavigation = useRef(false)
   const loadSequence = useRef(0)
   const isLegacyHome = draft?.pageTemplate === 'home.v1'
@@ -201,11 +203,26 @@ export function PageEditorPage() {
   const sourceTranslation = draft?.translations.find((current) => current.locale === 'zh-Hant')
   const translation = draft?.translations.find((current) => current.locale === selectedLocale)
   const updateContent = (locale: ContentLocale, bodyJson: PageBody) => setDraft((current) => current ? { ...current, translations: current.translations.map((value) => value.locale === locale ? { ...value, bodyJson } : value) } as PageWriteInput : current)
+  const translateLegalDiff = async () => {
+    if (!item || !draft || draft.pageTemplate !== 'legal.v1' || !baseline || baseline.pageTemplate !== 'legal.v1' || selectedLocale === 'zh-Hant') return
+    const source = draft.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson
+    const saved = baseline.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson
+    const fields = legalTranslationFields(saved, source)
+    if (Object.keys(fields).length === 0) return
+    setTranslating(true); setError(null)
+    try {
+      const preview = await cmsApi.previewContentTranslation('pages', item.id, item.version, selectedLocale, true, fields)
+      if (preview.sourceVersion !== item.version) throw new Error(messages.translationSourceChanged)
+      setDraft((current) => current?.pageTemplate === 'legal.v1' ? { ...current, translations: current.translations.map((translation) => translation.locale === selectedLocale ? { ...translation, bodyJson: applyLegalTranslation(translation.bodyJson, preview.translation) } : translation) } : current)
+    } catch (nextError) { setError(errorMessage(nextError, messages.translationPreviewError)) }
+    finally { setTranslating(false) }
+  }
 
   if (loading) return <p>{messages.loadingContent}</p>
   if (!item || !draft || !sourceTranslation || !translation) return <div className="error-notice" role="alert">{error ?? messages.loadContentItemError.replace('{module}', messages.pages)}</div>
 
   const title = fixedPageTitle(item, messages)
+  const legalFields = draft.pageTemplate === 'legal.v1' && baseline?.pageTemplate === 'legal.v1' ? legalTranslationFields(baseline.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson, draft.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson) : {}
   const localeLabels = { 'zh-Hant': '繁中', 'zh-Hans': '簡中', en: 'EN', ja: '日本語', ko: '한국어' } as const
   const localeItems = contentLocales.filter((locale) => locale !== 'zh-Hant').map((locale) => ({ id: locale, label: localeLabels[locale] }))
   const outline = outlineItems(draft, sourceTranslation.bodyJson, messages)
@@ -222,6 +239,7 @@ export function PageEditorPage() {
       <div className="editor-title-group"><h1>{title}</h1><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></div>
       <div className="locale-comparison-selector"><LocaleTabs label={messages.contentLocale} items={localeItems} selectedKey={selectedLocale} onSelectionChange={(key) => setSelectedLocale(key as ContentLocale)} /></div>
       <div className="editor-header-actions">
+        {draft.pageTemplate === 'legal.v1' ? <Button type="button" variant="secondary" isDisabled={translating || selectedLocale === 'zh-Hant' || Object.keys(legalFields).length === 0} onPress={() => void translateLegalDiff()}>{messages.translateLocale.replace('{language}', '')}</Button> : null}
         <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions} type="button" variant="ghost" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{loadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canEdit ? <Button aria-label={`Restore revision ${revision.version}`} variant="secondary" isDisabled={pending || isDirty} onPress={() => void restore(revision.version)}>{messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog>
         {canEdit ? <span title={messages.saveDraft}><IconButton type="submit" form="page-editor-form" isDisabled={pending || !isDirty} aria-label={messages.saveDraft} icon={<Save size={16} aria-hidden="true" />} /></span> : null}
         {canPublish && !isLegacyHome && !isPublicationPending(item.status) && item.status !== 'published' ? <AlertDialog trigger={<span title={item.isPublished ? messages.publishChanges : messages.publish}><IconButton type="button" variant="secondary" isDisabled={pending || isDirty || !publishReady} aria-label={item.isPublished ? messages.publishChanges : messages.publish} icon={<Send size={16} aria-hidden="true" />} /></span>} title={item.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={groupDescription} confirmLabel={item.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
@@ -269,7 +287,7 @@ function TemplateFields({ sourceValue, value, draft, locale, sourceLabel, target
   if (value.template === 'home.v2' && sourceValue.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields sourceValue={sourceValue} value={value} draft={draft} locale={locale} sourceLabel={sourceLabel} targetLabel={targetLabel} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={bannerPreviewRevision} uploading={uploadingBanner} disabled={!canUpload} kingdomJoyContent={groupContent} onSourceChange={onSourceChange} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
   if (value.template === 'home.v1' && sourceValue.template === 'home.v1') return <LegacyHomeFields value={sourceValue} />
   if (value.template === 'about.v1' && sourceValue.template === 'about.v1') return <AboutFields sourceValue={sourceValue} value={value} sourceLabel={sourceLabel} targetLabel={targetLabel} historyContent={groupContent} onSourceChange={onSourceChange} onChange={onChange} />
-  if (value.template === 'legal.v1' && sourceValue.template === 'legal.v1') return <div className="translation-document-pair"><TranslationPair sourceLabel={sourceLabel} targetLabel={targetLabel} source={<LegalFields idPrefix="source-" value={sourceValue} onChange={onSourceChange} />} target={<LegalFields value={value} onChange={onChange} />} /></div>
+  if (value.template === 'legal.v1' && sourceValue.template === 'legal.v1') return <div className="translation-document-pair"><TranslationPair sourceLabel={sourceLabel} targetLabel={targetLabel} source={<LegalFields idPrefix="source-" value={sourceValue} onChange={onSourceChange} onAddSection={() => onDraftChange(updateLegalSections(draft, (sections) => [...sections, { title: '', body: [''] }]))} onRemoveSection={(index) => onDraftChange(updateLegalSections(draft, (sections) => sections.filter((_, current) => current !== index)))} onAddParagraph={(index) => onDraftChange(updateLegalSections(draft, (sections) => sections.map((section, current) => current === index ? { ...section, body: [...section.body, ''] } : section)))} onRemoveParagraph={(sectionIndex, paragraphIndex) => onDraftChange(updateLegalSections(draft, (sections) => sections.map((section, current) => current === sectionIndex ? { ...section, body: section.body.filter((_, paragraph) => paragraph !== paragraphIndex) } : section)))} />} target={<LegalFields value={value} onChange={onChange} showStructureActions={false} />} /></div>
   return null
 }
 
@@ -319,6 +337,10 @@ function pageDraft(item: ContentItem): PageWriteInput {
 }
 
 function normalizeDraft(draft: PageWriteInput): PageWriteInput { return draft.pageTemplate === 'home.v2' ? { ...draft, locations: [...draft.locations].sort((left, right) => left.sortOrder - right.sortOrder) } : draft }
+function updateLegalSections(draft: PageWriteInput, update: (sections: Extract<PageBody, { template: 'legal.v1' }>['data']['sections']) => Extract<PageBody, { template: 'legal.v1' }>['data']['sections']): PageWriteInput {
+  if (draft.pageTemplate !== 'legal.v1') return draft
+  return { ...draft, translations: draft.translations.map((translation) => ({ ...translation, bodyJson: { ...translation.bodyJson, data: { ...translation.bodyJson.data, sections: update(translation.bodyJson.data.sections) } } })) }
+}
 function legalValidationError(draft: PageWriteInput, message: string) { if (draft.pageTemplate !== 'legal.v1') return null; return draft.translations.some(({ bodyJson }) => bodyJson.data.sections.length === 0 || bodyJson.data.sections.some((section) => !section.title.trim() || section.body.length === 0 || section.body.some((paragraph) => !paragraph.trim()))) ? message : null }
 function fixedPageTitle(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { return item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled }
 function isPublicationPending(status: ContentItem['status']) { return status === 'publishing' || status === 'unpublishing' }
