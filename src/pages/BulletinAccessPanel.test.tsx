@@ -10,8 +10,8 @@ import {LocaleProvider} from '../preferences/locale-context'
 import {CmsPage} from './CmsPage'
 
 vi.mock('../auth/auth-context',()=>({useAuth:vi.fn()}))
-const enabled={requestedEnabled:true,effectiveEnabled:true,status:'enabled',version:1,operationId:null,completed:0,total:0,errorCode:null,updatedAt:'2026-09-09T00:00:00Z'}
-const api={listBulletins:vi.fn(),getAdminBulletinAccess:vi.fn(),setBulletinAccess:vi.fn(),retryBulletinAccess:vi.fn()}
+const enabled={membershipEnabled:false,requestedEnabled:true,effectiveEnabled:true,status:'enabled',version:1,operationId:null,completed:0,total:0,errorCode:null,updatedAt:'2026-09-09T00:00:00Z'}
+const api={listBulletins:vi.fn(),getAdminBulletinAccess:vi.fn(),setBulletinAccess:vi.fn(),retryBulletinAccess:vi.fn(),activateBulletinMembership:vi.fn()}
 beforeEach(()=>{
  for(const fn of Object.values(api))fn.mockReset()
  api.listBulletins.mockResolvedValue({data:[],meta:{page:1,pageSize:20,total:0}})
@@ -105,4 +105,13 @@ it('shows a version conflict inside the confirmation dialog and refreshes before
  await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'確認'}))
  await waitFor(()=>expect(api.setBulletinAccess.mock.calls[1]?.[1]).toBe(3))
  expect(api.setBulletinAccess.mock.calls[1]?.[2]).not.toBe(api.setBulletinAccess.mock.calls[0]?.[2])
+})
+
+it('requires explicit confirmation before membership activation',async()=>{
+ api.activateBulletinMembership.mockResolvedValue({...enabled,membershipEnabled:true,effectiveEnabled:false,status:'disabling',version:2})
+ const user=userEvent.setup();show()
+ await user.click(await screen.findByRole('button',{name:'啟用會員浮水印下載'}))
+ expect(api.activateBulletinMembership).not.toHaveBeenCalled()
+ await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'確認'}))
+ await waitFor(()=>expect(api.activateBulletinMembership).toHaveBeenCalledWith(1,expect.any(String),expect.any(AbortSignal)))
 })

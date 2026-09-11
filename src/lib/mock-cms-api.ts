@@ -108,7 +108,7 @@ let operationsResources = structuredClone(initialOperationsResources)
 let meetings = structuredClone(initialMeetings)
 const newsImageUsages = new Map<string, 'detail' | 'home'>()
 
-const initialBulletinAccess: BulletinAccess = { requestedEnabled: true, effectiveEnabled: true, status: 'enabled', version: 1, operationId: null, completed: 0, total: 0, errorCode: null, updatedAt: new Date().toISOString() }
+const initialBulletinAccess: BulletinAccess = { requestedEnabled: true, effectiveEnabled: true, membershipEnabled: false, status: 'enabled', version: 1, operationId: null, completed: 0, total: 0, errorCode: null, updatedAt: new Date().toISOString() }
 let bulletinAccess = structuredClone(initialBulletinAccess)
 
 export function resetMockCmsApi() {
@@ -144,9 +144,10 @@ export class MockCmsApi {
   async putMeetingOccurrenceOverride(id: string, date: string, version: number, input: MeetingOccurrenceOverrideInput) { const item = findMeeting(id); requireVersion(item, version); const previous = item.overrides.find((value) => value.occurrenceDate === date); const override = { ...structuredClone(input), meetingId: id, occurrenceDate: date, version: (previous?.version ?? 0) + 1 }; item.overrides = [...item.overrides.filter((value) => value.occurrenceDate !== date), override]; item.version++; return structuredClone(override) }
   async deleteMeetingOccurrenceOverride(id: string, date: string, version: number) { const item = findMeeting(id); requireVersion(item, version); item.overrides = item.overrides.filter((value) => value.occurrenceDate !== date); item.version++; return structuredClone(item) }
   async replaceMeetingCollectionBindings(id: string, version: number, collectionIds: string[]) { const item = findMeeting(id); requireVersion(item, version); item.collectionIds = [...collectionIds]; item.version++; return structuredClone(item) }
-  async listCampaigns(page = 1, perPage = 20, query = '') {
+  async listCampaigns(page = 1, perPage = 20, query = '', _signal?: AbortSignal, bulletinIssueId?: string) {
     const normalized = query.trim().toLocaleLowerCase()
-    const filtered = normalized ? campaigns.filter((item) => `${item.name} ${Object.values(item.translations).map((value) => `${value.subject} ${value.body}`).join(' ')}`.toLocaleLowerCase().includes(normalized)) : campaigns
+    const source = bulletinIssueId ? campaigns.filter(item => item.source?.issueId === bulletinIssueId) : campaigns
+    const filtered = normalized ? source.filter((item) => `${item.name} ${Object.values(item.translations).map((value) => `${value.subject} ${value.body}`).join(' ')}`.toLocaleLowerCase().includes(normalized)) : source
     return { items: structuredClone(filtered.slice((page - 1) * perPage, page * perPage)), page, perPage, total: filtered.length }
   }
   async getCampaign(id: string) { return structuredClone(findCampaign(id)) }
@@ -167,6 +168,12 @@ export class MockCmsApi {
   async createCampaignSchedule(input: Omit<CampaignScheduleInput, 'enabled'>) { const item: CampaignSchedule = { ...structuredClone(input), id: crypto.randomUUID(), version: 1, enabled: true, nextRunAt: input.runAt ?? now, lastRunAt: null, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaignSchedules.unshift(item); return structuredClone(item) }
   async updateCampaignSchedule(id: string, input: CampaignScheduleInput) { const item = findCampaignSchedule(id); Object.assign(item, structuredClone(input), { version: (item.version ?? 0) + 1, nextRunAt: input.enabled ? input.runAt ?? now : null, updatedAt: now }); return structuredClone(item) }
   async deleteCampaignSchedule(id: string) { findCampaignSchedule(id); campaignSchedules = campaignSchedules.filter((value) => value.id !== id) }
+  async lookupBulletinWatermark(_code: string, _reason: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkLookup> { throw new CmsApiError(404, 'watermark_not_found', 'No synthetic issuance record') }
+  async activateBulletinMembership(version: number, key: string, signal?: AbortSignal) {
+    const value = await this.setBulletinAccess(false, version, key, signal)
+    bulletinAccess = {...value, membershipEnabled: true}
+    return {...bulletinAccess}
+  }
   async getAdminBulletinAccess(_signal?: AbortSignal): Promise<BulletinAccess> {
     if (bulletinAccess.status === 'enabling' || bulletinAccess.status === 'disabling') {
       bulletinAccess = { ...bulletinAccess, status: bulletinAccess.requestedEnabled ? 'enabled' : 'disabled', effectiveEnabled: bulletinAccess.requestedEnabled, completed: bulletinAccess.total, version: bulletinAccess.version + 1 }
