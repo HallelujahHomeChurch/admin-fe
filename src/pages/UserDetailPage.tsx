@@ -89,7 +89,10 @@ export function UserDetailPage() {
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
   const verifiedMemberRole = roles.find((role) => role.name === 'verified_member')
-	const hasAlternateBulletinAccess = Boolean(detail?.direct_permissions.includes('bulletin:read') || roles.some((role) => role.name !== 'verified_member' && selectedRoleIDs.has(role.id) && role.permissions?.some((permission) => permission.code === 'bulletin:read')))
+  const hasAlternateBulletinAccess = Boolean(
+    detail?.direct_permissions.some((permission) => permission === '*' || permission === 'bulletin:read')
+    || roles.some((role) => role.name !== 'verified_member' && selectedRoleIDs.has(role.id) && role.permissions?.some((permission) => permission.code === '*' || permission.code === 'bulletin:read')),
+  )
   const displayName = [detail?.first_name, detail?.last_name].filter(Boolean).join(' ') || detail?.email || messages.loadingUserDetails
   const canManageUsers = hasPermission(profile, 'users:manage')
   const canDeleteUser = canManageUsers && detail?.id !== profile?.id

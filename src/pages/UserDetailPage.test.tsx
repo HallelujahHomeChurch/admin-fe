@@ -192,6 +192,20 @@ describe('UserDetailPage', () => {
     expect(await screen.findByText('This account has bulletin access from another grant and will keep access when verified membership is off.')).toBeVisible()
   })
 
+  it.each(['direct', 'role'])('shows retained bulletin access from a %s wildcard grant', async (source) => {
+    if (source === 'direct') {
+      api.getUser.mockResolvedValue({ ...structuredClone(detail), direct_permissions: ['*'] })
+    } else {
+      api.listRoles.mockResolvedValue([
+        { id: 'role-editor', name: 'editor', permissions: [{ code: '*' }] },
+        { id: 'role-verified-member', name: 'verified_member' },
+      ])
+    }
+    renderPage()
+
+    expect(await screen.findByText('This account has bulletin access from another grant and will keep access when verified membership is off.')).toBeVisible()
+  })
+
   it('requires an inactive eligible account and exact email before permanent deletion', async () => {
     api.getUser.mockResolvedValue({
       ...structuredClone(detail),
