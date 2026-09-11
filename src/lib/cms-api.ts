@@ -2,6 +2,7 @@ import {
   createHhcWebClient,
   HhcWebApiError,
   type BulletinAccess,
+  type BulletinWatermarkLookup,
   type BulletinIssue,
   type BulletinLocale,
   type BulletinRevision,
@@ -48,6 +49,7 @@ import type { TranslationTargetLocale } from './translation-previews'
 
 export { HhcWebApiError as CmsApiError }
 export type {
+  BulletinWatermarkLookup,
   BulletinAccess,
   BulletinIssue,
   BulletinLocale,
@@ -95,6 +97,7 @@ export type Campaign = {
   id: string
   version?: number
   name: string
+  source?: {kind: string; issueId?: string; notificationGeneration?: number}
   channel?: CampaignChannel
   audienceType?: CampaignAudienceType
   roleId?: string
@@ -196,6 +199,8 @@ export class CmsApi {
     })
   }
 
+  lookupBulletinWatermark(code: string, reason: string, signal?: AbortSignal) { return this.client.lookupBulletinWatermark(code, reason, signal) }
+  activateBulletinMembership(version: number, key: string, signal?: AbortSignal) { return this.client.activateBulletinMembership(version, key, signal) }
   getAdminBulletinAccess(signal?: AbortSignal) { return this.client.getAdminBulletinAccess(signal) }
   setBulletinAccess(enabled: boolean, version: number, key: string, signal?: AbortSignal) { return this.client.setBulletinAccess(enabled, version, key, signal) }
   retryBulletinAccess(version: number, key: string, signal?: AbortSignal) { return this.client.retryBulletinAccess(version, key, signal) }
@@ -359,9 +364,10 @@ export class CmsApi {
     return data
   }
 
-  listCampaigns(page = 1, perPage = 20, query = '', signal?: AbortSignal) {
+  listCampaigns(page = 1, perPage = 20, query = '', signal?: AbortSignal, bulletinIssueId?: string) {
     const params = new URLSearchParams({ page: String(page), perPage: String(perPage) })
     if (query.trim()) params.set('q', query.trim())
+    if (bulletinIssueId) params.set('bulletinIssueId', bulletinIssueId)
     return this.request<CampaignPage>(`/admin/campaigns?${params}`, { signal })
   }
   getCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}`) }

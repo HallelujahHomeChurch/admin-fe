@@ -167,6 +167,13 @@ describe('CmsApi', () => {
     expect(scheduleRequest.headers.get('Authorization')).toBe('Bearer access-token')
   })
 
+  it('filters bulletin notification campaigns by exact issue UUID', async () => {
+    const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{items:[],page:1,perPage:20,total:0}}),{status:200}))
+    const api=new CmsApi({baseUrl:'https://admin.alive.org.tw/api',fetcher,getAccessToken:()=> 'token'})
+    await api.listCampaigns(1,20,'',undefined,'00000000-0000-4000-8000-000000000001')
+    expect((fetcher.mock.calls[0][0] as Request).url).toBe('https://admin.alive.org.tw/api/admin/campaigns?page=1&perPage=20&bulletinIssueId=00000000-0000-4000-8000-000000000001')
+  })
+
   it('loads campaign delivery results and retries only failed deliveries', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { items: [], page: 2, perPage: 50, total: 0, summary: { total: 0, sent: 0, failed: 0, suppressed: 0, pending: 0, processing: 0, submitted: 0 } } }), { status: 200 }))
