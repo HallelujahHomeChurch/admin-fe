@@ -321,13 +321,15 @@ export class MockCmsApi {
     return { data: structuredClone(filtered.slice((page - 1) * pageSize, page * pageSize)), meta: { page, pageSize, total: filtered.length } }
   }
   async getContent(module: ContentModule, id: string) { return structuredClone(findContent(module, id)) }
-  async previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
+  async previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean, fields?: Record<string, string>): Promise<TranslationPreview> {
     const item = findContent(module, id)
     if (item.version !== version) throw new CmsApiError(412, 'version_mismatch', 'Translation preview unavailable.')
     if (item.translations.some((value) => value.locale === targetLocale) && !replaceExisting) throw new CmsApiError(409, 'translation_exists', 'Translation preview unavailable.')
     const source = item.translations.find((value) => value.locale === 'zh-Hant')
     if (!source) throw new CmsApiError(409, 'translation_source_missing', 'Translation preview unavailable.')
-    const translation: Record<string, string> = module === 'news'
+    const translation: Record<string, string> = module === 'pages' && fields
+      ? Object.fromEntries(Object.entries(fields).map(([path, value]) => [path, `${value} (${targetLocale})`]))
+      : module === 'news'
       ? { title: `${source.title} (${targetLocale})`, body: source.body ?? '', imageAlt: source.imageAlt ?? '' }
       : module === 'history' ? { title: `${source.title} (${targetLocale})`, body: source.body ?? '' } : { title: `${source.title} (${targetLocale})` }
     return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation }

@@ -333,8 +333,8 @@ export class CmsApi {
   deleteMeetingOccurrenceOverride(id: string, date: string, version: number) { return this.client.deleteMeetingOccurrenceOverride(id, date, version) }
   replaceMeetingCollectionBindings(id: string, version: number, collectionIds: string[]) { return this.client.replaceMeetingCollectionBindings(id, version, collectionIds) }
 
-  previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean) {
-    return this.previewTranslation(`/admin/content/${module}/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
+  previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean, fields?: Record<string, string>) {
+    return this.previewTranslation(`/admin/content/${module}/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting, fields)
   }
 
   async previewBulletinTranslation(id: string, version: number, targetLocale: BulletinTranslationTargetEdition, replaceExisting: boolean) {
@@ -351,14 +351,14 @@ export class CmsApi {
     return this.previewTranslation(`/admin/campaign-schedules/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
   }
 
-  private async previewTranslation(path: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
+  private async previewTranslation(path: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean, fields?: Record<string, string>): Promise<TranslationPreview> {
     const headers = new Headers({ Accept: 'application/json', 'Content-Type': 'application/json', 'If-Match': `"${version}"` })
     const token = this.getAccessToken()
     if (token) headers.set('Authorization', `Bearer ${token}`)
     const response = await this.fetcher(new Request(`${this.baseUrl}${path}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ sourceLocale: 'zh-Hant', replaceExisting }),
+      body: JSON.stringify({ sourceLocale: 'zh-Hant', replaceExisting, ...(fields ? { fields } : {}) }),
     }))
     const payload: unknown = await response.json().catch(() => null)
     if (!response.ok) {
