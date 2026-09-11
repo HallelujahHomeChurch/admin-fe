@@ -3,6 +3,9 @@ import {
   HhcWebApiError,
   type BulletinAccess,
   type BulletinWatermarkLookup,
+  type BulletinWatermarkVersion,
+  type BulletinWatermarkInvestigationInput,
+  type BulletinWatermarkInvestigation,
   type BulletinIssue,
   type BulletinLocale,
   type BulletinRevision,
@@ -50,6 +53,9 @@ import type { TranslationTargetLocale } from './translation-previews'
 export { HhcWebApiError as CmsApiError }
 export type {
   BulletinWatermarkLookup,
+  BulletinWatermarkVersion,
+  BulletinWatermarkInvestigationInput,
+  BulletinWatermarkInvestigation,
   BulletinAccess,
   BulletinIssue,
   BulletinLocale,
@@ -199,6 +205,9 @@ export class CmsApi {
     })
   }
 
+  listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
+  createBulletinWatermarkInvestigation(input: BulletinWatermarkInvestigationInput, image: Blob, key: string, signal?: AbortSignal) { return this.client.createBulletinWatermarkInvestigation(input, image, key, signal) }
+  getBulletinWatermarkInvestigation(id: string, signal?: AbortSignal) { return this.client.getBulletinWatermarkInvestigation(id, signal) }
   lookupBulletinWatermark(code: string, reason: string, signal?: AbortSignal) { return this.client.lookupBulletinWatermark(code, reason, signal) }
   activateBulletinMembership(version: number, key: string, signal?: AbortSignal) { return this.client.activateBulletinMembership(version, key, signal) }
   getAdminBulletinAccess(signal?: AbortSignal) { return this.client.getAdminBulletinAccess(signal) }

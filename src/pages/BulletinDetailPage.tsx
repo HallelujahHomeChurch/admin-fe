@@ -287,7 +287,7 @@ export function BulletinDetailPage() {
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
 
       {issue ? <BulletinNotificationStatus key={issue.id} issueId={issue.id} version={issue.version} pending={issue.notificationStatus === 'pending' || issue.notificationStatus === 'queued'} /> : null}
-      <BulletinWatermarkLookup key={`${profile?.id}:${profile?.permissions?.join(',')}`} />
+      {issueId ? <BulletinWatermarkLookup issueId={issueId} /> : null}
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
         <div className="bulletin-editor-body">
           {hasLegacyEditions ? <div className="error-notice" role="alert">{messages.legacyBulletinEditionsWarning}</div> : null}
