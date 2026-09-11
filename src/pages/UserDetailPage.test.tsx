@@ -74,6 +74,7 @@ describe('UserDetailPage', () => {
     api.listRoles.mockReset().mockResolvedValue([
       { id: 'role-admin', name: 'admin' },
       { id: 'role-editor', name: 'editor' },
+      { id: 'role-verified-member', name: 'verified_member', description: 'Member bulletin access' },
     ])
     api.listPermissions.mockReset().mockResolvedValue([
       { id: 'permission-read', code: 'cms:read' },
@@ -173,6 +174,22 @@ describe('UserDetailPage', () => {
 
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
     expect(api.removeRolesFromUser).toHaveBeenCalledWith('user-42', ['role-editor'])
+  })
+
+  it('exposes verified membership as a user-edit switch', async () => {
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('switch', { name: /Verified member/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+
+    expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-verified-member'])
+  })
+
+  it('shows when another grant keeps bulletin access', async () => {
+    api.getUser.mockResolvedValue({ ...structuredClone(detail), direct_permissions: ['cms:write', 'bulletin:read'] })
+    renderPage()
+
+    expect(await screen.findByText('This account has bulletin access from another grant and will keep access when verified membership is off.')).toBeVisible()
   })
 
   it('requires an inactive eligible account and exact email before permanent deletion', async () => {
