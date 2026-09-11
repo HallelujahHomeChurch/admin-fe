@@ -37,6 +37,7 @@ it('asks before disabling and cancel sends no mutation',async()=>{
 it('keeps read-only operators from changing access',async()=>{
  vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:read']}} as never);show()
  expect(await screen.findByRole('switch')).toBeDisabled()
+ expect(screen.queryByRole('button', {name: '啟用會員浮水印下載'})).not.toBeInTheDocument()
  expect(api.setBulletinAccess).not.toHaveBeenCalled()
 })
 it('does not present a read failure as a completed operation',async()=>{
@@ -105,6 +106,27 @@ it('shows a version conflict inside the confirmation dialog and refreshes before
  await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'確認'}))
  await waitFor(()=>expect(api.setBulletinAccess.mock.calls[1]?.[1]).toBe(3))
  expect(api.setBulletinAccess.mock.calls[1]?.[2]).not.toBe(api.setBulletinAccess.mock.calls[0]?.[2])
+})
+
+it('does not show membership activation while access is pending', async () => {
+ api.getAdminBulletinAccess.mockImplementation(() => new Promise(() => {}))
+ show()
+ await waitFor(() => expect(api.getAdminBulletinAccess).toHaveBeenCalled())
+ expect(screen.queryByRole('button', {name: '啟用會員浮水印下載'})).not.toBeInTheDocument()
+})
+
+it('shows membership activation after a disabled access state resolves', async () => {
+ api.getAdminBulletinAccess.mockResolvedValue({...enabled, requestedEnabled: false, effectiveEnabled: false, status: 'disabled'})
+ show()
+ await waitFor(() => expect(screen.getByRole('switch')).toBeEnabled())
+ expect(screen.getByRole('button', {name: '啟用會員浮水印下載'})).toBeVisible()
+})
+
+it('hides membership activation when membership is enabled', async () => {
+ api.getAdminBulletinAccess.mockResolvedValue({...enabled, membershipEnabled: true, requestedEnabled: false, effectiveEnabled: false, status: 'disabled'})
+ show()
+ await waitFor(() => expect(screen.getByRole('switch')).toBeEnabled())
+ expect(screen.queryByRole('button', {name: '啟用會員浮水印下載'})).not.toBeInTheDocument()
 })
 
 it('requires explicit confirmation before membership activation',async()=>{

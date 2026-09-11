@@ -65,7 +65,7 @@ export function BulletinAccessPanel({ access }: { access: ReturnType<typeof useB
     } finally { setBusy(false) }
   }
   return <div className="page-stack">
-    {!state?.membershipEnabled && canChange ? <Button isDisabled={!access.stable || busy} onPress={() => setActivate(true)}>{activationLabel}</Button> : null}
+    {state && !state.membershipEnabled && canChange ? <Button isDisabled={!access.stable || busy} onPress={() => setActivate(true)}>{activationLabel}</Button> : null}
     <AlertDialog isOpen={activate} onOpenChange={setActivate} title={activationLabel} description={locale === 'en' ? 'Enable identified member downloads and close public PDF access. Public grants will reconcile; verify the approved privacy notice and renderer acceptance before confirming.' : locale === 'zh-Hans' ? '启用带识别码的会员下载，并关闭公开 PDF 权限。系统会逐步撤回公开授权；请先确认隐私告知与浮水印验收已完成。' : '啟用帶識別碼的會員下載，並關閉公開 PDF 權限。系統會逐步撤回公開授權；請先確認隱私告知與浮水印驗收已完成。'} confirmLabel={copy.confirm} cancelLabel={copy.cancel} onConfirm={activateMembership} />
     <Switch label={copy.label} isSelected={state?.effectiveEnabled ?? false} isDisabled={!canChange || !access.stable || busy} onChange={setTarget} />
     {access.error || failed ? <p role="alert">{copy.error} <Button onPress={access.refresh}>{copy.retry}</Button></p> : null}

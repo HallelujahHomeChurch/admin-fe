@@ -1,6 +1,6 @@
 import { AlertDialog, Button, Dialog, Field, IconButton, StatusBadge, Switch, useToast } from '@hallelujahhomechurch/ui'
 import { canAccessAdmin } from '@hallelujahhomechurch/account-client'
-import { ArrowLeft, Save } from 'lucide-react'
+import { ArrowLeft, Save, Star } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
@@ -103,6 +103,7 @@ export function UserDetailPage() {
     ...roles.filter((role) => selectedRoleIDs.has(role.id)).flatMap((role) => role.permissions?.map((permission) => permission.code) ?? []),
   ])
   const hasDerivedAdminMembership = Boolean(detail?.is_active && detail.is_email_verified && (canAccessAdmin([...selectedPermissions]) || selectedPermissions.has('presenter:line:manage')))
+  const hasEffectiveVerifiedMembership = Boolean(detail?.is_active && detail.is_email_verified && (selectedRoleIDs.has(verifiedMemberRole?.id ?? '') || hasDerivedAdminMembership))
   const hasAlternateBulletinAccess = Boolean(
     detail?.direct_permissions.some((permission) => permission === '*' || permission === 'bulletin:read')
     || roles.some((role) => role.name !== 'verified_member' && selectedRoleIDs.has(role.id) && role.permissions?.some((permission) => permission.code === '*' || permission.code === 'bulletin:read')),
@@ -207,7 +208,7 @@ export function UserDetailPage() {
           <section className="user-settings-section" aria-labelledby="account-information-title">
             <header><h2 id="account-information-title">{messages.accountInformation}</h2></header>
             <dl className="settings-rows">
-              <div><dt>{messages.email}</dt><dd>{detail.email}</dd></div>
+              <div><dt>{messages.email}</dt><dd>{detail.email}{hasEffectiveVerifiedMembership ? <span className="verified-membership-indicator" role="img" aria-label={messages.roleVerifiedMember} title={messages.roleVerifiedMember}><Star size={14} fill="currentColor" aria-hidden="true" /></span> : null}</dd></div>
               <div><dt>{messages.name}</dt><dd>{[detail.first_name, detail.last_name].filter(Boolean).join(' ')}</dd></div>
               <div><dt>{messages.emailVerification}</dt><dd><StatusBadge tone={detail.is_email_verified ? 'success' : 'warning'}>{detail.is_email_verified ? messages.verified : messages.notVerified}</StatusBadge></dd></div>
             </dl>
