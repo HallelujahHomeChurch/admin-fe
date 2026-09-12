@@ -6,6 +6,8 @@ import {
   type BulletinWatermarkVersion,
   type BulletinWatermarkInvestigationInput,
   type BulletinWatermarkInvestigation,
+  type BulletinWatermarkInvestigationPage,
+  type BulletinWatermarkInvestigationRow,
   type BulletinIssue,
   type BulletinLocale,
   type BulletinRevision,
@@ -56,6 +58,8 @@ export type {
   BulletinWatermarkVersion,
   BulletinWatermarkInvestigationInput,
   BulletinWatermarkInvestigation,
+  BulletinWatermarkInvestigationPage,
+  BulletinWatermarkInvestigationRow,
   BulletinAccess,
   BulletinIssue,
   BulletinLocale,
@@ -208,6 +212,7 @@ export class CmsApi {
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   createBulletinWatermarkInvestigation(input: BulletinWatermarkInvestigationInput, image: Blob, key: string, signal?: AbortSignal) { return this.client.createBulletinWatermarkInvestigation(input, image, key, signal) }
   getBulletinWatermarkInvestigation(id: string, signal?: AbortSignal) { return this.client.getBulletinWatermarkInvestigation(id, signal) }
+  listBulletinWatermarkInvestigations(issueId: string, params: {cursor?: string; limit?: number; signal?: AbortSignal} = {}) { return this.client.listBulletinWatermarkInvestigations(issueId, params) }
   lookupBulletinWatermark(code: string, signal?: AbortSignal) { return this.client.lookupBulletinWatermark(code, signal) }
   activateBulletinMembership(version: number, key: string, signal?: AbortSignal) { return this.client.activateBulletinMembership(version, key, signal) }
   getAdminBulletinAccess(signal?: AbortSignal) { return this.client.getAdminBulletinAccess(signal) }

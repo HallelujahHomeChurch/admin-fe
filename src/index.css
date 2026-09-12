@@ -933,6 +933,17 @@ textarea:focus-visible {
   gap: 10px;
 }
 
+.bulletin-trace-identity {
+  display: grid;
+  gap: 2px;
+}
+
+.bulletin-trace-identity span,
+.bulletin-trace-identity code {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
 .bulletin-basic-fields {
   display: grid;
   gap: 14px;
