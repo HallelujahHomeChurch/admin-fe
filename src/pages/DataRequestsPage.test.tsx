@@ -59,12 +59,25 @@ describe('DataRequestsPage', () => {
   it('allows dsr read users to filter and inspect but not mutate', async () => {
     permissions = ['dsr:read']
     renderPage()
-    await userEvent.selectOptions(await screen.findByLabelText('Request status'), 'in_review')
+    await userEvent.click(await screen.findByLabelText('Request status'))
+    await userEvent.click(await screen.findByRole('option', { name: 'In review' }))
     await waitFor(() => expect(api.listDSRRequests).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'in_review' })))
     await userEvent.click(screen.getByRole('button', { name: /019c-request-1/ }))
     expect(await screen.findByRole('heading', { name: 'Request details' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+  })
+
+  it('uses shared selectors for filters and request decisions', async () => {
+    renderPage()
+    const statusFilter = await screen.findByLabelText('Request status')
+    expect(statusFilter).toHaveClass('hhc-select__trigger')
+    expect(screen.getByLabelText('Request type')).toHaveClass('hhc-select__trigger')
+
+    await openRequest()
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reject request' })
+    expect(within(dialog).getByLabelText('Reason')).toHaveClass('hhc-select__trigger')
   })
 
   it.each([
@@ -116,8 +129,10 @@ describe('DataRequestsPage', () => {
     await screen.findByRole('button', { name: 'Resolve' })
     await userEvent.click(screen.getByRole('button', { name: 'Resolve' }))
     const dialog = await screen.findByRole('dialog', { name: 'Resolve owner execution' })
-    await userEvent.selectOptions(within(dialog).getByLabelText('Outcome'), 'not_applicable')
-    await userEvent.selectOptions(within(dialog).getByLabelText('Reason'), 'DSR_REQUEST_OUT_OF_SCOPE')
+    await userEvent.click(within(dialog).getByLabelText('Outcome'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Not applicable' }))
+    await userEvent.click(within(dialog).getByLabelText('Reason'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Out of scope' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve owner execution' }))
 
     expect(api.resolveDSRExecution).toHaveBeenCalledWith('019c-request-resolve', 'website_manual', {
@@ -130,8 +145,8 @@ describe('DataRequestsPage', () => {
     await openRequest()
     await userEvent.click(screen.getByRole('button', { name: 'Reject' }))
     const dialog = await screen.findByRole('dialog', { name: 'Reject request' })
-    expect(within(dialog).getByRole('option', { name: 'Invalid request' })).toHaveValue('DSR_REQUEST_INVALID')
-    await userEvent.selectOptions(within(dialog).getByLabelText('Reason'), 'DSR_REQUEST_INVALID')
+    await userEvent.click(within(dialog).getByLabelText('Reason'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Invalid request' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reject request' }))
     expect(api.rejectDSRRequest).toHaveBeenCalledWith('019c-request-1', 7, 'DSR_REQUEST_INVALID')
   })
@@ -160,7 +175,7 @@ describe('DataRequestsPage', () => {
     api.getDSRRequest.mockImplementation((id) => mock.getDSRRequest(id))
     api.approveDSRRequest.mockImplementation((id, version) => mock.approveDSRRequest(id, version))
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: '019c0000-0000-7000-8000-000000000001' }))
+    await userEvent.click(await screen.findByRole('button', { name: /019c0000-0000-7000-8000-000000000001/ }))
     await screen.findByRole('heading', { name: 'Request details' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
@@ -199,7 +214,7 @@ describe('DataRequestsPage', () => {
     renderPage()
     const row = (await screen.findByRole('button', { name: /019c-request-1/ })).closest('tr')!
     expect(within(row).getAllByRole('cell').map((cell) => cell.getAttribute('data-label'))).toEqual([
-      'Request ID', 'Request type', 'Status', 'Submitted',
+      'Request type', 'Status', 'Submitted',
     ])
   })
 })
