@@ -442,8 +442,8 @@ textarea:focus-visible {
 .data-requests-layout {
   display: grid;
   min-height: 560px;
-  grid-template-columns: minmax(420px, 0.85fr) minmax(480px, 1.15fr);
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
 }
 
 .data-requests-queue,
@@ -462,26 +462,6 @@ textarea:focus-visible {
   padding: 14px;
 }
 
-.data-requests-queue label,
-.data-request-dialog label {
-  display: grid;
-  gap: 5px;
-  color: var(--color-muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.data-requests-queue select,
-.data-request-dialog select {
-  min-height: 38px;
-  border: 1px solid var(--color-line);
-  border-radius: 6px;
-  background: var(--color-paper-raised);
-  color: var(--color-ink);
-  padding: 0 10px;
-}
-
-.data-requests-pagination,
 .data-request-actions {
   display: flex;
   align-items: center;
@@ -510,6 +490,10 @@ textarea:focus-visible {
 .data-request-detail h2 { font-size: 20px; }
 .data-request-detail h3 { font-size: 14px; }
 .data-request-detail code { overflow-wrap: anywhere; font-size: 12px; }
+.data-requests-table [data-column-kind="primary"] { min-width: 138px; }
+.data-requests-queue .data-requests-table { min-width: 0; }
+.data-requests-table .table-row-action { display: grid; gap: 3px; }
+.data-requests-table .table-row-action code { color: var(--color-muted); font-size: 10px; }
 
 .data-request-facts {
   display: grid;
@@ -1513,8 +1497,11 @@ textarea:focus-visible {
   .fixed-editor-header .editor-header-actions { grid-column: 3; grid-row: 1; }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1280px) {
   .data-requests-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 900px) {
   .data-requests-empty-detail { min-height: 180px; }
 
   .fixed-page-editor { height: auto; }

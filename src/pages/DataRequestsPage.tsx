@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, Dialog, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, Dialog, PaginationBar, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -100,17 +100,17 @@ export function DataRequestsPage() {
 
   return (
     <section className="page-stack data-requests-page">
-      <header className="page-header"><h1>{messages.dataRequests}</h1></header>
+      <header className="page-header"><div><h1>{messages.dataRequests}</h1><p>{messages.dataRequestsDescription}</p></div></header>
       <div className="data-requests-layout">
         <section className="data-requests-queue" aria-label={messages.dataRequests}>
           <div className="list-toolbar"><div className="toolbar-left">
-            <label>{messages.requestStatus}<select value={status ?? ''} onChange={(event) => setFilter('status', event.currentTarget.value)}><option value="">{messages.allStatuses}</option>{requestStatuses.map((value) => <option key={value} value={value}>{statusLabel(messages, value)}</option>)}</select></label>
-            <label>{messages.requestType}<select value={requestType ?? ''} onChange={(event) => setFilter('type', event.currentTarget.value)}><option value="">{messages.allRequestTypes}</option>{requestTypes.map((value) => <option key={value} value={value}>{typeLabel(messages, value)}</option>)}</select></label>
+            <Select label={messages.requestStatus} items={[{ id: 'all', label: messages.allStatuses }, ...requestStatuses.map((value) => ({ id: value, label: statusLabel(messages, value) }))]} selectedKey={status ?? 'all'} onSelectionChange={(value) => setFilter('status', value === 'all' ? '' : value)} />
+            <Select label={messages.requestType} items={[{ id: 'all', label: messages.allRequestTypes }, ...requestTypes.map((value) => ({ id: value, label: typeLabel(messages, value) }))]} selectedKey={requestType ?? 'all'} onSelectionChange={(value) => setFilter('type', value === 'all' ? '' : value)} />
           </div></div>
           {error ? <p className="error-notice" role="alert">{error}</p> : null}
-          <DataTableFrame footer={<div className="data-requests-pagination"><Button variant="ghost" isDisabled={page === 1} onPress={() => setPage(page - 1)}>{messages.previous}</Button><span>{page}</span><Button variant="ghost" isDisabled={requests.length < pageSize} onPress={() => setPage(page + 1)}>{messages.next}</Button></div>}>
-            <table className="data-table data-requests-table"><thead><tr><th data-column-kind="primary">{messages.requestId}</th><th>{messages.requestType}</th><th>{messages.status}</th><th>{messages.submittedAt}</th></tr></thead>
-              <tbody aria-busy={loading}>{!loading && requests.length === 0 ? <tr><td className="empty-table-cell" colSpan={4}>{messages.noDataRequests}</td></tr> : null}{requests.map((request) => <tr className={detail?.id === request.id ? 'is-selected' : ''} key={request.id}><td data-column-kind="primary" data-label={messages.requestId}><button className="table-row-action" onClick={() => void selectRequest(request)}>{request.id}</button></td><td data-label={messages.requestType}>{typeLabel(messages, request.request_type)}</td><td data-label={messages.status}><StatusBadge tone={statusTone(request.status)}>{statusLabel(messages, request.status)}</StatusBadge></td><td data-label={messages.submittedAt}>{formatDate(locale, request.submitted_at)}</td></tr>)}</tbody>
+          <DataTableFrame footer={<PaginationBar countLabel={messages.dataRequests} page={page} totalPages={requests.length < pageSize ? page : page + 1} onPageChange={setPage} labels={{ navigation: messages.dataRequests, previous: messages.previous, next: messages.next }} />}>
+            <table className="data-table data-requests-table"><thead><tr><th data-column-kind="primary">{messages.requestType}</th><th>{messages.status}</th><th>{messages.submittedAt}</th></tr></thead>
+              <tbody aria-busy={loading}>{!loading && requests.length === 0 ? <tr><td className="empty-table-cell" colSpan={3}>{messages.noDataRequests}</td></tr> : null}{requests.map((request) => <tr className={detail?.id === request.id ? 'is-selected' : ''} key={request.id}><td data-column-kind="primary" data-label={messages.requestType}><button aria-label={`${typeLabel(messages, request.request_type)} ${request.id}`} className="table-row-action" onClick={() => void selectRequest(request)}><span>{typeLabel(messages, request.request_type)}</span><code>{request.id.slice(0, 8)}…{request.id.slice(-4)}</code></button></td><td data-label={messages.status}><StatusBadge tone={statusTone(request.status)}>{statusLabel(messages, request.status)}</StatusBadge></td><td data-label={messages.submittedAt}>{formatDate(locale, request.submitted_at)}</td></tr>)}</tbody>
             </table>
           </DataTableFrame>
         </section>
@@ -143,13 +143,13 @@ function ExecutionRow({ api, canManage, execution, messages, mutate, request }: 
 
 function ReasonDialog({ label, messages, onConfirm, reasons, title }: { label: string; messages: AdminMessages; onConfirm: (reason: string, close: () => void) => void; reasons: readonly string[]; title: string }) {
   const [reason, setReason] = useState(reasons[0])
-  return <Dialog trigger={<Button variant="outline">{label}</Button>} title={title}>{(close) => <div className="data-request-dialog"><label>{messages.reason}<select value={reason} onChange={(event) => setReason(event.currentTarget.value)}>{reasons.map((value) => <option key={value} value={value}>{reasonLabel(messages, value)}</option>)}</select></label><div className="hhc-dialog__actions"><Button variant="secondary" onPress={close}>{messages.cancel}</Button><Button variant="danger" onPress={() => onConfirm(reason, close)}>{title}</Button></div></div>}</Dialog>
+  return <Dialog trigger={<Button variant="outline">{label}</Button>} title={title}>{(close) => <div className="data-request-dialog"><Select label={messages.reason} items={reasons.map((value) => ({ id: value, label: reasonLabel(messages, value) }))} selectedKey={reason} onSelectionChange={setReason} /><div className="hhc-dialog__actions"><Button variant="secondary" onPress={close}>{messages.cancel}</Button><Button variant="danger" onPress={() => onConfirm(reason, close)}>{title}</Button></div></div>}</Dialog>
 }
 
 function ResolutionDialog({ execution, messages, onConfirm }: { execution: DSRExecution; messages: AdminMessages; onConfirm: (status: 'succeeded' | 'failed' | 'not_applicable', reason: string, close: () => void) => void }) {
   const [status, setStatus] = useState<'succeeded' | 'failed' | 'not_applicable'>('succeeded')
   const [reason, setReason] = useState<string>(resolutionReasons[0])
-  return <Dialog trigger={<Button size="sm" variant="outline">{messages.resolve}</Button>} title={messages.resolveExecution}>{(close) => <div className="data-request-dialog"><label>{messages.outcome}<select value={status} onChange={(event) => setStatus(event.currentTarget.value as typeof status)}><option value="succeeded">{messages.dsrExecutionSucceeded}</option><option value="failed">{messages.dsrExecutionFailed}</option><option value="not_applicable">{messages.dsrExecutionNotApplicable}</option></select></label><label>{messages.reason}<select value={reason} onChange={(event) => setReason(event.currentTarget.value)}>{resolutionReasons.map((value) => <option key={value} value={value}>{reasonLabel(messages, value)}</option>)}</select></label><div className="hhc-dialog__actions"><Button variant="secondary" onPress={close}>{messages.cancel}</Button><Button onPress={() => onConfirm(status, reason, close)}>{messages.resolveExecution}</Button></div><span className="sr-only">{execution.owner}</span></div>}</Dialog>
+  return <Dialog trigger={<Button size="sm" variant="outline">{messages.resolve}</Button>} title={messages.resolveExecution}>{(close) => <div className="data-request-dialog"><Select label={messages.outcome} items={[{ id: 'succeeded', label: messages.dsrExecutionSucceeded }, { id: 'failed', label: messages.dsrExecutionFailed }, { id: 'not_applicable', label: messages.dsrExecutionNotApplicable }]} selectedKey={status} onSelectionChange={(value) => setStatus(value as typeof status)} /><Select label={messages.reason} items={resolutionReasons.map((value) => ({ id: value, label: reasonLabel(messages, value) }))} selectedKey={reason} onSelectionChange={setReason} /><div className="hhc-dialog__actions"><Button variant="secondary" onPress={close}>{messages.cancel}</Button><Button onPress={() => onConfirm(status, reason, close)}>{messages.resolveExecution}</Button></div><span className="sr-only">{execution.owner}</span></div>}</Dialog>
 }
 
 function enumParam<T extends string>(value: string | null, values: readonly T[]): T | undefined { return values.includes(value as T) ? value as T : undefined }
