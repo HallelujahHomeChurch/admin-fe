@@ -1,4 +1,4 @@
-import type { AccountSession } from '@hallelujahhomechurch/account-client'
+import { canAccessAdmin, type AccountSession } from '@hallelujahhomechurch/account-client'
 import {
   ApiError,
   type AdminUserDetail,
@@ -351,7 +351,10 @@ function summaryFromDetail(user: AdminUserDetail): AdminUserSummary {
     mfa: _mfa,
     ...summary
   } = user
-  return summary
+  return {
+    ...summary,
+    is_effective_verified_member: user.is_active && user.is_email_verified && (user.roles.includes('verified_member') || canAccessAdmin(user.effective_permissions ?? []) || user.effective_permissions?.includes('presenter:line:manage') === true),
+  }
 }
 
 function mustFindUser(userID: string) {

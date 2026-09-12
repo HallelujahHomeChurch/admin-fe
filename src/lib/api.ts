@@ -39,6 +39,7 @@ export type AdminUserSummary = {
   last_name?: string
   avatar_url?: string
   is_email_verified: boolean
+  is_effective_verified_member: boolean
   has_password: boolean
   is_active: boolean
   mfa_enabled: boolean
@@ -48,7 +49,7 @@ export type AdminUserSummary = {
   updated_at?: string
 }
 
-export type AdminUserDetail = AdminUserSummary & {
+export type AdminUserDetail = Omit<AdminUserSummary, 'is_effective_verified_member'> & {
   deletion_eligible_at?: string
   direct_permissions: string[]
   effective_permissions?: string[]

@@ -750,6 +750,7 @@ describe('App', () => {
         id: `user-${page}`,
         email: `page-${page}@example.com`,
         is_email_verified: true,
+        is_effective_verified_member: false,
         has_password: true,
         is_active: true,
         mfa_enabled: false,
@@ -854,7 +855,7 @@ describe('App', () => {
       .mockReturnValueOnce(initial)
       .mockResolvedValue({
         users: [{
-          id: 'latest-user', email: 'latest@example.com', is_email_verified: true, has_password: true,
+          id: 'latest-user', email: 'latest@example.com', is_email_verified: true, is_effective_verified_member: false, has_password: true,
           is_active: true, mfa_enabled: false, roles: ['user'], linked_providers: [],
         }],
         total: 1,
@@ -870,7 +871,7 @@ describe('App', () => {
 
     resolveInitial?.({
       users: [{
-        id: 'stale-user', email: 'stale@example.com', is_email_verified: true, has_password: true,
+        id: 'stale-user', email: 'stale@example.com', is_email_verified: true, is_effective_verified_member: false, has_password: true,
         is_active: true, mfa_enabled: false, roles: ['user'], linked_providers: [],
       }],
       total: 1,
