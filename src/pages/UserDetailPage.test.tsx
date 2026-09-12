@@ -185,38 +185,12 @@ describe('UserDetailPage', () => {
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-verified-member'])
   })
 
-  it.each([
-    ['a verified-member role', { roles: ['verified_member'] }, true],
-    ['effective Admin access', { roles: ['admin'] }, true],
-    ['an ordinary account', {}, false],
-    ['an inactive verified member', { is_active: false, roles: ['verified_member'] }, false],
-    ['an unverified verified member', { is_email_verified: false, roles: ['verified_member'] }, false],
-    ['a standalone bulletin reader', { direct_permissions: ['bulletin:read'] }, false],
-  ])('shows the membership star only for %s', async (_caseName, changes, hasStar) => {
-    api.listRoles.mockResolvedValue([
-      { id: 'role-admin', name: 'admin', permissions: [{ code: '*' }] },
-      { id: 'role-editor', name: 'editor' },
-      { id: 'role-verified-member', name: 'verified_member', description: 'Member bulletin access' },
-    ])
-    api.getUser.mockResolvedValue({ ...structuredClone(detail), ...changes })
+  it('does not show the verified-member star in the editor', async () => {
+    api.getUser.mockResolvedValue({ ...structuredClone(detail), roles: ['verified_member'] })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
-    expect(screen.queryByRole('img', { name: 'Verified member' })).toBe(hasStar ? screen.getByRole('img', { name: 'Verified member' }) : null)
-  })
-
-  it('updates the membership star for an unsaved verified-member role edit', async () => {
-    document.cookie = 'hhc_admin_locale=zh-Hant; Path=/'
-    renderPage()
-
-    const membership = await screen.findByRole('switch', { name: /認證會員/ })
-    expect(screen.queryByRole('img', { name: '認證會員' })).not.toBeInTheDocument()
-    await userEvent.click(membership)
-
-    const indicator = screen.getByRole('img', { name: '認證會員' })
-    expect(indicator).toHaveAttribute('title', '認證會員')
-    expect(indicator).toHaveClass('verified-membership-indicator')
-    expect(indicator.querySelector('svg')).toHaveAttribute('fill', 'currentColor')
+    expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument()
   })
 
   it('keeps an unsaved membership edit visible and editable after a failed save', async () => {
@@ -227,20 +201,19 @@ describe('UserDetailPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Verified member' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: /Verified member/ })).toBeChecked()
     expect(screen.getByRole('switch', { name: /Verified member/ })).toBeEnabled()
   })
 
-  it('uses the refreshed server roles as the membership-star authority after save', async () => {
+  it('uses the refreshed server roles after save', async () => {
     api.getUser.mockResolvedValueOnce(structuredClone(detail)).mockResolvedValueOnce(structuredClone(detail))
     renderPage()
 
     await userEvent.click(await screen.findByRole('switch', { name: /Verified member/ }))
-    expect(screen.getByRole('img', { name: 'Verified member' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: /Verified member/ })).toBeChecked()
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
 
     expect(await screen.findByText('User roles updated.')).toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: /Verified member/ })).not.toBeChecked()
   })
 
