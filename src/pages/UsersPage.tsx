@@ -132,7 +132,7 @@ export function UsersPage() {
               ) : null}
               {users.map((user) => (
                 <tr key={user.id}>
-                  <td data-column-kind="primary"><strong>{user.email}</strong>{user.is_effective_verified_member ? <span className="verified-membership-indicator" role="img" aria-label={messages.roleVerifiedMember} title={messages.roleVerifiedMember}><Star size={14} fill="currentColor" aria-hidden="true" /></span> : null}</td>
+                  <td data-column-kind="primary"><strong>{user.email}{user.is_effective_verified_member ? <span className="verified-membership-indicator" role="img" aria-label={messages.roleVerifiedMember} title={messages.roleVerifiedMember}><Star size={14} fill="currentColor" aria-hidden="true" /></span> : null}</strong></td>
                   <td>{[user.first_name, user.last_name].filter(Boolean).join(' ')}</td>
                   <td>{user.roles.map((role) => roleLabel(messages, role)).join(', ') || messages.none}</td>
                   <td><StatusBadge tone={user.mfa_enabled ? 'success' : 'warning'}>{user.mfa_enabled ? messages.enabled : messages.off}</StatusBadge></td>
