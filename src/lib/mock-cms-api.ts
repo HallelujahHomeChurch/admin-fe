@@ -170,7 +170,7 @@ export class MockCmsApi {
   async deleteCampaignSchedule(id: string) { findCampaignSchedule(id); campaignSchedules = campaignSchedules.filter((value) => value.id !== id) }
   async listBulletinWatermarkVersions(_issueId: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkVersion[]> { return [] }
   async listBulletinWatermarkInvestigations(_issueId: string, _params: {cursor?: string; limit?: number; signal?: AbortSignal} = {}): Promise<import('./cms-api').BulletinWatermarkInvestigationPage> { return {items: []} }
-  async createBulletinWatermarkInvestigation(_input: import('./cms-api').BulletinWatermarkInvestigationInput, _image: Blob, _key: string, _signal?: AbortSignal): Promise<{id: string}> { throw new CmsApiError(503, 'mock_no_issuance', 'No synthetic issuance record') }
+  async createBulletinWatermarkInvestigation(_input: import('./cms-api').BulletinWatermarkInvestigationInput, _files: Blob[], _key: string, _signal?: AbortSignal): Promise<{id: string}> { throw new CmsApiError(503, 'mock_no_issuance', 'No synthetic issuance record') }
   async getBulletinWatermarkInvestigation(_id: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkInvestigation> { throw new CmsApiError(404, 'not_found', 'No synthetic investigation') }
   async lookupBulletinWatermark(_code: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkLookup> { throw new CmsApiError(404, 'watermark_not_found', 'No synthetic issuance record') }
   async activateBulletinMembership(version: number, key: string, signal?: AbortSignal) {

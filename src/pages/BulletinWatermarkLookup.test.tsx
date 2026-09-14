@@ -14,7 +14,7 @@ function auth(id = 'actor-1', permissions = ['cms:read', 'bulletin:trace']) {
 }
 function view() {return <MemoryRouter><LocaleProvider><BulletinWatermarkLookup issueId="issue-1"/></LocaleProvider></MemoryRouter>}
 beforeEach(() => {
-  versions.mockReset().mockResolvedValue([version]); create.mockReset().mockResolvedValue({id: 'job-1'}); list.mockReset().mockResolvedValue({items: []})
+  versions.mockReset().mockResolvedValue([{...version, locale: 'en'}, version]); create.mockReset().mockResolvedValue({id: 'job-1'}); list.mockReset().mockResolvedValue({items: []})
   document.cookie = 'hhc_admin_locale=zh-Hant; path=/'
   vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({width: 600, height: 600, close: vi.fn()}))
   auth()
@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 async function submit() {
   await waitFor(() => expect(versions).toHaveBeenCalled())
-  fireEvent.change(screen.getByLabelText('截圖'), {target: {files: [new File(['png'], 'screenshot.png', {type: 'image/png'})]}})
+  fireEvent.change(screen.getByLabelText('查核檔案'), {target: {files: [new File(['png'], 'screenshot.png', {type: 'image/png'}), new File(['pdf'], 'bulletin.pdf', {type: 'application/pdf'})]}})
   await waitFor(() => expect(screen.getByRole('button', {name: '開始查核'})).toBeEnabled())
   fireEvent.click(screen.getByRole('button', {name: '開始查核'}))
 }
@@ -50,24 +50,27 @@ it('keeps the UUID visible when current account details are unavailable', async 
   expect(screen.getByText('account-1')).toBeVisible()
 })
 
-it('uploads the selected exact scope and refreshes the history row', async () => {
+it('defaults to Traditional Chinese and uploads all selected files', async () => {
   list.mockResolvedValueOnce({items: []}).mockResolvedValue({items: [row]})
   render(view()); await submit()
-  await waitFor(() => expect(create).toHaveBeenCalledWith({scope: expect.objectContaining({issueId: 'issue-1', revision: 3, sourceSha256: 'a'.repeat(64)})}, expect.any(File), expect.any(String), expect.any(AbortSignal)))
+  await waitFor(() => expect(create).toHaveBeenCalledWith({issueId: 'issue-1', locale: 'zh-Hant'}, expect.arrayContaining([expect.any(File), expect.any(File)]), expect.any(String), expect.any(AbortSignal)))
   expect(await screen.findByText('Member User')).toBeVisible()
 })
 
-it('does not load any investigation data without trace permission', () => {
-  auth('actor-1', ['cms:read']); render(view())
+it('allows Admin access and hides the card without Admin or trace access', async () => {
+  auth('actor-1', ['cms:read']); const admin = render(view())
+  await waitFor(() => expect(versions).toHaveBeenCalled())
+  admin.unmount(); versions.mockClear(); list.mockClear()
+  auth('actor-1', []); render(view())
   expect(versions).not.toHaveBeenCalled(); expect(list).not.toHaveBeenCalled()
-  expect(screen.queryByLabelText('截圖')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('查核檔案')).not.toBeInTheDocument()
 })
 
 it('rejects oversized decoded screenshots before creating a job', async () => {
   vi.mocked(createImageBitmap).mockResolvedValue({width: 5000, height: 5000, close: vi.fn()} as never)
   render(view()); await waitFor(() => expect(versions).toHaveBeenCalled())
-  fireEvent.change(screen.getByLabelText('截圖'), {target: {files: [new File(['png'], 'large.png', {type: 'image/png'})]}})
-  expect(await screen.findByRole('alert')).toHaveTextContent('PNG/JPEG')
+  fireEvent.change(screen.getByLabelText('查核檔案'), {target: {files: [new File(['png'], 'large.png', {type: 'image/png'})]}})
+  expect(await screen.findByRole('alert')).toHaveTextContent('PNG、JPEG 或 PDF')
   expect(create).not.toHaveBeenCalled()
 })
 
