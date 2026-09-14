@@ -59,6 +59,8 @@ const cmsApi = {
   listBulletinRevisions: vi.fn(),
   restoreBulletinRevision: vi.fn(),
   previewBulletinTranslation: vi.fn(),
+  listBulletinWatermarkVersions: vi.fn(),
+  listBulletinWatermarkInvestigations: vi.fn(),
 }
 
 function Providers({ children }: { children: ReactNode }) {
@@ -86,6 +88,8 @@ describe('weekly bulletin routes', () => {
     cmsApi.createBulletinUpload.mockResolvedValue({ asset: { id: 'asset-2' }, uploadTarget: { url: 'https://upload.example.test/file', method: 'PUT', headers: {}, expiresAt: '2026-07-13T01:00:00Z' } })
     cmsApi.uploadFile.mockResolvedValue(undefined)
     cmsApi.completeBulletinUpload.mockResolvedValue({ ...issue, version: 3, versions: [{ ...issue.versions[0], pdfAssetId: 'asset-2', pdfFileName: 'replacement.pdf', version: 2 }] })
+    cmsApi.listBulletinWatermarkVersions.mockResolvedValue([])
+    cmsApi.listBulletinWatermarkInvestigations.mockResolvedValue({items: []})
     vi.mocked(useAuth).mockReturnValue({
       cmsApi,
       profile: { permissions: ['cms:read', 'cms:write', 'cms:publish', 'assets:write'] },

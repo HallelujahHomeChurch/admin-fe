@@ -3,20 +3,27 @@ import {UserRound} from 'lucide-react'
 import {useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
 import {useAuth} from '../auth/auth-context'
-import {hasPermission} from '../lib/access-control'
-import type {BulletinWatermarkInvestigationRow, BulletinWatermarkVersion} from '../lib/cms-api'
+import {hasConsoleAccess, hasPermission} from '../lib/access-control'
+import type {BulletinWatermarkInvestigationRow} from '../lib/cms-api'
 import {startBoundedPolling} from '../lib/bounded-polling'
 import {useLocale} from '../preferences/locale-context'
+import {localeMetadata} from '../preferences/preferences'
 
 const labels = {
-  'zh-Hant': {title: '文件來源查核', version: '版本與語系', revision: '修訂', issuance: '核發版本', choose: '選擇核發版本', file: '截圖', submit: '開始查核', refresh: '重新讀取', more: '載入更多', loading: '讀取可查核版本…', hint: 'PNG/JPEG，最多 10 MiB、2,000 萬像素；系統會自動比對頁面。', error: '查核暫時無法讀取或建立，請確認權限後重試。', invalidImage: '請選擇可解碼的 PNG/JPEG，最多 10 MiB、2,000 萬像素。', timeout: '已停止自動更新；可重新讀取同一查核，無須再次上傳。', submitted: '送查時間', scope: '版本', statusLabel: '狀態與結果', operator: '送查人員', matchedAccount: '對應帳號', issued: '核發時間', account: '帳號詳情', noRecords: '尚無查核紀錄', unavailable: '帳號資訊已無法提供', result: {matched: '已對應', inconclusive: '無法辨識'}, status: {queued: '等待查核', running: '查核中', completed: '查核完成', failed: '查核失敗', expired: '已到期'}},
-  'zh-Hans': {title: '文件来源查核', version: '版本与语系', revision: '修订', issuance: '核发版本', choose: '选择核发版本', file: '截图', submit: '开始查核', refresh: '重新读取', more: '加载更多', loading: '读取可查核版本…', hint: 'PNG/JPEG，最多 10 MiB、2,000 万像素；系统会自动比对页面。', error: '查核暂时无法读取或建立，请确认权限后重试。', invalidImage: '请选择可解码的 PNG/JPEG，最多 10 MiB、2,000 万像素。', timeout: '已停止自动更新；可重新读取同一查核，无须再次上传。', submitted: '送查时间', scope: '版本', statusLabel: '状态与结果', operator: '送查人员', matchedAccount: '对应账号', issued: '核发时间', account: '账号详情', noRecords: '暂无查核记录', unavailable: '账号信息已无法提供', result: {matched: '已对应', inconclusive: '无法辨识'}, status: {queued: '等待查核', running: '查核中', completed: '查核完成', failed: '查核失败', expired: '已到期'}},
-  en: {title: 'Document issuance investigation', version: 'Version and language', revision: 'Revision', issuance: 'Issuance version', choose: 'Choose an issuance version', file: 'Screenshot', submit: 'Start investigation', refresh: 'Refresh', more: 'Load more', loading: 'Loading eligible versions…', hint: 'PNG/JPEG, up to 10 MiB and 20 million pixels. The system matches the page automatically.', error: 'The investigation could not be created or read. Check permission and retry.', invalidImage: 'Choose a decodable PNG/JPEG, up to 10 MiB and 20 million pixels.', timeout: 'Automatic updates stopped. Refresh this investigation without uploading again.', submitted: 'Submitted', scope: 'Version', statusLabel: 'Status and result', operator: 'Submitted by', matchedAccount: 'Matched account', issued: 'Issued', account: 'Account details', noRecords: 'No investigations yet', unavailable: 'Account information is unavailable', result: {matched: 'Matched', inconclusive: 'Inconclusive'}, status: {queued: 'Queued', running: 'Investigating', completed: 'Completed', failed: 'Failed', expired: 'Expired'}},
+  'zh-Hant': {title: '文件來源查核', language: '語系', choose: '選擇語系', file: '查核檔案', files: (n: number) => `已選擇 ${n} 個檔案`, submit: '開始查核', refresh: '重新讀取', more: '載入更多', loading: '讀取可查核語系…', hint: '可同時選擇最多 10 個 PNG、JPEG 或 PDF，合計不超過 10 MiB。', error: '查核暫時無法讀取或建立，請確認權限後重試。', invalidImage: '檔案必須是 PNG、JPEG 或 PDF；圖片最多 2,000 萬像素，全部檔案合計不超過 10 MiB。', timeout: '已停止自動更新；可重新讀取同一查核，無須再次上傳。', submitted: '送查時間', scope: '語系', statusLabel: '狀態與結果', operator: '送查人員', matchedAccount: '對應帳號', issued: '核發時間', account: '帳號詳情', noRecords: '尚無查核紀錄', unavailable: '帳號資訊已無法提供', result: {matched: '已對應', inconclusive: '無法辨識', conflict: '結果衝突'}, status: {queued: '等待查核', running: '查核中', completed: '查核完成', failed: '查核失敗', expired: '已到期'}},
+  'zh-Hans': {title: '文件来源查核', language: '语系', choose: '选择语系', file: '查核文件', files: (n: number) => `已选择 ${n} 个文件`, submit: '开始查核', refresh: '重新读取', more: '加载更多', loading: '读取可查核语系…', hint: '可同时选择最多 10 个 PNG、JPEG 或 PDF，合计不超过 10 MiB。', error: '查核暂时无法读取或建立，请确认权限后重试。', invalidImage: '文件必须是 PNG、JPEG 或 PDF；图片最多 2,000 万像素，全部文件合计不超过 10 MiB。', timeout: '已停止自动更新；可重新读取同一查核，无须再次上传。', submitted: '送查时间', scope: '语系', statusLabel: '状态与结果', operator: '送查人员', matchedAccount: '对应账号', issued: '核发时间', account: '账号详情', noRecords: '暂无查核记录', unavailable: '账号信息已无法提供', result: {matched: '已对应', inconclusive: '无法辨识', conflict: '结果冲突'}, status: {queued: '等待查核', running: '查核中', completed: '查核完成', failed: '查核失败', expired: '已到期'}},
+  en: {title: 'Document issuance investigation', language: 'Language', choose: 'Choose a language', file: 'Investigation files', files: (n: number) => `${n} files selected`, submit: 'Start investigation', refresh: 'Refresh', more: 'Load more', loading: 'Loading eligible languages…', hint: 'Select up to 10 PNG, JPEG, or PDF files totaling no more than 10 MiB.', error: 'The investigation could not be created or read. Check permission and retry.', invalidImage: 'Files must be PNG, JPEG, or PDF. Images are limited to 20 million pixels and all files to 10 MiB.', timeout: 'Automatic updates stopped. Refresh this investigation without uploading again.', submitted: 'Submitted', scope: 'Language', statusLabel: 'Status and result', operator: 'Submitted by', matchedAccount: 'Matched account', issued: 'Issued', account: 'Account details', noRecords: 'No investigations yet', unavailable: 'Account information is unavailable', result: {matched: 'Matched', inconclusive: 'Inconclusive', conflict: 'Conflicting matches'}, status: {queued: 'Queued', running: 'Investigating', completed: 'Completed', failed: 'Failed', expired: 'Expired'}},
 }
+
+const failureReasons = {
+  'zh-Hant': {permission_unavailable: '權限確認失敗', candidate_set_unavailable: '沒有可用的核發資料', source_unavailable: '週報來源暫時無法讀取', processing_failed: '檔案無法完成辨識', retry_exhausted: '重試次數已用完', job_timeout: '查核逾時', candidate_limit: '可比對資料超過限制', candidate_set_changed: '查核期間核發資料已變更', candidate_result_mismatch: '查核結果無法驗證', processing_restricted: '此帳號目前限制處理'},
+  'zh-Hans': {permission_unavailable: '权限确认失败', candidate_set_unavailable: '没有可用的核发资料', source_unavailable: '周报来源暂时无法读取', processing_failed: '文件无法完成辨识', retry_exhausted: '重试次数已用完', job_timeout: '查核超时', candidate_limit: '可比对资料超过限制', candidate_set_changed: '查核期间核发资料已变更', candidate_result_mismatch: '查核结果无法验证', processing_restricted: '此账号目前限制处理'},
+  en: {permission_unavailable: 'Permission verification failed', candidate_set_unavailable: 'No eligible issuance data is available', source_unavailable: 'The bulletin source is temporarily unavailable', processing_failed: 'The files could not be analyzed', retry_exhausted: 'The retry limit was reached', job_timeout: 'The investigation timed out', candidate_limit: 'There are too many issuance candidates', candidate_set_changed: 'Issuance data changed during the investigation', candidate_result_mismatch: 'The result could not be verified', processing_restricted: 'Processing is restricted for this account'},
+} as const
 
 export function BulletinWatermarkLookup({issueId}: {issueId: string}) {
   const {profile} = useAuth()
-  if (!hasPermission(profile, 'bulletin:trace')) return null
+  if (!hasConsoleAccess(profile) && !hasPermission(profile, 'bulletin:trace')) return null
   return <InvestigationForm key={`${issueId}:${profile?.id}:${profile?.permissions?.join(',')}`} issueId={issueId}/>
 }
 
@@ -24,12 +31,12 @@ function InvestigationForm({issueId}: {issueId: string}) {
   const {cmsApi} = useAuth()
   const {locale} = useLocale()
   const copy = labels[locale]
-  const [versions, setVersions] = useState<BulletinWatermarkVersion[]>([])
+  const [locales, setLocales] = useState<string[]>([])
   const [rows, setRows] = useState<BulletinWatermarkInvestigationRow[]>([])
   const [nextCursor, setNextCursor] = useState<string>()
   const [loading, setLoading] = useState(true)
-  const [versionKey, setVersionKey] = useState('')
-  const [file, setFile] = useState<File | null>(null)
+  const [selectedLocale, setSelectedLocale] = useState('')
+  const [files, setFiles] = useState<File[]>([])
   const [checking, setChecking] = useState(false)
   const [creating, setCreating] = useState(false)
   const [tracking, setTracking] = useState(false)
@@ -40,19 +47,21 @@ function InvestigationForm({issueId}: {issueId: string}) {
   const stopPolling = useRef<(() => void) | null>(null)
   const retryKey = useRef<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
-  const selected = versionKey === '' ? undefined : versions[Number(versionKey)]
   const busy = checking || creating || tracking
-  const valid = Boolean(selected && file)
+  const valid = Boolean(selectedLocale && files.length)
 
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true); setVersions([]); setRows([]); setNextCursor(undefined); setVersionKey(''); setJobId(null); setFile(null); setError('')
+    setLoading(true); setLocales([]); setRows([]); setNextCursor(undefined); setSelectedLocale(''); setJobId(null); setFiles([]); setError('')
     if (fileInput.current) fileInput.current.value = ''
     void Promise.all([
       cmsApi.listBulletinWatermarkVersions(issueId, controller.signal),
       cmsApi.listBulletinWatermarkInvestigations(issueId, {limit: 50, signal: controller.signal}),
     ]).then(([values, page]) => {
-      if (!controller.signal.aborted) {setVersions(values); setVersionKey(values.length === 1 ? '0' : ''); setRows(page.items); setNextCursor(page.nextCursor)}
+      if (!controller.signal.aborted) {
+        const available = [...new Set(values.map(value => value.locale))]
+        setLocales(available); setSelectedLocale(available.includes('zh-Hant') ? 'zh-Hant' : available[0] ?? ''); setRows(page.items); setNextCursor(page.nextCursor)
+      }
     }).catch(() => {if (!controller.signal.aborted) setError('error')}).finally(() => {if (!controller.signal.aborted) setLoading(false)})
     return () => {controller.abort(); request.current?.abort(); stopPolling.current?.()}
   }, [cmsApi, issueId])
@@ -81,30 +90,33 @@ function InvestigationForm({issueId}: {issueId: string}) {
     stopPolling.current?.(); setJobId(null); setError(''); setTracking(false); retryKey.current = null
   }
 
-  async function selectFile(candidate?: File) {
-    clearPending(); request.current?.abort(); setFile(null)
-    if (!candidate) {setChecking(false); return}
+  async function selectFiles(candidates: File[]) {
+    clearPending(); request.current?.abort(); setFiles([])
+    if (!candidates.length) {setChecking(false); return}
     const controller = new AbortController(); request.current = controller; setChecking(true)
     try {
-      if (!['image/png', 'image/jpeg'].includes(candidate.type) || candidate.size < 1 || candidate.size > 10 * 1024 * 1024) throw new Error('invalid_image')
-      const bitmap = await createImageBitmap(candidate)
-      const validImage = bitmap.width > 0 && bitmap.height > 0 && bitmap.width * bitmap.height <= 20_000_000
-      bitmap.close()
-      if (!validImage) throw new Error('invalid_image')
-      if (!controller.signal.aborted) setFile(candidate)
+      if (candidates.length > 10 || candidates.some(file => file.size < 1) || candidates.reduce((sum, file) => sum + file.size, 0) > 10 * 1024 * 1024) throw new Error('invalid_image')
+      for (const candidate of candidates) {
+        if (candidate.type === 'application/pdf') continue
+        if (!['image/png', 'image/jpeg'].includes(candidate.type)) throw new Error('invalid_image')
+        const bitmap = await createImageBitmap(candidate)
+        const validImage = bitmap.width > 0 && bitmap.height > 0 && bitmap.width * bitmap.height <= 20_000_000
+        bitmap.close()
+        if (!validImage) throw new Error('invalid_image')
+      }
+      if (!controller.signal.aborted) setFiles(candidates)
     } catch {if (!controller.signal.aborted) setError('invalidImage')}
     finally {if (request.current === controller) setChecking(false)}
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (busy || !valid || !selected || !file) return
-    const scope = {issueId: selected.issueId, locale: selected.locale, revision: selected.revision, sourceAssetId: selected.sourceAssetId, sourceSha256: selected.sourceSha256, rendererVersion: selected.rendererVersion, modelSha256: selected.modelSha256}
+    if (busy || !valid) return
     request.current?.abort(); const controller = new AbortController(); request.current = controller
     setCreating(true); setError('')
     retryKey.current ??= crypto.randomUUID()
     try {
-      const value = await cmsApi.createBulletinWatermarkInvestigation({scope}, file, retryKey.current, controller.signal)
+      const value = await cmsApi.createBulletinWatermarkInvestigation({issueId, locale: selectedLocale as 'zh-Hant' | 'zh-Hans' | 'en'}, files, retryKey.current, controller.signal)
       if (!controller.signal.aborted) {setJobId(value.id); retryKey.current = null}
     } catch {if (!controller.signal.aborted) setError('error')}
     finally {if (request.current === controller) setCreating(false)}
@@ -123,8 +135,8 @@ function InvestigationForm({issueId}: {issueId: string}) {
     <h2>{copy.title}</h2>
     {loading ? <p role="status">{copy.loading}</p> : null}
     <form onSubmit={event => void submit(event)} className="page-stack">
-      <Select label={copy.version} placeholder={copy.choose} isDisabled={busy || !versions.length} selectedKey={versionKey} items={versions.map((value, index) => ({id: String(index), label: `${value.locale} · ${copy.revision} ${value.revision} · ${copy.issuance} ${index + 1}`}))} onSelectionChange={key => {setVersionKey(key); clearPending()}}/>
-      <label className="cms-file-field"><span>{copy.file}</span><input ref={fileInput} aria-label={copy.file} type="file" accept="image/png,image/jpeg" disabled={busy} onChange={event => void selectFile(event.target.files?.[0])}/><span className="cms-file-picker">{file?.name ?? copy.file}</span></label>
+      <Select label={copy.language} placeholder={copy.choose} isDisabled={busy || !locales.length} selectedKey={selectedLocale} items={locales.map(value => ({id: value, label: localeMetadata.find(item => item.code === value)?.nativeLabel ?? value}))} onSelectionChange={key => {setSelectedLocale(key); clearPending()}}/>
+      <label className="cms-file-field"><span>{copy.file}</span><input ref={fileInput} aria-label={copy.file} type="file" accept="image/png,image/jpeg,application/pdf" multiple disabled={busy} onChange={event => void selectFiles(Array.from(event.target.files ?? []))}/><span className="cms-file-picker">{files.length ? copy.files(files.length) : copy.file}</span></label>
       <p>{copy.hint}</p><div className="bulletin-investigation-actions"><Button type="submit" isDisabled={busy || !valid}>{copy.submit}</Button></div>
     </form>
     {error ? <p role="alert">{copy[error]}</p> : null}
@@ -141,8 +153,8 @@ function InvestigationRow({row, copy, locale}: {row: BulletinWatermarkInvestigat
   const account = row.matchedAccount
   return <tr>
     <td>{new Date(row.createdAt).toLocaleString(locale)}</td>
-    <td>{row.locale} · {copy.revision} {row.revision}</td>
-    <td><StatusBadge tone={row.status === 'completed' && row.result === 'matched' ? 'success' : row.status === 'failed' ? 'danger' : row.status === 'queued' || row.status === 'running' ? 'warning' : 'neutral'}>{copy.status[row.status]}{row.result ? ` · ${copy.result[row.result]}` : ''}</StatusBadge></td>
+    <td>{row.locale}</td>
+    <td><StatusBadge tone={row.status === 'completed' && row.result === 'matched' ? 'success' : row.status === 'failed' ? 'danger' : row.status === 'queued' || row.status === 'running' ? 'warning' : 'neutral'}>{copy.status[row.status]}{row.result ? ` · ${copy.result[row.result]}` : ''}</StatusBadge>{row.status === 'failed' ? <div>{failureReasons[locale][row.errorCode as keyof typeof failureReasons[typeof locale]] ?? copy.error}</div> : null}</td>
     <td data-column-kind="primary"><Identity identity={row.submittedBy} unavailable={copy.unavailable}/></td>
     <td data-column-kind="primary">{account ? <Identity identity={account} unavailable={copy.unavailable}/> : '—'}</td>
     <td>{row.issuedAt ? new Date(row.issuedAt).toLocaleString(locale) : '—'}</td>
