@@ -1,0 +1,25 @@
+import { SearchableSelect, type SearchableSelectItem } from '@hallelujahhomechurch/ui'
+import { useEffect, useState } from 'react'
+
+import { useAuth } from '../auth/auth-context'
+
+export function AdminUserPicker({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (id: string) => void }) {
+  const { api } = useAuth()
+  const [query, setQuery] = useState('')
+  const [items, setItems] = useState<SearchableSelectItem[]>([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      setLoading(true)
+      void api.listMembershipDirectoryUsers({ page: 1, perPage: 20, search: query.trim(), signal: controller.signal })
+        .then(({ users }) => setItems(users.map((user) => ({ id: user.id, label: user.email, description: [user.first_name, user.last_name].filter(Boolean).join(' '), section: 'user' }))))
+        .catch(() => { if (!controller.signal.aborted) setItems([]) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 200)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [api, query])
+
+  return <SearchableSelect emptyText="—" inputValue={query} isLoading={loading} items={items} label={label} loadingText="…" placeholder={value ? query : placeholder} sectionLabels={{ user: label }} onInputChange={setQuery} onSelectionChange={(id) => { onChange(id); setQuery(items.find((item) => item.id === id)?.label ?? '') }} />
+}

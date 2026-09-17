@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,7 +12,7 @@ describe('UsersPage', () => {
   beforeEach(() => {
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.listRoles.mockResolvedValue([])
-    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', first_name: 'Ada', last_name: 'Lin', roles: ['user'], is_email_verified: true, is_effective_verified_member: false, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
+    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', first_name: 'Ada', last_name: 'Lin', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
   })
 
   it('renders name in its own labelled column', async () => {
@@ -25,7 +25,7 @@ describe('UsersPage', () => {
   })
 
   it('leaves an absent name blank', async () => {
-    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'blank@example.com', first_name: '', last_name: '', roles: ['user'], is_email_verified: true, is_effective_verified_member: false, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
+    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'blank@example.com', first_name: '', last_name: '', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
 
     render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
 
@@ -34,12 +34,12 @@ describe('UsersPage', () => {
     expect(screen.queryByText('No name')).not.toBeInTheDocument()
   })
 
-  it('shows the verified-member star next to the table email', async () => {
-    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', first_name: 'Ada', last_name: 'Lin', roles: ['verified_member'], is_email_verified: true, is_effective_verified_member: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
+  it('does not present bulletin entitlement as an account role marker', async () => {
+    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', first_name: 'Ada', last_name: 'Lin', roles: ['bulletin_viewer'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
 
     render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
 
-    const row = (await screen.findByText('ada@example.com')).closest('tr')!
-    expect(within(row.children[0] as HTMLElement).getByRole('img', { name: 'Verified member' })).toBeInTheDocument()
+    await screen.findByText('ada@example.com')
+    expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument()
   })
 })

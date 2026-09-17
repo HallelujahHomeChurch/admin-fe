@@ -39,7 +39,6 @@ export type AdminUserSummary = {
   last_name?: string
   avatar_url?: string
   is_email_verified: boolean
-  is_effective_verified_member: boolean
   has_password: boolean
   is_active: boolean
   mfa_enabled: boolean
@@ -49,7 +48,7 @@ export type AdminUserSummary = {
   updated_at?: string
 }
 
-export type AdminUserDetail = Omit<AdminUserSummary, 'is_effective_verified_member'> & {
+export type AdminUserDetail = AdminUserSummary & {
   deletion_eligible_at?: string
   direct_permissions: string[]
   effective_permissions?: string[]
@@ -59,6 +58,14 @@ export type AdminUserDetail = Omit<AdminUserSummary, 'is_effective_verified_memb
 
 export type AdminUserListResponse = {
   users: AdminUserSummary[]
+  total: number
+  page: number
+  per_page: number
+}
+
+export type MembershipDirectoryUser = Pick<AdminUserSummary, 'id' | 'email' | 'first_name' | 'last_name'>
+export type MembershipDirectoryUserList = {
+  users: MembershipDirectoryUser[]
   total: number
   page: number
   per_page: number
@@ -130,6 +137,7 @@ export type AdminApiOptions = {
   fetcher?: Fetcher
   getAccessToken?: () => string | null
   setAccessToken?: (token: string | null) => void
+  refreshAfterUnauthorized?: (rejectedToken: string) => Promise<string | null>
 }
 
 type RequestOptions = {
@@ -161,6 +169,7 @@ export class AdminApi {
   private readonly fetcher: Fetcher
   private readonly getAccessToken?: () => string | null
   private readonly setAccessToken?: (token: string | null) => void
+  private readonly refreshAfterUnauthorized?: (rejectedToken: string) => Promise<string | null>
   private csrfToken: string | null = null
 
   constructor(options: AdminApiOptions) {
@@ -168,6 +177,7 @@ export class AdminApi {
     this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
     this.getAccessToken = options.getAccessToken
     this.setAccessToken = options.setAccessToken
+    this.refreshAfterUnauthorized = options.refreshAfterUnauthorized
   }
 
   exchangeCode(input: {
@@ -275,6 +285,18 @@ export class AdminApi {
     if (params.mfaEnabled !== undefined) query.set('mfa_enabled', String(params.mfaEnabled))
 
     return this.request<AdminUserListResponse>(`/admin/users${query.size ? `?${query}` : ''}`, { signal: params.signal })
+  }
+
+  listMembershipDirectoryUsers(params: { page?: number; perPage?: number; search?: string; signal?: AbortSignal } = {}) {
+    const query = new URLSearchParams()
+    if (params.page) query.set('page', String(params.page))
+    if (params.perPage) query.set('per_page', String(params.perPage))
+    if (params.search) query.set('search', params.search)
+    return this.request<MembershipDirectoryUserList>(`/admin/membership-directory/users${query.size ? `?${query}` : ''}`, { signal: params.signal })
+  }
+
+  getMembershipDirectoryUser(userID: string, signal?: AbortSignal) {
+    return this.request<MembershipDirectoryUser>(`/admin/membership-directory/users/${encodeURIComponent(userID)}`, { signal })
   }
 
   listDSRRequests(params: {
@@ -414,10 +436,10 @@ export class AdminApi {
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const method = options.method ?? 'GET'
     const headers = new Headers()
+    const requestToken = options.auth === false ? null : this.getAccessToken?.() ?? null
 
     if (options.auth !== false) {
-      const token = this.getAccessToken?.()
-      if (token) headers.set('Authorization', `Bearer ${token}`)
+      if (requestToken) headers.set('Authorization', `Bearer ${requestToken}`)
     }
 
     let body: BodyInit | undefined
@@ -451,10 +473,11 @@ export class AdminApi {
     }
 
     if (response.status === 401 && options.auth !== false && options.retry !== false) {
-      const previousToken = this.getAccessToken?.() ?? null
-      const token = await this.refreshAccessToken()
+      const token = requestToken && this.refreshAfterUnauthorized
+        ? await this.refreshAfterUnauthorized(requestToken)
+        : await this.refreshAccessToken()
       const currentToken = this.getAccessToken?.() ?? null
-      if (token && (currentToken === previousToken || currentToken === token)) {
+      if (token && (currentToken === requestToken || currentToken === token)) {
         this.setAccessToken?.(token)
         return this.request<T>(path, { ...options, retry: false })
       }

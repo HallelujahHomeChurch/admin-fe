@@ -4,7 +4,7 @@ import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App, { Deferred } from './App'
-import { createOAuthTransaction, saveOAuthTransaction } from './auth/pkce'
+import { createOAuthTransaction } from '@hallelujahhomechurch/account-client'
 import { MockAdminApi } from './lib/mock-api'
 import { MockCmsApi, resetMockCmsApi } from './lib/mock-cms-api'
 import { LocaleProvider } from './preferences/locale-context'
@@ -25,11 +25,24 @@ const adminProfile = {
 	permissions: ['*'],
 }
 
+function authenticatedSession(permissions = ['*'], user = sessionUser) {
+	const { permissions: _legacyPermissions, ...identity } = user
+	return { authenticated: true as const, user: identity, permissions, permission_availability: { status: 'available' as const } }
+}
+
 function jsonResponse(body: unknown, status = 200) {
 	return new Response(JSON.stringify(body), {
 		status,
 		headers: { 'content-type': 'application/json' },
 	})
+}
+
+function requestUrl(input: RequestInfo | URL) {
+	return input instanceof Request ? input.url : String(input)
+}
+
+function saveOAuthTransaction(transaction: Awaited<ReturnType<typeof createOAuthTransaction>>) {
+	sessionStorage.setItem('hhc:oauth:admin-web', JSON.stringify(transaction))
 }
 
 afterEach(() => {
@@ -54,7 +67,7 @@ describe('App', () => {
 	})
 
 	it('requires a DSR read or manage permission for navigation and route access', async () => {
-		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'viewer', email: 'viewer@example.test', permissions: ['cms:read'] })
+		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'viewer', email: 'viewer@example.test', permissions: ['cms:news:read'] })
 		window.history.pushState({}, '', '/data-requests')
 		render(<App config={{ mockApi: true }} />)
 
@@ -63,14 +76,14 @@ describe('App', () => {
 	})
 
 	it('lets DSR managers use the read route without a separate read grant', async () => {
-		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'manager', email: 'manager@example.test', permissions: ['dsr:manage'] })
+		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'manager', email: 'manager@example.test', permissions: ['dsr:read', 'dsr:manage'] })
 		window.history.pushState({}, '', '/data-requests')
 		render(<App config={{ mockApi: true }} />)
 
 		expect(await screen.findByRole('heading', { name: 'Data requests' })).toBeInTheDocument()
 		expect(screen.getByRole('link', { name: 'Data requests' })).toBeInTheDocument()
 	})
-	it('automatically starts Account authorization when the admin host has no session', async () => {
+	it('shows the hosted sign-in entry when the admin host has no session', async () => {
 		const fetcher = vi.fn()
 			.mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: false }), {
 				status: 200,
@@ -84,7 +97,6 @@ describe('App', () => {
 			<StrictMode>
 				<App
 					config={{
-						accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1',
 						redirectUri: 'http://localhost:5175/oauth/callback',
 						mockApi: false,
 					}}
@@ -93,31 +105,25 @@ describe('App', () => {
 			</StrictMode>,
 		)
 
-		await vi.waitFor(() => expect(navigateExternal).toHaveBeenCalledOnce())
-		const authorize = new URL(navigateExternal.mock.calls[0][0])
-		expect(authorize.origin).toBe('https://account.alive.org.tw')
-		expect(authorize.searchParams.get('client_id')).toBe('admin-web')
-		expect(authorize.searchParams.get('prompt')).toBe('none')
-		expect(screen.queryByText('Sign in required')).not.toBeInTheDocument()
-		expect(screen.queryByText('Loading admin console')).not.toBeInTheDocument()
-		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toContain('/users?page=2#detail')
+		expect(await screen.findByText('Sign in required')).toBeInTheDocument()
+		expect(navigateExternal).not.toHaveBeenCalled()
+		expect(fetcher).toHaveBeenCalledTimes(1)
 	})
 
-	it('upgrades a validated passive login_required callback without losing returnTo', async () => {
+	it('shows a recoverable login_required callback instead of starting a redirect loop', async () => {
 		const transaction = await createOAuthTransaction('/users?page=3')
 		saveOAuthTransaction(transaction)
 		const navigateExternal = vi.fn()
 		window.history.pushState({}, '', `/oauth/callback?error=login_required&state=${transaction.state}`)
 
 		render(<App
-			config={{ mockApi: false, accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1' }}
+			config={{ mockApi: false }}
 			navigateExternal={navigateExternal}
 		/>)
 
-		await waitFor(() => expect(navigateExternal).toHaveBeenCalledTimes(1))
-		const authorize = new URL(navigateExternal.mock.calls[0][0])
-		expect(authorize.searchParams.has('prompt')).toBe(false)
-		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toContain('/users?page=3')
+		expect(await screen.findByRole('heading', { name: 'Cannot sign in' })).toBeInTheDocument()
+		expect(screen.getByText('Your HHC account session could not be started.')).toBeInTheDocument()
+		expect(navigateExternal).not.toHaveBeenCalled()
 	})
 
 	it('returns to the saved admin route after OAuth completes', async () => {
@@ -133,8 +139,8 @@ describe('App', () => {
 
 	it('enters the requested route directly when the admin session already exists', async () => {
 			const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-				const url = String(input)
-				if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
+				const url = requestUrl(input)
+				if (url.endsWith('/session')) return jsonResponse(authenticatedSession())
 				if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
 				if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
 				if (url.endsWith('/me')) return jsonResponse(adminProfile)
@@ -149,22 +155,23 @@ describe('App', () => {
 		expect(window.location.pathname).toBe('/forbidden')
 		expect(screen.queryByRole('heading', { name: 'HHC Admin' })).not.toBeInTheDocument()
 			expect(screen.queryByRole('heading', { name: 'Cannot sign in' })).not.toBeInTheDocument()
-			expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/refresh'))).toHaveLength(0)
+			expect(fetcher.mock.calls.filter(([input]) => requestUrl(input).endsWith('/refresh'))).toHaveLength(0)
 		})
 
 	it('replaces the page with the public site for a session without admin access', async () => {
 		const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-			const url = String(input)
-			if (url.endsWith('/session')) return jsonResponse({
-				authenticated: true,
-				user: {
+			const url = requestUrl(input)
+			if (url.endsWith('/session')) return jsonResponse(authenticatedSession([], {
 					id: 'user-1',
 					email: 'user@example.test',
 					display_name: '',
 					avatar_url: null,
 					permissions: [],
-				},
-			})
+				}))
+			if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
+			if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
+			if (url.endsWith('/api/operations/me/access')) return jsonResponse({ memberships: [], orgRoles: [], qualifications: [], entitlements: [], version: 'empty' })
+			if (url.endsWith('/me')) return jsonResponse({ id: 'user-1', email: 'user@example.test', permissions: [] })
 			throw new Error(`Unexpected request: ${url}`)
 		})
 		vi.stubGlobal('fetch', fetcher)
@@ -179,21 +186,21 @@ describe('App', () => {
 		expect(screen.queryByText('Your account does not have permission to access this area.')).not.toBeInTheDocument()
 	})
 
-	it('rejects a denied session before exchanging a real OAuth callback', async () => {
+	it('keeps an empty-permission callback authenticated before Admin redirects it', async () => {
 		const transaction = await createOAuthTransaction('/users')
 		saveOAuthTransaction(transaction)
 		const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-			const url = String(input)
-			if (url.endsWith('/session')) return jsonResponse({
-				authenticated: true,
-				user: {
+			const url = requestUrl(input)
+			if (url.endsWith('/session')) return jsonResponse(authenticatedSession([], {
 					id: 'user-1',
 					email: 'user@example.test',
 					display_name: '',
 					avatar_url: null,
 					permissions: [],
-				},
-			})
+				}))
+			if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
+			if (url.endsWith('/api/operations/me/access')) return jsonResponse({ memberships: [], orgRoles: [], qualifications: [], entitlements: [], version: 'empty' })
+			if (url.endsWith('/me')) return jsonResponse({ id: 'user-1', email: 'user@example.test', permissions: [] })
 			throw new Error(`Unexpected request: ${url}`)
 		})
 		vi.stubGlobal('fetch', fetcher)
@@ -203,11 +210,10 @@ describe('App', () => {
 		render(<App config={{ mockApi: false }} navigateExternal={navigateExternal} />)
 
 		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www.alive.org.tw', true))
-		expect(fetcher).toHaveBeenCalledOnce()
-		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/oauth/token'))).toBe(false)
+		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/oauth/token'))).toBe(true)
 		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/session/access-token'))).toBe(false)
-		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/me'))).toBe(false)
-		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toBeNull()
+		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/me'))).toBe(true)
+		expect(sessionStorage.getItem('hhc:oauth:admin-web')).toBeNull()
 		expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
 		expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
 	})
@@ -217,10 +223,10 @@ describe('App', () => {
 		saveOAuthTransaction(transaction)
 		const calls: string[] = []
 		const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-			const url = String(input)
+			const url = requestUrl(input)
 			if (url.endsWith('/session')) {
 				calls.push('/session')
-				return jsonResponse({ authenticated: true, user: sessionUser })
+				return jsonResponse(authenticatedSession())
 			}
 			if (url.endsWith('/oauth/token')) {
 				calls.push('/oauth/token')
@@ -238,24 +244,19 @@ describe('App', () => {
 		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
 
 		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
-		expect(calls).toEqual(['/session', '/oauth/token', '/me'])
+		expect(calls).toEqual(['/oauth/token', '/session', '/me'])
 	})
 
-	it('recovers one OAuth state mismatch without losing the original return route', async () => {
+	it('rejects an OAuth state mismatch without starting another redirect', async () => {
 		const transaction = await createOAuthTransaction('/users?page=2#member')
 		saveOAuthTransaction(transaction)
 		const navigateExternal = vi.fn()
 		window.history.pushState({}, '', '/oauth/callback?code=old-code&state=stale-state')
 
-		const config = { mockApi: false, accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1' }
-		const first = render(<App config={config} navigateExternal={navigateExternal} />)
-		await waitFor(() => expect(navigateExternal).toHaveBeenCalledTimes(1))
-		expect(sessionStorage.getItem('hhc_admin_oauth_transaction')).toContain('/users?page=2#member')
-		first.unmount()
-
+		const config = { mockApi: false }
 		render(<App config={config} navigateExternal={navigateExternal} />)
 		expect(await screen.findByRole('heading', { name: 'Cannot sign in' })).toBeInTheDocument()
-		expect(navigateExternal).toHaveBeenCalledTimes(1)
+		expect(navigateExternal).not.toHaveBeenCalled()
 	})
 
 	it('corrects an out-of-range user page from server metadata', async () => {
@@ -278,7 +279,7 @@ describe('App', () => {
 		await userEvent.click(screen.getByRole('menuitem', { name: /sign out/i }))
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Unable to sign out. Try again.')
-		expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+		expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
 	})
 
 	it('leaves the console only after global sign-out succeeds', async () => {
@@ -403,13 +404,13 @@ describe('App', () => {
     expect(mobileFooter.querySelector('.admin-locale-select')).toBeTruthy()
   })
 
-  it('routes website settings from the website-content navigation without a create action', async () => {
+	it('routes page settings from the website-content navigation without a create action', async () => {
     window.history.pushState({}, '', '/content/pages')
     render(<App config={{ mockApi: true }} />)
 
     const navigation = await screen.findByRole('navigation', { name: 'Admin' })
-    expect(within(navigation).getByRole('link', { name: 'Website settings' })).toHaveAttribute('href', '/content/pages')
-    expect(await screen.findByRole('heading', { name: 'Website settings' })).toBeInTheDocument()
+		expect(within(navigation).getByRole('link', { name: 'Page settings' })).toHaveAttribute('href', '/content/pages')
+		expect(await screen.findByRole('heading', { name: 'Page settings' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Create' })).not.toBeInTheDocument()
   })
 
@@ -464,7 +465,7 @@ describe('App', () => {
       id: 'cms-viewer',
       email: 'viewer@alive.org.tw',
       roles: ['cms.viewer'],
-      permissions: ['cms:read'],
+      permissions: ['cms:news:read', 'cms:bulletins:read'],
     })
     window.history.pushState({}, '', '/content/news')
     render(<App config={{ mockApi: true }} />)
@@ -482,13 +483,26 @@ describe('App', () => {
     expect(screen.getByText('Website content').closest('details')).toHaveAttribute('open')
   })
 
-  it('makes Website settings the first Website content destination and removes legacy settings routes', async () => {
+  it('isolates a bulletin-only staff member to the Bulletin workspace', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'bulletin-viewer', email: 'bulletin@alive.org.tw', roles: ['bulletin_viewer'], permissions: ['cms:bulletins:read'],
+    })
+    window.history.pushState({}, '', '/content/bulletins')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Weekly bulletins' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'News' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Page settings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+  })
+
+  it('makes Page settings the first Website content destination and removes legacy settings routes', async () => {
     window.history.pushState({}, '', '/content/pages')
     render(<App config={{ mockApi: true }} />)
 
     await screen.findByRole('link', { name: 'Edit Home' })
     const websiteContent = screen.getByText('Website content').closest('details')!
-    expect(within(websiteContent).getAllByRole('link')[0]).toHaveAccessibleName('Website settings')
+    expect(within(websiteContent).getAllByRole('link')[0]).toHaveAccessibleName('Page settings')
     expect(screen.queryByRole('link', { name: 'Locations' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Site settings' })).not.toBeInTheDocument()
   })
@@ -502,7 +516,7 @@ describe('App', () => {
     expect(screen.queryByRole('link', { name: 'Kingdom Joy' })).not.toBeInTheDocument()
   })
 
-  it('renders nested History editors as Website Settings draft-only routes', async () => {
+  it('renders nested History editors as Page Settings draft-only routes', async () => {
     window.history.pushState({}, '', '/content/pages/page-about/history/history-1')
     render(<App config={{ mockApi: true }} />)
 
@@ -566,13 +580,13 @@ describe('App', () => {
         id: 'permission-change',
         email: 'editor@alive.org.tw',
         roles: [],
-        permissions: ['cms:read', 'users:manage'],
+        permissions: ['cms:news:read', 'users:read', 'users:manage'],
       })
       .mockResolvedValueOnce({
         id: 'permission-change',
         email: 'editor@alive.org.tw',
         roles: [],
-        permissions: ['cms:read'],
+        permissions: ['cms:news:read'],
       })
     window.history.pushState({}, '', '/content/news')
     render(<App config={{ mockApi: true }} />)
@@ -587,7 +601,7 @@ describe('App', () => {
       id: 'cms-viewer',
       email: 'viewer@alive.org.tw',
       roles: ['cms.viewer'],
-      permissions: ['cms:read'],
+      permissions: ['cms:news:read'],
     })
     window.history.pushState({}, '', '/users')
     render(<App config={{ mockApi: true }} />)
@@ -598,12 +612,30 @@ describe('App', () => {
     expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['cms:bulletins:read', '/content/bulletins', 'Weekly bulletins'],
+    ['audit:read', '/audit', 'Audit log'],
+  ])('lands a single-capability user on only the %s destination', async (permission, path, heading) => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'single-capability', email: 'viewer@alive.org.tw', permissions: [permission],
+    })
+    window.history.pushState({}, '', '/')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+    expect(window.location.pathname).toBe(path)
+    const navigation = screen.getByRole('navigation', { name: 'Admin' })
+    expect(within(navigation).getAllByRole('link')).toHaveLength(1)
+    expect(within(navigation).queryByRole('link', { name: 'News' })).not.toBeInTheDocument()
+    expect(within(navigation).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+  })
+
   it('keeps weekly bulletins read-only for a CMS viewer', async () => {
     vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
       id: 'cms-viewer',
       email: 'viewer@alive.org.tw',
       roles: ['cms.viewer'],
-      permissions: ['cms:read'],
+      permissions: ['cms:bulletins:read'],
     })
     window.history.pushState({}, '', '/content/bulletins')
     render(<App config={{ mockApi: true }} />)
@@ -615,24 +647,24 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /Unpublish/ })).not.toBeInTheDocument()
   })
 
-  it('keeps asset uploads unavailable without assets:write', async () => {
+  it('allows embedded uploads from the matching CMS edit permission', async () => {
     vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
       id: 'cms-editor',
       email: 'editor@alive.org.tw',
       roles: ['cms.editor'],
-      permissions: ['cms:read', 'cms:write'],
+      permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:news:read', 'cms:news:write'],
     })
 
     window.history.pushState({}, '', '/content/bulletins')
     const { unmount } = render(<App config={{ mockApi: true }} />)
     await userEvent.click(await screen.findByRole('link', { name: 'View bulletin 2026-07-13' }))
-    expect(screen.queryByRole('button', { name: /Upload PDF/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Upload PDF/ })).toHaveLength(3)
 
     unmount()
     window.history.pushState({}, '', '/content/news/news-1')
     render(<App config={{ mockApi: true }} />)
-    expect(await screen.findByLabelText('Detail image')).toBeDisabled()
-    expect(screen.getByLabelText('Home and list image')).toBeDisabled()
+    expect(await screen.findByLabelText('Detail image')).toBeEnabled()
+    expect(screen.getByLabelText('Home and list image')).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeInTheDocument()
   })
 
@@ -652,7 +684,7 @@ describe('App', () => {
       id: 'cms-viewer',
       email: 'viewer@alive.org.tw',
       roles: ['cms.viewer'],
-      permissions: ['cms:read'],
+      permissions: ['cms:news:read'],
     })
     window.history.pushState({}, '', '/content/news')
     render(<App config={{ mockApi: true }} />)
@@ -694,7 +726,7 @@ describe('App', () => {
   it.each([
     ['/', 'Overview'],
     ['/users', 'Users'],
-    ['/access', 'Roles & permissions'],
+    ['/access', 'System roles'],
     ['/content/bulletins', 'Weekly bulletins'],
     ['/content/news', 'Latest news'],
   ])('uses the module title as the page h1 for %s', async (path, title) => {
@@ -708,7 +740,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/access')
     render(<App config={{ mockApi: true }} />)
 
-    expect(await screen.findByRole('heading', { name: 'Roles & permissions' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'System roles' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'Edit role Administrator' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Role name')).not.toBeInTheDocument()
 
@@ -750,7 +782,6 @@ describe('App', () => {
         id: `user-${page}`,
         email: `page-${page}@example.com`,
         is_email_verified: true,
-        is_effective_verified_member: false,
         has_password: true,
         is_active: true,
         mfa_enabled: false,
@@ -855,7 +886,7 @@ describe('App', () => {
       .mockReturnValueOnce(initial)
       .mockResolvedValue({
         users: [{
-          id: 'latest-user', email: 'latest@example.com', is_email_verified: true, is_effective_verified_member: false, has_password: true,
+          id: 'latest-user', email: 'latest@example.com', is_email_verified: true, has_password: true,
           is_active: true, mfa_enabled: false, roles: ['user'], linked_providers: [],
         }],
         total: 1,
@@ -871,7 +902,7 @@ describe('App', () => {
 
     resolveInitial?.({
       users: [{
-        id: 'stale-user', email: 'stale@example.com', is_email_verified: true, is_effective_verified_member: false, has_password: true,
+        id: 'stale-user', email: 'stale@example.com', is_email_verified: true, has_password: true,
         is_active: true, mfa_enabled: false, roles: ['user'], linked_providers: [],
       }],
       total: 1,
@@ -914,7 +945,7 @@ describe('App', () => {
 
 	it('preserves the current console when session revalidation is temporarily unavailable', async () => {
 		vi.spyOn(MockAdminApi.prototype, 'getSession')
-			.mockResolvedValueOnce({ authenticated: true, user: sessionUser })
+			.mockResolvedValueOnce(authenticatedSession())
 			.mockRejectedValueOnce(new Error('unavailable'))
 		window.history.pushState({}, '', '/')
 		render(<App config={{ mockApi: true }} />)
@@ -926,15 +957,14 @@ describe('App', () => {
 	})
 
 	it('joins cold bootstrap lifecycle revalidation and only refreshes the profile after authentication', async () => {
-		vi.useFakeTimers()
 		let resolveSession: ((response: Response) => void) | undefined
 		let sessionRequests = 0
 		const fetcher = vi.fn((input: RequestInfo | URL) => {
-			const url = String(input)
+			const url = requestUrl(input)
 			if (url.endsWith('/session')) {
 				sessionRequests += 1
 				if (sessionRequests === 1) return new Promise<Response>((resolve) => { resolveSession = resolve })
-				return Promise.resolve(jsonResponse({ authenticated: true, user: sessionUser }))
+				return Promise.resolve(jsonResponse(authenticatedSession()))
 			}
 			if (url.endsWith('/csrf-token')) return Promise.resolve(jsonResponse({ csrf_token: 'csrf-123' }))
 			if (url.endsWith('/session/access-token')) return Promise.resolve(jsonResponse({ access_token: 'access-123', expires_in: 900 }))
@@ -942,7 +972,7 @@ describe('App', () => {
 			throw new Error(`Unexpected request: ${url}`)
 		})
 		vi.stubGlobal('fetch', fetcher)
-		const countRequests = (path: string) => fetcher.mock.calls.filter(([input]) => String(input).endsWith(path)).length
+		const countRequests = (path: string) => fetcher.mock.calls.filter(([input]) => requestUrl(input).endsWith(path)).length
 		window.history.pushState({}, '', '/')
 
 		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
@@ -950,28 +980,25 @@ describe('App', () => {
 		window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }))
 		window.dispatchEvent(new Event('focus'))
 		document.dispatchEvent(new Event('visibilitychange'))
-		await vi.advanceTimersByTimeAsync(151)
 		await act(async () => {
-			resolveSession!(jsonResponse({ authenticated: true, user: sessionUser }))
-			await vi.advanceTimersByTimeAsync(0)
+			resolveSession!(jsonResponse(authenticatedSession()))
 		})
 
-		expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+		expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
 		expect(countRequests('/session')).toBe(1)
 		expect(countRequests('/csrf-token')).toBe(1)
 		expect(countRequests('/session/access-token')).toBe(1)
 		expect(countRequests('/me')).toBe(1)
 
 		window.dispatchEvent(new Event('focus'))
-		await act(() => vi.advanceTimersByTimeAsync(151))
-		expect(countRequests('/me')).toBe(2)
-		expect(countRequests('/session')).toBe(1)
+		await waitFor(() => expect(countRequests('/me')).toBe(2))
+		expect(countRequests('/session')).toBe(2)
 		expect(countRequests('/csrf-token')).toBe(1)
 		expect(countRequests('/session/access-token')).toBe(1)
 
 		window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
-		await act(() => vi.advanceTimersByTimeAsync(151))
-		expect(countRequests('/me')).toBe(3)
+		await waitFor(() => expect(countRequests('/me')).toBe(3))
+		expect(countRequests('/session')).toBe(3)
 	})
 
 		it('revalidates the profile without issuing another token while access remains valid', async () => {
@@ -992,9 +1019,9 @@ describe('App', () => {
 		it('clears a host session when another HHC site publishes the shared sign-out marker', async () => {
 			const requests: string[] = []
 			const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-				const url = String(input)
+				const url = requestUrl(input)
 				requests.push(url)
-				if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
+				if (url.endsWith('/session')) return jsonResponse(authenticatedSession())
 				if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
 				if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
 				if (url.endsWith('/session/logout-all')) return jsonResponse({ message: 'Logged out successfully' })
@@ -1016,11 +1043,11 @@ describe('App', () => {
 			expect(requests.some((url) => url.endsWith('/session/logout-all'))).toBe(true)
 		})
 
-		it('silently reauthorizes a protected route after terminal refresh failure', async () => {
+		it('returns to explicit sign-in after one terminal refresh failure', async () => {
 			let meCalls = 0
 			const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-				const url = String(input)
-				if (url.endsWith('/session')) return jsonResponse({ authenticated: true, user: sessionUser })
+				const url = requestUrl(input)
+				if (url.endsWith('/session')) return jsonResponse(authenticatedSession())
 				if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
 				if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
 				if (url.endsWith('/me')) {
@@ -1034,7 +1061,7 @@ describe('App', () => {
 			const navigateExternal = vi.fn()
 			window.history.pushState({}, '', '/')
 			render(<App
-				config={{ mockApi: false, accountAuthorizeBaseUrl: 'https://account.alive.org.tw/api/account/v1' }}
+				config={{ mockApi: false }}
 				navigateExternal={navigateExternal}
 			/>)
 
@@ -1042,11 +1069,9 @@ describe('App', () => {
 			await new Promise((resolve) => setTimeout(resolve, 0))
 			window.dispatchEvent(new Event('focus'))
 
-			await waitFor(() => expect(navigateExternal).toHaveBeenCalledTimes(1))
-			const authorize = new URL(navigateExternal.mock.calls[0][0])
-			expect(authorize.searchParams.get('prompt')).toBe('none')
-			expect(screen.queryByText('Sign in required')).not.toBeInTheDocument()
-			expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+			expect(await screen.findByRole('heading', { name: 'HHC Admin' })).toBeInTheDocument()
+			expect(screen.getByText('Sign in required')).toBeInTheDocument()
+			expect(navigateExternal).not.toHaveBeenCalled()
 		})
 
 	it('restores bulletin filters and pagination from the URL', async () => {
@@ -1444,7 +1469,7 @@ describe('App', () => {
     const roleSelect = screen.getByRole('button', { name: /select.*role/i })
     await waitFor(() => expect(roleSelect).not.toBeDisabled())
     await userEvent.click(roleSelect)
-    await userEvent.click(screen.getByRole('option', { name: 'website_editor' }))
+    await userEvent.click(screen.getByRole('option', { name: 'page_settings_editor' }))
     await userEvent.click(screen.getByRole('button', { name: /schedule type/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Recurring' }))
     expect(screen.getByRole('button', { name: /repeat frequency/i })).toHaveTextContent('Tuesdays at 9:00 AM')
@@ -1468,7 +1493,7 @@ describe('App', () => {
       id: 'cms-editor',
       email: 'editor@alive.org.tw',
       roles: [],
-      permissions: ['cms:read', 'cms:write'],
+      permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'],
     })
     window.history.pushState({}, '', '/campaigns/new')
     render(<App config={{ mockApi: true }} />)
@@ -1493,7 +1518,7 @@ describe('App', () => {
       id: 'rbac-editor',
       email: 'rbac@alive.org.tw',
       roles: [],
-      permissions: ['cms:read', 'cms:write', 'rbac:manage'],
+      permissions: ['campaigns:read', 'campaigns:write', 'rbac:read', 'rbac:manage'],
     })
     const listRoles = vi.spyOn(MockAdminApi.prototype, 'listRoles')
     window.history.pushState({}, '', '/campaigns/new')
@@ -1516,7 +1541,7 @@ describe('App', () => {
       id: 'cms-editor',
       email: 'editor@alive.org.tw',
       roles: [],
-      permissions: ['cms:read', 'cms:write'],
+      permissions: ['campaigns:read', 'campaigns:write'],
     })
     const listRoles = vi.spyOn(MockAdminApi.prototype, 'listRoles')
     vi.spyOn(MockCmsApi.prototype, 'getCampaign').mockResolvedValue({
@@ -1565,7 +1590,7 @@ describe('App', () => {
       id: 'cms-editor',
       email: 'editor@alive.org.tw',
       roles: [],
-      permissions: ['cms:read', 'cms:write'],
+      permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'],
     })
     const listUsers = vi.spyOn(MockAdminApi.prototype, 'listUsers')
     vi.spyOn(MockCmsApi.prototype, 'getCampaignSchedule').mockResolvedValue({

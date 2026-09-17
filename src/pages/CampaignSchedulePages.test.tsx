@@ -23,7 +23,7 @@ describe('campaign schedule discard navigation', () => {
   beforeEach(() => {
     vi.mocked(useAuth).mockReturnValue({
       cmsApi: {},
-      profile: { permissions: ['cms:read', 'cms:write'] },
+      profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] },
     } as never)
   })
 

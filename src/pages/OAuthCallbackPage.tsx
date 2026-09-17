@@ -3,12 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
-import {
-  claimOAuthRecovery,
-  clearOAuthTransaction,
-  readOAuthTransaction,
-  validateOAuthState,
-} from '../auth/pkce'
 import { useLocale } from '../preferences/locale-context'
 
 export function OAuthCallbackPage() {
@@ -31,36 +25,18 @@ export function OAuthCallbackPage() {
     if (completionRef.current === completionKey) return
     completionRef.current = completionKey
 
-    const transaction = readOAuthTransaction()
-    const recoveryReturnTo = transaction?.returnTo ?? '/'
-    if (!validateOAuthState(transaction, state)) {
-      if (claimOAuthRecovery()) {
-        void signIn(recoveryReturnTo)
-        return
-      }
-      setError(messages.oauthCallbackError)
-      return
-    }
-
     if (callbackError) {
       if (callbackError === 'login_required') {
-        void signIn(transaction.returnTo)
+        setError(messages.sessionStartError)
         return
       }
-      clearOAuthTransaction()
       setError(callbackError === 'access_denied' ? messages.signInCancelled : messages.sessionStartError)
       return
     }
 
-    completeOAuthCallback(code as string, state)
+    completeOAuthCallback()
       .then((returnTo) => navigate(returnTo, { replace: true }))
-      .catch(async (err: unknown) => {
-        if (err instanceof Error && err.message === 'OAuth state did not match this browser session.') {
-          if (claimOAuthRecovery()) {
-            await signIn(recoveryReturnTo)
-            return
-          }
-        }
+      .catch(() => {
         completionRef.current = null
         setError(messages.oauthCallbackError)
       })

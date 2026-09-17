@@ -13,7 +13,7 @@ const api = {
   listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
   retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(),
 }
-let permissions = ['dsr:manage']
+let permissions = ['dsr:read', 'dsr:manage']
 let dsrEnabled = true
 
 vi.mock('../auth/auth-context', () => ({
@@ -38,7 +38,7 @@ const resolvableRequest: DSRRequest = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  permissions = ['dsr:manage']
+  permissions = ['dsr:read', 'dsr:manage']
   dsrEnabled = true
   api.listDSRRequests.mockResolvedValue({ requests: [request], page: 1, per_page: 20 })
   api.getDSRRequest.mockResolvedValue(request)

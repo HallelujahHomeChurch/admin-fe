@@ -13,19 +13,16 @@ export function DashboardPage() {
   const { messages } = useLocale()
   const [counts, setCounts] = useState<Partial<Record<CountKey, number>>>({})
   const [error, setError] = useState(false)
-  const canReadContent = hasCapability(profile, 'cms:read')
+  const canReadNews = hasCapability(profile, 'cms:news:read')
+  const canReadBulletins = hasCapability(profile, 'cms:bulletins:read')
   const canReadUsers = hasCapability(profile, 'users:read')
   const canReadRoles = hasCapability(profile, 'rbac:read')
 
   useEffect(() => {
     const controller = new AbortController()
     const requests: Array<Promise<[CountKey, number]>> = []
-    if (canReadContent) {
-      requests.push(
-        cmsApi.listContent('news', { pageSize: 1, signal: controller.signal }).then((result) => ['news', result.meta.total]),
-        cmsApi.listBulletins({ pageSize: 1, signal: controller.signal }).then((result) => ['bulletins', result.meta.total]),
-      )
-    }
+    if (canReadNews) requests.push(cmsApi.listContent('news', { pageSize: 1, signal: controller.signal }).then((result) => ['news', result.meta.total]))
+    if (canReadBulletins) requests.push(cmsApi.listBulletins({ pageSize: 1, signal: controller.signal }).then((result) => ['bulletins', result.meta.total]))
     if (canReadUsers) {
       requests.push(api.listUsers({ perPage: 1, signal: controller.signal }).then((result) => ['users', result.total]))
     }
@@ -38,12 +35,12 @@ export function DashboardPage() {
         if (!controller.signal.aborted) setError(true)
       })
     return () => controller.abort()
-  }, [api, canReadContent, canReadRoles, canReadUsers, cmsApi])
+  }, [api, canReadBulletins, canReadNews, canReadRoles, canReadUsers, cmsApi])
 
-  const contentLinks = canReadContent ? [
-    { to: '/content/news', label: messages.latestNews, icon: Newspaper, count: counts.news },
-    { to: '/content/bulletins', label: messages.weeklyBulletins, icon: BookOpen, count: counts.bulletins },
-  ] : []
+  const contentLinks = [
+    canReadNews ? { to: '/content/news', label: messages.latestNews, icon: Newspaper, count: counts.news } : null,
+    canReadBulletins ? { to: '/content/bulletins', label: messages.weeklyBulletins, icon: BookOpen, count: counts.bulletins } : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null)
   const accessLinks = [
     canReadUsers ? { to: '/users', label: messages.users, icon: Users, count: counts.users } : null,
     canReadRoles ? { to: '/access', label: messages.rolesPermissions, icon: ShieldCheck, count: counts.roles } : null,

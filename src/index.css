@@ -2841,6 +2841,13 @@ textarea:focus-visible {
 
 .permission-group-card h2 { margin: 0; font-size: 16px; }
 .permission-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+.capability-table-wrap { overflow-x: auto; }
+.capability-table { min-width: 480px; }
+.capability-table th:last-child,
+.capability-table td:last-child { width: 220px; }
+.capability-table select { width: 100%; min-height: 38px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-paper); padding: 0 10px; color: inherit; }
+.permission-code-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.permission-code-list code { display: block; border-radius: 5px; background: var(--color-paper-raised); padding: 5px 7px; }
 
 .user-delete-confirmation {
   display: grid;

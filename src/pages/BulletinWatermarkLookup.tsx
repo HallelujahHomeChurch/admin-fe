@@ -3,7 +3,7 @@ import {UserRound} from 'lucide-react'
 import {useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
 import {useAuth} from '../auth/auth-context'
-import {hasConsoleAccess, hasPermission} from '../lib/access-control'
+import {hasPermission} from '../lib/access-control'
 import type {BulletinWatermarkInvestigationRow} from '../lib/cms-api'
 import {startBoundedPolling} from '../lib/bounded-polling'
 import {useLocale} from '../preferences/locale-context'
@@ -23,7 +23,7 @@ const failureReasons = {
 
 export function BulletinWatermarkLookup({issueId}: {issueId: string}) {
   const {profile} = useAuth()
-  if (!hasConsoleAccess(profile) && !hasPermission(profile, 'bulletin:trace')) return null
+  if (!hasPermission(profile, 'cms:bulletins:investigate')) return null
   return <InvestigationForm key={`${issueId}:${profile?.id}:${profile?.permissions?.join(',')}`} issueId={issueId}/>
 }
 

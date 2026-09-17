@@ -1,7 +1,6 @@
-import type {StatementNotificationRequest, StatementNotificationBatch} from '@hallelujahhomechurch/hhc-web-client'
+import type {PublicMeeting, StatementNotificationRequest, StatementNotificationBatch} from '@hallelujahhomechurch/hhc-web-client'
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
-  BulletinAccess,
   BulletinIssue,
   BulletinLocale,
   BulletinTranslationTargetEdition,
@@ -21,17 +20,8 @@ import type {
   CampaignSchedule,
   CampaignScheduleInput,
   CampaignTranslationTargetLocale,
-  ChurchUnit,
-  ChurchUnitInput,
-  Meeting,
-  MeetingDetail,
-  MeetingInput,
-  MeetingOccurrenceOverrideInput,
-  OperationsResource,
-  OperationsResourceInput,
-  OperationsStatusAction,
-  PublicMeeting,
 } from './cms-api'
+import type { ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, Membership, MembershipInput, MembershipQualification, MembershipQualificationInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgRoleAssignment, OrgRoleAssignmentInput, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
@@ -96,7 +86,7 @@ const initialCampaignSchedules: CampaignSchedule[] = [{
 }]
 let campaigns = structuredClone(initialCampaigns)
 let campaignSchedules = structuredClone(initialCampaignSchedules)
-const initialChurchUnits: ChurchUnit[] = [{ id: 'unit-main', key: 'main', name: '台北主堂', status: 'active', version: 1 }]
+const initialChurchUnits: ChurchUnit[] = [{ id: 'unit-main', key: 'main', kind: 'congregation', name: '台北主堂', status: 'active', version: 1 }]
 const initialOperationsResources: OperationsResource[] = [{ id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }]
 const initialMeetings: MeetingDetail[] = [{
   id: 'meeting-sunday', key: 'sunday-service', name: '主日聚會', description: '每週主日聚會', churchUnitId: 'unit-main', venueResourceId: 'venue-sanctuary', timezone: 'Asia/Taipei',
@@ -108,11 +98,7 @@ let operationsResources = structuredClone(initialOperationsResources)
 let meetings = structuredClone(initialMeetings)
 const newsImageUsages = new Map<string, 'detail' | 'home'>()
 
-const initialBulletinAccess: BulletinAccess = { requestedEnabled: true, effectiveEnabled: true, membershipEnabled: false, status: 'enabled', version: 1, operationId: null, completed: 0, total: 0, errorCode: null, updatedAt: new Date().toISOString() }
-let bulletinAccess = structuredClone(initialBulletinAccess)
-
 export function resetMockCmsApi() {
-  bulletinAccess = structuredClone(initialBulletinAccess)
   bulletins = structuredClone(initialBulletins)
   contentItems = structuredClone(initialContentItems)
   campaigns = structuredClone(initialCampaigns)
@@ -130,14 +116,37 @@ export class MockCmsApi {
       nextOccurrence: { occurrenceId: `mock-${item.id}`, meetingKey: item.key, startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T03:30:00Z', status: 'scheduled' },
     }))
   }
-  async listChurchUnits(params: { includeArchived?: boolean } = {}) { return structuredClone(churchUnits.filter((item) => params.includeArchived || item.status !== 'archived')) }
+  async listChurchUnits(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return structuredClone(churchUnits.filter((item) => params.includeArchived || item.status !== 'archived')) }
+  async getOperationOptions(_domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived')) } }
   async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1 }; churchUnits.push(item); return structuredClone(item) }
   async setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) { const item = findChurchUnit(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
-  async listOperationsResources(params: { includeArchived?: boolean } = {}) { return structuredClone(operationsResources.filter((item) => params.includeArchived || item.status !== 'archived')) }
+  async listOperationsResources(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return structuredClone(operationsResources.filter((item) => params.includeArchived || item.status !== 'archived')) }
   async createOperationsResource(input: OperationsResourceInput) { const item: OperationsResource = { ...structuredClone(input), id: crypto.randomUUID(), reservationEnabled: false, status: 'active', version: 1 }; operationsResources.push(item); return structuredClone(item) }
+  async listResourceReservations(_params: { resourceId?: string; status?: ResourceReservation['status']; signal?: AbortSignal } = {}): Promise<ResourceReservation[]> { return [] }
+  async getResourceReservation(_id: string): Promise<ResourceReservation> { throw new Error('Reservation not found') }
+  async approveResourceReservation(_id: string, _version: number): Promise<ResourceReservation> { throw new Error('Reservation not found') }
+  async rejectResourceReservation(_id: string, _version: number): Promise<ResourceReservation> { throw new Error('Reservation not found') }
+  async cancelResourceReservation(_id: string, _version: number): Promise<ResourceReservation> { throw new Error('Reservation not found') }
+  async getResourceReservationSettings(resourceId: string): Promise<ReservationSettings> { return { resourceId, enabled: false, version: 1 } }
+  async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean): Promise<ReservationSettings> { return { resourceId, enabled, version: version + 1 } }
+  async listResourceMaintenanceBlocks(): Promise<ResourceMaintenanceBlock[]> { return [] }
+  async createResourceMaintenanceBlock(_input: ResourceMaintenanceInput, _key: string): Promise<ResourceMaintenanceBlock> { throw new Error('Mock maintenance creation is unavailable') }
+  async cancelResourceMaintenanceBlock(_id: string, _version: number): Promise<ResourceMaintenanceBlock> { throw new Error('Maintenance block not found') }
+  async listOrgRoleAssignments(): Promise<OrgRoleAssignment[]> { return [] }
+  async createOrgRoleAssignment(_input: OrgRoleAssignmentInput, _key: string): Promise<OrgRoleAssignment> { throw new Error('Mock assignment creation is unavailable') }
+  async revokeOrgRoleAssignment(_id: string, _version: number): Promise<OrgRoleAssignment> { throw new Error('Assignment not found') }
+  async listMemberships(): Promise<Membership[]> { return [] }
+  async createMembership(_input: MembershipInput, _key: string): Promise<Membership> { throw new Error('Mock membership creation is unavailable') }
+  async transitionMembership(_id: string, _version: number, _action: 'approve' | 'suspend' | 'depart' | 'reactivate'): Promise<Membership> { throw new Error('Membership not found') }
+  async listMembershipQualifications(): Promise<MembershipQualification[]> { return [] }
+  async createMembershipQualification(_input: MembershipQualificationInput, _key: string): Promise<MembershipQualification> { throw new Error('Mock qualification creation is unavailable') }
+  async transitionMembershipQualification(_id: string, _version: number, _action: 'approve' | 'suspend' | 'revoke' | 'expire'): Promise<MembershipQualification> { throw new Error('Qualification not found') }
+  async listEntitlementAssignments(): Promise<EntitlementAssignment[]> { return [] }
+  async createEntitlementAssignment(_input: EntitlementAssignmentInput, _key: string): Promise<EntitlementAssignment> { throw new Error('Mock entitlement creation is unavailable') }
+  async revokeEntitlementAssignment(_id: string, _version: number): Promise<EntitlementAssignment> { throw new Error('Entitlement not found') }
   async setOperationsResourceStatus(id: string, version: number, action: OperationsStatusAction) { const item = findOperationsResource(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
-  async listMeetings(params: { includeArchived?: boolean } = {}): Promise<Meeting[]> { return structuredClone(meetings.filter((item) => params.includeArchived || item.status !== 'archived').map(({ overrides: _overrides, collectionIds: _collectionIds, ...item }) => item)) }
-  async getMeeting(id: string) { return structuredClone(findMeeting(id)) }
+  async listMeetings(params: { includeArchived?: boolean; signal?: AbortSignal } = {}): Promise<Meeting[]> { return structuredClone(meetings.filter((item) => params.includeArchived || item.status !== 'archived').map(({ overrides: _overrides, collectionIds: _collectionIds, ...item }) => item)) }
+  async getMeeting(id: string, _signal?: AbortSignal) { return structuredClone(findMeeting(id)) }
   async createMeeting(input: MeetingInput) { const item: MeetingDetail = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1, overrides: [], collectionIds: [] }; meetings.unshift(item); return structuredClone(item) }
   async updateMeeting(id: string, version: number, input: MeetingInput) { const item = findMeeting(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { version: item.version + 1 }); return structuredClone(item) }
   async setMeetingStatus(id: string, version: number, action: OperationsStatusAction) { const item = findMeeting(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
@@ -173,24 +182,6 @@ export class MockCmsApi {
   async createBulletinWatermarkInvestigation(_input: import('./cms-api').BulletinWatermarkInvestigationInput, _files: Blob[], _key: string, _signal?: AbortSignal): Promise<{id: string}> { throw new CmsApiError(503, 'mock_no_issuance', 'No synthetic issuance record') }
   async getBulletinWatermarkInvestigation(_id: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkInvestigation> { throw new CmsApiError(404, 'not_found', 'No synthetic investigation') }
   async lookupBulletinWatermark(_code: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkLookup> { throw new CmsApiError(404, 'watermark_not_found', 'No synthetic issuance record') }
-  async activateBulletinMembership(version: number, key: string, signal?: AbortSignal) {
-    const value = await this.setBulletinAccess(false, version, key, signal)
-    bulletinAccess = {...value, membershipEnabled: true}
-    return {...bulletinAccess}
-  }
-  async getAdminBulletinAccess(_signal?: AbortSignal): Promise<BulletinAccess> {
-    if (bulletinAccess.status === 'enabling' || bulletinAccess.status === 'disabling') {
-      bulletinAccess = { ...bulletinAccess, status: bulletinAccess.requestedEnabled ? 'enabled' : 'disabled', effectiveEnabled: bulletinAccess.requestedEnabled, completed: bulletinAccess.total, version: bulletinAccess.version + 1 }
-    }
-    return structuredClone(bulletinAccess)
-  }
-  async setBulletinAccess(enabled: boolean, version: number, _key: string, _signal?: AbortSignal): Promise<BulletinAccess> {
-    requireVersion(bulletinAccess, version)
-    bulletinAccess = { ...bulletinAccess, requestedEnabled: enabled, effectiveEnabled: false, status: enabled ? 'enabling' : 'disabling', version: version + 1, operationId: crypto.randomUUID(), completed: 0, total: 1, updatedAt: new Date().toISOString() }
-    return structuredClone(bulletinAccess)
-  }
-  async retryBulletinAccess(version: number, key: string, signal?: AbortSignal) { return this.setBulletinAccess(bulletinAccess.requestedEnabled, version, key, signal) }
-
   async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
     const query = params.query?.toLocaleLowerCase()
     const filtered = bulletins.filter((item) => (!params.status || item.status === params.status) && (!query || String(item.issueNumber).includes(query) || item.versions.some((version) => `${version.title} ${version.subtitle}`.toLocaleLowerCase().includes(query))))

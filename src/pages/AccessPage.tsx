@@ -11,7 +11,13 @@ import { useLocale } from '../preferences/locale-context'
 
 export function AccessPage() {
   const { api, profile } = useAuth()
-  const { messages } = useLocale()
+  const { locale, messages } = useLocale()
+  const heading = { 'zh-Hant': '系統角色', 'zh-Hans': '系统角色', en: 'System roles' }[locale]
+  const description = {
+    'zh-Hant': '角色是可指派給人員的教會全域功能組合；編輯角色時只需選擇檢視、編輯或發布等業務層級。',
+    'zh-Hans': '角色是可指派给人员的教会全域功能组合；编辑角色时只需选择查看、编辑或发布等业务层级。',
+    en: 'Roles are church-wide capability bundles assigned to staff. Choose business levels such as View, Edit, or Publish instead of API permissions.',
+  }[locale]
   const toast = useToast()
   const [roles, setRoles] = useState<Role[]>([])
   const [roleName, setRoleName] = useState('')
@@ -64,7 +70,7 @@ export function AccessPage() {
 
   return (
     <section className="page-stack cms-list-page">
-      <h1 className="sr-only">{messages.rolesPermissions}</h1>
+      <header className="page-header"><div><h1>{heading}</h1><p>{description}</p></div></header>
       <div className="list-toolbar">
         <span />
         <div className="page-actions">

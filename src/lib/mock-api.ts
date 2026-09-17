@@ -1,10 +1,11 @@
-import { canAccessAdmin, type AccountSession } from '@hallelujahhomechurch/account-client'
+import type { AccountSession } from '@hallelujahhomechurch/account-client'
 import {
   ApiError,
   type AdminUserDetail,
   type AdminUserListResponse,
   type AdminUserSummary,
   type AdminCapabilities,
+  type MembershipDirectoryUserList,
   type DSRAction,
   type DSRAdminRequestList,
   type DSRRequest,
@@ -22,6 +23,8 @@ const permissions: Permission[] = [
   { id: 'perm-users-manage', code: 'users:manage', description: 'Manage account users' },
   { id: 'perm-rbac-manage', code: 'rbac:manage', description: 'Manage roles and permissions' },
   { id: 'perm-oauth-manage', code: 'oauth:manage', description: 'Manage OAuth clients' },
+  { id: 'perm-pages-read', code: 'cms:pages:read', description: 'View page settings' },
+  { id: 'perm-pages-write', code: 'cms:pages:write', description: 'Edit page settings' },
 ]
 
 const roles: Role[] = [
@@ -33,9 +36,9 @@ const roles: Role[] = [
   },
   {
     id: 'role-editor',
-    name: 'website_editor',
-    description: 'Content editor preview role',
-    permissions: [permissions[1], permissions[2]],
+    name: 'page_settings_editor',
+    description: 'Edit page settings',
+    permissions: [permissions[4], permissions[5]],
   },
   {
     id: 'role-user',
@@ -77,7 +80,7 @@ const users: AdminUserDetail[] = [
     has_password: false,
     is_active: true,
     mfa_enabled: false,
-    roles: ['website_editor'],
+    roles: ['page_settings_editor'],
     direct_permissions: ['oauth:manage'],
     effective_permissions: ['oauth:manage', 'rbac:manage', 'users:manage'],
     linked_providers: ['google'],
@@ -120,13 +123,17 @@ export class MockAdminApi {
   private readonly dsrRequests = createDSRRequests()
 
   async getSession(): Promise<AccountSession> {
-    return { authenticated: true as const, user: {
-      id: users[0].id,
-      email: users[0].email,
-      display_name: `${users[0].first_name} ${users[0].last_name}`,
-      avatar_url: users[0].avatar_url ?? null,
+    return {
+      authenticated: true,
+      user: {
+        id: users[0].id,
+        email: users[0].email,
+        display_name: `${users[0].first_name} ${users[0].last_name}`,
+        avatar_url: users[0].avatar_url ?? null,
+      },
       permissions: ['*'],
-    } }
+      permission_availability: { status: 'available' },
+    }
   }
 
   async exchangeCode(): Promise<TokenResponse> {
@@ -186,6 +193,16 @@ export class MockAdminApi {
       page,
       per_page: perPage,
     }
+  }
+
+  async listMembershipDirectoryUsers(params: { page?: number; perPage?: number; search?: string; signal?: AbortSignal } = {}): Promise<MembershipDirectoryUserList> {
+    const result = await this.listUsers(params)
+    return { ...result, users: result.users.map(({ id, email, first_name, last_name }) => ({ id, email, first_name, last_name })) }
+  }
+
+  async getMembershipDirectoryUser(userID: string, signal?: AbortSignal) {
+    const { id, email, first_name, last_name } = await this.getUser(userID, signal)
+    return { id, email, first_name, last_name }
   }
 
   async getUser(userID: string, _signal?: AbortSignal) {
@@ -351,10 +368,7 @@ function summaryFromDetail(user: AdminUserDetail): AdminUserSummary {
     mfa: _mfa,
     ...summary
   } = user
-  return {
-    ...summary,
-    is_effective_verified_member: user.is_active && user.is_email_verified && (user.roles.includes('verified_member') || canAccessAdmin(user.effective_permissions ?? []) || user.effective_permissions?.includes('presenter:line:manage') === true),
-  }
+  return summary
 }
 
 function mustFindUser(userID: string) {

@@ -40,7 +40,7 @@ describe('PageListPage', () => {
     document.cookie = 'hhc_admin_locale=en; Path=/'
     vi.mocked(useAuth).mockReturnValue({
       cmsApi: { listContent: vi.fn().mockResolvedValue({ data: pages, meta: { page: 1, pageSize: 20, total: 4 } }) },
-      profile: { permissions: ['cms:read', 'cms:write'] },
+      profile: { permissions: ['cms:pages:read', 'cms:pages:write'] },
     } as never)
   })
 
@@ -69,7 +69,7 @@ describe('PageListPage', () => {
     const changedPages = pages.map((item, index) => ({ ...item, status: statuses[index], isPublished: index === 0 })) as ContentItem[]
     vi.mocked(useAuth).mockReturnValue({
       cmsApi: { listContent: vi.fn().mockResolvedValue({ data: changedPages, meta: { page: 1, pageSize: 20, total: 4 } }) },
-      profile: { permissions: ['cms:read'] },
+      profile: { permissions: ['cms:pages:read'] },
     } as never)
     render(<LocaleProvider><ToastProvider dismissLabel="Close"><MemoryRouter><PageListPage /></MemoryRouter></ToastProvider></LocaleProvider>)
 

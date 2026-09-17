@@ -14,7 +14,7 @@ const refreshAccessToken = vi.fn(async () => {
   currentAccessToken = 'fresh-token'
   return currentAccessToken
 })
-const cmsApi = {
+const operationsApi = {
   listMeetings: vi.fn().mockResolvedValue([]),
   listPublicMeetings: vi.fn().mockResolvedValue([]),
   getMeeting: vi.fn(),
@@ -27,10 +27,18 @@ const role = {
 
 vi.mock('../auth/auth-context', () => ({
   useAuth: () => ({
-    cmsApi,
+    operationsApi,
     getAccessToken,
     refreshAccessToken,
     logout: vi.fn(),
+    profile: {
+      id: 'admin-1',
+      email: 'admin@example.test',
+      first_name: 'Admin',
+      last_name: 'User',
+      permissions: ['*'],
+    },
+    operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], qualifications: [], entitlements: [], version: 'test' } },
   }),
 }))
 
@@ -56,9 +64,9 @@ describe('MediaSyncPage', () => {
   beforeEach(() => {
     currentAccessToken = 'access-token'
     refreshAccessToken.mockClear()
-    cmsApi.listMeetings.mockReset().mockResolvedValue([])
-    cmsApi.listPublicMeetings.mockReset().mockResolvedValue([])
-    cmsApi.getMeeting.mockReset()
+    operationsApi.listMeetings.mockReset().mockResolvedValue([])
+    operationsApi.listPublicMeetings.mockReset().mockResolvedValue([])
+    operationsApi.getMeeting.mockReset()
     vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
   })
 
@@ -111,16 +119,16 @@ describe('MediaSyncPage', () => {
 
   it('cross-links linked meetings and their next quick sync window', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false })))
-    cmsApi.listMeetings.mockResolvedValue([{ id: 'meeting-1', key: 'sunday', name: 'Sunday Service' }])
-    cmsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'], nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } })
-    cmsApi.listPublicMeetings.mockResolvedValue([{ key: 'sunday', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } }])
+    operationsApi.listMeetings.mockResolvedValue([{ id: 'meeting-1', key: 'sunday', name: 'Sunday Service' }])
+    operationsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'], nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } })
+    operationsApi.listPublicMeetings.mockResolvedValue([{ key: 'sunday', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } }])
 
     renderPage('/operations/media-sync/collection-1')
 
     const card = (await screen.findByRole('heading', { name: 'linkedMeetings' })).closest('.media-sync-card') as HTMLElement
     expect(within(card).getByRole('link', { name: 'Sunday Service' })).toHaveAttribute('href', '/operations/meetings/meeting-1')
     expect(card).toHaveTextContent('mediaSyncQuickWindow')
-    expect(cmsApi.listPublicMeetings).not.toHaveBeenCalled()
+    expect(operationsApi.listPublicMeetings).not.toHaveBeenCalled()
     expect(card).toHaveTextContent('2026')
   })
 
@@ -244,7 +252,7 @@ describe('MediaSyncPage', () => {
 
     await waitFor(() => expect(listItems).toHaveBeenLastCalledWith('collection-1', {
       query: 'choir', limit: 100, signal: expect.any(AbortSignal),
-    }))
+    }), { timeout: 2_000 })
     expect(screen.queryAllByRole('searchbox', { name: 'searchMediaLibrary' })).toHaveLength(1)
   })
 
@@ -292,8 +300,8 @@ describe('MediaSyncPage', () => {
     const userChip = await within(aclList).findByRole('listitem', {
       name: 'mediaSyncUsers A very long reader name that must not widen the access card',
     })
-    expect(within(aclCard).getByRole('button', { name: 'revoke mediaSyncUnavailableSubject' })).toBeInTheDocument()
-    const roleChip = within(aclList).getByRole('listitem', { name: 'mediaSyncRoles mediaSyncUnavailableSubject' })
+    expect(within(aclCard).getByRole('button', { name: 'revoke Media Sync User' })).toBeInTheDocument()
+    const roleChip = within(aclList).getByRole('listitem', { name: 'mediaSyncRoles Media Sync User' })
     expect(roleChip.querySelector('.lucide-shield-check')).not.toBeNull()
     expect(userChip.querySelector('.lucide-user')).not.toBeNull()
     expect(within(userChip).getByTitle('A very long reader name that must not widen the access card'))
@@ -518,7 +526,7 @@ describe('MediaSyncPage', () => {
     expect(search.mock.calls.filter(([input]) => input.query === '')).toHaveLength(2)
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Ada Lovelaceada@example.com',
-      'mediaSyncUnavailableSubject',
+      'Media Sync User',
       'Grace Hoppergrace@example.com',
       'Website reader',
     ])

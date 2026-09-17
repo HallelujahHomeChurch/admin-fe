@@ -66,7 +66,7 @@ describe('typed content routes', () => {
     cmsApi.getNewsCoverStatus.mockResolvedValue({ id: 'cover-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'ready', retryable: false })
     vi.mocked(useAuth).mockReturnValue({
       cmsApi,
-      profile: { permissions: ['cms:read', 'cms:write', 'cms:publish', 'assets:write'] },
+      profile: { permissions: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish', 'cms:news:read', 'cms:news:write', 'cms:news:publish'] },
     } as never)
   })
 

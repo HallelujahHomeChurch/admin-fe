@@ -1,48 +1,72 @@
+import type { OperationsAccessState } from '@hallelujahhomechurch/operations-client'
 import { describe, expect, it } from 'vitest'
 
-import { hasCapability, hasConsoleAccess, hasPermission, routeCapabilities } from './access-control'
+import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasPermission, routeCapabilities } from './access-control'
 
-describe('canonical Admin access control', () => {
-  it('maps reader routes to their bounded read permissions', () => {
-    expect(routeCapabilities['/campaigns']).toBe('campaigns:read')
-    expect(routeCapabilities['/users']).toBe('users:read')
-    expect(routeCapabilities['/access']).toBe('rbac:read')
-    expect(routeCapabilities['/media-sync']).toBe('presenter:line:manage')
-    expect(routeCapabilities['/operations/meetings']).toBe('cms:read')
-    expect(routeCapabilities['/operations/media-sync']).toBe('presenter:line:manage')
-    expect(routeCapabilities['/content/pages']).toBe('cms:read')
-    expect(routeCapabilities).not.toHaveProperty('/content/history')
-    expect(routeCapabilities).not.toHaveProperty('/content/videos')
-    expect(routeCapabilities).not.toHaveProperty('/content/locations')
-    expect(routeCapabilities).not.toHaveProperty('/site-settings')
-    expect(routeCapabilities).not.toHaveProperty('/oauth-clients')
-  })
-
-  it('keeps legacy campaign readers compatible during migration', () => {
-    expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:read'] }, 'campaigns:read')).toBe(true)
-    expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:write'] }, 'campaigns:write')).toBe(true)
-    expect(hasPermission({ id: '1', email: 'a', permissions: ['cms:write'] }, 'campaigns:send')).toBe(true)
-    expect(hasPermission({ id: '1', email: 'a', permissions: ['media-sync:manage'] }, 'presenter:line:manage')).toBe(true)
-  })
-
-  it('allows every canonical reader into the console and excludes a plain user', () => {
-    for (const permission of ['cms:read', 'campaigns:read', 'users:read', 'rbac:read', 'presenter:line:manage', 'media-sync:manage']) {
-      expect(hasConsoleAccess({ id: '1', email: 'a', permissions: [permission] })).toBe(true)
-    }
-    expect(hasConsoleAccess({ id: '1', email: 'a', roles: ['user'], permissions: [] })).toBe(false)
-  })
-
-  it('gates DSR routes with only DSR permissions', () => {
-    expect(routeCapabilities['/data-requests']).toBe('dsr:read')
-    expect(hasCapability({ id: '1', email: 'a', permissions: ['dsr:read'] }, 'dsr:read')).toBe(true)
-    expect(hasCapability({ id: '1', email: 'a', permissions: ['dsr:manage'] }, 'dsr:read')).toBe(true)
-    expect(hasCapability({ id: '1', email: 'a', permissions: ['users:manage'] }, 'dsr:read')).toBe(false)
-  })
+const profile = (permissions: string[] = []) => ({ id: '1', email: 'a@example.test', permissions })
+const scoped = (role: 'meeting_manager' | 'resource_manager' | 'reservation_approver'): OperationsAccessState => ({
+  status: 'available',
+  snapshot: {
+    memberships: [],
+    qualifications: [],
+    entitlements: [],
+    version: '1',
+    orgRoles: [{
+      assignmentId: '00000000-0000-0000-0000-000000000001',
+      role,
+      orgUnit: { id: '00000000-0000-0000-0000-000000000002', kind: 'congregation', name: 'Test' },
+      validFrom: '2026-01-01T00:00:00Z',
+    }],
+  },
 })
 
-it('uses effective grants rather than the admin role name', () => {
-  const profile = {id: 'u1', email: 'a@example.test', roles: ['admin'], permissions: []}
-  expect(hasPermission(profile, 'cms:read')).toBe(false)
-  expect(hasConsoleAccess(profile)).toBe(false)
-  expect(hasPermission({...profile, permissions: ['*']}, 'cms:read')).toBe(true)
+describe('canonical Admin access control', () => {
+  it('maps every destination to its exact canonical requirement', () => {
+    expect(routeCapabilities).toMatchObject({
+      '/content/pages': 'cms:pages:read',
+      '/content/news': 'cms:news:read',
+      '/content/bulletins': 'cms:bulletins:read',
+      '/operations/meetings': { global: 'operations:meetings:read', scopedRole: 'meeting_manager' },
+      '/operations/resources': { global: 'operations:resources:read', scopedRole: 'resource_manager' },
+      '/operations/reservations': { global: 'operations:reservations:read', scopedRole: 'reservation_approver' },
+      '/memberships': 'memberships:read',
+      '/audit': 'audit:read',
+    })
+  })
+
+  it('does not accept removed aliases or infer sibling CMS access', () => {
+    for (const removed of ['cms:read', 'cms:write', 'cms:publish', 'media-sync:manage', 'bulletin:read']) {
+      expect(hasConsoleAccess(profile([removed]), { status: 'unavailable' })).toBe(false)
+    }
+    expect(hasCapability(profile(['cms:bulletins:read']), routeCapabilities['/content/bulletins'])).toBe(true)
+    expect(hasCapability(profile(['cms:bulletins:read']), routeCapabilities['/content/news'])).toBe(false)
+    expect(hasCapability(profile(['cms:bulletins:read']), routeCapabilities['/content/pages'])).toBe(false)
+  })
+
+  it.each([
+    ['meeting_manager', '/operations/meetings'],
+    ['resource_manager', '/operations/resources'],
+    ['reservation_approver', '/operations/reservations'],
+  ] as const)('allows %s only into its matching scoped destination', (role, allowedPath) => {
+    const operations = scoped(role)
+    for (const path of ['/operations/meetings', '/operations/resources', '/operations/reservations'] as const) {
+      expect(hasCapability(profile(), routeCapabilities[path], operations)).toBe(path === allowedPath)
+    }
+    expect(hasCapability(profile(), routeCapabilities['/content/bulletins'], operations)).toBe(false)
+    expect(hasConsoleAccess(profile(), operations)).toBe(true)
+  })
+
+  it('fails closed while scoped access is unavailable but keeps exact global access', () => {
+    expect(hasConsoleAccess(profile(), { status: 'loading' })).toBe(false)
+    expect(hasConsoleAccess(profile(['audit:read']), { status: 'unavailable' })).toBe(true)
+    expect(hasPermission(profile(['*']), 'audit:read')).toBe(true)
+  })
+
+  it('selects the first authorized landing route without exposing siblings', () => {
+    expect(firstAuthorizedAdminRoute(profile(['*']), { status: 'unavailable' })).toBe('/')
+    expect(firstAuthorizedAdminRoute(profile(['cms:bulletins:read']), { status: 'unavailable' })).toBe('/content/bulletins')
+    expect(firstAuthorizedAdminRoute(profile(['audit:read']), { status: 'unavailable' })).toBe('/audit')
+    expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, false)).toBeNull()
+    expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, true)).toBe('/data-requests')
+  })
 })

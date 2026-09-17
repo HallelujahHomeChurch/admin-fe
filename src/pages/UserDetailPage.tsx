@@ -1,5 +1,4 @@
-import { AlertDialog, Button, Dialog, Field, IconButton, StatusBadge, Switch, useToast } from '@hallelujahhomechurch/ui'
-import { canAccessAdmin } from '@hallelujahhomechurch/account-client'
+import { AlertDialog, Button, Dialog, Field, IconButton, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -21,22 +20,6 @@ function providerLabel(provider: string) {
   if (provider.toLowerCase() === 'google') return 'Google'
   return provider
 }
-
-const alternateBulletinAccessCopy = {
-  'zh-Hant': '此帳號另有週報閱讀權限；關閉認證會員後仍可存取。',
-  'zh-Hans': '此帐号另有周报阅读权限；关闭认证会员后仍可访问。',
-  en: 'This account has bulletin access from another grant and will keep access when verified membership is off.',
-  ja: 'このアカウントには別の週報閲覧権限があり、認証会員をオフにしてもアクセスできます。',
-  ko: '이 계정은 다른 주보 읽기 권한이 있어 인증 교인을 꺼도 계속 접근할 수 있습니다.',
-} as const
-
-const adminBulletinAccessCopy = {
-  'zh-Hant': '此帳號的管理中心權限已自動包含認證會員資格。',
-  'zh-Hans': '此帐号的管理中心权限已自动包含认证会员资格。',
-  en: 'Admin Console access automatically includes verified membership.',
-  ja: '管理画面へのアクセス権により認証会員資格が自動的に付与されます。',
-  ko: '관리자 콘솔 접근 권한에 인증 교인 자격이 자동으로 포함됩니다.',
-} as const
 
 export function UserDetailPage() {
   const { userId } = useParams()
@@ -97,16 +80,6 @@ export function UserDetailPage() {
   const addedRoleIDs = [...selectedRoleIDs].filter((id) => !originalRoleIDs.has(id))
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
-  const verifiedMemberRole = roles.find((role) => role.name === 'verified_member')
-  const selectedPermissions = new Set([
-    ...(detail?.direct_permissions ?? []),
-    ...roles.filter((role) => selectedRoleIDs.has(role.id)).flatMap((role) => role.permissions?.map((permission) => permission.code) ?? []),
-  ])
-  const hasDerivedAdminMembership = Boolean(detail?.is_active && detail.is_email_verified && (canAccessAdmin([...selectedPermissions]) || selectedPermissions.has('presenter:line:manage')))
-  const hasAlternateBulletinAccess = Boolean(
-    detail?.direct_permissions.some((permission) => permission === '*' || permission === 'bulletin:read')
-    || roles.some((role) => role.name !== 'verified_member' && selectedRoleIDs.has(role.id) && role.permissions?.some((permission) => permission.code === '*' || permission.code === 'bulletin:read')),
-  )
   const displayName = [detail?.first_name, detail?.last_name].filter(Boolean).join(' ') || detail?.email || messages.loadingUserDetails
   const canManageUsers = hasPermission(profile, 'users:manage')
   const canDeleteUser = canManageUsers && detail?.id !== profile?.id
@@ -189,13 +162,7 @@ export function UserDetailPage() {
       <header className="editor-page-header user-settings-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{displayName}</h1></div>
-        {canManageUsers ? <div className="editor-header-actions">{verifiedMemberRole ? <Switch
-          label={roleLabel(messages, verifiedMemberRole.name)}
-          description={hasDerivedAdminMembership ? adminBulletinAccessCopy[locale] : hasAlternateBulletinAccess && !selectedRoleIDs.has(verifiedMemberRole.id) ? alternateBulletinAccessCopy[locale] : roleDescription(messages, verifiedMemberRole.name, verifiedMemberRole.description)}
-          isSelected={hasDerivedAdminMembership || selectedRoleIDs.has(verifiedMemberRole.id)}
-          isDisabled={isMutating || hasDerivedAdminMembership}
-          onChange={() => toggleRole(verifiedMemberRole.id)}
-        /> : null}<IconButton aria-label={messages.saveRoleChanges} isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()} icon={<Save size={16} aria-hidden="true" />} /></div> : null}
+        {canManageUsers ? <div className="editor-header-actions"><IconButton aria-label={messages.saveRoleChanges} isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()} icon={<Save size={16} aria-hidden="true" />} /></div> : null}
       </header>
 
       {message ? <p className="notice">{message}</p> : null}
@@ -227,12 +194,13 @@ export function UserDetailPage() {
               <div><h2 id="roles-title">{messages.roles}</h2><p>{messages.roleAssignmentHelp}</p></div>
             </header>
             <div className="role-options">
-              {roles.filter((role) => role.name !== 'verified_member').map((role) => (
-                <label key={role.id} className="role-option">
+              {roles.map((role) => {
+                const description = roleDescription(messages, role.name, role.description)
+                return <label key={role.id} className="role-option">
                   <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers} onChange={() => toggleRole(role.id)} />
-                  <span><strong>{roleLabel(messages, role.name)}</strong><small>{roleDescription(messages, role.name, role.description)}</small></span>
+                  <span><strong>{roleLabel(messages, role.name)}</strong>{description ? <small>{description}</small> : null}</span>
                 </label>
-              ))}
+              })}
             </div>
           </section>
 

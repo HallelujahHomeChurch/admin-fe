@@ -1,18 +1,18 @@
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, CalendarClock, ChevronDown, ClipboardList, FileText, LayoutDashboard, Mail, Menu, Newspaper, ShieldCheck, Users, FolderCog } from 'lucide-react'
+import { BookOpen, Building2, CalendarCheck, CalendarClock, ChevronDown, ClipboardList, FileText, LayoutDashboard, Mail, Menu, Newspaper, ScrollText, ShieldCheck, UserRoundCog, Users, FolderCog, Warehouse } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { readRuntimeConfig } from '../auth/runtime-config'
 import { displayAccountName } from '../lib/account-display'
-import { hasCapability, routeCapabilities } from '../lib/access-control'
+import { hasCapability, hasPermission, routeCapabilities } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
 import { adminUiLocales, localeMetadata, type AdminUiLocale } from '../preferences/preferences'
 import { mobileEditorTitleKey } from '../lib/admin-route-title'
 
 const navGroups = [
-  { label: 'overview', collapsible: false, items: [{ to: '/', label: 'overview', icon: LayoutDashboard }] },
+  { label: 'overview', collapsible: false, items: [{ to: '/', label: 'overview', icon: LayoutDashboard, globalOnly: true }] },
   { label: 'websiteContent', collapsible: true, items: [
     { to: '/content/pages', label: 'siteSettings', icon: FileText, capability: routeCapabilities['/content/pages'] },
     { to: '/content/news', label: 'newsNav', icon: Newspaper, capability: routeCapabilities['/content/news'] },
@@ -25,10 +25,16 @@ const navGroups = [
   { label: 'accountAccess', collapsible: true, items: [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
+    { to: '/memberships', label: 'memberships', icon: Users, capability: routeCapabilities['/memberships'] },
+    { to: '/memberships/organization-units', label: 'organizationUnits', icon: Building2, capability: routeCapabilities['/memberships'] },
+    { to: '/memberships/organization-responsibilities', label: 'organizationResponsibilities', icon: UserRoundCog, capability: routeCapabilities['/memberships'] },
     { to: '/data-requests', label: 'dataRequests', icon: ClipboardList, capability: routeCapabilities['/data-requests'], feature: 'dsr' },
+    { to: '/audit', label: 'auditLog', icon: ScrollText, capability: routeCapabilities['/audit'] },
   ] },
   { label: 'operationsManagement', collapsible: true, items: [
     { to: '/operations/meetings', label: 'meetings', icon: CalendarClock, capability: routeCapabilities['/operations/meetings'] },
+    { to: '/operations/resources', label: 'resources', icon: Warehouse, capability: routeCapabilities['/operations/resources'] },
+    { to: '/operations/reservations', label: 'reservations', icon: CalendarCheck, capability: routeCapabilities['/operations/reservations'] },
     { to: '/operations/media-sync', label: 'mediaSync', icon: FolderCog, capability: routeCapabilities['/operations/media-sync'] },
   ] },
 ] as const
@@ -186,13 +192,13 @@ function HeaderSearch() {
 }
 
 function Navigation({ className = '', dsrEnabled, label = 'Admin', onNavigate }: { className?: string; dsrEnabled: boolean; label?: string; onNavigate?: () => void }) {
-  const { profile } = useAuth()
+  const { operationsAccess, profile } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
   const groups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => (!('capability' in item) || hasCapability(profile, item.capability)) && (!('feature' in item) || item.feature !== 'dsr' || dsrEnabled)),
+      items: group.items.filter((item) => (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess)) && (!('feature' in item) || item.feature !== 'dsr' || dsrEnabled)),
     }))
     .filter((group) => group.items.length > 0)
 

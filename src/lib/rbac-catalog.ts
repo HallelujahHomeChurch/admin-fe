@@ -1,37 +1,46 @@
 import type { AdminMessages } from '../preferences/locale-context'
 
 export const canonicalRoleCodes = [
-  'admin', 'website_editor', 'website_reader', 'notification_editor',
-  'notification_reader', 'iam_editor', 'iam_reader', 'user', 'media_sync_manager',
-  'verified_member',
+  'admin',
+  'page_settings_viewer', 'page_settings_editor', 'page_settings_publisher',
+  'news_viewer', 'news_editor', 'news_publisher',
+  'bulletin_viewer', 'bulletin_editor', 'bulletin_publisher', 'bulletin_investigator',
+  'meeting_viewer', 'meeting_editor', 'resource_viewer', 'resource_editor',
+  'reservation_viewer', 'reservation_approver', 'operations_manager',
+  'membership_viewer', 'membership_manager', 'audit_reader',
+  'notification_editor', 'notification_reader', 'iam_editor', 'iam_reader',
+  'media_sync_manager', 'user',
 ] as const
 
 const roleMessageKeys = {
   admin: 'roleAdmin',
-  website_editor: 'roleWebsiteEditor',
-  website_reader: 'roleWebsiteReader',
+  page_settings_viewer: 'rolePageSettingsViewer', page_settings_editor: 'rolePageSettingsEditor', page_settings_publisher: 'rolePageSettingsPublisher',
+  news_viewer: 'roleNewsViewer', news_editor: 'roleNewsEditor', news_publisher: 'roleNewsPublisher',
+  bulletin_viewer: 'roleBulletinViewer', bulletin_editor: 'roleBulletinEditor', bulletin_publisher: 'roleBulletinPublisher', bulletin_investigator: 'roleBulletinInvestigator',
+  meeting_viewer: 'roleMeetingViewer', meeting_editor: 'roleMeetingEditor',
+  resource_viewer: 'roleResourceViewer', resource_editor: 'roleResourceEditor',
+  reservation_viewer: 'roleReservationViewer', reservation_approver: 'roleReservationApprover', operations_manager: 'roleOperationsManager',
+  membership_viewer: 'roleMembershipViewer', membership_manager: 'roleMembershipManager', audit_reader: 'roleAuditReader',
   notification_editor: 'roleNotificationEditor',
   notification_reader: 'roleNotificationReader',
   iam_editor: 'roleIamEditor',
   iam_reader: 'roleIamReader',
   user: 'roleUser',
   media_sync_manager: 'roleMediaSyncManager',
-  verified_member: 'roleVerifiedMember',
 } as const
 
 const roleDescriptionMessageKeys = {
-  admin: 'roleAdminDescription', website_editor: 'roleWebsiteEditorDescription', website_reader: 'roleWebsiteReaderDescription',
+  admin: 'roleAdminDescription',
   notification_editor: 'roleNotificationEditorDescription', notification_reader: 'roleNotificationReaderDescription',
   iam_editor: 'roleIamEditorDescription', iam_reader: 'roleIamReaderDescription', user: 'roleUserDescription',
   media_sync_manager: 'roleMediaSyncManagerDescription',
-  verified_member: 'roleVerifiedMemberDescription',
 } as const
 
 const permissionMessageKeys = {
   '*': 'permissionWildcard',
-  'cms:read': 'permissionCmsRead',
-  'cms:write': 'permissionCmsWrite',
-  'cms:publish': 'permissionCmsPublish',
+  'cms:pages:read': 'permissionPageSettingsRead', 'cms:pages:write': 'permissionPageSettingsWrite', 'cms:pages:publish': 'permissionPageSettingsPublish',
+  'cms:news:read': 'permissionNewsRead', 'cms:news:write': 'permissionNewsWrite', 'cms:news:publish': 'permissionNewsPublish',
+  'cms:bulletins:read': 'permissionBulletinsRead', 'cms:bulletins:write': 'permissionBulletinsWrite', 'cms:bulletins:publish': 'permissionBulletinsPublish', 'cms:bulletins:investigate': 'permissionBulletinsInvestigate',
   'campaigns:read': 'permissionCampaignsRead',
   'campaigns:write': 'permissionCampaignsWrite',
   'campaigns:send': 'permissionCampaignsSend',
@@ -44,11 +53,59 @@ const permissionMessageKeys = {
   'assets:read': 'permissionAssetsRead',
   'assets:write': 'permissionAssetsWrite',
   'presenter:cloud:manage': 'permissionPresenterCloudManage',
-  'presenter:cloud:use': 'permissionPresenterCloudManage',
   'presenter:line:manage': 'permissionPresenterLineManage',
-  'media-sync:manage': 'permissionPresenterLineManage',
-  'bulletin:read': 'permissionBulletinRead',
+  'dsr:read': 'permissionDsrRead', 'dsr:manage': 'permissionDsrManage',
+  'operations:meetings:read': 'permissionMeetingsRead', 'operations:meetings:write': 'permissionMeetingsWrite',
+  'operations:resources:read': 'permissionResourcesRead', 'operations:resources:write': 'permissionResourcesWrite',
+  'operations:reservations:read': 'permissionReservationsRead', 'operations:reservations:approve': 'permissionReservationsApprove',
+  'memberships:read': 'permissionMembershipsRead', 'memberships:manage': 'permissionMembershipsManage',
+  'audit:read': 'permissionAuditRead',
 } as const
+
+export const capabilityLevels = {
+  pageSettings: { none: [], view: ['cms:pages:read'], edit: ['cms:pages:read', 'cms:pages:write'], publish: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'] },
+  news: { none: [], view: ['cms:news:read'], edit: ['cms:news:read', 'cms:news:write'], publish: ['cms:news:read', 'cms:news:write', 'cms:news:publish'] },
+  bulletins: { none: [], view: ['cms:bulletins:read'], edit: ['cms:bulletins:read', 'cms:bulletins:write'], publish: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:publish'] },
+  meetings: { none: [], view: ['operations:meetings:read'], edit: ['operations:meetings:read', 'operations:meetings:write'] },
+  resources: { none: [], view: ['operations:resources:read'], edit: ['operations:resources:read', 'operations:resources:write'] },
+  reservations: { none: [], view: ['operations:reservations:read'], approve: ['operations:reservations:read', 'operations:reservations:approve'] },
+  memberships: { none: [], view: ['memberships:read'], manage: ['memberships:read', 'memberships:manage'] },
+  campaigns: { none: [], view: ['campaigns:read'], edit: ['campaigns:read', 'campaigns:write'], send: ['campaigns:read', 'campaigns:write', 'campaigns:send'] },
+  users: { none: [], view: ['users:read'], manage: ['users:read', 'users:manage'] },
+  rbac: { none: [], view: ['rbac:read'], manage: ['rbac:read', 'rbac:manage'] },
+  oauth: { none: [], view: ['oauth:read'], manage: ['oauth:read', 'oauth:manage'] },
+  assets: { none: [], view: ['assets:read'], manage: ['assets:read', 'assets:write'] },
+  presenterCloud: { none: [], manage: ['presenter:cloud:manage'] },
+  presenterLine: { none: [], manage: ['presenter:line:manage'] },
+  dsr: { none: [], view: ['dsr:read'], manage: ['dsr:read', 'dsr:manage'] },
+  auditLog: { none: [], view: ['audit:read'] },
+} as const
+
+export type CapabilityKey = keyof typeof capabilityLevels
+export type CapabilityLevel = keyof (typeof capabilityLevels)[CapabilityKey]
+
+export function selectedCapabilityLevel(capability: CapabilityKey, selected: ReadonlySet<string>) {
+  const levels = Object.entries(capabilityLevels[capability]) as Array<[string, readonly string[]]>
+  if (selected.has('*')) return levels.at(-1)![0]
+  return [...levels].reverse().find(([, codes]) => codes.every((code) => selected.has(code)))?.[0] ?? 'none'
+}
+
+export function capabilityCodes(capability: CapabilityKey, level: string): readonly string[] {
+  const levels = capabilityLevels[capability] as Record<string, readonly string[]>
+  return levels[level] ?? []
+}
+
+export function allCapabilityCodes(capability: CapabilityKey) {
+  return new Set(Object.values(capabilityLevels[capability]).flat())
+}
+
+export function isCapabilitySelectionValid(capability: CapabilityKey, selected: ReadonlySet<string>) {
+  if (selected.has('*')) return true
+  const group = allCapabilityCodes(capability)
+  const actual = [...selected].filter((code) => group.has(code))
+  const levels = Object.values(capabilityLevels[capability]) as readonly (readonly string[])[]
+  return levels.some((codes) => codes.length === actual.length && codes.every((code) => selected.has(code)))
+}
 
 export type PermissionGroup = 'website' | 'notifications' | 'iam' | 'assets' | 'presenter' | 'audit' | 'system'
 
@@ -65,14 +122,14 @@ export function permissionGroup(code: string): PermissionGroup {
   if (code.startsWith('campaigns:')) return 'notifications'
   if (code.startsWith('users:') || code.startsWith('rbac:') || code.startsWith('oauth:')) return 'iam'
   if (code.startsWith('assets:')) return 'assets'
-  if (code.startsWith('presenter:') || code.startsWith('media-sync:')) return 'presenter'
+  if (code.startsWith('presenter:')) return 'presenter'
   if (code.startsWith('audit:')) return 'audit'
   return 'system'
 }
 
 export function roleLabel(messages: AdminMessages, code: string) {
   const key = roleMessageKey(code)
-  return key ? messages[key] : code
+  return key ? messages[key] : code.split('_').map((part) => part[0]?.toUpperCase() + part.slice(1)).join(' ')
 }
 
 export function roleDescription(messages: AdminMessages, code: string, fallback = '') {
