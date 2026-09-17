@@ -10,6 +10,10 @@ export type RuntimeConfig = {
   publicSiteUrl: string
 }
 
+export function accountAuthorizeBaseUrl(accountSiteUrl: string) {
+  return `${accountSiteUrl.replace(/\/$/, '')}/api/account/v1`
+}
+
 type EnvLike = Record<string, string | boolean | undefined>
 
 export function readRuntimeConfig(

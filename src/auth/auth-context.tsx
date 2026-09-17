@@ -15,7 +15,7 @@ import { CmsApi } from '../lib/cms-api'
 import { MockAdminApi } from '../lib/mock-api'
 import { MockCmsApi } from '../lib/mock-cms-api'
 import { OperationsApi } from '../lib/operations-api'
-import { readRuntimeConfig, type RuntimeConfig } from './runtime-config'
+import { accountAuthorizeBaseUrl, readRuntimeConfig, type RuntimeConfig } from './runtime-config'
 
 export type AdminApiClient = AdminApi | MockAdminApi
 export type CmsApiClient = CmsApi | MockCmsApi
@@ -96,8 +96,13 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const sessionClient = useMemo(() => createAccountSessionClient({ baseUrl: config.accountApiBaseUrl }), [config.accountApiBaseUrl])
   const authRuntime = useMemo(() => createBrowserAccountAuthRuntime({
     client: sessionClient,
-    oauth: { clientId: config.adminClientId, redirectUri: config.redirectUri, scope: config.oauthScope },
-  }), [config.adminClientId, config.oauthScope, config.redirectUri, sessionClient])
+    oauth: {
+      authorizeBaseUrl: accountAuthorizeBaseUrl(config.accountSiteUrl),
+      clientId: config.adminClientId,
+      redirectUri: config.redirectUri,
+      scope: config.oauthScope,
+    },
+  }), [config.accountSiteUrl, config.adminClientId, config.oauthScope, config.redirectUri, sessionClient])
 
   const runtimeRefresh = useCallback(async (rejectedToken: string) => {
     const token = await authRuntime.refreshAfterUnauthorized(rejectedToken)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { readRuntimeConfig } from './runtime-config'
+import { accountAuthorizeBaseUrl, readRuntimeConfig } from './runtime-config'
 
 describe('readRuntimeConfig', () => {
   it('uses account origin for authorization by default on production admin host', () => {
@@ -12,6 +12,7 @@ describe('readRuntimeConfig', () => {
     expect(config.accountApiBaseUrl).toBe('/api/account/v1')
 		expect(config.hhcWebApiBaseUrl).toBe('/api')
     expect(config.accountSiteUrl).toBe('https://account.alive.org.tw')
+    expect(accountAuthorizeBaseUrl(config.accountSiteUrl)).toBe('https://account.alive.org.tw/api/account/v1')
     expect(config.redirectUri).toBe('https://admin.alive.org.tw/oauth/callback')
     expect(config.adminClientId).toBe('admin-web')
     expect(config.oauthScope).toBe('openid profile email')
