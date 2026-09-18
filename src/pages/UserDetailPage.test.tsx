@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LocaleProvider } from '../preferences/locale-context'
+import { ApiError } from '../lib/api'
 import { UserDetailPage } from './UserDetailPage'
 
 const api = vi.hoisted(() => ({
@@ -195,5 +196,25 @@ describe('UserDetailPage', () => {
     expect(api.deleteUser).toHaveBeenCalledWith('user-42', 'editor@alive.org.tw')
     expect(await screen.findByRole('heading', { name: 'User directory' })).toBeInTheDocument()
     expect(screen.getByText('Account permanently deleted.')).toBeInTheDocument()
+  })
+
+  it('keeps the owner cleanup result as a safe operator message', async () => {
+    api.getUser.mockResolvedValue({
+      ...structuredClone(detail),
+      is_active: false,
+      deletion_eligible_at: new Date(Date.now() - 60_000).toISOString(),
+    })
+    api.deleteUser.mockRejectedValue(new ApiError(409, 'Account cleanup is incomplete', 'ACC_ACCOUNT_DELETE_OWNER_INCOMPLETE', {
+      result: { owner: 'operations', category: 'unavailable' },
+    }))
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    await userEvent.click(screen.getByRole('button', { name: 'Permanently delete' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Type editor@alive.org.tw to confirm' }), 'editor@alive.org.tw')
+    await userEvent.click(screen.getByRole('button', { name: 'Permanently delete' }))
+
+    expect(await screen.findByText('Linked account data could not be cleaned up. The account was not deleted.')).toBeInTheDocument()
+    expect(screen.queryByText('operations')).not.toBeInTheDocument()
   })
 })
