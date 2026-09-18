@@ -36,7 +36,6 @@ const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((module) => 
 const MembershipListPage = lazy(() => import('./pages/memberships/MembershipListPage').then((module) => ({ default: module.MembershipListPage })))
 const MembershipDetailPage = lazy(() => import('./pages/memberships/MembershipDetailPage').then((module) => ({ default: module.MembershipDetailPage })))
 const OrgUnitPage = lazy(() => import('./pages/operations/OrgUnitPage').then((module) => ({ default: module.OrgUnitPage })))
-const OrgResponsibilityPage = lazy(() => import('./pages/operations/OrgResponsibilityPage').then((module) => ({ default: module.OrgResponsibilityPage })))
 
 type AppProps = {
   config?: Partial<RuntimeConfig>
@@ -91,7 +90,6 @@ function AppRoutes() {
               <Route element={<RequireCapability capability={routeCapabilities['/memberships']} />}>
                 <Route path="/memberships" element={<Deferred><MembershipListPage /></Deferred>} />
                 <Route path="/memberships/organization-units" element={<Deferred><OrgUnitPage /></Deferred>} />
-                <Route path="/memberships/organization-responsibilities" element={<Deferred><OrgResponsibilityPage /></Deferred>} />
                 <Route path="/memberships/:userId" element={<Deferred><MembershipDetailPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/meetings']} />}>

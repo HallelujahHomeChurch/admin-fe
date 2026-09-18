@@ -8,7 +8,7 @@ import { useAuth } from '../../auth/auth-context'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({
-  useLocale: () => ({ messages: new Proxy({}, { get: (_target, key) => String(key) }) }),
+  useLocale: () => ({ locale: 'en', messages: new Proxy({}, { get: (_target, key) => String(key) }) }),
 }))
 
 const api = {
