@@ -10,7 +10,6 @@ import { useLocale, type AdminMessages } from '../preferences/locale-context'
 const requestTypes: DSRRequestType[] = ['access_export', 'correction', 'restrict_processing', 'erasure']
 const requestStatuses: DSRRequestStatus[] = ['submitted', 'in_review', 'processing', 'action_required', 'completed', 'rejected', 'cancelled']
 const rejectionReasons = ['DSR_IDENTITY_UNVERIFIED', 'DSR_REQUEST_OUT_OF_SCOPE', 'DSR_REQUEST_DUPLICATE', 'DSR_REQUEST_INVALID'] as const
-const resolutionReasons = ['DSR_CORRECTION_APPLIED', 'DSR_REQUEST_OUT_OF_SCOPE', 'DSR_OWNER_ACTION_REQUIRED'] as const
 const pageSize = 20
 
 export function DataRequestsPage() {
@@ -148,8 +147,14 @@ function ReasonDialog({ label, messages, onConfirm, reasons, title }: { label: s
 
 function ResolutionDialog({ execution, messages, onConfirm }: { execution: DSRExecution; messages: AdminMessages; onConfirm: (status: 'succeeded' | 'failed' | 'not_applicable', reason: string, close: () => void) => void }) {
   const [status, setStatus] = useState<'succeeded' | 'failed' | 'not_applicable'>('succeeded')
-  const [reason, setReason] = useState<string>(resolutionReasons[0])
-  return <Dialog trigger={<Button size="sm" variant="outline">{messages.resolve}</Button>} title={messages.resolveExecution}>{(close) => <div className="data-request-dialog"><Select label={messages.outcome} items={[{ id: 'succeeded', label: messages.dsrExecutionSucceeded }, { id: 'failed', label: messages.dsrExecutionFailed }, { id: 'not_applicable', label: messages.dsrExecutionNotApplicable }]} selectedKey={status} onSelectionChange={(value) => setStatus(value as typeof status)} /><Select label={messages.reason} items={resolutionReasons.map((value) => ({ id: value, label: reasonLabel(messages, value) }))} selectedKey={reason} onSelectionChange={setReason} /><div className="hhc-dialog__actions"><Button variant="secondary" onPress={close}>{messages.cancel}</Button><Button onPress={() => onConfirm(status, reason, close)}>{messages.resolveExecution}</Button></div><span className="sr-only">{execution.owner}</span></div>}</Dialog>
+  const [reason, setReason] = useState<string>(() => resolutionReasons(execution, 'succeeded')[0])
+  return <Dialog trigger={<Button size="sm" variant="outline">{messages.resolve}</Button>} title={messages.resolveExecution}>{(close) => <div className="data-request-dialog"><Select label={messages.outcome} items={[{ id: 'succeeded', label: messages.dsrExecutionSucceeded }, { id: 'failed', label: messages.dsrExecutionFailed }, { id: 'not_applicable', label: messages.dsrExecutionNotApplicable }]} selectedKey={status} onSelectionChange={(value) => { const next = value as typeof status; setStatus(next); setReason(resolutionReasons(execution, next)[0]) }} /><Select label={messages.reason} items={resolutionReasons(execution, status).map((value) => ({ id: value, label: reasonLabel(messages, value) }))} selectedKey={reason} onSelectionChange={setReason} /><div className="hhc-dialog__actions"><Button variant="secondary" onPress={close}>{messages.cancel}</Button><Button onPress={() => onConfirm(status, reason, close)}>{messages.resolveExecution}</Button></div><span className="sr-only">{execution.owner}</span></div>}</Dialog>
+}
+
+function resolutionReasons(execution: DSRExecution, status: 'succeeded' | 'failed' | 'not_applicable') {
+  if (status === 'failed') return ['DSR_OWNER_ACTION_REQUIRED']
+  if (status === 'not_applicable') return ['DSR_REQUEST_OUT_OF_SCOPE']
+  return [execution.action === 'export' ? 'DSR_WEBSITE_MANUAL_CHECK_COMPLETED' : 'DSR_WEBSITE_CORRECTION_APPLIED']
 }
 
 function enumParam<T extends string>(value: string | null, values: readonly T[]): T | undefined { return values.includes(value as T) ? value as T : undefined }
@@ -161,4 +166,4 @@ function statusLabel(messages: AdminMessages, value: DSRRequestStatus) { switch 
 function executionLabel(messages: AdminMessages, value: DSRExecutionStatus) { switch (value) { case 'pending': return messages.dsrExecutionPending; case 'running': return messages.dsrExecutionRunning; case 'succeeded': return messages.dsrExecutionSucceeded; case 'failed': return messages.dsrExecutionFailed; case 'manual': return messages.dsrExecutionManual; case 'not_applicable': return messages.dsrExecutionNotApplicable } }
 function statusTone(value: DSRRequestStatus) { return value === 'completed' ? 'success' : value === 'rejected' || value === 'cancelled' ? 'danger' : value === 'action_required' ? 'warning' : 'neutral' }
 function executionTone(value: DSRExecutionStatus) { return value === 'succeeded' ? 'success' : value === 'failed' ? 'danger' : value === 'manual' ? 'warning' : 'neutral' }
-function reasonLabel(messages: AdminMessages, value: string) { switch (value) { case 'DSR_IDENTITY_UNVERIFIED': return messages.dsrReasonIdentityUnverified; case 'DSR_REQUEST_OUT_OF_SCOPE': return messages.dsrReasonOutOfScope; case 'DSR_REQUEST_DUPLICATE': return messages.dsrReasonDuplicate; case 'DSR_REQUEST_INVALID': return messages.dsrReasonInvalid; case 'DSR_CORRECTION_APPLIED': return messages.dsrReasonCorrectionApplied; case 'DSR_OWNER_ACTION_REQUIRED': return messages.dsrReasonOwnerActionRequired; case 'DSR_WEBSITE_MANUAL_REVIEW_REQUIRED': return messages.dsrReasonWebsiteManualReview; default: return value } }
+function reasonLabel(messages: AdminMessages, value: string) { switch (value) { case 'DSR_IDENTITY_UNVERIFIED': return messages.dsrReasonIdentityUnverified; case 'DSR_REQUEST_OUT_OF_SCOPE': return messages.dsrReasonOutOfScope; case 'DSR_REQUEST_DUPLICATE': return messages.dsrReasonDuplicate; case 'DSR_REQUEST_INVALID': return messages.dsrReasonInvalid; case 'DSR_CORRECTION_APPLIED': return messages.dsrReasonCorrectionApplied; case 'DSR_OWNER_ACTION_REQUIRED': return messages.dsrReasonOwnerActionRequired; case 'DSR_WEBSITE_MANUAL_REVIEW_REQUIRED': return messages.dsrReasonWebsiteManualReview; case 'DSR_WEBSITE_MANUAL_CHECK_COMPLETED': return messages.dsrReasonWebsiteManualCheckCompleted; case 'DSR_WEBSITE_CORRECTION_APPLIED': return messages.dsrReasonWebsiteCorrectionApplied; default: return value } }

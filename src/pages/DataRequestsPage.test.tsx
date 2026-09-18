@@ -140,6 +140,27 @@ describe('DataRequestsPage', () => {
     })
   })
 
+  it('records a completed website export review with its exact reason code', async () => {
+    const exportRequest: DSRRequest = {
+      ...resolvableRequest,
+      request_type: 'access_export',
+      executions: [{ ...resolvableRequest.executions![0], action: 'export' }],
+    }
+    api.listDSRRequests.mockResolvedValue({ requests: [exportRequest], page: 1, per_page: 20 })
+    api.getDSRRequest.mockResolvedValue(exportRequest)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /019c-request-resolve/ }))
+    await screen.findByRole('heading', { name: 'Request details' })
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Resolve owner execution' })
+    expect(within(dialog).getByLabelText('Reason')).toHaveTextContent('Website data review completed')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve owner execution' }))
+
+    expect(api.resolveDSRExecution).toHaveBeenCalledWith('019c-request-resolve', 'website_manual', {
+      version: 7, action: 'export', expectedAttempt: 0, status: 'succeeded', reasonCodes: ['DSR_WEBSITE_MANUAL_CHECK_COMPLETED'],
+    })
+  })
+
   it('sends optimistic version and structured reason code', async () => {
     renderPage()
     await openRequest()
