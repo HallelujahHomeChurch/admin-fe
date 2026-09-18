@@ -83,13 +83,15 @@ describe('App', () => {
 		expect(await screen.findByRole('heading', { name: 'Data requests' })).toBeInTheDocument()
 		expect(screen.getByRole('link', { name: 'Data requests' })).toBeInTheDocument()
 	})
-	it('shows the hosted sign-in entry when the admin host has no session', async () => {
+	it('starts hosted sign-in when the admin host has no session', async () => {
 		const fetcher = vi.fn()
 			.mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: false }), {
 				status: 200,
 				headers: { 'content-type': 'application/json' },
 			}))
 		vi.stubGlobal('fetch', fetcher)
+		const assign = vi.fn()
+		vi.stubGlobal('location', { href: 'http://localhost:5175/users?page=2#detail', origin: 'http://localhost:5175', assign })
 		const navigateExternal = vi.fn()
 		window.history.pushState({}, '', '/users?page=2#detail')
 
@@ -105,7 +107,9 @@ describe('App', () => {
 			</StrictMode>,
 		)
 
-		expect(await screen.findByText('Sign in required')).toBeInTheDocument()
+		await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+		expect(new URL(assign.mock.calls[0][0]).pathname).toBe('/api/account/v1/oauth/authorize')
+		expect(screen.queryByText('Sign in required')).not.toBeInTheDocument()
 		expect(navigateExternal).not.toHaveBeenCalled()
 		expect(fetcher).toHaveBeenCalledTimes(1)
 	})
@@ -296,14 +300,27 @@ describe('App', () => {
 		))
 	})
 
-	it('keeps the signed-out admin entry stable until the user continues', async () => {
+	it('sends a signed-out admin entry to the hosted Account login flow', async () => {
 		const fetcher = vi.fn()
+		const assign = vi.fn()
 		vi.stubGlobal('fetch', fetcher)
+		vi.stubGlobal('location', {
+			href: 'http://localhost:5175/login?signed_out=1',
+			origin: 'http://localhost:5175',
+			pathname: '/login',
+			search: '?signed_out=1',
+			hash: '',
+			assign,
+		})
 		window.history.pushState({}, '', '/login?signed_out=1')
 
-		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
+		render(<App config={{ mockApi: false, accountSiteUrl: 'https://account.alive.org.tw' }} navigateExternal={vi.fn()} />)
 
-		expect(await screen.findByRole('heading', { name: 'HHC Admin' })).toBeInTheDocument()
+		await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+		const [destination] = assign.mock.calls[0]
+		expect(new URL(destination).origin).toBe('https://account.alive.org.tw')
+		expect(new URL(destination).pathname).toBe('/api/account/v1/oauth/authorize')
+		expect(screen.queryByRole('heading', { name: 'HHC Admin' })).not.toBeInTheDocument()
 		expect(fetcher).not.toHaveBeenCalled()
 	})
 
@@ -329,11 +346,10 @@ describe('App', () => {
 		expect(screen.getByText('登入已取消。')).toBeInTheDocument()
 		expect(screen.getByRole('button', { name: '再試一次' })).toBeInTheDocument()
 	})
-  it('enters the protected console after mocked sign-in', async () => {
+  it('enters the protected console after the automatic mocked handoff', async () => {
     window.history.pushState({}, '', '/login')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Continue with HHC account' }))
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
   })
 
@@ -1036,9 +1052,12 @@ describe('App', () => {
 			expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
 
 			document.cookie = 'hhc_sso_hint=0; Path=/'
+			const assign = vi.fn()
+			vi.stubGlobal('location', { href: 'http://localhost:5175/login', origin: 'http://localhost:5175', assign })
 			window.dispatchEvent(new Event('focus'))
 
-			expect(await screen.findByRole('heading', { name: 'Sign in required' })).toBeInTheDocument()
+			await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+			expect(new URL(assign.mock.calls[0][0]).pathname).toBe('/api/account/v1/oauth/authorize')
 			expect(navigateExternal).not.toHaveBeenCalled()
 			expect(requests.some((url) => url.endsWith('/session/logout-all'))).toBe(true)
 		})
@@ -1067,10 +1086,12 @@ describe('App', () => {
 
 			expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
 			await new Promise((resolve) => setTimeout(resolve, 0))
+			const assign = vi.fn()
+			vi.stubGlobal('location', { href: 'http://localhost:5175/login', origin: 'http://localhost:5175', assign })
 			window.dispatchEvent(new Event('focus'))
 
-			expect(await screen.findByRole('heading', { name: 'HHC Admin' })).toBeInTheDocument()
-			expect(screen.getByText('Sign in required')).toBeInTheDocument()
+			await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+			expect(new URL(assign.mock.calls[0][0]).pathname).toBe('/api/account/v1/oauth/authorize')
 			expect(navigateExternal).not.toHaveBeenCalled()
 		})
 
