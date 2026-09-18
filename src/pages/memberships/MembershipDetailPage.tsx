@@ -12,6 +12,13 @@ const entitlementCodes = ['bulletin.general.zh-Hant.access', 'bulletin.general.z
 type EntitlementCode = typeof entitlementCodes[number]
 const roles = ['pastor', 'family_leader', 'small_group_leader', 'meeting_manager', 'resource_manager', 'reservation_approver'] as const
 const pastoralRoles = new Set<OrgRoleAssignmentInput['role']>(['pastor', 'family_leader', 'small_group_leader'])
+const statusCopy = {
+  'zh-Hant': { active: '有效', pending: '待審核', rejected: '未通過', revoked: '已撤銷', expired: '已到期', left: '已離開' },
+  'zh-Hans': { active: '有效', pending: '待审核', rejected: '未通过', revoked: '已撤销', expired: '已到期', left: '已离开' },
+  en: { active: 'Active', pending: 'Pending', rejected: 'Rejected', revoked: 'Revoked', expired: 'Expired', left: 'Left' },
+  ja: { active: '有効', pending: '審査待ち', rejected: '却下', revoked: '取り消し済み', expired: '期限切れ', left: '退会済み' },
+  ko: { active: '유효', pending: '검토 대기', rejected: '거절됨', revoked: '철회됨', expired: '만료됨', left: '탈퇴함' },
+} as const
 
 const copy = {
   'zh-Hant': {
@@ -105,6 +112,7 @@ export function MembershipDetailPage() {
   const activeQualification = qualifications.some((item) => item.status === 'active')
   const unitNames = new Map(units.map((unit) => [unit.id, unit.name]))
   const pastoralResponsibilityBlocked = pastoralRoles.has(responsibilityDraft.role) && !activeQualification
+  const statusLabel = (status: string) => (statusCopy[locale] as Record<string, string>)[status] ?? status
 
   async function createMembership() {
     if (!membershipDraft.orgUnitId || !membershipDraft.validFrom) return
@@ -146,7 +154,7 @@ export function MembershipDetailPage() {
         <header><div><h2 id="qualification-title">{labels.qualification}</h2><p>{labels.qualificationHelp}</p></div>
           {canManage && !qualifications.some((item) => item.status === 'pending' || item.status === 'active') ? <AlertDialog trigger={<Button size="sm"><Plus size={15} aria-hidden="true" />{labels.createQualification}</Button>} title={`${labels.createQualification}?`} description={email} confirmLabel={labels.createQualification} cancelLabel={labels.cancel} onConfirm={createQualification} /> : null}
         </header>
-        <div className="member-status-list">{qualifications.length ? qualifications.map((item) => <div key={item.id}><StatusBadge tone={item.status === 'active' ? 'success' : 'warning'}>{item.status}</StatusBadge>{canManage && item.status === 'pending' ? <AlertDialog trigger={<Button size="sm">{labels.approve}</Button>} title={`${labels.approve} ${labels.qualification}?`} description={email} confirmLabel={labels.approve} cancelLabel={labels.cancel} onConfirm={() => approve(item)} /> : null}</div>) : <p className="muted-copy">{labels.absent}</p>}</div>
+        <div className="member-status-list">{qualifications.length ? qualifications.map((item) => <div key={item.id}><StatusBadge tone={item.status === 'active' ? 'success' : 'warning'}>{statusLabel(item.status)}</StatusBadge>{canManage && item.status === 'pending' ? <AlertDialog trigger={<Button size="sm">{labels.approve}</Button>} title={`${labels.approve} ${labels.qualification}?`} description={email} confirmLabel={labels.approve} cancelLabel={labels.cancel} onConfirm={() => approve(item)} /> : null}</div>) : <p className="muted-copy">{labels.absent}</p>}</div>
       </section>
 
       <section className="user-settings-section" aria-labelledby="entitlements-title">
@@ -167,7 +175,7 @@ export function MembershipDetailPage() {
           <label className="member-checkbox"><input checked={membershipDraft.isPrimary} type="checkbox" onChange={(event) => setMembershipDraft({ ...membershipDraft, isPrimary: event.target.checked })} /> {labels.primary}</label>
           <div className="modal-actions"><Button type="button" variant="secondary" onPress={() => setCreatingMembership(false)}>{labels.cancel}</Button><Button type="submit" isDisabled={!membershipDraft.orgUnitId || !membershipDraft.validFrom}>{labels.saveMembership}</Button></div>
         </form> : null}
-        <DataTableFrame><table className="data-table member-detail-table"><thead><tr><th>{labels.unit}</th><th>{labels.primary}</th><th>{labels.from}</th><th>{labels.to}</th><th>{labels.status}</th></tr></thead><tbody>{memberships.map((item) => <tr key={item.id}><td><strong>{unitNames.get(item.orgUnitId) ?? item.orgUnitId}</strong></td><td>{item.isPrimary ? '✓' : '—'}</td><td>{new Date(item.validFrom).toLocaleDateString(locale)}</td><td>{item.validTo ? new Date(item.validTo).toLocaleDateString(locale) : '—'}</td><td><StatusBadge tone={item.status === 'active' ? 'success' : 'neutral'}>{item.status}</StatusBadge></td></tr>)}{!memberships.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.emptyMemberships}</td></tr> : null}</tbody></table></DataTableFrame>
+        <DataTableFrame><table className="data-table member-detail-table"><thead><tr><th>{labels.unit}</th><th>{labels.primary}</th><th>{labels.from}</th><th>{labels.to}</th><th>{labels.status}</th></tr></thead><tbody>{memberships.map((item) => <tr key={item.id}><td><strong>{unitNames.get(item.orgUnitId) ?? item.orgUnitId}</strong></td><td>{item.isPrimary ? '✓' : '—'}</td><td>{new Date(item.validFrom).toLocaleDateString(locale)}</td><td>{item.validTo ? new Date(item.validTo).toLocaleDateString(locale) : '—'}</td><td><StatusBadge tone={item.status === 'active' ? 'success' : 'neutral'}>{statusLabel(item.status)}</StatusBadge></td></tr>)}{!memberships.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.emptyMemberships}</td></tr> : null}</tbody></table></DataTableFrame>
       </section>
 
       <section className="user-settings-section user-settings-section--wide" aria-labelledby="responsibilities-title">
@@ -180,7 +188,7 @@ export function MembershipDetailPage() {
           {pastoralResponsibilityBlocked ? <p className="member-form-hint" role="note">{labels.qualificationRequired}</p> : null}
           <div className="modal-actions"><Button type="button" variant="secondary" onPress={() => setCreatingResponsibility(false)}>{labels.cancel}</Button><AlertDialog trigger={<Button type="button" isDisabled={!responsibilityDraft.orgUnitId || !responsibilityDraft.validFrom || pastoralResponsibilityBlocked}>{labels.saveResponsibility}</Button>} title={labels.confirmResponsibility} description={`${email} · ${unitNames.get(responsibilityDraft.orgUnitId) ?? responsibilityDraft.orgUnitId} · ${labels.roleLabels[responsibilityDraft.role]}`} confirmLabel={labels.saveResponsibility} cancelLabel={labels.cancel} onConfirm={createResponsibility} /></div>
         </form> : null}
-        <DataTableFrame><table className="data-table member-detail-table"><thead><tr><th>{labels.responsibility}</th><th>{labels.unit}</th><th>{labels.from}</th><th>{labels.to}</th><th>{labels.status}</th><th className="data-table-actions"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>{responsibilities.map((item) => <tr key={item.id}><td><strong>{labels.roleLabels[item.role]}</strong></td><td>{unitNames.get(item.orgUnitId) ?? item.orgUnitId}</td><td>{new Date(item.validFrom).toLocaleDateString(locale)}</td><td>{item.validTo ? new Date(item.validTo).toLocaleDateString(locale) : '—'}</td><td><StatusBadge tone={item.status === 'active' ? 'success' : 'neutral'}>{item.status}</StatusBadge></td><td className="data-table-actions">{canManage && item.status === 'active' ? <AlertDialog trigger={<Button size="sm" variant="danger">{labels.revoke}</Button>} title={`${labels.revoke} ${labels.responsibility}?`} description={`${labels.roleLabels[item.role]} · ${unitNames.get(item.orgUnitId) ?? item.orgUnitId}`} confirmLabel={labels.revoke} cancelLabel={labels.cancel} confirmVariant="danger" onConfirm={() => mutate(() => operationsApi.revokeOrgRoleAssignment(item.id, item.version))} /> : null}</td></tr>)}{!responsibilities.length ? <tr><td className="empty-table-cell" colSpan={6}>{labels.emptyResponsibilities}</td></tr> : null}</tbody></table></DataTableFrame>
+        <DataTableFrame><table className="data-table member-detail-table"><thead><tr><th>{labels.responsibility}</th><th>{labels.unit}</th><th>{labels.from}</th><th>{labels.to}</th><th>{labels.status}</th><th className="data-table-actions"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>{responsibilities.map((item) => <tr key={item.id}><td><strong>{labels.roleLabels[item.role]}</strong></td><td>{unitNames.get(item.orgUnitId) ?? item.orgUnitId}</td><td>{new Date(item.validFrom).toLocaleDateString(locale)}</td><td>{item.validTo ? new Date(item.validTo).toLocaleDateString(locale) : '—'}</td><td><StatusBadge tone={item.status === 'active' ? 'success' : 'neutral'}>{statusLabel(item.status)}</StatusBadge></td><td className="data-table-actions">{canManage && item.status === 'active' ? <AlertDialog trigger={<Button size="sm" variant="danger">{labels.revoke}</Button>} title={`${labels.revoke} ${labels.responsibility}?`} description={`${labels.roleLabels[item.role]} · ${unitNames.get(item.orgUnitId) ?? item.orgUnitId}`} confirmLabel={labels.revoke} cancelLabel={labels.cancel} confirmVariant="danger" onConfirm={() => mutate(() => operationsApi.revokeOrgRoleAssignment(item.id, item.version))} /> : null}</td></tr>)}{!responsibilities.length ? <tr><td className="empty-table-cell" colSpan={6}>{labels.emptyResponsibilities}</td></tr> : null}</tbody></table></DataTableFrame>
       </section>
     </div> : null}
   </section>

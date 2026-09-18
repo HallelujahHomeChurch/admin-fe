@@ -41,4 +41,5 @@ it('keeps organization responsibilities in the member profile', async () => {
   expect(await screen.findByRole('heading', { name: 'Organization responsibilities' })).toBeInTheDocument()
   expect(screen.getByText('Family leader')).toBeInTheDocument()
   expect(screen.getByText('North Family')).toBeInTheDocument()
+  expect(screen.getAllByText('Active')).toHaveLength(2)
 })
