@@ -98,11 +98,12 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     client: sessionClient,
     oauth: {
       authorizeBaseUrl: accountAuthorizeBaseUrl(config.accountSiteUrl),
+      tokenBaseUrl: config.accountApiBaseUrl,
       clientId: config.adminClientId,
       redirectUri: config.redirectUri,
       scope: config.oauthScope,
     },
-  }), [config.accountSiteUrl, config.adminClientId, config.oauthScope, config.redirectUri, sessionClient])
+  }), [config.accountApiBaseUrl, config.accountSiteUrl, config.adminClientId, config.oauthScope, config.redirectUri, sessionClient])
 
   const runtimeRefresh = useCallback(async (rejectedToken: string) => {
     const token = await authRuntime.refreshAfterUnauthorized(rejectedToken)
