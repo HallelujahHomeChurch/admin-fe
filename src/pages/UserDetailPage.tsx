@@ -150,7 +150,7 @@ export function UserDetailPage() {
         ACC_ACCOUNT_DELETE_ACTIVE: messages.deleteAccountActiveError,
         ACC_ACCOUNT_DELETE_EMAIL_MISMATCH: messages.deleteAccountEmailError,
         ACC_ACCOUNT_DELETE_GRACE: messages.deleteAccountGraceError,
-        ACC_ACCOUNT_DELETE_CLEANUP: messages.deleteAccountCleanupError,
+        ACC_ACCOUNT_DELETE_OWNER_INCOMPLETE: messages.deleteAccountCleanupError,
       }[key ?? ''] ?? messages.deleteAccountError)
     } finally {
       setMutating(false)
