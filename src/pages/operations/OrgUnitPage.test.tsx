@@ -8,12 +8,14 @@ import { OrgUnitPage } from './OrgUnitPage'
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
 
-const operationsApi = { listChurchUnits: vi.fn(), createChurchUnit: vi.fn() }
+const operationsApi = { listChurchUnits: vi.fn(), listOrgRoleAssignments: vi.fn(), createChurchUnit: vi.fn() }
+const api = { getMembershipDirectoryUser: vi.fn() }
 beforeEach(() => {
   vi.resetAllMocks()
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', key: 'main', kind: 'congregation', name: 'Main Church', status: 'active', version: 1 }])
+  operationsApi.listOrgRoleAssignments.mockResolvedValue([])
   operationsApi.createChurchUnit.mockResolvedValue({})
-  vi.mocked(useAuth).mockReturnValue({ operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ api, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
 })
 
 it('creates a child organization unit with an explicit kind and parent', async () => {

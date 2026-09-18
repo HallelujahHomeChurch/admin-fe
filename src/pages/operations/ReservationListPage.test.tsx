@@ -12,6 +12,7 @@ const operationsApi = {
   listResourceReservations: vi.fn(), getOperationOptions: vi.fn(), listOperationsResources: vi.fn(), approveResourceReservation: vi.fn(),
   rejectResourceReservation: vi.fn(), cancelResourceReservation: vi.fn(), getResourceReservation: vi.fn(),
 }
+const api = { getMembershipDirectoryUser: vi.fn() }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -19,14 +20,15 @@ beforeEach(() => {
   operationsApi.getOperationOptions.mockResolvedValue({ orgUnits: [], resources: [{ id: 'resource-1', name: 'Sanctuary' }] })
   operationsApi.approveResourceReservation.mockResolvedValue({ id: 'reservation-1', status: 'approved', version: 4 })
   operationsApi.getResourceReservation.mockResolvedValue({ id: 'reservation-1', resourceId: 'resource-1', requesterUserId: 'user-1', purpose: 'Choir practice', startsAt: '2026-09-20T02:00:00Z', endsAt: '2026-09-20T04:00:00Z', status: 'requested', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T01:00:00Z', version: 3 })
-  vi.mocked(useAuth).mockReturnValue({ operationsApi, profile: { permissions: ['operations:reservations:read', 'operations:reservations:approve'] }, operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], qualifications: [], entitlements: [], version: '1' } } } as never)
+  api.getMembershipDirectoryUser.mockResolvedValue({ id: 'user-1', email: 'member@example.test' })
+  vi.mocked(useAuth).mockReturnValue({ api, operationsApi, profile: { permissions: ['operations:reservations:read', 'operations:reservations:approve'] }, operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], qualifications: [], entitlements: [], version: '1' } } } as never)
 })
 
 it('loads reservation detail only when requested', async () => {
   render(<ReservationListPage />)
   await userEvent.click(await screen.findByRole('button', { name: 'View Choir practice' }))
   expect(operationsApi.getResourceReservation).toHaveBeenCalledWith('reservation-1')
-  expect(await screen.findByRole('dialog', { name: 'Reservation details' })).toHaveTextContent('user-1')
+  expect(await screen.findByRole('dialog', { name: 'Reservation details' })).toHaveTextContent('member@example.test')
 })
 
 it('shows scope-filtered requests and approves with the current version', async () => {

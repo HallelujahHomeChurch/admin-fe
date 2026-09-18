@@ -418,6 +418,21 @@ textarea:focus-visible {
 .bulletin-list-page { grid-template-rows: auto auto minmax(0, 1fr); }
 .bulletin-list-page:has(> .error-notice) { grid-template-rows: auto auto auto minmax(0, 1fr); }
 
+.operations-meeting-list,
+.operations-resource-list {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.operations-meeting-list:has(> .error-notice),
+.operations-resource-list:has(> .operations-form-grid),
+.operations-resource-list:has(> [role="alert"]) {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.operations-resource-list:has(> .operations-form-grid):has(> [role="alert"]) {
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+}
+
 .list-toolbar,
 .toolbar-left,
 .table-row-actions,
@@ -571,6 +586,14 @@ textarea:focus-visible {
   font-size: clamp(28px, 3vw, 38px);
   font-weight: 760;
   letter-spacing: 0;
+}
+
+.page-header p {
+  max-width: 760px;
+  margin: 6px 0 0;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.55;
 }
 
 .eyebrow {
@@ -2674,6 +2697,24 @@ textarea:focus-visible {
   font-weight: 650;
 }
 
+.editor-title-group > p:last-child {
+  max-width: 680px;
+  margin: 5px 0 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.member-detail-page .editor-title-group {
+  display: grid;
+  align-items: start;
+  gap: 2px;
+}
+
+.member-detail-page .editor-title-group .eyebrow {
+  margin: 0;
+}
+
 .user-settings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2818,6 +2859,172 @@ textarea:focus-visible {
   border-radius: 6px;
   background: var(--color-paper-raised);
   padding: 10px 12px;
+}
+
+/* Membership and organization management reuse the Admin list/detail grammar. */
+.membership-list-page {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.membership-list-page:has(> .error-notice),
+.organization-units-page:has(> .error-notice) {
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+}
+
+.member-lookup {
+  display: grid;
+  grid-template-columns: minmax(180px, .7fr) minmax(320px, 1.3fr);
+  align-items: end;
+  gap: 20px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper);
+  padding: 18px;
+}
+
+.member-lookup h2,
+.member-lookup p,
+.membership-list-page .list-toolbar h2 {
+  margin: 0;
+}
+
+.member-lookup h2,
+.membership-list-page .list-toolbar h2 {
+  font-size: 16px;
+}
+
+.member-lookup p {
+  margin-top: 5px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.member-lookup-controls {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.member-status-list,
+.member-benefit-list {
+  display: grid;
+  gap: 0;
+  margin-top: 16px;
+}
+
+.member-status-list > div,
+.member-benefit-list > div {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--color-line);
+  padding: 9px 0;
+}
+
+.member-benefit-list > div > span {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.member-inline-form {
+  margin-top: 18px;
+  border-top: 1px solid var(--color-line);
+  padding-top: 18px;
+}
+
+.member-inline-form .modal-actions,
+.member-inline-form .member-form-hint {
+  grid-column: 1 / -1;
+}
+
+.member-checkbox {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  align-self: end;
+  gap: 8px;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 680;
+}
+
+.member-checkbox input { accent-color: var(--color-primary); }
+
+.member-form-hint {
+  margin: 0;
+  border-left: 3px solid var(--color-warning);
+  color: var(--color-muted);
+  padding-left: 10px;
+  font-size: 13px;
+}
+
+.member-detail-table {
+  min-width: 680px;
+  margin-top: 18px;
+}
+
+.organization-units-page {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.organization-units-page:has(> .organization-unit-form) {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.organization-unit-form {
+  margin-bottom: 0;
+}
+
+.organization-unit-name {
+  display: grid;
+  gap: 2px;
+  border-left: 1px solid var(--color-line-strong);
+}
+
+.organization-unit-name code {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.responsibility-chips {
+  display: flex;
+  max-width: 520px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.responsibility-chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  color: var(--color-ink);
+  background: var(--color-paper-raised);
+  padding: 5px 8px;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.responsibility-chips a:hover,
+.responsibility-chips a:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.responsibility-chips a:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.responsibility-chips span {
+  color: var(--color-muted);
+  font-size: 11px;
 }
 
 .user-settings-danger {
@@ -3220,6 +3427,41 @@ textarea:focus-visible {
   .operations-form-grid,
   .media-sync-config-grid {
     grid-template-columns: 1fr;
+  }
+
+  .member-lookup,
+  .member-lookup-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .member-lookup-controls .hhc-button {
+    width: 100%;
+  }
+
+  .membership-table {
+    min-width: 0;
+  }
+
+  .membership-table th:nth-child(2),
+  .membership-table td:nth-child(2),
+  .membership-table th:nth-child(3),
+  .membership-table td:nth-child(3) {
+    display: none;
+  }
+
+  .membership-table .empty-table-cell {
+    display: table-cell;
+    white-space: normal;
+  }
+
+  .member-detail-page .user-settings-section > header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .member-inline-form .modal-actions,
+  .member-inline-form .member-form-hint {
+    grid-column: 1;
   }
 
   .operations-editor-card {

@@ -6,8 +6,13 @@ import { useAuth } from '../auth/auth-context'
 export function AdminUserPicker({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (id: string) => void }) {
   const { api } = useAuth()
   const [query, setQuery] = useState('')
+  const [selectedLabel, setSelectedLabel] = useState('')
   const [items, setItems] = useState<SearchableSelectItem[]>([])
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!value) setSelectedLabel('')
+  }, [value])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -21,5 +26,5 @@ export function AdminUserPicker({ label, placeholder, value, onChange }: { label
     return () => { window.clearTimeout(timer); controller.abort() }
   }, [api, query])
 
-  return <SearchableSelect emptyText="—" inputValue={query} isLoading={loading} items={items} label={label} loadingText="…" placeholder={value ? query : placeholder} sectionLabels={{ user: label }} onInputChange={setQuery} onSelectionChange={(id) => { onChange(id); setQuery(items.find((item) => item.id === id)?.label ?? '') }} />
+  return <SearchableSelect emptyText="—" inputValue={query} isLoading={loading} items={items} label={label} loadingText="…" placeholder={selectedLabel || placeholder} sectionLabels={{ user: label }} onInputChange={setQuery} onSelectionChange={(id) => { setSelectedLabel(items.find((item) => item.id === id)?.label ?? ''); onChange(id) }} />
 }

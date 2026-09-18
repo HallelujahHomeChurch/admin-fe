@@ -7,30 +7,38 @@ import type { OperationsResource, ResourceReservation } from '../../lib/operatio
 import { useLocale } from '../../preferences/locale-context'
 
 const copy = {
-  'zh-Hant': { title: '資源預約', resource: '資源', requester: '申請人', purpose: '用途', time: '時間', status: '狀態', actions: '操作', approve: '核准', reject: '拒絕', cancel: '取消', view: '查看', details: '預約詳細資料', created: '建立時間', updated: '更新時間', close: '關閉', empty: '尚無預約申請。', error: '無法載入預約。' },
-  'zh-Hans': { title: '资源预约', resource: '资源', requester: '申请人', purpose: '用途', time: '时间', status: '状态', actions: '操作', approve: '核准', reject: '拒绝', cancel: '取消', view: '查看', details: '预约详细资料', created: '建立时间', updated: '更新时间', close: '关闭', empty: '尚无预约申请。', error: '无法加载预约。' },
-  en: { title: 'Resource reservations', resource: 'Resource', requester: 'Requester', purpose: 'Purpose', time: 'Time', status: 'Status', actions: 'Actions', approve: 'Approve', reject: 'Reject', cancel: 'Cancel', view: 'View', details: 'Reservation details', created: 'Created', updated: 'Updated', close: 'Close', empty: 'No reservation requests.', error: 'Reservations could not be loaded.' },
-  ja: { title: 'リソース予約', resource: 'リソース', requester: '申請者', purpose: '用途', time: '時間', status: '状態', actions: '操作', approve: '承認', reject: '却下', cancel: 'キャンセル', view: '表示', details: '予約の詳細', created: '作成日時', updated: '更新日時', close: '閉じる', empty: '予約申請はありません。', error: '予約を読み込めません。' },
-  ko: { title: '리소스 예약', resource: '리소스', requester: '신청자', purpose: '용도', time: '시간', status: '상태', actions: '작업', approve: '승인', reject: '거절', cancel: '취소', view: '보기', details: '예약 세부 정보', created: '생성', updated: '업데이트', close: '닫기', empty: '예약 신청이 없습니다.', error: '예약을 불러올 수 없습니다.' },
+  'zh-Hant': { title: '資源預約', description: '審核場地預約申請，並查看申請人、用途與使用時段。', resource: '資源', requester: '申請人', purpose: '用途', time: '時間', status: '狀態', actions: '操作', approve: '核准', reject: '拒絕', cancel: '取消', view: '查看', details: '預約詳細資料', created: '建立時間', updated: '更新時間', close: '關閉', empty: '尚無預約申請。', error: '無法載入預約。' },
+  'zh-Hans': { title: '资源预约', description: '审核场地预约申请，并查看申请人、用途与使用时段。', resource: '资源', requester: '申请人', purpose: '用途', time: '时间', status: '状态', actions: '操作', approve: '核准', reject: '拒绝', cancel: '取消', view: '查看', details: '预约详细资料', created: '建立时间', updated: '更新时间', close: '关闭', empty: '尚无预约申请。', error: '无法加载预约。' },
+  en: { title: 'Resource reservations', description: 'Review venue reservation requests, requesters, purposes, and scheduled times.', resource: 'Resource', requester: 'Requester', purpose: 'Purpose', time: 'Time', status: 'Status', actions: 'Actions', approve: 'Approve', reject: 'Reject', cancel: 'Cancel', view: 'View', details: 'Reservation details', created: 'Created', updated: 'Updated', close: 'Close', empty: 'No reservation requests.', error: 'Reservations could not be loaded.' },
+  ja: { title: 'リソース予約', description: '会場の予約申請、申請者、用途、利用時間を確認します。', resource: 'リソース', requester: '申請者', purpose: '用途', time: '時間', status: '状態', actions: '操作', approve: '承認', reject: '却下', cancel: 'キャンセル', view: '表示', details: '予約の詳細', created: '作成日時', updated: '更新日時', close: '閉じる', empty: '予約申請はありません。', error: '予約を読み込めません。' },
+  ko: { title: '리소스 예약', description: '장소 예약 신청, 신청자, 용도, 사용 시간을 검토합니다.', resource: '리소스', requester: '신청자', purpose: '용도', time: '시간', status: '상태', actions: '작업', approve: '승인', reject: '거절', cancel: '취소', view: '보기', details: '예약 세부 정보', created: '생성', updated: '업데이트', close: '닫기', empty: '예약 신청이 없습니다.', error: '예약을 불러올 수 없습니다.' },
 } as const
 
 export function ReservationListPage() {
-  const { operationsApi, operationsAccess, profile } = useAuth()
+  const { api, operationsApi, operationsAccess, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
   const [reservations, setReservations] = useState<ResourceReservation[]>([])
   const [resources, setResources] = useState<OperationsResource[]>([])
   const [detail, setDetail] = useState<ResourceReservation | null>(null)
+  const [users, setUsers] = useState<Record<string, string>>({})
   const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(true)
   const canApprove = hasPermission(profile, 'operations:reservations:approve') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'reservation_approver')
 
   useEffect(() => {
     const controller = new AbortController()
+    setLoading(true)
     void Promise.all([operationsApi.listResourceReservations({ signal: controller.signal }), operationsApi.getOperationOptions('reservations', controller.signal)])
-      .then(([nextReservations, options]) => { setReservations(nextReservations); setResources(options.resources) })
+      .then(async ([nextReservations, options]) => {
+        setReservations(nextReservations); setResources(options.resources)
+        const identities = await Promise.all([...new Set(nextReservations.map((item) => item.requesterUserId))].map(async (id) => [id, (await api.getMembershipDirectoryUser(id, controller.signal)).email] as const).map((request) => request.catch(() => null)))
+        if (!controller.signal.aborted) setUsers(Object.fromEntries(identities.filter((item): item is readonly [string, string] => item !== null)))
+      })
       .catch(() => { if (!controller.signal.aborted) setError(true) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [operationsApi])
+  }, [api, operationsApi])
 
   async function transition(reservation: ResourceReservation, action: 'approve' | 'reject' | 'cancel') {
     const next = await operationsApi[`${action}ResourceReservation`](reservation.id, reservation.version)
@@ -43,8 +51,8 @@ export function ReservationListPage() {
   }
 
   const resourceNames = new Map(resources.map((resource) => [resource.id, resource.name]))
-  return <section className="page-stack cms-list-page"><h1>{labels.title}</h1>{error ? <p role="alert">{labels.error}</p> : null}<DataTableFrame><table className="data-table"><thead><tr><th>{labels.resource}</th><th>{labels.requester}</th><th>{labels.purpose}</th><th>{labels.time}</th><th>{labels.status}</th><th>{labels.actions}</th></tr></thead><tbody>
-    {reservations.map((reservation) => <tr key={reservation.id}><td>{resourceNames.get(reservation.resourceId) ?? reservation.resourceId}</td><td>{reservation.requesterUserId}</td><td><strong>{reservation.purpose}</strong></td><td>{new Date(reservation.startsAt).toLocaleString(locale)} – {new Date(reservation.endsAt).toLocaleString(locale)}</td><td><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{reservation.status}</StatusBadge></td><td><Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button> {canApprove && reservation.status === 'requested' ? <><Button size="sm" aria-label={`${labels.approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{labels.approve}</Button> <Button size="sm" variant="danger" aria-label={`${labels.reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{labels.reject}</Button></> : canApprove && reservation.status === 'approved' ? <Button size="sm" variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}</td></tr>)}
-    {!reservations.length ? <tr><td colSpan={6}>{labels.empty}</td></tr> : null}
-  </tbody></table></DataTableFrame>{detail ? <div aria-labelledby="reservation-detail-title" className="data-request-detail" role="dialog"><header><h2 id="reservation-detail-title">{labels.details}</h2><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></header><dl className="data-request-facts"><div><dt>{labels.resource}</dt><dd>{resourceNames.get(detail.resourceId) ?? detail.resourceId}</dd></div><div><dt>{labels.requester}</dt><dd>{detail.requesterUserId}</dd></div><div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div><div><dt>{labels.status}</dt><dd>{detail.status}</dd></div><div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div><div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div></dl></div> : null}</section>
+  return <section className="page-stack cms-list-page operations-reservation-list"><header className="page-header"><div><h1>{labels.title}</h1><p>{labels.description}</p></div></header>{error ? <div className="error-notice" role="alert">{labels.error}</div> : null}<DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr><th>{labels.resource}</th><th>{labels.requester}</th><th>{labels.purpose}</th><th>{labels.time}</th><th>{labels.status}</th><th>{labels.actions}</th></tr></thead><tbody>
+    {reservations.map((reservation) => <tr key={reservation.id}><td>{resourceNames.get(reservation.resourceId) ?? reservation.resourceId}</td><td>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td><td><strong>{reservation.purpose}</strong></td><td>{new Date(reservation.startsAt).toLocaleString(locale)} – {new Date(reservation.endsAt).toLocaleString(locale)}</td><td><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{reservation.status}</StatusBadge></td><td><Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button> {canApprove && reservation.status === 'requested' ? <><Button size="sm" aria-label={`${labels.approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{labels.approve}</Button> <Button size="sm" variant="danger" aria-label={`${labels.reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{labels.reject}</Button></> : canApprove && reservation.status === 'approved' ? <Button size="sm" variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}</td></tr>)}
+    {!loading && !error && !reservations.length ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
+  </tbody></table></DataTableFrame>{detail ? <div aria-labelledby="reservation-detail-title" className="data-request-detail" role="dialog"><header><h2 id="reservation-detail-title">{labels.details}</h2><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></header><dl className="data-request-facts"><div><dt>{labels.resource}</dt><dd>{resourceNames.get(detail.resourceId) ?? detail.resourceId}</dd></div><div><dt>{labels.requester}</dt><dd>{users[detail.requesterUserId] ?? detail.requesterUserId}</dd></div><div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div><div><dt>{labels.status}</dt><dd>{detail.status}</dd></div><div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div><div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div></dl></div> : null}</section>
 }
