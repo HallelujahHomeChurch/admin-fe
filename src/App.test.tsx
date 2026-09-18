@@ -658,7 +658,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/bulletins')
     const { unmount } = render(<App config={{ mockApi: true }} />)
     await userEvent.click(await screen.findByRole('link', { name: 'View bulletin 2026-07-13' }))
-    expect(screen.getAllByRole('button', { name: /Upload PDF/ })).toHaveLength(3)
+    expect(await screen.findAllByRole('button', { name: /Upload PDF/ })).toHaveLength(3)
 
     unmount()
     window.history.pushState({}, '', '/content/news/news-1')
