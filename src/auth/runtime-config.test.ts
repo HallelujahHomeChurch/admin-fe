@@ -15,8 +15,8 @@ describe('readRuntimeConfig', () => {
     expect(config.accountSiteUrl).toBe('https://account.alive.org.tw')
     expect(config.redirectUri).toBe('https://admin.alive.org.tw/oauth/callback')
     expect(config.adminClientId).toBe('admin-web')
-    expect(config.oauthScope).toBe('openid profile email cms:read cms:write cms:publish bulletin:trace assets:read assets:write')
-    expect(config.oauthScope).not.toMatch(/cms:admin|assets:grant|audit:read/)
+    expect(config.oauthScope).toBe('openid profile email')
+    expect(config.oauthScope).not.toMatch(/:/)
   })
 
   it('can run fully mocked for local UI testing', () => {
