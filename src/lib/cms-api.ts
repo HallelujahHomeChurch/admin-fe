@@ -1,7 +1,6 @@
 import {
   createHhcWebClient,
   HhcWebApiError,
-  type BulletinAccess,
   type BulletinWatermarkLookup,
   type BulletinWatermarkVersion,
   type BulletinWatermarkInvestigationInput,
@@ -34,16 +33,6 @@ import {
   type HomePageWriteInputV2,
   type HomeBannerUploadInput,
   type HomeBannerCompleteInput,
-  type ChurchUnit,
-  type ChurchUnitInput,
-  type Meeting,
-  type MeetingDetail,
-  type MeetingInput,
-  type MeetingOccurrenceOverrideInput,
-  type OperationsResource,
-  type OperationsResourceInput,
-  type OperationsStatusAction,
-  type PublicMeeting,
 } from '@hallelujahhomechurch/hhc-web-client'
 import { recordRequestId } from '../observability'
 
@@ -60,7 +49,6 @@ export type {
   BulletinWatermarkInvestigation,
   BulletinWatermarkInvestigationPage,
   BulletinWatermarkInvestigationRow,
-  BulletinAccess,
   BulletinIssue,
   BulletinLocale,
   BulletinRevision,
@@ -85,16 +73,6 @@ export type {
   HomePageWriteInputV2,
   HomeBannerUploadInput,
   HomeBannerCompleteInput,
-  ChurchUnit,
-  ChurchUnitInput,
-  Meeting,
-  MeetingDetail,
-  MeetingInput,
-  MeetingOccurrenceOverrideInput,
-  OperationsResource,
-  OperationsResourceInput,
-  OperationsStatusAction,
-  PublicMeeting,
 }
 
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed'
@@ -176,7 +154,7 @@ export class CmsApi {
     baseUrl: string
     fetcher?: Fetcher
     getAccessToken: () => string | null
-    refreshAccessToken?: () => Promise<string | null>
+    refreshAccessToken?: (rejectedToken: string) => Promise<string | null>
   }) {
     const rawFetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
     const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -193,7 +171,9 @@ export class CmsApi {
       const response = await fetcher(request)
       if (response.status !== 401) return response
 
-      const token = await options.refreshAccessToken()
+      const rejectedToken = request.headers.get('Authorization')?.replace(/^Bearer\s+/u, '')
+      if (!rejectedToken) return response
+      const token = await options.refreshAccessToken(rejectedToken)
       if (!token) return response
       const headers = new Headers(retryRequest.headers)
       headers.set('Authorization', `Bearer ${token}`)
@@ -214,10 +194,6 @@ export class CmsApi {
   getBulletinWatermarkInvestigation(id: string, signal?: AbortSignal) { return this.client.getBulletinWatermarkInvestigation(id, signal) }
   listBulletinWatermarkInvestigations(issueId: string, params: {cursor?: string; limit?: number; signal?: AbortSignal} = {}) { return this.client.listBulletinWatermarkInvestigations(issueId, params) }
   lookupBulletinWatermark(code: string, signal?: AbortSignal) { return this.client.lookupBulletinWatermark(code, signal) }
-  activateBulletinMembership(version: number, key: string, signal?: AbortSignal) { return this.client.activateBulletinMembership(version, key, signal) }
-  getAdminBulletinAccess(signal?: AbortSignal) { return this.client.getAdminBulletinAccess(signal) }
-  setBulletinAccess(enabled: boolean, version: number, key: string, signal?: AbortSignal) { return this.client.setBulletinAccess(enabled, version, key, signal) }
-  retryBulletinAccess(version: number, key: string, signal?: AbortSignal) { return this.client.retryBulletinAccess(version, key, signal) }
 
   listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
     return this.client.listAdminBulletins(params)
@@ -321,22 +297,6 @@ export class CmsApi {
   completeHomeBannerUpload(id: string, assetId: string, version: number, input: HomeBannerCompleteInput, signal?: AbortSignal) { return this.client.completeHomeBannerUpload(id, assetId, version, input, signal) }
   getHomeBannerStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getHomeBannerStatus(id, assetId, signal) }
   retryHomeBannerScan(id: string, assetId: string) { return this.client.retryHomeBannerScan(id, assetId) }
-
-  listPublicMeetings(signal?: AbortSignal) { return this.client.listPublicMeetings(signal) }
-  listChurchUnits(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return this.client.listChurchUnits(params) }
-  createChurchUnit(input: ChurchUnitInput, key: string) { return this.client.createChurchUnit(input, key) }
-  setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) { return this.client.setChurchUnitStatus(id, version, action) }
-  listOperationsResources(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return this.client.listOperationsResources(params) }
-  createOperationsResource(input: OperationsResourceInput, key: string) { return this.client.createOperationsResource(input, key) }
-  setOperationsResourceStatus(id: string, version: number, action: OperationsStatusAction) { return this.client.setOperationsResourceStatus(id, version, action) }
-  listMeetings(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return this.client.listMeetings(params) }
-  getMeeting(id: string, signal?: AbortSignal) { return this.client.getMeeting(id, signal) }
-  createMeeting(input: MeetingInput, key: string) { return this.client.createMeeting(input, key) }
-  updateMeeting(id: string, version: number, input: MeetingInput) { return this.client.updateMeeting(id, version, input) }
-  setMeetingStatus(id: string, version: number, action: OperationsStatusAction) { return this.client.setMeetingStatus(id, version, action) }
-  putMeetingOccurrenceOverride(id: string, date: string, version: number, input: MeetingOccurrenceOverrideInput) { return this.client.putMeetingOccurrenceOverride(id, date, version, input) }
-  deleteMeetingOccurrenceOverride(id: string, date: string, version: number) { return this.client.deleteMeetingOccurrenceOverride(id, date, version) }
-  replaceMeetingCollectionBindings(id: string, version: number, collectionIds: string[]) { return this.client.replaceMeetingCollectionBindings(id, version, collectionIds) }
 
   previewContentTranslation(module: ContentModule, id: string, version: number, targetLocale: TranslationTargetLocale, replaceExisting: boolean, fields?: Record<string, string>) {
     return this.previewTranslation(`/admin/content/${module}/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting, fields)

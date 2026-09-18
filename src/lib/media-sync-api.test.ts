@@ -86,6 +86,7 @@ describe('MediaSyncApi', () => {
 
     await expect(api.listCollections()).resolves.toEqual({ collections: [], hasMore: false })
     expect(refreshAccessToken).toHaveBeenCalledOnce()
+    expect(refreshAccessToken).toHaveBeenCalledWith('expired')
     expect(new Headers((fetcher.mock.calls[0][1] as RequestInit).headers).get('Authorization')).toBe('Bearer expired')
     expect(new Headers((fetcher.mock.calls[1][1] as RequestInit).headers).get('Authorization')).toBe('Bearer fresh')
   })

@@ -13,6 +13,7 @@ vi.mock('../../preferences/locale-context', () => ({
 
 const api = {
   listMeetings: vi.fn(),
+  getOperationOptions: vi.fn(),
   listChurchUnits: vi.fn(),
   listOperationsResources: vi.fn(),
   listPublicMeetings: vi.fn(),
@@ -25,10 +26,12 @@ describe('MeetingListPage', () => {
       { id: 'meeting-weekly', key: 'sunday', name: 'Sunday Service', churchUnitId: 'unit-1', venueResourceId: 'venue-1', timezone: 'Asia/Taipei', schedule: { type: 'weekly', daysOfWeek: [0, 3], startTime: '10:00' }, durationMinutes: 90, visibility: 'public', status: 'active', version: 2, nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } },
       { id: 'meeting-once', key: 'special', name: 'Special Gathering', churchUnitId: 'unit-1', venueResourceId: 'venue-1', timezone: 'Asia/Taipei', schedule: { type: 'once', startsAt: '2026-09-12T11:00:00Z' }, durationMinutes: 60, visibility: 'internal', status: 'archived', version: 1 },
     ])
-    api.listChurchUnits.mockResolvedValue([{ id: 'unit-1', key: 'main', name: 'Main Church', status: 'active', version: 1 }])
-    api.listOperationsResources.mockResolvedValue([{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }])
+    api.getOperationOptions.mockResolvedValue({
+      orgUnits: [{ id: 'unit-1', key: 'main', name: 'Main Church', status: 'active', version: 1 }],
+      resources: [{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }],
+    })
     api.listPublicMeetings.mockResolvedValue([{ key: 'sunday', name: 'Sunday Service', timezone: 'Asia/Taipei', schedule: { type: 'weekly', daysOfWeek: [0, 3], startTime: '10:00' }, durationMinutes: 90, nextOccurrence: { occurrenceId: 'occurrence-1', meetingKey: 'sunday', startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T03:30:00Z', status: 'scheduled' } }])
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: api } as never)
+    vi.mocked(useAuth).mockReturnValue({ operationsApi: api } as never)
   })
 
   it('shows schedule, ownership, next occurrence, status, and edit actions', async () => {
@@ -48,6 +51,8 @@ describe('MeetingListPage', () => {
     expect(rows[2]).toHaveTextContent('oneTimeSchedule')
     expect(within(rows[1]).getByRole('link', { name: 'edit Sunday Service' })).toHaveAttribute('href', '/operations/meetings/meeting-weekly')
     expect(screen.getByRole('link', { name: 'createMeeting' })).toHaveAttribute('href', '/operations/meetings/new')
+    expect(api.listChurchUnits).not.toHaveBeenCalled()
+    expect(api.listOperationsResources).not.toHaveBeenCalled()
   })
 
   it('shows the authoritative internal occurrence without reading public meetings', async () => {

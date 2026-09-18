@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
-import type { ChurchUnit, Meeting, OperationsResource } from '../../lib/cms-api'
+import type { ChurchUnit, Meeting, OperationsResource } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
 
 export function MeetingListPage() {
-  const { cmsApi } = useAuth()
+  const { operationsApi } = useAuth()
   const { messages } = useLocale()
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [units, setUnits] = useState<ChurchUnit[]>([])
@@ -21,19 +21,18 @@ export function MeetingListPage() {
     setLoading(true)
     setError(false)
     void Promise.all([
-      cmsApi.listMeetings({ includeArchived, signal: controller.signal }),
-      cmsApi.listChurchUnits({ includeArchived: true, signal: controller.signal }),
-      cmsApi.listOperationsResources({ includeArchived: true, signal: controller.signal }),
-    ]).then(([nextMeetings, nextUnits, nextVenues]) => {
+      operationsApi.listMeetings({ includeArchived, signal: controller.signal }),
+      operationsApi.getOperationOptions('meetings', controller.signal),
+    ]).then(([nextMeetings, options]) => {
       if (controller.signal.aborted) return
       setMeetings(nextMeetings)
-      setUnits(nextUnits)
-      setVenues(nextVenues)
+      setUnits(options.orgUnits)
+      setVenues(options.resources)
     }).catch(() => { if (!controller.signal.aborted) setError(true) }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, includeArchived])
+  }, [operationsApi, includeArchived])
 
   const unitNames = new Map(units.map((item) => [item.id, item.name]))
   const venueNames = new Map(venues.map((item) => [item.id, item.name]))

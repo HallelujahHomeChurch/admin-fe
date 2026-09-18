@@ -12,8 +12,8 @@ import {useLocale} from '../../preferences/locale-context'
 export function StatementPublicationPanel({item, dirty, onUpdated, actionsContainer}: {actionsContainer?: HTMLElement | null; item: ContentItem; dirty: boolean; onUpdated: (item: ContentItem) => void}) {
   const {cmsApi, profile} = useAuth()
   const {messages} = useLocale()
-  const canSend = hasPermission(profile, 'campaigns:send') || hasPermission(profile, 'cms:write')
-  const canPublish = hasPermission(profile, 'cms:publish')
+  const canSend = hasPermission(profile, 'campaigns:send') || hasPermission(profile, 'cms:news:write')
+  const canPublish = hasPermission(profile, 'cms:news:publish')
   const subject = item.translations.find((translation) => translation.locale === 'zh-Hant')?.title ?? item.translations[0]?.title ?? ''
   const request = useRef<StatementNotificationRequest | null>(null)
   const [busy, setBusy] = useState(false)

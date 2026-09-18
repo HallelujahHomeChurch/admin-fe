@@ -121,6 +121,7 @@ describe('CmsApi', () => {
 
     await expect(api.listBulletins()).resolves.toMatchObject({ data: [] })
     expect(refreshAccessToken).toHaveBeenCalledOnce()
+    expect(refreshAccessToken).toHaveBeenCalledWith('expired')
     const retry = fetcher.mock.calls[1][0] as Request
     expect(retry.headers.get('Authorization')).toBe('Bearer fresh')
   })

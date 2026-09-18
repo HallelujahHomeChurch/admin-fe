@@ -27,9 +27,9 @@ export function PageEditorPage() {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
-  const canWrite = hasPermission(profile, 'cms:write')
-  const canUpload = canWrite && hasPermission(profile, 'assets:write')
-  const canPublish = hasPermission(profile, 'cms:publish')
+  const canWrite = hasPermission(profile, 'cms:pages:write')
+  const canUpload = canWrite
+  const canPublish = hasPermission(profile, 'cms:pages:publish')
   const [item, setItem] = useState<ContentItem | null>(null)
   const [draft, setDraft] = useState<PageWriteInput | null>(null)
   const [baseline, setBaseline] = useState<PageWriteInput | null>(null)

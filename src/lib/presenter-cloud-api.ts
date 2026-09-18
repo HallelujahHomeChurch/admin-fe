@@ -15,13 +15,13 @@ export class PresenterCloudApi {
   private readonly baseUrl: string
   private readonly fetcher: Fetcher
   private readonly getAccessToken: () => string | null
-  private readonly refreshAccessToken: () => Promise<string | null>
+  private readonly refreshAccessToken: (rejectedToken: string) => Promise<string | null>
 
   constructor(options: {
     baseUrl: string
     fetcher?: Fetcher
     getAccessToken: () => string | null
-    refreshAccessToken: () => Promise<string | null>
+    refreshAccessToken: (rejectedToken: string) => Promise<string | null>
   }) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
     this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
@@ -45,7 +45,7 @@ export class PresenterCloudApi {
     let response = await this.send(userId, token, options)
     recordRequestId(response)
     if (response.status === 401) {
-      token = await this.refreshAccessToken()
+      token = await this.refreshAccessToken(token)
       if (token) {
         response = await this.send(userId, token, options)
         recordRequestId(response)

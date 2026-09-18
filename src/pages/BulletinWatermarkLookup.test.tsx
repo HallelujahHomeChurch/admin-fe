@@ -9,7 +9,7 @@ vi.mock('../auth/auth-context', () => ({useAuth: vi.fn()}))
 const versions = vi.fn(), create = vi.fn(), list = vi.fn()
 const version = {issueId: 'issue-1', locale: 'zh-Hant', revision: 3, sourceAssetId: 'asset-1', sourceSha256: 'a'.repeat(64), rendererVersion: 'pdf-runtime', modelSha256: 'b'.repeat(64), pageCount: 16}
 const row = {id: 'job-1', locale: 'zh-Hant', revision: 3, status: 'completed', result: 'matched', createdAt: '2026-09-11T01:00:00Z', issuedAt: '2026-09-11T00:00:00Z', submittedBy: {id: 'actor-1', available: true, displayName: 'Admin User', email: 'admin@example.test'}, matchedAccount: {id: 'account-1', available: true, displayName: 'Member User', email: 'member@example.test', canNavigate: false}}
-function auth(id = 'actor-1', permissions = ['cms:read', 'bulletin:trace']) {
+function auth(id = 'actor-1', permissions = ['cms:bulletins:read', 'cms:bulletins:investigate']) {
   vi.mocked(useAuth).mockReturnValue({cmsApi: {listBulletinWatermarkVersions: versions, listBulletinWatermarkInvestigations: list, createBulletinWatermarkInvestigation: create}, profile: {id, permissions}} as never)
 }
 function view() {return <MemoryRouter><LocaleProvider><BulletinWatermarkLookup issueId="issue-1"/></LocaleProvider></MemoryRouter>}
@@ -57,8 +57,8 @@ it('defaults to Traditional Chinese and uploads all selected files', async () =>
   expect(await screen.findByText('Member User')).toBeVisible()
 })
 
-it('allows Admin access and hides the card without Admin or trace access', async () => {
-  auth('actor-1', ['cms:read']); const admin = render(view())
+it('allows investigators and hides the card without investigate access', async () => {
+  auth('actor-1', ['cms:bulletins:investigate']); const admin = render(view())
   await waitFor(() => expect(versions).toHaveBeenCalled())
   admin.unmount(); versions.mockClear(); list.mockClear()
   auth('actor-1', []); render(view())

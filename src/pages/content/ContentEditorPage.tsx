@@ -38,9 +38,10 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const basePath = nested ? `/content/pages/${pageId}/${module}` : `/content/${module}`
   const parentPath = pageId ? `/content/pages/${pageId}${module === 'videos' ? '#home-kingdom-joy' : '#about-history'}` : basePath
   const isCreating = !contentId || contentId === 'new'
-  const canWrite = hasPermission(profile, 'cms:write')
-  const canUpload = canWrite && hasPermission(profile, 'assets:write')
-  const canPublish = hasPermission(profile, 'cms:publish')
+  const permissionFamily = module === 'news' ? 'cms:news' : 'cms:pages'
+  const canWrite = hasPermission(profile, `${permissionFamily}:write`)
+  const canUpload = canWrite
+  const canPublish = hasPermission(profile, `${permissionFamily}:publish`)
   const [searchParams] = useSearchParams()
   const newKind = searchParams.get('kind')
   const validNewKind = newKind === 'general' || newKind === 'statement'

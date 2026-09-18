@@ -9,7 +9,7 @@ import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
 import { OAuthCallbackPage } from './pages/OAuthCallbackPage'
 import { LocaleProvider, useLocale } from './preferences/locale-context'
-import { hasCapability, hasConsoleAccess, routeCapabilities, type AdminCapability } from './lib/access-control'
+import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasGlobalConsoleAccess, routeCapabilities, type AdminCapability } from './lib/access-control'
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
@@ -26,10 +26,17 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) =
 const MediaSyncPage = lazy(() => import('./pages/MediaSyncPage').then((module) => ({ default: module.MediaSyncPage })))
 const MeetingListPage = lazy(() => import('./pages/operations/MeetingListPage').then((module) => ({ default: module.MeetingListPage })))
 const MeetingEditorPage = lazy(() => import('./pages/operations/MeetingEditorPage').then((module) => ({ default: module.MeetingEditorPage })))
+const ResourceListPage = lazy(() => import('./pages/operations/ResourceListPage').then((module) => ({ default: module.ResourceListPage })))
+const ReservationListPage = lazy(() => import('./pages/operations/ReservationListPage').then((module) => ({ default: module.ReservationListPage })))
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
 const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module) => ({ default: module.UserDetailPage })))
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
 const DataRequestsPage = lazy(() => import('./pages/DataRequestsPage').then((module) => ({ default: module.DataRequestsPage })))
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((module) => ({ default: module.AuditLogPage })))
+const MembershipListPage = lazy(() => import('./pages/memberships/MembershipListPage').then((module) => ({ default: module.MembershipListPage })))
+const MembershipDetailPage = lazy(() => import('./pages/memberships/MembershipDetailPage').then((module) => ({ default: module.MembershipDetailPage })))
+const OrgUnitPage = lazy(() => import('./pages/operations/OrgUnitPage').then((module) => ({ default: module.OrgUnitPage })))
+const OrgResponsibilityPage = lazy(() => import('./pages/operations/OrgResponsibilityPage').then((module) => ({ default: module.OrgResponsibilityPage })))
 
 type AppProps = {
   config?: Partial<RuntimeConfig>
@@ -65,7 +72,7 @@ function AppRoutes() {
           <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
           <Route element={<RequireAdmin />}>
             <Route element={<AppLayout />}>
-              <Route index element={<Deferred><DashboardPage /></Deferred>} />
+              <Route index element={<AdminIndex />} />
               <Route path="/forbidden" element={<ForbiddenPage />} />
               <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
@@ -78,9 +85,24 @@ function AppRoutes() {
               <Route element={<RequireDSR />}>
                 <Route path="/data-requests" element={<Deferred><DataRequestsPage /></Deferred>} />
               </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/audit']} />}>
+                <Route path="/audit" element={<Deferred><AuditLogPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/memberships']} />}>
+                <Route path="/memberships" element={<Deferred><MembershipListPage /></Deferred>} />
+                <Route path="/memberships/organization-units" element={<Deferred><OrgUnitPage /></Deferred>} />
+                <Route path="/memberships/organization-responsibilities" element={<Deferred><OrgResponsibilityPage /></Deferred>} />
+                <Route path="/memberships/:userId" element={<Deferred><MembershipDetailPage /></Deferred>} />
+              </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/meetings']} />}>
                 <Route path="/operations/meetings" element={<Deferred><MeetingListPage /></Deferred>} />
                 <Route path="/operations/meetings/:meetingId" element={<Deferred><MeetingEditorPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/operations/resources']} />}>
+                <Route path="/operations/resources" element={<Deferred><ResourceListPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/operations/reservations']} />}>
+                <Route path="/operations/reservations" element={<Deferred><ReservationListPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/media-sync']} />}>
                 <Route path="/operations/media-sync" element={<Deferred><MediaSyncPage /></Deferred>} />
@@ -88,9 +110,11 @@ function AppRoutes() {
                 <Route path="/media-sync" element={<Navigate to="/operations/media-sync" replace />} />
                 <Route path="/media-sync/:collectionId" element={<LegacyMediaSyncRedirect />} />
               </Route>
-              <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
+              <Route element={<RequireCapability capability={routeCapabilities['/content/bulletins']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
                 <Route path="/content/bulletins/:issueId" element={<Deferred><BulletinDetailPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />
                 <Route path="/content/news/new" element={<Deferred><ContentEditorPage module="news" /></Deferred>} />
                 <Route path="/content/news/:contentId" element={<Deferred><ContentEditorPage module="news" /></Deferred>} />
@@ -124,7 +148,7 @@ export function Deferred({ children }: { children: ReactNode }) {
 }
 
 function RequireAdmin() {
-  const { profile, status, isBootstrapping, authError, redirectToPublicSite, retrySession } = useAuth()
+  const { profile, status, isBootstrapping, authError, authorizationStatus, operationsAccess, redirectToPublicSite, retrySession } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
 
@@ -132,9 +156,7 @@ function RequireAdmin() {
     return <BrandLoadingScreen label={messages.checkingSession} />
   }
 
-  if (status === 'denied') return <PublicSiteRedirect redirect={redirectToPublicSite} />
-
-  if (status === 'unavailable' && !profile) {
+  if (status === 'unavailable') {
     return (
       <main className="center-screen">
         <div className="loading-panel" role="alert">
@@ -150,9 +172,24 @@ function RequireAdmin() {
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 
-  if (!hasConsoleAccess(profile)) return <PublicSiteRedirect redirect={redirectToPublicSite} />
+  if (authorizationStatus === 'unavailable') {
+    return <main className="center-screen"><div className="loading-panel" role="alert"><h1>{messages.accessUnavailable}</h1><p>{authError ?? messages.authUnavailable}</p><Button variant="primary" onPress={() => void retrySession()}>{messages.tryAgain}</Button></div></main>
+  }
+
+  if (!hasGlobalConsoleAccess(profile) && operationsAccess.status === 'loading') return <BrandLoadingScreen label={messages.checkingSession} />
+  if (!hasGlobalConsoleAccess(profile) && operationsAccess.status === 'unavailable') {
+    return <main className="center-screen"><div className="loading-panel" role="alert"><h1>{messages.accessUnavailable}</h1><p>{messages.authUnavailable}</p><Button variant="primary" onPress={() => void retrySession()}>{messages.tryAgain}</Button></div></main>
+  }
+  if (!hasConsoleAccess(profile, operationsAccess)) return <PublicSiteRedirect redirect={redirectToPublicSite} />
 
   return <Outlet />
+}
+
+function AdminIndex() {
+  const { capabilities, operationsAccess, profile } = useAuth()
+  const route = firstAuthorizedAdminRoute(profile, operationsAccess, capabilities.dsr.enabled)
+  if (route === '/') return <Deferred><DashboardPage /></Deferred>
+  return <Navigate to={route ?? '/forbidden'} replace />
 }
 
 function PublicSiteRedirect({ redirect }: { redirect: () => void }) {
@@ -162,13 +199,13 @@ function PublicSiteRedirect({ redirect }: { redirect: () => void }) {
 }
 
 function RequireCapability({ capability }: { capability: AdminCapability }) {
-  const { profile } = useAuth()
-  return hasCapability(profile, capability) ? <Outlet /> : <Navigate to="/forbidden" replace />
+  const { operationsAccess, profile } = useAuth()
+  return hasCapability(profile, capability, operationsAccess) ? <Outlet /> : <Navigate to="/forbidden" replace />
 }
 
 function RequireDSR() {
-  const { capabilities, profile } = useAuth()
-  return capabilities.dsr.enabled && hasCapability(profile, routeCapabilities['/data-requests'])
+  const { capabilities, operationsAccess, profile } = useAuth()
+  return capabilities.dsr.enabled && hasCapability(profile, routeCapabilities['/data-requests'], operationsAccess)
     ? <Outlet />
     : <Navigate to="/forbidden" replace />
 }

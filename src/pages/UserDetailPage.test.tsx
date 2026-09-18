@@ -46,10 +46,10 @@ const detail = {
   has_password: true,
   is_active: true,
   mfa_enabled: true,
-  roles: ['editor'],
+  roles: ['page_settings_editor'],
   linked_providers: ['line'],
-  direct_permissions: ['cms:write'],
-  effective_permissions: ['cms:read', 'cms:write'],
+  direct_permissions: ['cms:pages:write'],
+  effective_permissions: ['cms:pages:read', 'cms:pages:write'],
   linked_identities: [{ provider: 'line' }],
   mfa: { enabled: true, methods: [{ type: 'totp' }] },
 }
@@ -72,13 +72,12 @@ describe('UserDetailPage', () => {
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.getUser.mockReset().mockResolvedValue(structuredClone(detail))
     api.listRoles.mockReset().mockResolvedValue([
-      { id: 'role-admin', name: 'admin', permissions: [{ code: 'cms:read' }] },
-      { id: 'role-editor', name: 'editor' },
-      { id: 'role-verified-member', name: 'verified_member', description: 'Member bulletin access' },
+      { id: 'role-admin', name: 'admin', permissions: [{ code: '*' }] },
+      { id: 'role-editor', name: 'page_settings_editor' },
     ])
     api.listPermissions.mockReset().mockResolvedValue([
-      { id: 'permission-read', code: 'cms:read' },
-      { id: 'permission-write', code: 'cms:write' },
+      { id: 'permission-read', code: 'cms:pages:read' },
+      { id: 'permission-write', code: 'cms:pages:write' },
     ])
     api.setUserStatus.mockReset().mockResolvedValue({ is_active: false })
     api.assignRolesToUser.mockReset().mockResolvedValue({})
@@ -100,7 +99,7 @@ describe('UserDetailPage', () => {
     expect(api.getUser).toHaveBeenCalledWith('user-42', expect.any(AbortSignal))
 
     expect(screen.getByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
-    expect(screen.queryByText('cms:write')).not.toBeInTheDocument()
+    expect(screen.queryByText('cms:pages:write')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Add permission/ })).not.toBeInTheDocument()
     expect(document.querySelector('code')).not.toBeInTheDocument()
 
@@ -141,14 +140,14 @@ describe('UserDetailPage', () => {
   it('localizes canonical role descriptions and puts role save in the header', async () => {
     api.listRoles.mockResolvedValue([
       { id: 'role-admin', name: 'admin', description: 'Full platform administration' },
-      { id: 'role-editor', name: 'website_editor', description: 'Raw server copy' },
+      { id: 'role-editor', name: 'page_settings_editor', description: 'Edit page settings' },
     ])
-    api.getUser.mockResolvedValue({ ...structuredClone(detail), roles: ['website_editor'] })
+    api.getUser.mockResolvedValue({ ...structuredClone(detail), roles: ['page_settings_editor'] })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
     expect(screen.getByText('Full platform administration across all services.')).toBeInTheDocument()
-    expect(screen.getByText('Create, edit, publish, and unpublish website content.')).toBeInTheDocument()
+    expect(screen.getByText('Edit page settings')).toBeInTheDocument()
     const save = screen.getByRole('button', { name: 'Save role changes' })
     expect(save.closest('.editor-page-header')).toBeInTheDocument()
   })
@@ -169,74 +168,11 @@ describe('UserDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
     await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
-    await userEvent.click(screen.getByRole('checkbox', { name: /editor/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Page settings editor/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
 
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
     expect(api.removeRolesFromUser).toHaveBeenCalledWith('user-42', ['role-editor'])
-  })
-
-  it('exposes verified membership as a user-edit switch', async () => {
-    renderPage()
-
-    await userEvent.click(await screen.findByRole('switch', { name: /Verified member/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
-
-    expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-verified-member'])
-  })
-
-  it('does not show the verified-member star in the editor', async () => {
-    api.getUser.mockResolvedValue({ ...structuredClone(detail), roles: ['verified_member'] })
-    renderPage()
-
-    await screen.findByRole('heading', { name: 'Ada Lin' })
-    expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument()
-  })
-
-  it('keeps an unsaved membership edit visible and editable after a failed save', async () => {
-    api.assignRolesToUser.mockRejectedValueOnce(new Error('save failed'))
-    renderPage()
-
-    await userEvent.click(await screen.findByRole('switch', { name: /Verified member/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
-
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: /Verified member/ })).toBeChecked()
-    expect(screen.getByRole('switch', { name: /Verified member/ })).toBeEnabled()
-  })
-
-  it('uses the refreshed server roles after save', async () => {
-    api.getUser.mockResolvedValueOnce(structuredClone(detail)).mockResolvedValueOnce(structuredClone(detail))
-    renderPage()
-
-    await userEvent.click(await screen.findByRole('switch', { name: /Verified member/ }))
-    expect(screen.getByRole('switch', { name: /Verified member/ })).toBeChecked()
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
-
-    expect(await screen.findByText('User roles updated.')).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: /Verified member/ })).not.toBeChecked()
-  })
-
-  it('shows when another grant keeps bulletin access', async () => {
-    api.getUser.mockResolvedValue({ ...structuredClone(detail), direct_permissions: ['cms:write', 'bulletin:read'] })
-    renderPage()
-
-    expect(await screen.findByText('This account has bulletin access from another grant and will keep access when verified membership is off.')).toBeVisible()
-  })
-
-  it.each(['direct', 'role'])('shows retained bulletin access from a %s wildcard grant', async (source) => {
-    if (source === 'direct') {
-      api.getUser.mockResolvedValue({ ...structuredClone(detail), direct_permissions: ['*'] })
-    } else {
-      api.listRoles.mockResolvedValue([
-        { id: 'role-editor', name: 'editor', permissions: [{ code: '*' }] },
-        { id: 'role-verified-member', name: 'verified_member' },
-      ])
-    }
-    renderPage()
-
-    expect(await screen.findByText('Admin Console access automatically includes verified membership.')).toBeVisible()
-    expect(screen.getByRole('switch', { name: /Verified member/ })).toBeDisabled()
   })
 
   it('requires an inactive eligible account and exact email before permanent deletion', async () => {

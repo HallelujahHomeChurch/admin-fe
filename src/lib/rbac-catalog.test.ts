@@ -1,36 +1,40 @@
 import { describe, expect, it } from 'vitest'
 
-import { canonicalRoleCodes, permissionGroup, permissionMessageKey, roleMessageKey } from './rbac-catalog'
+import { allCapabilityCodes, capabilityCodes, canonicalRoleCodes, isCapabilitySelectionValid, permissionMessageKey, roleMessageKey, selectedCapabilityLevel } from './rbac-catalog'
 
 describe('RBAC catalog presentation', () => {
-  it('maps all canonical roles to stable locale keys', () => {
-    expect([
-      'admin', 'website_editor', 'website_reader', 'notification_editor',
-      'notification_reader', 'iam_editor', 'iam_reader', 'user', 'media_sync_manager',
-    ].map(roleMessageKey)).toEqual([
-      'roleAdmin', 'roleWebsiteEditor', 'roleWebsiteReader', 'roleNotificationEditor',
-      'roleNotificationReader', 'roleIamEditor', 'roleIamReader', 'roleUser',
-      'roleMediaSyncManager',
-    ])
-    expect(canonicalRoleCodes).toContain('media_sync_manager')
-    expect(canonicalRoleCodes).not.toContain('media_sync_user')
-    expect(roleMessageKey('media_sync_user')).toBeUndefined()
+  it('contains the canonical granular system roles and no retired website roles', () => {
+    expect(canonicalRoleCodes).toContain('page_settings_editor')
+    expect(canonicalRoleCodes).toContain('news_editor')
+    expect(canonicalRoleCodes).toContain('bulletin_editor')
+    expect(canonicalRoleCodes).toContain('audit_reader')
+    expect(canonicalRoleCodes).not.toContain('website_editor')
+    expect(canonicalRoleCodes).not.toContain('verified_member')
   })
 
-  it('groups known permissions by product boundary', () => {
-    expect(permissionGroup('cms:read')).toBe('website')
-    expect(permissionGroup('campaigns:send')).toBe('notifications')
-    expect(permissionGroup('users:read')).toBe('iam')
-    expect(permissionGroup('assets:write')).toBe('assets')
-    expect(permissionGroup('audit:read')).toBe('audit')
-    expect(permissionGroup('presenter:cloud:manage')).toBe('presenter')
-    expect(permissionGroup('presenter:line:manage')).toBe('presenter')
-    expect(permissionGroup('media-sync:manage')).toBe('presenter')
-    expect(permissionGroup('*')).toBe('system')
-    expect(permissionMessageKey('campaigns:send')).toBe('permissionCampaignsSend')
-    expect(permissionMessageKey('media-sync:read')).toBeUndefined()
-    expect(permissionMessageKey('presenter:cloud:manage')).toBe('permissionPresenterCloudManage')
-    expect(permissionMessageKey('presenter:line:manage')).toBe('permissionPresenterLineManage')
-    expect(permissionMessageKey('custom:permission')).toBeUndefined()
+  it('compiles cumulative business levels to exact permissions', () => {
+    expect(capabilityCodes('pageSettings', 'publish')).toEqual(['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'])
+    expect(capabilityCodes('reservations', 'approve')).toEqual(['operations:reservations:read', 'operations:reservations:approve'])
+    expect(capabilityCodes('auditLog', 'view')).toEqual(['audit:read'])
+    expect(selectedCapabilityLevel('news', new Set(['cms:news:read', 'cms:news:write']))).toBe('edit')
+    expect([...allCapabilityCodes('memberships')]).toEqual(['memberships:read', 'memberships:manage'])
+  })
+
+  it('has no presentation mapping for removed permission codes', () => {
+    for (const code of ['cms:read', 'cms:write', 'cms:publish', 'bulletin:read', 'bulletin:trace', 'media-sync:manage']) {
+      expect(permissionMessageKey(code)).toBeUndefined()
+    }
+  })
+
+  it('labels granular roles and permissions without reintroducing CMS aliases', () => {
+    expect(roleMessageKey('page_settings_editor')).toBe('rolePageSettingsEditor')
+    expect(roleMessageKey('bulletin_editor')).toBe('roleBulletinEditor')
+    expect(permissionMessageKey('cms:pages:write')).toBe('permissionPageSettingsWrite')
+    expect(permissionMessageKey('cms:bulletins:write')).toBe('permissionBulletinsWrite')
+  })
+
+  it('rejects incomplete cumulative permission combinations', () => {
+    expect(isCapabilitySelectionValid('pageSettings', new Set(['cms:pages:read', 'cms:pages:write']))).toBe(true)
+    expect(isCapabilitySelectionValid('pageSettings', new Set(['cms:pages:read', 'cms:pages:publish']))).toBe(false)
   })
 })

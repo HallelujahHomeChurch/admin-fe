@@ -26,7 +26,7 @@ describe('campaign discard navigation', () => {
   beforeEach(() => {
     vi.mocked(useAuth).mockReturnValue({
       cmsApi: {},
-      profile: { permissions: ['cms:read', 'cms:write'] },
+      profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] },
     } as never)
   })
 
@@ -70,7 +70,7 @@ describe('campaign discard navigation', () => {
       translations: { 'zh-Hant': { subject: '主旨', body: '內容' } }, createdBy: 'user-1', createdAt: '', updatedAt: '',
     }
     const preview = vi.fn(() => new Promise(() => {}))
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
@@ -85,7 +85,7 @@ describe('campaign discard navigation', () => {
       translations: { 'zh-Hant': { subject: '主旨', body: '內容' }, en: { subject: 'Old', body: 'Old body' } }, createdBy: 'user-1', createdAt: '', updatedAt: '',
     }
     const preview = vi.fn(async (_id: string, version: number, locale: 'en' | 'ja' | 'ko', replaceExisting: boolean) => ({ sourceLocale: 'zh-Hant' as const, targetLocale: locale, sourceVersion: version, translation: { subject: `${locale} subject`, body: `${locale} body` }, retryAfterSeconds: 600, replaceExisting }))
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
@@ -111,7 +111,7 @@ describe('campaign discard navigation', () => {
       if (locale === 'ja') throw Object.assign(new CmsApiError(429, 'translation_rate_limited', ''), { retryAfterSeconds: 73 })
       return { sourceLocale: 'zh-Hant' as const, targetLocale: locale, sourceVersion: version, translation: { subject: `${locale} subject`, body: `${locale} body` } }
     })
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))
@@ -134,7 +134,7 @@ describe('campaign discard navigation', () => {
       if (locale === 'ja') throw new CmsApiError(422, 'translation_content_filtered', 'sensitive provider body')
       return { sourceLocale: 'zh-Hant' as const, targetLocale: locale, sourceVersion: version, translation: { subject: `${locale} subject`, body: `${locale} body` } }
     })
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(item), previewCampaignTranslation: preview }, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] } } as never)
     renderEditor('/campaigns/10000000-0000-4000-8000-000000000001')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Translate all' }))

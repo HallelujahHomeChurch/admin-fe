@@ -92,7 +92,7 @@ describe('weekly bulletin routes', () => {
     cmsApi.listBulletinWatermarkInvestigations.mockResolvedValue({items: []})
     vi.mocked(useAuth).mockReturnValue({
       cmsApi,
-      profile: { permissions: ['cms:read', 'cms:write', 'cms:publish', 'assets:write'] },
+      profile: { permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:publish'] },
     } as never)
   })
 
@@ -241,7 +241,7 @@ describe('weekly bulletin routes', () => {
 
   it('hides every bulletin translation control from read-only staff', async () => {
     cmsApi.getBulletin.mockResolvedValue({ ...issue, versions: [...issue.versions, { ...issue.versions[0], id: 'version-en', locale: 'en', title: 'English' }] })
-    vi.mocked(useAuth).mockReturnValue({ cmsApi, profile: { permissions: ['cms:read'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi, profile: { permissions: ['cms:bulletins:read'] } } as never)
     renderDetail()
 
     await screen.findByRole('heading', { name: 'Issue 1732' })

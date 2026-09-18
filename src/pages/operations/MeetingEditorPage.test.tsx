@@ -19,7 +19,7 @@ const meeting = {
   nextOccurrence: { startsAt: '2026-09-13T02:00:00Z' }, collectionIds: ['collection-1'], overrides: [{ meetingId: 'meeting-1', occurrenceDate: '2026-09-06', cancelled: true, reason: 'Typhoon', version: 1 }],
 }
 const api = {
-  getMeeting: vi.fn(), listChurchUnits: vi.fn(), listOperationsResources: vi.fn(), listPublicMeetings: vi.fn(),
+  getMeeting: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), listOperationsResources: vi.fn(), listPublicMeetings: vi.fn(),
   createMeeting: vi.fn(), updateMeeting: vi.fn(), replaceMeetingCollectionBindings: vi.fn(),
   putMeetingOccurrenceOverride: vi.fn(), deleteMeetingOccurrenceOverride: vi.fn(), setMeetingStatus: vi.fn(),
   createChurchUnit: vi.fn(), createOperationsResource: vi.fn(),
@@ -33,8 +33,10 @@ describe('MeetingEditorPage', () => {
       { collection: { id: 'collection-2', name: 'Worship Team' }, binding: { groupDisplayName: 'Taipei Worship' } },
     ], hasMore: false } as never)
     api.getMeeting.mockResolvedValue(structuredClone(meeting))
-    api.listChurchUnits.mockResolvedValue([{ id: 'unit-1', key: 'main', name: 'Main Church', status: 'active', version: 1 }])
-    api.listOperationsResources.mockResolvedValue([{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }])
+    api.getOperationOptions.mockResolvedValue({
+      orgUnits: [{ id: 'unit-1', key: 'main', name: 'Main Church', status: 'active', version: 1 }],
+      resources: [{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }],
+    })
     api.listPublicMeetings.mockResolvedValue([{ key: 'sunday', name: 'Sunday Service', timezone: 'Asia/Taipei', schedule: meeting.schedule, durationMinutes: 90, nextOccurrence: { occurrenceId: 'occurrence-1', meetingKey: 'sunday', startsAt: '2026-09-13T02:00:00Z', endsAt: '2026-09-13T03:30:00Z', status: 'scheduled' } }])
     api.updateMeeting.mockResolvedValue({ ...meeting, version: 4 })
     api.replaceMeetingCollectionBindings.mockResolvedValue({ ...meeting, version: 5 })
@@ -43,7 +45,7 @@ describe('MeetingEditorPage', () => {
     api.setMeetingStatus.mockResolvedValue({ ...meeting, status: 'paused', version: 4 })
     api.createChurchUnit.mockResolvedValue({ id: 'unit-2', key: 'branch', name: 'Branch Church', status: 'active', version: 1 })
     api.createOperationsResource.mockResolvedValue({ id: 'venue-2', key: 'hall', name: 'Hall', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 })
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions: ['cms:read', 'cms:write'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write'] } } as never)
   })
 
   it('edits the approved meeting fields and collection bindings with native controls', async () => {
@@ -57,7 +59,11 @@ describe('MeetingEditorPage', () => {
     expect(screen.getByLabelText('weekdaySunday')).toBeChecked()
     expect(await screen.findByRole('button', { name: 'remove Video Team' })).toBeInTheDocument()
     expect(screen.getByText('nextQuickSyncWindow')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'createChurchUnit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'createVenue' })).not.toBeInTheDocument()
     expect(api.listPublicMeetings).not.toHaveBeenCalled()
+    expect(api.listChurchUnits).not.toHaveBeenCalled()
+    expect(api.listOperationsResources).not.toHaveBeenCalled()
     for (const hidden of ['cron', 'RRULE', 'queue', 'scanner', 'replica', 'lease', 'polling']) expect(screen.queryByText(hidden, { exact: false })).not.toBeInTheDocument()
 
     await userEvent.clear(screen.getByLabelText('meetingName'))
@@ -106,7 +112,7 @@ describe('MeetingEditorPage', () => {
     await userEvent.type(within(changeDialog).getByLabelText('occurrenceDate'), '2026-09-20')
     await userEvent.type(within(changeDialog).getByLabelText('occurrenceReason'), 'Guest service')
     await userEvent.click(within(changeDialog).getByRole('button', { name: 'saveOccurrence' }))
-    await waitFor(() => expect(api.putMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-20', 3, { venueResourceId: 'venue-1', reason: 'Guest service' }))
+    await waitFor(() => expect(api.putMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-20', 3, { cancelled: false, venueResourceId: 'venue-1', reason: 'Guest service' }))
 
     await userEvent.click(screen.getByRole('button', { name: 'restoreOccurrence 2026-09-06' }))
     await waitFor(() => expect(api.deleteMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-06', 3))
@@ -142,6 +148,7 @@ describe('MeetingEditorPage', () => {
   })
 
   it('creates church units and venues in compact focused dialogs', async () => {
+    vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write', 'operations:resources:write', 'memberships:manage'] } } as never)
     renderEditor()
     await screen.findByRole('heading', { name: 'Sunday Service' })
 
@@ -152,7 +159,7 @@ describe('MeetingEditorPage', () => {
     await userEvent.type(unitKey, 'branch')
     await userEvent.type(within(dialog).getByLabelText('name'), 'Branch Church')
     await userEvent.click(within(dialog).getByRole('button', { name: 'create' }))
-    await waitFor(() => expect(api.createChurchUnit).toHaveBeenCalledWith({ key: 'branch', name: 'Branch Church' }, expect.any(String)))
+    await waitFor(() => expect(api.createChurchUnit).toHaveBeenCalledWith({ key: 'branch', kind: 'congregation', name: 'Branch Church' }, expect.any(String)))
 
     await userEvent.click(screen.getByRole('button', { name: 'createVenue' }))
     dialog = screen.getByRole('dialog', { name: 'createVenue' })

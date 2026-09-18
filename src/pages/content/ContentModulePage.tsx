@@ -18,7 +18,7 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
   const { messages } = useLocale()
   const toast = useToast()
   const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
-  const canWrite = hasPermission(profile, 'cms:write')
+  const canWrite = hasPermission(profile, module === 'news' ? 'cms:news:write' : 'cms:pages:write')
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(searchParams.get('create') === '1')

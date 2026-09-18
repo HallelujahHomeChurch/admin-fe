@@ -1,4 +1,4 @@
-import { Button, Switch } from '@hallelujahhomechurch/ui'
+import { Button } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -6,12 +6,42 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { Permission, Role } from '../lib/api'
-import { permissionGroup, permissionGroupLabel, permissionLabel, roleDescription, roleLabel, type PermissionGroup } from '../lib/rbac-catalog'
+import { allCapabilityCodes, capabilityCodes, capabilityLevels, isCapabilitySelectionValid, selectedCapabilityLevel, roleDescription, roleLabel, type CapabilityKey } from '../lib/rbac-catalog'
 import { useLocale } from '../preferences/locale-context'
+
+const copy = {
+  'zh-Hant': {
+    intro: '系統角色套用於整間教會。請選擇業務功能層級；系統會自動包含必要的底層權限。', capability: '功能', access: '權限層級', atomic: '進階：實際權限代碼（唯讀）', full: '完整平台權限', invalid: '此角色含有不完整的權限組合，請重新選擇標示的功能層級後再儲存。',
+    sections: { website: '網站內容', operations: '教會營運', messaging: '消息與通知', account: '帳號與治理', platform: '平台工具' },
+    capabilities: { pageSettings: '頁面設定', news: '消息', bulletins: '週報', meetings: '聚會', resources: '資源', reservations: '預約', memberships: '會員與家園', campaigns: '通知活動', users: '使用者', rbac: '角色與權限', oauth: 'OAuth 應用程式', assets: '檔案庫', presenterCloud: 'Presenter 雲端', presenterLine: 'LINE 媒體同步', dsr: '資料權利請求', auditLog: '稽核紀錄' },
+    levels: { none: '無', view: '檢視', edit: '編輯', publish: '發布', approve: '審核', manage: '管理', send: '傳送' },
+  },
+  'zh-Hans': {
+    intro: '系统角色适用于整间教会。请选择业务功能层级；系统会自动包含必要的底层权限。', capability: '功能', access: '权限层级', atomic: '进阶：实际权限代码（只读）', full: '完整平台权限', invalid: '此角色包含不完整的权限组合，请重新选择标示的功能层级后再保存。',
+    sections: { website: '网站内容', operations: '教会营运', messaging: '消息与通知', account: '帐号与治理', platform: '平台工具' },
+    capabilities: { pageSettings: '页面设置', news: '消息', bulletins: '周报', meetings: '聚会', resources: '资源', reservations: '预约', memberships: '会员与家园', campaigns: '通知活动', users: '使用者', rbac: '角色与权限', oauth: 'OAuth 应用程式', assets: '文件库', presenterCloud: 'Presenter 云端', presenterLine: 'LINE 媒体同步', dsr: '数据权利请求', auditLog: '稽核记录' },
+    levels: { none: '无', view: '查看', edit: '编辑', publish: '发布', approve: '审核', manage: '管理', send: '发送' },
+  },
+  en: {
+    intro: 'System roles apply church-wide. Choose business capability levels; required API permissions are included automatically.', capability: 'Capability', access: 'Access level', atomic: 'Advanced: effective permission codes (read-only)', full: 'Full platform access', invalid: 'This role has an incomplete permission combination. Re-select the affected capability level before saving.',
+    sections: { website: 'Website content', operations: 'Church operations', messaging: 'Messages & notifications', account: 'Accounts & governance', platform: 'Platform tools' },
+    capabilities: { pageSettings: 'Page settings', news: 'News', bulletins: 'Weekly bulletins', meetings: 'Meetings', resources: 'Resources', reservations: 'Reservations', memberships: 'Memberships & organization', campaigns: 'Campaigns', users: 'Users', rbac: 'Roles & permissions', oauth: 'OAuth clients', assets: 'Asset library', presenterCloud: 'Presenter cloud', presenterLine: 'LINE media sync', dsr: 'Data requests', auditLog: 'Audit log' },
+    levels: { none: 'None', view: 'View', edit: 'Edit', publish: 'Publish', approve: 'Approve', manage: 'Manage', send: 'Send' },
+  },
+} as const
+
+const sections: Array<{ label: keyof typeof copy.en.sections; capabilities: CapabilityKey[] }> = [
+  { label: 'website', capabilities: ['pageSettings', 'news', 'bulletins'] },
+  { label: 'operations', capabilities: ['meetings', 'resources', 'reservations', 'memberships'] },
+  { label: 'messaging', capabilities: ['campaigns'] },
+  { label: 'account', capabilities: ['users', 'rbac', 'oauth', 'dsr', 'auditLog'] },
+  { label: 'platform', capabilities: ['assets', 'presenterCloud', 'presenterLine'] },
+]
 
 export function RoleDetailPage() {
   const { api, profile } = useAuth()
-  const { messages } = useLocale()
+  const { locale, messages } = useLocale()
+  const labels = copy[locale]
   const { roleId = '' } = useParams()
   const [role, setRole] = useState<Role | null>(null)
   const [permissions, setPermissions] = useState<Permission[]>([])
@@ -23,113 +53,73 @@ export function RoleDetailPage() {
   const canManage = hasPermission(profile, 'rbac:manage')
 
   const load = useCallback(async () => {
-    setIsLoading(true)
-    setError(null)
+    setIsLoading(true); setError(null)
     try {
       const [roles, nextPermissions] = await Promise.all([api.listRoles(), api.listPermissions()])
       const nextRole = roles.find((item) => item.id === roleId)
       if (!nextRole) throw new Error('role-not-found')
-      setRole(nextRole)
-      setPermissions(nextPermissions.filter((permission) =>
-        !permission.code.startsWith('oauth:')
-        && permission.code !== 'presenter:cloud:use'
-        && permission.code !== 'media-sync:manage'
-      ))
-      setSelected(new Set(nextRole.permissions?.map((item) => item.id)))
-    } catch {
-      setError(messages.loadAccessError)
-    } finally {
-      setIsLoading(false)
-    }
+      setRole(nextRole); setPermissions(nextPermissions); setSelected(new Set(nextRole.permissions?.map((item) => item.id)))
+    } catch { setError(messages.loadAccessError) }
+    finally { setIsLoading(false) }
   }, [api, messages.loadAccessError, roleId])
-  useEffect(() => {
-    void load()
-  }, [load])
+  useEffect(() => { void load() }, [load])
 
   const original = useMemo(() => new Set(role?.permissions?.map((item) => item.id)), [role])
+  const selectedCodes = useMemo(() => new Set(permissions.filter(({ id }) => selected.has(id)).map(({ code }) => code)), [permissions, selected])
   const added = [...selected].filter((id) => !original.has(id))
   const removed = [...original].filter((id) => !selected.has(id))
   const changed = added.length > 0 || removed.length > 0
-  const groups = (['website', 'notifications', 'iam', 'assets', 'presenter', 'audit', 'system'] as PermissionGroup[])
-    .map((group) => ({
-      group,
-      items: permissions.filter((permission) => permissionGroup(permission.code) === group),
-    }))
-    .filter(({ items }) => items.length)
+  const wildcard = selectedCodes.has('*')
+  const invalid = sections.some((section) => section.capabilities.some((capability) => !isCapabilitySelectionValid(capability, selectedCodes)))
+
+  useEffect(() => {
+    if (!changed) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
+
+  function changeLevel(capability: CapabilityKey, level: string) {
+    const groupCodes = allCapabilityCodes(capability)
+    const nextCodes = new Set(capabilityCodes(capability, level))
+    setSelected((current) => new Set(permissions.filter(({ id, code }) => (current.has(id) && !groupCodes.has(code)) || nextCodes.has(code)).map(({ id }) => id)))
+  }
 
   async function save() {
-    if (!role || !canManage || !changed) return
-    setSaving(true)
-    setError(null)
-    setMessage(null)
+    if (!role || !canManage || !changed || invalid) return
+    setSaving(true); setError(null); setMessage(null)
     try {
       if (added.length) await api.assignPermissionsToRole(role.id, added)
       if (removed.length) await api.removePermissionsFromRole(role.id, removed)
-      await load()
-      setMessage(messages.roleUpdated)
-    } catch {
-      setError(messages.updateRoleError)
-      await load()
-    } finally {
-      setSaving(false)
-    }
+      await load(); setMessage(messages.roleUpdated)
+    } catch { setError(messages.updateRoleError); await load() }
+    finally { setSaving(false) }
   }
 
   return (
     <section className="page-stack">
       <header className="editor-page-header">
-        <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/access">
-          <ArrowLeft size={17} aria-hidden="true" />
-          <span className="mobile-action-label">{messages.back}</span>
-        </Link>
-        <div className="editor-title-group">
-          <h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1>
-          {role ? <code className="role-code">{role.name}</code> : null}
-        </div>
-        {canManage ? (
-          <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving} onPress={() => void save()}>
-            <Save size={16} aria-hidden="true" />
-            <span className="mobile-action-label">{messages.saveRoleChanges}</span>
-          </Button>
-        ) : null}
+        <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/access"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
+        <div className="editor-title-group"><h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1>{role ? <code className="role-code">{role.name}</code> : null}</div>
+        {canManage ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving || wildcard || invalid} onPress={() => void save()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.saveRoleChanges}</span></Button> : null}
       </header>
       {message ? <p className="notice">{message}</p> : null}
-      {error ? (
-        <div className="error-notice" role="alert">
-          <span>{error}</span>
-          <Button size="sm" variant="outline" onPress={() => void load()}>
-            {messages.retry}
-          </Button>
-        </div>
-      ) : null}
-      {!isLoading && role ? (
-        <div className="permission-groups">
-          <p className="form-hint">{roleDescription(messages, role.name, role.description)}</p>
-          {groups.map(({ group, items }) => (
-            <section className="permission-group-card" key={group}>
-              <h2>{permissionGroupLabel(messages, group)}</h2>
-              <div className="permission-switches">
-                {items.map((permission) => (
-                  <Switch
-                    key={permission.id}
-                    label={permissionLabel(messages, permission.code)}
-                    isSelected={selected.has(permission.id)}
-                    isDisabled={!canManage || saving}
-                    onChange={(enabled) =>
-                      setSelected((current) => {
-                        const next = new Set(current)
-                        if (enabled) next.add(permission.id)
-                        else next.delete(permission.id)
-                        return next
-                      })
-                    }
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      ) : null}
+      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>{messages.retry}</Button></div> : null}
+      {!isLoading && role ? <div className="permission-groups">
+        <p className="form-hint">{roleDescription(messages, role.name, role.description)}</p>
+        <p>{labels.intro}</p>
+        {wildcard ? <p className="notice">{labels.full}</p> : null}
+        {invalid ? <p className="error-notice" role="alert">{labels.invalid}</p> : null}
+        {sections.map((section) => <section className="permission-group-card" key={section.label}>
+          <h2>{labels.sections[section.label]}</h2>
+          <div className="capability-table-wrap"><table className="data-table capability-table"><thead><tr><th>{labels.capability}</th><th>{labels.access}</th></tr></thead><tbody>
+            {section.capabilities.map((capability) => <tr key={capability}><td>{labels.capabilities[capability]}</td><td><select aria-label={`${labels.capabilities[capability]} ${labels.access}`} disabled={!canManage || saving || wildcard} value={selectedCapabilityLevel(capability, selectedCodes)} onChange={(event) => changeLevel(capability, event.target.value)}>
+              {Object.keys(capabilityLevels[capability]).map((level) => <option key={level} value={level}>{labels.levels[level as keyof typeof labels.levels]}</option>)}
+            </select></td></tr>)}
+          </tbody></table></div>
+        </section>)}
+        <details className="permission-group-card"><summary>{labels.atomic}</summary><ul className="permission-code-list">{[...selectedCodes].sort().map((code) => <li key={code}><code>{code}</code></li>)}</ul></details>
+      </div> : null}
     </section>
   )
 }

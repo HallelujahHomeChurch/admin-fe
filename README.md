@@ -30,7 +30,9 @@ The Vite dev server proxies `/api/account/*` to `http://127.0.0.1:8080`.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `VITE_ACCOUNT_API_BASE_URL` | `/api/account/v1` | API base for token exchange, refresh, `/me`, and admin APIs. |
-| `VITE_ACCOUNT_AUTHORIZE_BASE_URL` | production account host on `admin.alive.org.tw`, otherwise API base | OAuth authorize base. Production should point to `https://account.alive.org.tw/api/account/v1` so relative login redirects land on the account host. |
+| `VITE_ACCOUNT_SITE_URL` | environment account host | Hosted sign-in origin. |
+| `VITE_HHC_WEB_API_BASE_URL` | `/api` | Website CMS API base. |
+| `VITE_OPERATIONS_API_BASE_URL` | same origin | Operations API base. |
 | `VITE_ADMIN_CLIENT_ID` | `admin-web` | OAuth client id seeded by account-api. |
 | `VITE_ADMIN_REDIRECT_URI` | `${window.location.origin}/oauth/callback` | OAuth callback URI. |
 | `VITE_ADMIN_OAUTH_SCOPE` | `openid profile email` | OIDC identity scopes only. Admin capabilities come from the authenticated session's opaque permission list and remain enforced by the API. |
@@ -48,9 +50,9 @@ corepack pnpm build
 
 The console includes:
 
-- OAuth Authorization Code + PKCE login flow.
+- Shared HHC hosted login and session refresh.
 - Protected admin route guard.
-- User search/detail/role/direct-permission management.
+- User search, detail, and role-assignment management.
 - Role and permission management.
 - OAuth client listing/creation/secret rotation.
 - Website content workspaces for weekly bulletins, news, history, and videos.
@@ -68,15 +70,11 @@ uploaded before `index.html`; a failed verification restores the previous
 index. `api-gateway` remains the public origin for SPA fallback, security
 headers, and `/api/*` routing.
 
-## Bulletin download access
+## Bulletin member access
 
-The bulletin list includes a global **Allow bulletin downloads** switch.
-Reading its state requires `cms:read`; changing or retrying it requires
-`cms:publish`. Both directions require confirmation. The console shows progress
-and locks reverse changes until PDF grants reconcile; failures retry the same
-operation. Draft editing remains available while downloads are closed.
-Publication records are preserved, and reopening never resends skipped notices.
-
-This UI uses the published `@hallelujahhomechurch/hhc-web-client@0.7.1`
-bulletin-access methods. Deploy the matching API and gateway contracts before
-releasing this console.
+Weekly bulletins are member-only. Staff capability controls bulletin management;
+membership qualification and language-specific entitlements separately control
+member download access. The Memberships workspace manages the initial
+Traditional Chinese, Simplified Chinese, and English bulletin entitlements.
+CMS staff roles never need direct Asset Library permission: `hhc-web-api`
+performs the allowlisted file operations as its service identity.

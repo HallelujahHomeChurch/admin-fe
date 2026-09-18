@@ -15,9 +15,11 @@ describe('PresenterCloudApi', () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response('', { status: 401 }))
       .mockResolvedValueOnce(Response.json({ activeBytes: 1, trashBytes: 2, protectedBytes: 3, usedBytes: 6, quotaBytes: 128849018880, overrideBytes: 128849018880 }))
-    const api = new PresenterCloudApi({ baseUrl: '', fetcher, getAccessToken: () => 'old', refreshAccessToken: vi.fn().mockResolvedValue('fresh') })
+    const refreshAccessToken = vi.fn().mockResolvedValue('fresh')
+    const api = new PresenterCloudApi({ baseUrl: '', fetcher, getAccessToken: () => 'old', refreshAccessToken })
 
     await expect(api.setUserQuota('018f0000-0000-7000-8000-000000000001', 128849018880)).resolves.toMatchObject({ quotaBytes: 128849018880 })
+    expect(refreshAccessToken).toHaveBeenCalledWith('old')
     expect(fetcher).toHaveBeenLastCalledWith('/api/assets/admin/presenter-cloud/users/018f0000-0000-7000-8000-000000000001/quota', expect.objectContaining({
       method: 'PATCH', headers: expect.objectContaining({ Authorization: 'Bearer fresh' }), body: JSON.stringify({ quotaBytes: 128849018880 }),
     }))

@@ -1,106 +1,88 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
-  assignPermissionsToRole: vi.fn(),
-  createPermission: vi.fn(),
-  createRole: vi.fn(),
-  listPermissions: vi.fn(),
-  listRoles: vi.fn(),
-  removePermissionsFromRole: vi.fn(),
+  assignPermissionsToRole: vi.fn(), createRole: vi.fn(), listPermissions: vi.fn(), listRoles: vi.fn(), removePermissionsFromRole: vi.fn(),
 }))
 
-vi.mock('../auth/auth-context', () => ({
-  useAuth: () => ({ api, profile: { permissions: ['rbac:read', 'rbac:manage'] } }),
-}))
+vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ api, profile: { permissions: ['rbac:read', 'rbac:manage'] } }) }))
 
 import { RoleDetailPage } from './RoleDetailPage'
 import { AccessPage } from './AccessPage'
 
+const permissions = [
+  { id: 'pages-read', code: 'cms:pages:read' },
+  { id: 'pages-write', code: 'cms:pages:write' },
+  { id: 'pages-publish', code: 'cms:pages:publish' },
+  { id: 'news-read', code: 'cms:news:read' },
+  { id: 'line-manage', code: 'presenter:line:manage' },
+]
+
 describe('RoleDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    api.listRoles.mockResolvedValue([
-      {
-        id: 'role-editor',
-        name: 'media_sync_manager',
-        permissions: [{ id: 'perm-rbac', code: 'rbac:manage' }],
-      },
-    ])
-    api.listPermissions.mockResolvedValue([
-      { id: 'perm-rbac', code: 'rbac:manage' },
-      { id: 'perm-cms', code: 'cms:read' },
-      { id: 'perm-cloud', code: 'presenter:cloud:manage' },
-      { id: 'perm-line', code: 'presenter:line:manage' },
-      { id: 'legacy-cloud', code: 'presenter:cloud:use' },
-      { id: 'legacy-line', code: 'media-sync:manage' },
-    ])
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'custom_editor', description: 'Custom church-wide role', permissions: permissions.slice(0, 2) }])
+    api.listPermissions.mockResolvedValue(permissions)
     api.assignPermissionsToRole.mockResolvedValue({})
     api.removePermissionsFromRole.mockResolvedValue(undefined)
   })
 
-  it('shows canonical Presenter permissions without legacy duplicates', async () => {
-    render(
-      <MemoryRouter initialEntries={['/access/roles/role-editor']}>
-        <Routes>
-          <Route path="/access/roles/:roleId" element={<RoleDetailPage />} />
-        </Routes>
-      </MemoryRouter>,
-    )
+  it('renders a business capability table instead of API permission switches', async () => {
+    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
 
-    expect(await screen.findByRole('heading', { name: 'HHC Presenter' })).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Use cloud folders' })).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Manage LINE media sync' })).toBeInTheDocument()
-    expect(screen.queryByText('presenter:cloud:use')).not.toBeInTheDocument()
-    expect(screen.queryByText('media-sync:manage')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Custom Editor' })).toBeInTheDocument()
+    expect(screen.getByText(/System roles apply church-wide/)).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Page settings Access level' })).toHaveValue('edit')
+    expect(screen.getByRole('combobox', { name: 'Reservations Access level' })).toHaveTextContent('Approve')
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.getByText('Advanced: effective permission codes (read-only)').parentElement).not.toHaveAttribute('open')
   })
 
-  it('edits localized permission switches and saves from the editor header', async () => {
-    render(
-      <MemoryRouter initialEntries={['/access/roles/role-editor']}>
-        <Routes>
-          <Route path="/access/roles/:roleId" element={<RoleDetailPage />} />
-        </Routes>
-      </MemoryRouter>,
-    )
+  it('compiles Publish to the cumulative page permission bundle', async () => {
+    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
 
-    expect(await screen.findByRole('heading', { name: 'LINE media manager' })).toBeInTheDocument()
-    expect(screen.getByText('media_sync_manager')).toBeInTheDocument()
-
-    expect(screen.getByRole('link', { name: 'Back' })).toHaveTextContent('Back')
-    expect(screen.queryByRole('link', { name: /Back to roles/i })).not.toBeInTheDocument()
-    expect(screen.queryByText('rbac:manage')).not.toBeInTheDocument()
-    expect(screen.queryByText('cms:read')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('switch', { name: 'View website content and bulletins' }))
-    await userEvent.click(screen.getByRole('switch', { name: 'Manage roles and permission bundles' }))
-    expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
+    const level = await screen.findByRole('combobox', { name: 'Page settings Access level' })
+    await userEvent.selectOptions(level, 'publish')
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
-    expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', ['perm-cms'])
-    expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['perm-rbac'])
+
+    expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', ['pages-publish'])
+    expect(api.removePermissionsFromRole).not.toHaveBeenCalled()
   })
 
-  it('shows one role-management view with the stable role code', async () => {
-    function LocationSearch() {
-      return <output>{useLocation().search}</output>
-    }
+  it('keeps atomic permission codes in an advanced read-only disclosure', async () => {
+    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
 
-    render(
-      <MemoryRouter initialEntries={['/access?tab=permissions']}>
-        <Routes>
-          <Route path="/access" element={<ToastProvider dismissLabel="Close"><AccessPage /><LocationSearch /></ToastProvider>} />
-        </Routes>
-      </MemoryRouter>,
-    )
+    const disclosure = await screen.findByText('Advanced: effective permission codes (read-only)')
+    await userEvent.click(disclosure)
+    expect(within(disclosure.parentElement!).getByText('cms:pages:read')).toBeInTheDocument()
+    expect(within(disclosure.parentElement!).getByText('cms:pages:write')).toBeInTheDocument()
+  })
+
+  it('blocks incomplete cumulative permission combinations', async () => {
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'custom_editor', permissions: [permissions[0], permissions[2]] }])
+    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('incomplete permission combination')
+    expect(screen.getByRole('button', { name: 'Save role changes' })).toBeDisabled()
+  })
+
+  it('warns before unloading unsaved role changes', async () => {
+    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Page settings Access level' }), 'publish')
+
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('lists a human-readable custom role with its stable code', async () => {
+    render(<MemoryRouter initialEntries={['/access']}><Routes><Route path="/access" element={<ToastProvider dismissLabel="Close"><AccessPage /></ToastProvider>} /></Routes></MemoryRouter>)
 
     expect(await screen.findByRole('button', { name: 'Create role' })).toBeInTheDocument()
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
-    expect(screen.queryByText('rbac:manage')).not.toBeInTheDocument()
-    expect(screen.getByText('LINE media manager')).toBeInTheDocument()
-    expect(screen.getByText('media_sync_manager')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Create role' })).toBeInTheDocument()
+    expect(screen.getByText('Custom Editor')).toBeInTheDocument()
+    expect(screen.getByText('custom_editor')).toBeInTheDocument()
   })
-
 })

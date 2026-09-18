@@ -99,7 +99,7 @@ const api = {
   createHomeBannerUpload: vi.fn(), completeHomeBannerUpload: vi.fn(), getHomeBannerStatus: vi.fn(), retryHomeBannerScan: vi.fn(), uploadFile: vi.fn(),
 }
 
-function renderEditor(item: ContentItem, permissions = ['cms:read', 'cms:write', 'cms:publish'], bannerStatus: AssetStatus = { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false }, groupItems: ContentItem[] = [], polledItem?: ContentItem) {
+function renderEditor(item: ContentItem, permissions = ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'], bannerStatus: AssetStatus = { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'not_required', retryable: false }, groupItems: ContentItem[] = [], polledItem?: ContentItem) {
   api.getContent.mockResolvedValueOnce(structuredClone(item)).mockResolvedValue(structuredClone(polledItem ?? item))
   api.updatePage.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'draft' })
   api.publishContent.mockResolvedValue({ ...structuredClone(item), version: item.version + 1, status: 'published', isPublished: true })
@@ -215,7 +215,7 @@ describe('PageEditorPage', () => {
 
   it('shows a clickable empty Banner dropzone, the published Banner, and the uploaded crop immediately', async () => {
     const empty = pageItem('home', { bannerAssetId: undefined })
-    renderEditor(empty, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
+    renderEditor(empty, ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'])
 
     expect(await screen.findByLabelText('Upload Banner image')).toBeInTheDocument()
     expect(screen.getByText('Click to upload')).toBeInTheDocument()
@@ -223,7 +223,7 @@ describe('PageEditorPage', () => {
     cleanup()
 
     const item = pageItem('home')
-    renderEditor(item, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
+    renderEditor(item, ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'])
     expect(await screen.findByRole('img', { name: 'Banner preview' })).toHaveAttribute('src', 'https://www.alive.org.tw/assets/banner-1')
 
     await userEvent.upload(screen.getByLabelText('Replace Banner image'), new File(['source'], 'banner.webp', { type: 'image/webp' }))
@@ -392,7 +392,7 @@ describe('PageEditorPage', () => {
     const home = deferred<ContentItem>()
     const about = deferred<ContentItem>()
     api.getContent.mockImplementation((_module, id) => id === 'page-home' ? home.promise : about.promise)
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions: ['cms:read', 'cms:write', 'cms:publish'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'] } } as never)
     const router = createMemoryRouter([
       { path: '/content/pages/:pageId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
     ], { initialEntries: ['/content/pages/page-home'] })
@@ -440,7 +440,7 @@ describe('PageEditorPage', () => {
 
   it('validates, crops, uploads, retries status, and preserves dirty Home fields across the returned version', async () => {
     const item = pageItem('home')
-    renderEditor(item, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
+    renderEditor(item, ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'])
     const input = await screen.findByLabelText('Replace Banner image')
 
     await userEvent.upload(input, new File(['gif'], 'banner.gif', { type: 'image/gif' }), { applyAccept: false })
@@ -471,18 +471,18 @@ describe('PageEditorPage', () => {
 
   it('disables publish without a Banner and retries a failed owned Banner scan', async () => {
     const item = pageItem('home', { bannerAssetId: undefined })
-    renderEditor(item, ['cms:read', 'cms:write', 'cms:publish', 'assets:write'])
+    renderEditor(item, ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'])
     expect(await screen.findByRole('button', { name: 'Publish' })).toBeDisabled()
     cleanup()
 
     api.retryHomeBannerScan.mockResolvedValue({ id: 'banner-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
-    renderEditor(pageItem('home'), ['cms:read', 'cms:write', 'cms:publish', 'assets:write'], { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'failed', processingStatus: 'not_required', retryable: true })
+    renderEditor(pageItem('home'), ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'], { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'failed', processingStatus: 'not_required', retryable: true })
     expect(await screen.findByRole('button', { name: 'Publish' })).toBeDisabled()
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
     expect(api.retryHomeBannerScan).toHaveBeenCalledWith('page-home', 'banner-1')
     cleanup()
 
-    renderEditor(pageItem('home'), ['cms:read', 'cms:write', 'cms:publish', 'assets:write'], { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
+    renderEditor(pageItem('home'), ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'], { id: 'banner-1', uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'not_required', retryable: false })
     expect(await screen.findByRole('button', { name: 'Publish' })).toBeDisabled()
   })
 
@@ -508,12 +508,12 @@ describe('PageEditorPage', () => {
   })
 
   it('enforces permissions, preserves dirty input on server validation, and guards navigation', async () => {
-    const router = renderEditor(pageItem('home'), ['cms:read'])
+    const router = renderEditor(pageItem('home'), ['cms:pages:read'])
     for (const field of await screen.findAllByLabelText('Hero title')) expect(field).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
     cleanup()
 
-    const writableRouter = renderEditor(pageItem('home'), ['cms:read', 'cms:write'])
+    const writableRouter = renderEditor(pageItem('home'), ['cms:pages:read', 'cms:pages:write'])
     api.updatePage.mockRejectedValue(new CmsApiError(422, 'validation_failed', 'Hero title is required.'))
     const field = (await screen.findAllByLabelText('Hero title'))[0]
     await userEvent.type(field, ' dirty')

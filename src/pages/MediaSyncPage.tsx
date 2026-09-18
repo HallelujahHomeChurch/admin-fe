@@ -42,7 +42,7 @@ function subjectKey(type: 'user' | 'role', id: string) {
 }
 
 export function MediaSyncPage() {
-  const { cmsApi, getAccessToken, refreshAccessToken } = useAuth()
+  const { getAccessToken, operationsApi, refreshAccessToken } = useAuth()
   const { messages } = useLocale()
   const { collectionId } = useParams()
   const navigate = useNavigate()
@@ -167,13 +167,13 @@ export function MediaSyncPage() {
     setLinkedMeetings([])
     if (!collectionId) return
     const controller = new AbortController()
-    void cmsApi.listMeetings({ signal: controller.signal }).then(async (meetingItems) => {
-      const details = await Promise.all(meetingItems.map((item) => cmsApi.getMeeting(item.id, controller.signal)))
+    void operationsApi.listMeetings({ signal: controller.signal }).then(async (meetingItems) => {
+      const details = await Promise.all(meetingItems.map((item) => operationsApi.getMeeting(item.id, controller.signal)))
       if (controller.signal.aborted) return
       setLinkedMeetings(details.filter((item) => item.collectionIds.includes(collectionId)).map((item) => ({ id: item.id, name: item.name, ...(item.nextOccurrence?.startsAt ? { nextOccurrence: item.nextOccurrence.startsAt } : {}) })))
     }).catch(() => undefined)
     return () => controller.abort()
-  }, [cmsApi, collectionId])
+  }, [collectionId, operationsApi])
   const activeAcls = useMemo(
     () => selected?.acls.filter((acl) => !acl.revokedAt) ?? [],
     [selected],

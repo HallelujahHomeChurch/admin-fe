@@ -30,6 +30,32 @@ describe('AdminApi request cancellation', () => {
   })
 })
 
+describe('AdminApi membership directory', () => {
+  it('uses the bounded membership directory instead of IAM user detail', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ users: [], total: 0, page: 1, per_page: 20 })))
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+
+    await api.listMembershipDirectoryUsers({ search: 'ada', page: 1, perPage: 20 })
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://account.example.test/admin/membership-directory/users?page=1&per_page=20&search=ada',
+      expect.objectContaining({ method: 'GET' }),
+    )
+  })
+
+  it('gets one encoded bounded directory identity', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ id: 'user/1', email: 'member@example.test' })))
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+
+    await api.getMembershipDirectoryUser('user/1')
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://account.example.test/admin/membership-directory/users/user%2F1',
+      expect.objectContaining({ method: 'GET' }),
+    )
+  })
+})
+
 describe('AdminApi session bootstrap', () => {
   it('issues a non-rotating access token without committing it', async () => {
     const setAccessToken = vi.fn()
@@ -77,6 +103,21 @@ describe('AdminApi session bootstrap', () => {
 })
 
 describe('AdminApi token refresh', () => {
+  it('does not refresh or retry an authenticated request after a 403', async () => {
+    const refreshAfterUnauthorized = vi.fn()
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ error_code: 'ACC_AUTH_FORBIDDEN' }), { status: 403 }))
+    const api = new AdminApi({
+      baseUrl: 'https://account.example.test',
+      fetcher,
+      getAccessToken: () => 'access-token',
+      refreshAfterUnauthorized,
+    })
+
+    await expect(api.listUsers()).rejects.toMatchObject({ status: 403 })
+    expect(refreshAfterUnauthorized).not.toHaveBeenCalled()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it('refreshes once and retries an authenticated request after a 401', async () => {
     let accessToken = 'expired'
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {

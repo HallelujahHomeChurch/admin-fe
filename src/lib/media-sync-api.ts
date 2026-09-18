@@ -86,7 +86,7 @@ export class MediaSyncApi {
   private readonly accountApiBaseUrl: string
   private readonly fetcher: Fetcher
   private readonly getAccessToken: () => string | null
-  private readonly refreshAccessToken?: () => Promise<string | null>
+  private readonly refreshAccessToken?: (rejectedToken: string) => Promise<string | null>
   private csrfToken: string | null = null
 
   constructor(options: {
@@ -94,7 +94,7 @@ export class MediaSyncApi {
     accountApiBaseUrl: string
     fetcher?: Fetcher
     getAccessToken: () => string | null
-    refreshAccessToken?: () => Promise<string | null>
+    refreshAccessToken?: (rejectedToken: string) => Promise<string | null>
   }) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
     this.accountApiBaseUrl = options.accountApiBaseUrl.replace(/\/$/, '')
@@ -240,7 +240,7 @@ export class MediaSyncApi {
     })
     recordRequestId(response)
     if (response.status === 401 && options.retry !== false && this.refreshAccessToken) {
-      const freshToken = await this.refreshAccessToken()
+      const freshToken = token ? await this.refreshAccessToken(token) : null
       if (freshToken) return this.request<T>(path, { ...options, retry: false, accessToken: freshToken })
     }
     if (!response.ok) throw await toError(response)
