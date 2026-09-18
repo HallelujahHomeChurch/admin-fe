@@ -1,4 +1,4 @@
-import type {PublicMeeting, StatementNotificationRequest, StatementNotificationBatch} from '@hallelujahhomechurch/hhc-web-client'
+import type {StatementNotificationRequest, StatementNotificationBatch} from '@hallelujahhomechurch/hhc-web-client'
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
@@ -21,7 +21,7 @@ import type {
   CampaignScheduleInput,
   CampaignTranslationTargetLocale,
 } from './cms-api'
-import type { ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, Membership, MembershipInput, MembershipQualification, MembershipQualificationInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgRoleAssignment, OrgRoleAssignmentInput, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation } from './operations-api'
+import type { ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, Membership, MembershipInput, MembershipQualification, MembershipQualificationInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgRoleAssignment, OrgRoleAssignmentInput, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()

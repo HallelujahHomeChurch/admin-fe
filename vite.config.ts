@@ -31,7 +31,7 @@ export default defineConfig({
 				headers: {
 					'X-HHC-User-ID': 'local-admin',
 					'X-HHC-Auth-Provider': 'account-api',
-					'X-HHC-Scopes': 'cms:read cms:write cms:publish bulletin:trace assets:read assets:write',
+					'X-HHC-Scopes': 'cms:pages:* cms:news:* cms:bulletins:* bulletin:trace assets:* campaigns:* operations:* memberships:* audit:read',
 				},
 			},
     },

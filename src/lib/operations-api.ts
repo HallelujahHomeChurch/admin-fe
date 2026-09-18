@@ -27,6 +27,7 @@ export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput']
 export type Meeting = Schemas['Meeting']
 export type MeetingDetail = Schemas['MeetingDetail']
 export type MeetingInput = Schemas['MeetingInput']
+export type PublicMeeting = Schemas['PublicMeeting']
 export type MeetingOccurrenceOverrideInput = Schemas['OccurrenceOverrideInput']
 export type OperationsStatusAction = components['parameters']['StatusAction']
 
