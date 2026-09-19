@@ -1,4 +1,4 @@
-import { Button } from '@hallelujahhomechurch/ui'
+import { Button, Select } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -113,9 +113,7 @@ export function RoleDetailPage() {
         {sections.map((section) => <section className="permission-group-card" key={section.label}>
           <h2>{labels.sections[section.label]}</h2>
           <div className="capability-table-wrap"><table className="data-table capability-table"><thead><tr><th>{labels.capability}</th><th>{labels.access}</th></tr></thead><tbody>
-            {section.capabilities.map((capability) => <tr key={capability}><td>{labels.capabilities[capability]}</td><td><select aria-label={`${labels.capabilities[capability]} ${labels.access}`} disabled={!canManage || saving || wildcard} value={selectedCapabilityLevel(capability, selectedCodes)} onChange={(event) => changeLevel(capability, event.target.value)}>
-              {Object.keys(capabilityLevels[capability]).map((level) => <option key={level} value={level}>{labels.levels[level as keyof typeof labels.levels]}</option>)}
-            </select></td></tr>)}
+            {section.capabilities.map((capability) => <tr key={capability}><td>{labels.capabilities[capability]}</td><td><Select hideLabel isDisabled={!canManage || saving || wildcard} label={`${labels.capabilities[capability]} ${labels.access}`} items={Object.keys(capabilityLevels[capability]).map((level) => ({ id: level, label: labels.levels[level as keyof typeof labels.levels] }))} selectedKey={selectedCapabilityLevel(capability, selectedCodes)} onSelectionChange={(level) => changeLevel(capability, String(level))} /></td></tr>)}
           </tbody></table></div>
         </section>)}
         <details className="permission-group-card"><summary>{labels.atomic}</summary><ul className="permission-code-list">{[...selectedCodes].sort().map((code) => <li key={code}><code>{code}</code></li>)}</ul></details>

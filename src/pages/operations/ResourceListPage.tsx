@@ -1,4 +1,4 @@
-import { Button, DataTableFrame, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Select, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
@@ -89,14 +89,14 @@ export function ResourceListPage() {
 
   const unitNames = new Map(units.map((unit) => [unit.id, unit.name]))
   return <section className="page-stack cms-list-page operations-resource-list">
-    <header className="page-header"><div><h1>{labels.title}</h1><p>{labels.description}</p></div></header>
+    <h1 className="sr-only">{labels.title}</h1>
     <div className="list-toolbar"><span />{canWrite ? <Button aria-label={labels.add} className="mobile-icon-action" onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{createLabel}</span></Button> : null}</div>
     {creating ? <form className="operations-form-grid" onSubmit={(event) => void submit(event)}>
       <label className="operations-field">{labels.key}<input aria-label={labels.key} value={draft.key} onChange={(event) => setDraft({ ...draft, key: event.target.value })} /></label>
       <label className="operations-field">{labels.name}<input aria-label={labels.name} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-      <label className="operations-field">{labels.unit}<select aria-label={labels.unit} value={draft.churchUnitId} onChange={(event) => setDraft({ ...draft, churchUnitId: event.target.value })}><option value="" />{units.filter((unit) => unit.status === 'active').map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label>
+      <Select label={labels.unit} items={[{ id: '', label: '—' }, ...units.filter((unit) => unit.status === 'active').map((unit) => ({ id: unit.id, label: unit.name }))]} selectedKey={draft.churchUnitId} onSelectionChange={(churchUnitId) => setDraft({ ...draft, churchUnitId: String(churchUnitId) })} />
       <label className="operations-field">{labels.timezone}<input aria-label={labels.timezone} value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })} /></label>
-      <label className="operations-field">{labels.visibility}<select aria-label={labels.visibility} value={draft.visibility} onChange={(event) => setDraft({ ...draft, visibility: event.target.value as 'public' | 'internal' })}><option value="internal">{labels.internal}</option><option value="public">{labels.public}</option></select></label>
+      <Select label={labels.visibility} items={[{ id: 'internal', label: labels.internal }, { id: 'public', label: labels.public }]} selectedKey={draft.visibility} onSelectionChange={(visibility) => setDraft({ ...draft, visibility: visibility as 'public' | 'internal' })} />
       <div><Button type="button" variant="secondary" onPress={() => setCreating(false)}>{labels.cancel}</Button> <Button type="submit">{labels.create}</Button></div>
     </form> : null}
     {error ? <p role="alert">{labels.error}</p> : null}

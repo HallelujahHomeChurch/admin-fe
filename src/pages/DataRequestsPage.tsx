@@ -99,7 +99,7 @@ export function DataRequestsPage() {
 
   return (
     <section className="page-stack data-requests-page">
-      <header className="page-header"><div><h1>{messages.dataRequests}</h1><p>{messages.dataRequestsDescription}</p></div></header>
+      <h1 className="sr-only">{messages.dataRequests}</h1>
       <div className="data-requests-layout">
         <section className="data-requests-queue" aria-label={messages.dataRequests}>
           <div className="list-toolbar"><div className="toolbar-left">

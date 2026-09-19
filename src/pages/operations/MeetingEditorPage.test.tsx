@@ -48,12 +48,13 @@ describe('MeetingEditorPage', () => {
     vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write'] } } as never)
   })
 
-  it('edits the approved meeting fields and collection bindings with native controls', async () => {
+  it('edits the approved meeting fields and collection bindings with shared controls', async () => {
     renderEditor()
 
     expect(await screen.findByRole('heading', { name: 'Sunday Service' })).toBeInTheDocument()
     expect(screen.getByLabelText('meetingKey')).toHaveValue('sunday')
-    expect(screen.getByLabelText('meetingScheduleType')).toHaveValue('weekly')
+    expect(screen.getByLabelText('meetingScheduleType')).toHaveClass('hhc-select__trigger')
+    expect(screen.getByLabelText('meetingScheduleType')).toHaveTextContent('weeklySchedule')
     expect(screen.getByLabelText('meetingStartTime')).toHaveAttribute('type', 'time')
     expect(screen.getByLabelText('meetingTimezone')).toHaveValue('Asia/Taipei')
     expect(screen.getByLabelText('weekdaySunday')).toBeChecked()
@@ -134,11 +135,12 @@ describe('MeetingEditorPage', () => {
     expect(screen.getByLabelText('meetingName')).toHaveFocus()
   })
 
-  it('switches to a native one-time schedule and exposes reversible status actions', async () => {
+  it('switches to a one-time schedule and exposes reversible status actions', async () => {
     renderEditor()
     await screen.findByRole('heading', { name: 'Sunday Service' })
 
-    await userEvent.selectOptions(screen.getByLabelText('meetingScheduleType'), 'once')
+    await userEvent.click(screen.getByLabelText('meetingScheduleType'))
+    await userEvent.click(await screen.findByRole('option', { name: 'oneTimeSchedule' }))
     expect(screen.getByLabelText('meetingStartsAt')).toHaveAttribute('type', 'datetime-local')
     await userEvent.type(screen.getByLabelText('meetingStartsAt'), '2026-09-12T19:00')
     await userEvent.click(screen.getByRole('button', { name: 'pauseMeeting' }))

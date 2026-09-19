@@ -46,7 +46,8 @@ it('filters audit events and requests only the provider contract', async () => {
   await screen.findByText('role.assignment.created')
 
   await userEvent.type(screen.getByLabelText('Action'), 'membership.approved')
-  await userEvent.selectOptions(screen.getByLabelText('Outcome'), 'denied')
+  await userEvent.click(screen.getByLabelText('Outcome'))
+  await userEvent.click(await screen.findByRole('option', { name: 'denied' }))
   await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
 
   await waitFor(() => expect(auditApi.listEvents).toHaveBeenLastCalledWith(expect.objectContaining({

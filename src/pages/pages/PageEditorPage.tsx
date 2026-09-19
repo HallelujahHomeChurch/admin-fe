@@ -1,4 +1,4 @@
-import { IconButton, AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { IconButton, AlertDialog, Button, Dialog, Field, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, RotateCcw, Save, Send } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
@@ -307,7 +307,7 @@ function EditorOutline({ items }: { items: OutlineItem[] }) {
     if (target?.scrollIntoView) target.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   }
   const go = (event: MouseEvent<HTMLAnchorElement>, id: string) => { event.preventDefault(); jump(id) }
-  return <><label className="fixed-editor-jump"><span>{messages.jumpToSection}</span><select value={active} onChange={(event) => jump(event.currentTarget.value)}>{items.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><nav aria-label="Page outline" className="fixed-editor-outline">{items.map((item) => <a aria-current={active === item.id ? 'location' : undefined} href={`#${item.id}`} key={item.id} onClick={(event) => go(event, item.id)}>{item.label}</a>)}</nav></>
+  return <><Select className="fixed-editor-jump" label={messages.jumpToSection} items={items} selectedKey={active} onSelectionChange={(id) => jump(String(id))} /><nav aria-label="Page outline" className="fixed-editor-outline">{items.map((item) => <a aria-current={active === item.id ? 'location' : undefined} href={`#${item.id}`} key={item.id} onClick={(event) => go(event, item.id)}>{item.label}</a>)}</nav></>
 }
 
 function outlineItems(draft: PageWriteInput, value: PageBody, messages: ReturnType<typeof useLocale>['messages']): OutlineItem[] {

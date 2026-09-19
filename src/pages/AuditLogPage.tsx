@@ -1,4 +1,4 @@
-import { Button, DataTableFrame, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Select, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../auth/auth-context'
@@ -45,12 +45,12 @@ export function AuditLogPage() {
   }
 
   return <section className="page-stack audit-log-page">
-    <header className="page-header"><div><h1>{labels.title}</h1><p>{labels.description}</p></div></header>
+    <h1 className="sr-only">{labels.title}</h1>
     <form className="operations-form-grid" onSubmit={(event) => { event.preventDefault(); setQuery(filters) }}>
       <label>{labels.from}<input aria-label={labels.from} required type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} /></label>
       <label>{labels.to}<input aria-label={labels.to} required type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} /></label>
       <label>{labels.action}<input aria-label={labels.action} value={filters.action} onChange={(event) => setFilters({ ...filters, action: event.target.value })} /></label>
-      <label>{labels.outcome}<select aria-label={labels.outcome} value={filters.outcome} onChange={(event) => setFilters({ ...filters, outcome: event.target.value as Filters['outcome'] })}><option value="">{labels.all}</option><option value="success">success</option><option value="failure">failure</option><option value="denied">denied</option></select></label>
+      <Select label={labels.outcome} items={[{ id: '', label: labels.all }, { id: 'success', label: 'success' }, { id: 'failure', label: 'failure' }, { id: 'denied', label: 'denied' }]} selectedKey={filters.outcome} onSelectionChange={(outcome) => setFilters({ ...filters, outcome: outcome as Filters['outcome'] })} />
       <label>{labels.resourceType}<input aria-label={labels.resourceType} value={filters.resourceType} onChange={(event) => setFilters({ ...filters, resourceType: event.target.value })} /></label>
       <div><Button type="submit">{labels.apply}</Button></div>
     </form>

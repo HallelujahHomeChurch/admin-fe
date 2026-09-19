@@ -9,12 +9,7 @@ import { useLocale } from '../../preferences/locale-context'
 
 export function MeetingListPage() {
   const { operationsApi } = useAuth()
-  const { locale, messages } = useLocale()
-  const description = {
-    'zh-Hant': '管理固定與單次聚會、時間、場地及對外可見範圍。',
-    'zh-Hans': '管理固定与单次聚会、时间、场地及对外可见范围。',
-    en: 'Manage recurring and one-time meetings, schedules, venues, and public visibility.',
-  }[locale]
+  const { messages } = useLocale()
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [venues, setVenues] = useState<OperationsResource[]>([])
@@ -44,7 +39,7 @@ export function MeetingListPage() {
   const venueNames = new Map(venues.map((item) => [item.id, item.name]))
 
   return <section className="page-stack cms-list-page operations-meeting-list">
-    <header className="page-header"><div><h1>{messages.meetings}</h1><p>{description}</p></div></header>
+    <h1 className="sr-only">{messages.meetings}</h1>
     <div className="list-toolbar operations-list-toolbar">
       <label><input checked={includeArchived} type="checkbox" onChange={(event) => setIncludeArchived(event.currentTarget.checked)} /> {messages.showArchivedMeetings}</label>
       <Link aria-label={messages.createMeeting} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/operations/meetings/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Link>
