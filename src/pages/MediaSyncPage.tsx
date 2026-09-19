@@ -7,7 +7,6 @@ import {
   Form,
   Input,
   Label,
-  IconButton,
   Modal,
   SearchableSelect,
   StatusBadge,
@@ -608,20 +607,6 @@ function MediaSyncDetail({
             <Pencil size={16} aria-hidden="true" />
             <span className="mobile-action-label">{messages.rename}</span>
           </Button>
-          <AlertDialog
-            cancelLabel={messages.cancel}
-            confirmLabel={messages.delete}
-            confirmVariant="danger"
-            description={messages.deleteMediaCollectionDescription}
-            title={messages.deleteMediaCollection}
-            trigger={
-              <Button variant="danger">
-                <Trash2 size={16} aria-hidden="true" />
-                {messages.deleteMediaCollection}
-              </Button>
-            }
-            onConfirm={() => onDelete(item)}
-          />
         </div>
       </header>
       {actionError ? (
@@ -747,12 +732,14 @@ function MediaSyncDetail({
                     <span className="media-sync-acl-chip-label">
                       <span className="media-sync-acl-chip-name" title={subjectLabel}>{subjectLabel}</span>
                     </span>
-                    <IconButton
-                      aria-label={`${messages.revoke} ${subjectLabel}`}
-                      icon={<X size={14} aria-hidden="true" />}
-                      size="sm"
-                      variant="ghost"
-                      onPress={() => onRevokeAcl(item, acl.id)}
+                    <AlertDialog
+                      cancelLabel={messages.cancel}
+                      confirmLabel={messages.revoke}
+                      confirmVariant="danger"
+                      description={subjectLabel}
+                      title={messages.revoke}
+                      trigger={<Button aria-label={`${messages.revoke} ${subjectLabel}`} className="mobile-icon-action" size="sm" variant="ghost"><X size={14} aria-hidden="true" /><span className="mobile-action-label">{messages.revoke}</span></Button>}
+                      onConfirm={() => onRevokeAcl(item, acl.id)}
                     />
                   </li>
                 )
@@ -777,6 +764,18 @@ function MediaSyncDetail({
           retentionDays={item.collection.retentionDays}
         />
       </div>
+      <section className="user-settings-danger">
+        <div><h2>{messages.deleteMediaCollection}</h2><p>{messages.deleteMediaCollectionDescription}</p></div>
+        <AlertDialog
+          cancelLabel={messages.cancel}
+          confirmLabel={messages.delete}
+          confirmVariant="danger"
+          description={messages.deleteMediaCollectionDescription}
+          title={messages.deleteMediaCollection}
+          trigger={<Button aria-label={messages.deleteMediaCollection} variant="danger"><Trash2 size={16} aria-hidden="true" />{messages.delete}</Button>}
+          onConfirm={() => onDelete(item)}
+        />
+      </section>
     </section>
   )
 }

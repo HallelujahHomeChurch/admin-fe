@@ -276,7 +276,9 @@ describe('PageEditorPage', () => {
     expect(within(editor).getAllByLabelText('Location name').map((field) => (field as HTMLInputElement).value)).toEqual(['Zhongli zh-Hant', 'Zhongli zh-Hans'])
     expect(within(editor).getByLabelText('Stable key')).toHaveValue('zhongli')
 
-    await userEvent.click(within(editor).getByRole('button', { name: 'Remove location' }))
+    const removeLocation = within(editor).getByRole('button', { name: 'Remove location' })
+    expect(removeLocation).toHaveTextContent('Remove')
+    await userEvent.click(removeLocation)
     await waitFor(() => expect(within(list).getByRole('button', { name: /Taipei zh-Hant/ })).toHaveFocus())
   })
 
@@ -348,11 +350,13 @@ describe('PageEditorPage', () => {
     expect(within(sections[0]).getByLabelText('Paragraph 3')).toBeInTheDocument()
 
     const removeParagraph = within(sections[0]).getByRole('button', { name: 'Remove paragraph 1' })
+    expect(removeParagraph).toHaveTextContent('Remove')
     removeParagraph.focus()
     await userEvent.keyboard('{Enter}')
     expect(within(sections[0]).getByLabelText('Paragraph 1')).toHaveValue('Second paragraph')
 
     const removeSection = within(sections[0]).getByRole('button', { name: 'Remove section' })
+    expect(removeSection).toHaveTextContent('Remove')
     removeSection.focus()
     await userEvent.keyboard('{Enter}')
     expect(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).toBeInTheDocument()
