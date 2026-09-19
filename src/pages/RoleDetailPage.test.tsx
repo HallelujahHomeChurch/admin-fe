@@ -35,8 +35,9 @@ describe('RoleDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Custom Editor' })).toBeInTheDocument()
     expect(screen.getByText(/System roles apply church-wide/)).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Page settings Access level' })).toHaveValue('edit')
-    expect(screen.getByRole('combobox', { name: 'Reservations Access level' })).toHaveTextContent('Approve')
+    expect(screen.getByLabelText('Page settings Access level')).toHaveClass('hhc-select__trigger')
+    expect(screen.getByLabelText('Page settings Access level')).toHaveTextContent('Edit')
+    expect(screen.getByLabelText('Reservations Access level')).toHaveTextContent('None')
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.getByText('Advanced: effective permission codes (read-only)').parentElement).not.toHaveAttribute('open')
   })
@@ -44,8 +45,9 @@ describe('RoleDetailPage', () => {
   it('compiles Publish to the cumulative page permission bundle', async () => {
     render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
 
-    const level = await screen.findByRole('combobox', { name: 'Page settings Access level' })
-    await userEvent.selectOptions(level, 'publish')
+    const level = await screen.findByLabelText('Page settings Access level')
+    await userEvent.click(level)
+    await userEvent.click(await screen.findByRole('option', { name: 'Publish' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
 
     expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', ['pages-publish'])
@@ -71,7 +73,8 @@ describe('RoleDetailPage', () => {
 
   it('warns before unloading unsaved role changes', async () => {
     render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Page settings Access level' }), 'publish')
+    await userEvent.click(await screen.findByLabelText('Page settings Access level'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Publish' }))
 
     const event = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(event)
