@@ -2932,9 +2932,34 @@ textarea:focus-visible {
 }
 
 .member-inline-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
   margin-top: 18px;
   border-top: 1px solid var(--color-line);
   padding-top: 18px;
+}
+
+.member-batch-rows {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.member-batch-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) minmax(170px, 1fr) minmax(220px, 1.2fr) auto;
+  align-items: end;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-line);
+  padding-bottom: 12px;
+}
+
+.organization-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .member-inline-form .modal-actions,
@@ -3462,6 +3487,11 @@ textarea:focus-visible {
   .member-inline-form .modal-actions,
   .member-inline-form .member-form-hint {
     grid-column: 1;
+  }
+
+  .member-inline-form,
+  .member-batch-row {
+    grid-template-columns: 1fr;
   }
 
   .operations-editor-card {

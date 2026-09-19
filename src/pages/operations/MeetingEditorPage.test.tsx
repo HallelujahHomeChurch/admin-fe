@@ -34,7 +34,7 @@ describe('MeetingEditorPage', () => {
     ], hasMore: false } as never)
     api.getMeeting.mockResolvedValue(structuredClone(meeting))
     api.getOperationOptions.mockResolvedValue({
-      orgUnits: [{ id: 'unit-1', key: 'main', name: 'Main Church', status: 'active', version: 1 }],
+      orgUnits: [{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }],
       resources: [{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }],
     })
     api.listPublicMeetings.mockResolvedValue([{ key: 'sunday', name: 'Sunday Service', timezone: 'Asia/Taipei', schedule: meeting.schedule, durationMinutes: 90, nextOccurrence: { occurrenceId: 'occurrence-1', meetingKey: 'sunday', startsAt: '2026-09-13T02:00:00Z', endsAt: '2026-09-13T03:30:00Z', status: 'scheduled' } }])
@@ -154,12 +154,11 @@ describe('MeetingEditorPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'createChurchUnit' }))
     let dialog = screen.getByRole('dialog', { name: 'createChurchUnit' })
-    const unitKey = within(dialog).getByLabelText('stableKey')
-    expect(unitKey).toHaveFocus()
-    await userEvent.type(unitKey, 'branch')
-    await userEvent.type(within(dialog).getByLabelText('name'), 'Branch Church')
+    const unitName = within(dialog).getByLabelText('name')
+    expect(unitName).toHaveFocus()
+    await userEvent.type(unitName, 'Branch Church')
     await userEvent.click(within(dialog).getByRole('button', { name: 'create' }))
-    await waitFor(() => expect(api.createChurchUnit).toHaveBeenCalledWith({ key: 'branch', kind: 'congregation', name: 'Branch Church' }, expect.any(String)))
+    await waitFor(() => expect(api.createChurchUnit).toHaveBeenCalledWith({ kind: 'church', name: 'Branch Church' }, expect.any(String)))
 
     await userEvent.click(screen.getByRole('button', { name: 'createVenue' }))
     dialog = screen.getByRole('dialog', { name: 'createVenue' })

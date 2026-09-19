@@ -1,6 +1,6 @@
 import {createPortal} from 'react-dom'
 import {Eye, Send} from 'lucide-react'
-import {AlertDialog, IconButton} from '@hallelujahhomechurch/ui'
+import {AlertDialog, Button} from '@hallelujahhomechurch/ui'
 import {useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
 import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
@@ -36,7 +36,7 @@ export function StatementPublicationPanel({item, dirty, onUpdated, actionsContai
   }
   return <section className="content-publication-status page-stack">
     {item.kind === 'statement' && item.isPublished ? <a href={`https://www.alive.org.tw/zh-Hant/statements/${item.slug}`} target="_blank" rel="noreferrer" className="hhc-button hhc-button--secondary hhc-button--md w-fit"><Eye size={16} aria-hidden="true" />{messages.preview}</a> : null}
-    {canSend && canPublish && !published && actionsContainer ? createPortal(<AlertDialog trigger={<span title={messages.publish}><IconButton aria-label={messages.publish} icon={<Send size={16} aria-hidden="true" />} variant="secondary" isDisabled={busy || dirty || pending || !subject.trim()} /></span>} title={messages.publishContentTitle} description={messages.publishContentDescription} confirmLabel={messages.publish} cancelLabel={messages.cancel} onConfirm={send} />, actionsContainer) : null}
+    {canSend && canPublish && !published && actionsContainer ? createPortal(<AlertDialog trigger={<Button aria-label={messages.publish} className="mobile-icon-action" variant="secondary" isDisabled={busy || dirty || pending || !subject.trim()}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button>} title={messages.publishContentTitle} description={messages.publishContentDescription} confirmLabel={messages.publish} cancelLabel={messages.cancel} onConfirm={send} />, actionsContainer) : null}
     {error ? <p className="form-error" role="alert">{error}{conflictId ? <> · <Link to={`/content/news/${encodeURIComponent(conflictId)}`} target="_blank">{messages.churchStatement}</Link></> : null}</p> : null}
   </section>
 }

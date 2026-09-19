@@ -595,7 +595,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
               onPress={() => void setPermanent(!everySelectedPermanent)}
             />
             <IconButton aria-label={messages.download} icon={<Download aria-hidden="true" size={16} />} isDisabled={actionPending} size="sm" variant="ghost" onPress={() => void downloadSelected()} />
-            <IconButton aria-label={messages.deletePermanently} icon={<Trash2 aria-hidden="true" size={16} />} isDisabled={actionPending} size="sm" variant="ghost" onPress={openDeleteConfirmation} />
+            <Button aria-label={messages.deletePermanently} isDisabled={actionPending} size="sm" variant="danger" onPress={openDeleteConfirmation}><Trash2 aria-hidden="true" size={16} />{messages.deletePermanently}</Button>
           </div>
         ) : null}
       </div>

@@ -1,0 +1,69 @@
+import { Button, Select } from '@hallelujahhomechurch/ui'
+import { ArrowLeft, Plus, Save, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+
+import { useAuth } from '../../auth/auth-context'
+import { hasPermission } from '../../lib/access-control'
+import type { ChurchUnit, OrgUnitBatchInput } from '../../lib/operations-api'
+import { useLocale } from '../../preferences/locale-context'
+
+const kinds = ['church', 'family', 'small_group', 'fellowship'] as const
+const copy = {
+  'zh-Hant': { title: '建立組織單位', back: '返回', name: '名稱', kind: '類型', parent: '上層單位', church: '教會', family: '家族', small_group: '小家', fellowship: '團契', none: '無', add: '新增一列', save: '儲存', remove: '移除', error: '無法建立組織單位。' },
+  'zh-Hans': { title: '建立组织单位', back: '返回', name: '名称', kind: '类型', parent: '上层单位', church: '教会', family: '家族', small_group: '小家', fellowship: '团契', none: '无', add: '新增一列', save: '保存', remove: '移除', error: '无法建立组织单位。' },
+  en: { title: 'Create organization units', back: 'Back', name: 'Name', kind: 'Kind', parent: 'Parent', church: 'Church', family: 'Family', small_group: 'Small group', fellowship: 'Fellowship', none: 'None', add: 'Add row', save: 'Save', remove: 'Remove', error: 'Unable to create organization units.' },
+  ja: { title: '組織単位を作成', back: '戻る', name: '名前', kind: '種類', parent: '上位組織', church: '教会', family: '家族', small_group: '小グループ', fellowship: '団契', none: 'なし', add: '行を追加', save: '保存', remove: '削除', error: '組織単位を作成できません。' },
+  ko: { title: '조직 단위 만들기', back: '뒤로', name: '이름', kind: '유형', parent: '상위 조직', church: '교회', family: '가족', small_group: '소그룹', fellowship: '교제 모임', none: '없음', add: '행 추가', save: '저장', remove: '제거', error: '조직 단위를 만들 수 없습니다.' },
+} as const
+type Row = { id: string; name: string; kind: ChurchUnit['kind']; parent: string }
+
+export function OrgUnitCreatePage() {
+  const { operationsAccess, operationsApi, profile } = useAuth()
+  const { locale } = useLocale()
+  const labels = copy[locale]
+  const navigate = useNavigate()
+  const [units, setUnits] = useState<ChurchUnit[]>([])
+  const canCreateChurch = hasPermission(profile, '*')
+  const allowedKinds = canCreateChurch ? kinds : kinds.filter((kind) => kind !== 'church')
+  const [rows, setRows] = useState<Row[]>([newRow(canCreateChurch)])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(false)
+  const canCreate = hasPermission(profile, 'memberships:manage') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some((item) => item.role === 'church_membership_manager')
+
+  useEffect(() => { operationsApi.listChurchUnits().then(setUnits).catch(() => setError(true)) }, [operationsApi])
+  function update(id: string, patch: Partial<Row>) { setRows((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row)) }
+  function parentItems(row: Row, index: number) {
+    if (row.kind === 'church') return [{ id: '', label: labels.none }]
+    const allowed = row.kind === 'family' || row.kind === 'fellowship' ? ['church'] : ['church', 'family']
+    return [
+      ...units.filter((unit) => unit.status === 'active' && allowed.includes(unit.kind)).map((unit) => ({ id: `unit:${unit.id}`, label: unit.name })),
+      ...rows.slice(0, index).map((candidate, candidateIndex) => ({ candidate, candidateIndex })).filter(({ candidate }) => allowed.includes(candidate.kind) && candidate.name.trim()).map(({ candidate, candidateIndex }) => ({ id: `row:${candidateIndex}`, label: candidate.name.trim() })),
+    ]
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (rows.some((row, index) => !row.name.trim() || (row.kind !== 'church' && !parentItems(row, index).some((item) => item.id === row.parent)))) return
+    setSaving(true); setError(false)
+    const items: OrgUnitBatchInput['items'] = rows.map((row) => {
+      const parentIndex = row.parent.startsWith('row:') ? Number(row.parent.slice(4)) : undefined
+      const parentId = row.parent.startsWith('unit:') ? row.parent.slice(5) : undefined
+      return { name: row.name.trim(), kind: row.kind, ...(parentId ? { parentId } : {}), ...(parentIndex !== undefined ? { parentIndex } : {}) }
+    })
+    try { await operationsApi.createChurchUnitBatch({ items }, crypto.randomUUID()); navigate('/memberships/organization-units', { replace: true }) }
+    catch { setError(true) } finally { setSaving(false) }
+  }
+
+  if (!canCreate) return <Navigate replace to="/memberships/organization-units" />
+  return <section className="page-stack organization-unit-create-page">
+    <header className="editor-page-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/memberships/organization-units"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.back}</span></Link><h1 className="sr-only">{labels.title}</h1><div className="editor-header-actions"><Button aria-label={labels.save} className="mobile-icon-action" form="org-unit-create-form" isDisabled={saving} type="submit"><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{labels.save}</span></Button></div></header>
+    {error ? <p className="error-notice" role="alert">{labels.error}</p> : null}
+    <form className="operations-editor-card" id="org-unit-create-form" onSubmit={(event) => void submit(event)}>
+      <div className="member-batch-rows">{rows.map((row, index) => <div className="member-batch-row" key={row.id}><label className="operations-field"><span>{labels.name}</span><input autoFocus={index === 0} required value={row.name} onChange={(event) => update(row.id, { name: event.currentTarget.value })} /></label><Select label={labels.kind} items={allowedKinds.map((kind) => ({ id: kind, label: labels[kind] }))} selectedKey={row.kind} onSelectionChange={(key) => update(row.id, { kind: key as ChurchUnit['kind'], parent: '' })} /><Select isDisabled={row.kind === 'church'} label={labels.parent} items={parentItems(row, index)} selectedKey={row.parent} onSelectionChange={(key) => update(row.id, { parent: String(key) })} /><Button aria-label={labels.remove} isDisabled={rows.length === 1} type="button" variant="danger" onPress={() => setRows((current) => current.filter((item) => item.id !== row.id))}><X size={16} aria-hidden="true" />{labels.remove}</Button></div>)}</div>
+      <Button type="button" variant="outline" onPress={() => setRows((current) => [...current, newRow(canCreateChurch)])}><Plus size={16} aria-hidden="true" />{labels.add}</Button>
+    </form>
+  </section>
+}
+
+function newRow(canCreateChurch: boolean): Row { return { id: crypto.randomUUID(), name: '', kind: canCreateChurch ? 'church' : 'family', parent: '' } }

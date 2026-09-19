@@ -34,14 +34,14 @@ describe('OperationsApi', () => {
     }
     const api = new OperationsApi({ raw } as never)
 
-    await api.listMemberships({ userId: 'user-1' })
+    await api.listMembers({ memberId: 'member-1' })
     await api.createOrgRoleAssignment({
-      userId: crypto.randomUUID(), orgUnitId: crypto.randomUUID(), role: 'meeting_manager', validFrom: '2026-09-17T00:00:00Z',
+      memberId: crypto.randomUUID(), orgUnitId: crypto.randomUUID(), role: 'meeting_manager',
     }, 'role-key')
     await api.approveResourceReservation('reservation-1', 2)
 
-    expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/memberships', expect.objectContaining({
-      params: { query: { userId: 'user-1' } },
+    expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/members', expect.objectContaining({
+      params: { query: { memberId: 'member-1' } },
     }))
     expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/org-role-assignments', expect.objectContaining({
       params: { header: { 'Idempotency-Key': 'role-key' } },

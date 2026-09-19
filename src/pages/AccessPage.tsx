@@ -77,7 +77,7 @@ export function AccessPage() {
           {canManage ? (
             <Button aria-label={messages.createRole} className="mobile-icon-action" onPress={() => setRoleDialogOpen(true)}>
               <Plus size={17} aria-hidden="true" />
-              <span className="mobile-action-label">{messages.createRole}</span>
+              <span className="mobile-action-label">{messages.create}</span>
             </Button>
           ) : null}
         </div>

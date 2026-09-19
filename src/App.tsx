@@ -34,8 +34,11 @@ const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ def
 const DataRequestsPage = lazy(() => import('./pages/DataRequestsPage').then((module) => ({ default: module.DataRequestsPage })))
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((module) => ({ default: module.AuditLogPage })))
 const MembershipListPage = lazy(() => import('./pages/memberships/MembershipListPage').then((module) => ({ default: module.MembershipListPage })))
+const MembershipCreatePage = lazy(() => import('./pages/memberships/MembershipCreatePage').then((module) => ({ default: module.MembershipCreatePage })))
 const MembershipDetailPage = lazy(() => import('./pages/memberships/MembershipDetailPage').then((module) => ({ default: module.MembershipDetailPage })))
 const OrgUnitPage = lazy(() => import('./pages/operations/OrgUnitPage').then((module) => ({ default: module.OrgUnitPage })))
+const OrgUnitCreatePage = lazy(() => import('./pages/operations/OrgUnitCreatePage').then((module) => ({ default: module.OrgUnitCreatePage })))
+const OrgUnitDetailPage = lazy(() => import('./pages/operations/OrgUnitDetailPage').then((module) => ({ default: module.OrgUnitDetailPage })))
 
 type AppProps = {
   config?: Partial<RuntimeConfig>
@@ -89,8 +92,11 @@ function AppRoutes() {
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/memberships']} />}>
                 <Route path="/memberships" element={<Deferred><MembershipListPage /></Deferred>} />
+                <Route path="/memberships/new" element={<Deferred><MembershipCreatePage /></Deferred>} />
                 <Route path="/memberships/organization-units" element={<Deferred><OrgUnitPage /></Deferred>} />
-                <Route path="/memberships/:userId" element={<Deferred><MembershipDetailPage /></Deferred>} />
+                <Route path="/memberships/organization-units/new" element={<Deferred><OrgUnitCreatePage /></Deferred>} />
+                <Route path="/memberships/organization-units/:orgUnitId" element={<Deferred><OrgUnitDetailPage /></Deferred>} />
+                <Route path="/memberships/:memberId" element={<Deferred><MembershipDetailPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/meetings']} />}>
                 <Route path="/operations/meetings" element={<Deferred><MeetingListPage /></Deferred>} />

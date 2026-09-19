@@ -9,17 +9,26 @@ type OperationsClient = ReturnType<typeof createOperationsClient>
 
 export type ChurchUnit = Schemas['OrgUnit']
 export type ChurchUnitInput = Schemas['OrgUnitInput']
+export type OrgUnitBatchInput = Schemas['OrgUnitBatchInput']
+export type OrgUnitDependencies = Schemas['OrgUnitDependencies']
 export type OperationsResource = Schemas['Resource']
 export type OperationsResourceInput = Schemas['ResourceInput']
 export type OperationOptions = Schemas['OperationOptions']
-export type Membership = Schemas['Membership']
-export type MembershipInput = Schemas['MembershipInput']
-export type MembershipQualification = Schemas['Qualification']
-export type MembershipQualificationInput = Schemas['QualificationInput']
+export type AccountReference = Schemas['AccountReference']
+export type Member = Schemas['Member']
+export type MemberView = Schemas['MemberView']
+export type MemberBatchInput = Schemas['MemberBatchInput']
+export type MemberBatchResult = Schemas['MemberBatchResult']
+export type ChurchMembership = Schemas['ChurchMembership']
+export type OrgMembership = Schemas['OrgMembership']
+export type OrgMembershipInput = Schemas['OrgMembershipInput']
+export type OrgMembershipDependencies = Schemas['OrgMembershipDependencies']
 export type EntitlementAssignment = Schemas['Entitlement']
 export type EntitlementAssignmentInput = Schemas['EntitlementInput']
 export type OrgRoleAssignment = Schemas['OrgRole']
 export type OrgRoleAssignmentInput = Schemas['OrgRoleInput']
+export type MembershipTransfer = Schemas['MembershipTransfer']
+export type MembershipTransferInput = Schemas['MembershipTransferInput']
 export type ResourceReservation = Schemas['ResourceReservation']
 export type ReservationSettings = Schemas['ReservationSettings']
 export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock']
@@ -43,33 +52,57 @@ export class OperationsApi {
   }
 
   listChurchUnits(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) {
-    return unwrap<ChurchUnit[]>(this.client.raw.GET('/api/admin/operations/church-units', {
+    return unwrap<ChurchUnit[]>(this.client.raw.GET('/api/admin/operations/org-units', {
       params: { query: { includeArchived: params.includeArchived } },
       signal: params.signal,
     }))
   }
 
   createChurchUnit(input: ChurchUnitInput, key: string) {
-    return unwrap<ChurchUnit>(this.client.raw.POST('/api/admin/operations/church-units', {
+    return unwrap<ChurchUnit>(this.client.raw.POST('/api/admin/operations/org-units', {
+      params: { header: { 'Idempotency-Key': key } }, body: input,
+    }))
+  }
+
+  createChurchUnitBatch(input: OrgUnitBatchInput, key: string) {
+    return unwrap<ChurchUnit[]>(this.client.raw.POST('/api/admin/operations/org-units/batch', {
       params: { header: { 'Idempotency-Key': key } }, body: input,
     }))
   }
 
   getChurchUnit(id: string, signal?: AbortSignal) {
-    return unwrap<ChurchUnit>(this.client.raw.GET('/api/admin/operations/church-units/{id}', {
+    return unwrap<ChurchUnit>(this.client.raw.GET('/api/admin/operations/org-units/{id}', {
       params: { path: { id } }, signal,
     }))
   }
 
   updateChurchUnit(id: string, version: number, input: ChurchUnitInput) {
-    return unwrap<ChurchUnit>(this.client.raw.PUT('/api/admin/operations/church-units/{id}', {
+    return unwrap<ChurchUnit>(this.client.raw.PUT('/api/admin/operations/org-units/{id}', {
       params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: input,
     }))
   }
 
   setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) {
-    return unwrap<ChurchUnit>(this.client.raw.POST('/api/admin/operations/church-units/{id}/{action}', {
+    return unwrap<ChurchUnit>(this.client.raw.POST('/api/admin/operations/org-units/{id}/{action}', {
       params: { path: { id, action }, header: { 'If-Match': versionHeader(version) } },
+    }))
+  }
+
+  getChurchUnitDependencies(id: string, signal?: AbortSignal) {
+    return unwrap<OrgUnitDependencies>(this.client.raw.GET('/api/admin/operations/org-units/{id}/dependencies', {
+      params: { path: { id } }, signal,
+    }))
+  }
+
+  deleteChurchUnit(id: string, version: number) {
+    return unwrapEmpty(this.client.raw.DELETE('/api/admin/operations/org-units/{id}', {
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: { confirmId: id },
+    }))
+  }
+
+  listChurchUnitMemberCandidates(id: string, q?: string, signal?: AbortSignal) {
+    return unwrap<MemberView[]>(this.client.raw.GET('/api/admin/operations/org-units/{id}/member-candidates', {
+      params: { path: { id }, query: { q, limit: 50 } }, signal,
     }))
   }
 
@@ -153,41 +186,92 @@ export class OperationsApi {
     }))
   }
 
-  listMemberships(params: { userId?: string; orgUnitId?: string; status?: string; effectiveAt?: string; limit?: number; signal?: AbortSignal } = {}) {
-    const { signal, ...query } = params
-    return unwrap<Membership[]>(this.client.raw.GET('/api/admin/operations/memberships', { params: { query }, signal }))
+  resolveMembershipAccount(email: string, churchOrgUnitId: string, signal?: AbortSignal) {
+    return unwrap<AccountReference>(this.client.raw.POST('/api/admin/operations/account-resolutions', {
+      body: { email, churchOrgUnitId }, signal,
+    }))
   }
 
-  createMembership(input: MembershipInput, key: string) {
-    return unwrap<Membership>(this.client.raw.POST('/api/admin/operations/memberships', {
+  listMembers(params: { accountUserId?: string; memberId?: string; churchId?: string; orgUnitId?: string; status?: string; q?: string; limit?: number; signal?: AbortSignal } = {}) {
+    const { signal, ...query } = params
+    return unwrap<MemberView[]>(this.client.raw.GET('/api/admin/operations/members', { params: { query }, signal }))
+  }
+
+  getMember(id: string, signal?: AbortSignal) {
+    return unwrap<MemberView>(this.client.raw.GET('/api/admin/operations/members/{id}', {
+      params: { path: { id } }, signal,
+    }))
+  }
+
+  createMemberBatch(input: MemberBatchInput, key: string) {
+    return unwrap<MemberBatchResult[]>(this.client.raw.POST('/api/admin/operations/members/batch', {
       params: { header: { 'Idempotency-Key': key } }, body: input,
     }))
   }
 
-  transitionMembership(id: string, version: number, action: 'approve' | 'suspend' | 'depart' | 'reactivate') {
-    return unwrap<Membership>(this.client.raw.POST('/api/admin/operations/memberships/{id}/{action}', {
+  listMembershipRequests(params: { orgUnitId?: string; limit?: number; signal?: AbortSignal } = {}) {
+    const { signal, ...query } = params
+    return unwrap<ChurchMembership[]>(this.client.raw.GET('/api/admin/operations/membership-requests', { params: { query }, signal }))
+  }
+
+  createMembershipRequest(email: string, churchOrgUnitId: string, requestedOrgUnitId: string, key: string) {
+    return unwrap<MemberBatchResult[]>(this.client.raw.POST('/api/admin/operations/membership-requests', {
+      params: { header: { 'Idempotency-Key': key } }, body: { email, churchOrgUnitId, requestedOrgUnitId },
+    }))
+  }
+
+  listChurchMemberships(params: { memberId?: string; churchId?: string; status?: string; limit?: number; signal?: AbortSignal } = {}) {
+    const { signal, ...query } = params
+    return unwrap<ChurchMembership[]>(this.client.raw.GET('/api/admin/operations/church-memberships', { params: { query }, signal }))
+  }
+
+  transitionChurchMembership(id: string, version: number, action: 'approve' | 'reject' | 'end' | 'cancel') {
+    return unwrap<ChurchMembership>(this.client.raw.POST('/api/admin/operations/church-memberships/{id}/{action}', {
       params: { path: { id, action }, header: { 'If-Match': versionHeader(version) } },
     }))
   }
 
-  listMembershipQualifications(params: { userId?: string; status?: string; effectiveAt?: string; limit?: number; signal?: AbortSignal } = {}) {
+  listMembershipTransfers(params: { memberId?: string; churchId?: string; limit?: number; signal?: AbortSignal } = {}) {
     const { signal, ...query } = params
-    return unwrap<MembershipQualification[]>(this.client.raw.GET('/api/admin/operations/membership-qualifications', { params: { query }, signal }))
+    return unwrap<MembershipTransfer[]>(this.client.raw.GET('/api/admin/operations/membership-transfers', { params: { query }, signal }))
   }
 
-  createMembershipQualification(input: MembershipQualificationInput, key: string) {
-    return unwrap<MembershipQualification>(this.client.raw.POST('/api/admin/operations/membership-qualifications', {
+  createMembershipTransfer(input: MembershipTransferInput, key: string) {
+    return unwrap<MembershipTransfer>(this.client.raw.POST('/api/admin/operations/membership-transfers', {
       params: { header: { 'Idempotency-Key': key } }, body: input,
     }))
   }
 
-  transitionMembershipQualification(id: string, version: number, action: 'approve' | 'suspend' | 'revoke' | 'expire') {
-    return unwrap<MembershipQualification>(this.client.raw.POST('/api/admin/operations/membership-qualifications/{id}/{action}', {
+  transitionMembershipTransfer(id: string, version: number, action: 'approve-source' | 'approve-target' | 'reject' | 'cancel' | 'complete') {
+    return unwrap<MembershipTransfer>(this.client.raw.POST('/api/admin/operations/membership-transfers/{id}/{action}', {
       params: { path: { id, action }, header: { 'If-Match': versionHeader(version) } },
     }))
   }
 
-  listEntitlementAssignments(params: { subjectId?: string; entitlementCode?: string; status?: string; effectiveAt?: string; limit?: number; signal?: AbortSignal } = {}) {
+  listOrgMemberships(params: { memberId?: string; orgUnitId?: string; limit?: number; signal?: AbortSignal } = {}) {
+    const { signal, ...query } = params
+    return unwrap<OrgMembership[]>(this.client.raw.GET('/api/admin/operations/org-memberships', { params: { query }, signal }))
+  }
+
+  createOrgMembership(input: OrgMembershipInput, key: string) {
+    return unwrap<OrgMembership>(this.client.raw.POST('/api/admin/operations/org-memberships', {
+      params: { header: { 'Idempotency-Key': key } }, body: input,
+    }))
+  }
+
+  getOrgMembershipDependencies(id: string, signal?: AbortSignal) {
+    return unwrap<OrgMembershipDependencies>(this.client.raw.GET('/api/admin/operations/org-memberships/{id}/dependencies', {
+      params: { path: { id } }, signal,
+    }))
+  }
+
+  removeOrgMembership(id: string, version: number, children: Schemas['ChildMembershipResolution'][] = []) {
+    return unwrap<OrgMembership>(this.client.raw.DELETE('/api/admin/operations/org-memberships/{id}', {
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: { children },
+    }))
+  }
+
+  listEntitlementAssignments(params: { memberId?: string; entitlementCode?: string; status?: string; limit?: number; signal?: AbortSignal } = {}) {
     const { signal, ...query } = params
     return unwrap<EntitlementAssignment[]>(this.client.raw.GET('/api/admin/operations/entitlement-assignments', { params: { query }, signal }))
   }
@@ -199,12 +283,12 @@ export class OperationsApi {
   }
 
   revokeEntitlementAssignment(id: string, version: number) {
-    return unwrap<EntitlementAssignment>(this.client.raw.POST('/api/admin/operations/entitlement-assignments/{id}/revoke', {
+    return unwrap<EntitlementAssignment>(this.client.raw.DELETE('/api/admin/operations/entitlement-assignments/{id}', {
       params: { path: { id }, header: { 'If-Match': versionHeader(version) } },
     }))
   }
 
-  listOrgRoleAssignments(params: { userId?: string; orgUnitId?: string; role?: string; status?: string; effectiveAt?: string; limit?: number; signal?: AbortSignal } = {}) {
+  listOrgRoleAssignments(params: { memberId?: string; orgUnitId?: string; role?: Schemas['OrgRoleName']; status?: string; limit?: number; signal?: AbortSignal } = {}) {
     const { signal, ...query } = params
     return unwrap<OrgRoleAssignment[]>(this.client.raw.GET('/api/admin/operations/org-role-assignments', { params: { query }, signal }))
   }
@@ -215,9 +299,9 @@ export class OperationsApi {
     }))
   }
 
-  revokeOrgRoleAssignment(assignmentId: string, version: number) {
-    return unwrap<OrgRoleAssignment>(this.client.raw.POST('/api/admin/operations/org-role-assignments/{assignmentId}/revoke', {
-      params: { path: { assignmentId }, header: { 'If-Match': versionHeader(version) } },
+  revokeOrgRoleAssignment(id: string, version: number) {
+    return unwrap<OrgRoleAssignment>(this.client.raw.DELETE('/api/admin/operations/org-role-assignments/{id}', {
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } },
     }))
   }
 
@@ -291,6 +375,11 @@ async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response:
   if (result.error !== undefined || !result.response.ok) throw await operationError(result.response, result.error)
   if (result.data === undefined) throw new OperationsApiError(result.response.status, 'invalid_response')
   return result.data
+}
+
+async function unwrapEmpty(request: Promise<{ data?: unknown; error?: unknown; response: Response }>): Promise<void> {
+  const result = await request
+  if (result.error !== undefined || !result.response.ok) throw await operationError(result.response, result.error)
 }
 
 async function operationError(response: Response, body: unknown) {

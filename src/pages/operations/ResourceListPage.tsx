@@ -1,4 +1,5 @@
 import { Button, DataTableFrame, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
@@ -18,6 +19,7 @@ export function ResourceListPage() {
   const { operationsApi, operationsAccess, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
+  const createLabel = { 'zh-Hant': '建立', 'zh-Hans': '建立', en: 'Create', ja: '作成', ko: '만들기' }[locale]
   const [resources, setResources] = useState<OperationsResource[]>([])
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [creating, setCreating] = useState(false)
@@ -88,7 +90,7 @@ export function ResourceListPage() {
   const unitNames = new Map(units.map((unit) => [unit.id, unit.name]))
   return <section className="page-stack cms-list-page operations-resource-list">
     <header className="page-header"><div><h1>{labels.title}</h1><p>{labels.description}</p></div></header>
-    <div className="list-toolbar"><span />{canWrite ? <Button onPress={() => setCreating(true)}>{labels.add}</Button> : null}</div>
+    <div className="list-toolbar"><span />{canWrite ? <Button aria-label={labels.add} className="mobile-icon-action" onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{createLabel}</span></Button> : null}</div>
     {creating ? <form className="operations-form-grid" onSubmit={(event) => void submit(event)}>
       <label className="operations-field">{labels.key}<input aria-label={labels.key} value={draft.key} onChange={(event) => setDraft({ ...draft, key: event.target.value })} /></label>
       <label className="operations-field">{labels.name}<input aria-label={labels.name} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>

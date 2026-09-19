@@ -27,7 +27,7 @@ describe('MeetingListPage', () => {
       { id: 'meeting-once', key: 'special', name: 'Special Gathering', churchUnitId: 'unit-1', venueResourceId: 'venue-1', timezone: 'Asia/Taipei', schedule: { type: 'once', startsAt: '2026-09-12T11:00:00Z' }, durationMinutes: 60, visibility: 'internal', status: 'archived', version: 1 },
     ])
     api.getOperationOptions.mockResolvedValue({
-      orgUnits: [{ id: 'unit-1', key: 'main', name: 'Main Church', status: 'active', version: 1 }],
+      orgUnits: [{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }],
       resources: [{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }],
     })
     api.listPublicMeetings.mockResolvedValue([{ key: 'sunday', name: 'Sunday Service', timezone: 'Asia/Taipei', schedule: { type: 'weekly', daysOfWeek: [0, 3], startTime: '10:00' }, durationMinutes: 90, nextOccurrence: { occurrenceId: 'occurrence-1', meetingKey: 'sunday', startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T03:30:00Z', status: 'scheduled' } }])
