@@ -7,20 +7,18 @@ import { MembershipListPage } from './MembershipListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
-const operationsApi = { listMemberships: vi.fn(), listChurchUnits: vi.fn(), createMembership: vi.fn() }
-const api = { getMembershipDirectoryUser: vi.fn(), listMembershipDirectoryUsers: vi.fn() }
+const operationsApi = { listMembers: vi.fn(), listChurchUnits: vi.fn(), listChurchMemberships: vi.fn(), transitionChurchMembership: vi.fn() }
 
 beforeEach(() => {
   vi.resetAllMocks()
-  operationsApi.listMemberships.mockResolvedValue([{ id: 'membership-1', userId: 'user-1', orgUnitId: 'unit-1', status: 'active', isPrimary: true, validFrom: '2026-09-01T00:00:00Z', createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z', version: 1 }])
-  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', name: 'Main Church', status: 'active' }])
-  api.getMembershipDirectoryUser.mockResolvedValue({ id: 'user-1', email: 'member@example.test' })
-  api.listMembershipDirectoryUsers.mockResolvedValue({ users: [], total: 0 })
-  vi.mocked(useAuth).mockReturnValue({ api, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+  operationsApi.listMembers.mockResolvedValue([{ id: 'member-1', accountUserId: 'user-1', account: { accountUserId: 'user-1', email: 'member@example.test', displayName: 'Member' }, version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'membership-1', memberId: 'member-1', churchOrgUnitId: 'unit-1', status: 'active', requestedBy: 'admin-1', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
+  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }])
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
 })
 
-it('shows the member and links to qualification and entitlement management', async () => {
+it('shows the member and links to membership management', async () => {
   render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
-  expect(await screen.findByRole('link', { name: 'member@example.test' })).toHaveAttribute('href', '/memberships/user-1')
+  expect(await screen.findByRole('link', { name: 'member@example.test' })).toHaveAttribute('href', '/memberships/member-1')
   expect(screen.getByText('Main Church')).toBeInTheDocument()
 })

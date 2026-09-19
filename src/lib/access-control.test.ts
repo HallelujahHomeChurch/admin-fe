@@ -4,18 +4,16 @@ import { describe, expect, it } from 'vitest'
 import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasPermission, routeCapabilities } from './access-control'
 
 const profile = (permissions: string[] = []) => ({ id: '1', email: 'a@example.test', permissions })
-const scoped = (role: 'meeting_manager' | 'resource_manager' | 'reservation_approver'): OperationsAccessState => ({
+const scoped = (role: 'church_membership_manager' | 'family_leader' | 'small_group_leader' | 'fellowship_leader' | 'meeting_manager' | 'resource_manager' | 'reservation_approver'): OperationsAccessState => ({
   status: 'available',
   snapshot: {
     memberships: [],
-    qualifications: [],
     entitlements: [],
     version: '1',
     orgRoles: [{
       assignmentId: '00000000-0000-0000-0000-000000000001',
       role,
-      orgUnit: { id: '00000000-0000-0000-0000-000000000002', kind: 'congregation', name: 'Test' },
-      validFrom: '2026-01-01T00:00:00Z',
+      orgUnit: { id: '00000000-0000-0000-0000-000000000002', kind: 'church', name: 'Test' },
     }],
   },
 })
@@ -26,10 +24,10 @@ describe('canonical Admin access control', () => {
       '/content/pages': 'cms:pages:read',
       '/content/news': 'cms:news:read',
       '/content/bulletins': 'cms:bulletins:read',
-      '/operations/meetings': { global: 'operations:meetings:read', scopedRole: 'meeting_manager' },
-      '/operations/resources': { global: 'operations:resources:read', scopedRole: 'resource_manager' },
-      '/operations/reservations': { global: 'operations:reservations:read', scopedRole: 'reservation_approver' },
-      '/memberships': 'memberships:read',
+      '/operations/meetings': { global: 'operations:meetings:read', scopedRoles: ['meeting_manager'] },
+      '/operations/resources': { global: 'operations:resources:read', scopedRoles: ['resource_manager'] },
+      '/operations/reservations': { global: 'operations:reservations:read', scopedRoles: ['reservation_approver'] },
+      '/memberships': { global: 'memberships:read', scopedRoles: ['church_membership_manager', 'family_leader', 'small_group_leader', 'fellowship_leader'] },
       '/audit': 'audit:read',
     })
   })
@@ -54,6 +52,14 @@ describe('canonical Admin access control', () => {
     }
     expect(hasCapability(profile(), routeCapabilities['/content/bulletins'], operations)).toBe(false)
     expect(hasConsoleAccess(profile(), operations)).toBe(true)
+  })
+
+  it.each(['church_membership_manager', 'family_leader', 'small_group_leader', 'fellowship_leader'] as const)('routes %s only to membership management', (role) => {
+    const operations = scoped(role)
+    expect(hasCapability(profile(), routeCapabilities['/memberships'], operations)).toBe(true)
+    expect(hasCapability(profile(), routeCapabilities['/operations/meetings'], operations)).toBe(false)
+    expect(hasConsoleAccess(profile(), operations)).toBe(true)
+    expect(firstAuthorizedAdminRoute(profile(), operations)).toBe('/memberships')
   })
 
   it('fails closed while scoped access is unavailable but keeps exact global access', () => {

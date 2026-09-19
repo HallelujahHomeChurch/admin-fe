@@ -15,7 +15,7 @@ import {
   useToast,
   type SearchableSelectItem,
 } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, Pencil, Plus, ShieldCheck, Trash2, User, X } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, Save, ShieldCheck, Trash2, User, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -406,9 +406,9 @@ function MediaSyncList({
       <div className="list-toolbar">
         <span />
         {loading || collections.length ? (
-          <Button onPress={onCreate}>
+          <Button aria-label={messages.createMediaCollection} className="mobile-icon-action" onPress={onCreate}>
             <Plus size={17} aria-hidden="true" />
-            {messages.createMediaCollection}
+            <span className="mobile-action-label">{messages.create}</span>
           </Button>
         ) : null}
       </div>
@@ -826,7 +826,7 @@ function CollectionRetention({
         <Label>{messages.retentionDays}</Label>
         <Input inputMode="numeric" max={365} min={1} type="number" />
       </TextField>
-      <Button type="submit" isDisabled={!valid} isPending={saving}>{messages.save}</Button>
+      <Button type="submit" isDisabled={!valid} isPending={saving}><Save size={16} aria-hidden="true" />{messages.save}</Button>
       {!valid ? <p className="form-error">{messages.retentionDaysInvalid}</p> : null}
       {isReduction ? <p className="media-sync-code-warning">{messages.retentionReductionWarning}</p> : null}
       {error ? <p className="form-error" role="alert">{messages.saveMediaSyncError}</p> : null}
@@ -905,7 +905,7 @@ function MediaSyncDialog({
                     <Button variant="ghost" onPress={onClose}>
                       {messages.cancel}
                     </Button>
-                    <Button type="submit">{messages.save}</Button>
+                    <Button type="submit"><Save size={16} aria-hidden="true" />{messages.save}</Button>
                   </Modal.Footer>
                 </Form>
               ) : bindingCode ? (

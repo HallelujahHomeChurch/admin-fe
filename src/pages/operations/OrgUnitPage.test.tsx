@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../../auth/auth-context'
@@ -8,24 +8,17 @@ import { OrgUnitPage } from './OrgUnitPage'
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
 
-const operationsApi = { listChurchUnits: vi.fn(), listOrgRoleAssignments: vi.fn(), createChurchUnit: vi.fn() }
-const api = { getMembershipDirectoryUser: vi.fn() }
+const operationsApi = { listChurchUnits: vi.fn() }
 beforeEach(() => {
   vi.resetAllMocks()
-  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', key: 'main', kind: 'congregation', name: 'Main Church', status: 'active', version: 1 }])
-  operationsApi.listOrgRoleAssignments.mockResolvedValue([])
-  operationsApi.createChurchUnit.mockResolvedValue({})
-  vi.mocked(useAuth).mockReturnValue({ api, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }, { id: 'unit-2', kind: 'family', name: 'North Family', parentId: 'unit-1', status: 'active', version: 1 }])
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [] } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
 })
 
-it('creates a child organization unit with an explicit kind and parent', async () => {
-  render(<OrgUnitPage />)
+it('shows churches first and links to the drill-down page', async () => {
+  render(<MemoryRouter><OrgUnitPage /></MemoryRouter>)
   expect(await screen.findByText('Main Church')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Add organization unit' }))
-  await userEvent.type(screen.getByLabelText('Key'), 'north-family')
-  await userEvent.type(screen.getByLabelText('Name'), 'North Family')
-  await userEvent.selectOptions(screen.getByLabelText('Kind'), 'family')
-  await userEvent.selectOptions(screen.getByLabelText('Parent'), 'unit-1')
-  await userEvent.click(screen.getByRole('button', { name: 'Create organization unit' }))
-  await waitFor(() => expect(operationsApi.createChurchUnit).toHaveBeenCalledWith(expect.objectContaining({ key: 'north-family', kind: 'family', parentId: 'unit-1' }), expect.any(String)))
+  expect(screen.queryByText('North Family')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Main Church' })).toHaveAttribute('href', '/memberships/organization-units/unit-1')
+  expect(screen.getByRole('link', { name: 'Create' })).toHaveAttribute('href', '/memberships/organization-units/new')
 })

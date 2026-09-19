@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, DatePicker, Field, IconButton, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, DatePicker, Field, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -93,7 +93,7 @@ export function CampaignSchedulesPage() {
         {canWrite && canSend ? (
           <Link aria-label={messages.createSchedule} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/campaign-schedules/new">
             <Plus size={17} aria-hidden="true" />
-            <span className="mobile-action-label">{messages.createSchedule}</span>
+            <span className="mobile-action-label">{messages.create}</span>
           </Link>
         ) : null}
       </div>
@@ -149,7 +149,7 @@ export function CampaignSchedulesPage() {
                     <Link className="table-icon-action" to={`/campaign-schedules/${item.id}`} aria-label={messages.selectItem}>
                       <Pencil size={16} aria-hidden="true" />
                     </Link>
-                    {canWrite ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteScheduleTitle} description={messages.deleteScheduleDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}
+                    {canWrite ? <AlertDialog trigger={<Button size="sm" variant="danger" aria-label={messages.delete}><Trash2 size={16} aria-hidden="true" />{messages.delete}</Button>} title={messages.deleteScheduleTitle} description={messages.deleteScheduleDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}
                   </div>
                 </td>
               </tr>
@@ -269,7 +269,7 @@ export function CampaignScheduleEditorPage() {
           {item ? <StatusBadge tone={item.enabled ? 'success' : 'neutral'}>{item.enabled ? messages.enabled : messages.off}</StatusBadge> : null}
         </div>
         {canWrite ? (
-          <span title={messages.saveDraft}><IconButton aria-label={messages.saveDraft}  type="submit" form="schedule-form" isDisabled={!isDirty || saving || ((isCreating || draft.enabled) && !canSend)} icon={<Save size={16} aria-hidden="true" />} /></span>
+          <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="schedule-form" isDisabled={!isDirty || saving || ((isCreating || draft.enabled) && !canSend)}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button>
         ) : null}
       </header>
       {error ? (

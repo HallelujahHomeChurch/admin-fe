@@ -174,7 +174,7 @@ describe('App', () => {
 				}))
 			if (url.endsWith('/csrf-token')) return jsonResponse({ csrf_token: 'csrf-123' })
 			if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
-			if (url.endsWith('/api/operations/me/access')) return jsonResponse({ memberships: [], orgRoles: [], qualifications: [], entitlements: [], version: 'empty' })
+			if (url.endsWith('/api/operations/me/access')) return jsonResponse({ memberships: [], orgRoles: [], entitlements: [], version: 'empty' })
 			if (url.endsWith('/me')) return jsonResponse({ id: 'user-1', email: 'user@example.test', permissions: [] })
 			throw new Error(`Unexpected request: ${url}`)
 		})
@@ -203,7 +203,7 @@ describe('App', () => {
 					permissions: [],
 				}))
 			if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
-			if (url.endsWith('/api/operations/me/access')) return jsonResponse({ memberships: [], orgRoles: [], qualifications: [], entitlements: [], version: 'empty' })
+			if (url.endsWith('/api/operations/me/access')) return jsonResponse({ memberships: [], orgRoles: [], entitlements: [], version: 'empty' })
 			if (url.endsWith('/me')) return jsonResponse({ id: 'user-1', email: 'user@example.test', permissions: [] })
 			throw new Error(`Unexpected request: ${url}`)
 		})

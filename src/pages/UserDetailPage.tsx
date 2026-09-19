@@ -1,4 +1,4 @@
-import { AlertDialog, Button, Dialog, Field, IconButton, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -162,7 +162,7 @@ export function UserDetailPage() {
       <header className="editor-page-header user-settings-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{displayName}</h1></div>
-        {canManageUsers ? <div className="editor-header-actions"><IconButton aria-label={messages.saveRoleChanges} isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()} icon={<Save size={16} aria-hidden="true" />} /></div> : null}
+        {canManageUsers ? <div className="editor-header-actions"><Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button></div> : null}
       </header>
 
       {message ? <p className="notice">{message}</p> : null}

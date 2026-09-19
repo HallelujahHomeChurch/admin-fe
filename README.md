@@ -73,7 +73,7 @@ headers, and `/api/*` routing.
 ## Bulletin member access
 
 Weekly bulletins are member-only. Staff capability controls bulletin management;
-membership qualification and language-specific entitlements separately control
+an active church membership and language-specific entitlements separately control
 member download access. The Memberships workspace manages the initial
 Traditional Chinese, Simplified Chinese, and English bulletin entitlements.
 CMS staff roles never need direct Asset Library permission: `hhc-web-api`
