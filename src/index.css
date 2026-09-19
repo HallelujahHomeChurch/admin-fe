@@ -1507,7 +1507,7 @@ textarea:focus-visible {
 .legal-section-mark { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; border-radius: 50%; color: var(--color-primary); background: var(--color-primary-soft); font-family: Georgia, serif; font-size: 19px; }
 .legal-section-title { width: 100%; min-height: 40px; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--color-line); border-radius: 7px; color: var(--color-ink); background: var(--color-paper-raised); font: inherit; font-size: 17px; font-weight: 750; }
 .legal-section-title:focus { border-color: var(--color-primary); outline: 3px solid var(--color-primary-soft); }
-.legal-icon-action { flex: 0 0 40px; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; color: var(--color-danger); }
+.legal-remove-action { color: var(--color-danger); }
 .legal-paragraph-card { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-paper-raised); }
 .legal-paragraph-header { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
 .legal-paragraph-card textarea { width: 100%; min-height: 112px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--color-line-strong); border-radius: 7px; color: var(--color-ink); background: var(--color-paper); font: inherit; font-size: 14px; line-height: 1.6; resize: vertical; }
@@ -2430,13 +2430,6 @@ textarea:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.media-sync-acl-chips .hhc-icon-button {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
 }
 
 .media-library-section {

@@ -1,11 +1,14 @@
 /// <reference types="node" />
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const styles = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+const pageSources = readdirSync(resolve(process.cwd(), 'src/pages'), { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && entry.name.endsWith('.tsx') && !entry.name.endsWith('.test.tsx'))
+  .map((entry) => readFileSync(resolve(entry.parentPath, entry.name), 'utf8'))
 
 describe('admin layout styles', () => {
   it('lets the shared modal own the only dialog surface', () => {
@@ -25,6 +28,15 @@ describe('admin layout styles', () => {
   it('uses compact icon actions in mobile page toolbars', () => {
     expect(styles).toMatch(/@media \(max-width: 760px\)[\s\S]*\.mobile-icon-action[\s\S]*inline-size:\s*44px/)
     expect(styles).toMatch(/@media \(max-width: 760px\)[\s\S]*\.mobile-action-label[\s\S]*display:\s*none/)
+  })
+
+  it('keeps save, publish, and delete actions text-visible on desktop', () => {
+    for (const source of pageSources) {
+      expect(source).not.toMatch(/<IconButton[\s\S]{0,240}icon=\{<(?:Save|Send|Trash2)\b/)
+      const icons = [...source.matchAll(/<(?:Save|Send|Trash2)\b/g)]
+      const labeledButtons = [...source.matchAll(/<(?:Save|Send|Trash2)\b[^>]*\/>[\s\S]{0,160}?(?:mobile-action-label|\{(?:messages|labels)\.[^}]+\})[\s\S]{0,80}?<\/Button>/g)]
+      expect(labeledButtons).toHaveLength(icons.length)
+    }
   })
 
   it('uses equal media sync configuration columns on desktop', () => {

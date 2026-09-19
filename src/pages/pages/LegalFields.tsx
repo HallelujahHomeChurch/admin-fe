@@ -29,10 +29,10 @@ export function LegalFields({ idPrefix = '', value, onChange, onAddSection, onRe
   }
   const removeButton = (section: LegalContent['data']['sections'][number], index: number) => {
     if (!showStructureActions) return null
-    const trigger = <Button aria-label={messages.removeSection} className="legal-icon-action" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>
+    const trigger = <Button aria-label={messages.removeSection} className="mobile-icon-action legal-remove-action" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.remove}</span></Button>
     return section.title.trim() || section.body.some((paragraph) => paragraph.trim())
       ? <AlertDialog trigger={trigger} title={messages.removeNonemptySectionTitle} description={messages.removeNonemptySectionDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => removeSection(index)} />
-      : <Button aria-label={messages.removeSection} className="legal-icon-action" type="button" variant="ghost" onPress={() => removeSection(index)}><Trash2 size={16} aria-hidden="true" /></Button>
+      : <Button aria-label={messages.removeSection} className="mobile-icon-action legal-remove-action" type="button" variant="ghost" onPress={() => removeSection(index)}><Trash2 size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.remove}</span></Button>
   }
   const removeParagraph = (sectionIndex: number, paragraphIndex: number) => {
     if (onRemoveParagraph) { onRemoveParagraph(sectionIndex, paragraphIndex); return }
@@ -56,7 +56,7 @@ export function LegalFields({ idPrefix = '', value, onChange, onAddSection, onRe
       <legend className="sr-only">{numbered(messages.legalSection, index)}</legend>
       <header><span aria-hidden="true" className="legal-section-mark">§</span><div><span>{numbered(messages.legalSection, index)}</span><input aria-label={messages.sectionTitle} className="legal-section-title" value={section.title} onChange={(event) => updateSection(index, { ...section, title: event.target.value })} /></div>{removeButton(section, index)}</header>
       {section.body.map((paragraph, paragraphIndex) => <div className="legal-paragraph-card" key={ids[index]?.paragraphs[paragraphIndex] ?? paragraphIndex}>
-        <div className="legal-paragraph-header"><strong>{numbered(messages.paragraphNumber, paragraphIndex)}</strong>{showStructureActions ? <Button aria-label={numbered(messages.removeParagraphNumber, paragraphIndex)} className="legal-icon-action" type="button" variant="ghost" onPress={() => removeParagraph(index, paragraphIndex)}><Trash2 size={15} aria-hidden="true" /></Button> : null}</div>
+        <div className="legal-paragraph-header"><strong>{numbered(messages.paragraphNumber, paragraphIndex)}</strong>{showStructureActions ? <Button aria-label={numbered(messages.removeParagraphNumber, paragraphIndex)} className="mobile-icon-action legal-remove-action" type="button" variant="ghost" onPress={() => removeParagraph(index, paragraphIndex)}><Trash2 size={15} aria-hidden="true" /><span className="mobile-action-label">{messages.remove}</span></Button> : null}</div>
         <textarea aria-label={numbered(messages.paragraphNumber, paragraphIndex)} data-focus-key={paragraphFocus(ids[index]?.paragraphs[paragraphIndex] ?? String(paragraphIndex))} value={paragraph} onChange={(event) => updateSection(index, { ...section, body: section.body.map((current, currentIndex) => currentIndex === paragraphIndex ? event.target.value : current) })} />
       </div>)}
       {showStructureActions ? <Button className="legal-add-paragraph" data-focus-key={addParagraphFocus(ids[index]?.section ?? String(index))} type="button" variant="ghost" onPress={() => { if (onAddParagraph) { onAddParagraph(index); return }; const id = crypto.randomUUID(); updateSection(index, { ...section, body: [...section.body, ''] }); setIDs((current) => current.map((row, currentIndex) => currentIndex === index ? { ...row, paragraphs: [...row.paragraphs, id] } : row)); setFocusTarget(paragraphFocus(id)) }}><Plus size={15} aria-hidden="true" />{messages.addParagraph}</Button> : null}

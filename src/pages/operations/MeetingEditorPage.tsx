@@ -118,7 +118,7 @@ export function MeetingEditorPage() {
     <header className="editor-page-header">
       <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md" to="/operations/meetings"><ArrowLeft size={17} aria-hidden="true" /> {messages.back}</Link>
       <div className="editor-title-group"><h1>{isNew ? messages.createMeeting : meeting?.name ?? messages.meetings}</h1>{meeting ? <StatusBadge tone={meeting.status === 'active' ? 'success' : 'neutral'}>{messages[`${meeting.status}MeetingStatus`]}</StatusBadge> : null}</div>
-      <div className="editor-header-actions">{canWrite ? <Button aria-label={messages.saveMeeting} form="meeting-editor" type="submit" isPending={pending}><Save size={16} aria-hidden="true" />{messages.save}</Button> : null}</div>
+      <div className="editor-header-actions">{canWrite ? <Button aria-label={messages.saveMeeting} className="mobile-icon-action" form="meeting-editor" type="submit" isPending={pending}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}</div>
     </header>
     {error ? <div className="error-notice" role="alert"><span>{error}</span>{conflict ? <Button size="sm" variant="outline" onPress={() => void load(true)}>{messages.reloadMeeting}</Button> : null}</div> : null}
     <form className="operations-editor-form" id="meeting-editor" onSubmit={(event) => void save(event)}>
