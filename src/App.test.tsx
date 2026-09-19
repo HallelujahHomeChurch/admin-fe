@@ -222,14 +222,17 @@ describe('App', () => {
 		expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
 	})
 
-	it('checks an authorized real OAuth callback session before exchange and profile loading', async () => {
+	it('rechecks the session after a real OAuth callback exchange', async () => {
 		const transaction = await createOAuthTransaction('/forbidden?from=oauth')
 		saveOAuthTransaction(transaction)
 		const calls: string[] = []
+		let sessionChecks = 0
 		const fetcher = vi.fn(async (input: RequestInfo | URL) => {
 			const url = requestUrl(input)
 			if (url.endsWith('/session')) {
 				calls.push('/session')
+				sessionChecks += 1
+				if (sessionChecks === 1) return jsonResponse({ authenticated: false })
 				return jsonResponse(authenticatedSession())
 			}
 			if (url.endsWith('/oauth/token')) {
@@ -248,7 +251,7 @@ describe('App', () => {
 		render(<App config={{ mockApi: false }} navigateExternal={vi.fn()} />)
 
 		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
-		expect(calls).toEqual(['/oauth/token', '/session', '/me'])
+		expect(calls).toEqual(['/oauth/token', '/session', '/session', '/me'])
 	})
 
 	it('rejects an OAuth state mismatch without starting another redirect', async () => {
