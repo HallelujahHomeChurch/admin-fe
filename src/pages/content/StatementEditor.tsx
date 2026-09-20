@@ -230,7 +230,7 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, onPas
   }, [editor, loadPreview, value])
 
   if (!editor) return null
-  const toolbarButton = (label: string, active: boolean | 'mixed', action: () => void, icon: React.ReactNode, disabledButton = false) => <button type="button" title={label} aria-label={label} aria-pressed={active === true ? true : active === 'mixed' ? 'mixed' : false} className={active === true ? 'is-active' : ''} disabled={disabled || disabledButton} onClick={action}>{icon}</button>
+  const toolbarButton = (label: string, active: boolean | 'mixed', action: () => void, icon: React.ReactNode, disabledButton = false) => <button key={label} type="button" title={label} aria-label={label} aria-pressed={active === true ? true : active === 'mixed' ? 'mixed' : false} className={active === true ? 'is-active' : ''} disabled={disabled || disabledButton} onClick={action}>{icon}</button>
   const imagePos = toolbar?.imagePos
   const updateImage = (attrs: Record<string, unknown>) => editor.chain().focus().updateAttributes('image', attrs).run()
   const moveImage = (direction: -1 | 1) => {
