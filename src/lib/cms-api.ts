@@ -40,6 +40,7 @@ import type { Fetcher } from './api'
 import type { CampaignAudienceType, CampaignChannel } from './campaign-contract'
 import { isBulletinEdition, type ContentLocale } from '../preferences/preferences'
 import type { TranslationTargetLocale } from './translation-previews'
+import type { StatementDocument } from '../pages/content/statement-document'
 
 export { HhcWebApiError as CmsApiError }
 export type {
@@ -140,6 +141,8 @@ export type TranslationPreview = {
   targetLocale: ContentLocale
   sourceVersion: number
   translation: Record<string, string>
+  bodyJson?: StatementDocument
+  sourceHash?: string
   retryAfterSeconds?: number
 }
 export type CampaignTranslationTargetLocale = 'en' | 'ja' | 'ko'
@@ -293,6 +296,14 @@ export class CmsApi {
   completeNewsCoverUpload(id: string, assetId: string, version: number, input: CompleteImageUploadInput) { return this.client.completeNewsCoverUpload(id, assetId, version, input) }
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }
   retryNewsCoverScan(id: string, assetId: string) { return this.client.retryNewsCoverScan(id, assetId) }
+  async previewStatementInlineImage(id: string, assetId: string, signal?: AbortSignal) {
+    const headers = new Headers({Accept: 'image/*'})
+    const token = this.getAccessToken()
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    const response = await this.fetcher(new Request(`${this.baseUrl}/admin/content/news/${encodeURIComponent(id)}/assets/${encodeURIComponent(assetId)}/preview`, {headers, signal, cache: 'no-store'}))
+    if (!response.ok) throw new HhcWebApiError(response.status, 'statement_image_preview_failed', 'Image preview unavailable.')
+    return response.blob()
+  }
   createHomeBannerUpload(id: string, input: HomeBannerUploadInput, key: string, signal?: AbortSignal) { return this.client.createHomeBannerUpload(id, input, key, signal) }
   completeHomeBannerUpload(id: string, assetId: string, version: number, input: HomeBannerCompleteInput, signal?: AbortSignal) { return this.client.completeHomeBannerUpload(id, assetId, version, input, signal) }
   getHomeBannerStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getHomeBannerStatus(id, assetId, signal) }
@@ -381,9 +392,11 @@ function readTranslationPreview(payload: unknown): TranslationPreview | null {
   if (!payload || typeof payload !== 'object' || !('data' in payload)) return null
   const data = payload.data
   if (!data || typeof data !== 'object') return null
-  const { sourceLocale, targetLocale, sourceVersion, translation, retryAfterSeconds } = data as Record<string, unknown>
+  const { sourceLocale, targetLocale, sourceVersion, translation, retryAfterSeconds, bodyJson, sourceHash } = data as Record<string, unknown>
   if (sourceLocale !== 'zh-Hant' || !['zh-Hans', 'en', 'ja', 'ko'].includes(String(targetLocale)) || typeof sourceVersion !== 'number' || !translation || typeof translation !== 'object') return null
   if (Object.values(translation).some((value) => typeof value !== 'string')) return null
   if (retryAfterSeconds !== undefined && (!Number.isInteger(retryAfterSeconds) || Number(retryAfterSeconds) < 1)) return null
-  return { sourceLocale, targetLocale: targetLocale as TranslationTargetLocale, sourceVersion, translation: translation as Record<string, string>, ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds: Number(retryAfterSeconds) }) }
+  if (bodyJson !== undefined && (!bodyJson || typeof bodyJson !== 'object' || (bodyJson as {schemaVersion?: unknown}).schemaVersion !== 1)) return null
+  if (sourceHash !== undefined && (typeof sourceHash !== 'string' || !/^[0-9a-f]{64}$/u.test(sourceHash))) return null
+  return { sourceLocale, targetLocale: targetLocale as TranslationTargetLocale, sourceVersion, translation: translation as Record<string, string>, ...(bodyJson === undefined ? {} : {bodyJson: bodyJson as StatementDocument}), ...(sourceHash === undefined ? {} : {sourceHash}), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds: Number(retryAfterSeconds) }) }
 }
