@@ -36,6 +36,15 @@ const StatementImage = Image.extend({
   addNodeView() { return ReactNodeViewRenderer(StatementImageView) },
 })
 
+// oxlint-disable-next-line react/only-export-components -- The editor and schema test share this fixed extension list.
+export const statementEditorExtensions = [
+  StarterKit.configure({link: false, heading: {levels: [2, 3]}, code: false, codeBlock: false, horizontalRule: false, strike: false, underline: false}),
+  BlockID,
+  Link.configure({openOnClick: false}),
+  TextAlign.configure({types: ['heading', 'paragraph']}),
+  StatementImage,
+]
+
 function StatementImageView({node, selected, updateAttributes, deleteNode, editor, getPos}: NodeViewProps) {
   const {messages} = useLocale()
   const decorative = node.attrs.altMode === 'decorative'
@@ -89,13 +98,7 @@ export function StatementEditor({value, disabled, onChange, onUpload, loadPrevie
   const [uploading, setUploading] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({link: false}),
-      BlockID,
-      Link.configure({openOnClick: false}),
-      TextAlign.configure({types: ['heading', 'paragraph']}),
-      StatementImage,
-    ],
+    extensions: statementEditorExtensions,
     content: statementDocumentToTiptap(value),
     editable: !disabled,
     immediatelyRender: false,
