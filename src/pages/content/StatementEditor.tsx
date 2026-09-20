@@ -1,11 +1,11 @@
 import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
 import TextAlign from '@tiptap/extension-text-align'
-import {Extension} from '@tiptap/core'
-import {Plugin} from '@tiptap/pm/state'
-import {EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type Editor, type NodeViewProps} from '@tiptap/react'
+import {Extension, Mark} from '@tiptap/core'
+import {NodeSelection, Plugin} from '@tiptap/pm/state'
+import {EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, useEditorState, type Editor, type NodeViewProps} from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import {AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Bold, Heading2, Heading3, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, Pilcrow, Quote, Redo2, Replace, Undo2} from 'lucide-react'
+import {AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Bold, Heading2, Heading3, Highlighter, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, Pilcrow, Quote, Redo2, Replace, Undo2} from 'lucide-react'
 import {useEffect, useRef, useState} from 'react'
 
 import {useLocale} from '../../preferences/locale-context'
@@ -13,13 +13,79 @@ import {statementDocumentFromTiptap, statementDocumentToTiptap, statementImageCo
 
 type UploadedImage = {assetId: string; previewUrl: string}
 const imageSelections = new WeakMap<Editor, (file: File) => UploadedImage>()
+const paletteColors = ['#000000', '#404040', '#808080', '#FFFFFF', '#C00000', '#FF0000', '#FFC000', '#FFFF00', '#70AD47', '#00B050', '#00B0F0', '#0070C0', '#7030A0', '#C55A11', '#F4B183', '#BDD7EE']
+const canonicalColor = (value: unknown) => typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value) ? value.toUpperCase() : null
+
+const StatementColor = Mark.create({
+  name: 'statementColor',
+  addAttributes: () => ({value: {default: null}}),
+  renderHTML: ({mark}) => ['span', {style: canonicalColor(mark.attrs.value) ? `color: ${canonicalColor(mark.attrs.value)}` : ''}, 0],
+})
+const StatementHighlight = Mark.create({
+  name: 'statementHighlight',
+  addAttributes: () => ({value: {default: null}}),
+  renderHTML: ({mark}) => ['span', {style: canonicalColor(mark.attrs.value) ? `background-color: ${canonicalColor(mark.attrs.value)}` : ''}, 0],
+})
+
+function selectionMarks(editor: Editor) {
+  const {selection, storedMarks} = editor.state
+  return storedMarks ?? selection.$from.nodeBefore?.marks ?? selection.$from.marks()
+}
+
+function selectedMark(editor: Editor, name: string): boolean | 'mixed' {
+  const {selection} = editor.state
+  if (selection.empty) return selectionMarks(editor).some((mark) => mark.type.name === name)
+  const values = new Set<boolean>()
+  editor.state.doc.nodesBetween(selection.from, selection.to, (node) => {
+    if (node.isText) values.add(node.marks.some((mark) => mark.type.name === name))
+  })
+  return values.size > 1 ? 'mixed' : values.has(true)
+}
+
+function selectedColor(editor: Editor, name: string): string | 'mixed' | null {
+  const {selection} = editor.state
+  if (selection.empty) return canonicalColor(selectionMarks(editor).find((mark) => mark.type.name === name)?.attrs.value)
+  const values = new Set<string | null>()
+  editor.state.doc.nodesBetween(selection.from, selection.to, (node) => {
+    if (node.isText) values.add(canonicalColor(node.marks.find((mark) => mark.type.name === name)?.attrs.value))
+  })
+  return values.size > 1 ? 'mixed' : values.values().next().value ?? null
+}
+
+function selectedAlignment(editor: Editor): 'start' | 'center' | 'end' | 'mixed' {
+  const {selection} = editor.state
+  const values = new Set<string>()
+  editor.state.doc.nodesBetween(selection.from, selection.empty ? selection.from : selection.to, (node) => {
+    if (node.type.name === 'paragraph' || node.type.name === 'heading') values.add(node.attrs.textAlign === 'center' ? 'center' : node.attrs.textAlign === 'right' ? 'end' : 'start')
+  })
+  return values.size > 1 ? 'mixed' : (values.values().next().value as 'start' | 'center' | 'end' | undefined) ?? 'start'
+}
+
+// oxlint-disable-next-line react/only-export-components -- The editor-state test drives real selection transactions.
+export function useStatementToolbarState(editor: Editor | null) {
+  return useEditorState({editor, selector: ({editor: current}) => {
+    if (!current) return null
+    const selected = current.state.selection
+    const image = selected instanceof NodeSelection && selected.node.type.name === 'image' ? selected.node : null
+    return {
+      bold: selectedMark(current, 'bold'), italic: selectedMark(current, 'italic'), link: selectedMark(current, 'link'),
+      color: selectedColor(current, 'statementColor'), highlight: selectedColor(current, 'statementHighlight'),
+      paragraph: current.isActive('paragraph'), heading2: current.isActive('heading', {level: 2}), heading3: current.isActive('heading', {level: 3}),
+      bulletList: current.isActive('bulletList'), orderedList: current.isActive('orderedList'), quote: current.isActive('blockquote'),
+      alignment: image ? image.attrs.alignment as string : selectedAlignment(current),
+      imagePos: image ? selected.from : null, imageSize: image?.attrs.size as string | undefined,
+      canUndo: current.can().undo(), canRedo: current.can().redo(),
+      imageCount: statementImageCount(statementDocumentFromTiptap(current.getJSON())),
+    }
+  }})
+}
 
 function insertSelectedImage(editor: Editor, file: File) {
   const select = imageSelections.get(editor)
   if (!select || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10) return
   try {
     const image = select(file)
-    editor.chain().insertContentAt(editor.state.selection.to, {type: 'image', attrs: {src: image.previewUrl, blockId: crypto.randomUUID(), assetId: image.assetId, previewUrl: image.previewUrl, size: 'full', alignment: 'center', altMode: 'text', alt: '', caption: ''}}).run()
+    editor.chain().insertContentAt(editor.state.selection.to, {type: 'image', attrs: {src: image.previewUrl, blockId: crypto.randomUUID(), assetId: image.assetId, previewUrl: image.previewUrl, size: 'full', alignment: 'center', altMode: 'text', alt: '', captionNodes: []}}).run()
   } catch { /* parent reports the selection error */ }
 }
 
@@ -57,7 +123,7 @@ const StatementImage = Image.extend({
       size: {default: 'full'},
       alignment: {default: 'center'},
       altMode: {default: 'text'},
-      caption: {default: ''},
+      captionNodes: {default: []},
     }
   },
   addNodeView() { return ReactNodeViewRenderer(StatementImageView) },
@@ -69,46 +135,16 @@ export const statementEditorExtensions = [
   BlockID,
   Link.configure({openOnClick: false}),
   TextAlign.configure({types: ['heading', 'paragraph']}),
+  StatementColor,
+  StatementHighlight,
   StatementImage,
 ]
 
-function StatementImageView({node, selected, updateAttributes, deleteNode, editor, getPos}: NodeViewProps) {
+function StatementImageView({node, selected}: NodeViewProps) {
   const {messages} = useLocale()
-  const decorative = node.attrs.altMode === 'decorative'
-  const replaceInput = useRef<HTMLInputElement>(null)
   useEffect(() => () => { if (!String(node.attrs.assetId).startsWith('pending:') && String(node.attrs.previewUrl).startsWith('blob:')) URL.revokeObjectURL(node.attrs.previewUrl) }, [node.attrs.assetId, node.attrs.previewUrl])
-  const move = (direction: -1 | 1) => {
-    const pos = getPos()
-    if (typeof pos !== 'number') return
-    const adjacent = direction < 0 ? editor.state.doc.resolve(pos).nodeBefore : editor.state.doc.resolve(pos + node.nodeSize).nodeAfter
-    if (!adjacent) return
-    const target = direction < 0 ? pos - adjacent.nodeSize : pos + adjacent.nodeSize
-    editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize).insert(target, node))
-  }
-  const replace = (file: File) => {
-    const select = imageSelections.get(editor)
-    if (!select) return
-    try {
-      const image = select(file)
-      updateAttributes({assetId: image.assetId, previewUrl: image.previewUrl})
-    } catch { /* parent reports the selection error */ }
-  }
   return <NodeViewWrapper as="figure" className={`statement-editor-image statement-editor-image--${node.attrs.size} statement-editor-image--${node.attrs.alignment} ${selected ? 'is-selected' : ''}`}>
-    {node.attrs.previewUrl ? <img src={node.attrs.previewUrl} alt={decorative ? '' : node.attrs.alt} /> : <div className="statement-editor-image-placeholder">{messages.checkingImageStatus}</div>}
-    <div className="statement-editor-image-fields" contentEditable={false}>
-      <label><span>{messages.imageDescription}</span><input disabled={decorative} value={node.attrs.alt ?? ''} onChange={(event) => updateAttributes({alt: event.currentTarget.value})} /></label>
-      <label className="content-checkbox"><input type="checkbox" checked={decorative} onChange={(event) => updateAttributes({altMode: event.currentTarget.checked ? 'decorative' : 'text', alt: event.currentTarget.checked ? '' : node.attrs.alt})} /><span>{messages.decorativeImage}</span></label>
-      <label><span>{messages.imageCaption}</span><input value={node.attrs.caption ?? ''} onChange={(event) => updateAttributes({caption: event.currentTarget.value})} /></label>
-      <div className="statement-editor-image-options">
-        {(['small', 'medium', 'full'] as const).map((size) => <button key={size} type="button" className={node.attrs.size === size ? 'is-active' : ''} onClick={() => updateAttributes({size})}>{messages[`imageSize${size[0].toUpperCase()}${size.slice(1)}` as 'imageSizeSmall']}</button>)}
-        {(['start', 'center', 'end'] as const).map((alignment) => <button key={alignment} type="button" className={node.attrs.alignment === alignment ? 'is-active' : ''} onClick={() => updateAttributes({alignment})}>{alignment === 'start' ? messages.alignLeft : alignment === 'center' ? messages.alignCenter : messages.alignRight}</button>)}
-        <button type="button" title={messages.moveImageUp} aria-label={messages.moveImageUp} onClick={() => move(-1)}><ArrowUp size={16} /></button>
-        <button type="button" title={messages.moveImageDown} aria-label={messages.moveImageDown} onClick={() => move(1)}><ArrowDown size={16} /></button>
-        <button type="button" title={messages.replaceImage} aria-label={messages.replaceImage} onClick={() => replaceInput.current?.click()}><Replace size={16} /></button>
-        <input ref={replaceInput} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {const file = event.currentTarget.files?.[0]; if (file) void replace(file); event.currentTarget.value = ''}} />
-        <button type="button" className="statement-editor-remove-image" onClick={deleteNode}>{messages.delete}</button>
-      </div>
-    </div>
+    {node.attrs.previewUrl ? <img src={node.attrs.previewUrl} alt={node.attrs.altMode === 'decorative' ? '' : node.attrs.alt} /> : <div className="statement-editor-image-placeholder">{messages.checkingImageStatus}</div>}
   </NodeViewWrapper>
 }
 
@@ -123,6 +159,7 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, onPas
 }) {
   const {messages} = useLocale()
   const input = useRef<HTMLInputElement>(null)
+  const replaceInput = useRef<HTMLInputElement>(null)
   const editorRef = useRef<Editor | null>(null)
   const pasteImageErrorRef = useRef(onPasteImageError)
   pasteImageErrorRef.current = onPasteImageError
@@ -130,6 +167,8 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, onPas
   imageLimitErrorRef.current = onImageLimitError
   const serialized = useRef(JSON.stringify(value))
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
+  const [palette, setPalette] = useState<'color' | 'highlight' | null>(null)
+  const paletteSelection = useRef<{from: number; to: number} | null>(null)
   const editor = useEditor({
     extensions: statementEditorExtensions,
     editorProps: {handlePaste: (_view, event) => {
@@ -161,6 +200,7 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, onPas
     },
   })
   editorRef.current = editor
+  const toolbar = useStatementToolbarState(editor)
 
   useEffect(() => {
     if (!editor || !onSelectImage) return
@@ -190,7 +230,44 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, onPas
   }, [editor, loadPreview, value])
 
   if (!editor) return null
-  const toolbarButton = (label: string, active: boolean, action: () => void, icon: React.ReactNode, disabledButton = false) => <button type="button" title={label} aria-label={label} aria-pressed={active} className={active ? 'is-active' : ''} disabled={disabled || disabledButton} onClick={action}>{icon}</button>
+  const toolbarButton = (label: string, active: boolean | 'mixed', action: () => void, icon: React.ReactNode, disabledButton = false) => <button key={label} type="button" title={label} aria-label={label} aria-pressed={active === true ? true : active === 'mixed' ? 'mixed' : false} className={active === true ? 'is-active' : ''} disabled={disabled || disabledButton} onClick={action}>{icon}</button>
+  const imagePos = toolbar?.imagePos
+  const updateImage = (attrs: Record<string, unknown>) => editor.chain().focus().updateAttributes('image', attrs).run()
+  const moveImage = (direction: -1 | 1) => {
+    if (imagePos === null || imagePos === undefined) return
+    const node = editor.state.doc.nodeAt(imagePos)
+    if (!node) return
+    const adjacent = direction < 0 ? editor.state.doc.resolve(imagePos).nodeBefore : editor.state.doc.resolve(imagePos + node.nodeSize).nodeAfter
+    if (!adjacent) return
+    const target = direction < 0 ? imagePos - adjacent.nodeSize : imagePos + adjacent.nodeSize
+    editor.view.dispatch(editor.state.tr.delete(imagePos, imagePos + node.nodeSize).insert(target, node))
+    editor.commands.setNodeSelection(target)
+  }
+  const replaceImage = (file: File) => {
+    const select = imageSelections.get(editor)
+    if (!select || imagePos === null || imagePos === undefined) return
+    try {
+      const image = select(file)
+      updateImage({assetId: image.assetId, previewUrl: image.previewUrl, altMode: 'text', alt: '', captionNodes: []})
+    } catch { /* parent reports the selection error */ }
+  }
+  const setAlignment = (alignment: 'start' | 'center' | 'end') => imagePos !== null && imagePos !== undefined
+    ? updateImage({alignment})
+    : editor.chain().focus().setTextAlign(alignment === 'start' ? 'left' : alignment === 'end' ? 'right' : 'center').run()
+  const togglePalette = (kind: 'color' | 'highlight') => {
+    paletteSelection.current = {from: editor.state.selection.from, to: editor.state.selection.to}
+    setPalette(palette === kind ? null : kind)
+  }
+  const applyPalette = (value: string | null) => {
+    if (!palette) return
+    const name = palette === 'color' ? 'statementColor' : 'statementHighlight'
+    const range = paletteSelection.current
+    const chain = editor.chain().focus()
+    if (range) chain.setTextSelection(range)
+    if (value) chain.setMark(name, {value: canonicalColor(value)}).run()
+    else chain.unsetMark(name).run()
+    setPalette(null)
+  }
   const setLink = () => {
     const current = editor.getAttributes('link').href as string | undefined
     const href = window.prompt(messages.linkUrl, current ?? 'https://')
@@ -200,29 +277,49 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, onPas
   }
 
   return <div className="statement-editor">
-    <div className="statement-editor-mode" role="group" aria-label={messages.editorMode}>
-      <button type="button" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>{messages.edit}</button>
-      <button type="button" aria-pressed={mode === 'preview'} onClick={() => setMode('preview')}>{messages.preview}</button>
-    </div>
-    <p className="form-hint">{messages.saveBeforeUpload}</p>
-    {mode === 'edit' ? <><div className="statement-editor-toolbar" role="toolbar" aria-label={messages.formattingToolbar}>
-      {toolbarButton(messages.bold, editor.isActive('bold'), () => editor.chain().focus().toggleBold().run(), <Bold size={17} />)}
-      {toolbarButton(messages.italic, editor.isActive('italic'), () => editor.chain().focus().toggleItalic().run(), <Italic size={17} />)}
-      {toolbarButton(messages.paragraph, editor.isActive('paragraph'), () => editor.chain().focus().setParagraph().run(), <Pilcrow size={17} />)}
-      {toolbarButton(messages.heading2, editor.isActive('heading', {level: 2}), () => editor.chain().focus().toggleHeading({level: 2}).run(), <Heading2 size={17} />)}
-      {toolbarButton(messages.heading3, editor.isActive('heading', {level: 3}), () => editor.chain().focus().toggleHeading({level: 3}).run(), <Heading3 size={17} />)}
-      {toolbarButton(messages.bulletList, editor.isActive('bulletList'), () => editor.chain().focus().toggleBulletList().run(), <List size={17} />)}
-      {toolbarButton(messages.orderedList, editor.isActive('orderedList'), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered size={17} />)}
-      {toolbarButton(messages.quote, editor.isActive('blockquote'), () => editor.chain().focus().toggleBlockquote().run(), <Quote size={17} />)}
-      {toolbarButton(messages.alignLeft, editor.isActive({textAlign: 'left'}), () => editor.chain().focus().setTextAlign('left').run(), <AlignLeft size={17} />)}
-      {toolbarButton(messages.alignCenter, editor.isActive({textAlign: 'center'}), () => editor.chain().focus().setTextAlign('center').run(), <AlignCenter size={17} />)}
-      {toolbarButton(messages.alignRight, editor.isActive({textAlign: 'right'}), () => editor.chain().focus().setTextAlign('right').run(), <AlignRight size={17} />)}
-      {toolbarButton(messages.link, editor.isActive('link'), setLink, <LinkIcon size={17} />)}
-      {toolbarButton(messages.insertImage, false, () => input.current?.click(), <ImagePlus size={17} />, !onSelectImage || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10)}
-      {toolbarButton(messages.undo, false, () => editor.chain().focus().undo().run(), <Undo2 size={17} />, !editor.can().undo())}
-      {toolbarButton(messages.redo, false, () => editor.chain().focus().redo().run(), <Redo2 size={17} />, !editor.can().redo())}
+    <div className="statement-editor-row">
+    {mode === 'edit' ? <div className="statement-editor-toolbar" role="toolbar" aria-label={messages.formattingToolbar} data-alignment-state={toolbar?.alignment}>
+      {toolbarButton(messages.undo, false, () => editor.chain().focus().undo().run(), <Undo2 size={17} />, !toolbar?.canUndo)}
+      {toolbarButton(messages.redo, false, () => editor.chain().focus().redo().run(), <Redo2 size={17} />, !toolbar?.canRedo)}
+      <span role="separator" aria-orientation="vertical" className="statement-editor-separator" />
+      {imagePos === null || imagePos === undefined ? <>
+      {toolbarButton(messages.bold, toolbar?.bold ?? false, () => editor.chain().focus().toggleBold().run(), <Bold size={17} />)}
+      {toolbarButton(messages.italic, toolbar?.italic ?? false, () => editor.chain().focus().toggleItalic().run(), <Italic size={17} />)}
+      {(['color', 'highlight'] as const).map((kind) => <button key={kind} type="button" title={kind === 'color' ? messages.textColor : messages.textHighlight} aria-label={kind === 'color' ? messages.textColor : messages.textHighlight} aria-expanded={palette === kind} aria-pressed={toolbar?.[kind] === 'mixed' ? 'mixed' : Boolean(toolbar?.[kind])} className={toolbar?.[kind] ? 'is-active' : ''} disabled={disabled} onClick={() => togglePalette(kind)}>{kind === 'color' ? <span className="statement-color-indicator" style={{borderColor: toolbar?.color && toolbar.color !== 'mixed' ? toolbar.color : undefined}}>A</span> : <Highlighter size={17} />}</button>)}
+      {toolbarButton(messages.paragraph, toolbar?.paragraph ?? false, () => editor.chain().focus().setParagraph().run(), <Pilcrow size={17} />)}
+      {toolbarButton(messages.heading2, toolbar?.heading2 ?? false, () => editor.chain().focus().toggleHeading({level: 2}).run(), <Heading2 size={17} />)}
+      {toolbarButton(messages.heading3, toolbar?.heading3 ?? false, () => editor.chain().focus().toggleHeading({level: 3}).run(), <Heading3 size={17} />)}
+      {toolbarButton(messages.bulletList, toolbar?.bulletList ?? false, () => editor.chain().focus().toggleBulletList().run(), <List size={17} />)}
+      {toolbarButton(messages.orderedList, toolbar?.orderedList ?? false, () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered size={17} />)}
+      {toolbarButton(messages.quote, toolbar?.quote ?? false, () => editor.chain().focus().toggleBlockquote().run(), <Quote size={17} />)}
+      </> : null}
+      {toolbarButton(messages.alignLeft, toolbar?.alignment === 'start', () => setAlignment('start'), <AlignLeft size={17} />)}
+      {toolbarButton(messages.alignCenter, toolbar?.alignment === 'center', () => setAlignment('center'), <AlignCenter size={17} />)}
+      {toolbarButton(messages.alignRight, toolbar?.alignment === 'end', () => setAlignment('end'), <AlignRight size={17} />)}
+      {imagePos === null || imagePos === undefined ? <>
+      {toolbarButton(messages.link, toolbar?.link ?? false, setLink, <LinkIcon size={17} />)}
+      {toolbarButton(messages.insertImage, false, () => input.current?.click(), <ImagePlus size={17} />, !onSelectImage || (toolbar?.imageCount ?? 0) >= 10)}
+      </> : <>
+        {(['small', 'medium', 'full'] as const).map((size) => toolbarButton(messages[`imageSize${size[0].toUpperCase()}${size.slice(1)}` as 'imageSizeSmall'], toolbar?.imageSize === size, () => updateImage({size}), <span key={size}>{messages[`imageSize${size[0].toUpperCase()}${size.slice(1)}` as 'imageSizeSmall']}</span>))}
+        {toolbarButton(messages.moveImageUp, false, () => moveImage(-1), <ArrowUp size={17} />)}
+        {toolbarButton(messages.moveImageDown, false, () => moveImage(1), <ArrowDown size={17} />)}
+        {toolbarButton(messages.replaceImage, false, () => replaceInput.current?.click(), <Replace size={17} />)}
+        {toolbarButton(messages.delete, false, () => editor.chain().focus().deleteSelection().run(), <span aria-hidden="true">×</span>)}
+      </>}
       <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {const file = event.currentTarget.files?.[0]; if (file) insertSelectedImage(editor, file); event.currentTarget.value = ''}} />
+      <input ref={replaceInput} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {const file = event.currentTarget.files?.[0]; if (file) replaceImage(file); event.currentTarget.value = ''}} />
+    </div> : <div className="statement-editor-toolbar" />}
+    <div className="statement-editor-mode" role="group" aria-label={messages.editorMode}>
+      <button type="button" aria-pressed={mode === 'edit'} onClick={() => {setMode('edit'); setPalette(null)}}>{messages.edit}</button>
+      <button type="button" aria-pressed={mode === 'preview'} onClick={() => {setMode('preview'); setPalette(null)}}>{messages.preview}</button>
     </div>
+    {palette && mode === 'edit' ? <div className="statement-color-palette" role="group" aria-label={palette === 'color' ? messages.textColor : messages.textHighlight} onKeyDown={(event) => {if (event.key === 'Escape') {event.stopPropagation(); setPalette(null); editor.commands.focus()}}}>
+      <div className="statement-color-grid">{paletteColors.map((color) => <button key={color} type="button" aria-label={color} aria-pressed={toolbar?.[palette] === color} title={color} style={{backgroundColor: color}} onClick={() => applyPalette(color)} />)}</div>
+      <label>{messages.customColor}<input type="color" aria-label={messages.customColor} defaultValue="#000000" onChange={(event) => applyPalette(event.currentTarget.value)} /></label>
+      <button type="button" onClick={() => applyPalette(null)}>{messages.clearColor}</button>
+    </div> : null}
+    </div>
+    {mode === 'edit' ? <>
     <EditorContent editor={editor} /></> : <StatementPreview editor={editor} />}
   </div>
 }
@@ -231,7 +328,7 @@ function StatementPreview({editor}: {editor: Editor}) {
   const document = statementDocumentFromTiptap(editor.getJSON())
   const urls = new Map<string, string>()
   editor.state.doc.descendants((node) => { if (node.type.name === 'image' && node.attrs.assetId && node.attrs.previewUrl) urls.set(node.attrs.assetId, node.attrs.previewUrl) })
-  const text = (nodes: import('./statement-document').StatementInline[]) => nodes.map((node, index) => node.type === 'lineBreak' ? <br key={index} /> : node.type === 'link' ? <a key={index} href={node.href}>{text(node.content)}</a> : <span key={index} className={`${node.marks?.includes('strong') ? 'statement-preview-strong' : ''} ${node.marks?.includes('emphasis') ? 'statement-preview-emphasis' : ''}`}>{node.text}</span>)
+  const text = (nodes: import('./statement-document').StatementInline[]) => nodes.map((node, index) => node.type === 'lineBreak' ? <br key={index} /> : node.type === 'link' ? <a key={index} href={node.href}>{text(node.content)}</a> : <span key={index} className={`${node.marks?.includes('strong') ? 'statement-preview-strong' : ''} ${node.marks?.includes('emphasis') ? 'statement-preview-emphasis' : ''}`} style={{color: node.color, backgroundColor: node.highlight}}>{node.text}</span>)
   return <div className="statement-editor-preview">{document.blocks.map((block) => {
     if (block.type === 'paragraph') return <p key={block.id} data-align={block.alignment}>{text(block.content)}</p>
     if (block.type === 'heading') return block.level === 2 ? <h2 key={block.id} data-align={block.alignment}>{text(block.content)}</h2> : <h3 key={block.id} data-align={block.alignment}>{text(block.content)}</h3>

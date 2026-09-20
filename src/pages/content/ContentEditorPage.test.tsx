@@ -309,7 +309,7 @@ describe('typed content routes', () => {
     await screen.findByRole('button', {name: 'Insert image'})
     await userEvent.upload(document.querySelector('.statement-editor-toolbar input[type="file"]') as HTMLInputElement, new File(['image'], 'photo.png', {type: 'image/png'}))
     expect(document.querySelector('.statement-editor-image img')).not.toBeNull()
-    await userEvent.type(screen.getByLabelText('Caption'), 'Caption text')
+    expect(screen.queryByLabelText('Caption')).not.toBeInTheDocument()
     expect(cmsApi.createContent).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
     await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
@@ -318,9 +318,9 @@ describe('typed content routes', () => {
     expect((create.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.some((block) => block.type === 'image')).toBe(false)
     expect(create.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('')
     expect((update.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({assetId: 'new-photo'})
-    expect(update.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('Caption text')
+    expect(update.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('')
     expect((update.translations.find((translation) => translation.locale === 'zh-Hans')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({assetId: 'new-photo'})
-    expect(update.translations.find((translation) => translation.locale === 'zh-Hans')!.body).toBe('Caption text')
+    expect(update.translations.find((translation) => translation.locale === 'zh-Hans')!.body).toBe('')
   })
 
   it('keeps the selected image available for retry after upload failure', async () => {
@@ -380,7 +380,7 @@ describe('typed content routes', () => {
   it('shows a preview link without notification history or polling', async () => {
     const content = {...item, kind:'statement' as const, status:'published' as const, isPublished:true}
     render(<Providers><MemoryRouter><StatementPublicationPanel item={content} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
-    expect(screen.getByRole('link',{name:'Preview'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/statements/summer-gathering')
+    expect(screen.getByRole('link',{name:'Public page'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/statements/summer-gathering')
     expect(screen.queryByText('Notification batches')).not.toBeInTheDocument()
     expect(cmsApi.listStatementNotifications).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', {name:'End popup now'})).not.toBeInTheDocument()
