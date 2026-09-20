@@ -326,7 +326,7 @@ function pageDraft(item: ContentItem): PageWriteInput {
   if (item.routePath !== routePath[pageKey] || !allowedTemplate[pageKey].includes(item.pageTemplate as never)) throw new Error('Fixed page metadata does not match its key.')
   const translations = contentLocales.map((locale) => {
     const bodyJson = item.translations.find((translation) => translation.locale === locale)?.bodyJson
-    if (!bodyJson || bodyJson.template !== item.pageTemplate) throw new Error(`Missing ${locale} page content.`)
+    if (!bodyJson || !('template' in bodyJson) || bodyJson.template !== item.pageTemplate) throw new Error(`Missing ${locale} page content.`)
     return { locale, bodyJson }
   })
   if (item.pageTemplate === 'home.v2') {

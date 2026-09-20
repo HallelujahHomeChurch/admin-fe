@@ -1,23 +1,27 @@
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Field, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {StatementPublicationPanel} from './StatementPublicationPanel'
+import {StatementEditor} from './StatementEditor'
+import {emptyStatementDocument, mapStatementText, statementDocumentFromText, statementDocumentText, type StatementDocument} from './statement-document'
 import {taipeiInput, fromTaipeiInput, validStatementWindow, newStatementDates} from './statement-time'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
-import { CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type TranslationPreview } from '../../lib/cms-api'
+import { CmsApi, CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type TranslationPreview } from '../../lib/cms-api'
 import { mapWithConcurrency, type TranslationTargetLocale } from '../../lib/translation-previews'
-import { convertZhHans, fillBlankZhHans } from '../../lib/zh-hans'
+import { convertZhHans, fillBlankZhHans, tw2s } from '../../lib/zh-hans'
 import { useLocale } from '../../preferences/locale-context'
 import { contentLocales, localeMetadata, type ContentLocale } from '../../preferences/preferences'
 
 type NewsImageUsage = 'detail' | 'home'
 type NewsDetailLayout = 'top' | 'left' | 'right'
 type GenericContentModule = Exclude<ContentModule, 'locations' | 'pages'>
-type Draft = Omit<ContentWriteInput, 'translations' | 'deleteLocales'> & { homeCoverAssetId?: string; translations: Array<{ locale: ContentLocale; title: string; summary: string; body: string; dateLabel: string; imageAlt: string }> }
+type TranslationDraft = { locale: ContentLocale; title: string; summary: string; body: string; bodyJson?: StatementDocument; translatedFromSourceHash?: string; translationSourceStatus?: 'manual' | 'current' | 'stale'; dateLabel: string; imageAlt: string }
+type StringTranslationDraft = Omit<TranslationDraft, 'bodyJson' | 'translatedFromSourceHash' | 'translationSourceStatus'>
+type Draft = Omit<ContentWriteInput, 'translations' | 'deleteLocales'> & { homeCoverAssetId?: string; translations: TranslationDraft[] }
 type PreviewState = { status: 'loading' | 'generated' } | { status: 'error'; message: string; replaceExisting: boolean; retryable: boolean }
 
 const aiTranslationTargets = ['en', 'ja', 'ko'] as const satisfies readonly TranslationTargetLocale[]
@@ -106,6 +110,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       if (newKind === 'statement') {
         Object.assign(empty, newStatementDates())
         empty.translations[0].title = '哈利路亞家教會聲明'
+        empty.translations = empty.translations.map((translation) => ({...translation, bodyJson: emptyStatementDocument()}))
       }
     }
     setSelected(null)
@@ -371,6 +376,28 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     }
   }
 
+  const loadStatementImage = useCallback(async (assetId: string) => {
+    if (!selected) throw new Error('Save the statement before loading images.')
+    return URL.createObjectURL(await cmsApi.previewStatementInlineImage(selected.id, assetId))
+  }, [cmsApi, selected])
+
+  async function uploadStatementImage(file: File) {
+    setError(null)
+    try {
+      if (!canUpload || !selected || selected.kind !== 'statement') throw new Error(messages.saveNewsBeforeCover)
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 10 << 20) throw new Error(messages.coverValidationError)
+      const mimeType = file.type as 'image/jpeg' | 'image/png' | 'image/webp'
+      const created = await cmsApi.createNewsCoverUpload(selected.id, {usage: 'inline', fileName: file.name, mimeType, sizeBytes: file.size}, crypto.randomUUID())
+      await cmsApi.uploadFile(created.uploadTarget, file)
+      await cmsApi.completeNewsCoverUpload(selected.id, created.asset.id, selected.version, {fileName: file.name, mimeType, sizeBytes: file.size, checksumSha256: await sha256(file)})
+      await waitForImageReady(cmsApi as CmsApi, selected.id, created.asset.id)
+      return {assetId: created.asset.id, previewUrl: await loadStatementImage(created.asset.id)}
+    } catch (error) {
+      setError(error instanceof Error && error.message === messages.coverValidationError ? messages.coverValidationError : messages.coverUploadError)
+      throw error
+    }
+  }
+
   const leaveEditor = () => navigate(parentPath)
 
   const selectedAITarget = aiTranslationTargets.find((locale) => locale === selectedLocale)
@@ -412,7 +439,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
             <EditorSection title={messages.contentSection} action={translationActions}>
               {!hasSavedAISource ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
               {translationStale ? <div className="error-notice" role="alert"><span>{messages.translationSourceChanged}</span><Button type="button" variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.reloadContent}</Button></div> : null}
-              <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} /> }))} />
+              <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} statementEditor={draft.kind === 'statement' ? {disabled: !canEdit, onUpload: selected ? uploadStatementImage : undefined, loadPreview: selected ? loadStatementImage : undefined} : undefined} /> }))} />
             </EditorSection>
             {module === 'news' && draft.kind !== 'statement' ? <EditorSection title={messages.coverImage}><NewsLayoutPicker value={draft.detailLayout ?? 'top'} onChange={(detailLayout) => setDraft({ ...draft, detailLayout })} /><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
           </fieldset>
@@ -452,12 +479,13 @@ function ModuleFields({ module, draft, onChange }: { module: GenericContentModul
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
 
-function TranslationFields({ module, locale, draft, previewState, onRetry, onChange }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void }) {
+function TranslationFields({ module, locale, draft, previewState, onRetry, onChange, statementEditor }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void; statementEditor?: {disabled: boolean; onUpload?: (file: File) => Promise<{assetId: string; previewUrl: string}>; loadPreview?: (assetId: string) => Promise<string>} }) {
   const { messages } = useLocale()
   const value = draft.translations.find((item) => item.locale === locale)!
   const language = contentLocaleLabel(locale)
   const update = (patch: Partial<typeof value>) => onChange({ ...draft, translations: draft.translations.map((item) => item.locale === locale ? { ...item, ...patch } : item) })
   const previewControls = onRetry ? <>
+    {value.translationSourceStatus === 'stale' ? <StatusBadge tone="warning">{messages.translationStale}</StatusBadge> : null}
     {previewState?.status === 'generated' ? <StatusBadge tone="warning">{messages.generatedPreviewNotSaved}</StatusBadge> : null}
     {previewState?.status === 'error' ? <div className="error-notice" role="alert"><span>{previewState.message}</span>{previewState.retryable ? <Button type="button" variant="secondary" aria-label={formatMessage(messages.retryTranslationPreviewFor, { language })} onPress={() => void onRetry(previewState.replaceExisting)}>{messages.retry}</Button> : null}</div> : null}
   </> : null
@@ -465,7 +493,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
     const event = value.body || value.title
     return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
-  return <div className="translation-fields"><LabeledInput isRequired={locale === 'zh-Hant'} label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <><LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
+  return <div className="translation-fields"><LabeledInput isRequired={locale === 'zh-Hant'} label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <>{draft.kind === 'statement' && statementEditor ? <StatementEditor disabled={statementEditor.disabled} value={value.bodyJson ?? statementDocumentFromText(value.body)} onChange={(bodyJson) => update({bodyJson, body: statementDocumentText(bodyJson)})} onUpload={statementEditor.onUpload} loadPreview={statementEditor.loadPreview} /> : <LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />}{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
 }
 
 function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
@@ -503,21 +531,22 @@ function LabeledCheckbox({ label, checked, onChange }: { label: string; checked:
 function emptyDraft(_module: GenericContentModule): Draft { return { slug: '', displayDate: '', eventDate: '', youtubeVideoId: '', coverAssetId: '', homeCoverAssetId: '', detailLayout: 'top', featured: false, homeEligible: true, translations: contentLocales.map((locale) => ({ locale, title: '', summary: '', body: '', dateLabel: '', imageAlt: '' })) } }
 function draftFromItem(module: GenericContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
-  return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale); return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
+  return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale) as (typeof item.translations[number] & {bodyJson?: StatementDocument}) | undefined; return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', bodyJson: saved.bodyJson, dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
 function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput {
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')
-  const completed = source && target
-    ? draft.translations.map((value) => value.locale === 'zh-Hans' ? fillBlankZhHans(source, target, simplifiedFields[module]) : value)
+  let completed = source && target
+    ? draft.translations.map((value) => value.locale === 'zh-Hans' ? {...value, ...fillBlankZhHans(stringTranslation(source), stringTranslation(target), simplifiedFields[module])} : value)
     : draft.translations
+  if (module === 'news' && draft.kind === 'statement' && source?.bodyJson) completed = completed.map((value) => value.locale === 'zh-Hans' && !value.bodyJson ? {...value, bodyJson: mapStatementText(source.bodyJson!, tw2s)} : value)
   const translations = completed.flatMap((value) => {
     if (module === 'history') {
       const event = (value.body || value.title).trim()
       return event ? [{ ...value, title: event, body: event }] : []
     }
     if (!value.title.trim()) return []
-    if (module === 'news') return [{ locale: value.locale, title: value.title.trim(), body: value.body, dateLabel: value.dateLabel, imageAlt: value.imageAlt }]
+    if (module === 'news') return [{ locale: value.locale, title: value.title.trim(), body: value.body, ...(draft.kind === 'statement' && value.bodyJson ? {bodyJson: value.bodyJson, ...(value.translatedFromSourceHash ? {translatedFromSourceHash: value.translatedFromSourceHash} : {})} : {}), dateLabel: value.dateLabel, imageAlt: value.imageAlt }]
     return [{ ...value, title: value.title.trim() }]
   })
   const deleteLocales = persistedLocales.filter((locale) => aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) && !hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
@@ -535,13 +564,18 @@ function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales
     translations,
     deleteLocales: deleteLocales.length ? deleteLocales : undefined,
   }
-  return input
+  return input as ContentWriteInput
 }
 function convertDraftZhHans(module: GenericContentModule, draft: Draft, replace: boolean) {
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
   const target = draft.translations.find((value) => value.locale === 'zh-Hans')
   if (!source || !target) return draft
-  return { ...draft, translations: draft.translations.map((value) => value.locale === 'zh-Hans' ? convertZhHans(source, target, simplifiedFields[module], replace) : value) }
+  return { ...draft, translations: draft.translations.map((value) => {
+    if (value.locale !== 'zh-Hans') return value
+    const converted = {...value, ...convertZhHans(stringTranslation(source), stringTranslation(target), simplifiedFields[module], replace)}
+    if (module === 'news' && draft.kind === 'statement' && source.bodyJson && (replace || !target.bodyJson)) converted.bodyJson = mapStatementText(source.bodyJson, tw2s)
+    return converted
+  }) }
 }
 function homeCoverAssetId(item: ContentItem) { return item.homeCoverAssetId }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
@@ -559,7 +593,7 @@ function hasEditableTranslationContent(module: GenericContentModule, value: Draf
 function applyContentPreview(module: GenericContentModule, draft: Draft, preview: TranslationPreview): Draft {
   const translation = draft.translations.find((value) => value.locale === preview.targetLocale)!
   const allowed = module === 'news'
-    ? { ...(draft.kind === 'statement' ? {summary: preview.translation.summary ?? translation.summary} : {}), title: preview.translation.title ?? translation.title, body: preview.translation.body ?? translation.body, imageAlt: preview.translation.imageAlt ?? translation.imageAlt }
+    ? { ...(draft.kind === 'statement' ? {summary: preview.translation.summary ?? translation.summary, bodyJson: preview.bodyJson ?? translation.bodyJson, translatedFromSourceHash: preview.sourceHash ?? translation.translatedFromSourceHash, translationSourceStatus: preview.sourceHash ? 'current' as const : translation.translationSourceStatus} : {}), title: preview.translation.title ?? translation.title, body: preview.translation.body ?? (preview.bodyJson ? statementDocumentText(preview.bodyJson) : translation.body), imageAlt: preview.translation.imageAlt ?? translation.imageAlt }
     : module === 'history'
       ? { ...(draft.kind === 'statement' ? {summary: preview.translation.summary ?? translation.summary} : {}), title: preview.translation.title ?? translation.title, body: preview.translation.body ?? translation.body }
       : { title: preview.translation.title ?? translation.title }
@@ -579,6 +613,23 @@ function translationErrorMessage(error: unknown, messages: ReturnType<typeof use
 function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus, pending_removal: messages.pendingRemovalStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
+function stringTranslation(value: TranslationDraft): StringTranslationDraft { const {bodyJson: _, translatedFromSourceHash: __, translationSourceStatus: ___, ...strings} = value; return strings }
+function waitForImageReady(api: CmsApi, contentId: string, assetId: string) {
+  return new Promise<void>((resolve, reject) => {
+    let stop: () => void = () => {}
+    stop = startBoundedPolling({
+      timeoutMs: 120_000,
+      poll: async (signal) => {
+        const status = await api.getNewsCoverStatus(contentId, assetId, signal)
+        if (status.scanStatus === 'clean' && status.processingStatus === 'ready') { resolve(); return false }
+        if (status.scanStatus === 'infected' || status.scanStatus === 'failed' || status.processingStatus === 'failed') { reject(new Error('Image processing failed.')); return false }
+        return true
+      },
+      onError: (error) => { reject(error); stop() },
+      onTimeout: () => reject(new Error('Image processing timed out.')),
+    })
+  })
+}
 function youtubeVideoID(value: string) {
   const trimmed = value.trim()
   if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return trimmed

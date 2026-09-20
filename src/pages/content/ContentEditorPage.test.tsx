@@ -48,6 +48,7 @@ const cmsApi = {
   completeNewsCoverUpload: vi.fn(),
   getNewsCoverStatus: vi.fn(),
   retryNewsCoverScan: vi.fn(),
+  previewStatementInlineImage: vi.fn(),
   uploadFile: vi.fn(),
   previewContentTranslation: vi.fn(),
 }
@@ -85,7 +86,7 @@ describe('typed content routes', () => {
   })
 
   it('locks statement type and removes summary while preserving saved dates and simplified conversion', async () => {
-    cmsApi.getContent.mockResolvedValue({...item,kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:[{locale:'zh-Hant',title:'教會聲明',body:'建立家庭祭壇。',summary:'社區關懷',imageAlt:''}]})
+    cmsApi.getContent.mockResolvedValue({...item,kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:[{locale:'zh-Hant',title:'教會聲明',body:'建立家庭祭壇。',bodyJson:{schemaVersion:1,blocks:[{id:'copy',type:'paragraph',alignment:'start',content:[{type:'text',text:'建立家庭祭壇。'}]}]},summary:'社區關懷',imageAlt:''}]})
     const router=createMemoryRouter([{path:'/content/news/:contentId',element:<Providers><ContentEditorPage module="news" /></Providers>}],{initialEntries:['/content/news/news-1']})
     render(<RouterProvider router={router} />)
     await screen.findByDisplayValue('教會聲明')
@@ -93,9 +94,32 @@ describe('typed content routes', () => {
     expect(screen.queryByLabelText('Content type')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Manual summary (optional)')).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Translate all'})).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Body'), '愛')
+    expect(screen.getByRole('toolbar',{name:'Text formatting toolbar'})).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'Preview'}))
+    expect(screen.queryByRole('toolbar',{name:'Text formatting toolbar'})).not.toBeInTheDocument()
+    expect(document.querySelector('.statement-editor-preview')).toHaveTextContent('建立家庭祭壇。')
+    await userEvent.click(screen.getByRole('button',{name:'Edit'}))
+    await userEvent.type(screen.getByLabelText('Title'), '!')
     await userEvent.click(screen.getByRole('button',{name:'Save draft'}))
-    await waitFor(()=>expect(cmsApi.updateContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:expect.arrayContaining([expect.objectContaining({locale:'zh-Hant',body:'建立家庭祭壇。愛'}),expect.objectContaining({locale:'zh-Hans',body:'建立家庭祭坛。爱'})])})))
+    await waitFor(()=>expect(cmsApi.updateContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:expect.arrayContaining([expect.objectContaining({locale:'zh-Hant',body:'建立家庭祭壇。',bodyJson:expect.objectContaining({schemaVersion:1})}),expect.objectContaining({locale:'zh-Hans',body:'建立家庭祭坛。',bodyJson:expect.objectContaining({schemaVersion:1})})])})))
+  })
+
+  it('applies a statement AI preview without changing image identity or layout', async () => {
+    const source = {schemaVersion:1 as const,blocks:[{id:'copy',type:'paragraph' as const,alignment:'center' as const,content:[{type:'text' as const,text:'原文'}]},{id:'photo',type:'image' as const,assetId:'asset-1',size:'medium' as const,alignment:'end' as const,alt:{mode:'text' as const,text:'照片'}}]}
+    const translated = {...source,blocks:[{...source.blocks[0],content:[{type:'text' as const,text:'Translation'}]},source.blocks[1]]}
+    cmsApi.getContent.mockResolvedValue({...item,kind:'statement',translations:[{locale:'zh-Hant',title:'聲明',body:'原文',bodyJson:source}]})
+    cmsApi.previewStatementInlineImage.mockResolvedValue(new Blob(['image'],{type:'image/png'}))
+    cmsApi.previewContentTranslation.mockResolvedValue({sourceLocale:'zh-Hant',targetLocale:'en',sourceVersion:1,translation:{title:'Statement'},bodyJson:translated})
+    const router=createMemoryRouter([{path:'/content/news/:contentId',element:<Providers><ContentEditorPage module="news" /></Providers>}],{initialEntries:['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await screen.findByDisplayValue('聲明')
+    await userEvent.click(screen.getByRole('tab',{name:'English'}))
+    await userEvent.click(screen.getByRole('button',{name:'Translate'}))
+    await waitFor(()=>expect(document.querySelector('.statement-editor .tiptap')).toHaveTextContent('Translation'))
+    await userEvent.click(screen.getByRole('button',{name:'Save draft'}))
+    await waitFor(()=>expect(cmsApi.updateContent).toHaveBeenCalled())
+    const saved=(cmsApi.updateContent.mock.calls.at(-1)![3] as {translations:Array<{locale:string;bodyJson?:typeof source}>}).translations.find((translation)=>translation.locale==='en')!.bodyJson!
+    expect(saved.blocks[1]).toMatchObject({id:'photo',assetId:'asset-1',size:'medium',alignment:'end'})
   })
 
   it.each(['general', 'statement'] as const)('publishes %s with its title and both channels, retaining retry identity', async (kind) => {
@@ -615,7 +639,8 @@ describe('typed content routes', () => {
     expect(screen.getByLabelText('Title')).toHaveValue(kind === 'statement' ? '哈利路亞家教會聲明' : '')
     await userEvent.clear(screen.getByLabelText('Title'))
     await userEvent.type(screen.getByLabelText('Title'), 'New story')
-    await userEvent.type(screen.getByLabelText('Body'), 'Story body')
+    if (kind === 'general') await userEvent.type(screen.getByLabelText('Body'), 'Story body')
+    else expect(document.querySelector('.statement-editor .tiptap')).not.toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await waitFor(() => expect(cmsApi.createContent).toHaveBeenCalledWith(
       'news',

@@ -96,7 +96,7 @@ const initialMeetings: MeetingDetail[] = [{
 let churchUnits = structuredClone(initialChurchUnits)
 let operationsResources = structuredClone(initialOperationsResources)
 let meetings = structuredClone(initialMeetings)
-const newsImageUsages = new Map<string, 'detail' | 'home'>()
+const newsImageUsages = new Map<string, 'detail' | 'home' | 'inline'>()
 
 export function resetMockCmsApi() {
   bulletins = structuredClone(initialBulletins)
@@ -392,8 +392,9 @@ export class MockCmsApi {
   }
   async listContentRevisions(module: ContentModule, id: string) { const item = findContent(module, id); return [{ version: item.version, snapshot: structuredClone(item), createdBy: item.updatedBy, createdAt: item.updatedAt }] }
   async restoreContentRevision(module: PublicationContentModule, id: string, _revision: number, version: number) { return this.changeContentStatus(module, id, version, 'draft') }
-  async createNewsCoverUpload(id: string, input: { usage?: 'detail' | 'home' }) { findContent('news', id); const usage = input.usage ?? 'detail'; const assetId = `${usage}-cover-${id}`; newsImageUsages.set(assetId, usage); return { asset: { id: assetId }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }
-  async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); if (newsImageUsages.get(assetId) === 'home') item.homeCoverAssetId = assetId; else item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
+  async createNewsCoverUpload(id: string, input: { usage?: 'detail' | 'home' | 'inline' }) { findContent('news', id); const usage = input.usage ?? 'detail'; const assetId = `${usage}-cover-${id}`; newsImageUsages.set(assetId, usage); return { asset: { id: assetId }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } } }
+  async completeNewsCoverUpload(id: string, assetId: string, version: number) { const item = findContent('news', id); if (item.version !== version) throw new Error('precondition_failed'); if (newsImageUsages.get(assetId) === 'home') item.homeCoverAssetId = assetId; else if (newsImageUsages.get(assetId) === 'detail') item.coverAssetId = assetId; item.version++; item.status = 'draft'; return structuredClone(item) }
+  async previewStatementInlineImage(id: string, assetId: string) { findContent('news', id); if (newsImageUsages.get(assetId) !== 'inline') throw new Error('Image not found.'); return new Blob(['mock image'], { type: 'image/png' }) }
   async getNewsCoverStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'ready' as const, retryable: false } }
   async retryNewsCoverScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'pending' as const, retryable: false } }
   async createHomeBannerUpload(id: string) { findContent('pages', id); return { asset: { id: `banner-${id}` }, uploadTarget: { url: 'mock://upload', method: 'PUT' as const, headers: {}, expiresAt: now } } }

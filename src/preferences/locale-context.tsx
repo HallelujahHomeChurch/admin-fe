@@ -27,7 +27,8 @@ const statementMessages = {
     "statementExpired": "已結束",
     "statementDeliveryProgress": "寄送進度（總計／待送／送出／送達／失敗／取消）",
     "statementNoPeriod": "未設定",
-    "statementNotificationHistory": "通知批次"
+    "statementNotificationHistory": "通知批次",
+    "formattingToolbar": "文字格式工具列", "editorMode": "編輯模式", "bold": "粗體", "italic": "斜體", "paragraph": "段落", "heading2": "標題 2", "heading3": "標題 3", "bulletList": "項目清單", "orderedList": "編號清單", "quote": "引用", "alignLeft": "靠左", "alignCenter": "置中", "alignRight": "靠右", "link": "連結", "linkUrl": "連結網址", "insertImage": "插入圖片", "undo": "復原", "redo": "重做", "decorativeImage": "裝飾圖片（不需要替代文字）", "imageCaption": "圖片說明文字", "imageSizeSmall": "小", "imageSizeMedium": "中", "imageSizeFull": "滿版", "moveImageUp": "圖片上移", "moveImageDown": "圖片下移", "replaceImage": "替換圖片", "translationStale": "來源內容已更新，請重新產生翻譯"
   },
   "zh-Hans": {
     "churchStatement": "教会声明",
@@ -52,7 +53,8 @@ const statementMessages = {
     "statementExpired": "已结束",
     "statementDeliveryProgress": "发送进度（总计／待发／发出／送达／失败／取消）",
     "statementNoPeriod": "未设置",
-    "statementNotificationHistory": "通知批次"
+    "statementNotificationHistory": "通知批次",
+    "formattingToolbar": "文字格式工具栏", "editorMode": "编辑模式", "bold": "粗体", "italic": "斜体", "paragraph": "段落", "heading2": "标题 2", "heading3": "标题 3", "bulletList": "项目列表", "orderedList": "编号列表", "quote": "引用", "alignLeft": "靠左", "alignCenter": "居中", "alignRight": "靠右", "link": "链接", "linkUrl": "链接网址", "insertImage": "插入图片", "undo": "撤销", "redo": "重做", "decorativeImage": "装饰图片（不需要替代文字）", "imageCaption": "图片说明文字", "imageSizeSmall": "小", "imageSizeMedium": "中", "imageSizeFull": "满版", "moveImageUp": "图片上移", "moveImageDown": "图片下移", "replaceImage": "替换图片", "translationStale": "来源内容已更新，请重新生成翻译"
   },
   "en": {
     "churchStatement": "Church statement",
@@ -77,7 +79,8 @@ const statementMessages = {
     "statementExpired": "Ended",
     "statementDeliveryProgress": "Delivery (total / pending / submitted / sent / failed / suppressed)",
     "statementNoPeriod": "Not set",
-    "statementNotificationHistory": "Notification batches"
+    "statementNotificationHistory": "Notification batches",
+    "formattingToolbar": "Text formatting toolbar", "editorMode": "Editor mode", "bold": "Bold", "italic": "Italic", "paragraph": "Paragraph", "heading2": "Heading 2", "heading3": "Heading 3", "bulletList": "Bullet list", "orderedList": "Numbered list", "quote": "Quote", "alignLeft": "Align left", "alignCenter": "Center", "alignRight": "Align right", "link": "Link", "linkUrl": "Link URL", "insertImage": "Insert image", "undo": "Undo", "redo": "Redo", "decorativeImage": "Decorative image (no alternative text)", "imageCaption": "Caption", "imageSizeSmall": "Small", "imageSizeMedium": "Medium", "imageSizeFull": "Full width", "moveImageUp": "Move image up", "moveImageDown": "Move image down", "replaceImage": "Replace image", "translationStale": "Source content changed; regenerate this translation"
   }
 }
 
