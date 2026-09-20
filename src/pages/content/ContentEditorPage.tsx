@@ -559,9 +559,11 @@ function draftFromItem(module: GenericContentModule, item: ContentItem): Draft {
   return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale) as (typeof item.translations[number] & {bodyJson?: StatementDocument}) | undefined; return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', bodyJson: saved.bodyJson, dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
 function withStatementImageIds(draft: Draft, resolve: (assetId: string) => string | null): Draft {
-  return {...draft, translations: draft.translations.map((translation) => translation.bodyJson
-    ? {...translation, bodyJson: mapStatementImages(translation.bodyJson, resolve)}
-    : translation)}
+  return {...draft, translations: draft.translations.map((translation) => {
+    if (!translation.bodyJson) return translation
+    const bodyJson = mapStatementImages(translation.bodyJson, resolve)
+    return {...translation, bodyJson, body: statementDocumentText(bodyJson)}
+  })}
 }
 function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput {
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
@@ -569,7 +571,12 @@ function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales
   let completed = source && target
     ? draft.translations.map((value) => value.locale === 'zh-Hans' ? {...value, ...fillBlankZhHans(stringTranslation(source), stringTranslation(target), simplifiedFields[module])} : value)
     : draft.translations
-  if (module === 'news' && draft.kind === 'statement' && source?.bodyJson) completed = completed.map((value) => value.locale === 'zh-Hans' && !value.bodyJson ? {...value, bodyJson: mapStatementText(source.bodyJson!, tw2s)} : value)
+  if (module === 'news' && draft.kind === 'statement' && source?.bodyJson) completed = completed.map((value) => {
+    const blank = value.bodyJson?.blocks.length === 1 && value.bodyJson.blocks[0].type === 'paragraph' && value.bodyJson.blocks[0].content.length === 0
+    if (value.locale !== 'zh-Hans' || (value.bodyJson && !blank)) return value
+    const bodyJson = mapStatementText(source.bodyJson!, tw2s)
+    return {...value, bodyJson, body: statementDocumentText(bodyJson)}
+  })
   const translations = completed.flatMap((value) => {
     if (module === 'history') {
       const event = (value.body || value.title).trim()

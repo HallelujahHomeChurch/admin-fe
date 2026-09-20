@@ -139,13 +139,36 @@ describe('typed content routes', () => {
     await screen.findByRole('button', {name: 'Insert image'})
     await userEvent.upload(document.querySelector('.statement-editor-toolbar input[type="file"]') as HTMLInputElement, new File(['image'], 'photo.png', {type: 'image/png'}))
     expect(document.querySelector('.statement-editor-image img')).not.toBeNull()
+    await userEvent.type(screen.getByLabelText('Caption'), 'Caption text')
     expect(cmsApi.createContent).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
     await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
     const create = cmsApi.createContent.mock.calls[0][1] as ContentWriteInput
     const update = cmsApi.updateContent.mock.calls[0][3] as ContentWriteInput
     expect((create.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.some((block) => block.type === 'image')).toBe(false)
+    expect(create.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('')
     expect((update.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({assetId: 'new-photo'})
+    expect(update.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('Caption text')
+    expect((update.translations.find((translation) => translation.locale === 'zh-Hans')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({assetId: 'new-photo'})
+    expect(update.translations.find((translation) => translation.locale === 'zh-Hans')!.body).toBe('Caption text')
+  })
+
+  it('keeps the selected image available for retry after upload failure', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:retry-photo')
+    URL.revokeObjectURL = vi.fn()
+    cmsApi.getContent.mockResolvedValue({...item, kind: 'statement'})
+    cmsApi.createNewsCoverUpload.mockRejectedValueOnce(new Error('upload unavailable')).mockResolvedValueOnce({asset: {id: 'retry-photo'}, uploadTarget: {url: 'https://upload.example/photo', method: 'PUT', headers: {}, expiresAt: '2026-09-20T00:00:00Z'}})
+    cmsApi.completeNewsCoverUpload.mockResolvedValue({...item, kind: 'statement'})
+    const router = createMemoryRouter([{path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers>}], {initialEntries: ['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await screen.findByRole('button', {name: 'Insert image'})
+    await userEvent.upload(document.querySelector('.statement-editor-toolbar input[type="file"]') as HTMLInputElement, new File(['image'], 'photo.png', {type: 'image/png'}))
+    await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
+    await waitFor(() => expect(cmsApi.createNewsCoverUpload).toHaveBeenCalledTimes(1))
+    expect(document.querySelector('.statement-editor-image img')).not.toBeNull()
+    await userEvent.click(await screen.findByRole('button', {name: 'Retry'}))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
+    expect(cmsApi.createNewsCoverUpload).toHaveBeenCalledTimes(2)
   })
 
   it('applies a statement AI preview without changing image identity or layout', async () => {
