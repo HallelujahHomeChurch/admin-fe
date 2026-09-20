@@ -213,11 +213,14 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
         saved = await cmsApi.createContent(module, cleanInput(module, initial), crypto.randomUUID())
         setSelected(saved)
       }
-      for (const pendingId of pendingIds) {
+      const imageOwner = saved
+      const uploads = await mapWithConcurrency(pendingIds, 2, async (pendingId) => {
         const pending = pendingStatementImages.current.get(pendingId)
         if (!pending) throw new Error('A selected image is no longer available.')
-        if (!pending.uploadedAssetId) pending.uploadedAssetId = await uploadStatementImage(pending.file, saved)
-      }
+        if (!pending.uploadedAssetId) pending.uploadedAssetId = await uploadStatementImage(pending.file, imageOwner)
+      })
+      const failedUpload = uploads.find((result) => result.status === 'rejected')
+      if (failedUpload?.status === 'rejected') throw failedUpload.reason
       const finalDraft = pendingIds.length ? withStatementImageIds(draft, (id) => pendingStatementImages.current.get(id)?.uploadedAssetId ?? null) : draft
       if (selected || pendingIds.length) saved = await cmsApi.updateContent(module, saved.id, saved.version, cleanInput(module, finalDraft, saved.translations.map((translation) => translation.locale as ContentLocale)))
       if (!saved) return
@@ -234,7 +237,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   }
 
   async function changePublication(action: 'publish' | 'unpublish') {
-    if (!selected || !canPublish || isDirty || nested || module !== 'news') return
+    if (!selected || !canPublish || isDirty || isSaving || nested || module !== 'news') return
     setSaving(true)
     setError(null)
     setConflictId(undefined)
@@ -439,10 +442,10 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
 
   const headerActions = <div className="editor-header-actions">
     {selected && !nested ? <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions}  type="button" variant="ghost" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisionError ? <p role="alert">{revisionError}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canWrite ? <Button variant="secondary" isDisabled={restoringRevision !== null || isDirty} onPress={() => void restoreRevision(revision.version)}>{restoringRevision === revision.version ? messages.restoring : messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog> : null}
-    {canEdit ? <Button aria-label={isSaving ? messages.saving : messages.saveDraft} className="mobile-icon-action" type="submit" form="content-editor-form" isDisabled={isSaving || (!isDirty && summaryStatus === "ready")}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
+    {canEdit ? <Button aria-label={isSaving ? messages.saving : messages.saveDraft} className="mobile-icon-action" type="submit" form="content-editor-form" isDisabled={isSaving || (!isDirty && summaryStatus === "ready")}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{isSaving ? messages.saving : messages.save}</span></Button> : null}
     <span ref={setStatementActions} className="editor-header-actions" />
-    {!nested && canPublish && selected && module !== 'news' && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
-    {!nested && canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
+    {!nested && canPublish && selected && module !== 'news' && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isSaving || isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
+    {!nested && canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={isSaving || isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
     {!nested && canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
   </div>
 
@@ -459,12 +462,12 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
 
       {isLoading ? <p>{messages.loadingContent}</p> : (
         <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
-          <fieldset className="content-editor-fields" disabled={!canEdit}>
+          <fieldset className="content-editor-fields" disabled={!canEdit || isSaving}>
             <EditorSection title={messages.basicSettings}><ModuleFields module={module} draft={draft} onChange={setDraft} /></EditorSection>
             <EditorSection title={messages.contentSection} action={translationActions}>
               {!hasSavedAISource ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
               {translationStale ? <div className="error-notice" role="alert"><span>{messages.translationSourceChanged}</span><Button type="button" variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.reloadContent}</Button></div> : null}
-              <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} statementEditor={draft.kind === 'statement' ? {disabled: !canEdit, onSelectImage: selectStatementImage, loadPreview: loadStatementImage} : undefined} /> }))} />
+              <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} statementEditor={draft.kind === 'statement' ? {disabled: !canEdit || isSaving, onSelectImage: selectStatementImage, onPasteImageError: () => toast.add({message: messages.pasteImageFileRequired, tone: 'danger'}), onImageLimitError: () => toast.add({message: messages.statementImageLimit, tone: 'danger'}), loadPreview: loadStatementImage} : undefined} /> }))} />
             </EditorSection>
             {module === 'news' && draft.kind !== 'statement' ? <EditorSection title={messages.coverImage}><NewsLayoutPicker value={draft.detailLayout ?? 'top'} onChange={(detailLayout) => setDraft({ ...draft, detailLayout })} /><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
           </fieldset>
@@ -504,7 +507,7 @@ function ModuleFields({ module, draft, onChange }: { module: GenericContentModul
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
 
-function TranslationFields({ module, locale, draft, previewState, onRetry, onChange, statementEditor }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void; statementEditor?: {disabled: boolean; onSelectImage: (file: File) => {assetId: string; previewUrl: string}; loadPreview: (assetId: string) => Promise<string>} }) {
+function TranslationFields({ module, locale, draft, previewState, onRetry, onChange, statementEditor }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void; statementEditor?: {disabled: boolean; onSelectImage: (file: File) => {assetId: string; previewUrl: string}; onPasteImageError: () => void; onImageLimitError: () => void; loadPreview: (assetId: string) => Promise<string>} }) {
   const { messages } = useLocale()
   const value = draft.translations.find((item) => item.locale === locale)!
   const language = contentLocaleLabel(locale)
@@ -518,7 +521,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
     const event = value.body || value.title
     return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
-  return <div className="translation-fields"><LabeledInput isRequired={locale === 'zh-Hant'} label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <>{draft.kind === 'statement' && statementEditor ? <StatementEditor disabled={statementEditor.disabled} value={value.bodyJson ?? statementDocumentFromText(value.body)} onChange={(bodyJson) => update({bodyJson, body: statementDocumentText(bodyJson)})} onSelectImage={statementEditor.onSelectImage} loadPreview={statementEditor.loadPreview} /> : <LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />}{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
+  return <div className="translation-fields"><LabeledInput isRequired={locale === 'zh-Hant'} label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <>{draft.kind === 'statement' && statementEditor ? <StatementEditor disabled={statementEditor.disabled} value={value.bodyJson ?? statementDocumentFromText(value.body)} onChange={(bodyJson) => update({bodyJson, body: statementDocumentText(bodyJson)})} onSelectImage={statementEditor.onSelectImage} onPasteImageError={statementEditor.onPasteImageError} onImageLimitError={statementEditor.onImageLimitError} loadPreview={statementEditor.loadPreview} /> : <LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />}{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
 }
 
 function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
