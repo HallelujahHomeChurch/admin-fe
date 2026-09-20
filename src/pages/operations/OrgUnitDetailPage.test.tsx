@@ -77,6 +77,19 @@ it('joins selected accounts only to the current unit', async () => {
   await waitFor(() => expect(operationsApi.admitChurchUnitMembers).toHaveBeenCalledWith('church', ['account-1'], expect.any(String)))
 })
 
+it('names account search failures and clears the error when the query changes', async () => {
+  operationsApi.listChurchUnitAccountCandidates.mockRejectedValueOnce(new Error('unavailable'))
+  mount()
+  await userEvent.click(await screen.findByRole('button', { name: 'Member' }))
+  const search = screen.getByRole('searchbox', { name: 'Search HHC accounts' })
+  await userEvent.type(search, 'alice')
+  expect(await screen.findByText('Could not search accounts')).toBeInTheDocument()
+  await userEvent.clear(search)
+  await userEvent.type(search, 'bob')
+  expect(screen.queryByText('Could not search accounts')).not.toBeInTheDocument()
+  await waitFor(() => expect(operationsApi.listChurchUnitAccountCandidates).toHaveBeenCalledWith('church', 'bob', 1, expect.any(AbortSignal)))
+})
+
 it('keeps editing open and names a partial responsibility failure', async () => {
   operationsApi.listOrgRoleAssignments.mockResolvedValue([{ id: 'role-1', orgUnitId: 'church', memberId: 'member', role: 'pastor', status: 'active', version: 1 }])
   operationsApi.updateChurchUnit.mockResolvedValue({ id: 'church', kind: 'church', name: 'Renamed Church', status: 'active', version: 2 })
