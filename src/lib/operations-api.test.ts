@@ -61,4 +61,18 @@ describe('OperationsApi', () => {
       params: { path: { domain: 'meetings' } }, signal: undefined,
     })
   })
+
+  it('keeps account admission bound to one unit and pages its roster', async () => {
+    const raw = {
+      GET: vi.fn().mockReturnValue(result({ items: [], page: 2 })),
+      POST: vi.fn().mockReturnValue(result([{ index: 0, status: 'completed' }])),
+    }
+    const api = new OperationsApi({ raw } as never)
+    await api.listChurchUnitAccountCandidates('unit-1', 'a+b@example.com', 2)
+    await api.listCurrentUnitMembers('unit-1', 2)
+    await api.admitChurchUnitMembers('unit-1', ['account-1', 'account-2'], 'retry-key')
+    expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/account-candidates', expect.objectContaining({ params: { path: { id: 'unit-1' }, query: { q: 'a+b@example.com', page: 2, limit: 20 } } }))
+    expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members', expect.objectContaining({ params: { path: { id: 'unit-1' }, query: { page: 2, limit: 50 } } }))
+    expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members/batch', expect.objectContaining({ params: { path: { id: 'unit-1' }, header: { 'Idempotency-Key': 'retry-key' } }, body: { accountUserIds: ['account-1', 'account-2'] } }))
+  })
 })

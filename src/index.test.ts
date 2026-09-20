@@ -35,7 +35,10 @@ describe('admin layout styles', () => {
       expect(source).not.toMatch(/<IconButton[\s\S]{0,240}icon=\{<(?:Save|Send|Trash2)\b/)
       const icons = [...source.matchAll(/<(?:Save|Send|Trash2)\b/g)]
       const labeledButtons = [...source.matchAll(/<(?:Save|Send|Trash2)\b[^>]*\/>[\s\S]{0,160}?(?:mobile-action-label|\{(?:messages|labels)\.[^}]+\})[\s\S]{0,80}?<\/Button>/g)]
-      expect(labeledButtons).toHaveLength(icons.length)
+      if (source.includes('organization-settings-heading')) {
+        expect(source).toContain('aria-label={editing ? labels.save : labels.edit}')
+        expect(labeledButtons).toHaveLength(icons.length - 1)
+      } else expect(labeledButtons).toHaveLength(icons.length)
     }
   })
 

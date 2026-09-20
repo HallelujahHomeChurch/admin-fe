@@ -1,7 +1,7 @@
 import { AlertDialog, Button, DataTableFrame, Select, StatusBadge } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, ArrowRightLeft, Check, Plus, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission, membershipScopedRoles } from '../../lib/access-control'
@@ -34,6 +34,9 @@ const copy = {
 
 export function MembershipDetailPage() {
   const { memberId = '' } = useParams()
+  const [searchParams] = useSearchParams()
+  const requestedReturn = searchParams.get('returnTo') ?? ''
+  const backTo = /^\/memberships\/organization-units\/[0-9a-f-]{36}$/i.test(requestedReturn) ? requestedReturn : '/memberships'
   const { operationsAccess, operationsApi, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
@@ -106,7 +109,7 @@ export function MembershipDetailPage() {
   }
 
   return <section className="page-stack user-settings-page member-detail-page">
-    <header className="editor-page-header user-settings-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/memberships"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.back}</span></Link><div className="editor-title-group"><h1>{member?.account?.displayName || member?.account?.email || '…'}</h1>{member?.account?.displayName && member.account.email ? <p>{member.account.email}</p> : null}</div></header>
+    <header className="editor-page-header user-settings-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to={backTo}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.back}</span></Link><div className="editor-title-group"><h1>{member?.account?.displayName || member?.account?.email || '…'}</h1>{member?.account?.displayName && member.account.email ? <p>{member.account.email}</p> : null}</div></header>
     {result ? <p className="notice" role="status">{result}</p> : null}
     {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
     {loading ? <p className="muted-copy">…</p> : null}
