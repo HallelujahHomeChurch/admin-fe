@@ -147,7 +147,7 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, loadP
       if (!previewUrl) return
       if (cancelled) { if (!assetId.startsWith('pending:')) URL.revokeObjectURL(previewUrl); return }
       const node = editor.state.doc.nodeAt(pos)
-      if (node?.type.name === 'image' && node.attrs.assetId === assetId) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, {...node.attrs, previewUrl}))
+      if (node?.type.name === 'image' && node.attrs.assetId === assetId) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, {...node.attrs, previewUrl}).setMeta('preventUpdate', true).setMeta('addToHistory', false))
     }))
     return () => { cancelled = true }
   }, [editor, loadPreview, value])
