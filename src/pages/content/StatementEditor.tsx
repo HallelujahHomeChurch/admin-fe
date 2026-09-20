@@ -14,6 +14,15 @@ import {statementDocumentFromTiptap, statementDocumentToTiptap, statementImageCo
 type UploadedImage = {assetId: string; previewUrl: string}
 const imageSelections = new WeakMap<Editor, (file: File) => UploadedImage>()
 
+function insertSelectedImage(editor: Editor, file: File) {
+  const select = imageSelections.get(editor)
+  if (!select || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10) return
+  try {
+    const image = select(file)
+    editor.chain().insertContentAt(editor.state.selection.to, {type: 'image', attrs: {src: image.previewUrl, blockId: crypto.randomUUID(), assetId: image.assetId, previewUrl: image.previewUrl, size: 'full', alignment: 'center', altMode: 'text', alt: '', caption: ''}}).run()
+  } catch { /* parent reports the selection error */ }
+}
+
 const BlockID = Extension.create({
   name: 'statementBlockId',
   addGlobalAttributes: () => [{types: ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList'], attributes: {blockId: {default: null}}}],
@@ -103,19 +112,45 @@ function StatementImageView({node, selected, updateAttributes, deleteNode, edito
   </NodeViewWrapper>
 }
 
-export function StatementEditor({value, disabled, onChange, onSelectImage, loadPreview}: {
+export function StatementEditor({value, disabled, onChange, onSelectImage, onPasteImageError, onImageLimitError, loadPreview}: {
   value: StatementDocument
   disabled?: boolean
   onChange: (value: StatementDocument) => void
   onSelectImage?: (file: File) => UploadedImage
+  onPasteImageError?: () => void
+  onImageLimitError?: () => void
   loadPreview?: (assetId: string) => Promise<string>
 }) {
   const {messages} = useLocale()
   const input = useRef<HTMLInputElement>(null)
+  const editorRef = useRef<Editor | null>(null)
+  const pasteImageErrorRef = useRef(onPasteImageError)
+  pasteImageErrorRef.current = onPasteImageError
+  const imageLimitErrorRef = useRef(onImageLimitError)
+  imageLimitErrorRef.current = onImageLimitError
   const serialized = useRef(JSON.stringify(value))
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const editor = useEditor({
     extensions: statementEditorExtensions,
+    editorProps: {handlePaste: (_view, event) => {
+      const clipboard = event.clipboardData
+      const files = Array.from(clipboard?.items ?? []).filter((item) => item.kind === 'file' && item.type.startsWith('image/')).map((item) => item.getAsFile()).filter((file): file is File => file !== null)
+      if (!files.length) {
+        if (!/<img(?:[\s/>])/i.test(clipboard?.getData('text/html') ?? '')) return false
+        event.preventDefault()
+        pasteImageErrorRef.current?.()
+        return true
+      }
+      event.preventDefault()
+      const current = editorRef.current
+      if (!current?.isEditable) return true
+      if (statementImageCount(statementDocumentFromTiptap(current.getJSON())) + files.length > 10) {
+        imageLimitErrorRef.current?.()
+        return true
+      }
+      for (const file of files) insertSelectedImage(current, file)
+      return true
+    }},
     content: statementDocumentToTiptap(value),
     editable: !disabled,
     immediatelyRender: false,
@@ -125,8 +160,8 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, loadP
       onChange(next)
     },
   })
+  editorRef.current = editor
 
-  useEffect(() => { editor?.setEditable(!disabled) }, [disabled, editor])
   useEffect(() => {
     if (!editor || !onSelectImage) return
     imageSelections.set(editor, onSelectImage)
@@ -137,6 +172,7 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, loadP
     serialized.current = JSON.stringify(value)
     editor.commands.setContent(statementDocumentToTiptap(value), {emitUpdate: false})
   }, [editor, value])
+  useEffect(() => { editor?.setEditable(!disabled) }, [disabled, editor])
   useEffect(() => {
     if (!editor || !loadPreview) return
     const images: Array<{assetId: string; pos: number}> = []
@@ -161,13 +197,6 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, loadP
     if (!href.trim()) editor.chain().focus().unsetLink().run()
     else editor.chain().focus().extendMarkRange('link').setLink({href: href.trim()}).run()
   }
-  const selectImage = (file: File) => {
-    if (!onSelectImage || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10) return
-    try {
-      const image = onSelectImage(file)
-      editor.chain().insertContent({type: 'image', attrs: {src: image.previewUrl, blockId: crypto.randomUUID(), assetId: image.assetId, previewUrl: image.previewUrl, size: 'full', alignment: 'center', altMode: 'text', alt: '', caption: ''}}).run()
-    } catch { /* parent reports the selection error */ }
-  }
 
   return <div className="statement-editor">
     <div className="statement-editor-mode" role="group" aria-label={messages.editorMode}>
@@ -191,7 +220,7 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, loadP
       {toolbarButton(messages.insertImage, false, () => input.current?.click(), <ImagePlus size={17} />, !onSelectImage || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10)}
       {toolbarButton(messages.undo, false, () => editor.chain().focus().undo().run(), <Undo2 size={17} />, !editor.can().undo())}
       {toolbarButton(messages.redo, false, () => editor.chain().focus().redo().run(), <Redo2 size={17} />, !editor.can().redo())}
-      <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {const file = event.currentTarget.files?.[0]; if (file) selectImage(file); event.currentTarget.value = ''}} />
+      <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {const file = event.currentTarget.files?.[0]; if (file) insertSelectedImage(editor, file); event.currentTarget.value = ''}} />
     </div>
     <EditorContent editor={editor} /></> : <StatementPreview editor={editor} />}
   </div>
