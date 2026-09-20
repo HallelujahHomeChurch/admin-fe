@@ -19,6 +19,8 @@ export type Member = Schemas['Member']
 export type MemberView = Schemas['MemberView']
 export type MemberBatchInput = Schemas['MemberBatchInput']
 export type MemberBatchResult = Schemas['MemberBatchResult']
+export type JoinCandidatePage = Schemas['JoinCandidatePage']
+export type UnitMemberPage = Schemas['UnitMemberPage']
 export type ChurchMembership = Schemas['ChurchMembership']
 export type OrgMembership = Schemas['OrgMembership']
 export type OrgMembershipInput = Schemas['OrgMembershipInput']
@@ -103,6 +105,24 @@ export class OperationsApi {
   listChurchUnitMemberCandidates(id: string, q?: string, signal?: AbortSignal) {
     return unwrap<MemberView[]>(this.client.raw.GET('/api/admin/operations/org-units/{id}/member-candidates', {
       params: { path: { id }, query: { q, limit: 50 } }, signal,
+    }))
+  }
+
+  listChurchUnitAccountCandidates(id: string, q: string, page = 1, signal?: AbortSignal) {
+    return unwrap<JoinCandidatePage>(this.client.raw.GET('/api/admin/operations/org-units/{id}/account-candidates', {
+      params: { path: { id }, query: { q, page, limit: 20 } }, signal,
+    }))
+  }
+
+  listCurrentUnitMembers(id: string, page = 1, signal?: AbortSignal) {
+    return unwrap<UnitMemberPage>(this.client.raw.GET('/api/admin/operations/org-units/{id}/members', {
+      params: { path: { id }, query: { page, limit: 50 } }, signal,
+    }))
+  }
+
+  admitChurchUnitMembers(id: string, accountUserIds: string[], key: string) {
+    return unwrap<MemberBatchResult[]>(this.client.raw.POST('/api/admin/operations/org-units/{id}/members/batch', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } }, body: { accountUserIds },
     }))
   }
 
@@ -192,7 +212,7 @@ export class OperationsApi {
     }))
   }
 
-  listMembers(params: { accountUserId?: string; memberId?: string; churchId?: string; orgUnitId?: string; status?: string; q?: string; limit?: number; signal?: AbortSignal } = {}) {
+  listMembers(params: { accountUserId?: string; memberId?: string; churchId?: string; orgUnitId?: string; status?: string; q?: string; page?: number; limit?: number; signal?: AbortSignal } = {}) {
     const { signal, ...query } = params
     return unwrap<MemberView[]>(this.client.raw.GET('/api/admin/operations/members', { params: { query }, signal }))
   }

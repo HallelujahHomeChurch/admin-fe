@@ -1,82 +1,74 @@
-import { Button, Select } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, Plus, Save, X } from 'lucide-react'
+import { Button, SearchableSelect, Select } from '@hallelujahhomechurch/ui'
+import { ArrowLeft, Save } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
-import { hasPermission } from '../../lib/access-control'
-import type { ChurchUnit, MemberBatchResult } from '../../lib/operations-api'
+import { hasPermission, membershipScopedRoles } from '../../lib/access-control'
+import { canManageRoster, isDescendant } from '../../lib/membership-access'
+import type { ChurchUnit, JoinCandidatePage } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
 
 const copy = {
-  'zh-Hant': { title: '建立會員', back: '返回', church: '所屬教會', account: 'HHC Account 電子郵件', affiliation: '初始歸屬', none: '暫不設定', add: '新增一列', save: '儲存', remove: '移除', result: '建立結果', completed: '已完成', failed: '失敗', accountNotFound: '找不到可用的 HHC Account', error: '無法建立會員。', chooseChurch: '請先選擇教會', chooseAffiliation: '負責人新增會員時必須選擇所管理的歸屬。' },
-  'zh-Hans': { title: '建立会员', back: '返回', church: '所属教会', account: 'HHC Account 电子邮件', affiliation: '初始归属', none: '暂不设置', add: '新增一列', save: '保存', remove: '移除', result: '建立结果', completed: '已完成', failed: '失败', accountNotFound: '找不到可用的 HHC Account', error: '无法建立会员。', chooseChurch: '请先选择教会', chooseAffiliation: '负责人新增会员时必须选择所管理的归属。' },
-  en: { title: 'Create members', back: 'Back', church: 'Church', account: 'HHC Account email', affiliation: 'Initial affiliation', none: 'Not now', add: 'Add row', save: 'Save', remove: 'Remove', result: 'Results', completed: 'Completed', failed: 'Failed', accountNotFound: 'No active HHC Account found', error: 'Unable to create members.', chooseChurch: 'Choose a church first', chooseAffiliation: 'Scoped leaders must choose a managed affiliation.' },
-  ja: { title: '会員を作成', back: '戻る', church: '所属教会', account: 'HHC Account メール', affiliation: '初期所属', none: '設定しない', add: '行を追加', save: '保存', remove: '削除', result: '作成結果', completed: '完了', failed: '失敗', accountNotFound: '有効な HHC Account が見つかりません', error: '会員を作成できません。', chooseChurch: '先に教会を選択してください', chooseAffiliation: '担当者は管理する所属先を選択してください。' },
-  ko: { title: '회원 만들기', back: '뒤로', church: '소속 교회', account: 'HHC Account 이메일', affiliation: '초기 소속', none: '설정 안 함', add: '행 추가', save: '저장', remove: '제거', result: '생성 결과', completed: '완료', failed: '실패', accountNotFound: '활성 HHC Account를 찾을 수 없습니다', error: '회원을 만들 수 없습니다.', chooseChurch: '먼저 교회를 선택하세요', chooseAffiliation: '범위 관리자는 관리 중인 소속을 선택해야 합니다.' },
+  'zh-Hant': { chooseAffiliation: '請選擇可管理的歸屬', title: '建立會員', back: '返回', church: '所屬教會', account: 'HHC 帳號', affiliation: '初始歸屬', findAffiliation: '搜尋歸屬', none: '僅加入教會', search: '搜尋帳號名稱或電子郵件', add: '加入會員', already: '已在此單位', transfer: '需轉移教會', error: '無法載入或加入會員。', done: '已加入', failed: '加入失敗', next: '下一頁', previous: '上一頁' },
+  'zh-Hans': { chooseAffiliation: '请选择可管理的归属', title: '建立会员', back: '返回', church: '所属教会', account: 'HHC 账号', affiliation: '初始归属', findAffiliation: '搜索归属', none: '仅加入教会', search: '搜索账号名称或电子邮件', add: '加入会员', already: '已在此单位', transfer: '需要转移教会', error: '无法加载或加入会员。', done: '已加入', failed: '加入失败', next: '下一页', previous: '上一页' },
+  en: { chooseAffiliation: 'Choose a managed affiliation', title: 'Create members', back: 'Back', church: 'Church', account: 'HHC account', affiliation: 'Initial affiliation', findAffiliation: 'Search affiliation', none: 'Church only', search: 'Search account name or email', add: 'Add members', already: 'Already in unit', transfer: 'Church transfer required', error: 'Unable to load or add members.', done: 'Added', failed: 'Failed', next: 'Next', previous: 'Previous' },
+  ja: { chooseAffiliation: '管理できる所属先を選択してください', title: '会員を作成', back: '戻る', church: '所属教会', account: 'HHC アカウント', affiliation: '初期所属', findAffiliation: '所属を検索', none: '教会のみ', search: '名前またはメールを検索', add: '会員を追加', already: '所属済み', transfer: '教会の移籍が必要', error: '会員を読み込みまたは追加できません。', done: '追加済み', failed: '失敗', next: '次へ', previous: '前へ' },
+  ko: { chooseAffiliation: '관리 가능한 소속을 선택하세요', title: '회원 만들기', back: '뒤로', church: '소속 교회', account: 'HHC 계정', affiliation: '초기 소속', findAffiliation: '소속 검색', none: '교회만', search: '계정 이름 또는 이메일 검색', add: '회원 추가', already: '이미 소속됨', transfer: '교회 이전 필요', error: '회원을 불러오거나 추가할 수 없습니다.', done: '추가됨', failed: '실패', next: '다음', previous: '이전' },
 } as const
-
-type Row = { id: string; email: string; orgUnitId: string }
 
 export function MembershipCreatePage() {
   const { operationsAccess, operationsApi, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
-  const navigate = useNavigate()
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [churchId, setChurchId] = useState('')
-  const [rows, setRows] = useState<Row[]>([newRow()])
-  const [results, setResults] = useState<MemberBatchResult[]>([])
+  const [affiliationId, setAffiliationId] = useState('')
+  const [affiliationQuery, setAffiliationQuery] = useState('')
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const [candidates, setCandidates] = useState<JoinCandidatePage | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [results, setResults] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-
-  useEffect(() => { operationsApi.listChurchUnits().then(setUnits).catch(() => setError(labels.error)) }, [labels.error, operationsApi])
-  const scopedChurch = operationsAccess.status === 'available' ? operationsAccess.snapshot.churchMembership?.church : undefined
-  const churches = useMemo(() => uniqueBy([...units.filter((unit) => unit.kind === 'church' && unit.status === 'active'), ...(scopedChurch ? [scopedChurch] : [])], (unit) => unit.id), [scopedChurch, units])
+  const [error, setError] = useState(false)
+  const scoped = useMemo(() => operationsAccess.status === 'available' ? operationsAccess.snapshot.orgRoles.filter((item) => membershipScopedRoles.includes(item.role as (typeof membershipScopedRoles)[number])) : [], [operationsAccess])
+  const globalManage = hasPermission(profile, '*') || hasPermission(profile, 'memberships:manage')
+  useEffect(() => { operationsApi.listChurchUnits().then(setUnits).catch(() => setError(true)) }, [operationsApi])
+  const churches = units.filter((unit) => unit.kind === 'church' && unit.status === 'active' && (globalManage || scoped.some((assignment) => assignment.orgUnit.id === unit.id || isDescendant(assignment.orgUnit.id, unit.id, units))))
   useEffect(() => { if (!churchId && churches.length === 1) setChurchId(churches[0].id) }, [churchId, churches])
-  const affiliations = useMemo(() => units.filter((unit) => unit.kind !== 'church' && unit.status === 'active' && belongsToChurch(unit, churchId, units)), [churchId, units])
-  const canCreateDirectly = hasPermission(profile, 'memberships:manage') || (operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some((item) => item.role === 'church_membership_manager' && item.orgUnit.id === churchId))
-  const missingRequiredAffiliation = !canCreateDirectly && rows.some((row) => row.email.trim() && !row.orgUnitId)
-
-  function update(id: string, patch: Partial<Row>) { setRows((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row)) }
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault()
-    const valid = rows.filter((row) => row.email.trim())
-    if (!churchId || !valid.length || missingRequiredAffiliation) { if (missingRequiredAffiliation) setError(labels.chooseAffiliation); return }
-    setSaving(true)
-    setError('')
+  const affiliations = units.filter((unit) => unit.kind !== 'church' && unit.status === 'active' && belongsToChurch(unit, churchId, units) && (globalManage || canManageRoster(scoped, unit.id, units)) && unit.name.toLocaleLowerCase(locale).includes(affiliationQuery.toLocaleLowerCase(locale)))
+  const targetId = affiliationId || (globalManage || canManageRoster(scoped, churchId, units) ? churchId : '')
+  useEffect(() => {
+    if (!targetId || query.trim().length < 2) { setCandidates(null); return }
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => operationsApi.listChurchUnitAccountCandidates(targetId, query.trim(), page, controller.signal).then(setCandidates).catch(() => { if (!controller.signal.aborted) setError(true) }), 250)
+    return () => { window.clearTimeout(timeout); controller.abort() }
+  }, [operationsApi, targetId, query, page])
+  async function submit() {
+    if (!targetId || !selected.length) return
+    setSaving(true); setError(false)
     try {
-      const next = canCreateDirectly
-        ? await operationsApi.createMemberBatch({ churchOrgUnitId: churchId, members: valid.map((row) => ({ email: row.email.trim(), ...(row.orgUnitId ? { initialOrgUnitIds: [row.orgUnitId] } : {}) })) }, crypto.randomUUID())
-        : (await Promise.all(valid.map((row) => operationsApi.createMembershipRequest(row.email.trim(), churchId, row.orgUnitId || churchId, crypto.randomUUID())))).flat()
-      setResults(next)
-      if (next.every((item) => item.status === 'completed')) navigate('/memberships', { replace: true })
-    } catch { setError(labels.error) } finally { setSaving(false) }
+      const response = await operationsApi.admitChurchUnitMembers(targetId, selected, crypto.randomUUID())
+      setResults(response.map((item) => `${selected[item.index]}: ${item.status === 'completed' ? labels.done : item.error || labels.failed}`))
+      setSelected(response.filter((item) => item.status !== 'completed').map((item) => selected[item.index]))
+    } catch { setError(true) } finally { setSaving(false) }
   }
-
   return <section className="page-stack member-create-page">
-    <header className="editor-page-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/memberships"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.back}</span></Link><h1 className="sr-only">{labels.title}</h1><div className="editor-header-actions"><Button aria-label={labels.save} className="mobile-icon-action" form="member-create-form" isDisabled={saving || !churchId || rows.every((row) => !row.email.trim()) || missingRequiredAffiliation} type="submit"><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{labels.save}</span></Button></div></header>
-    {error ? <p className="error-notice" role="alert">{error}</p> : null}
-    <form className="operations-editor-card" id="member-create-form" onSubmit={(event) => void submit(event)}>
-      <Select label={labels.church} items={churches.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={churchId} onSelectionChange={(key) => { setChurchId(String(key)); setRows((current) => current.map((row) => ({ ...row, orgUnitId: '' }))) }} />
-      <div className="member-batch-rows">{rows.map((row, index) => <div className="member-batch-row" key={row.id}><label className="operations-field"><span>{labels.account}</span><input autoFocus={index === 0} required type="email" value={row.email} onChange={(event) => update(row.id, { email: event.currentTarget.value })} /></label><Select isDisabled={!churchId} label={labels.affiliation} items={[{ id: '', label: labels.none }, ...affiliations.map((unit) => ({ id: unit.id, label: unit.name }))]} selectedKey={row.orgUnitId} onSelectionChange={(key) => update(row.id, { orgUnitId: String(key) })} /><Button aria-label={labels.remove} isDisabled={rows.length === 1} type="button" variant="danger" onPress={() => setRows((current) => current.filter((item) => item.id !== row.id))}><X size={16} aria-hidden="true" />{labels.remove}</Button></div>)}</div>
-      <Button type="button" variant="outline" onPress={() => setRows((current) => [...current, newRow()])}><Plus size={16} aria-hidden="true" />{labels.add}</Button>
-    </form>
-    {results.some((item) => item.status === 'failed') ? <section className="operations-editor-card"><h2>{labels.result}</h2><ul>{results.map((item) => <li key={item.index}>{rows[item.index]?.email}: {item.status === 'completed' ? labels.completed : item.error === 'account_not_found' ? labels.accountNotFound : labels.failed}</li>)}</ul></section> : null}
+    <header className="editor-page-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md" to="/memberships"><ArrowLeft size={17} aria-hidden="true" />{labels.back}</Link><h1>{labels.title}</h1><Button isDisabled={!selected.length || saving} onPress={() => void submit()}><Save size={16} aria-hidden="true" />{labels.add}</Button></header>
+    {error ? <p className="error-notice" role="alert">{labels.error}</p> : null}
+    <section className="operations-editor-card"><Select label={labels.church} items={churches.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={churchId} onSelectionChange={(key) => { setChurchId(String(key)); setAffiliationId(''); setSelected([]); setPage(1) }} />
+      <SearchableSelect label={labels.affiliation} placeholder={units.find((unit) => unit.id === affiliationId)?.name ?? labels.none} inputValue={affiliationQuery} onInputChange={setAffiliationQuery} emptyText="—" loadingText="…" items={[...(globalManage || canManageRoster(scoped, churchId, units) ? [{ id: 'church-only', label: labels.none, section: 'selected' as const }] : []), ...affiliations.map((unit) => ({ id: unit.id, label: unit.name, description: unit.kind, section: 'selected' as const }))]} onSelectionChange={(id) => { setAffiliationId(id === 'church-only' ? '' : id); setSelected([]); setPage(1) }} />
+      {!targetId && churchId ? <p className="muted-copy">{labels.chooseAffiliation}</p> : null}
+      <div className="organization-account-selector"><label className="operations-field"><span>{labels.account}</span><input type="search" placeholder={labels.search} value={query} onChange={(event) => { setQuery(event.currentTarget.value); setPage(1) }} /></label>{candidates ? <><div className="organization-candidates" role="group" aria-label={labels.account}>{candidates.items.map((item) => <label key={item.account.accountUserId}><input type="checkbox" disabled={item.state !== 'available'} checked={selected.includes(item.account.accountUserId)} onChange={() => setSelected((current) => current.includes(item.account.accountUserId) ? current.filter((id) => id !== item.account.accountUserId) : [...current, item.account.accountUserId])} /><span>{item.account.displayName}<small>{item.account.email}</small></span>{item.state === 'already_joined' ? labels.already : item.state === 'transfer_required' ? labels.transfer : null}</label>)}</div><div className="organization-folder-pagination"><Button isDisabled={page === 1} size="sm" variant="outline" onPress={() => setPage((value) => value - 1)}>{labels.previous}</Button><Button isDisabled={!candidates.nextPage} size="sm" variant="outline" onPress={() => setPage(candidates.nextPage ?? page)}>{labels.next}</Button></div></> : null}</div>
+    </section>
+    {results.length ? <ul role="status">{results.map((item) => <li key={item}>{item}</li>)}</ul> : null}
   </section>
 }
-
-function newRow(): Row { return { id: crypto.randomUUID(), email: '', orgUnitId: '' } }
 
 function belongsToChurch(unit: ChurchUnit, churchId: string, units: ChurchUnit[]) {
   const byId = new Map(units.map((item) => [item.id, item]))
   let current: ChurchUnit | undefined = unit
-  while (current?.parentId) {
-    if (current.parentId === churchId) return true
-    current = byId.get(current.parentId)
-  }
+  while (current?.parentId) { if (current.parentId === churchId) return true; current = byId.get(current.parentId) }
   return false
 }
-
-function uniqueBy<T>(items: T[], key: (item: T) => string) { return [...new Map(items.map((item) => [key(item), item])).values()] }

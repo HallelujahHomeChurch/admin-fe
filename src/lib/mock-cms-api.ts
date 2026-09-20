@@ -21,7 +21,7 @@ import type {
   CampaignScheduleInput,
   CampaignTranslationTargetLocale,
 } from './cms-api'
-import type { AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation } from './operations-api'
+import type { AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
@@ -133,6 +133,9 @@ export class MockCmsApi {
     return structuredClone(created)
   }
   async listChurchUnitMemberCandidates(): Promise<MemberView[]> { return [] }
+  async listChurchUnitAccountCandidates(_id: string, _q: string, page = 1): Promise<JoinCandidatePage> { return { items: [], page } }
+  async listCurrentUnitMembers(_id: string, page = 1): Promise<UnitMemberPage> { return { items: [], page } }
+  async admitChurchUnitMembers(_id: string, _accountUserIds: string[], _key: string): Promise<MemberBatchResult[]> { return [] }
   async setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) { const item = findChurchUnit(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
   async listOperationsResources(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return structuredClone(operationsResources.filter((item) => params.includeArchived || item.status !== 'archived')) }
   async createOperationsResource(input: OperationsResourceInput) { const item: OperationsResource = { ...structuredClone(input), id: crypto.randomUUID(), reservationEnabled: false, status: 'active', version: 1 }; operationsResources.push(item); return structuredClone(item) }
