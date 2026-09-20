@@ -1779,6 +1779,7 @@ textarea:focus-visible {
   font-size: 17px;
   line-height: 1.9;
   outline: none;
+  font-synthesis: style;
 }
 
 .statement-editor .tiptap p { min-height: 1.9em; margin: 0 0 14px; }
@@ -1804,7 +1805,7 @@ textarea:focus-visible {
 .statement-editor-image-options { display: flex; flex-wrap: wrap; gap: 5px; }
 .statement-editor-image-options .statement-editor-remove-image { margin-inline-start: auto; color: var(--color-danger); }
 
-.statement-editor-preview { min-height: 320px; padding: 24px; color: var(--color-ink); font-size: 17px; line-height: 1.9; }
+.statement-editor-preview { min-height: 320px; padding: 24px; color: var(--color-ink); font-size: 17px; line-height: 1.9; font-synthesis: style; }
 .statement-editor-preview [data-align="start"] { text-align: start; }
 .statement-editor-preview [data-align="center"] { text-align: center; }
 .statement-editor-preview [data-align="end"] { text-align: end; }

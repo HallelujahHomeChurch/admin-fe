@@ -2,6 +2,7 @@ import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
 import TextAlign from '@tiptap/extension-text-align'
 import {Extension} from '@tiptap/core'
+import {Plugin} from '@tiptap/pm/state'
 import {EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type Editor, type NodeViewProps} from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import {AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Bold, Heading2, Heading3, ImagePlus, Italic, Link as LinkIcon, List, ListOrdered, Pilcrow, Quote, Redo2, Replace, Undo2} from 'lucide-react'
@@ -11,11 +12,28 @@ import {useLocale} from '../../preferences/locale-context'
 import {statementDocumentFromTiptap, statementDocumentToTiptap, statementImageCount, type StatementDocument} from './statement-document'
 
 type UploadedImage = {assetId: string; previewUrl: string}
-const imageUploads = new WeakMap<Editor, (file: File) => Promise<UploadedImage>>()
+const imageSelections = new WeakMap<Editor, (file: File) => UploadedImage>()
 
 const BlockID = Extension.create({
   name: 'statementBlockId',
   addGlobalAttributes: () => [{types: ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList'], attributes: {blockId: {default: null}}}],
+  addProseMirrorPlugins: () => [new Plugin({
+    appendTransaction: (transactions, _previous, state) => {
+      if (!transactions.some((transaction) => transaction.docChanged)) return null
+      const seen = new Set<string>()
+      const transaction = state.tr
+      state.doc.descendants((node, pos) => {
+        if (!['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'image'].includes(node.type.name)) return
+        const id = node.attrs.blockId as string | null
+        if (!id || seen.has(id)) {
+          const fresh = crypto.randomUUID()
+          transaction.setNodeMarkup(pos, undefined, {...node.attrs, blockId: fresh})
+          seen.add(fresh)
+        } else seen.add(id)
+      })
+      return transaction.docChanged ? transaction.setMeta('addToHistory', false) : null
+    },
+  })],
 })
 
 const StatementImage = Image.extend({
@@ -49,7 +67,7 @@ function StatementImageView({node, selected, updateAttributes, deleteNode, edito
   const {messages} = useLocale()
   const decorative = node.attrs.altMode === 'decorative'
   const replaceInput = useRef<HTMLInputElement>(null)
-  useEffect(() => () => { if (String(node.attrs.previewUrl).startsWith('blob:')) URL.revokeObjectURL(node.attrs.previewUrl) }, [node.attrs.previewUrl])
+  useEffect(() => () => { if (!String(node.attrs.assetId).startsWith('pending:') && String(node.attrs.previewUrl).startsWith('blob:')) URL.revokeObjectURL(node.attrs.previewUrl) }, [node.attrs.assetId, node.attrs.previewUrl])
   const move = (direction: -1 | 1) => {
     const pos = getPos()
     if (typeof pos !== 'number') return
@@ -58,13 +76,13 @@ function StatementImageView({node, selected, updateAttributes, deleteNode, edito
     const target = direction < 0 ? pos - adjacent.nodeSize : pos + adjacent.nodeSize
     editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize).insert(target, node))
   }
-  const replace = async (file: File) => {
-    const upload = imageUploads.get(editor)
-    if (!upload) return
+  const replace = (file: File) => {
+    const select = imageSelections.get(editor)
+    if (!select) return
     try {
-      const image = await upload(file)
+      const image = select(file)
       updateAttributes({assetId: image.assetId, previewUrl: image.previewUrl})
-    } catch { /* parent reports the upload error */ }
+    } catch { /* parent reports the selection error */ }
   }
   return <NodeViewWrapper as="figure" className={`statement-editor-image statement-editor-image--${node.attrs.size} statement-editor-image--${node.attrs.alignment} ${selected ? 'is-selected' : ''}`}>
     {node.attrs.previewUrl ? <img src={node.attrs.previewUrl} alt={decorative ? '' : node.attrs.alt} /> : <div className="statement-editor-image-placeholder">{messages.checkingImageStatus}</div>}
@@ -85,17 +103,16 @@ function StatementImageView({node, selected, updateAttributes, deleteNode, edito
   </NodeViewWrapper>
 }
 
-export function StatementEditor({value, disabled, onChange, onUpload, loadPreview}: {
+export function StatementEditor({value, disabled, onChange, onSelectImage, loadPreview}: {
   value: StatementDocument
   disabled?: boolean
   onChange: (value: StatementDocument) => void
-  onUpload?: (file: File) => Promise<UploadedImage>
+  onSelectImage?: (file: File) => UploadedImage
   loadPreview?: (assetId: string) => Promise<string>
 }) {
   const {messages} = useLocale()
   const input = useRef<HTMLInputElement>(null)
   const serialized = useRef(JSON.stringify(value))
-  const [uploading, setUploading] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const editor = useEditor({
     extensions: statementEditorExtensions,
@@ -111,10 +128,10 @@ export function StatementEditor({value, disabled, onChange, onUpload, loadPrevie
 
   useEffect(() => { editor?.setEditable(!disabled) }, [disabled, editor])
   useEffect(() => {
-    if (!editor || !onUpload) return
-    imageUploads.set(editor, onUpload)
-    return () => { imageUploads.delete(editor) }
-  }, [editor, onUpload])
+    if (!editor || !onSelectImage) return
+    imageSelections.set(editor, onSelectImage)
+    return () => { imageSelections.delete(editor) }
+  }, [editor, onSelectImage])
   useEffect(() => {
     if (!editor || JSON.stringify(value) === serialized.current) return
     serialized.current = JSON.stringify(value)
@@ -126,8 +143,9 @@ export function StatementEditor({value, disabled, onChange, onUpload, loadPrevie
     editor.state.doc.descendants((node, pos) => { if (node.type.name === 'image' && node.attrs.assetId && !node.attrs.previewUrl) images.push({assetId: node.attrs.assetId, pos}) })
     let cancelled = false
     void Promise.all(images.map(async ({assetId, pos}) => {
-      const previewUrl = await loadPreview(assetId)
-      if (cancelled) { URL.revokeObjectURL(previewUrl); return }
+      const previewUrl = await loadPreview(assetId).catch(() => '')
+      if (!previewUrl) return
+      if (cancelled) { if (!assetId.startsWith('pending:')) URL.revokeObjectURL(previewUrl); return }
       const node = editor.state.doc.nodeAt(pos)
       if (node?.type.name === 'image' && node.attrs.assetId === assetId) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, {...node.attrs, previewUrl}))
     }))
@@ -143,14 +161,12 @@ export function StatementEditor({value, disabled, onChange, onUpload, loadPrevie
     if (!href.trim()) editor.chain().focus().unsetLink().run()
     else editor.chain().focus().extendMarkRange('link').setLink({href: href.trim()}).run()
   }
-  const upload = async (file: File) => {
-    if (!onUpload || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10) return
-    setUploading(true)
+  const selectImage = (file: File) => {
+    if (!onSelectImage || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10) return
     try {
-      const image = await onUpload(file)
-      editor.chain().focus().setImage({src: image.previewUrl, alt: ''}).updateAttributes('image', {blockId: crypto.randomUUID(), assetId: image.assetId, previewUrl: image.previewUrl, size: 'full', alignment: 'center', altMode: 'text', caption: ''}).run()
-    } catch { /* parent reports the upload error */
-    } finally { setUploading(false) }
+      const image = onSelectImage(file)
+      editor.chain().insertContent({type: 'image', attrs: {src: image.previewUrl, blockId: crypto.randomUUID(), assetId: image.assetId, previewUrl: image.previewUrl, size: 'full', alignment: 'center', altMode: 'text', alt: '', caption: ''}}).run()
+    } catch { /* parent reports the selection error */ }
   }
 
   return <div className="statement-editor">
@@ -158,7 +174,7 @@ export function StatementEditor({value, disabled, onChange, onUpload, loadPrevie
       <button type="button" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>{messages.edit}</button>
       <button type="button" aria-pressed={mode === 'preview'} onClick={() => setMode('preview')}>{messages.preview}</button>
     </div>
-    {!onUpload ? <p className="form-hint">{messages.saveBeforeUpload}</p> : null}
+    <p className="form-hint">{messages.saveBeforeUpload}</p>
     {mode === 'edit' ? <><div className="statement-editor-toolbar" role="toolbar" aria-label={messages.formattingToolbar}>
       {toolbarButton(messages.bold, editor.isActive('bold'), () => editor.chain().focus().toggleBold().run(), <Bold size={17} />)}
       {toolbarButton(messages.italic, editor.isActive('italic'), () => editor.chain().focus().toggleItalic().run(), <Italic size={17} />)}
@@ -172,10 +188,10 @@ export function StatementEditor({value, disabled, onChange, onUpload, loadPrevie
       {toolbarButton(messages.alignCenter, editor.isActive({textAlign: 'center'}), () => editor.chain().focus().setTextAlign('center').run(), <AlignCenter size={17} />)}
       {toolbarButton(messages.alignRight, editor.isActive({textAlign: 'right'}), () => editor.chain().focus().setTextAlign('right').run(), <AlignRight size={17} />)}
       {toolbarButton(messages.link, editor.isActive('link'), setLink, <LinkIcon size={17} />)}
-      {toolbarButton(messages.insertImage, false, () => input.current?.click(), <ImagePlus size={17} />, !onUpload || uploading || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10)}
+      {toolbarButton(messages.insertImage, false, () => input.current?.click(), <ImagePlus size={17} />, !onSelectImage || statementImageCount(statementDocumentFromTiptap(editor.getJSON())) >= 10)}
       {toolbarButton(messages.undo, false, () => editor.chain().focus().undo().run(), <Undo2 size={17} />, !editor.can().undo())}
       {toolbarButton(messages.redo, false, () => editor.chain().focus().redo().run(), <Redo2 size={17} />, !editor.can().redo())}
-      <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {const file = event.currentTarget.files?.[0]; if (file) void upload(file); event.currentTarget.value = ''}} />
+      <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {const file = event.currentTarget.files?.[0]; if (file) selectImage(file); event.currentTarget.value = ''}} />
     </div>
     <EditorContent editor={editor} /></> : <StatementPreview editor={editor} />}
   </div>

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {statementDocumentFromTiptap, statementDocumentToTiptap, type StatementDocument} from './statement-document'
+import {mapStatementImages, statementDocumentFromTiptap, statementDocumentText, statementDocumentToTiptap, type StatementDocument} from './statement-document'
 
 describe('statement document adapters', () => {
   it('round trips structure, marks, links, layout, and images', () => {
@@ -12,4 +12,31 @@ describe('statement document adapters', () => {
 
     expect(statementDocumentFromTiptap(statementDocumentToTiptap(document))).toEqual(document)
   })
+})
+
+describe('pending statement images', () => {
+  const document: StatementDocument = {schemaVersion: 1, blocks: [
+    {id: 'first', type: 'paragraph', alignment: 'start', content: [{type: 'text', text: 'Before'}]},
+    {id: 'pending', type: 'image', assetId: 'pending:photo', size: 'medium', alignment: 'center', alt: {mode: 'text', text: 'Photo'}},
+    {id: 'last', type: 'paragraph', alignment: 'start', content: [{type: 'text', text: 'After'}]},
+  ]}
+
+  it('omits local files from the initial create payload without moving text', () => {
+    expect(mapStatementImages(document, () => null).blocks.map((block) => block.id)).toEqual(['first', 'last'])
+  })
+
+  it('replaces the pending id at its original position after upload', () => {
+    expect(mapStatementImages(document, () => 'stored-photo').blocks[1]).toEqual({
+      id: 'pending', type: 'image', assetId: 'stored-photo', size: 'medium', alignment: 'center', alt: {mode: 'text', text: 'Photo'},
+    })
+  })
+})
+
+it('matches the API text projection for empty paragraphs and ordered lists', () => {
+  const document: StatementDocument = {schemaVersion: 1, blocks: [
+    {id: 'first', type: 'paragraph', alignment: 'start', content: [{type: 'text', text: '  First  '}]},
+    {id: 'blank', type: 'paragraph', alignment: 'start', content: []},
+    {id: 'list', type: 'list', ordered: true, items: [{content: [{type: 'text', text: 'One'}]}, {content: [{type: 'text', text: 'Two'}]}]},
+  ]}
+  expect(statementDocumentText(document)).toBe('First\n\n1. One\n\n2. Two')
 })

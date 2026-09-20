@@ -11,6 +11,7 @@ import { LocaleProvider } from '../../preferences/locale-context'
 import { ContentEditorPage } from './ContentEditorPage'
 import { StatementPublicationPanel } from './StatementPublicationPanel'
 import { ContentModulePage } from './ContentModulePage'
+import type { StatementDocument } from './statement-document'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 
@@ -102,6 +103,49 @@ describe('typed content routes', () => {
     await userEvent.type(screen.getByLabelText('Title'), '!')
     await userEvent.click(screen.getByRole('button',{name:'Save draft'}))
     await waitFor(()=>expect(cmsApi.updateContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({kind:'statement',popupStartsAt:'2026-09-07T10:01:16Z',popupEndsAt:'2026-09-21T10:01:16Z',translations:expect.arrayContaining([expect.objectContaining({locale:'zh-Hant',body:'建立家庭祭壇。',bodyJson:expect.objectContaining({schemaVersion:1})}),expect.objectContaining({locale:'zh-Hans',body:'建立家庭祭坛。',bodyJson:expect.objectContaining({schemaVersion:1})})])})))
+  })
+
+  it('previews a selected statement image locally and uploads it only when saving', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:statement-photo')
+    URL.revokeObjectURL = vi.fn()
+    const statement = {...item, kind: 'statement' as const, translations: [{locale: 'zh-Hant' as const, title: 'Statement', body: 'Before', bodyJson: {schemaVersion: 1 as const, blocks: [{id: 'copy', type: 'paragraph' as const, alignment: 'start' as const, content: [{type: 'text' as const, text: 'Before'}]}]}}]}
+    cmsApi.getContent.mockResolvedValue(statement)
+    cmsApi.createNewsCoverUpload.mockResolvedValue({asset: {id: 'stored-photo'}, uploadTarget: {url: 'https://upload.example/photo', method: 'PUT', headers: {}, expiresAt: '2026-09-20T00:00:00Z'}})
+    cmsApi.completeNewsCoverUpload.mockResolvedValue(statement)
+    const router = createMemoryRouter([{path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers>}], {initialEntries: ['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await screen.findByDisplayValue('Statement')
+    expect(screen.getByRole('button', {name: 'Insert image'})).toBeEnabled()
+    await userEvent.upload(document.querySelector('.statement-editor-toolbar input[type="file"]') as HTMLInputElement, new File(['image'], 'photo.png', {type: 'image/png'}))
+    expect(URL.createObjectURL).toHaveBeenCalled()
+    expect(document.querySelector('.statement-editor .tiptap')?.innerHTML).toContain('figure')
+    await waitFor(() => expect(document.querySelector('.statement-editor-image img')).not.toBeNull())
+    expect(cmsApi.createNewsCoverUpload).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
+    expect(cmsApi.createNewsCoverUpload).toHaveBeenCalledWith('news-1', expect.objectContaining({usage: 'inline'}), expect.any(String))
+    const input = cmsApi.updateContent.mock.calls.at(-1)![3] as ContentWriteInput
+    expect((input.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({type: 'image', assetId: 'stored-photo'})
+  })
+
+  it('creates a statement without pending image IDs, then saves the uploaded image in place', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:new-statement-photo')
+    URL.revokeObjectURL = vi.fn()
+    cmsApi.createContent.mockResolvedValue({...item, kind: 'statement', translations: [{locale: 'zh-Hant', title: '哈利路亞家教會聲明', body: ''}]})
+    cmsApi.createNewsCoverUpload.mockResolvedValue({asset: {id: 'new-photo'}, uploadTarget: {url: 'https://upload.example/photo', method: 'PUT', headers: {}, expiresAt: '2026-09-20T00:00:00Z'}})
+    cmsApi.completeNewsCoverUpload.mockResolvedValue({...item, kind: 'statement'})
+    const router = createMemoryRouter([{path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers>}], {initialEntries: ['/content/news/new?kind=statement']})
+    render(<RouterProvider router={router} />)
+    await screen.findByRole('button', {name: 'Insert image'})
+    await userEvent.upload(document.querySelector('.statement-editor-toolbar input[type="file"]') as HTMLInputElement, new File(['image'], 'photo.png', {type: 'image/png'}))
+    expect(document.querySelector('.statement-editor-image img')).not.toBeNull()
+    expect(cmsApi.createContent).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
+    const create = cmsApi.createContent.mock.calls[0][1] as ContentWriteInput
+    const update = cmsApi.updateContent.mock.calls[0][3] as ContentWriteInput
+    expect((create.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.some((block) => block.type === 'image')).toBe(false)
+    expect((update.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({assetId: 'new-photo'})
   })
 
   it('applies a statement AI preview without changing image identity or layout', async () => {
