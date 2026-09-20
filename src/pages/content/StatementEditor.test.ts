@@ -31,4 +31,22 @@ describe('Statement editor schema', () => {
       editor.destroy()
     }
   })
+
+  it('inherits bold when typing at the end of a run and at a bold/plain boundary until toggled off', () => {
+    for (const trailing of ['', 'plain']) {
+      const editor = new Editor({extensions: statementEditorExtensions, content: {type: 'doc', content: [{type: 'paragraph', content: [
+        {type: 'text', text: 'Bold', marks: [{type: 'bold'}]},
+        ...(trailing ? [{type: 'text', text: trailing}] : []),
+      ]}]}})
+      try {
+        editor.commands.setTextSelection(5)
+        editor.commands.insertContent('X')
+        expect(editor.getJSON().content?.[0].content?.[0]).toMatchObject({text: 'BoldX', marks: [{type: 'bold'}]})
+        editor.commands.toggleBold()
+        editor.commands.insertContent('Y')
+        expect(editor.getJSON().content?.[0].content?.[1]).toMatchObject({text: expect.stringMatching(/^Y/)})
+        expect(editor.getJSON().content?.[0].content?.[1].marks).toBeUndefined()
+      } finally { editor.destroy() }
+    }
+  })
 })

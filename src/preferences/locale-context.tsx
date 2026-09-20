@@ -28,7 +28,9 @@ const statementMessages = {
     "statementDeliveryProgress": "寄送進度（總計／待送／送出／送達／失敗／取消）",
     "statementNoPeriod": "未設定",
     "statementNotificationHistory": "通知批次",
-    "formattingToolbar": "文字格式工具列", "editorMode": "編輯模式", "bold": "粗體", "italic": "斜體", "paragraph": "段落", "heading2": "標題 2", "heading3": "標題 3", "bulletList": "項目清單", "orderedList": "編號清單", "quote": "引用", "alignLeft": "靠左", "alignCenter": "置中", "alignRight": "靠右", "link": "連結", "linkUrl": "連結網址", "insertImage": "插入圖片", "undo": "復原", "redo": "重做", "decorativeImage": "裝飾圖片（不需要替代文字）", "imageCaption": "圖片說明文字", "imageSizeSmall": "小", "imageSizeMedium": "中", "imageSizeFull": "滿版", "moveImageUp": "圖片上移", "moveImageDown": "圖片下移", "replaceImage": "替換圖片", "translationStale": "來源內容已更新，請重新產生翻譯"
+    "frontSite": "前台",
+    "textColor": "字色", "textHighlight": "螢光", "customColor": "自訂顏色", "clearColor": "預設顏色",
+    "formattingToolbar": "文字格式工具列", "editorMode": "編輯模式", "bold": "粗體", "italic": "斜體", "paragraph": "段落", "heading2": "標題 2", "heading3": "標題 3", "bulletList": "項目清單", "orderedList": "編號清單", "quote": "引用", "alignLeft": "靠左", "alignCenter": "置中", "alignRight": "靠右", "link": "連結", "linkUrl": "連結網址", "insertImage": "插入圖片", "undo": "復原", "redo": "重做", "imageSizeSmall": "小", "imageSizeMedium": "中", "imageSizeFull": "滿版", "moveImageUp": "圖片上移", "moveImageDown": "圖片下移", "replaceImage": "替換圖片", "translationStale": "來源內容已更新，請重新產生翻譯"
   },
   "zh-Hans": {
     "churchStatement": "教会声明",
@@ -54,7 +56,9 @@ const statementMessages = {
     "statementDeliveryProgress": "发送进度（总计／待发／发出／送达／失败／取消）",
     "statementNoPeriod": "未设置",
     "statementNotificationHistory": "通知批次",
-    "formattingToolbar": "文字格式工具栏", "editorMode": "编辑模式", "bold": "粗体", "italic": "斜体", "paragraph": "段落", "heading2": "标题 2", "heading3": "标题 3", "bulletList": "项目列表", "orderedList": "编号列表", "quote": "引用", "alignLeft": "靠左", "alignCenter": "居中", "alignRight": "靠右", "link": "链接", "linkUrl": "链接网址", "insertImage": "插入图片", "undo": "撤销", "redo": "重做", "decorativeImage": "装饰图片（不需要替代文字）", "imageCaption": "图片说明文字", "imageSizeSmall": "小", "imageSizeMedium": "中", "imageSizeFull": "满版", "moveImageUp": "图片上移", "moveImageDown": "图片下移", "replaceImage": "替换图片", "translationStale": "来源内容已更新，请重新生成翻译"
+    "frontSite": "前台",
+    "textColor": "字色", "textHighlight": "荧光", "customColor": "自定义颜色", "clearColor": "默认颜色",
+    "formattingToolbar": "文字格式工具栏", "editorMode": "编辑模式", "bold": "粗体", "italic": "斜体", "paragraph": "段落", "heading2": "标题 2", "heading3": "标题 3", "bulletList": "项目列表", "orderedList": "编号列表", "quote": "引用", "alignLeft": "靠左", "alignCenter": "居中", "alignRight": "靠右", "link": "链接", "linkUrl": "链接网址", "insertImage": "插入图片", "undo": "撤销", "redo": "重做", "imageSizeSmall": "小", "imageSizeMedium": "中", "imageSizeFull": "满版", "moveImageUp": "图片上移", "moveImageDown": "图片下移", "replaceImage": "替换图片", "translationStale": "来源内容已更新，请重新生成翻译"
   },
   "en": {
     "churchStatement": "Church statement",
@@ -80,7 +84,9 @@ const statementMessages = {
     "statementDeliveryProgress": "Delivery (total / pending / submitted / sent / failed / suppressed)",
     "statementNoPeriod": "Not set",
     "statementNotificationHistory": "Notification batches",
-    "formattingToolbar": "Text formatting toolbar", "editorMode": "Editor mode", "bold": "Bold", "italic": "Italic", "paragraph": "Paragraph", "heading2": "Heading 2", "heading3": "Heading 3", "bulletList": "Bullet list", "orderedList": "Numbered list", "quote": "Quote", "alignLeft": "Align left", "alignCenter": "Center", "alignRight": "Align right", "link": "Link", "linkUrl": "Link URL", "insertImage": "Insert image", "undo": "Undo", "redo": "Redo", "decorativeImage": "Decorative image (no alternative text)", "imageCaption": "Caption", "imageSizeSmall": "Small", "imageSizeMedium": "Medium", "imageSizeFull": "Full width", "moveImageUp": "Move image up", "moveImageDown": "Move image down", "replaceImage": "Replace image", "translationStale": "Source content changed; regenerate this translation"
+    "frontSite": "Public page",
+    "textColor": "Text color", "textHighlight": "Highlight", "customColor": "Custom color", "clearColor": "Default color",
+    "formattingToolbar": "Text formatting toolbar", "editorMode": "Editor mode", "bold": "Bold", "italic": "Italic", "paragraph": "Paragraph", "heading2": "Heading 2", "heading3": "Heading 3", "bulletList": "Bullet list", "orderedList": "Numbered list", "quote": "Quote", "alignLeft": "Align left", "alignCenter": "Center", "alignRight": "Align right", "link": "Link", "linkUrl": "Link URL", "insertImage": "Insert image", "undo": "Undo", "redo": "Redo", "imageSizeSmall": "Small", "imageSizeMedium": "Medium", "imageSizeFull": "Full width", "moveImageUp": "Move image up", "moveImageDown": "Move image down", "replaceImage": "Replace image", "translationStale": "Source content changed; regenerate this translation"
   }
 }
 
@@ -589,7 +595,6 @@ const messages = {
     scanFailed: '安全掃描失敗',
     processingPending: '檔案處理中',
     imageFileHint: 'JPEG、PNG 或 WebP，最大 10 MiB',
-    saveBeforeUpload: '選圖後會先顯示預覽；按「儲存」才會上傳圖片',
     pasteImageFileRequired: '無法儲存此貼上的圖片，請貼上圖片檔案或使用「插入圖片」。',
     statementImageLimit: '一則聲明最多可插入 10 張圖片。',
     revisions: '修訂版本',
@@ -1232,7 +1237,6 @@ const messages = {
     scanFailed: '安全扫描失败',
     processingPending: '文件处理中',
     imageFileHint: 'JPEG、PNG 或 WebP，最大 10 MiB',
-    saveBeforeUpload: '选图后先显示预览；点击「保存」才上传图片',
     pasteImageFileRequired: '无法保存此粘贴的图片，请粘贴图片文件或使用「插入图片」。',
     statementImageLimit: '一则声明最多可插入 10 张图片。',
     revisions: '修订版本',
@@ -1875,7 +1879,6 @@ const messages = {
     scanFailed: 'Security scan failed',
     processingPending: 'File processing in progress',
     imageFileHint: 'JPEG, PNG, or WebP up to 10 MiB',
-    saveBeforeUpload: 'Selected images appear here immediately and upload when you save.',
     pasteImageFileRequired: 'Paste an image file or use Insert image.',
     statementImageLimit: 'A statement can contain up to 10 images.',
     revisions: 'Revisions',

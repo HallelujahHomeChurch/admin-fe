@@ -35,7 +35,7 @@ export function StatementPublicationPanel({item, dirty, onUpdated, actionsContai
     finally {setBusy(false)}
   }
   return <section className="content-publication-status page-stack">
-    {item.kind === 'statement' && item.isPublished ? <a href={`https://www.alive.org.tw/zh-Hant/statements/${item.slug}`} target="_blank" rel="noreferrer" className="hhc-button hhc-button--secondary hhc-button--md w-fit"><Eye size={16} aria-hidden="true" />{messages.preview}</a> : null}
+    {item.kind === 'statement' && item.isPublished ? <a href={`https://www.alive.org.tw/zh-Hant/statements/${item.slug}`} target="_blank" rel="noreferrer" className="hhc-button hhc-button--secondary hhc-button--md w-fit"><Eye size={16} aria-hidden="true" />{messages.frontSite}</a> : null}
     {canSend && canPublish && !published && actionsContainer ? createPortal(<AlertDialog trigger={<Button aria-label={messages.publish} className="mobile-icon-action" variant="secondary" isDisabled={busy || dirty || pending || !subject.trim()}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button>} title={messages.publishContentTitle} description={messages.publishContentDescription} confirmLabel={messages.publish} cancelLabel={messages.cancel} onConfirm={send} />, actionsContainer) : null}
     {error ? <p className="form-error" role="alert">{error}{conflictId ? <> · <Link to={`/content/news/${encodeURIComponent(conflictId)}`} target="_blank">{messages.churchStatement}</Link></> : null}</p> : null}
   </section>

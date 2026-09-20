@@ -1,7 +1,7 @@
 import type {JSONContent} from '@tiptap/react'
 
 export type StatementMark = 'strong' | 'emphasis'
-export type StatementText = {type: 'text'; text: string; marks?: StatementMark[]}
+export type StatementText = {type: 'text'; text: string; marks?: StatementMark[]; color?: string; highlight?: string}
 export type StatementInline = StatementText | {type: 'lineBreak'} | {type: 'link'; href: string; title?: string; content: StatementText[]}
 export type StatementDocument = {
   schemaVersion: 1
@@ -27,7 +27,7 @@ export function statementDocumentToTiptap(document: StatementDocument): JSONCont
     if (block.type === 'heading') return {type: 'heading', attrs: {blockId: block.id, level: block.level, textAlign: tiptapAlignment(block.alignment)}, content: inlineToTiptap(block.content)}
     if (block.type === 'quote') return {type: 'blockquote', attrs: {blockId: block.id}, content: [{type: 'paragraph', content: inlineToTiptap(block.content)}]}
     if (block.type === 'list') return {type: block.ordered ? 'orderedList' : 'bulletList', attrs: {blockId: block.id}, content: block.items.map((item) => ({type: 'listItem', content: [{type: 'paragraph', content: inlineToTiptap(item.content)}]}))}
-    return {type: 'image', attrs: {blockId: block.id, assetId: block.assetId, size: block.size, alignment: block.alignment, altMode: block.alt.mode, alt: block.alt.mode === 'text' ? block.alt.text : '', caption: inlineText(block.caption ?? [])}}
+    return {type: 'image', attrs: {blockId: block.id, assetId: block.assetId, size: block.size, alignment: block.alignment, altMode: block.alt.mode, alt: block.alt.mode === 'text' ? block.alt.text : '', captionNodes: block.caption ?? []}}
   })}
 }
 
@@ -41,7 +41,7 @@ export function statementDocumentFromTiptap(value: JSONContent): StatementDocume
     else if (node.type === 'bulletList' || node.type === 'orderedList') blocks.push({id, type: 'list', ordered: node.type === 'orderedList', items: (node.content ?? []).map((item) => ({content: inlineFromTiptap(item.content?.flatMap((child) => child.content ?? []))}))})
     if (node.type === 'image' && typeof node.attrs?.assetId === 'string') {
       const altMode = node.attrs.altMode === 'decorative' ? 'decorative' : 'text'
-      const caption = typeof node.attrs.caption === 'string' && node.attrs.caption ? [{type: 'text' as const, text: node.attrs.caption}] : undefined
+      const caption = Array.isArray(node.attrs.captionNodes) && node.attrs.captionNodes.length ? node.attrs.captionNodes as StatementInline[] : undefined
       blocks.push({id, type: 'image', assetId: node.attrs.assetId, size: imageSize(node.attrs.size), alignment: statementAlignment(node.attrs.alignment), alt: altMode === 'decorative' ? {mode: 'decorative'} : {mode: 'text', text: typeof node.attrs.alt === 'string' ? node.attrs.alt : ''}, ...(caption ? {caption} : {})})
     }
   }
@@ -86,8 +86,8 @@ export function mapStatementText(document: StatementDocument, transform: (value:
 function inlineToTiptap(nodes: StatementInline[]): JSONContent[] {
   return nodes.flatMap((node) => {
     if (node.type === 'lineBreak') return [{type: 'hardBreak'}]
-    if (node.type === 'link') return node.content.map((text) => ({type: 'text', text: text.text, marks: [...marksToTiptap(text.marks), {type: 'link', attrs: {href: node.href, title: node.title ?? null}}]}))
-    return [{type: 'text', text: node.text, marks: marksToTiptap(node.marks)}]
+    if (node.type === 'link') return node.content.map((text) => ({type: 'text', text: text.text, marks: [...marksToTiptap(text), {type: 'link', attrs: {href: node.href, title: node.title ?? null}}]}))
+    return [{type: 'text', text: node.text, marks: marksToTiptap(node)}]
   })
 }
 
@@ -97,7 +97,7 @@ function inlineFromTiptap(nodes: JSONContent[] | undefined): StatementInline[] {
     if (node.type === 'hardBreak') { result.push({type: 'lineBreak'}); continue }
     if (node.type !== 'text' || !node.text) continue
     const link = node.marks?.find((mark) => mark.type === 'link')
-    const text: StatementText = {type: 'text', text: node.text, ...(marksFromTiptap(node.marks).length ? {marks: marksFromTiptap(node.marks)} : {})}
+    const text: StatementText = {type: 'text', text: node.text, ...(marksFromTiptap(node.marks).length ? {marks: marksFromTiptap(node.marks)} : {}), ...colorFromTiptap(node.marks)}
     if (link && typeof link.attrs?.href === 'string') {
       const previous = result.at(-1)
       if (previous?.type === 'link' && previous.href === link.attrs.href) previous.content.push(text)
@@ -107,8 +107,13 @@ function inlineFromTiptap(nodes: JSONContent[] | undefined): StatementInline[] {
   return result
 }
 
-function marksToTiptap(marks?: StatementMark[]) { return marks?.map((mark) => ({type: mark === 'strong' ? 'bold' : 'italic'})) ?? [] }
+function marksToTiptap(text: StatementText) { return [...(text.marks?.map((mark) => ({type: mark === 'strong' ? 'bold' : 'italic'})) ?? []), ...(text.color ? [{type: 'statementColor', attrs: {value: text.color}}] : []), ...(text.highlight ? [{type: 'statementHighlight', attrs: {value: text.highlight}}] : [])] }
 function marksFromTiptap(marks?: JSONContent['marks']): StatementMark[] { return marks?.flatMap((mark) => mark.type === 'bold' ? ['strong' as const] : mark.type === 'italic' ? ['emphasis' as const] : []) ?? [] }
+function colorFromTiptap(marks?: JSONContent['marks']) {
+  const color = marks?.find((mark) => mark.type === 'statementColor')?.attrs?.value
+  const highlight = marks?.find((mark) => mark.type === 'statementHighlight')?.attrs?.value
+  return {...(typeof color === 'string' && /^#[0-9A-F]{6}$/.test(color) ? {color} : {}), ...(typeof highlight === 'string' && /^#[0-9A-F]{6}$/.test(highlight) ? {highlight} : {})}
+}
 function inlineText(nodes: StatementInline[]): string { return nodes.map((node) => node.type === 'text' ? node.text : node.type === 'link' ? inlineText(node.content).trim() : '\n').join('') }
 function tiptapAlignment(value: 'start' | 'center' | 'end') { return value === 'start' ? 'left' : value === 'end' ? 'right' : value }
 function statementAlignment(value: unknown): 'start' | 'center' | 'end' { return value === 'center' ? 'center' : value === 'right' || value === 'end' ? 'end' : 'start' }
