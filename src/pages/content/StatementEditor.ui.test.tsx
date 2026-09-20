@@ -113,6 +113,8 @@ describe('Statement editor toolbar', () => {
     ]}})
     try {
       const {result} = renderHook(() => useStatementToolbarState(editor))
+      editor.commands.setTextSelection(9)
+      await waitFor(() => expect(result.current?.alignment).toBe('end'))
       editor.commands.setTextSelection({from: 2, to: 10})
       await waitFor(() => expect(result.current?.alignment).toBe('mixed'))
     } finally { editor.destroy() }
