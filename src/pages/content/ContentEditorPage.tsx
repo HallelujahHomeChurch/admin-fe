@@ -5,7 +5,7 @@ import { Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'r
 
 import {StatementPublicationPanel} from './StatementPublicationPanel'
 import {StatementEditor} from './StatementEditor'
-import {emptyStatementDocument, mapStatementText, statementDocumentFromText, statementDocumentText, type StatementDocument} from './statement-document'
+import {emptyStatementDocument, mapStatementImages, mapStatementText, statementDocumentFromText, statementDocumentText, type StatementDocument} from './statement-document'
 import {taipeiInput, fromTaipeiInput, validStatementWindow, newStatementDates} from './statement-time'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
@@ -74,6 +74,11 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const revisionRequestSequence = useRef(0)
   const translationStaleRef = useRef(false)
   const allowNavigation = useRef(false)
+  const pendingStatementImages = useRef(new Map<string, {file: File; previewUrl: string; uploadedAssetId?: string}>())
+  useEffect(() => {
+    const pending = pendingStatementImages.current
+    return () => { for (const {previewUrl} of pending.values()) URL.revokeObjectURL(previewUrl) }
+  }, [])
   const canEdit = canWrite && (isCreating || Boolean(selected && !isPublicationPending(selected.status)))
   const isDirty = useMemo(() => JSON.stringify(cleanInput(module, draft)) !== JSON.stringify(cleanInput(module, baselineDraft)), [baselineDraft, draft, module])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
@@ -201,11 +206,24 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     setError(null)
     setConflictId(undefined)
     try {
-      const saved = isCreating
-        ? await cmsApi.createContent(module, cleanInput(module, draft, selected?.translations.map((translation) => translation.locale as ContentLocale) ?? []), crypto.randomUUID())
-        : selected ? await cmsApi.updateContent(module, selected.id, selected.version, cleanInput(module, draft, selected.translations.map((translation) => translation.locale as ContentLocale))) : null
+      const pendingIds = [...new Set(draft.translations.flatMap((translation) => translation.bodyJson?.blocks.flatMap((block) => block.type === 'image' && block.assetId.startsWith('pending:') ? [block.assetId] : []) ?? []))]
+      let saved = selected
+      if (!saved) {
+        const initial = pendingIds.length ? withStatementImageIds(draft, () => null) : draft
+        saved = await cmsApi.createContent(module, cleanInput(module, initial), crypto.randomUUID())
+        setSelected(saved)
+      }
+      for (const pendingId of pendingIds) {
+        const pending = pendingStatementImages.current.get(pendingId)
+        if (!pending) throw new Error('A selected image is no longer available.')
+        if (!pending.uploadedAssetId) pending.uploadedAssetId = await uploadStatementImage(pending.file, saved)
+      }
+      const finalDraft = pendingIds.length ? withStatementImageIds(draft, (id) => pendingStatementImages.current.get(id)?.uploadedAssetId ?? null) : draft
+      if (selected || pendingIds.length) saved = await cmsApi.updateContent(module, saved.id, saved.version, cleanInput(module, finalDraft, saved.translations.map((translation) => translation.locale as ContentLocale)))
       if (!saved) return
       replaceItem(saved)
+      for (const {previewUrl} of pendingStatementImages.current.values()) URL.revokeObjectURL(previewUrl)
+      pendingStatementImages.current.clear()
       toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
       if (isCreating) { allowNavigation.current = true; navigate(`${basePath}/${saved.id}`, { replace: true }) }
     } catch {
@@ -377,21 +395,28 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   }
 
   const loadStatementImage = useCallback(async (assetId: string) => {
+    if (assetId.startsWith('pending:')) return pendingStatementImages.current.get(assetId)?.previewUrl ?? ''
     if (!selected) throw new Error('Save the statement before loading images.')
     return URL.createObjectURL(await cmsApi.previewStatementInlineImage(selected.id, assetId))
   }, [cmsApi, selected])
 
-  async function uploadStatementImage(file: File) {
+  function selectStatementImage(file: File) {
     setError(null)
+    if (!canUpload || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 10 << 20) {setError(messages.coverValidationError); throw new Error(messages.coverValidationError)}
+    const assetId = `pending:${crypto.randomUUID()}`
+    const previewUrl = URL.createObjectURL(file)
+    pendingStatementImages.current.set(assetId, {file, previewUrl})
+    return {assetId, previewUrl}
+  }
+
+  async function uploadStatementImage(file: File, item: ContentItem) {
     try {
-      if (!canUpload || !selected || selected.kind !== 'statement') throw new Error(messages.saveNewsBeforeCover)
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 10 << 20) throw new Error(messages.coverValidationError)
       const mimeType = file.type as 'image/jpeg' | 'image/png' | 'image/webp'
-      const created = await cmsApi.createNewsCoverUpload(selected.id, {usage: 'inline', fileName: file.name, mimeType, sizeBytes: file.size}, crypto.randomUUID())
+      const created = await cmsApi.createNewsCoverUpload(item.id, {usage: 'inline', fileName: file.name, mimeType, sizeBytes: file.size}, crypto.randomUUID())
       await cmsApi.uploadFile(created.uploadTarget, file)
-      await cmsApi.completeNewsCoverUpload(selected.id, created.asset.id, selected.version, {fileName: file.name, mimeType, sizeBytes: file.size, checksumSha256: await sha256(file)})
-      await waitForImageReady(cmsApi as CmsApi, selected.id, created.asset.id)
-      return {assetId: created.asset.id, previewUrl: await loadStatementImage(created.asset.id)}
+      await cmsApi.completeNewsCoverUpload(item.id, created.asset.id, item.version, {fileName: file.name, mimeType, sizeBytes: file.size, checksumSha256: await sha256(file)})
+      await waitForImageReady(cmsApi as CmsApi, item.id, created.asset.id)
+      return created.asset.id
     } catch (error) {
       setError(error instanceof Error && error.message === messages.coverValidationError ? messages.coverValidationError : messages.coverUploadError)
       throw error
@@ -430,7 +455,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
         <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: module === 'news' && draft.kind === 'statement' ? messages.churchStatement : moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.status === 'pending_removal' ? 'warning' : selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}{module === 'news' && (selected || draft.kind) ? <StatusBadge>{draft.kind === 'statement' ? messages.churchStatement : messages.latestNews}</StatusBadge> : null}</div>
         {headerActions}
       </header>
-      {error ? <div className="error-notice" role="alert"><span>{error}</span>{conflictId ? <a href={`/content/news/${encodeURIComponent(conflictId)}`} target="_blank" rel="noreferrer">{messages.churchStatement}</a> : null}<Button variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
+      {error ? <div className="error-notice" role="alert"><span>{error}</span>{conflictId ? <a href={`/content/news/${encodeURIComponent(conflictId)}`} target="_blank" rel="noreferrer">{messages.churchStatement}</a> : null}<Button variant="secondary" onPress={() => error === messages.coverUploadError && draft.kind === 'statement' ? (document.getElementById('content-editor-form') as HTMLFormElement | null)?.requestSubmit() : isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingContent}</p> : (
         <form id="content-editor-form" className="content-editor" onSubmit={(event) => void saveDraft(event)}>
@@ -439,7 +464,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
             <EditorSection title={messages.contentSection} action={translationActions}>
               {!hasSavedAISource ? <p className="form-hint">{messages.saveBeforeAITranslation}</p> : null}
               {translationStale ? <div className="error-notice" role="alert"><span>{messages.translationSourceChanged}</span><Button type="button" variant="secondary" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.reloadContent}</Button></div> : null}
-              <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} statementEditor={draft.kind === 'statement' ? {disabled: !canEdit, onUpload: selected ? uploadStatementImage : undefined, loadPreview: selected ? loadStatementImage : undefined} : undefined} /> }))} />
+              <Tabs label={messages.contentLocale} selectedKey={selectedLocale} onSelectionChange={setSelectedLocale} items={contentLocales.map((locale) => ({ id: locale, label: contentLocaleLabel(locale), content: <TranslationFields key={locale} module={module} locale={locale} draft={draft} previewState={aiTranslationTargets.includes(locale as typeof aiTranslationTargets[number]) ? previewStates[locale as TranslationTargetLocale] : undefined} onRetry={locale === 'zh-Hant' || locale === 'zh-Hans' ? undefined : (replaceExisting) => generateTranslation(locale, replaceExisting)} onChange={setDraft} statementEditor={draft.kind === 'statement' ? {disabled: !canEdit, onSelectImage: selectStatementImage, loadPreview: loadStatementImage} : undefined} /> }))} />
             </EditorSection>
             {module === 'news' && draft.kind !== 'statement' ? <EditorSection title={messages.coverImage}><NewsLayoutPicker value={draft.detailLayout ?? 'top'} onChange={(detailLayout) => setDraft({ ...draft, detailLayout })} /><div className="news-image-list"><NewsImageField usage="detail" label={messages.detailImage} hint={messages.detailImageHint} assetId={selected?.coverAssetId} status={coverStatuses.detail} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'detail'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /><NewsImageField usage="home" label={messages.homeImage} hint={messages.homeImageHint} assetId={selected ? homeCoverAssetId(selected) : undefined} status={coverStatuses.home} disabled={!canUpload || !selected || uploadingCover !== null} uploading={uploadingCover === 'home'} messages={messages} onUpload={uploadCover} onRetry={retryCoverScan} /></div>{coverStatusError ? <span className="form-error" role="alert">{coverStatusError}</span> : null}</EditorSection> : null}
           </fieldset>
@@ -479,7 +504,7 @@ function ModuleFields({ module, draft, onChange }: { module: GenericContentModul
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
 
-function TranslationFields({ module, locale, draft, previewState, onRetry, onChange, statementEditor }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void; statementEditor?: {disabled: boolean; onUpload?: (file: File) => Promise<{assetId: string; previewUrl: string}>; loadPreview?: (assetId: string) => Promise<string>} }) {
+function TranslationFields({ module, locale, draft, previewState, onRetry, onChange, statementEditor }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void; statementEditor?: {disabled: boolean; onSelectImage: (file: File) => {assetId: string; previewUrl: string}; loadPreview: (assetId: string) => Promise<string>} }) {
   const { messages } = useLocale()
   const value = draft.translations.find((item) => item.locale === locale)!
   const language = contentLocaleLabel(locale)
@@ -493,7 +518,7 @@ function TranslationFields({ module, locale, draft, previewState, onRetry, onCha
     const event = value.body || value.title
     return <div className="translation-fields"><LabeledTextArea label={messages.event} value={event} onChange={(next) => update({ title: next, body: next })} />{previewControls}</div>
   }
-  return <div className="translation-fields"><LabeledInput isRequired={locale === 'zh-Hant'} label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <>{draft.kind === 'statement' && statementEditor ? <StatementEditor disabled={statementEditor.disabled} value={value.bodyJson ?? statementDocumentFromText(value.body)} onChange={(bodyJson) => update({bodyJson, body: statementDocumentText(bodyJson)})} onUpload={statementEditor.onUpload} loadPreview={statementEditor.loadPreview} /> : <LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />}{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
+  return <div className="translation-fields"><LabeledInput isRequired={locale === 'zh-Hant'} label={messages.title} value={value.title} onChange={(title) => update({ title })} />{module === 'news' ? <>{draft.kind === 'statement' && statementEditor ? <StatementEditor disabled={statementEditor.disabled} value={value.bodyJson ?? statementDocumentFromText(value.body)} onChange={(bodyJson) => update({bodyJson, body: statementDocumentText(bodyJson)})} onSelectImage={statementEditor.onSelectImage} loadPreview={statementEditor.loadPreview} /> : <LabeledTextArea label={messages.body} value={value.body} onChange={(body) => update({ body })} />}{draft.kind !== 'statement' ? <LabeledInput label={messages.imageDescription} value={value.imageAlt} onChange={(imageAlt) => update({ imageAlt })} /> : null}</> : null}{previewControls}</div>
 }
 
 function NewsImageField({ usage, label, hint, assetId, status, disabled, uploading, messages, onUpload, onRetry }: {
@@ -532,6 +557,11 @@ function emptyDraft(_module: GenericContentModule): Draft { return { slug: '', d
 function draftFromItem(module: GenericContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
   return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale) as (typeof item.translations[number] & {bodyJson?: StatementDocument}) | undefined; return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', bodyJson: saved.bodyJson, dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
+}
+function withStatementImageIds(draft: Draft, resolve: (assetId: string) => string | null): Draft {
+  return {...draft, translations: draft.translations.map((translation) => translation.bodyJson
+    ? {...translation, bodyJson: mapStatementImages(translation.bodyJson, resolve)}
+    : translation)}
 }
 function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput {
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')

@@ -18,4 +18,17 @@ describe('Statement editor schema', () => {
       editor.destroy()
     }
   })
+
+  it('assigns a fresh block id when Enter splits a paragraph', () => {
+    const editor = new Editor({extensions: statementEditorExtensions, content: {type: 'doc', content: [{type: 'paragraph', attrs: {blockId: 'original'}, content: [{type: 'text', text: 'FirstSecond'}]}]}})
+    try {
+      editor.commands.setTextSelection(6)
+      expect(editor.commands.splitBlock()).toBe(true)
+      const ids = editor.getJSON().content?.map((block) => block.attrs?.blockId)
+      expect(ids).toHaveLength(2)
+      expect(new Set(ids).size).toBe(2)
+    } finally {
+      editor.destroy()
+    }
+  })
 })

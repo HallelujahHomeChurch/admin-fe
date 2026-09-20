@@ -49,10 +49,23 @@ export function statementDocumentFromTiptap(value: JSONContent): StatementDocume
 }
 
 export function statementDocumentText(document: StatementDocument) {
-  return document.blocks.flatMap((block) => block.type === 'list' ? block.items.map((item) => inlineText(item.content)) : block.type === 'image' ? (block.caption ? [inlineText(block.caption)] : []) : [inlineText(block.content)]).filter(Boolean).join('\n\n')
+  return document.blocks.flatMap((block) => block.type === 'list'
+    ? block.items.map((item, index) => {
+      const text = inlineText(item.content).trim()
+      return text ? `${block.ordered ? `${index + 1}.` : '-'} ${text}` : ''
+    })
+    : block.type === 'image' ? [inlineText(block.caption ?? []).trim()] : [inlineText(block.content).trim()]).filter(Boolean).join('\n\n')
 }
 
 export function statementImageCount(document: StatementDocument) { return document.blocks.filter((block) => block.type === 'image').length }
+
+export function mapStatementImages(document: StatementDocument, pendingAsset: (assetId: string) => string | null): StatementDocument {
+  return {...document, blocks: document.blocks.flatMap((block) => {
+    if (block.type !== 'image' || !block.assetId.startsWith('pending:')) return [block]
+    const assetId = pendingAsset(block.assetId)
+    return assetId ? [{...block, assetId}] : []
+  })}
+}
 
 export function mapStatementText(document: StatementDocument, transform: (value: string) => string): StatementDocument {
   const next = structuredClone(document)
@@ -96,7 +109,7 @@ function inlineFromTiptap(nodes: JSONContent[] | undefined): StatementInline[] {
 
 function marksToTiptap(marks?: StatementMark[]) { return marks?.map((mark) => ({type: mark === 'strong' ? 'bold' : 'italic'})) ?? [] }
 function marksFromTiptap(marks?: JSONContent['marks']): StatementMark[] { return marks?.flatMap((mark) => mark.type === 'bold' ? ['strong' as const] : mark.type === 'italic' ? ['emphasis' as const] : []) ?? [] }
-function inlineText(nodes: StatementInline[]): string { return nodes.map((node) => node.type === 'text' ? node.text : node.type === 'link' ? inlineText(node.content) : '\n').join('') }
+function inlineText(nodes: StatementInline[]): string { return nodes.map((node) => node.type === 'text' ? node.text : node.type === 'link' ? inlineText(node.content).trim() : '\n').join('') }
 function tiptapAlignment(value: 'start' | 'center' | 'end') { return value === 'start' ? 'left' : value === 'end' ? 'right' : value }
 function statementAlignment(value: unknown): 'start' | 'center' | 'end' { return value === 'center' ? 'center' : value === 'right' || value === 'end' ? 'end' : 'start' }
 function imageSize(value: unknown): 'small' | 'medium' | 'full' { return value === 'small' || value === 'medium' ? value : 'full' }
