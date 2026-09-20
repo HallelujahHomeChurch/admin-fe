@@ -6,6 +6,17 @@ import { MockCmsApi, resetMockCmsApi } from './mock-cms-api'
 describe('MockCmsApi fixed pages', () => {
   beforeEach(resetMockCmsApi)
 
+  it('keeps inline statement images separate from news covers', async () => {
+    const api = new MockCmsApi()
+    const before = await api.getContent('news', 'news-1')
+    const upload = await api.createNewsCoverUpload(before.id, { usage: 'inline' })
+    const after = await api.completeNewsCoverUpload(before.id, upload.asset.id, before.version)
+
+    expect(after.coverAssetId).toBe(before.coverAssetId)
+    expect(after.homeCoverAssetId).toBe(before.homeCoverAssetId)
+    expect(await api.previewStatementInlineImage(before.id, upload.asset.id)).toBeInstanceOf(Blob)
+  })
+
   it('returns backend-shaped translation titles after updating a page', async () => {
     const api = new MockCmsApi()
     const item = await api.getContent('pages', 'page-home')
@@ -20,6 +31,7 @@ describe('MockCmsApi fixed pages', () => {
 
     expect(updated.translations).toHaveLength(5)
     for (const translation of updated.translations) {
+      if (!translation.bodyJson || !('data' in translation.bodyJson)) throw new Error('Expected page content')
       expect(translation.title).toBe(translation.bodyJson?.data.heroTitle)
     }
   })
@@ -68,6 +80,6 @@ function contentInput(item: Awaited<ReturnType<MockCmsApi['getContent']>>): Cont
 }
 
 function homeBody(bodyJson: Awaited<ReturnType<MockCmsApi['getContent']>>['translations'][number]['bodyJson'], heroTitle: string) {
-  if (bodyJson?.template !== 'home.v2') throw new Error('Expected Home content')
+  if (!bodyJson || !('template' in bodyJson) || bodyJson.template !== 'home.v2') throw new Error('Expected Home content')
   return { ...bodyJson, data: { ...bodyJson.data, heroTitle } }
 }

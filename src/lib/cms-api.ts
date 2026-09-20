@@ -296,14 +296,7 @@ export class CmsApi {
   completeNewsCoverUpload(id: string, assetId: string, version: number, input: CompleteImageUploadInput) { return this.client.completeNewsCoverUpload(id, assetId, version, input) }
   getNewsCoverStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getNewsCoverStatus(id, assetId, signal) }
   retryNewsCoverScan(id: string, assetId: string) { return this.client.retryNewsCoverScan(id, assetId) }
-  async previewStatementInlineImage(id: string, assetId: string, signal?: AbortSignal) {
-    const headers = new Headers({Accept: 'image/*'})
-    const token = this.getAccessToken()
-    if (token) headers.set('Authorization', `Bearer ${token}`)
-    const response = await this.fetcher(new Request(`${this.baseUrl}/admin/content/news/${encodeURIComponent(id)}/assets/${encodeURIComponent(assetId)}/preview`, {headers, signal, cache: 'no-store'}))
-    if (!response.ok) throw new HhcWebApiError(response.status, 'statement_image_preview_failed', 'Image preview unavailable.')
-    return response.blob()
-  }
+  previewStatementInlineImage(id: string, assetId: string, signal?: AbortSignal) { return this.client.previewStatementInlineImage(id, assetId, signal) }
   createHomeBannerUpload(id: string, input: HomeBannerUploadInput, key: string, signal?: AbortSignal) { return this.client.createHomeBannerUpload(id, input, key, signal) }
   completeHomeBannerUpload(id: string, assetId: string, version: number, input: HomeBannerCompleteInput, signal?: AbortSignal) { return this.client.completeHomeBannerUpload(id, assetId, version, input, signal) }
   getHomeBannerStatus(id: string, assetId: string, signal?: AbortSignal) { return this.client.getHomeBannerStatus(id, assetId, signal) }

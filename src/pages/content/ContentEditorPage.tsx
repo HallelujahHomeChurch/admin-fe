@@ -378,7 +378,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
 
   const loadStatementImage = useCallback(async (assetId: string) => {
     if (!selected) throw new Error('Save the statement before loading images.')
-    return URL.createObjectURL(await (cmsApi as CmsApi).previewStatementInlineImage(selected.id, assetId))
+    return URL.createObjectURL(await cmsApi.previewStatementInlineImage(selected.id, assetId))
   }, [cmsApi, selected])
 
   async function uploadStatementImage(file: File) {
@@ -387,7 +387,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       if (!canUpload || !selected || selected.kind !== 'statement') throw new Error(messages.saveNewsBeforeCover)
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 10 << 20) throw new Error(messages.coverValidationError)
       const mimeType = file.type as 'image/jpeg' | 'image/png' | 'image/webp'
-      const created = await cmsApi.createNewsCoverUpload(selected.id, {usage: 'inline', fileName: file.name, mimeType, sizeBytes: file.size} as never, crypto.randomUUID())
+      const created = await cmsApi.createNewsCoverUpload(selected.id, {usage: 'inline', fileName: file.name, mimeType, sizeBytes: file.size}, crypto.randomUUID())
       await cmsApi.uploadFile(created.uploadTarget, file)
       await cmsApi.completeNewsCoverUpload(selected.id, created.asset.id, selected.version, {fileName: file.name, mimeType, sizeBytes: file.size, checksumSha256: await sha256(file)})
       await waitForImageReady(cmsApi as CmsApi, selected.id, created.asset.id)

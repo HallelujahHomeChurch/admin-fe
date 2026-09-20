@@ -131,7 +131,7 @@ describe('PageEditorPage', () => {
   it('edits Traditional Chinese beside one selected translation without duplicating shared Home settings', async () => {
     const item = pageItem('home')
     for (const translation of item.translations) {
-      if (translation.bodyJson?.template === 'home.v2') translation.bodyJson.data.heroTitle = `Hero ${translation.locale}`
+      if (translation.bodyJson && 'template' in translation.bodyJson && translation.bodyJson.template === 'home.v2') translation.bodyJson.data.heroTitle = `Hero ${translation.locale}`
     }
     renderEditor(item)
 
@@ -318,7 +318,7 @@ describe('PageEditorPage', () => {
     const item = pageItem('about')
     const source = item.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson!
     const target = item.translations.find((translation) => translation.locale === 'zh-Hans')!.bodyJson!
-    if (source.template !== 'about.v1' || target.template !== 'about.v1') throw new Error('Expected About content.')
+    if (!('template' in source) || !('template' in target) || source.template !== 'about.v1' || target.template !== 'about.v1') throw new Error('Expected About content.')
     source.data.vision.sections[2].cards = source.data.vision.sections[2].cards.slice(0, 1)
     target.data.vision.sections[2].cards.push({ title: 'Second target card', body: 'Second target body' })
     source.data.vision.sections[3].cards.push({ title: 'Second source card', body: 'Second source body' })
