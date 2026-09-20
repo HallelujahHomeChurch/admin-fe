@@ -80,7 +80,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     return () => { for (const {previewUrl} of pending.values()) URL.revokeObjectURL(previewUrl) }
   }, [])
   const canEdit = canWrite && (isCreating || Boolean(selected && !isPublicationPending(selected.status)))
-  const isDirty = useMemo(() => JSON.stringify(cleanInput(module, draft)) !== JSON.stringify(cleanInput(module, baselineDraft)), [baselineDraft, draft, module])
+  const isDirty = useMemo(() => stableStringify(cleanInput(module, draft)) !== stableStringify(cleanInput(module, baselineDraft)), [baselineDraft, draft, module])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
   const replacementLocales = (['zh-Hans', ...aiTranslationTargets] as const).filter((locale) => hasEditableTranslationContent(module, draft.translations.find((translation) => translation.locale === locale)!))
   const translationInFlight = Object.values(previewStates).some((state) => state?.status === 'loading')
@@ -557,6 +557,11 @@ function emptyDraft(_module: GenericContentModule): Draft { return { slug: '', d
 function draftFromItem(module: GenericContentModule, item: ContentItem): Draft {
   const draft = emptyDraft(module)
   return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale) as (typeof item.translations[number] & {bodyJson?: StatementDocument}) | undefined; return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', bodyJson: saved.bodyJson, dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
+}
+function stableStringify(value: unknown) {
+  return JSON.stringify(value, (_key, current) => current && typeof current === 'object' && !Array.isArray(current)
+    ? Object.fromEntries(Object.entries(current).sort(([left], [right]) => left.localeCompare(right)))
+    : current)
 }
 function withStatementImageIds(draft: Draft, resolve: (assetId: string) => string | null): Draft {
   return {...draft, translations: draft.translations.map((translation) => {

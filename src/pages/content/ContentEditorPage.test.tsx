@@ -128,6 +128,26 @@ describe('typed content routes', () => {
     expect((input.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({type: 'image', assetId: 'stored-photo'})
   })
 
+  it('does not mark a saved statement dirty when its image preview loads', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:saved-statement-photo')
+    URL.revokeObjectURL = vi.fn()
+    const bodyJson: StatementDocument = {schemaVersion: 1, blocks: [
+      {id: 'first', type: 'paragraph', content: [{text: 'First', type: 'text'}], alignment: 'start'},
+      {id: 'photo', type: 'image', assetId: 'saved-photo', size: 'full', alignment: 'center', alt: {mode: 'text', text: ''}},
+      {id: 'last', type: 'paragraph', content: [], alignment: 'start'},
+    ]}
+    cmsApi.getContent.mockResolvedValue({...item, kind: 'statement', translations: [{locale: 'zh-Hant', title: 'Statement', body: 'First', bodyJson}]})
+    cmsApi.previewStatementInlineImage.mockResolvedValue(new Blob(['image'], {type: 'image/png'}))
+    const router = createMemoryRouter([{path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers>}], {initialEntries: ['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await waitFor(() => expect(document.querySelector('.statement-editor-image img')).not.toBeNull())
+    expect(screen.getByRole('button', {name: 'Save draft'})).toBeDisabled()
+    expect(screen.getByRole('button', {name: 'Publish'})).toBeEnabled()
+    await userEvent.type(screen.getByLabelText('Title'), '!')
+    expect(screen.getByRole('button', {name: 'Save draft'})).toBeEnabled()
+    expect(screen.getByRole('button', {name: 'Publish'})).toBeDisabled()
+  })
+
   it('creates a statement without pending image IDs, then saves the uploaded image in place', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:new-statement-photo')
     URL.revokeObjectURL = vi.fn()
