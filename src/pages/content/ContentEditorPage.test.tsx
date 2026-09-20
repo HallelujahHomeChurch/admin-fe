@@ -139,13 +139,16 @@ describe('typed content routes', () => {
     await screen.findByRole('button', {name: 'Insert image'})
     await userEvent.upload(document.querySelector('.statement-editor-toolbar input[type="file"]') as HTMLInputElement, new File(['image'], 'photo.png', {type: 'image/png'}))
     expect(document.querySelector('.statement-editor-image img')).not.toBeNull()
+    await userEvent.type(screen.getByLabelText('Caption'), 'Caption text')
     expect(cmsApi.createContent).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
     await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalled())
     const create = cmsApi.createContent.mock.calls[0][1] as ContentWriteInput
     const update = cmsApi.updateContent.mock.calls[0][3] as ContentWriteInput
     expect((create.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.some((block) => block.type === 'image')).toBe(false)
+    expect(create.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('')
     expect((update.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({assetId: 'new-photo'})
+    expect(update.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('Caption text')
   })
 
   it('applies a statement AI preview without changing image identity or layout', async () => {

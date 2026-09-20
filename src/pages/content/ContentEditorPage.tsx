@@ -559,9 +559,11 @@ function draftFromItem(module: GenericContentModule, item: ContentItem): Draft {
   return { ...draft, ...item, homeCoverAssetId: homeCoverAssetId(item), translations: draft.translations.map((translation) => { const saved = item.translations.find((value) => value.locale === translation.locale) as (typeof item.translations[number] & {bodyJson?: StatementDocument}) | undefined; return saved ? { ...translation, ...saved, summary: saved.summary ?? '', body: saved.body ?? '', bodyJson: saved.bodyJson, dateLabel: saved.dateLabel ?? '', imageAlt: saved.imageAlt ?? '' } : translation }) }
 }
 function withStatementImageIds(draft: Draft, resolve: (assetId: string) => string | null): Draft {
-  return {...draft, translations: draft.translations.map((translation) => translation.bodyJson
-    ? {...translation, bodyJson: mapStatementImages(translation.bodyJson, resolve)}
-    : translation)}
+  return {...draft, translations: draft.translations.map((translation) => {
+    if (!translation.bodyJson) return translation
+    const bodyJson = mapStatementImages(translation.bodyJson, resolve)
+    return {...translation, bodyJson, body: statementDocumentText(bodyJson)}
+  })}
 }
 function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales: readonly ContentLocale[] = []): ContentWriteInput {
   const source = draft.translations.find((value) => value.locale === 'zh-Hant')
