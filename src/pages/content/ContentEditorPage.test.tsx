@@ -230,10 +230,33 @@ describe('typed content routes', () => {
     expect(cmsApi.updateContent).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Title')).toBeDisabled()
     expect(screen.getByRole('button', {name: 'Publish'})).toBeDisabled()
+    await screen.findByText('Uploaded 1 of 2 images. Saving content after upload.')
     finishFirst({asset: {id: 'first-photo'}, uploadTarget: {url: 'https://upload.example/first', method: 'PUT', headers: {}, expiresAt: '2026-09-20T00:00:00Z'}})
     await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledTimes(1))
     const input = cmsApi.updateContent.mock.calls[0]![3] as ContentWriteInput
     expect((input.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.filter((block) => block.type === 'image').map((block) => block.assetId)).toEqual(['first-photo', 'second-photo'])
+  })
+
+  it('saves all six uploaded images without waiting for background processing and retains their previews', async () => {
+    URL.createObjectURL = vi.fn((file: File) => `blob:${file.name}`)
+    URL.revokeObjectURL = vi.fn()
+    cmsApi.getContent.mockResolvedValue({...item, kind: 'statement'})
+    cmsApi.getNewsCoverStatus.mockResolvedValue({uploadStatus: 'completed', scanStatus: 'pending', processingStatus: 'pending'})
+    cmsApi.createNewsCoverUpload.mockImplementation((_id, input) => Promise.resolve({asset: {id: input.fileName}, uploadTarget: {url: 'https://upload.example/photo', method: 'PUT', headers: {}}}))
+    cmsApi.completeNewsCoverUpload.mockResolvedValue(item)
+    cmsApi.updateContent.mockImplementation((_module, _id, _version, input) => Promise.resolve({...item, ...input, version: 2}))
+    const router = createMemoryRouter([{path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers>}], {initialEntries: ['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await screen.findByRole('button', {name: 'Insert image'})
+    const fileInput = document.querySelector('.statement-editor-toolbar input[type="file"]') as HTMLInputElement
+    for (let i = 1; i <= 6; i++) await userEvent.upload(fileInput, new File(['image'], `photo-${i}.png`, {type: 'image/png'}))
+    await userEvent.click(screen.getByRole('button', {name: 'Save draft'}))
+    await waitFor(() => expect(cmsApi.updateContent).toHaveBeenCalledTimes(1))
+    const input = cmsApi.updateContent.mock.calls[0]![3] as ContentWriteInput
+    expect((input.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.filter((block) => block.type === 'image').map((block) => block.assetId)).toEqual(Array.from({length: 6}, (_, i) => `photo-${i + 1}.png`))
+    await waitFor(() => expect(document.querySelectorAll('.statement-editor-image img')).toHaveLength(6))
+    expect(screen.getByRole('button', {name: 'Save draft'})).toBeDisabled()
+    expect(cmsApi.getNewsCoverStatus).not.toHaveBeenCalled()
   })
 
   it('does not mark a saved statement dirty when its image preview loads', async () => {
@@ -254,6 +277,25 @@ describe('typed content routes', () => {
     await userEvent.type(screen.getByLabelText('Title'), '!')
     expect(screen.getByRole('button', {name: 'Save draft'})).toBeEnabled()
     expect(screen.getByRole('button', {name: 'Publish'})).toBeDisabled()
+  })
+
+  it('reloads a saved image while processing and displays it when ready without blocking editing', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:processed-photo')
+    URL.revokeObjectURL = vi.fn()
+    const bodyJson: StatementDocument = {schemaVersion: 1, blocks: [{id: 'photo', type: 'image', assetId: 'saved-photo', size: 'full', alignment: 'center', alt: {mode: 'decorative'}}]}
+    cmsApi.getContent.mockResolvedValue({...item, kind: 'statement', translations: [{locale: 'zh-Hant', title: 'Statement', body: '', bodyJson}]})
+    cmsApi.getNewsCoverStatus.mockResolvedValue({uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'pending'})
+    cmsApi.previewStatementInlineImage.mockResolvedValue(new Blob(['image'], {type: 'image/png'}))
+    const router = createMemoryRouter([{path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers>}], {initialEntries: ['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await waitFor(() => expect(cmsApi.getNewsCoverStatus).toHaveBeenCalled())
+    expect(cmsApi.previewStatementInlineImage).not.toHaveBeenCalled()
+    expect(screen.getByText('Checking image status')).toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toBeEnabled()
+    cmsApi.getNewsCoverStatus.mockResolvedValue({uploadStatus: 'completed', scanStatus: 'clean', processingStatus: 'ready'})
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(document.querySelector('.statement-editor-image img')).not.toBeNull())
+    expect(screen.getByRole('button', {name: 'Save draft'})).toBeDisabled()
   })
 
   it('creates a statement without pending image IDs, then saves the uploaded image in place', async () => {

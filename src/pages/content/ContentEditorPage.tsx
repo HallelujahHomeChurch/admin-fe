@@ -54,6 +54,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const [baselineDraft, setBaselineDraft] = useState<Draft>(() => emptyDraft(module))
   const [isLoading, setLoading] = useState(!isCreating)
   const [isSaving, setSaving] = useState(false)
+  const [imageUploadProgress, setImageUploadProgress] = useState<{completed: number; total: number} | null>(null)
   const [selectedLocale, setSelectedLocale] = useState('zh-Hant')
   const [error, setError] = useState<string | null>(null)
   const [conflictId, setConflictId] = useState<string>()
@@ -75,6 +76,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const translationStaleRef = useRef(false)
   const allowNavigation = useRef(false)
   const pendingStatementImages = useRef(new Map<string, {file: File; previewUrl: string; uploadedAssetId?: string}>())
+  const uploadedStatementImages = useRef(new Map<string, File>())
   useEffect(() => {
     const pending = pendingStatementImages.current
     return () => { for (const {previewUrl} of pending.values()) URL.revokeObjectURL(previewUrl) }
@@ -207,6 +209,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     setConflictId(undefined)
     try {
       const pendingIds = [...new Set(draft.translations.flatMap((translation) => translation.bodyJson?.blocks.flatMap((block) => block.type === 'image' && block.assetId.startsWith('pending:') ? [block.assetId] : []) ?? []))]
+      setImageUploadProgress(pendingIds.length ? {completed: 0, total: pendingIds.length} : null)
       let saved = selected
       if (!saved) {
         const initial = pendingIds.length ? withStatementImageIds(draft, () => null) : draft
@@ -218,6 +221,8 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
         const pending = pendingStatementImages.current.get(pendingId)
         if (!pending) throw new Error('A selected image is no longer available.')
         if (!pending.uploadedAssetId) pending.uploadedAssetId = await uploadStatementImage(pending.file, imageOwner)
+        uploadedStatementImages.current.set(pending.uploadedAssetId, pending.file)
+        setImageUploadProgress((progress) => progress && {...progress, completed: progress.completed + 1})
       })
       const failedUpload = uploads.find((result) => result.status === 'rejected')
       if (failedUpload?.status === 'rejected') throw failedUpload.reason
@@ -233,6 +238,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       toast.add({ message: messages.saveDraftError, tone: 'danger' })
     } finally {
       setSaving(false)
+      setImageUploadProgress(null)
     }
   }
 
@@ -397,11 +403,19 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     }
   }
 
-  const loadStatementImage = useCallback(async (assetId: string) => {
+  const loadStatementImage = useCallback(async (assetId: string, signal: AbortSignal) => {
     if (assetId.startsWith('pending:')) return pendingStatementImages.current.get(assetId)?.previewUrl ?? ''
+    const uploaded = uploadedStatementImages.current.get(assetId)
+    if (uploaded) return URL.createObjectURL(uploaded)
     if (!selected) throw new Error('Save the statement before loading images.')
-    return URL.createObjectURL(await cmsApi.previewStatementInlineImage(selected.id, assetId))
-  }, [cmsApi, selected])
+    try {
+      await waitForImageReady(cmsApi as CmsApi, selected.id, assetId, signal)
+      return URL.createObjectURL(await cmsApi.previewStatementInlineImage(selected.id, assetId, signal))
+    } catch (error) {
+      if (!signal.aborted) setError(messages.coverStatusError)
+      throw error
+    }
+  }, [cmsApi, selected, messages.coverStatusError])
 
   function selectStatementImage(file: File) {
     setError(null)
@@ -418,7 +432,6 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       const created = await cmsApi.createNewsCoverUpload(item.id, {usage: 'inline', fileName: file.name, mimeType, sizeBytes: file.size}, crypto.randomUUID())
       await cmsApi.uploadFile(created.uploadTarget, file)
       await cmsApi.completeNewsCoverUpload(item.id, created.asset.id, item.version, {fileName: file.name, mimeType, sizeBytes: file.size, checksumSha256: await sha256(file)})
-      await waitForImageReady(cmsApi as CmsApi, item.id, created.asset.id)
       return created.asset.id
     } catch (error) {
       setError(error instanceof Error && error.message === messages.coverValidationError ? messages.coverValidationError : messages.coverUploadError)
@@ -458,6 +471,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
         <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: module === 'news' && draft.kind === 'statement' ? messages.churchStatement : moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.status === 'pending_removal' ? 'warning' : selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}{module === 'news' && (selected || draft.kind) ? <StatusBadge>{draft.kind === 'statement' ? messages.churchStatement : messages.latestNews}</StatusBadge> : null}</div>
         {headerActions}
       </header>
+      {imageUploadProgress ? <p role="status">{formatMessage(messages.statementImageUploadProgress, {completed: String(imageUploadProgress.completed), total: String(imageUploadProgress.total)})}</p> : null}
       {error ? <div className="error-notice" role="alert"><span>{error}</span>{conflictId ? <a href={`/content/news/${encodeURIComponent(conflictId)}`} target="_blank" rel="noreferrer">{messages.churchStatement}</a> : null}<Button variant="secondary" onPress={() => error === messages.coverUploadError && draft.kind === 'statement' ? (document.getElementById('content-editor-form') as HTMLFormElement | null)?.requestSubmit() : isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingContent}</p> : (
@@ -507,7 +521,7 @@ function ModuleFields({ module, draft, onChange }: { module: GenericContentModul
   return <><div className="content-fields"><LabeledInput label={messages.youtubeVideoId} value={draft.youtubeVideoId ?? ''} onChange={(youtubeVideoId) => onChange({ ...draft, youtubeVideoId })} /><LabeledCheckbox label={messages.eligibleForHome} checked={draft.homeEligible ?? true} onChange={(homeEligible) => onChange({ ...draft, homeEligible })} /></div>{videoID ? <div className="video-preview"><h3>{messages.videoPreview}</h3><iframe title={messages.videoPreview} src={`https://www.youtube-nocookie.com/embed/${videoID}`} loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div> : null}</>
 }
 
-function TranslationFields({ module, locale, draft, previewState, onRetry, onChange, statementEditor }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void; statementEditor?: {disabled: boolean; onSelectImage: (file: File) => {assetId: string; previewUrl: string}; onPasteImageError: () => void; onImageLimitError: () => void; loadPreview: (assetId: string) => Promise<string>} }) {
+function TranslationFields({ module, locale, draft, previewState, onRetry, onChange, statementEditor }: { module: GenericContentModule; locale: Draft['translations'][number]['locale']; draft: Draft; previewState?: PreviewState; onRetry?: (replaceExisting: boolean) => Promise<void>; onChange: (draft: Draft) => void; statementEditor?: {disabled: boolean; onSelectImage: (file: File) => {assetId: string; previewUrl: string}; onPasteImageError: () => void; onImageLimitError: () => void; loadPreview: (assetId: string, signal: AbortSignal) => Promise<string>} }) {
   const { messages } = useLocale()
   const value = draft.translations.find((item) => item.locale === locale)!
   const language = contentLocaleLabel(locale)
@@ -659,21 +673,24 @@ function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof u
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
 function stringTranslation(value: TranslationDraft): StringTranslationDraft { const {bodyJson: _, translatedFromSourceHash: __, translationSourceStatus: ___, ...strings} = value; return strings }
-function waitForImageReady(api: CmsApi, contentId: string, assetId: string) {
-  return new Promise<void>((resolve, reject) => {
-    let stop: () => void = () => {}
+async function waitForImageReady(api: CmsApi, contentId: string, assetId: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  let stop: () => void = () => {}
+  let cancel: () => void = () => {}
+  try { await new Promise<void>((resolve, reject) => {
+    cancel = () => { stop(); reject(signal.reason) }
+    signal.addEventListener('abort', cancel, {once: true})
     stop = startBoundedPolling({
-      timeoutMs: 120_000,
       poll: async (signal) => {
         const status = await api.getNewsCoverStatus(contentId, assetId, signal)
-        if (status.scanStatus === 'clean' && status.processingStatus === 'ready') { resolve(); return false }
+        if (status.scanStatus === 'clean' && (status.processingStatus === 'ready' || status.processingStatus === 'not_required')) { resolve(); return false }
         if (status.scanStatus === 'infected' || status.scanStatus === 'failed' || status.processingStatus === 'failed') { reject(new Error('Image processing failed.')); return false }
         return true
       },
       onError: (error) => { reject(error); stop() },
       onTimeout: () => reject(new Error('Image processing timed out.')),
     })
-  })
+  }) } finally { stop(); signal.removeEventListener('abort', cancel) }
 }
 function youtubeVideoID(value: string) {
   const trimmed = value.trim()
