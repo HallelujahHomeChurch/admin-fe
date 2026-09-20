@@ -119,7 +119,7 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, onPas
   onSelectImage?: (file: File) => UploadedImage
   onPasteImageError?: () => void
   onImageLimitError?: () => void
-  loadPreview?: (assetId: string) => Promise<string>
+  loadPreview?: (assetId: string, signal: AbortSignal) => Promise<string>
 }) {
   const {messages} = useLocale()
   const input = useRef<HTMLInputElement>(null)
@@ -178,14 +178,15 @@ export function StatementEditor({value, disabled, onChange, onSelectImage, onPas
     const images: Array<{assetId: string; pos: number}> = []
     editor.state.doc.descendants((node, pos) => { if (node.type.name === 'image' && node.attrs.assetId && !node.attrs.previewUrl) images.push({assetId: node.attrs.assetId, pos}) })
     let cancelled = false
+    const controller = new AbortController()
     void Promise.all(images.map(async ({assetId, pos}) => {
-      const previewUrl = await loadPreview(assetId).catch(() => '')
+      const previewUrl = await loadPreview(assetId, controller.signal).catch(() => '')
       if (!previewUrl) return
       if (cancelled) { if (!assetId.startsWith('pending:')) URL.revokeObjectURL(previewUrl); return }
       const node = editor.state.doc.nodeAt(pos)
       if (node?.type.name === 'image' && node.attrs.assetId === assetId) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, {...node.attrs, previewUrl}).setMeta('preventUpdate', true).setMeta('addToHistory', false))
     }))
-    return () => { cancelled = true }
+    return () => { cancelled = true; controller.abort() }
   }, [editor, loadPreview, value])
 
   if (!editor) return null
