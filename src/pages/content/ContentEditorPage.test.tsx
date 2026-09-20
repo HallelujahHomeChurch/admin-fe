@@ -149,6 +149,8 @@ describe('typed content routes', () => {
     expect(create.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('')
     expect((update.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({assetId: 'new-photo'})
     expect(update.translations.find((translation) => translation.locale === 'zh-Hant')!.body).toBe('Caption text')
+    expect((update.translations.find((translation) => translation.locale === 'zh-Hans')!.bodyJson as StatementDocument).blocks.find((block) => block.type === 'image')).toMatchObject({assetId: 'new-photo'})
+    expect(update.translations.find((translation) => translation.locale === 'zh-Hans')!.body).toBe('Caption text')
   })
 
   it('keeps the selected image available for retry after upload failure', async () => {

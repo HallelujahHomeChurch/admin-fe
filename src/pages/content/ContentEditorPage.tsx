@@ -571,7 +571,12 @@ function cleanInput(module: GenericContentModule, draft: Draft, persistedLocales
   let completed = source && target
     ? draft.translations.map((value) => value.locale === 'zh-Hans' ? {...value, ...fillBlankZhHans(stringTranslation(source), stringTranslation(target), simplifiedFields[module])} : value)
     : draft.translations
-  if (module === 'news' && draft.kind === 'statement' && source?.bodyJson) completed = completed.map((value) => value.locale === 'zh-Hans' && !value.bodyJson ? {...value, bodyJson: mapStatementText(source.bodyJson!, tw2s)} : value)
+  if (module === 'news' && draft.kind === 'statement' && source?.bodyJson) completed = completed.map((value) => {
+    const blank = value.bodyJson?.blocks.length === 1 && value.bodyJson.blocks[0].type === 'paragraph' && value.bodyJson.blocks[0].content.length === 0
+    if (value.locale !== 'zh-Hans' || (value.bodyJson && !blank)) return value
+    const bodyJson = mapStatementText(source.bodyJson!, tw2s)
+    return {...value, bodyJson, body: statementDocumentText(bodyJson)}
+  })
   const translations = completed.flatMap((value) => {
     if (module === 'history') {
       const event = (value.body || value.title).trim()
