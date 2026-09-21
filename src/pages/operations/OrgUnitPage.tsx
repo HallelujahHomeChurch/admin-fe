@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
-import { hasPermission, membershipScopedRoles } from '../../lib/access-control'
+import { hasPermission } from '../../lib/access-control'
 import type { ChurchUnit } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
+import { OrgUnitDeleteAction } from './OrgUnitDeleteAction'
 
 const copy = {
   'zh-Hant': { title: '組織單位', church: '教會', scope: '管理範圍', create: '單位', name: '名稱', email: 'Email', type: '類型', unit: '單位', kind: '單位種類', actions: '操作', edit: '編輯', family: '家族', small_group: '小家', fellowship: '團契', empty: '目前沒有可管理的組織單位。', loadError: '無法載入組織單位。', retry: '重試', count: '個組織單位', previous: '上一頁', next: '下一頁' },
@@ -37,7 +38,7 @@ export function OrgUnitPage() {
   }, [operationsApi])
   useEffect(() => { void load() }, [load])
 
-  const managedIds = new Set(operationsAccess.status === 'available' ? operationsAccess.snapshot.orgRoles.filter((item) => membershipScopedRoles.includes(item.role as (typeof membershipScopedRoles)[number])).map((item) => item.orgUnit.id) : [])
+  const managedIds = new Set(operationsAccess.status === 'available' ? [...operationsAccess.snapshot.responsibilities, ...operationsAccess.snapshot.orgRoles.filter((item) => item.role === 'church_membership_manager')].map((item) => item.orgUnit.id) : [])
   const roots = units.filter((unit) => (scopedOnly ? managedIds.has(unit.id) : unit.kind === 'church') && (!query || unit.name.toLocaleLowerCase(locale).includes(query)))
   const visible = roots.slice((page - 1) * 50, page * 50)
 
@@ -47,7 +48,7 @@ export function OrgUnitPage() {
     {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
     <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${roots.length} ${labels.count}`} page={page} totalPages={Math.max(1, Math.ceil(roots.length / 50))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}><table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{labels.name}</th><th>{labels.email}</th><th>{labels.type}</th><th>{labels.kind}</th><th className="data-table-actions"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
       {!loading && !error && !roots.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.empty}</td></tr> : null}
-      {visible.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><strong>{unit.name}</strong></td><td>{unit.email ?? ''}</td><td>{labels.unit}</td><td>{labels[unit.kind]}</td><td className="data-table-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link></td></tr>)}
+      {visible.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><strong>{unit.name}</strong></td><td>{unit.email ?? ''}</td><td>{labels.unit}</td><td>{labels[unit.kind]}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link><OrgUnitDeleteAction unit={unit} allowed={hasPermission(profile, '*')} onDeleted={load} /></div></td></tr>)}
     </tbody></table></DataTableFrame>
   </section>
 }

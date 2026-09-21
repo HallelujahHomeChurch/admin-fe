@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
-import { hasPermission, membershipScopedRoles } from '../../lib/access-control'
+import { hasPermission } from '../../lib/access-control'
 import { canManageRoster, isDescendant } from '../../lib/membership-access'
 import type { ChurchUnit, JoinCandidatePage } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
@@ -35,10 +35,11 @@ export function MembershipCreatePage() {
   const [results, setResults] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
-  const scoped = useMemo(() => operationsAccess.status === 'available' ? operationsAccess.snapshot.orgRoles.filter((item) => membershipScopedRoles.includes(item.role as (typeof membershipScopedRoles)[number])) : [], [operationsAccess])
+  const scoped = useMemo(() => operationsAccess.status === 'available' ? { responsibilities: operationsAccess.snapshot.responsibilities, grants: operationsAccess.snapshot.orgRoles } : { responsibilities: [], grants: [] }, [operationsAccess])
   const globalManage = hasPermission(profile, '*') || hasPermission(profile, 'memberships:manage')
   useEffect(() => { operationsApi.listChurchUnits().then(setUnits).catch(() => setError(true)).finally(() => setUnitsLoaded(true)) }, [operationsApi])
-  const churches = units.filter((unit) => unit.kind === 'church' && unit.status === 'active' && (globalManage || scoped.some((assignment) => assignment.orgUnit.id === unit.id || isDescendant(assignment.orgUnit.id, unit.id, units))))
+  const scopedUnits = [...scoped.responsibilities, ...scoped.grants]
+  const churches = units.filter((unit) => unit.kind === 'church' && unit.status === 'active' && (globalManage || scopedUnits.some((assignment) => assignment.orgUnit.id === unit.id || isDescendant(assignment.orgUnit.id, unit.id, units))))
   useEffect(() => { if (!churchId && churches.length === 1) setChurchId(churches[0].id) }, [churchId, churches])
   const affiliations = units.filter((unit) => unit.kind !== 'church' && unit.status === 'active' && belongsToChurch(unit, churchId, units) && (globalManage || canManageRoster(scoped, unit.id, units)) && unit.name.toLocaleLowerCase(locale).includes(affiliationQuery.toLocaleLowerCase(locale)))
   const contextualTarget = orgUnitId ? units.find((unit) => unit.id === orgUnitId && unit.status === 'active') : undefined

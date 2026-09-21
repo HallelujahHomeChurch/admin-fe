@@ -12,19 +12,27 @@ const units = [
 
 describe('scoped membership presentation', () => {
   it('keeps roster and responsibility actions inside the assigned branch', () => {
-    const familyLeader = [{ role: 'family_leader', orgUnit: { id: 'family' } }]
-    expect(canManageRoster(familyLeader, 'group', units)).toBe(true)
-    expect(canManageRoster(familyLeader, 'sibling', units)).toBe(false)
-    expect(canAssignResponsibility(false, false, familyLeader, 'group', 'small_group_leader', units)).toBe(true)
-    expect(canAssignResponsibility(false, false, familyLeader, 'family', 'family_leader', units)).toBe(false)
+    const familyResponsible = { responsibilities: [{ orgUnit: { id: 'family' } }], grants: [] }
+    expect(canManageRoster(familyResponsible, 'group', units)).toBe(true)
+    expect(canManageRoster(familyResponsible, 'sibling', units)).toBe(false)
+    expect(canAssignResponsibility(false, false, familyResponsible, 'group', units)).toBe(true)
+    expect(canAssignResponsibility(false, false, familyResponsible, 'family', units)).toBe(false)
   })
 
-  it('limits structure changes to administrators, global managers, and the owning church manager', () => {
-    const churchManager = [{ role: 'church_membership_manager', orgUnit: { id: 'church' } }]
-    const familyLeader = [{ role: 'family_leader', orgUnit: { id: 'family' } }]
-    expect(canManageStructure(false, true, [], units[1], units)).toBe(true)
-    expect(canManageStructure(false, true, [], units[0], units)).toBe(false)
+  it('keeps church responsibility view-only and structure changes grant-based', () => {
+    const churchManager = { responsibilities: [], grants: [{ role: 'church_membership_manager', orgUnit: { id: 'church' } }] }
+    const churchResponsible = { responsibilities: [{ orgUnit: { id: 'church' } }], grants: [] }
+    expect(canManageRoster(churchResponsible, 'church', units)).toBe(false)
+    expect(canManageStructure(false, true, { responsibilities: [], grants: [] }, units[1], units)).toBe(true)
+    expect(canManageStructure(false, true, { responsibilities: [], grants: [] }, units[0], units)).toBe(false)
     expect(canManageStructure(false, false, churchManager, units[1], units)).toBe(true)
-    expect(canManageStructure(false, false, familyLeader, units[2], units)).toBe(false)
+    expect(canManageStructure(false, false, churchResponsible, units[1], units)).toBe(false)
+  })
+
+  it('limits small-group and fellowship responsibility to the exact unit', () => {
+    const exact = { responsibilities: [{ orgUnit: { id: 'group' } }], grants: [] }
+    expect(canManageRoster(exact, 'group', units)).toBe(true)
+    expect(canManageRoster(exact, 'family', units)).toBe(false)
+    expect(canManageRoster(exact, 'sibling', units)).toBe(false)
   })
 })

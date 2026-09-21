@@ -24,7 +24,7 @@ beforeEach(() => {
   operationsApi.listResourceMaintenanceBlocks.mockResolvedValue([{ id: 'maintenance-1', resourceId: 'resource-1', reason: 'Floor repair', startsAt: '2026-09-20T02:00:00Z', endsAt: '2026-09-20T04:00:00Z', status: 'active', createdBy: 'admin-1', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T00:00:00Z', version: 1 }])
   operationsApi.createResourceMaintenanceBlock.mockResolvedValue({})
   operationsApi.cancelResourceMaintenanceBlock.mockResolvedValue({})
-  vi.mocked(useAuth).mockReturnValue({ operationsApi, profile: { permissions: ['operations:resources:read', 'operations:resources:write'] }, operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], entitlements: [], version: '1' } } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsApi, profile: { permissions: ['operations:resources:read', 'operations:resources:write'] }, operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } } } as never)
 })
 
 it('manages reservation settings and maintenance only for resource editors', async () => {

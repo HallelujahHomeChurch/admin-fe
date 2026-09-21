@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }, { id: 'family', kind: 'family', name: 'Family', parentId: 'church', status: 'active' }])
   operationsApi.createChurchUnitBatch.mockResolvedValue([])
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [] } }, operationsApi, profile: { permissions: ['*'] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, operationsApi, profile: { permissions: ['*'] } } as never)
 })
 it('fixes the parent and child kind in contextual creation', async () => {
   render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=family']}><OrgUnitCreatePage /></MemoryRouter>)

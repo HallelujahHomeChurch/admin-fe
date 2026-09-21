@@ -24,7 +24,8 @@ export type UnitMemberPage = Schemas['UnitMemberPage']
 export type ChurchMembership = Schemas['ChurchMembership']
 export type OrgMembership = Schemas['OrgMembership']
 export type OrgMembershipInput = Schemas['OrgMembershipInput']
-export type OrgMembershipDependencies = Schemas['OrgMembershipDependencies']
+export type UnitResponsibility = Schemas['UnitResponsibility']
+export type UnitResponsibilityInput = Schemas['UnitResponsibilityInput']
 export type EntitlementAssignment = Schemas['Entitlement']
 export type EntitlementAssignmentInput = Schemas['EntitlementInput']
 export type OrgRoleAssignment = Schemas['OrgRole']
@@ -245,7 +246,7 @@ export class OperationsApi {
     return unwrap<ChurchMembership[]>(this.client.raw.GET('/api/admin/operations/church-memberships', { params: { query }, signal }))
   }
 
-  transitionChurchMembership(id: string, version: number, action: 'approve' | 'reject' | 'end' | 'cancel') {
+  transitionChurchMembership(id: string, version: number, action: 'approve' | 'reject' | 'cancel') {
     return unwrap<ChurchMembership>(this.client.raw.POST('/api/admin/operations/church-memberships/{id}/{action}', {
       params: { path: { id, action }, header: { 'If-Match': versionHeader(version) } },
     }))
@@ -279,15 +280,26 @@ export class OperationsApi {
     }))
   }
 
-  getOrgMembershipDependencies(id: string, signal?: AbortSignal) {
-    return unwrap<OrgMembershipDependencies>(this.client.raw.GET('/api/admin/operations/org-memberships/{id}/dependencies', {
-      params: { path: { id } }, signal,
+  removeOrgMembership(id: string, version: number, endChurchMembership = false) {
+    return unwrap<OrgMembership>(this.client.raw.DELETE('/api/admin/operations/org-memberships/{id}', {
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: { endChurchMembership },
     }))
   }
 
-  removeOrgMembership(id: string, version: number, children: Schemas['ChildMembershipResolution'][] = []) {
-    return unwrap<OrgMembership>(this.client.raw.DELETE('/api/admin/operations/org-memberships/{id}', {
-      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: { children },
+  listUnitResponsibilities(params: { memberId?: string; orgUnitId?: string; status?: string; limit?: number; signal?: AbortSignal } = {}) {
+    const { signal, ...query } = params
+    return unwrap<UnitResponsibility[]>(this.client.raw.GET('/api/admin/operations/unit-responsibilities', { params: { query }, signal }))
+  }
+
+  createUnitResponsibility(input: UnitResponsibilityInput, key: string) {
+    return unwrap<UnitResponsibility>(this.client.raw.POST('/api/admin/operations/unit-responsibilities', {
+      params: { header: { 'Idempotency-Key': key } }, body: input,
+    }))
+  }
+
+  revokeUnitResponsibility(id: string, version: number) {
+    return unwrap<UnitResponsibility>(this.client.raw.DELETE('/api/admin/operations/unit-responsibilities/{id}', {
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } },
     }))
   }
 

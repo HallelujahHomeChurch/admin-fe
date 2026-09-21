@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 
 import { useAuth } from '../../auth/auth-context'
 import { MembershipDetailPage } from './MembershipDetailPage'
@@ -20,7 +21,32 @@ beforeEach(() => {
   operationsApi.listMembershipTransfers.mockResolvedValue([])
   operationsApi.listChurchUnits.mockResolvedValue([])
   operationsApi.createEntitlementAssignment.mockResolvedValue({})
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+  operationsApi.removeOrgMembership.mockResolvedValue({})
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+})
+
+it('removes a non-final direct binding without confirmation', async () => {
+  operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', orgUnitId: 'group', memberId: 'member-1', version: 2 }])
+  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }, { id: 'group', kind: 'small_group', parentId: 'church', name: 'Group', status: 'active' }])
+  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove affiliation Group' }))
+  await waitFor(() => expect(operationsApi.removeOrgMembership).toHaveBeenCalledWith('binding-1', 2, false))
+  expect(screen.queryByRole('dialog', { name: 'Remove affiliation' })).not.toBeInTheDocument()
+})
+
+it('ends membership through the final-binding conflict and exposes no direct end action', async () => {
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'membership-1', memberId: 'member-1', churchOrgUnitId: 'church', status: 'active', version: 1 }])
+  operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', orgUnitId: 'church', memberId: 'member-1', version: 2 }])
+  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }])
+  operationsApi.removeOrgMembership.mockRejectedValueOnce(new OperationsApiError(409, 'last_binding_requires_membership_end')).mockResolvedValueOnce({})
+  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove affiliation Church' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Remove affiliation' })
+  expect(dialog).toHaveTextContent('End this person’s Church membership?')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove affiliation' }))
+  await waitFor(() => expect(operationsApi.removeOrgMembership).toHaveBeenLastCalledWith('binding-1', 2, true))
+  await userEvent.click(screen.getByRole('button', { name: 'Church' }))
+  expect(screen.queryByRole('button', { name: 'End church membership' })).not.toBeInTheDocument()
 })
 
 it('grants one explicit bulletin edition entitlement without a staff permission', async () => {
@@ -32,11 +58,11 @@ it('grants one explicit bulletin edition entitlement without a staff permission'
 })
 
 it('shows only extra permissions in the member profile', async () => {
-  operationsApi.listOrgRoleAssignments.mockResolvedValue([{ id: 'role-1', memberId: 'member-1', orgUnitId: 'unit-1', role: 'family_leader', status: 'active', assignedBy: 'admin-1', assignedAt: '2026-09-01T00:00:00Z', version: 1 }])
+  operationsApi.listOrgRoleAssignments.mockResolvedValue([{ id: 'role-1', memberId: 'member-1', orgUnitId: 'unit-1', role: 'meeting_manager', status: 'active', assignedBy: 'admin-1', assignedAt: '2026-09-01T00:00:00Z', version: 1 }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'family', name: 'North Family', status: 'active', version: 1 }])
   render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
-  expect(await screen.findByRole('heading', { name: 'Extra permissions' })).toBeInTheDocument()
-  expect(screen.queryByText('Family leader')).not.toBeInTheDocument()
+  const section = (await screen.findByRole('heading', { name: 'Extra permissions' })).closest('section')!
+  expect(within(section).getAllByText('Meeting manager').length).toBeGreaterThan(0)
 })
 
 it('approves the source side of a pending church transfer', async () => {

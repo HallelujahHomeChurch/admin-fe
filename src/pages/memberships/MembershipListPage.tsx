@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
-import { hasPermission, membershipScopedRoles } from '../../lib/access-control'
+import { hasPermission } from '../../lib/access-control'
+import { canManageRoster } from '../../lib/membership-access'
 import type { ChurchMembership, ChurchUnit, MemberView } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
 
@@ -22,6 +23,7 @@ export function MembershipListPage() {
   const labels = copy[locale]
   const [searchParams] = useSearchParams()
   const [members, setMembers] = useState<MemberView[]>([])
+  const [units, setUnits] = useState<ChurchUnit[]>([])
   const [churches, setChurches] = useState<ChurchUnit[]>([])
   const [churchMemberships, setChurchMemberships] = useState<ChurchMembership[]>([])
   const [error, setError] = useState(false)
@@ -31,11 +33,11 @@ export function MembershipListPage() {
   const searchQuery = searchParams.get('q')
   useEffect(() => { setPage(1) }, [searchQuery])
 
-  const scopedAssignments = useMemo(() => operationsAccess.status === 'available' ? operationsAccess.snapshot.orgRoles.filter((item) => membershipScopedRoles.includes(item.role as (typeof membershipScopedRoles)[number])) : [], [operationsAccess])
+  const scoped = useMemo(() => operationsAccess.status === 'available' ? { responsibilities: operationsAccess.snapshot.responsibilities, grants: operationsAccess.snapshot.orgRoles } : { responsibilities: [], grants: [] }, [operationsAccess])
   const globalRead = hasPermission(profile, 'memberships:read')
   const globalManage = hasPermission(profile, 'memberships:manage')
-  const canCreate = globalManage || scopedAssignments.length > 0
-  const approvalChurches = useMemo(() => new Set(scopedAssignments.filter((item) => item.role === 'church_membership_manager').map((item) => item.orgUnit.id)), [scopedAssignments])
+  const canCreate = globalManage || scoped.responsibilities.length > 0 || scoped.grants.some((item) => item.role === 'church_membership_manager')
+  const approvalChurches = useMemo(() => new Set(scoped.grants.filter((item) => item.role === 'church_membership_manager').map((item) => item.orgUnit.id)), [scoped])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -44,11 +46,12 @@ export function MembershipListPage() {
       const nextUnits = await operationsApi.listChurchUnits()
       const query = searchParams.get('q')?.trim() || undefined
       const memberPage = query ? 1 : page
+      const responsibleUnitIds = nextUnits.filter((unit) => canManageRoster({ responsibilities: scoped.responsibilities, grants: [] }, unit.id, nextUnits)).map((unit) => unit.id)
       const memberLists = globalRead
         ? [await operationsApi.listMembers({ q: query, page: memberPage, limit: 50 })]
-        : await Promise.all(scopedAssignments.map((item) => operationsApi.listMembers(item.role === 'church_membership_manager' ? { churchId: item.orgUnit.id, q: query, page: memberPage, limit: 50 } : { orgUnitId: item.orgUnit.id, q: query, page: memberPage, limit: 50 })))
+        : await Promise.all([...responsibleUnitIds.map((orgUnitId) => operationsApi.listMembers({ orgUnitId, q: query, page: memberPage, limit: 50 })), ...scoped.grants.filter((item) => item.role === 'church_membership_manager').map((item) => operationsApi.listMembers({ churchId: item.orgUnit.id, q: query, page: memberPage, limit: 50 }))])
       setHasNext(!query && memberLists.some((items) => items.length === 50))
-      const requestTargets = globalRead ? [] : [...new Set(scopedAssignments.flatMap((item) => item.role === 'church_membership_manager' || item.role === 'family_leader' ? nextUnits.filter((unit) => unit.id === item.orgUnit.id || belongsToChurch(unit, item.orgUnit.id, nextUnits)).map((unit) => unit.id) : [item.orgUnit.id]))]
+      const requestTargets = globalRead ? [] : nextUnits.filter((unit) => canManageRoster(scoped, unit.id, nextUnits)).map((unit) => unit.id)
       const [nextMemberships, scopedRequests] = await Promise.all([
         globalRead ? operationsApi.listChurchMemberships({ limit: 100 }) : Promise.all([...approvalChurches].map((churchId) => operationsApi.listChurchMemberships({ churchId, limit: 100 }))).then((items) => items.flat()),
         requestTargets.length ? Promise.all(requestTargets.map((orgUnitId) => operationsApi.listMembershipRequests({ orgUnitId, limit: 100 }))).then((items) => items.flat()) : Promise.resolve([]),
@@ -58,10 +61,11 @@ export function MembershipListPage() {
       const missing = requests.filter((item) => !mergedMembers.some((member) => member.id === item.memberId))
       const pendingMembers = await Promise.all(missing.map((item) => operationsApi.getMember(item.memberId)))
       setMembers(uniqueBy([...mergedMembers, ...pendingMembers], (item) => item.id))
+      setUnits(nextUnits)
       setChurches(nextUnits.filter((unit) => unit.kind === 'church'))
       setChurchMemberships(uniqueBy([...nextMemberships, ...requests], (item) => item.id))
     } catch { setError(true) } finally { setLoading(false) }
-  }, [approvalChurches, globalRead, operationsApi, scopedAssignments, searchParams, page])
+  }, [approvalChurches, globalRead, operationsApi, scoped, searchParams, page])
 
   useEffect(() => { void load() }, [load])
 
@@ -77,7 +81,7 @@ export function MembershipListPage() {
   }
 
   const canApprove = (item: ChurchMembership) => globalManage || approvalChurches.has(item.churchOrgUnitId)
-  const canCancel = (item: ChurchMembership) => item.requestedBy === profile?.id && item.requestedOrgUnitId !== null && scopedAssignments.some((assignment) => assignment.orgUnit.id === item.requestedOrgUnitId)
+  const canCancel = (item: ChurchMembership) => item.requestedBy === profile?.id && Boolean(item.requestedOrgUnitId) && canManageRoster(scoped, item.requestedOrgUnitId ?? '', units)
 
   return <section className="page-stack cms-list-page membership-list-page">
     <h1 className="sr-only">{labels.title}</h1>
@@ -96,10 +100,3 @@ export function MembershipListPage() {
 }
 
 function uniqueBy<T>(items: T[], key: (item: T) => string) { return [...new Map(items.map((item) => [key(item), item])).values()] }
-
-function belongsToChurch(unit: ChurchUnit, churchId: string, units: ChurchUnit[]) {
-  const byId = new Map(units.map((item) => [item.id, item]))
-  let current: ChurchUnit | undefined = unit
-  while (current?.parentId) { if (current.parentId === churchId) return true; current = byId.get(current.parentId) }
-  return false
-}

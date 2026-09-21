@@ -1078,6 +1078,12 @@ textarea:focus-visible {
 
 .table-icon-action:hover { background: var(--color-primary-soft); color: var(--color-primary); }
 .table-icon-action:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.table-icon-action--danger { color: var(--color-danger); }
+.table-icon-action--danger:hover { background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
+.organization-units-table .table-row-actions { gap: 4px; }
+.organization-delete-dialog { display: grid; gap: 14px; }
+.organization-delete-dialog > p,
+.organization-delete-dialog > ul { margin: 0; }
 
 .data-table td strong {
   display: block;

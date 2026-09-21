@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -7,14 +7,32 @@ import { MembershipListPage } from './MembershipListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
-const operationsApi = { listMembers: vi.fn(), listChurchUnits: vi.fn(), listChurchMemberships: vi.fn(), transitionChurchMembership: vi.fn() }
+const operationsApi = { listMembers: vi.fn(), listChurchUnits: vi.fn(), listChurchMemberships: vi.fn(), listMembershipRequests: vi.fn(), getMember: vi.fn(), transitionChurchMembership: vi.fn() }
 
 beforeEach(() => {
   vi.resetAllMocks()
   operationsApi.listMembers.mockResolvedValue([{ id: 'member-1', accountUserId: 'user-1', account: { accountUserId: 'user-1', email: 'member@example.test', displayName: 'Member' }, version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'membership-1', memberId: 'member-1', churchOrgUnitId: 'unit-1', status: 'active', requestedBy: 'admin-1', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }])
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+  operationsApi.listMembershipRequests.mockResolvedValue([])
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+})
+
+it('loads a family responsible person roster from the family and descendant units only', async () => {
+  operationsApi.listMembers.mockResolvedValue([])
+  operationsApi.listChurchMemberships.mockResolvedValue([])
+  operationsApi.listChurchUnits.mockResolvedValue([
+    { id: 'church', kind: 'church', name: 'Church', status: 'active' },
+    { id: 'family', kind: 'family', parentId: 'church', name: 'Family', status: 'active' },
+    { id: 'group', kind: 'small_group', parentId: 'family', name: 'Group', status: 'active' },
+    { id: 'sibling', kind: 'family', parentId: 'church', name: 'Sibling', status: 'active' },
+  ])
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [{ responsibilityId: 'r-1', orgUnit: { id: 'family', kind: 'family', name: 'Family' } }] } }, operationsApi, profile: { permissions: [] } } as never)
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+  await waitFor(() => expect(operationsApi.listMembers).toHaveBeenCalled())
+  expect(operationsApi.listMembers).toHaveBeenCalledWith(expect.objectContaining({ orgUnitId: 'family' }))
+  expect(operationsApi.listMembers).toHaveBeenCalledWith(expect.objectContaining({ orgUnitId: 'group' }))
+  expect(operationsApi.listMembers).not.toHaveBeenCalledWith(expect.objectContaining({ orgUnitId: 'sibling' }))
 })
 
 it('shows the member and links to membership management', async () => {

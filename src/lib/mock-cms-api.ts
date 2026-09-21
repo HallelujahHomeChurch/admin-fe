@@ -21,7 +21,7 @@ import type {
   CampaignScheduleInput,
   CampaignTranslationTargetLocale,
 } from './cms-api'
-import type { AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage } from './operations-api'
+import type { AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
@@ -118,7 +118,7 @@ export class MockCmsApi {
   }
   async listChurchUnits(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return structuredClone(churchUnits.filter((item) => params.includeArchived || item.status !== 'archived')) }
   async getChurchUnit(id: string) { return structuredClone(findChurchUnit(id)) }
-  async getChurchUnitDependencies(): Promise<OrgUnitDependencies> { return { children: { active: 0, total: 0 }, churchMemberships: { active: 0, total: 0 }, affiliations: { active: 0, total: 0 }, responsibilities: { active: 0, total: 0 }, meetings: { active: 0, total: 0 }, resources: { active: 0, total: 0 }, transfers: { active: 0, total: 0 }, canArchive: true, canDelete: true } }
+  async getChurchUnitDependencies(): Promise<OrgUnitDependencies> { return { children: { active: 0, total: 0 }, churchMemberships: { active: 0, total: 0 }, affiliations: { active: 0, total: 0 }, responsibilities: { active: 0, total: 0 }, scopedGrants: { active: 0, total: 0 }, meetings: { active: 0, total: 0 }, resources: { active: 0, total: 0 }, transfers: { active: 0, total: 0 }, canArchive: true, canDelete: true } }
   async getOperationOptions(_domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived')) } }
   async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1 }; churchUnits.push(item); return structuredClone(item) }
   async updateChurchUnit(id: string, version: number, input: ChurchUnitInput) { const item = findChurchUnit(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { version: item.version + 1 }); return structuredClone(item) }
@@ -152,6 +152,9 @@ export class MockCmsApi {
   async listOrgRoleAssignments(): Promise<OrgRoleAssignment[]> { return [] }
   async createOrgRoleAssignment(_input: OrgRoleAssignmentInput, _key: string): Promise<OrgRoleAssignment> { throw new Error('Mock assignment creation is unavailable') }
   async revokeOrgRoleAssignment(_id: string, _version: number): Promise<OrgRoleAssignment> { throw new Error('Assignment not found') }
+  async listUnitResponsibilities(): Promise<UnitResponsibility[]> { return [] }
+  async createUnitResponsibility(_input: UnitResponsibilityInput, _key: string): Promise<UnitResponsibility> { throw new Error('Mock responsibility creation is unavailable') }
+  async revokeUnitResponsibility(_id: string, _version: number): Promise<UnitResponsibility> { throw new Error('Responsibility not found') }
   async resolveMembershipAccount(_email: string, _churchOrgUnitId: string): Promise<AccountReference> { throw new Error('Account not found') }
   async listMembers(): Promise<MemberView[]> { return [] }
   async getMember(_id: string): Promise<MemberView> { throw new Error('Member not found') }
@@ -159,7 +162,7 @@ export class MockCmsApi {
   async listMembershipRequests(): Promise<ChurchMembership[]> { return [] }
   async createMembershipRequest(_email: string, _churchId: string, _orgUnitId: string, _key: string): Promise<MemberBatchResult[]> { return [] }
   async listChurchMemberships(): Promise<ChurchMembership[]> { return [] }
-  async transitionChurchMembership(_id: string, _version: number, _action: 'approve' | 'reject' | 'end' | 'cancel'): Promise<ChurchMembership> { throw new Error('Membership not found') }
+  async transitionChurchMembership(_id: string, _version: number, _action: 'approve' | 'reject' | 'cancel'): Promise<ChurchMembership> { throw new Error('Membership not found') }
   async listMembershipTransfers(): Promise<MembershipTransfer[]> { return [] }
   async createMembershipTransfer(_input: MembershipTransferInput, _key: string): Promise<MembershipTransfer> { throw new Error('Mock transfer creation is unavailable') }
   async transitionMembershipTransfer(_id: string, _version: number, _action: 'approve-source' | 'approve-target' | 'reject' | 'cancel' | 'complete'): Promise<MembershipTransfer> { throw new Error('Transfer not found') }

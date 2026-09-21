@@ -1,28 +1,33 @@
-import type { ChurchUnit, OrgRoleAssignmentInput } from './operations-api'
-import { membershipScopedRoles } from './access-control'
+import type { ChurchUnit } from './operations-api'
 
 export type ScopedOrgRole = { role: string; orgUnit: { id: string } }
+export type ScopedResponsibility = { orgUnit: { id: string } }
+export type ScopedMembershipFacts = {
+  responsibilities: readonly ScopedResponsibility[]
+  grants: readonly ScopedOrgRole[]
+}
 
-export function canManageRoster(assignments: readonly ScopedOrgRole[], targetId: string, units: ChurchUnit[]) {
-  return assignments.some(({ role, orgUnit }) => {
-    if (role === 'church_membership_manager' || role === 'family_leader') return orgUnit.id === targetId || isDescendant(targetId, orgUnit.id, units)
-    return (role === 'small_group_leader' || role === 'fellowship_leader') && orgUnit.id === targetId
+export function canManageRoster(facts: ScopedMembershipFacts, targetId: string, units: ChurchUnit[]) {
+  if (facts.grants.some(({ role, orgUnit }) => role === 'church_membership_manager' && (orgUnit.id === targetId || isDescendant(targetId, orgUnit.id, units)))) return true
+  return facts.responsibilities.some(({ orgUnit }) => {
+    const responsibleUnit = units.find((unit) => unit.id === orgUnit.id)
+    if (responsibleUnit?.kind === 'family') return orgUnit.id === targetId || isDescendant(targetId, orgUnit.id, units)
+    return (responsibleUnit?.kind === 'small_group' || responsibleUnit?.kind === 'fellowship') && orgUnit.id === targetId
   })
 }
 
-export function canAssignResponsibility(administrator: boolean, globalManage: boolean, assignments: readonly ScopedOrgRole[], targetId: string, role: OrgRoleAssignmentInput['role'], units: ChurchUnit[]) {
-  if (administrator) return true
-  if (globalManage) return membershipScopedRoles.includes(role as (typeof membershipScopedRoles)[number])
-  return assignments.some((assignment) => assignment.role === 'church_membership_manager'
-    ? role !== 'church_membership_manager' && membershipScopedRoles.includes(role as (typeof membershipScopedRoles)[number]) && isDescendant(targetId, assignment.orgUnit.id, units)
-    : assignment.role === 'family_leader' && role === 'small_group_leader' && isDescendant(targetId, assignment.orgUnit.id, units))
+export function canAssignResponsibility(administrator: boolean, globalManage: boolean, facts: ScopedMembershipFacts, targetId: string, units: ChurchUnit[]) {
+  if (administrator || globalManage) return true
+  if (facts.grants.some(({ role, orgUnit }) => role === 'church_membership_manager' && isDescendant(targetId, orgUnit.id, units))) return true
+  const target = units.find((unit) => unit.id === targetId)
+  return target?.kind === 'small_group' && facts.responsibilities.some(({ orgUnit }) => isDescendant(targetId, orgUnit.id, units) && units.find((unit) => unit.id === orgUnit.id)?.kind === 'family')
 }
 
-export function canManageStructure(administrator: boolean, globalManage: boolean, assignments: readonly ScopedOrgRole[], target: ChurchUnit, units: ChurchUnit[]) {
+export function canManageStructure(administrator: boolean, globalManage: boolean, facts: ScopedMembershipFacts, target: ChurchUnit, units: ChurchUnit[]) {
   if (administrator) return true
   if (target.kind === 'church') return false
   if (globalManage) return true
-  return assignments.some((assignment) => assignment.role === 'church_membership_manager' && isDescendant(target.id, assignment.orgUnit.id, units))
+  return facts.grants.some((assignment) => assignment.role === 'church_membership_manager' && isDescendant(target.id, assignment.orgUnit.id, units))
 }
 
 export function isDescendant(unitId: string, ancestorId: string, units: ChurchUnit[]) {

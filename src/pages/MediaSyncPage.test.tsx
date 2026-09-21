@@ -38,7 +38,7 @@ vi.mock('../auth/auth-context', () => ({
       last_name: 'User',
       permissions: ['*'],
     },
-    operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], entitlements: [], version: 'test' } },
+    operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: 'test' } },
   }),
 }))
 
