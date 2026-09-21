@@ -126,7 +126,7 @@ export class MockCmsApi {
   async createChurchUnitBatch(input: OrgUnitBatchInput) {
     const created: ChurchUnit[] = []
     for (const row of input.items) {
-      const item: ChurchUnit = { id: crypto.randomUUID(), kind: row.kind, name: row.name, description: row.description, parentId: row.parentId ?? (row.parentIndex === undefined ? undefined : created[row.parentIndex]?.id), status: 'active', version: 1 }
+      const item: ChurchUnit = { id: crypto.randomUUID(), kind: row.kind, name: row.name, email: row.email, description: row.description, parentId: row.parentId ?? (row.parentIndex === undefined ? undefined : created[row.parentIndex]?.id), status: 'active', version: 1 }
       created.push(item)
     }
     churchUnits.push(...created)

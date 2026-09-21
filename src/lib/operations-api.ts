@@ -114,9 +114,9 @@ export class OperationsApi {
     }))
   }
 
-  listCurrentUnitMembers(id: string, page = 1, signal?: AbortSignal) {
+  listCurrentUnitMembers(id: string, page = 1, q?: string, signal?: AbortSignal) {
     return unwrap<UnitMemberPage>(this.client.raw.GET('/api/admin/operations/org-units/{id}/members', {
-      params: { path: { id }, query: { page, limit: 50 } }, signal,
+      params: { path: { id }, query: { page, limit: 50, q } }, signal,
     }))
   }
 

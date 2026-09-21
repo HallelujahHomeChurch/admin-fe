@@ -16,7 +16,8 @@ const copy = {
   ja: { title: '組織単位を作成', back: '戻る', name: '名前', kind: '種類', parent: '上位組織', church: '教会', family: '家族', small_group: '小グループ', fellowship: '団契', none: 'なし', add: '行を追加', save: '保存', remove: '削除', error: '組織単位を作成できません。' },
   ko: { title: '조직 단위 만들기', back: '뒤로', name: '이름', kind: '유형', parent: '상위 조직', church: '교회', family: '가족', small_group: '소그룹', fellowship: '교제 모임', none: '없음', add: '행 추가', save: '저장', remove: '제거', error: '조직 단위를 만들 수 없습니다.' },
 } as const
-type Row = { id: string; name: string; kind: ChurchUnit['kind']; parent: string }
+type Row = { id: string; name: string; email: string; kind: ChurchUnit['kind']; parent: string }
+const emailLabel = 'Email'
 
 export function OrgUnitCreatePage() {
   const { operationsAccess, operationsApi, profile } = useAuth()
@@ -52,12 +53,12 @@ export function OrgUnitCreatePage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if ((fixedParentId && !fixedParent) || rows.some((row, index) => !row.name.trim() || !createKinds.includes(row.kind) || (fixedParentId ? row.parent !== `unit:${fixedParentId}` : row.kind !== 'church' && !parentItems(row, index).some((item) => item.id === row.parent)))) return
+    if ((fixedParentId && !fixedParent) || rows.some((row, index) => !row.name.trim() || (row.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email.trim())) || !createKinds.includes(row.kind) || (fixedParentId ? row.parent !== `unit:${fixedParentId}` : row.kind !== 'church' && !parentItems(row, index).some((item) => item.id === row.parent)))) return
     setSaving(true); setError(false)
     const items: OrgUnitBatchInput['items'] = rows.map((row) => {
       const parentIndex = row.parent.startsWith('row:') ? Number(row.parent.slice(4)) : undefined
       const parentId = row.parent.startsWith('unit:') ? row.parent.slice(5) : undefined
-      return { name: row.name.trim(), kind: row.kind, ...(parentId ? { parentId } : {}), ...(parentIndex !== undefined ? { parentIndex } : {}) }
+      return { name: row.name.trim(), ...(row.email.trim() ? { email: row.email.trim() } : {}), kind: row.kind, ...(parentId ? { parentId } : {}), ...(parentIndex !== undefined ? { parentIndex } : {}) }
     })
     try { await operationsApi.createChurchUnitBatch({ items }, crypto.randomUUID()); navigate(fixedParentId ? `/memberships/organization-units/${fixedParentId}` : '/memberships/organization-units', { replace: true }) }
     catch { setError(true) } finally { setSaving(false) }
@@ -68,10 +69,10 @@ export function OrgUnitCreatePage() {
     <header className="editor-page-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to={fixedParentId ? `/memberships/organization-units/${fixedParentId}` : '/memberships/organization-units'}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.back}</span></Link><h1 className="sr-only">{labels.title}</h1><div className="editor-header-actions"><Button aria-label={labels.save} className="mobile-icon-action" form="org-unit-create-form" isDisabled={saving || Boolean(fixedParentId && !fixedParent)} type="submit"><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{labels.save}</span></Button></div></header>
     {error ? <p className="error-notice" role="alert">{labels.error}</p> : null}
     <form className="operations-editor-card" id="org-unit-create-form" onSubmit={(event) => void submit(event)}>
-      <div className="member-batch-rows">{rows.map((row, index) => <div className="member-batch-row" key={row.id}><Field autoFocus={index === 0} isRequired label={labels.name} value={row.name} onChange={(value) => update(row.id, { name: value })} /><Select label={labels.kind} items={createKinds.map((kind) => ({ id: kind, label: labels[kind] }))} selectedKey={row.kind} onSelectionChange={(key) => update(row.id, { kind: key as ChurchUnit['kind'], parent: fixedParentId ? `unit:${fixedParentId}` : '' })} /><Select isDisabled={Boolean(fixedParentId) || row.kind === 'church'} label={labels.parent} items={fixedParent ? [{ id: `unit:${fixedParent.id}`, label: fixedParent.name }] : parentItems(row, index)} selectedKey={row.parent} onSelectionChange={(key) => update(row.id, { parent: String(key) })} />{!fixedParentId ? <Button aria-label={labels.remove} isDisabled={rows.length === 1} type="button" variant="danger" onPress={() => setRows((current) => current.filter((item) => item.id !== row.id))}><X size={16} aria-hidden="true" />{labels.remove}</Button> : null}</div>)}</div>
+      <div className="member-batch-rows">{rows.map((row, index) => <div className="member-batch-row organization-create-row" key={row.id}><Field autoFocus={index === 0} isRequired label={labels.name} value={row.name} onChange={(value) => update(row.id, { name: value })} /><Field label={emailLabel} type="email" value={row.email} onChange={(value) => update(row.id, { email: value })} /><Select label={labels.kind} items={createKinds.map((kind) => ({ id: kind, label: labels[kind] }))} selectedKey={row.kind} onSelectionChange={(key) => update(row.id, { kind: key as ChurchUnit['kind'], parent: fixedParentId ? `unit:${fixedParentId}` : '' })} /><Select isDisabled={Boolean(fixedParentId) || row.kind === 'church'} label={labels.parent} items={fixedParent ? [{ id: `unit:${fixedParent.id}`, label: fixedParent.name }] : parentItems(row, index)} selectedKey={row.parent} onSelectionChange={(key) => update(row.id, { parent: String(key) })} />{!fixedParentId ? <Button aria-label={labels.remove} isDisabled={rows.length === 1} type="button" variant="danger" onPress={() => setRows((current) => current.filter((item) => item.id !== row.id))}><X size={16} aria-hidden="true" />{labels.remove}</Button> : null}</div>)}</div>
       {!fixedParentId ? <Button type="button" variant="outline" onPress={() => setRows((current) => [...current, newRow(canCreateChurch)])}><Plus size={16} aria-hidden="true" />{labels.add}</Button> : null}
     </form>
   </section>
 }
 
-function newRow(canCreateChurch: boolean, kind?: ChurchUnit['kind'], parent = ''): Row { return { id: crypto.randomUUID(), name: '', kind: kind ?? (canCreateChurch ? 'church' : 'family'), parent } }
+function newRow(canCreateChurch: boolean, kind?: ChurchUnit['kind'], parent = ''): Row { return { id: crypto.randomUUID(), name: '', email: '', kind: kind ?? (canCreateChurch ? 'church' : 'family'), parent } }

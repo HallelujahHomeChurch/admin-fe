@@ -1,5 +1,5 @@
-import { Button, DataTableFrame, StatusBadge } from '@hallelujahhomechurch/ui'
-import { ArrowRight, Plus } from 'lucide-react'
+import { Button, DataTableFrame, PaginationBar } from '@hallelujahhomechurch/ui'
+import { Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
@@ -9,11 +9,11 @@ import type { ChurchUnit } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
 
 const copy = {
-  'zh-Hant': { title: '組織單位', create: '建立', name: '教會／管理範圍', children: '下層單位', status: '狀態', active: '使用中', archived: '已封存', empty: '目前沒有可管理的組織單位。', loadError: '無法載入組織單位。', retry: '重試', count: '個組織單位' },
-  'zh-Hans': { title: '组织单位', create: '建立', name: '教会／管理范围', children: '下层单位', status: '状态', active: '使用中', archived: '已封存', empty: '目前没有可管理的组织单位。', loadError: '无法加载组织单位。', retry: '重试', count: '个组织单位' },
-  en: { title: 'Organization units', create: 'Create', name: 'Church / managed scope', children: 'Child units', status: 'Status', active: 'Active', archived: 'Archived', empty: 'No manageable organization units.', loadError: 'Unable to load organization units.', retry: 'Retry', count: 'organization units' },
-  ja: { title: '組織単位', create: '作成', name: '教会／管理範囲', children: '下位組織', status: '状態', active: '使用中', archived: 'アーカイブ', empty: '管理できる組織単位はありません。', loadError: '組織単位を読み込めません。', retry: '再試行', count: '組織単位' },
-  ko: { title: '조직 단위', create: '만들기', name: '교회 / 관리 범위', children: '하위 조직', status: '상태', active: '사용 중', archived: '보관됨', empty: '관리할 수 있는 조직 단위가 없습니다.', loadError: '조직 단위를 불러올 수 없습니다.', retry: '다시 시도', count: '개 조직 단위' },
+  'zh-Hant': { title: '組織單位', church: '教會', scope: '管理範圍', create: '單位', name: '名稱', email: 'Email', type: '類型', unit: '單位', kind: '單位種類', actions: '操作', edit: '編輯', family: '家族', small_group: '小家', fellowship: '團契', empty: '目前沒有可管理的組織單位。', loadError: '無法載入組織單位。', retry: '重試', count: '個組織單位', previous: '上一頁', next: '下一頁' },
+  'zh-Hans': { title: '组织单位', church: '教会', scope: '管理范围', create: '单位', name: '名称', email: 'Email', type: '类型', unit: '单位', kind: '单位种类', actions: '操作', edit: '编辑', family: '家族', small_group: '小家', fellowship: '团契', empty: '目前没有可管理的组织单位。', loadError: '无法加载组织单位。', retry: '重试', count: '个组织单位', previous: '上一页', next: '下一页' },
+  en: { title: 'Organization units', church: 'Church', scope: 'Managed units', create: 'Unit', name: 'Name', email: 'Email', type: 'Type', unit: 'Unit', kind: 'Unit kind', actions: 'Actions', edit: 'Edit', family: 'Family', small_group: 'Small group', fellowship: 'Fellowship', empty: 'No manageable organization units.', loadError: 'Unable to load organization units.', retry: 'Retry', count: 'organization units', previous: 'Previous', next: 'Next' },
+  ja: { title: '組織単位', church: '教会', scope: '管理範囲', create: '組織', name: '名前', email: 'Email', type: '種類', unit: '組織', kind: '組織の種類', actions: '操作', edit: '編集', family: '家族', small_group: '小グループ', fellowship: '団契', empty: '管理できる組織単位はありません。', loadError: '組織単位を読み込めません。', retry: '再試行', count: '組織単位', previous: '前へ', next: '次へ' },
+  ko: { title: '조직 단위', church: '교회', scope: '관리 범위', create: '조직', name: '이름', email: 'Email', type: '유형', unit: '조직', kind: '조직 종류', actions: '작업', edit: '편집', family: '가족', small_group: '소그룹', fellowship: '교제 모임', empty: '관리할 수 있는 조직 단위가 없습니다.', loadError: '조직 단위를 불러올 수 없습니다.', retry: '다시 시도', count: '개 조직 단위', previous: '이전', next: '다음' },
 } as const
 
 export function OrgUnitPage() {
@@ -24,8 +24,11 @@ export function OrgUnitPage() {
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
   const canCreate = hasPermission(profile, 'memberships:manage') || (operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some((item) => item.role === 'church_membership_manager'))
   const scopedOnly = !hasPermission(profile, 'memberships:read')
+  const query = searchParams.get('q')?.trim().toLocaleLowerCase(locale) ?? ''
+  useEffect(() => { setPage(1) }, [query])
 
   const load = useCallback(async () => {
     setLoading(true); setError(false)
@@ -34,24 +37,17 @@ export function OrgUnitPage() {
   }, [operationsApi])
   useEffect(() => { void load() }, [load])
 
-  const q = searchParams.get('q')?.trim().toLocaleLowerCase(locale) ?? ''
   const managedIds = new Set(operationsAccess.status === 'available' ? operationsAccess.snapshot.orgRoles.filter((item) => membershipScopedRoles.includes(item.role as (typeof membershipScopedRoles)[number])).map((item) => item.orgUnit.id) : [])
-  const roots = units.filter((unit) => (scopedOnly ? managedIds.has(unit.id) : unit.kind === 'church') && (!q || unit.name.toLocaleLowerCase(locale).includes(q)))
+  const roots = units.filter((unit) => (scopedOnly ? managedIds.has(unit.id) : unit.kind === 'church') && (!query || unit.name.toLocaleLowerCase(locale).includes(query)))
+  const visible = roots.slice((page - 1) * 50, page * 50)
 
   return <section className="page-stack cms-list-page organization-units-page">
     <h1 className="sr-only">{labels.title}</h1>
-    <div className="list-toolbar"><span />{canCreate ? <Link aria-label={labels.create} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/memberships/organization-units/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.create}</span></Link> : null}</div>
+    <header className="organization-folder-header"><nav aria-label={labels.title} className="organization-breadcrumb"><span aria-current="page">{scopedOnly ? labels.scope : labels.church}</span></nav><div className="organization-folder-actions">{canCreate ? <Link aria-label={`+ ${labels.create}`} className="hhc-button hhc-button--primary hhc-button--md" to="/memberships/organization-units/new"><Plus size={17} aria-hidden="true" />{labels.create}</Link> : null}</div></header>
     {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
-    <DataTableFrame className="cms-list-frame" footer={<div className="table-static-footer">{roots.length} {labels.count}</div>}><table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{labels.name}</th><th>{labels.children}</th><th>{labels.status}</th><th className="data-table-actions" /></tr></thead><tbody>
-      {!loading && !error && !roots.length ? <tr><td className="empty-table-cell" colSpan={4}>{labels.empty}</td></tr> : null}
-      {roots.map((root) => <tr key={root.id}><td data-column-kind="primary"><strong>{root.name}</strong></td><td>{units.filter((unit) => belongsToChurch(unit, root.id, units)).length}</td><td><StatusBadge tone={root.status === 'active' ? 'success' : 'neutral'}>{root.status === 'active' ? labels.active : labels.archived}</StatusBadge></td><td className="data-table-actions"><Link aria-label={root.name} className="table-row-action" to={`/memberships/organization-units/${root.id}`}><ArrowRight size={17} aria-hidden="true" /></Link></td></tr>)}
+    <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${roots.length} ${labels.count}`} page={page} totalPages={Math.max(1, Math.ceil(roots.length / 50))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}><table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{labels.name}</th><th>{labels.email}</th><th>{labels.type}</th><th>{labels.kind}</th><th className="data-table-actions"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
+      {!loading && !error && !roots.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.empty}</td></tr> : null}
+      {visible.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><strong>{unit.name}</strong></td><td>{unit.email ?? ''}</td><td>{labels.unit}</td><td>{labels[unit.kind]}</td><td className="data-table-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link></td></tr>)}
     </tbody></table></DataTableFrame>
   </section>
-}
-
-function belongsToChurch(unit: ChurchUnit, churchId: string, units: ChurchUnit[]) {
-  const byId = new Map(units.map((item) => [item.id, item]))
-  let current: ChurchUnit | undefined = unit
-  while (current?.parentId) { if (current.parentId === churchId) return true; current = byId.get(current.parentId) }
-  return false
 }

@@ -21,3 +21,12 @@ it('fixes the parent and child kind in contextual creation', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(operationsApi.createChurchUnitBatch).toHaveBeenCalledWith({ items: [{ name: 'New group', kind: 'small_group', parentId: 'family' }] }, expect.any(String)))
 })
+
+it('submits an optional unit contact email with aligned creation fields', async () => {
+  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=family']}><OrgUnitCreatePage /></MemoryRouter>)
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'New group')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Email' }), 'group@example.org')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(operationsApi.createChurchUnitBatch).toHaveBeenCalledWith({ items: [{ name: 'New group', email: 'group@example.org', kind: 'small_group', parentId: 'family' }] }, expect.any(String)))
+  expect(screen.getByRole('textbox', { name: 'Name' }).closest('.organization-create-row')).toHaveClass('organization-create-row')
+})
