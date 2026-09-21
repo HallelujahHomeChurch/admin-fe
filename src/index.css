@@ -1124,6 +1124,17 @@ textarea:focus-visible {
   font-size: 20px;
 }
 
+.editor-page-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-page-header > .editor-header-actions {
+  justify-self: end;
+}
+
 .editor-title-group {
   display: flex;
   min-width: 0;

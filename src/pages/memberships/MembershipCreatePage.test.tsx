@@ -30,7 +30,7 @@ async function selectAccount(query: string, name: string) {
 it('searches HHC accounts and admits selected accounts to the chosen fixed target', async () => {
   render(<MemoryRouter><MembershipCreatePage /></MemoryRouter>)
   await selectAccount('alice', 'Alice')
-  await userEvent.click(screen.getByRole('button', { name: 'Add members' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(operationsApi.admitChurchUnitMembers).toHaveBeenCalledWith('church', ['account-1'], expect.any(String)))
 })
 
@@ -61,7 +61,7 @@ it('accumulates unique accounts across searches and removes a selected account',
   await selectAccount('bob', 'Bob')
   expect(screen.getByRole('list', { name: 'Selected HHC accounts' })).toHaveTextContent('Alicealice@example.testBobbob@example.test')
   await userEvent.click(screen.getByRole('button', { name: 'Remove Alice' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Add members' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
   await waitFor(() => expect(operationsApi.admitChurchUnitMembers).toHaveBeenCalledWith('church', ['account-2'], expect.any(String)))
 })
@@ -74,7 +74,7 @@ it('disables accounts that cannot be admitted to the target', async () => {
   await userEvent.type(screen.getByRole('searchbox', { name: 'HHC account' }), 'alice')
   expect(await screen.findByRole('option', { name: /Alice.*Already in unit/ })).toHaveAttribute('aria-disabled', 'true')
   await userEvent.keyboard('{Escape}')
-  expect(screen.getByRole('button', { name: 'Add members' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
 })
 
 it('keeps failed accounts selected after a partial admission', async () => {
@@ -89,7 +89,7 @@ it('keeps failed accounts selected after a partial admission', async () => {
   await selectAccount('alice', 'Alice')
   await selectAccount('bob', 'Bob')
 
-  await userEvent.click(screen.getByRole('button', { name: 'Add members' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
   expect(await screen.findByRole('status')).toHaveTextContent('Alice: Nope')
   expect(screen.getByRole('list', { name: 'Selected HHC accounts' })).toHaveTextContent('Alice')
@@ -99,6 +99,15 @@ it('keeps failed accounts selected after a partial admission', async () => {
 it('returns to the unit after all contextual admissions complete', async () => {
   mountContextual(true)
   await selectAccount('alice', 'Alice')
-  await userEvent.click(screen.getByRole('button', { name: 'Add members' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByText('Unit page')).toBeInTheDocument()
+})
+
+it('shows a fixed title and keeps save in the right header action cell', async () => {
+  mountContextual()
+  const heading = await screen.findByRole('heading', { name: 'Add members' })
+  const header = heading.closest('header')
+  expect(heading).toHaveClass('editor-page-title')
+  expect(header?.lastElementChild).toHaveClass('editor-header-actions')
+  expect(header?.lastElementChild).toContainElement(screen.getByRole('button', { name: 'Save' }))
 })
