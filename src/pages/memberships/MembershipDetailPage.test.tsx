@@ -31,14 +31,12 @@ it('grants one explicit bulletin edition entitlement without a staff permission'
   expect(screen.getByRole('status')).toHaveTextContent('Saved')
 })
 
-it('keeps organization responsibilities in the member profile', async () => {
+it('shows only extra permissions in the member profile', async () => {
   operationsApi.listOrgRoleAssignments.mockResolvedValue([{ id: 'role-1', memberId: 'member-1', orgUnitId: 'unit-1', role: 'family_leader', status: 'active', assignedBy: 'admin-1', assignedAt: '2026-09-01T00:00:00Z', version: 1 }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'family', name: 'North Family', status: 'active', version: 1 }])
   render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
-  expect(await screen.findByRole('heading', { name: 'Organization responsibilities' })).toBeInTheDocument()
-  expect(screen.getByText('Family leader')).toBeInTheDocument()
-  expect(screen.getAllByText('North Family').length).toBeGreaterThan(0)
-  expect(screen.getAllByText('Member').length).toBeGreaterThan(0)
+  expect(await screen.findByRole('heading', { name: 'Extra permissions' })).toBeInTheDocument()
+  expect(screen.queryByText('Family leader')).not.toBeInTheDocument()
 })
 
 it('approves the source side of a pending church transfer', async () => {
@@ -47,7 +45,30 @@ it('approves the source side of a pending church transfer', async () => {
   operationsApi.listMembershipTransfers.mockResolvedValue([{ id: 'transfer-1', memberId: 'member-1', sourceChurchOrgUnitId: 'church-a', targetChurchOrgUnitId: 'church-b', status: 'pending_source_approval', initiatedBy: 'admin-1', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.transitionMembershipTransfer.mockResolvedValue({})
   render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  await userEvent.click(await screen.findByRole('button', { name: 'Church' }))
   expect(await screen.findByText('Awaiting source approval')).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Reason' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('table', { name: 'Church transfer' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
   await waitFor(() => expect(operationsApi.transitionMembershipTransfer).toHaveBeenCalledWith('transfer-1', 1, 'approve-source'))
+})
+
+it('shows only leaf affiliations and a one-line desktop title', async () => {
+  operationsApi.listOrgMemberships.mockResolvedValue([
+    { id: 'family-row', orgUnitId: 'family', memberId: 'member-1' },
+    { id: 'group-row', orgUnitId: 'group', memberId: 'member-1' },
+    { id: 'fellowship-row', orgUnitId: 'fellowship', memberId: 'member-1' },
+  ])
+  operationsApi.listChurchUnits.mockResolvedValue([
+    { id: 'church', kind: 'church', name: 'Church', status: 'active' },
+    { id: 'family', kind: 'family', name: 'Family', parentId: 'church', status: 'active' },
+    { id: 'group', kind: 'small_group', name: 'Group', parentId: 'family', status: 'active' },
+    { id: 'fellowship', kind: 'fellowship', name: 'Fellowship', parentId: 'church', status: 'active' },
+  ])
+  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  expect((await screen.findByRole('heading', { name: /Ada Lin/ })).textContent).toBe('Ada Lin (member@example.test)')
+  const affiliationSection = screen.getByRole('heading', { name: 'Organization affiliations' }).closest('section')!
+  expect(affiliationSection).toHaveTextContent('Group')
+  expect(affiliationSection).toHaveTextContent('Fellowship')
+  expect(affiliationSection.querySelector('tbody')).not.toHaveTextContent('Family')
 })

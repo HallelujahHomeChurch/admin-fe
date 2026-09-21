@@ -19,6 +19,7 @@ beforeEach(() => {
 
 it('shows the member and links to membership management', async () => {
   render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
-  expect(await screen.findByRole('link', { name: 'member@example.test' })).toHaveAttribute('href', '/memberships/member-1')
+  expect(await screen.findByRole('link', { name: 'Actions member@example.test' })).toHaveAttribute('href', '/memberships/member-1')
+  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Member', 'Email', 'Church', 'Status', 'Actions'])
   expect(screen.getByText('Main Church')).toBeInTheDocument()
 })
