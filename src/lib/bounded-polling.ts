@@ -1,7 +1,8 @@
 type PollingPage = Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>
+type PollDecision = boolean | number
 
 export function startBoundedPolling(options: {
-  poll: (signal: AbortSignal) => Promise<boolean>
+  poll: (signal: AbortSignal) => Promise<PollDecision>
   onError?: (error: unknown) => void
   onTimeout?: () => void
   timeoutMs?: number
@@ -26,9 +27,11 @@ export function startBoundedPolling(options: {
     if (deadlineTimer) clearTimeout(deadlineTimer)
     page.removeEventListener('visibilitychange', onVisibilityChange)
   }
-  const schedule = () => {
+  const schedule = (recommendedDelay?: number) => {
     if (stopped || page.visibilityState === 'hidden') return
-    const delay = delays[Math.min(delayIndex++, delays.length - 1)]!
+    const delay = recommendedDelay === undefined
+      ? delays[Math.min(delayIndex++, delays.length - 1)]!
+      : Math.min(10_000, Math.max(1_000, recommendedDelay))
     timer = setTimeout(() => {
       timer = undefined
       void run()
@@ -42,16 +45,16 @@ export function startBoundedPolling(options: {
       return
     }
     running = true
-    let active = true
+    let decision: PollDecision = true
     try {
-      active = await options.poll(controller.signal)
+      decision = await options.poll(controller.signal)
     } catch (error) {
       if (!controller.signal.aborted) options.onError?.(error)
     } finally {
       running = false
     }
-    if (!active) stop()
-    else schedule()
+    if (!decision) stop()
+    else schedule(typeof decision === 'number' ? decision : undefined)
   }
   function onVisibilityChange() {
     if (page.visibilityState === 'hidden') {

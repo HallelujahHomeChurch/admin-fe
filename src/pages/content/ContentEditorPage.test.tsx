@@ -443,6 +443,18 @@ describe('typed content routes', () => {
     ))
   })
 
+  it.each([
+    ['ordinary news', {...item, status: 'publishing' as const, operationProgress: {status: 'running' as const, stage: 'image_processing', percent: 60, completed: 3, total: 5, updatedAt: '2026-09-21T00:00:00Z', retryAfterMs: 2_500}}, 'Image processing 3/5', '60'],
+    ['Statement', {...item, kind: 'statement' as const, status: 'publishing' as const, operationProgress: {status: 'running' as const, stage: 'security_check', percent: 66, completed: 4, total: 6, updatedAt: '2026-09-21T00:00:00Z', retryAfterMs: 2_500}}, 'Security check 4/6', '66'],
+  ])('shows determinate publication progress for %s', async (_name, publishing, label, percent) => {
+    cmsApi.getContent.mockResolvedValueOnce(publishing).mockImplementation(() => new Promise(() => undefined))
+    const router = createMemoryRouter([{path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers>}], {initialEntries: ['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+
+    const progress = await screen.findByRole('progressbar', {name: label})
+    expect(progress).toHaveAttribute('aria-valuenow', percent)
+  })
+
   it('preserves local edits when background summary processing finishes', async () => {
     const pending = { ...item, translations: item.translations.map((value) => ({ ...value, summaryStatus: 'pending' })) }
     let finish: (value: typeof item) => void = () => {}

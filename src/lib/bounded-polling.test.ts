@@ -44,6 +44,24 @@ describe('bounded polling', () => {
     stop()
   })
 
+  it('uses and clamps a server-recommended delay', async () => {
+    vi.useFakeTimers()
+    const poll = vi.fn().mockResolvedValueOnce(10).mockResolvedValueOnce(2_500).mockResolvedValueOnce(60_000).mockResolvedValueOnce(false)
+    startBoundedPolling({ poll, page: new FakePage() })
+
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(poll).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(poll).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(2_500)
+    expect(poll).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(poll).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(poll).toHaveBeenCalledTimes(4)
+  })
+
   it('stops at the workflow timeout', async () => {
     vi.useFakeTimers()
     const poll = vi.fn().mockResolvedValue(true)
