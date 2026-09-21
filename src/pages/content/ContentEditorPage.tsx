@@ -1,4 +1,4 @@
-import { IconButton, AlertDialog, Button, DatePicker, Dialog, Field, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
+import { IconButton, AlertDialog, Button, DatePicker, Dialog, Field, ProgressBar, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -10,7 +10,7 @@ import {taipeiInput, fromTaipeiInput, validStatementWindow, newStatementDates} f
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
-import { CmsApi, CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type TranslationPreview } from '../../lib/cms-api'
+import { CmsApi, CmsApiError, type AssetStatus, type ContentItem, type ContentModule, type ContentRevision, type ContentStatus, type ContentWriteInput, type OperationProgress, type TranslationPreview } from '../../lib/cms-api'
 import { mapWithConcurrency, type TranslationTargetLocale } from '../../lib/translation-previews'
 import { convertZhHans, fillBlankZhHans, tw2s } from '../../lib/zh-hans'
 import { useLocale } from '../../preferences/locale-context'
@@ -187,16 +187,21 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     return startBoundedPolling({
       poll: async (signal) => {
         const next = await cmsApi.getContent(module, pollingContentID, signal)
+        if (signal.aborted) return false
         setSelected(next)
         const nextDraft = draftFromItem(module, next)
         setDraft(nextDraft)
         setBaselineDraft(nextDraft)
-        return isPublicationPending(next.status)
+        if (next.status === 'publish_failed' || next.operationProgress?.status === 'failed') {
+          setError(messages.publicationFailed)
+          return false
+        }
+        return isPublicationPending(next.status) ? next.operationProgress?.retryAfterMs ?? true : false
       },
       onError: () => setError(messages.refreshPublicationError),
       onTimeout: () => setError(messages.refreshPublicationError),
     })
-  }, [cmsApi, messages.refreshPublicationError, module, pollingContentID, pollingContentStatus])
+  }, [cmsApi, messages.publicationFailed, messages.refreshPublicationError, module, pollingContentID, pollingContentStatus])
 
   async function saveDraft(event: React.FormEvent) {
     event.preventDefault()
@@ -471,6 +476,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
         <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: module === 'news' && draft.kind === 'statement' ? messages.churchStatement : moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.status === 'pending_removal' ? 'warning' : selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}{module === 'news' && (selected || draft.kind) ? <StatusBadge>{draft.kind === 'statement' ? messages.churchStatement : messages.latestNews}</StatusBadge> : null}</div>
         {headerActions}
       </header>
+      {selected?.status === 'publishing' && selected.operationProgress ? <PublicationProgress progress={selected.operationProgress} messages={messages} /> : null}
       {imageUploadProgress ? <p role="status">{formatMessage(messages.statementImageUploadProgress, {completed: String(imageUploadProgress.completed), total: String(imageUploadProgress.total)})}</p> : null}
       {error ? <div className="error-notice" role="alert"><span>{error}</span>{conflictId ? <a href={`/content/news/${encodeURIComponent(conflictId)}`} target="_blank" rel="noreferrer">{messages.churchStatement}</a> : null}<Button variant="secondary" onPress={() => error === messages.coverUploadError && draft.kind === 'statement' ? (document.getElementById('content-editor-form') as HTMLFormElement | null)?.requestSubmit() : isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
 
@@ -638,6 +644,15 @@ function convertDraftZhHans(module: GenericContentModule, draft: Draft, replace:
 }
 function homeCoverAssetId(item: ContentItem) { return item.homeCoverAssetId }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
+function PublicationProgress({progress, messages}: {progress: OperationProgress; messages: ReturnType<typeof useLocale>['messages']}) {
+  const value = Math.min(100, Math.max(0, progress.percent))
+  const label = progress.stage === 'security_check'
+    ? formatMessage(messages.publicationSecurityCheck, {completed: String(progress.completed ?? 0), total: String(progress.total ?? 0)})
+    : progress.stage === 'image_processing'
+      ? formatMessage(messages.publicationImageProcessing, {completed: String(progress.completed ?? 0), total: String(progress.total ?? 0)})
+      : formatMessage(messages.publicationProgress, {percent: String(value)})
+  return <div className="upload-progress" role="status"><ProgressBar value={value} aria-label={label} size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar><span>{label}</span></div>
+}
 function newsSummaryStatus(item: ContentItem): 'ready' | 'pending' | 'failed' {
   if (item.kind === 'statement') return 'ready'
   const statuses = item.translations.map((value) => 'summaryStatus' in value ? value.summaryStatus : 'pending')
