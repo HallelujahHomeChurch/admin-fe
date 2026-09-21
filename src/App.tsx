@@ -95,6 +95,7 @@ function AppRoutes() {
                 <Route path="/memberships/new" element={<Deferred><MembershipCreatePage /></Deferred>} />
                 <Route path="/memberships/organization-units" element={<Deferred><OrgUnitPage /></Deferred>} />
                 <Route path="/memberships/organization-units/new" element={<Deferred><OrgUnitCreatePage /></Deferred>} />
+                <Route path="/memberships/organization-units/:orgUnitId/members/new" element={<Deferred><MembershipCreatePage /></Deferred>} />
                 <Route path="/memberships/organization-units/:orgUnitId" element={<Deferred><OrgUnitDetailPage /></Deferred>} />
                 <Route path="/memberships/:memberId" element={<Deferred><MembershipDetailPage /></Deferred>} />
               </Route>
