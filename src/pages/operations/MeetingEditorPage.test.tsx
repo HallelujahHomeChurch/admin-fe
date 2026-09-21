@@ -45,7 +45,7 @@ describe('MeetingEditorPage', () => {
     api.setMeetingStatus.mockResolvedValue({ ...meeting, status: 'paused', version: 4 })
     api.createChurchUnit.mockResolvedValue({ id: 'unit-2', key: 'branch', name: 'Branch Church', status: 'active', version: 1 })
     api.createOperationsResource.mockResolvedValue({ id: 'venue-2', key: 'hall', name: 'Hall', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 })
-    vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write'] } } as never)
   })
 
   it('edits the approved meeting fields and collection bindings with shared controls', async () => {
@@ -150,7 +150,7 @@ describe('MeetingEditorPage', () => {
   })
 
   it('creates church units and venues in compact focused dialogs', async () => {
-    vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write', 'operations:resources:write', 'memberships:manage'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write', 'operations:resources:write', 'memberships:manage'] } } as never)
     renderEditor()
     await screen.findByRole('heading', { name: 'Sunday Service' })
 

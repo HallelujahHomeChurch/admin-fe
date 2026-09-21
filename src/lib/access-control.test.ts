@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasPermission, routeCapabilities } from './access-control'
 
 const profile = (permissions: string[] = []) => ({ id: '1', email: 'a@example.test', permissions })
-const scoped = (role: 'church_membership_manager' | 'family_leader' | 'small_group_leader' | 'fellowship_leader' | 'meeting_manager' | 'resource_manager' | 'reservation_approver'): OperationsAccessState => ({
+const scoped = (role: 'church_membership_manager' | 'meeting_manager' | 'resource_manager' | 'reservation_approver'): OperationsAccessState => ({
   status: 'available',
   snapshot: {
     memberships: [],
     entitlements: [],
+    responsibilities: [],
     version: '1',
     orgRoles: [{
       assignmentId: '00000000-0000-0000-0000-000000000001',
@@ -18,16 +19,27 @@ const scoped = (role: 'church_membership_manager' | 'family_leader' | 'small_gro
   },
 })
 
+const responsible = (): OperationsAccessState => ({
+  status: 'available',
+  snapshot: {
+    memberships: [],
+    entitlements: [],
+    orgRoles: [],
+    responsibilities: [{ responsibilityId: '00000000-0000-0000-0000-000000000003', orgUnit: { id: '00000000-0000-0000-0000-000000000002', kind: 'family', name: 'Test' } }],
+    version: '1',
+  },
+})
+
 describe('canonical Admin access control', () => {
   it('maps every destination to its exact canonical requirement', () => {
     expect(routeCapabilities).toMatchObject({
       '/content/pages': 'cms:pages:read',
       '/content/news': 'cms:news:read',
       '/content/bulletins': 'cms:bulletins:read',
-      '/operations/meetings': { global: 'operations:meetings:read', scopedRoles: ['meeting_manager'] },
-      '/operations/resources': { global: 'operations:resources:read', scopedRoles: ['resource_manager'] },
-      '/operations/reservations': { global: 'operations:reservations:read', scopedRoles: ['reservation_approver'] },
-      '/memberships': { global: 'memberships:read', scopedRoles: ['church_membership_manager', 'family_leader', 'small_group_leader', 'fellowship_leader'] },
+      '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
+      '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
+      '/operations/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
+      '/memberships': { global: 'memberships:read', grantRoles: ['church_membership_manager'], responsibilities: true },
       '/audit': 'audit:read',
     })
   })
@@ -54,12 +66,18 @@ describe('canonical Admin access control', () => {
     expect(hasConsoleAccess(profile(), operations)).toBe(true)
   })
 
-  it.each(['church_membership_manager', 'family_leader', 'small_group_leader', 'fellowship_leader'] as const)('routes %s only to membership management', (role) => {
-    const operations = scoped(role)
+  it('routes responsibility facts only to membership management', () => {
+    const operations = responsible()
     expect(hasCapability(profile(), routeCapabilities['/memberships'], operations)).toBe(true)
     expect(hasCapability(profile(), routeCapabilities['/operations/meetings'], operations)).toBe(false)
     expect(hasConsoleAccess(profile(), operations)).toBe(true)
     expect(firstAuthorizedAdminRoute(profile(), operations)).toBe('/memberships')
+  })
+
+  it('keeps the church membership manager grant scoped to membership management', () => {
+    const operations = scoped('church_membership_manager')
+    expect(hasCapability(profile(), routeCapabilities['/memberships'], operations)).toBe(true)
+    expect(hasCapability(profile(), routeCapabilities['/operations/meetings'], operations)).toBe(false)
   })
 
   it('fails closed while scoped access is unavailable but keeps exact global access', () => {

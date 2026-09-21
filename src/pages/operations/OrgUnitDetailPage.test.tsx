@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 
 import { useAuth } from '../../auth/auth-context'
 import { OrgUnitDetailPage } from './OrgUnitDetailPage'
@@ -10,9 +11,9 @@ vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
 
 const operationsApi = {
-  getChurchUnit: vi.fn(), listChurchUnits: vi.fn(), listCurrentUnitMembers: vi.fn(), listOrgRoleAssignments: vi.fn(),
+  getChurchUnit: vi.fn(), listChurchUnits: vi.fn(), listCurrentUnitMembers: vi.fn(), listUnitResponsibilities: vi.fn(),
   listChurchUnitMemberCandidates: vi.fn(), listChurchUnitAccountCandidates: vi.fn(), admitChurchUnitMembers: vi.fn(),
-  createOrgRoleAssignment: vi.fn(), revokeOrgRoleAssignment: vi.fn(), getChurchUnitDependencies: vi.fn(),
+  createUnitResponsibility: vi.fn(), revokeUnitResponsibility: vi.fn(), getChurchUnitDependencies: vi.fn(), listOrgMemberships: vi.fn(), removeOrgMembership: vi.fn(),
   updateChurchUnit: vi.fn(), setChurchUnitStatus: vi.fn(), deleteChurchUnit: vi.fn(), getMember: vi.fn(),
 }
 
@@ -29,13 +30,15 @@ beforeEach(() => {
     { id: 'group', kind: 'small_group', parentId: 'family', name: 'Hidden Group', status: 'active', version: 1 },
   ])
   operationsApi.listCurrentUnitMembers.mockResolvedValue({ items: [{ id: 'member', account: { email: 'member@example.test', displayName: 'Member' } }], page: 1, nextPage: 2 })
-  operationsApi.listOrgRoleAssignments.mockResolvedValue([])
+  operationsApi.listUnitResponsibilities.mockResolvedValue([])
   operationsApi.listChurchUnitMemberCandidates.mockResolvedValue([])
   operationsApi.listChurchUnitAccountCandidates.mockResolvedValue({ items: [{ account: { accountUserId: 'account-1', displayName: 'Alice', email: 'alice@example.test' }, state: 'available' }], page: 1 })
   operationsApi.admitChurchUnitMembers.mockResolvedValue([{ index: 0, status: 'completed' }])
   operationsApi.getChurchUnitDependencies.mockResolvedValue({ canArchive: false, canDelete: false })
   operationsApi.getMember.mockResolvedValue({ id: 'member', account: { displayName: 'Member', email: 'member@example.test' } })
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['*'] } } as never)
+  operationsApi.listOrgMemberships.mockResolvedValue([])
+  operationsApi.removeOrgMembership.mockResolvedValue({})
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['*'] } } as never)
 })
 
 it('shows direct units and current-unit members in one table without descendant role requests', async () => {
@@ -44,8 +47,8 @@ it('shows direct units and current-unit members in one table without descendant 
   expect(within(table).getByText('North Family')).toBeInTheDocument()
   expect(within(table).getByText('member@example.test')).toBeInTheDocument()
   expect(within(table).queryByText('Hidden Group')).not.toBeInTheDocument()
-  expect(operationsApi.listOrgRoleAssignments).toHaveBeenCalledWith({ orgUnitId: 'church', limit: 100 })
-  expect(operationsApi.listOrgRoleAssignments).toHaveBeenCalledTimes(1)
+  expect(operationsApi.listUnitResponsibilities).toHaveBeenCalledWith({ orgUnitId: 'church', status: 'active', limit: 100 })
+  expect(operationsApi.listUnitResponsibilities).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('link', { name: 'Unit' })).toHaveAttribute('href', '/memberships/organization-units/new?parentId=church')
   expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Name', 'Email', 'Type', 'Unit kind', 'Actions'])
   expect(within(table).getByRole('link', { name: 'Edit Member' })).toHaveAttribute('href', '/memberships/member?returnTo=%2Fmemberships%2Forganization-units%2Fchurch')
@@ -71,7 +74,7 @@ it('shows three trailing breadcrumbs with the first hidden on mobile', async () 
 })
 
 it('keeps scoped leaders within their managed breadcrumb path', async () => {
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [{ role: 'family_leader', orgUnit: { id: 'family' } }] } }, operationsApi, profile: { permissions: [] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [{ responsibilityId: 'responsibility-1', orgUnit: { id: 'family', kind: 'family', name: 'North Family' } }] } }, operationsApi, profile: { permissions: [] } } as never)
   operationsApi.getChurchUnit.mockResolvedValue({ id: 'group', kind: 'small_group', parentId: 'family', name: 'Hidden Group', status: 'active', version: 1 })
   mount('/memberships/organization-units/group')
   const breadcrumb = await screen.findByRole('navigation', { name: 'Parent' })
@@ -81,18 +84,52 @@ it('keeps scoped leaders within their managed breadcrumb path', async () => {
 })
 
 it('keeps two unit leaders in settings and saves contact email', async () => {
-  operationsApi.listOrgRoleAssignments.mockResolvedValue([
-    { id: 'role-1', orgUnitId: 'church', memberId: 'leader-1', role: 'pastor', status: 'active', version: 1 },
-    { id: 'role-2', orgUnitId: 'church', memberId: 'leader-2', role: 'pastor', status: 'active', version: 1 },
+  operationsApi.listUnitResponsibilities.mockResolvedValue([
+    { id: 'responsibility-1', orgUnitId: 'church', memberId: 'leader-1', status: 'active', version: 1 },
+    { id: 'responsibility-2', orgUnitId: 'church', memberId: 'leader-2', status: 'active', version: 1 },
   ])
   operationsApi.updateChurchUnit.mockResolvedValue({ id: 'church', kind: 'church', name: 'Taipei Church', email: 'office@example.org', status: 'active', version: 2 })
   mount()
   await userEvent.click(await screen.findByRole('button', { name: 'Unit settings' }))
   const dialog = screen.getByRole('dialog', { name: 'Unit settings' })
   expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+  expect(within(dialog).queryByRole('combobox', { name: 'Responsible people' })).not.toBeInTheDocument()
   await userEvent.type(within(dialog).getByRole('textbox', { name: 'Email' }), 'office@example.org')
   await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(operationsApi.updateChurchUnit).toHaveBeenCalledWith('church', 1, expect.objectContaining({ email: 'office@example.org' })))
+})
+
+it('renders Pencil then compact Trash and removes a non-final binding without a dialog', async () => {
+  operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', memberId: 'member', orgUnitId: 'church', version: 2 }])
+  mount()
+  const row = (await screen.findByText('member@example.test')).closest('tr')!
+  const actions = within(row).getAllByRole('link').concat(within(row).getAllByRole('button'))
+  expect(actions.map((item) => item.getAttribute('aria-label'))).toEqual(['Edit Member', 'Revoke Member'])
+  await userEvent.click(within(row).getByRole('button', { name: 'Revoke Member' }))
+  await waitFor(() => expect(operationsApi.removeOrgMembership).toHaveBeenCalledWith('binding-1', 2, false))
+  expect(screen.queryByRole('dialog', { name: 'Revoke' })).not.toBeInTheDocument()
+})
+
+it('asks to end church membership only after the server reports the final binding', async () => {
+  operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', memberId: 'member', orgUnitId: 'church', version: 2 }])
+  operationsApi.removeOrgMembership.mockRejectedValueOnce(new OperationsApiError(409, 'last_binding_requires_membership_end')).mockResolvedValueOnce({})
+  mount()
+  await userEvent.click(await screen.findByRole('button', { name: 'Revoke Member' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Revoke' })
+  expect(dialog).toHaveTextContent('End this person’s Taipei Church membership?')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+  await waitFor(() => expect(operationsApi.removeOrgMembership).toHaveBeenLastCalledWith('binding-1', 2, true))
+})
+
+it('keeps the final-binding dialog open when confirmation becomes stale', async () => {
+  operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', memberId: 'member', orgUnitId: 'church', version: 2 }])
+  operationsApi.removeOrgMembership.mockRejectedValueOnce(new OperationsApiError(409, 'last_binding_requires_membership_end')).mockRejectedValueOnce(new OperationsApiError(412, 'version_mismatch'))
+  mount()
+  await userEvent.click(await screen.findByRole('button', { name: 'Revoke Member' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Revoke' })
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+  expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
+  expect(dialog).toBeInTheDocument()
 })
 
 it('explains an invalid contact email without saving or closing settings', async () => {
@@ -133,9 +170,9 @@ it('opens the independent fixed-target member page', async () => {
 })
 
 it('keeps editing open and names a partial responsibility failure', async () => {
-  operationsApi.listOrgRoleAssignments.mockResolvedValue([{ id: 'role-1', orgUnitId: 'church', memberId: 'member', role: 'pastor', status: 'active', version: 1 }])
+  operationsApi.listUnitResponsibilities.mockResolvedValue([{ id: 'responsibility-1', orgUnitId: 'church', memberId: 'member', status: 'active', version: 1 }])
   operationsApi.updateChurchUnit.mockResolvedValue({ id: 'church', kind: 'church', name: 'Renamed Church', status: 'active', version: 2 })
-  operationsApi.revokeOrgRoleAssignment.mockRejectedValue(new Error('unavailable'))
+  operationsApi.revokeUnitResponsibility.mockRejectedValue(new Error('unavailable'))
   mount()
   await userEvent.click(await screen.findByRole('button', { name: 'Unit settings' }))
   const settings = screen.getByRole('dialog', { name: 'Unit settings' })

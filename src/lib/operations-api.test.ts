@@ -31,6 +31,7 @@ describe('OperationsApi', () => {
     const raw = {
       GET: vi.fn().mockReturnValue(result([])),
       POST: vi.fn().mockReturnValue(result({ id: 'record-1', version: 2 })),
+      DELETE: vi.fn().mockReturnValue(result({ id: 'record-1', version: 2 })),
     }
     const api = new OperationsApi({ raw } as never)
 
@@ -38,6 +39,10 @@ describe('OperationsApi', () => {
     await api.createOrgRoleAssignment({
       memberId: crypto.randomUUID(), orgUnitId: crypto.randomUUID(), role: 'meeting_manager',
     }, 'role-key')
+    await api.listUnitResponsibilities({ orgUnitId: 'unit-1', status: 'active' })
+    await api.createUnitResponsibility({ memberId: 'member-1', orgUnitId: 'unit-1' }, 'responsibility-key')
+    await api.revokeUnitResponsibility('responsibility-1', 4)
+    await api.removeOrgMembership('binding-1', 5, true)
     await api.approveResourceReservation('reservation-1', 2)
 
     expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/members', expect.objectContaining({
@@ -46,6 +51,10 @@ describe('OperationsApi', () => {
     expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/org-role-assignments', expect.objectContaining({
       params: { header: { 'Idempotency-Key': 'role-key' } },
     }))
+    expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/unit-responsibilities', expect.objectContaining({ params: { query: { orgUnitId: 'unit-1', status: 'active' } } }))
+    expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/unit-responsibilities', expect.objectContaining({ params: { header: { 'Idempotency-Key': 'responsibility-key' } }, body: { memberId: 'member-1', orgUnitId: 'unit-1' } }))
+    expect(raw.DELETE).toHaveBeenCalledWith('/api/admin/operations/unit-responsibilities/{id}', expect.objectContaining({ params: { path: { id: 'responsibility-1' }, header: { 'If-Match': '"4"' } } }))
+    expect(raw.DELETE).toHaveBeenCalledWith('/api/admin/operations/org-memberships/{id}', expect.objectContaining({ body: { endChurchMembership: true } }))
     expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/resource-reservations/{reservationId}/approve', expect.objectContaining({
       params: { path: { reservationId: 'reservation-1' }, header: { 'If-Match': '"2"' } },
     }))

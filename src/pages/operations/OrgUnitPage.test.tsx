@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -8,11 +9,24 @@ import { OrgUnitPage } from './OrgUnitPage'
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
 
-const operationsApi = { listChurchUnits: vi.fn() }
+const operationsApi = { listChurchUnits: vi.fn(), getChurchUnitDependencies: vi.fn(), deleteChurchUnit: vi.fn() }
 beforeEach(() => {
   vi.resetAllMocks()
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }, { id: 'unit-2', kind: 'family', name: 'North Family', parentId: 'unit-1', status: 'active', version: 1 }])
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [] } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+})
+
+it('adds Pencil then Trash for an administrator and reloads after deleting a never-used unit', async () => {
+  operationsApi.getChurchUnitDependencies.mockResolvedValue({ canArchive: true, canDelete: true })
+  operationsApi.deleteChurchUnit.mockResolvedValue(undefined)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, operationsApi, profile: { permissions: ['*'] } } as never)
+  render(<MemoryRouter><OrgUnitPage /></MemoryRouter>)
+  const row = (await screen.findByText('Main Church')).closest('tr')!
+  expect(within(row).getByRole('link', { name: 'Edit Main Church' })).toBeInTheDocument()
+  await userEvent.click(within(row).getByRole('button', { name: 'Delete Main Church' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete unit' }))
+  await waitFor(() => expect(operationsApi.deleteChurchUnit).toHaveBeenCalledWith('unit-1', 1))
+  expect(operationsApi.listChurchUnits).toHaveBeenCalledTimes(2)
 })
 
 it('shows churches first and links to the drill-down page', async () => {
@@ -26,7 +40,7 @@ it('shows churches first and links to the drill-down page', async () => {
 })
 
 it('labels scoped entry points as managed units', async () => {
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [{ role: 'family_leader', orgUnit: { id: 'unit-2' } }] } }, operationsApi, profile: { permissions: [] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [{ responsibilityId: 'responsibility-1', orgUnit: { id: 'unit-2', kind: 'family', name: 'North Family' } }] } }, operationsApi, profile: { permissions: [] } } as never)
   render(<MemoryRouter><OrgUnitPage /></MemoryRouter>)
   expect(await screen.findByText('North Family')).toBeInTheDocument()
   expect(screen.getByRole('navigation', { name: 'Organization units' })).toHaveTextContent('Managed units')
