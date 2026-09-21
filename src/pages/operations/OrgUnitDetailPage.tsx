@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission, membershipScopedRoles } from '../../lib/access-control'
 import { canAssignResponsibility, canManageRoster, canManageStructure, isDescendant } from '../../lib/membership-access'
-import type { ChurchUnit, JoinCandidatePage, MemberView, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitDependencies } from '../../lib/operations-api'
+import type { ChurchUnit, MemberView, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitDependencies } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
 
 type FolderType = 'all' | 'unit' | 'member'
@@ -51,13 +51,6 @@ export function OrgUnitDetailPage() {
   const [nextPage, setNextPage] = useState(0)
   const loadSequence = useRef(0)
   const [editing, setEditing] = useState(false)
-  const [joinOpen, setJoinOpen] = useState(false)
-  const [joinQuery, setJoinQuery] = useState('')
-  const [joinPage, setJoinPage] = useState(1)
-  const [joinCandidates, setJoinCandidates] = useState<JoinCandidatePage | null>(null)
-  const [selectedAccounts, setSelectedAccounts] = useState<string[]>([])
-  const [joinResults, setJoinResults] = useState<string[]>([])
-  const [joining, setJoining] = useState(false)
   const [candidateId, setCandidateId] = useState('')
   const [role, setRole] = useState<OrgRoleAssignmentInput['role']>('family_leader')
   const [candidates, setCandidates] = useState<MemberView[]>([])
@@ -72,7 +65,7 @@ export function OrgUnitDetailPage() {
   const [loading, setLoading] = useState(true)
   const q = searchParams.get('q')?.trim() ?? ''
   const typeFilter = (searchParams.get('type') ?? 'all') as FolderType
-  useEffect(() => { setPage(1); setSelectedAccounts([]); setJoinOpen(false); setEditing(false) }, [orgUnitId, q, typeFilter])
+  useEffect(() => { setPage(1); setEditing(false) }, [orgUnitId, q, typeFilter])
   useEffect(() => { setRoot(null); setMembers([]); setRoles([]) }, [orgUnitId])
   const globalManage = hasPermission(profile, 'memberships:manage')
   const administrator = hasPermission(profile, '*')
@@ -111,15 +104,6 @@ export function OrgUnitDetailPage() {
     if (!canLoadCandidates || !editing) { setCandidates([]); return }
     operationsApi.listChurchUnitMemberCandidates(orgUnitId).then(setCandidates).catch(() => setCandidates([]))
   }, [canLoadCandidates, editing, operationsApi, orgUnitId])
-  useEffect(() => {
-    if (!joinOpen || joinQuery.trim().length < 2) { setJoinCandidates(null); return }
-    const controller = new AbortController()
-    const timeout = window.setTimeout(() => {
-      operationsApi.listChurchUnitAccountCandidates(orgUnitId, joinQuery.trim(), joinPage, controller.signal).then(setJoinCandidates).catch(() => { if (!controller.signal.aborted) setJoinResults([labels.searchFailed]) })
-    }, 250)
-    return () => { window.clearTimeout(timeout); controller.abort() }
-  }, [joinOpen, joinQuery, joinPage, labels.searchFailed, operationsApi, orgUnitId])
-
   const memberNames = useMemo(() => new Map([...roleMemberNames, ...members.map((member) => [member.id, member.account?.displayName || member.account?.email || member.id] as const)]), [members, roleMemberNames])
   const activeRoles = roles.filter((item) => item.status === 'active' && rolesForUnit(root?.kind).includes(item.role))
   const roleOptions = rolesForUnit(root?.kind).filter((value) => canAssignResponsibility(administrator, globalManage, scopedAssignments, orgUnitId, value, units))
@@ -154,16 +138,6 @@ export function OrgUnitDetailPage() {
     try { await operationsApi.deleteChurchUnit(root.id, root.version); navigate('/memberships/organization-units', { replace: true }) }
     catch { setError(true) }
   }
-  async function joinMembers() {
-    if (!selectedAccounts.length) return
-    setJoining(true); setJoinResults([])
-    try {
-      const results = await operationsApi.admitChurchUnitMembers(orgUnitId, selectedAccounts, crypto.randomUUID())
-      setJoinResults(results.map((result) => `${joinCandidates?.items.find((item) => item.account.accountUserId === selectedAccounts[result.index])?.account.displayName || selectedAccounts[result.index]}: ${result.status === 'completed' ? labels.completed : result.error || labels.failed}`))
-      setSelectedAccounts(results.filter((item) => item.status !== 'completed').map((item) => selectedAccounts[item.index]))
-      await load()
-    } catch { setJoinResults([labels.failed]) } finally { setJoining(false) }
-  }
   function selectType(value: FolderType) {
     const next = new URLSearchParams(searchParams)
     if (value === 'all') next.delete('type'); else next.set('type', value)
@@ -187,14 +161,13 @@ export function OrgUnitDetailPage() {
       <div className="organization-folder-actions">
         <Select hideLabel label={labels.type} items={folderTypes.map((value) => ({ id: value, label: value === 'unit' ? tableLabels.unit : labels[value] }))} selectedKey={folderTypes.includes(typeFilter) ? typeFilter : 'all'} onSelectionChange={(key) => selectType(String(key) as FolderType)} />
         {canEdit || responsibilityTargets.length ? <Button aria-label={labels.manage} size="sm" variant="outline" onPress={() => { setDraftName(root?.name ?? ''); setDraftEmail(root?.email ?? ''); setDraftParentId(root?.parentId ?? ''); setRole(roleOptions[0] ?? 'pastor'); setSaveError(''); setEditing(true) }}><Pencil size={16} aria-hidden="true" /></Button> : null}
-        {canAddMember ? <Button onPress={() => { setJoinOpen((value) => !value); setJoinResults([]) }}><Plus size={16} aria-hidden="true" />{labels.addMember}</Button> : null}
+        {canAddMember ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/${orgUnitId}/members/new`}><Plus size={16} aria-hidden="true" />{labels.addMember}</Link> : null}
         {canAddUnit ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/new?parentId=${root?.id}`}><Plus size={16} aria-hidden="true" />{labels.addUnit}</Link> : null}
       </div>
     </header>
     {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
     {searchError ? <p className="error-notice" role="alert">{searchError}</p> : null}
     {q && Array.from(q).length === 1 && memberVisible ? <p className="notice" role="status">{tableLabels.searchHint}</p> : null}
-    {joinOpen ? <section className="operations-editor-card organization-join-card"><h2>{labels.join}</h2><label className="operations-field"><span>{labels.searchAccount}</span><input type="search" value={joinQuery} onChange={(event) => { setJoinQuery(event.currentTarget.value); setJoinPage(1); setJoinCandidates(null); setJoinResults([]) }} /></label>{joinCandidates ? <><div className="organization-candidates">{joinCandidates.items.map((item) => <label key={item.account.accountUserId}><input type="checkbox" disabled={item.state !== 'available'} checked={selectedAccounts.includes(item.account.accountUserId)} onChange={() => setSelectedAccounts((current) => current.includes(item.account.accountUserId) ? current.filter((id) => id !== item.account.accountUserId) : [...current, item.account.accountUserId])} /><span>{item.account.displayName}<small>{item.account.email}</small></span>{item.state === 'already_joined' ? labels.already : item.state === 'transfer_required' ? labels.transfer : null}</label>)}</div><div className="organization-folder-actions"><Button isDisabled={joinPage === 1} size="sm" variant="outline" onPress={() => setJoinPage((value) => value - 1)}>{labels.previous}</Button><Button isDisabled={!joinCandidates.nextPage} size="sm" variant="outline" onPress={() => setJoinPage(joinCandidates.nextPage ?? joinPage)}>{labels.next}</Button><Button isDisabled={!selectedAccounts.length || joining} onPress={() => void joinMembers()}>{labels.join} ({selectedAccounts.length})</Button></div></> : null}{joinResults.length ? <ul role="status">{joinResults.map((result) => <li key={result}>{result}</li>)}</ul> : null}</section> : null}
     <DataTableFrame className="cms-list-frame" footer={memberVisible ? <PaginationBar countLabel={memberPageLabel} page={page} totalPages={page + Number(Boolean(nextPage))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} /> : <div className="table-static-footer">{unitRows.length} {tableLabels.unit}</div>}><table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{labels.name}</th><th>{tableLabels.email}</th><th>{labels.type}</th><th>{tableLabels.kind}</th><th className="data-table-actions"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
       {unitRows.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><Link to={`/memberships/organization-units/${unit.id}`}><strong>{unit.name}</strong></Link></td><td>{unit.email ?? ''}</td><td>{tableLabels.unit}</td><td>{labels[unit.kind]}</td><td className="data-table-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link></td></tr>)}
       {memberVisible ? memberRows.map((member) => <tr key={member.id}><td data-column-kind="primary"><strong>{member.account?.displayName || member.account?.email || member.id}</strong></td><td>{member.account?.email ?? ''}</td><td>{labels.member}</td><td></td><td className="data-table-actions"><Link aria-label={`${labels.edit} ${member.account?.displayName || member.account?.email || member.id}`} className="table-icon-action" to={`/memberships/${member.id}?returnTo=${encodeURIComponent(memberReturnTo)}`}><Pencil size={16} aria-hidden="true" /></Link></td></tr>) : null}

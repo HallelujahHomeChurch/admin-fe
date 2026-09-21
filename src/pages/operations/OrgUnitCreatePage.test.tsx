@@ -30,3 +30,42 @@ it('submits an optional unit contact email with aligned creation fields', async 
   await waitFor(() => expect(operationsApi.createChurchUnitBatch).toHaveBeenCalledWith({ items: [{ name: 'New group', email: 'group@example.org', kind: 'small_group', parentId: 'family' }] }, expect.any(String)))
   expect(screen.getByRole('textbox', { name: 'Name' }).closest('.organization-create-row')).toHaveClass('organization-create-row')
 })
+
+it('creates multiple small groups under the fixed family', async () => {
+  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=family']}><OrgUnitCreatePage /></MemoryRouter>)
+  await userEvent.type((await screen.findAllByRole('textbox', { name: 'Name' }))[0], 'Group one')
+  await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+  await userEvent.type(screen.getAllByRole('textbox', { name: 'Name' })[1], 'Group two')
+  expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2)
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(operationsApi.createChurchUnitBatch).toHaveBeenCalledWith({ items: [
+    { name: 'Group one', kind: 'small_group', parentId: 'family' },
+    { name: 'Group two', kind: 'small_group', parentId: 'family' },
+  ] }, expect.any(String)))
+})
+
+it('creates different allowed unit kinds under the fixed church', async () => {
+  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=church']}><OrgUnitCreatePage /></MemoryRouter>)
+  await userEvent.type((await screen.findAllByRole('textbox', { name: 'Name' }))[0], 'New family')
+  await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+  await userEvent.type(screen.getAllByRole('textbox', { name: 'Name' })[1], 'Worship')
+  await userEvent.click(screen.getAllByRole('button', { name: /Kind/ })[1])
+  await userEvent.click(await screen.findByRole('option', { name: 'Fellowship' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(operationsApi.createChurchUnitBatch).toHaveBeenCalledWith({ items: [
+    { name: 'New family', kind: 'family', parentId: 'church' },
+    { name: 'Worship', kind: 'fellowship', parentId: 'church' },
+  ] }, expect.any(String)))
+})
+
+it('shows a fixed title and keeps save in the right header action cell', async () => {
+  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=family']}><OrgUnitCreatePage /></MemoryRouter>)
+  const heading = await screen.findByRole('heading', { name: 'Create units' })
+  const header = heading.closest('header')
+  expect(heading).toHaveClass('editor-page-title')
+  expect(heading).not.toHaveClass('sr-only')
+  expect(header?.lastElementChild).toHaveClass('editor-header-actions')
+  expect(header?.lastElementChild).toContainElement(screen.getByRole('button', { name: 'Save' }))
+})

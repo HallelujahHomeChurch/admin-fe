@@ -126,27 +126,10 @@ it('opens icon edit and saves the current unit name', async () => {
   await waitFor(() => expect(operationsApi.updateChurchUnit).toHaveBeenCalledWith('church', 1, expect.objectContaining({ name: 'Renamed Church' })))
 })
 
-it('joins selected accounts only to the current unit', async () => {
+it('opens the independent fixed-target member page', async () => {
   mount()
-  await userEvent.click(await screen.findByRole('button', { name: 'Member' }))
-  await userEvent.type(screen.getByRole('searchbox', { name: 'Search HHC accounts' }), 'alice')
-  await waitFor(() => expect(operationsApi.listChurchUnitAccountCandidates).toHaveBeenCalledWith('church', 'alice', 1, expect.any(AbortSignal)))
-  await userEvent.click(await screen.findByRole('checkbox'))
-  await userEvent.click(screen.getByRole('button', { name: 'Add members (1)' }))
-  await waitFor(() => expect(operationsApi.admitChurchUnitMembers).toHaveBeenCalledWith('church', ['account-1'], expect.any(String)))
-})
-
-it('names account search failures and clears the error when the query changes', async () => {
-  operationsApi.listChurchUnitAccountCandidates.mockRejectedValueOnce(new Error('unavailable'))
-  mount()
-  await userEvent.click(await screen.findByRole('button', { name: 'Member' }))
-  const search = screen.getByRole('searchbox', { name: 'Search HHC accounts' })
-  await userEvent.type(search, 'alice')
-  expect(await screen.findByText('Could not search accounts')).toBeInTheDocument()
-  await userEvent.clear(search)
-  await userEvent.type(search, 'bob')
-  expect(screen.queryByText('Could not search accounts')).not.toBeInTheDocument()
-  await waitFor(() => expect(operationsApi.listChurchUnitAccountCandidates).toHaveBeenCalledWith('church', 'bob', 1, expect.any(AbortSignal)))
+  expect(await screen.findByRole('link', { name: 'Member' })).toHaveAttribute('href', '/memberships/organization-units/church/members/new')
+  expect(screen.queryByRole('searchbox', { name: 'Search HHC accounts' })).not.toBeInTheDocument()
 })
 
 it('keeps editing open and names a partial responsibility failure', async () => {
