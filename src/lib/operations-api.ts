@@ -282,7 +282,7 @@ export class OperationsApi {
 
   removeOrgMembership(id: string, version: number, endChurchMembership = false) {
     return unwrap<OrgMembership>(this.client.raw.DELETE('/api/admin/operations/org-memberships/{id}', {
-      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: { endChurchMembership },
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) }, query: { endChurchMembership } },
     }))
   }
 

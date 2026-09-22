@@ -49,6 +49,18 @@ it('ends membership through the final-binding conflict and exposes no direct end
   expect(screen.queryByRole('button', { name: 'End church membership' })).not.toBeInTheDocument()
 })
 
+it('reports a final-binding removal failure as a removal error', async () => {
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'membership-1', memberId: 'member-1', churchOrgUnitId: 'church', status: 'active', version: 1 }])
+  operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', orgUnitId: 'church', memberId: 'member-1', version: 2 }])
+  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }])
+  operationsApi.removeOrgMembership.mockRejectedValueOnce(new OperationsApiError(409, 'last_binding_requires_membership_end')).mockRejectedValueOnce(new OperationsApiError(500, 'internal_error'))
+  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove affiliation Church' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Remove affiliation' })
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove affiliation' }))
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not remove this affiliation')
+})
+
 it('grants one explicit bulletin edition entitlement without a staff permission', async () => {
   render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
   expect(await screen.findByRole('heading', { name: /Ada Lin/ })).toBeInTheDocument()

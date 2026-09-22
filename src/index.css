@@ -3208,7 +3208,8 @@ textarea:focus-visible {
   gap: 6px;
 }
 
-.responsibility-chips a {
+.responsibility-chips a,
+.responsibility-chips label {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -3220,6 +3221,8 @@ textarea:focus-visible {
   font-size: 12px;
   text-decoration: none;
 }
+
+.responsibility-chips label { cursor: pointer; }
 
 .responsibility-chips a:hover,
 .responsibility-chips a:focus-visible {
