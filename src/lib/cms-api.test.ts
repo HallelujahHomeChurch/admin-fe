@@ -68,6 +68,24 @@ describe('CmsApi', () => {
     expect(request.headers.get('Authorization')).toBe('Bearer access-token')
   })
 
+  it('loads global bulletin investigations with cursor pagination', async () => {
+    const controller = new AbortController()
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data: {items: [{id: 'job-1', requestedIssue: {issueId: 'issue-1', issueDate: '2026-08-24'}, resolvedLocale: 'zh-Hant', resolvedRevision: 1, status: 'completed', createdAt: '2026-08-24T01:00:00Z', submittedBy: {id: 'admin-1', available: true}}]},
+      meta: {nextCursor: 'job-1'},
+      error: null,
+    }), {status: 200}))
+    const api = new CmsApi({baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token'})
+
+    const page = await api.listBulletinWatermarkInvestigations({cursor: 'job-2', limit: 25, signal: controller.signal})
+
+    expect(page).toMatchObject({items: [expect.objectContaining({id: 'job-1'})], nextCursor: 'job-1'})
+    const request = fetcher.mock.calls[0][0] as Request
+    expect(request.url).toBe('https://www.alive.org.tw/api/admin/bulletin-watermark-investigations?cursor=job-2&limit=25')
+    controller.abort()
+    expect(request.signal.aborted).toBe(true)
+  })
+
   it('sends optimistic concurrency and idempotency headers', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       data: { id: 'issue-1', issueDate: '2026-07-13', status: 'draft', version: 2, versions: [] },

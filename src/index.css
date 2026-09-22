@@ -435,6 +435,7 @@ textarea:focus-visible {
 
 .list-toolbar,
 .toolbar-left,
+.toolbar-actions,
 .table-row-actions,
 .editor-header-actions {
   display: flex;
@@ -965,6 +966,23 @@ textarea:focus-visible {
 .bulletin-trace-identity code {
   color: var(--color-muted);
   font-size: 12px;
+}
+
+.investigation-dialog-grid,
+.bulletin-issue-cell,
+.investigation-status {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.investigation-dialog-grid {
+  gap: 18px;
+}
+
+.bulletin-issue-cell small,
+.investigation-status small {
+  color: var(--color-muted);
 }
 
 .bulletin-basic-fields {

@@ -11,6 +11,7 @@ describe('mobileEditorTitleKey', () => {
     ['/content/news/new', 'latestNews'],
     ['/content/news/news-1', 'latestNews'],
     ['/content/bulletins/issue-1', 'weeklyBulletins'],
+    ['/content/bulletins/investigations', 'bulletinInvestigations'],
     ['/content/pages/page-home', 'siteSettings'],
     ['/content/pages/page-about/history/history-1', 'siteSettings'],
     ['/content/pages/page-home/videos/new', 'siteSettings'],

@@ -1,4 +1,3 @@
-import {BulletinWatermarkLookup} from './BulletinWatermarkLookup'
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, Send, FileText, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -332,8 +331,6 @@ export function BulletinDetailPage() {
           </div>
         </div>
       ) : null}
-      {issueId ? <BulletinWatermarkLookup issueId={issueId} /> : null}
-
       <Modal isOpen={Boolean(uploadDialog)} onOpenChange={(open) => !open && setUploadDialog(null)}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
           <Modal.Header><Modal.Heading>{messages.uploadWeeklyTitle}</Modal.Heading></Modal.Header>

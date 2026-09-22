@@ -69,6 +69,18 @@ describe('MockCmsApi fixed pages', () => {
     expect(overridden.overrides).toEqual([expect.objectContaining({ occurrenceDate: '2026-09-06', cancelled: true })])
     await expect(api.updateMeeting(current.id, 1, { key: current.key, name: current.name, churchUnitId: current.churchUnitId, venueResourceId: current.venueResourceId, timezone: current.timezone, schedule: current.schedule, durationMinutes: current.durationMinutes, visibility: current.visibility })).rejects.toMatchObject({ status: 412 })
   })
+
+  it('provides representative bulletin investigation outcomes and queues new work', async () => {
+    const api = new MockCmsApi()
+    const initial = await api.listBulletinWatermarkInvestigations({limit: 2})
+
+    expect(initial.items.map((item) => item.result)).toEqual(['matched', 'inconclusive'])
+    expect(initial.nextCursor).toBe('investigation-inconclusive')
+
+    const created = await api.createBulletinWatermarkInvestigation({issueId: 'bulletin-2026-07-13'}, [new File(['pdf'], 'weekly.pdf', {type: 'application/pdf'})], 'key-1')
+    const current = await api.listBulletinWatermarkInvestigations()
+    expect(current.items[0]).toMatchObject({id: created.id, status: 'queued', requestedIssue: {issueId: 'bulletin-2026-07-13'}})
+  })
 })
 
 function contentInput(item: Awaited<ReturnType<MockCmsApi['getContent']>>): ContentWriteInput {
