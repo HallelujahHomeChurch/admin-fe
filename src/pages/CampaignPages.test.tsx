@@ -1,5 +1,5 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { useAuth } from '../auth/auth-context'
 import { convertCampaignZhHans, fillBlankCampaignZhHans } from '../lib/campaign-click-behavior'
 import { CmsApiError } from '../lib/cms-api'
 import { LocaleProvider } from '../preferences/locale-context'
-import { CampaignEditorPage } from './CampaignPages'
+import { CampaignEditorPage, CampaignsPage } from './CampaignPages'
 
 vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
 
@@ -21,6 +21,51 @@ function renderEditor(initialEntry = '/campaigns/new') {
   render(<RouterProvider router={router} />)
   return router
 }
+
+function renderList() {
+  render(<RouterProvider router={createMemoryRouter([
+    { path: '/campaigns', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignsPage /></ToastProvider></LocaleProvider> },
+  ], { initialEntries: ['/campaigns'] })} />)
+}
+
+describe('campaign notification deletion', () => {
+  const statuses = ['draft', 'queued', 'sending', 'completed', 'completed_with_failures', 'failed'] as const
+
+  beforeEach(() => {
+    document.cookie = 'hhc_admin_locale=en; Path=/'
+  })
+
+  it('offers an icon-only delete action for every campaign status', async () => {
+    const items = statuses.map((status, index) => ({
+      id: `10000000-0000-4000-8000-00000000000${index}`, version: 1, name: status, channel: 'email' as const, audienceType: 'newsletter' as const, roleId: '', userIds: [], status,
+      recipientCount: 0, translations: { 'zh-Hant': { subject: status, body: status } }, createdBy: 'user-1', createdAt: '2026-09-22T00:00:00Z', updatedAt: '2026-09-22T00:00:00Z',
+    }))
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listCampaigns: vi.fn().mockResolvedValue({ items, total: items.length }) }, profile: { permissions: ['campaigns:read', 'campaigns:write'] } } as never)
+
+    renderList()
+
+    const deletes = await screen.findAllByRole('button', { name: 'Delete' })
+    expect(deletes).toHaveLength(statuses.length)
+    expect(deletes.every((button) => button.textContent === '')).toBe(true)
+  })
+
+  it('deletes a sending notification with the notification-specific warning', async () => {
+    const item = {
+      id: '10000000-0000-4000-8000-000000000001', version: 1, name: 'Sending', channel: 'email' as const, audienceType: 'newsletter' as const, roleId: '', userIds: [], status: 'sending' as const,
+      recipientCount: 1, translations: { 'zh-Hant': { subject: 'Sending', body: 'Sending' } }, createdBy: 'user-1', createdAt: '2026-09-22T00:00:00Z', updatedAt: '2026-09-22T00:00:00Z',
+    }
+    const deleteCampaign = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listCampaigns: vi.fn().mockResolvedValue({ items: [item], total: 1 }), deleteCampaign }, profile: { permissions: ['campaigns:read', 'campaigns:write'] } } as never)
+    renderList()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Notifications not yet submitted to the provider will stop; submitted or delivered notifications cannot be recalled.')
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(deleteCampaign).toHaveBeenCalledWith(item.id))
+    expect(screen.queryByText('Sending')).not.toBeInTheDocument()
+  })
+})
 
 describe('campaign discard navigation', () => {
   beforeEach(() => {

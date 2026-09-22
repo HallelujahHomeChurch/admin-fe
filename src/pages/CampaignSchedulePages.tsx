@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, DatePicker, Field, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, DatePicker, Field, IconButton, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -149,7 +149,7 @@ export function CampaignSchedulesPage() {
                     <Link className="table-icon-action" to={`/campaign-schedules/${item.id}`} aria-label={messages.selectItem}>
                       <Pencil size={16} aria-hidden="true" />
                     </Link>
-                    {canWrite ? <AlertDialog trigger={<Button size="sm" variant="danger" aria-label={messages.delete}><Trash2 size={16} aria-hidden="true" />{messages.delete}</Button>} title={messages.deleteScheduleTitle} description={messages.deleteScheduleDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}
+                    {canWrite ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteScheduleTitle} description={messages.deleteScheduleDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}
                   </div>
                 </td>
               </tr>

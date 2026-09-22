@@ -18,7 +18,6 @@ const issue = {
   issueNumber: 1732,
   issueDate: '2026-07-13',
   status: 'draft' as const,
-  notificationStatus: 'not_requested' as const,
   version: 2,
   createdAt: '2026-07-13T00:00:00Z',
   updatedAt: '2026-07-13T00:00:00Z',

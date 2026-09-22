@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, Field, PaginationBar, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, Field, IconButton, PaginationBar, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Copy, Pencil, Plus, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -51,7 +51,7 @@ export function CampaignsPage() {
       await cmsApi.deleteCampaign(item.id)
       setItems((current) => current.filter((value) => value.id !== item.id))
       setTotal((current) => current - 1)
-      toast.add({ message: messages.newsletterDeleted, tone: 'success' })
+      toast.add({ message: messages.notificationDeleted, tone: 'success' })
     } catch { toast.add({ message: messages.deleteContentError, tone: 'danger' }) }
   }
 
@@ -62,7 +62,7 @@ export function CampaignsPage() {
     {error ? <div className="error-notice" role="alert"><span>{messages.loadNewslettersError}</span><Button variant="secondary" onPress={() => setReload((value) => value + 1)}>{messages.retry}</Button></div> : null}
     <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setCampaignPage(params, setParams, next)} labels={{ previous: messages.previous, next: messages.next }} />}>
       <table className="data-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{messages.newsletterName}</th><th>{messages.channel}</th><th>{messages.audience}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.deliveryResult}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
-        <tbody>{items.map((item) => <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/campaigns/${item.id}`}>{item.name}</Link></td><td>{channelLabel(item.channel ?? 'email', messages)}</td><td>{audienceLabel(item.audienceType ?? 'newsletter', messages)}</td><td>{Object.keys(item.translations).length}/{contentLocales.length}</td><td><StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge></td><td>{deliverySummaryLabel(item, messages)}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/campaigns/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canWrite && item.status === 'draft' ? <AlertDialog trigger={<Button size="sm" variant="danger" aria-label={messages.delete}><Trash2 size={16} aria-hidden="true" />{messages.delete}</Button>} title={messages.deleteNewsletterTitle} description={messages.deleteNewsletterDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}</div></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={8}>{messages.noContent}</td></tr> : null}</tbody>
+        <tbody>{items.map((item) => <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/campaigns/${item.id}`}>{item.name}</Link></td><td>{channelLabel(item.channel ?? 'email', messages)}</td><td>{audienceLabel(item.audienceType ?? 'newsletter', messages)}</td><td>{Object.keys(item.translations).length}/{contentLocales.length}</td><td><StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge></td><td>{deliverySummaryLabel(item, messages)}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/campaigns/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canWrite ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={messages.deleteNotificationTitle} description={messages.deleteNotificationDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}</div></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={8}>{messages.noContent}</td></tr> : null}</tbody>
       </table>
     </DataTableFrame>
   </section>

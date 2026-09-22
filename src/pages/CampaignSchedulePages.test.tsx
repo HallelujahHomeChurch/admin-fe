@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/auth-context'
 import { LocaleProvider } from '../preferences/locale-context'
-import { CampaignScheduleEditorPage } from './CampaignSchedulePages'
+import { CampaignScheduleEditorPage, CampaignSchedulesPage } from './CampaignSchedulePages'
 
 vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
 
@@ -17,6 +17,12 @@ function renderEditor() {
   ], { initialEntries: ['/campaign-schedules/new'] })
   render(<RouterProvider router={router} />)
   return router
+}
+
+function renderList() {
+  render(<RouterProvider router={createMemoryRouter([
+    { path: '/campaign-schedules', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignSchedulesPage /></ToastProvider></LocaleProvider> },
+  ], { initialEntries: ['/campaign-schedules'] })} />)
 }
 
 describe('campaign schedule discard navigation', () => {
@@ -63,5 +69,16 @@ describe('campaign schedule discard navigation', () => {
     expect(screen.getByRole('button', { name: /Timezone/ })).toHaveTextContent('Taipei')
     expect(document.querySelector('input[type="datetime-local"]')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Send time/ })).toBeInTheDocument()
+  })
+})
+
+describe('campaign schedule list actions', () => {
+  it('uses an icon-only delete action', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      cmsApi: { listCampaignSchedules: vi.fn().mockResolvedValue([{ id: 'schedule-1', version: 1, name: 'Weekly', scheduleType: 'cron', runAt: null, channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [], cronExpression: '0 9 * * 2', timezone: 'Asia/Taipei', enabled: true, nextRunAt: null, lastRunAt: null, translations: { 'zh-Hant': { subject: 'Weekly', body: 'Body' } }, createdBy: 'user-1', createdAt: '', updatedAt: '' }]) },
+      profile: { permissions: ['campaigns:read', 'campaigns:write'] },
+    } as never)
+    renderList()
+    expect(await screen.findByRole('button', { name: 'Delete' })).toHaveTextContent('')
   })
 })

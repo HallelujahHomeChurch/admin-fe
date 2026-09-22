@@ -30,16 +30,17 @@ describe('admin layout styles', () => {
     expect(styles).toMatch(/@media \(max-width: 760px\)[\s\S]*\.mobile-action-label[\s\S]*display:\s*none/)
   })
 
-  it('keeps save, publish, and delete actions text-visible on desktop', () => {
+  it('keeps editor actions labeled and table deletes icon-only', () => {
     for (const source of pageSources) {
-      expect(source).not.toMatch(/<IconButton[\s\S]{0,240}icon=\{<(?:Save|Send|Trash2)\b/)
+      expect(source).not.toMatch(/<IconButton[\s\S]{0,240}icon=\{<(?:Save|Send)\b/)
       const icons = [...source.matchAll(/<(?:Save|Send|Trash2)\b/g)]
       const labeledButtons = [...source.matchAll(/<(?:Save|Send|Trash2)\b[^>]*\/>[\s\S]{0,160}?(?:mobile-action-label|\{(?:messages|labels)\.[^}]+\})[\s\S]{0,80}?<\/Button>/g)]
       const rowDeleteButtons = [...source.matchAll(/className="table-icon-action table-icon-action--danger"[\s\S]{0,180}?<Trash2\b/g)]
+      const iconDeleteButtons = [...source.matchAll(/<IconButton[^>]*aria-label=\{messages\.delete\}[^>]*icon=\{<Trash2\b/g)]
       if (source.includes('organization-settings-heading')) {
         expect(source).toContain('aria-label={editing ? labels.save : labels.edit}')
         expect(labeledButtons).toHaveLength(icons.length - 1)
-      } else expect(labeledButtons.length + rowDeleteButtons.length).toBe(icons.length)
+      } else expect(labeledButtons.length + rowDeleteButtons.length + iconDeleteButtons.length).toBe(icons.length)
     }
   })
 
