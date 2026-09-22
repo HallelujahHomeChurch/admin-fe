@@ -1129,6 +1129,7 @@ describe('App', () => {
 		const editLink = await screen.findByRole('link', { name: 'View bulletin 2026-07-13' })
 		expect(editLink).toHaveAttribute('href', '/content/bulletins/bulletin-2026-07-13')
 		expect(editLink).toBeVisible()
+		expect(screen.getAllByRole('button', { name: 'Delete' }).every((button) => button.textContent === '')).toBe(true)
 	})
 
 	it('uploads and publishes a localized weekly bulletin', async () => {
@@ -1184,7 +1185,6 @@ describe('App', () => {
 			id: 'bulletin-publishing',
 			issueDate: '2026-07-27',
 			status: 'publishing' as const,
-			notificationStatus: 'pending' as const,
 			version: 2,
 			createdBy: 'admin-1',
 			updatedBy: 'admin-1',

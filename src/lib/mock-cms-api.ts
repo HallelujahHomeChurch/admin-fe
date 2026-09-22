@@ -1,4 +1,4 @@
-import type {StatementNotificationRequest, StatementNotificationBatch} from '@hallelujahhomechurch/hhc-web-client'
+import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
@@ -30,17 +30,17 @@ const siteLocales = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'] as const
 const initialBulletins: BulletinIssue[] = [
   {
     id: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
-    createdBy: 'admin-1', updatedBy: 'admin-1', notificationStatus: 'not_requested',
+    createdBy: 'admin-1', updatedBy: 'admin-1',
     versions: [{ id: 'version-1', issueId: 'bulletin-2026-07-13', locale: 'zh-Hant', title: '2026-07-13 週報', subtitle: '', pdfAssetId: 'asset-1', pdfFileName: 'weekly-2026-07-13.pdf', status: 'draft', version: 1, createdAt: now, updatedAt: now }],
   },
   {
     id: 'bulletin-2026-07-06', issueNumber: 1731, issueDate: '2026-07-06', status: 'published', version: 3, publishedAt: now, createdAt: now, updatedAt: now,
-    createdBy: 'admin-1', updatedBy: 'admin-1', notificationStatus: 'queued',
+    createdBy: 'admin-1', updatedBy: 'admin-1',
     versions: [{ id: 'version-2', issueId: 'bulletin-2026-07-06', locale: 'zh-Hant', title: '2026-07-06 週報', subtitle: '', pdfAssetId: 'asset-2', pdfFileName: 'weekly-2026-07-06.pdf', status: 'published', version: 2, publishedAt: now, createdAt: now, updatedAt: now }],
   },
   {
     id: 'bulletin-2026-06-29', issueNumber: 1730, issueDate: '2026-06-29', status: 'unpublish_failed', version: 4, createdAt: now, updatedAt: now,
-    createdBy: 'admin-1', updatedBy: 'admin-1', notificationStatus: 'failed',
+    createdBy: 'admin-1', updatedBy: 'admin-1',
     versions: [{ id: 'version-3', issueId: 'bulletin-2026-06-29', locale: 'en', title: '2026-06-29 Weekly', subtitle: '', pdfAssetId: 'asset-3', pdfFileName: 'weekly-2026-06-29.pdf', status: 'unpublish_failed', workflowStatus: 'failed', workflowError: 'Asset grant could not be revoked.', version: 3, createdAt: now, updatedAt: now }],
   },
 ]
@@ -201,7 +201,7 @@ export class MockCmsApi {
   }
   async createCampaign(input: CampaignInput) { const item: Campaign = { ...structuredClone(input), id: crypto.randomUUID(), version: 1, status: 'draft', recipientCount: 0, createdBy: 'admin-1', createdAt: now, updatedAt: now }; campaigns.unshift(item); return structuredClone(item) }
   async updateCampaign(id: string, input: CampaignInput) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, structuredClone(input), { version: (item.version ?? 0) + 1, updatedAt: now }); return structuredClone(item) }
-  async deleteCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); campaigns = campaigns.filter((value) => value.id !== id) }
+  async deleteCampaign(id: string) { findCampaign(id); campaigns = campaigns.filter((value) => value.id !== id) }
   async sendCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, { status: 'queued' as const, recipientCount: 12, queuedAt: now, updatedAt: now }); return structuredClone(item) }
   async listCampaignDeliveries(id: string, page = 1, perPage = 20) { const item = findCampaign(id); const sent = item.status === 'completed' ? item.recipientCount : 0; const failed = item.status === 'failed' || item.status === 'completed_with_failures' ? 1 : 0; return { items: [], page, perPage, total: sent + failed, campaignStatus: item.status, summary: { total: sent + failed, pending: 0, processing: 0, submitted: 0, sent, failed, suppressed: 0 } } }
   async retryFailedCampaignDeliveries(id: string) { const item = findCampaign(id); Object.assign(item, { status: 'queued' as const, updatedAt: now }); return structuredClone(item) }
@@ -250,7 +250,7 @@ export class MockCmsApi {
   async createBulletin(issueNumber: number, issueDate: string) {
     const existing = bulletins.find((item) => item.issueDate === issueDate)
     if (existing) return structuredClone(existing)
-    const issue: BulletinIssue = { id: `bulletin-${issueDate}`, issueNumber, issueDate, status: 'draft', notificationStatus: 'not_requested', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now, versions: [] }
+    const issue: BulletinIssue = { id: `bulletin-${issueDate}`, issueNumber, issueDate, status: 'draft', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now, versions: [] }
     bulletins.unshift(issue)
     return structuredClone(issue)
   }
@@ -297,14 +297,13 @@ export class MockCmsApi {
   }
   async getBulletinAssetStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'not_required' as const, retryable: false } }
   async retryBulletinAssetScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'not_required' as const, retryable: false } }
-  async publishBulletin(id: string, version: number, locale: BulletinLocale, options?: { notifySubscribers?: boolean }) {
+  async publishBulletin(id: string, version: number, locale: BulletinLocale, _options?: { notifySubscribers?: boolean }) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
     const localized = issue.versions.find((item) => item.locale === locale)
     if (!localized) throw new Error('not_publishable')
     issue.version++
     issue.status = 'publishing'
-    if (options?.notifySubscribers) issue.notificationStatus = 'pending'
     localized.status = 'publishing'
     localized.workflowStatus = 'waiting_asset_scan'
     return { id: `workflow-${id}-${locale}`, status: 'waiting_asset_scan' }
@@ -386,19 +385,9 @@ export class MockCmsApi {
     return structuredClone(item)
   }
   async updatePage(id: string, version: number, input: PageWriteInput) { const item = findContent('pages', id); if (item.version !== version) throw new Error('precondition_failed'); const next = structuredClone(input); Object.assign(item, next, { translations: next.translations.map((translation) => ({ ...translation, title: translation.bodyJson.data.heroTitle })), status: 'draft', version: item.version + 1, updatedAt: now }); return structuredClone(item) }
-  async publishContent(module: PublicationContentModule, id: string, version: number, notification?: StatementNotificationRequest) {
+  async publishContent(module: PublicationContentModule, id: string, version: number, _notification?: StatementNotificationRequest) {
     const item = await this.changeContentStatus(module, id, version, 'published')
-    if (notification) await this.requestStatementNotification(id, item.version, item.version, notification)
     return item
-  }
-  private statementBatches: StatementNotificationBatch[] = []
-  async listStatementNotifications(id: string) { return structuredClone(this.statementBatches.filter((batch) => batch.contentId === id)) }
-  async previewStatementNotification(id: string, input: StatementNotificationRequest) { return {subject: input.subject, body: input.body, href: `/zh-Hant/statements/${findContent('news', id).slug}`, channels: input.channels, eligibleCounts: Object.fromEntries(input.channels.map((channel) => [channel, 0]))} }
-  async requestStatementNotification(id: string, version: number, publishedVersion: number, input: StatementNotificationRequest) {
-    const item = findContent('news', id)
-    if (item.version !== version || item.publishedVersion !== publishedVersion) throw new Error('precondition_failed')
-    for (const channel of input.channels) if (!this.statementBatches.some((batch) => batch.contentId === id && batch.requestId === input.requestId && batch.channel === channel)) this.statementBatches.push({id: crypto.randomUUID(), contentId: id, publishedVersion, requestId: input.requestId, channel, status: 'queued', subject: input.subject, body: input.body, href: `/zh-Hant/${item.kind === 'statement' ? 'statements' : 'news'}/${item.slug}`, createdAt: new Date().toISOString()})
-    return this.listStatementNotifications(id)
   }
   async endStatementPopup(id: string, version: number) {
     const item = findContent('news', id)

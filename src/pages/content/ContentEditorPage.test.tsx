@@ -33,9 +33,6 @@ const item = {
 }
 
 const cmsApi = {
-  previewStatementNotification: vi.fn(),
-  requestStatementNotification: vi.fn(),
-  listStatementNotifications: vi.fn().mockResolvedValue([]),
   listContent: vi.fn(),
   getContent: vi.fn(),
   createContent: vi.fn(),
@@ -382,7 +379,6 @@ describe('typed content routes', () => {
     render(<Providers><MemoryRouter><StatementPublicationPanel item={content} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
     expect(screen.getByRole('link',{name:'Public page'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/statements/summer-gathering')
     expect(screen.queryByText('Notification batches')).not.toBeInTheDocument()
-    expect(cmsApi.listStatementNotifications).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', {name:'End popup now'})).not.toBeInTheDocument()
   })
 
@@ -395,7 +391,6 @@ describe('typed content routes', () => {
     const dialog = await screen.findByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button',{name:'Publish'}))
     await waitFor(() => expect(cmsApi.publishContent).toHaveBeenCalledWith('news','news-1',1,expect.objectContaining({channels:['email','web_push'],subject:'Summer gathering'})))
-    expect(cmsApi.previewStatementNotification).not.toHaveBeenCalled()
   })
 
   it('renders a typed list with create and manage routes', async () => {
@@ -406,6 +401,7 @@ describe('typed content routes', () => {
     const cells = screen.getByRole('row', { name: /summer gathering/i }).querySelectorAll('td')
     expect(cells[2]).toHaveTextContent('Draft')
     expect(cells[3]).toHaveTextContent('2026-07-13')
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveTextContent('')
     expect(screen.queryByLabelText('Slug')).not.toBeInTheDocument()
   })
 
