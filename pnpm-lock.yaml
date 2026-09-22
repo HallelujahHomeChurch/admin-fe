@@ -12,8 +12,8 @@ importers:
         specifier: 1.0.19
         version: 1.0.19
       '@hallelujahhomechurch/hhc-web-client':
-        specifier: 1.0.19
-        version: 1.0.19
+        specifier: 1.0.20
+        version: 1.0.20
       '@hallelujahhomechurch/operations-client':
         specifier: 1.0.18
         version: 1.0.18
@@ -279,8 +279,8 @@ packages:
   '@hallelujahhomechurch/account-client@1.0.19':
     resolution: {integrity: sha512-9War8VG8yVW6TrRGYXXZWBDBvHCpBpkKqf1py3kZsrCIInzyngc+i+5Z+vBIlmiMnN63cbH5VHkRTTNUVh7Daw==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.19/7e13fa63f51e8289ed7372fa323329844fa217b8}
 
-  '@hallelujahhomechurch/hhc-web-client@1.0.19':
-    resolution: {integrity: sha512-EWAMHKWJDwThan2iK0A0OH84y5S0RPgD0i3zTtOemgFVTnn66btr1/0xFvuLP1oAazX8zn8nW4uCkjjxJqMbbA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.19/14ab3e3d4ada45c3d5916829c29133ba6dd1cfc5}
+  '@hallelujahhomechurch/hhc-web-client@1.0.20':
+    resolution: {integrity: sha512-JX1HK0DBz5P+c1MO4c57ME3mpRtyBhyIZY3dOSvollH0BCmi7voa/xgw/TqAdGOpMOFWh/NRHLhaG+AtXCm+aA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.20/ac4744ff6e677aeb332c618569d51e93ec253a14}
 
   '@hallelujahhomechurch/operations-client@1.0.18':
     resolution: {integrity: sha512-ezN2t+zMEEnWLtuOYOJXMjLQIqkK+Wv7UWufqD7Wgk5jJHT3+Rf7fLqt6A6puT36RrF3kDWo6slid3ipHvlzYA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/operations-client/1.0.18/ef4a1bf3f9ed0134be4aae5d44c02783326282b3}
@@ -2042,7 +2042,7 @@ snapshots:
 
   '@hallelujahhomechurch/account-client@1.0.19': {}
 
-  '@hallelujahhomechurch/hhc-web-client@1.0.19':
+  '@hallelujahhomechurch/hhc-web-client@1.0.20':
     dependencies:
       openapi-fetch: 0.15.2
 

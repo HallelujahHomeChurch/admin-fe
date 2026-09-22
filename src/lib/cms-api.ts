@@ -7,9 +7,9 @@ import {
   type BulletinWatermarkInvestigation,
   type BulletinWatermarkInvestigationPage,
   type BulletinWatermarkInvestigationRow,
-  type BulletinIssue as ClientBulletinIssue,
+  type BulletinIssue,
   type BulletinLocale,
-  type BulletinRevision as ClientBulletinRevision,
+  type BulletinRevision,
   type BulletinStatus,
   type BulletinTranslationTargetEdition,
   type CompleteBulletinUploadInput,
@@ -51,7 +51,9 @@ export type {
   BulletinWatermarkInvestigation,
   BulletinWatermarkInvestigationPage,
   BulletinWatermarkInvestigationRow,
+  BulletinIssue,
   BulletinLocale,
+  BulletinRevision,
   BulletinStatus,
   BulletinTranslationTargetEdition,
   CompleteBulletinUploadInput,
@@ -75,9 +77,6 @@ export type {
   HomeBannerUploadInput,
   HomeBannerCompleteInput,
 }
-
-export type BulletinIssue = Omit<ClientBulletinIssue, 'notificationStatus'>
-export type BulletinRevision = Omit<ClientBulletinRevision, 'snapshot'> & { snapshot: BulletinIssue }
 
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed'
 export type CampaignClickBehavior = 'home' | 'url' | 'dismiss'
