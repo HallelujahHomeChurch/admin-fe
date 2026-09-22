@@ -54,7 +54,10 @@ describe('OperationsApi', () => {
     expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/unit-responsibilities', expect.objectContaining({ params: { query: { orgUnitId: 'unit-1', status: 'active' } } }))
     expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/unit-responsibilities', expect.objectContaining({ params: { header: { 'Idempotency-Key': 'responsibility-key' } }, body: { memberId: 'member-1', orgUnitId: 'unit-1' } }))
     expect(raw.DELETE).toHaveBeenCalledWith('/api/admin/operations/unit-responsibilities/{id}', expect.objectContaining({ params: { path: { id: 'responsibility-1' }, header: { 'If-Match': '"4"' } } }))
-    expect(raw.DELETE).toHaveBeenCalledWith('/api/admin/operations/org-memberships/{id}', expect.objectContaining({ body: { endChurchMembership: true } }))
+    expect(raw.DELETE).toHaveBeenCalledWith('/api/admin/operations/org-memberships/{id}', expect.objectContaining({
+      params: expect.objectContaining({ query: { endChurchMembership: true } }),
+    }))
+    expect(raw.DELETE).not.toHaveBeenCalledWith('/api/admin/operations/org-memberships/{id}', expect.objectContaining({ body: expect.anything() }))
     expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/resource-reservations/{reservationId}/approve', expect.objectContaining({
       params: { path: { reservationId: 'reservation-1' }, header: { 'If-Match': '"2"' } },
     }))

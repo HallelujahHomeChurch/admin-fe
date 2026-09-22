@@ -99,6 +99,17 @@ it('keeps two unit leaders in settings and saves contact email', async () => {
   await waitFor(() => expect(operationsApi.updateChurchUnit).toHaveBeenCalledWith('church', 1, expect.objectContaining({ email: 'office@example.org' })))
 })
 
+it('shows the selected responsible person immediately', async () => {
+  operationsApi.listChurchUnitMemberCandidates.mockResolvedValue([{ id: 'leader-1', account: { displayName: 'Alice', email: 'alice@example.test' } }])
+  mount()
+  await userEvent.click(await screen.findByRole('button', { name: 'Unit settings' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Members: Assign responsible person' }))
+  const picker = await screen.findByRole('searchbox', { name: 'Members' })
+  expect(picker).toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('option', { name: /Alice/ }))
+  expect(await screen.findByRole('button', { name: 'Members: Alice' })).toBeInTheDocument()
+})
+
 it('renders Pencil then compact Trash and removes a non-final binding without a dialog', async () => {
   operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', memberId: 'member', orgUnitId: 'church', version: 2 }])
   mount()
@@ -128,7 +139,7 @@ it('keeps the final-binding dialog open when confirmation becomes stale', async 
   await userEvent.click(await screen.findByRole('button', { name: 'Revoke Member' }))
   const dialog = await screen.findByRole('dialog', { name: 'Revoke' })
   await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }))
-  expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not remove this affiliation')
   expect(dialog).toBeInTheDocument()
 })
 
