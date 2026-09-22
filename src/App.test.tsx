@@ -515,6 +515,17 @@ describe('App', () => {
     expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
 
+  it('allows investigators to open the standalone bulletin investigation route', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+      id: 'investigator', email: 'investigator@alive.org.tw', permissions: ['cms:bulletins:investigate'],
+    })
+    window.history.pushState({}, '', '/content/bulletins/investigations')
+    render(<App config={{mockApi: true}}/>)
+
+    expect(await screen.findByRole('heading', {level: 1, name: 'Bulletin investigations'})).toBeInTheDocument()
+    expect(screen.getByRole('button', {name: 'Upload'})).toBeInTheDocument()
+  })
+
   it('makes Page settings the first Website content destination and removes legacy settings routes', async () => {
     window.history.pushState({}, '', '/content/pages')
     render(<App config={{ mockApi: true }} />)

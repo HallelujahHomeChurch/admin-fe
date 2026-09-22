@@ -36,6 +36,7 @@ describe('canonical Admin access control', () => {
       '/content/pages': 'cms:pages:read',
       '/content/news': 'cms:news:read',
       '/content/bulletins': 'cms:bulletins:read',
+      '/content/bulletins/investigations': 'cms:bulletins:investigate',
       '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
       '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
       '/operations/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
@@ -49,6 +50,9 @@ describe('canonical Admin access control', () => {
       expect(hasConsoleAccess(profile([removed]), { status: 'unavailable' })).toBe(false)
     }
     expect(hasCapability(profile(['cms:bulletins:read']), routeCapabilities['/content/bulletins'])).toBe(true)
+    expect(hasCapability(profile(['cms:bulletins:investigate']), routeCapabilities['/content/bulletins/investigations'])).toBe(true)
+    expect(hasCapability(profile(['cms:bulletins:read']), routeCapabilities['/content/bulletins/investigations'])).toBe(false)
+    expect(hasConsoleAccess(profile(['cms:bulletins:investigate']), {status: 'unavailable'})).toBe(true)
     expect(hasCapability(profile(['cms:bulletins:read']), routeCapabilities['/content/news'])).toBe(false)
     expect(hasCapability(profile(['cms:bulletins:read']), routeCapabilities['/content/pages'])).toBe(false)
   })
@@ -89,6 +93,7 @@ describe('canonical Admin access control', () => {
   it('selects the first authorized landing route without exposing siblings', () => {
     expect(firstAuthorizedAdminRoute(profile(['*']), { status: 'unavailable' })).toBe('/')
     expect(firstAuthorizedAdminRoute(profile(['cms:bulletins:read']), { status: 'unavailable' })).toBe('/content/bulletins')
+    expect(firstAuthorizedAdminRoute(profile(['cms:bulletins:investigate']), {status: 'unavailable'})).toBe('/content/bulletins/investigations')
     expect(firstAuthorizedAdminRoute(profile(['audit:read']), { status: 'unavailable' })).toBe('/audit')
     expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, false)).toBeNull()
     expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, true)).toBe('/data-requests')

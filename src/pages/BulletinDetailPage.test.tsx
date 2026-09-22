@@ -105,6 +105,25 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByText('No PDF attached')).not.toBeInTheDocument()
   })
 
+  it('shows the investigate action immediately left of create only with investigate access', async () => {
+    vi.mocked(useAuth).mockReturnValue({cmsApi, profile: {permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:investigate']}} as never)
+    render(<Providers><MemoryRouter initialEntries={['/content/bulletins']}><CmsPage /></MemoryRouter></Providers>)
+
+    await screen.findByRole('link', {name: /view bulletin/i})
+    const actions = screen.getByRole('button', {name: 'Investigate'}).parentElement!
+    expect(within(actions).getAllByRole('button').map((button) => button.textContent)).toEqual(['Investigate', 'Create'])
+    expect(screen.getByRole('button', {name: 'Investigate'}).querySelector('svg')).not.toBeNull()
+  })
+
+  it('removes investigation controls from the bulletin detail page', async () => {
+    vi.mocked(useAuth).mockReturnValue({cmsApi, profile: {permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:investigate']}} as never)
+    renderDetail()
+
+    await screen.findByRole('heading', {name: 'Issue 1732'})
+    expect(screen.queryByRole('heading', {name: /Document issuance investigation/})).not.toBeInTheDocument()
+    expect(cmsApi.listBulletinWatermarkInvestigations).not.toHaveBeenCalled()
+  })
+
   it('does not offer whole-issue deletion for legacy bulletin data from the list', async () => {
     const legacyVersion = { ...issue.versions[0], id: 'version-ja', locale: 'ja', title: 'Legacy Japanese' }
     cmsApi.listBulletins.mockResolvedValue({ data: [{ ...issue, versions: [...issue.versions, legacyVersion] }], meta: { page: 1, pageSize: 20, total: 1 } })

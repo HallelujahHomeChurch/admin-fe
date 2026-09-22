@@ -2,6 +2,7 @@ import type {StatementNotificationRequest, StatementNotificationBatch} from '@ha
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
+  BulletinWatermarkInvestigationRow,
   BulletinLocale,
   BulletinTranslationTargetEdition,
   BulletinStatus,
@@ -71,6 +72,12 @@ const initialContentItems: ContentItem[] = [
 ]
 
 let bulletins = structuredClone(initialBulletins)
+const initialBulletinInvestigations: BulletinWatermarkInvestigationRow[] = [
+  {id: 'investigation-matched', requestedIssue: {issueId: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13'}, actualIssue: {issueId: 'bulletin-2026-07-06', issueNumber: 1731, issueDate: '2026-07-06'}, resolvedLocale: 'zh-Hant', resolvedRevision: 2, status: 'completed', result: 'matched', matchMethod: 'output_sha256', createdAt: '2026-07-13T03:00:00Z', issuedAt: '2026-07-06T01:00:00Z', submittedBy: {id: 'admin-1', available: true, displayName: 'HHC Admin', email: 'admin@alive.org.tw'}, matchedAccount: {id: 'member-1', available: true, displayName: '王小明', email: 'member@example.test', canNavigate: true}},
+  {id: 'investigation-inconclusive', requestedIssue: {issueId: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13'}, resolvedLocale: 'zh-Hant', resolvedRevision: 1, status: 'completed', result: 'inconclusive', reasonCode: 'watermark_inconclusive', createdAt: '2026-07-13T02:00:00Z', submittedBy: {id: 'admin-1', available: true, displayName: 'HHC Admin'}},
+  {id: 'investigation-conflict', requestedIssue: {issueId: 'bulletin-2026-07-06', issueNumber: 1731, issueDate: '2026-07-06'}, resolvedLocale: 'zh-Hant', resolvedRevision: 2, status: 'completed', result: 'conflict', reasonCode: 'evidence_conflict', createdAt: '2026-07-13T01:00:00Z', submittedBy: {id: 'admin-1', available: true, displayName: 'HHC Admin'}},
+]
+let bulletinInvestigations = structuredClone(initialBulletinInvestigations)
 let contentItems = structuredClone(initialContentItems)
 const initialCampaigns: Campaign[] = [{
   id: '6d387ca2-dfa0-4713-8fa5-490c1c9f8304', version: 1, name: '八月電子報', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [],
@@ -100,6 +107,7 @@ const newsImageUsages = new Map<string, 'detail' | 'home' | 'inline'>()
 
 export function resetMockCmsApi() {
   bulletins = structuredClone(initialBulletins)
+  bulletinInvestigations = structuredClone(initialBulletinInvestigations)
   contentItems = structuredClone(initialContentItems)
   campaigns = structuredClone(initialCampaigns)
   campaignSchedules = structuredClone(initialCampaignSchedules)
@@ -206,8 +214,18 @@ export class MockCmsApi {
   async updateCampaignSchedule(id: string, input: CampaignScheduleInput) { const item = findCampaignSchedule(id); Object.assign(item, structuredClone(input), { version: (item.version ?? 0) + 1, nextRunAt: input.enabled ? input.runAt ?? now : null, updatedAt: now }); return structuredClone(item) }
   async deleteCampaignSchedule(id: string) { findCampaignSchedule(id); campaignSchedules = campaignSchedules.filter((value) => value.id !== id) }
   async listBulletinWatermarkVersions(_issueId: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkVersion[]> { return [] }
-  async listBulletinWatermarkInvestigations(_issueId: string, _params: {cursor?: string; limit?: number; signal?: AbortSignal} = {}): Promise<import('./cms-api').BulletinWatermarkInvestigationPage> { return {items: []} }
-  async createBulletinWatermarkInvestigation(_input: import('./cms-api').BulletinWatermarkInvestigationInput, _files: Blob[], _key: string, _signal?: AbortSignal): Promise<{id: string}> { throw new CmsApiError(503, 'mock_no_issuance', 'No synthetic issuance record') }
+  async listBulletinWatermarkInvestigations(params: {cursor?: string; limit?: number; signal?: AbortSignal} = {}): Promise<import('./cms-api').BulletinWatermarkInvestigationPage> {
+    const start = params.cursor ? Math.max(0, bulletinInvestigations.findIndex((item) => item.id === params.cursor) + 1) : 0
+    const limit = params.limit ?? 50
+    const items = bulletinInvestigations.slice(start, start + limit)
+    return {items: structuredClone(items), nextCursor: start + limit < bulletinInvestigations.length ? items.at(-1)?.id : undefined}
+  }
+  async createBulletinWatermarkInvestigation(input: import('./cms-api').BulletinWatermarkInvestigationInput, _files: Blob[], _key: string, _signal?: AbortSignal): Promise<{id: string}> {
+    const issue = findBulletin(input.issueId)
+    const id = crypto.randomUUID()
+    bulletinInvestigations.unshift({id, requestedIssue: {issueId: issue.id, issueNumber: issue.issueNumber, issueDate: issue.issueDate}, resolvedLocale: 'zh-Hant', resolvedRevision: 1, status: 'queued', createdAt: new Date().toISOString(), submittedBy: {id: 'admin-1', available: true, displayName: 'HHC Admin', email: 'admin@alive.org.tw'}})
+    return {id}
+  }
   async getBulletinWatermarkInvestigation(_id: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkInvestigation> { throw new CmsApiError(404, 'not_found', 'No synthetic investigation') }
   async lookupBulletinWatermark(_code: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkLookup> { throw new CmsApiError(404, 'watermark_not_found', 'No synthetic issuance record') }
   async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
