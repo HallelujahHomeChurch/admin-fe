@@ -49,8 +49,13 @@ export function BulletinWatermarkLookup() {
   const [submitError, setSubmitError] = useState('')
   const retryKey = useRef<string | null>(null)
   const stopPolling = useRef<(() => void) | null>(null)
+  const createController = useRef<AbortController | null>(null)
+  const mounted = useRef(true)
+  const fileGeneration = useRef(0)
+  const fileSequence = useRef(0)
+  const pendingFiles = useRef<UploadEntry[]>([])
   const currentPage = pages[pageIndex] ?? {items: []}
-  const canSubmit = Boolean(selectedIssue && files.length && files.every((item) => !item.error) && !isSubmitting)
+  const canSubmit = Boolean(selectedIssue && files.length && files.length <= MAX_FILES && files.reduce((total, item) => total + item.size, 0) <= MAX_BYTES && files.every((item) => !item.error) && !isSubmitting)
   const issueItems = useMemo(() => issues.map((issue) => ({id: issue.id, label: issueLabel(issue), description: issue.versions.find((version) => version.locale === 'zh-Hant')?.title})), [issues])
 
   const loadFirstPage = useCallback(async (signal?: AbortSignal) => {
@@ -92,11 +97,20 @@ export function BulletinWatermarkLookup() {
     }
   }, [cmsApi, isOpen, issueQuery])
 
-  useEffect(() => () => stopPolling.current?.(), [])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      createController.current?.abort()
+      stopPolling.current?.()
+    }
+  }, [])
 
   if (!hasPermission(profile, 'cms:bulletins:investigate')) return null
 
   function resetDialog() {
+    fileGeneration.current += 1
+    pendingFiles.current = []
     setIssueQuery('')
     setIssues([])
     setSelectedIssue(undefined)
@@ -111,8 +125,17 @@ export function BulletinWatermarkLookup() {
   }
 
   async function addFiles(added: File[]) {
-    const checked = await Promise.all(added.map(async (file, index): Promise<UploadEntry> => {
-      const item = {id: `${crypto.randomUUID()}:${index}`, name: file.name, size: file.size, type: file.type, file}
+    const generation = fileGeneration.current
+    let totalBytes = pendingFiles.current.reduce((total, item) => total + item.size, 0)
+    const accepted = added.slice(0, MAX_FILES - pendingFiles.current.length).filter((file) => {
+      if (totalBytes + file.size > MAX_BYTES) return false
+      totalBytes += file.size
+      return true
+    }).map((file): UploadEntry => ({id: `${crypto.randomUUID()}:${fileSequence.current++}`, name: file.name, size: file.size, type: file.type, file}))
+    if (!accepted.length) return
+    pendingFiles.current = [...pendingFiles.current, ...accepted]
+    const checked = await Promise.all(accepted.map(async (item): Promise<UploadEntry> => {
+      const {file} = item
       if (!['image/png', 'image/jpeg', 'application/pdf'].includes(file.type) || file.size < 1) return {...item, error: copy.invalidType}
       if (file.type === 'application/pdf') return item
       try {
@@ -124,18 +147,22 @@ export function BulletinWatermarkLookup() {
         return {...item, error: copy.invalidImage}
       }
     }))
+    if (!mounted.current || generation !== fileGeneration.current) return
     setFiles((current) => [...current, ...checked])
     setSubmitError('')
     retryKey.current = null
   }
 
   async function submit() {
-    if (!canSubmit || !selectedIssue) return
+    if (!canSubmit || !selectedIssue || createController.current) return
     setSubmitting(true)
     setSubmitError('')
     retryKey.current ??= crypto.randomUUID()
+    const controller = new AbortController()
+    createController.current = controller
     try {
-      const created = await cmsApi.createBulletinWatermarkInvestigation({issueId: selectedIssue.id}, files.map((item) => item.file), retryKey.current)
+      const created = await cmsApi.createBulletinWatermarkInvestigation({issueId: selectedIssue.id}, files.map((item) => item.file), retryKey.current, controller.signal)
+      if (!mounted.current || controller.signal.aborted) return
       const optimistic: BulletinWatermarkInvestigationRow = {id: created.id, requestedIssue: {issueId: selectedIssue.id, issueNumber: selectedIssue.issueNumber, issueDate: selectedIssue.issueDate}, resolvedLocale: '—', resolvedRevision: 1, status: 'queued', createdAt: new Date().toISOString(), submittedBy: {id: profile!.id, available: true, displayName: profile!.email}}
       setPages((current) => [{items: [optimistic, ...(current[0]?.items ?? []).filter((row) => row.id !== created.id)], nextCursor: current[0]?.nextCursor}, ...current.slice(1)])
       setPageIndex(0)
@@ -146,20 +173,21 @@ export function BulletinWatermarkLookup() {
         poll: async (signal) => {
           const page = await cmsApi.listBulletinWatermarkInvestigations({limit: 50, signal})
           const job = page.items.find((row) => row.id === created.id)
-          setPages((current) => [{...page, items: job ? page.items : [optimistic, ...page.items]}, ...current.slice(1)])
+          if (mounted.current) setPages((current) => [{...page, items: job ? page.items : [optimistic, ...page.items]}, ...current.slice(1)])
           return !job || job.status === 'queued' || job.status === 'running'
         },
         onError: () => {
-          setLoadError(copy.loadError)
+          if (mounted.current) setLoadError(copy.loadError)
           stopPolling.current?.()
         },
-        onTimeout: () => setLoadError(copy.timeout),
+        onTimeout: () => { if (mounted.current) setLoadError(copy.timeout) },
       })
       stopPolling.current = stop
-    } catch {
-      setSubmitError(copy.submitError)
+    } catch (error) {
+      if (mounted.current && !isAbortError(error)) setSubmitError(copy.submitError)
     } finally {
-      setSubmitting(false)
+      if (createController.current === controller) createController.current = null
+      if (mounted.current) setSubmitting(false)
     }
   }
 
@@ -197,7 +225,7 @@ export function BulletinWatermarkLookup() {
     </DataTableFrame>
     <Modal isOpen={isOpen} onOpenChange={changeOpen}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{copy.dialogTitle}</Modal.Heading></Modal.Header><Modal.Body className="investigation-dialog-grid">
       <SearchableSelect label={copy.issue} placeholder={copy.chooseIssue} selectedKey={selectedIssue?.id} selectedLabel={selectedIssue ? issueLabel(selectedIssue) : undefined} inputValue={issueQuery} items={issueItems} isLoading={isLoadingIssues} emptyText={copy.noIssues} loadingText={copy.loadingIssues} onInputChange={setIssueQuery} onSelectionChange={(id) => {setSelectedIssue(issues.find((issue) => issue.id === id)); retryKey.current = null}}/>
-      <FileUploadField label={copy.files} description={copy.fileHint} accept="image/png,image/jpeg,application/pdf" items={files} maxFiles={MAX_FILES} maxTotalBytes={MAX_BYTES} isDisabled={isSubmitting} labels={{add: copy.addFiles, drop: copy.dropFiles, selectedFiles: copy.selectedFiles, tooManyFiles: copy.tooManyFiles, totalSizeExceeded: copy.totalSizeExceeded, filesAdded: copy.filesAdded, fileRemoved: copy.fileRemoved}} removeLabel={(item) => copy.removeFile(item.name)} onFilesAdded={(added) => void addFiles(added)} onRemove={(id) => {setFiles((current) => current.filter((item) => item.id !== id)); retryKey.current = null}}/>
+      <FileUploadField label={copy.files} description={copy.fileHint} accept="image/png,image/jpeg,application/pdf" items={files} maxFiles={MAX_FILES} maxTotalBytes={MAX_BYTES} isDisabled={isSubmitting} labels={{add: copy.addFiles, drop: copy.dropFiles, selectedFiles: copy.selectedFiles, tooManyFiles: copy.tooManyFiles, totalSizeExceeded: copy.totalSizeExceeded, filesAdded: copy.filesAdded, fileRemoved: copy.fileRemoved}} removeLabel={(item) => copy.removeFile(item.name)} onFilesAdded={(added) => void addFiles(added)} onRemove={(id) => {pendingFiles.current = pendingFiles.current.filter((item) => item.id !== id); setFiles((current) => current.filter((item) => item.id !== id)); retryKey.current = null}}/>
       {submitError ? <p role="alert">{submitError}</p> : null}
     </Modal.Body><Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary" isDisabled={isSubmitting}>{copy.cancel}</Button><Button isPending={isSubmitting} isDisabled={!canSubmit} onPress={() => void submit()}>{copy.confirm}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
   </section>

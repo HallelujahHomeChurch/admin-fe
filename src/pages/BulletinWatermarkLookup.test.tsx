@@ -28,6 +28,12 @@ const row = {
   matchedAccount: {id: 'account-1', available: true, displayName: 'Member User', email: 'member@example.test', canNavigate: true},
 } as const
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise })
+  return {promise, resolve}
+}
+
 function auth(permissions = ['cms:bulletins:investigate']) {
   vi.mocked(useAuth).mockReturnValue({
     cmsApi: {createBulletinWatermarkInvestigation: create, listBulletinWatermarkInvestigations: list, listBulletins},
@@ -71,7 +77,7 @@ it('renders the independent history page with requested and identified issues', 
   expect(await screen.findByRole('heading', {name: '週報查核'})).toBeVisible()
   expect(screen.getByRole('button', {name: '返回'})).toBeVisible()
   expect(screen.getByRole('button', {name: '上傳'})).toBeVisible()
-  expect(screen.getByText('#1738 · 2026-08-24')).toBeVisible()
+  expect(await screen.findByText('#1738 · 2026-08-24')).toBeVisible()
   expect(screen.getByText('#1737 · 2026-08-17')).toBeVisible()
   expect(screen.getByText('辨識結果與送查期數不同')).toBeVisible()
   expect(screen.getByText('Member User')).toBeVisible()
@@ -104,6 +110,7 @@ it('requires an issue and valid files, then submits all files without a locale',
     {issueId: 'issue-1738'},
     expect.arrayContaining([expect.any(File), expect.any(File)]),
     'retry-key',
+    expect.any(AbortSignal),
   ))
   expect(await screen.findByText('Member User')).toBeVisible()
 })
@@ -139,6 +146,61 @@ it('reuses the idempotency key when an uncertain create is retried', async () =>
 
   await waitFor(() => expect(create).toHaveBeenCalledTimes(2))
   expect(create.mock.calls[0]![2]).toBe(create.mock.calls[1]![2])
+})
+
+it('does not restore files whose validation finishes after the dialog closes', async () => {
+  const user = userEvent.setup()
+  const bitmap = deferred<{width: number; height: number; close: ReturnType<typeof vi.fn>}>()
+  vi.mocked(createImageBitmap).mockReturnValueOnce(bitmap.promise as never)
+  render(view())
+  await user.click(await screen.findByRole('button', {name: '上傳'}))
+
+  fireEvent.change(screen.getByLabelText('查核檔案', {selector: 'input'}), {target: {files: [new File(['png'], 'late.png', {type: 'image/png'})]}})
+  await waitFor(() => expect(createImageBitmap).toHaveBeenCalledTimes(1))
+  await user.click(screen.getByRole('button', {name: '取消'}))
+  bitmap.resolve({width: 600, height: 600, close: vi.fn()})
+  await user.click(screen.getByRole('button', {name: '上傳'}))
+
+  await waitFor(() => expect(screen.queryByText('late.png')).not.toBeInTheDocument())
+})
+
+it('never accepts more than five files across concurrent validation batches', async () => {
+  const user = userEvent.setup()
+  const bitmaps = Array.from({length: 6}, () => deferred<{width: number; height: number; close: ReturnType<typeof vi.fn>}>())
+  let bitmapIndex = 0
+  vi.mocked(createImageBitmap).mockImplementation(() => bitmaps[bitmapIndex++]!.promise as never)
+  render(view())
+  await user.click(await screen.findByRole('button', {name: '上傳'}))
+  const input = screen.getByLabelText('查核檔案', {selector: 'input'})
+
+  fireEvent.change(input, {target: {files: Array.from({length: 3}, (_, index) => new File(['png'], `first-${index}.png`, {type: 'image/png'}))}})
+  await waitFor(() => expect(createImageBitmap).toHaveBeenCalledTimes(3))
+  fireEvent.change(input, {target: {files: Array.from({length: 3}, (_, index) => new File(['png'], `second-${index}.png`, {type: 'image/png'}))}})
+  await waitFor(() => expect(vi.mocked(createImageBitmap).mock.calls.length).toBeGreaterThanOrEqual(5))
+  for (const bitmap of bitmaps.slice(0, bitmapIndex)) bitmap.resolve({width: 600, height: 600, close: vi.fn()})
+
+  await screen.findByText('first-0.png')
+  await waitFor(() => expect(screen.queryAllByRole('button', {name: /^移除 /})).toHaveLength(5))
+})
+
+it('aborts an in-flight create and never starts polling after unmount', async () => {
+  const user = userEvent.setup()
+  const pendingCreate = deferred<{id: string}>()
+  create.mockReturnValueOnce(pendingCreate.promise)
+  const rendered = render(view())
+  await user.click(await screen.findByRole('button', {name: '上傳'}))
+  await chooseIssue(user)
+  await addFiles([new File(['pdf'], 'bulletin.pdf', {type: 'application/pdf'})])
+  await user.click(screen.getByRole('button', {name: '確定'}))
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+
+  const signal = create.mock.calls[0]![3] as AbortSignal
+  rendered.unmount()
+  pendingCreate.resolve({id: 'job-1'})
+  await Promise.resolve()
+
+  expect(signal.aborted).toBe(true)
+  expect(list).toHaveBeenCalledTimes(1)
 })
 
 it('does not load or render the workspace without investigate access', () => {
