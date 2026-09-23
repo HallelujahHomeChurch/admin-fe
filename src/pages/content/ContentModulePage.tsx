@@ -1,4 +1,4 @@
-import { AlertDialog, Button, Dialog, DataTableFrame, IconButton, PaginationBar, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, DataTableFrame, PaginationBar, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -134,7 +134,7 @@ function ContentRow({ module, item, basePath, canDelete, requestRemoval, onDelet
       <td><StatusBadge tone={item.status === 'pending_removal' || isPublicationPending(item.status) ? 'warning' : item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td>
       {module === 'news' ? <td>{item.displayDate || messages.none}</td> : null}
       {module !== 'videos' ? <td>{item.updatedAt.slice(0, 10)}</td> : null}
-      <td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`${basePath}/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<IconButton variant="ghost" aria-label={messages.delete} icon={<Trash2 size={16} aria-hidden="true" />} />} title={requestRemoval ? messages.requestRemovalTitle : messages.deleteContentTitle} description={requestRemoval ? messages.requestRemovalDescription : messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => onDelete(item)} /> : null}</div></td>
+      <td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`${basePath}/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={requestRemoval ? messages.requestRemovalTitle : messages.deleteContentTitle} description={requestRemoval ? messages.requestRemovalDescription : messages.deleteContentDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => onDelete(item)} /> : null}</div></td>
     </tr>
   )
 }

@@ -10,6 +10,7 @@ import {BulletinWatermarkLookup} from './BulletinWatermarkLookup'
 vi.mock('../auth/auth-context', () => ({useAuth: vi.fn()}))
 
 const create = vi.fn()
+const get = vi.fn()
 const list = vi.fn()
 const listBulletins = vi.fn()
 const issue = {id: 'issue-1738', issueNumber: 1738, issueDate: '2026-08-24', status: 'published', version: 1, versions: [{locale: 'zh-Hant', title: '第 1738 期'}]}
@@ -36,7 +37,7 @@ function deferred<T>() {
 
 function auth(permissions = ['cms:bulletins:investigate']) {
   vi.mocked(useAuth).mockReturnValue({
-    cmsApi: {createBulletinWatermarkInvestigation: create, listBulletinWatermarkInvestigations: list, listBulletins},
+    cmsApi: {createBulletinWatermarkInvestigation: create, getBulletinWatermarkInvestigation: get, listBulletinWatermarkInvestigations: list, listBulletins},
     profile: {id: 'actor-1', email: 'admin@example.test', permissions},
   } as never)
 }
@@ -48,6 +49,13 @@ function view() {
 beforeEach(() => {
   document.cookie = 'hhc_admin_locale=zh-Hant; path=/'
   create.mockReset().mockResolvedValue({id: 'job-1'})
+  get.mockReset().mockResolvedValue({
+    id: 'job-1',
+    scope: {issueId: 'issue-1738', locale: 'zh-Hant', revision: 3, sourceAssetId: 'asset-1', sourceSha256: 'source-sha', rendererVersion: 'renderer-1', modelSha256: 'model-sha'},
+    status: 'completed',
+    createdAt: '2026-08-24T03:00:00Z',
+    expiresAt: '2026-08-25T03:00:00Z',
+  })
   list.mockReset().mockResolvedValue({items: []})
   listBulletins.mockReset().mockResolvedValue({data: [issue], meta: {page: 1, pageSize: 20, total: 1}})
   vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({width: 600, height: 600, close: vi.fn()}))
@@ -84,6 +92,18 @@ it('renders the independent history page with requested and identified issues', 
   expect(screen.queryByRole('link', {name: '帳號詳情'})).not.toBeInTheDocument()
 })
 
+it('shows only the requested identity fields', async () => {
+  list.mockResolvedValue({items: [row]})
+  render(view())
+
+  expect(await screen.findByText('Admin User')).toBeVisible()
+  expect(screen.getByText('Member User')).toBeVisible()
+  expect(screen.getByText('member@example.test')).toBeVisible()
+  expect(screen.queryByText('admin@example.test')).not.toBeInTheDocument()
+  expect(screen.queryByText('actor-1')).not.toBeInTheDocument()
+  expect(screen.queryByText('account-1')).not.toBeInTheDocument()
+})
+
 it('links the matched account only with both account permissions', async () => {
   auth(['cms:bulletins:investigate', 'users:read'])
   list.mockResolvedValue({items: [row]})
@@ -112,6 +132,8 @@ it('requires an issue and valid files, then submits all files without a locale',
     'retry-key',
     expect.any(AbortSignal),
   ))
+  await waitFor(() => expect(get).toHaveBeenCalledWith('job-1', expect.any(AbortSignal)))
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
   expect(await screen.findByText('Member User')).toBeVisible()
 })
 

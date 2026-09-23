@@ -5,6 +5,7 @@ import {Link, useNavigate, useSearchParams} from 'react-router-dom'
 
 import {useAuth} from '../auth/auth-context'
 import {hasPermission} from '../lib/access-control'
+import {displayAccountName} from '../lib/account-display'
 import {startBoundedPolling} from '../lib/bounded-polling'
 import type {BulletinIssue, BulletinWatermarkInvestigationPage, BulletinWatermarkInvestigationRow} from '../lib/cms-api'
 import {useLocale} from '../preferences/locale-context'
@@ -166,7 +167,7 @@ export function BulletinWatermarkLookup() {
     try {
       const created = await cmsApi.createBulletinWatermarkInvestigation({issueId: selectedIssue.id}, files.map((item) => item.file), retryKey.current, controller.signal)
       if (!mounted.current || controller.signal.aborted) return
-      const optimistic: BulletinWatermarkInvestigationRow = {id: created.id, requestedIssue: {issueId: selectedIssue.id, issueNumber: selectedIssue.issueNumber, issueDate: selectedIssue.issueDate}, resolvedLocale: '—', resolvedRevision: 1, status: 'queued', createdAt: new Date().toISOString(), submittedBy: {id: profile!.id, available: true, displayName: profile!.email}}
+      const optimistic: BulletinWatermarkInvestigationRow = {id: created.id, requestedIssue: {issueId: selectedIssue.id, issueNumber: selectedIssue.issueNumber, issueDate: selectedIssue.issueDate}, resolvedLocale: '—', resolvedRevision: 1, status: 'queued', createdAt: new Date().toISOString(), submittedBy: {id: profile!.id, available: true, displayName: displayAccountName(profile, copy.unavailable)}}
       setPages((current) => [{items: [optimistic, ...(current[0]?.items ?? []).filter((row) => row.id !== created.id)], nextCursor: current[0]?.nextCursor}, ...current.slice(1)])
       setPageIndex(0)
       setOpen(false)
@@ -174,10 +175,13 @@ export function BulletinWatermarkLookup() {
       stopPolling.current?.()
       const stop = startBoundedPolling({
         poll: async (signal) => {
-          const page = await cmsApi.listBulletinWatermarkInvestigations({limit: 50, sort: sortKey, direction: sortDirection, signal})
-          const job = page.items.find((row) => row.id === created.id)
-          if (mounted.current) setPages((current) => [{...page, items: job ? page.items : [optimistic, ...page.items]}, ...current.slice(1)])
-          return !job || job.status === 'queued' || job.status === 'running'
+          const job = await cmsApi.getBulletinWatermarkInvestigation(created.id, signal)
+          if (job.status === 'queued' || job.status === 'running') {
+            if (mounted.current) setPages((current) => current.map((page) => ({...page, items: page.items.map((row) => row.id === created.id ? {...row, status: job.status} : row)})))
+            return true
+          }
+          if (mounted.current) await loadFirstPage(signal)
+          return false
         },
         onError: () => {
           if (mounted.current) setLoadError(copy.loadError)
@@ -252,15 +256,15 @@ function InvestigationRow({row, copy, locale, canNavigate}: {row: BulletinWaterm
     <td>{row.actualIssue ? <span className="bulletin-issue-cell"><span>{issueReference(row.actualIssue)}</span>{different ? <small>{copy.differentIssue}</small> : null}</span> : '—'}</td>
     <td><span className="investigation-status"><StatusBadge tone={tone}>{copy.status[row.status]}{row.result ? ` · ${copy.result[row.result]}` : ''}</StatusBadge>{reason ? <small>{reason}</small> : null}</span></td>
     <td data-column-kind="primary"><Identity identity={row.submittedBy} unavailable={copy.unavailable}/></td>
-    <td data-column-kind="primary">{account ? <Identity identity={account} unavailable={copy.unavailable}/> : '—'}</td>
+    <td data-column-kind="primary">{account ? <Identity identity={account} unavailable={copy.unavailable} showEmail/> : '—'}</td>
     <td>{row.issuedAt ? new Date(row.issuedAt).toLocaleString(locale) : '—'}</td>
     <td className="data-table-actions">{canNavigate && account?.canNavigate ? <Link className="table-icon-action" to={`/users/${encodeURIComponent(account.id)}`} aria-label={copy.accountDetails}><UserRound size={16} aria-hidden="true"/></Link> : null}</td>
   </tr>
 }
 
-function Identity({identity, unavailable}: {identity: BulletinWatermarkInvestigationRow['submittedBy']; unavailable: string}) {
-  if (!identity.available) return <span className="bulletin-trace-identity"><span>{unavailable}</span><code>{identity.id}</code></span>
-  return <span className="bulletin-trace-identity"><strong>{identity.displayName || identity.email || identity.id}</strong>{identity.email && identity.displayName ? <span>{identity.email}</span> : null}<code>{identity.id}</code></span>
+function Identity({identity, unavailable, showEmail = false}: {identity: BulletinWatermarkInvestigationRow['submittedBy']; unavailable: string; showEmail?: boolean}) {
+  if (!identity.available) return <span className="bulletin-trace-identity"><span>{unavailable}</span></span>
+  return <span className="bulletin-trace-identity"><strong>{identity.displayName || (showEmail ? identity.email : '') || unavailable}</strong>{showEmail && identity.email && identity.displayName ? <span>{identity.email}</span> : null}</span>
 }
 
 function issueLabel(issue: BulletinIssue) {
