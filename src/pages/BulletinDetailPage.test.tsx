@@ -100,6 +100,7 @@ describe('weekly bulletin routes', () => {
 
     const link = await screen.findByRole('link', { name: /view bulletin 2026-07-13/i })
     expect(link).toHaveAttribute('href', '/content/bulletins/issue-1')
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('table-icon-action', 'table-icon-action--danger')
     expect(cmsApi.listBulletins).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft', pageSize: 50 }))
     expect(screen.queryByText('No PDF attached')).not.toBeInTheDocument()
   })

@@ -47,6 +47,7 @@ describe('campaign notification deletion', () => {
     const deletes = await screen.findAllByRole('button', { name: 'Delete' })
     expect(deletes).toHaveLength(statuses.length)
     expect(deletes.every((button) => button.textContent === '')).toBe(true)
+    expect(deletes.every((button) => button.classList.contains('table-icon-action') && button.classList.contains('table-icon-action--danger'))).toBe(true)
   })
 
   it('deletes a sending notification with the notification-specific warning', async () => {
