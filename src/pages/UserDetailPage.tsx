@@ -82,8 +82,11 @@ export function UserDetailPage() {
   const displayName = [detail?.first_name, detail?.last_name].filter(Boolean).join(' ') || detail?.email || messages.loadingUserDetails
   const canManageUsers = hasPermission(profile, 'users:manage')
   const deletionReserved = Boolean(detail?.deletionStatus)
-  const canDeleteUser = canManageUsers && detail?.id !== profile?.id && !deletionReserved
-  const accountStateNote = deletionReserved
+  const deletionFailed = detail?.deletionStatus === 'processing_failed'
+  const canDeleteUser = canManageUsers && detail?.id !== profile?.id && (!deletionReserved || deletionFailed)
+  const accountStateNote = deletionFailed
+    ? formatMessage(messages.deletionFailed, { code: detail.lastErrorCode ?? messages.unknownErrorCode })
+    : deletionReserved
     ? formatMessage(messages.deletionProcessingHelp, { date: formatDateTime(detail?.finalizeAfter) })
     : detail?.is_active ? messages.activeAccountHelp : messages.inactiveAccountHelp
 
@@ -171,6 +174,7 @@ export function UserDetailPage() {
       {message ? <p className="notice">{message}</p> : null}
       {error ? <p className="error-notice" role="alert">{error}</p> : null}
       {detail?.deletionStatus === 'retrying' ? <p className="error-notice" role="alert">{formatMessage(messages.deletionRetrying, { code: detail.lastErrorCode ?? messages.unknownErrorCode })}</p> : null}
+      {deletionFailed ? <p className="error-notice" role="alert">{formatMessage(messages.deletionFailed, { code: detail.lastErrorCode ?? messages.unknownErrorCode })}</p> : null}
       {isLoading ? <p className="muted-copy">{messages.loadingUserDetails}</p> : null}
 
       {!isLoading && detail ? (
@@ -235,8 +239,8 @@ export function UserDetailPage() {
             <div><h2 id="account-state-title">{messages.accountState}</h2><p>{accountStateNote}</p></div>
             {canManageUsers ? <div className="user-settings-danger-actions"><AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating || deletionReserved}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError)} />
             {canDeleteUser ? <Dialog
-              trigger={<Button variant="danger" isDisabled={isMutating}>{messages.permanentlyDeleteAccount}</Button>}
-              title={messages.permanentlyDeleteAccount}
+              trigger={<Button variant="danger" isDisabled={isMutating}>{deletionFailed ? messages.retryForceDeletion : messages.permanentlyDeleteAccount}</Button>}
+              title={deletionFailed ? messages.retryForceDeletion : messages.permanentlyDeleteAccount}
               isDismissable={false}
               onOpenChange={(open) => { if (!open) setConfirmationEmail('') }}
             >

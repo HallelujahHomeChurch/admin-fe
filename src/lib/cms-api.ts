@@ -197,7 +197,7 @@ export class CmsApi {
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   createBulletinWatermarkInvestigation(input: BulletinWatermarkInvestigationInput, files: Blob[], key: string, signal?: AbortSignal) { return this.client.createBulletinWatermarkInvestigation(input, files, key, signal) }
   getBulletinWatermarkInvestigation(id: string, signal?: AbortSignal) { return this.client.getBulletinWatermarkInvestigation(id, signal) }
-  listBulletinWatermarkInvestigations(params: {cursor?: string; limit?: number; signal?: AbortSignal} = {}) { return this.client.listAllBulletinWatermarkInvestigations(params) }
+  listBulletinWatermarkInvestigations(params: {cursor?: string; limit?: number; sort?: 'submitted' | 'requested' | 'actual' | 'status' | 'operator' | 'account' | 'issued'; direction?: 'asc' | 'desc'; signal?: AbortSignal} = {}) { return this.client.listAllBulletinWatermarkInvestigations(params as never) }
   lookupBulletinWatermark(code: string, signal?: AbortSignal) { return this.client.lookupBulletinWatermark(code, signal) }
 
   listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; sort?: 'issueNumber' | 'date' | 'title' | 'languages' | 'status' | 'updated'; direction?: 'asc' | 'desc'; signal?: AbortSignal } = {}) {

@@ -46,13 +46,13 @@ export type AdminUserSummary = {
   linked_providers: string[]
   created_at?: string
   updated_at?: string
-  deletionStatus?: 'processing' | 'retrying'
+  deletionStatus?: 'processing' | 'retrying' | 'processing_failed'
   finalizeAfter?: string
   lastErrorCode?: string
 }
 
 export type ForceDeletionState = {
-  status: 'processing' | 'retrying'
+  status: 'processing' | 'retrying' | 'processing_failed'
   finalizeAfter: string
 }
 

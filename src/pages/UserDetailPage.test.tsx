@@ -205,4 +205,16 @@ describe('UserDetailPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('FORCE_DELETE_OWNER_INCOMPLETE')
     expect(screen.queryByRole('button', { name: 'Force delete' })).not.toBeInTheDocument()
   })
+
+  it('allows an administrator to restart a terminal force-deletion failure', async () => {
+	api.getUser.mockResolvedValue({ ...structuredClone(detail), is_active: false, deletionStatus: 'processing_failed', finalizeAfter: '2026-09-23T08:16:00Z', lastErrorCode: 'OWNER_UNAVAILABLE' })
+	renderPage()
+
+	await screen.findByRole('heading', { name: 'Ada Lin' })
+	expect(screen.getByRole('alert')).toHaveTextContent('OWNER_UNAVAILABLE')
+	await userEvent.click(screen.getByRole('button', { name: 'Retry force deletion' }))
+	await userEvent.type(screen.getByRole('textbox', { name: /Type editor@alive.org.tw to confirm/ }), 'editor@alive.org.tw')
+	await userEvent.click(screen.getByRole('button', { name: 'Confirm force deletion' }))
+	expect(api.deleteUser).toHaveBeenCalledWith('user-42', 'editor@alive.org.tw')
+  })
 })

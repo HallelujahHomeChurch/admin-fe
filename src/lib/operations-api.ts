@@ -121,9 +121,9 @@ export class OperationsApi {
     }))
   }
 
-  listCurrentUnitMembers(id: string, page = 1, q?: string, signal?: AbortSignal) {
+  listCurrentUnitMembers(id: string, page = 1, q?: string, sort?: 'displayName' | 'email' | 'created', direction?: 'asc' | 'desc', signal?: AbortSignal) {
     return unwrap<UnitMemberPage>(this.client.raw.GET('/api/admin/operations/org-units/{id}/members', {
-      params: { path: { id }, query: { page, limit: 50, q } }, signal,
+      params: { path: { id }, query: { page, limit: 50, q, sort, direction } }, signal,
     }))
   }
 
@@ -219,7 +219,7 @@ export class OperationsApi {
     }))
   }
 
-  listMembers(params: { accountUserId?: string; memberId?: string; churchId?: string; orgUnitId?: string; status?: string; q?: string; page?: number; limit?: number; signal?: AbortSignal } = {}) {
+  listMembers(params: { accountUserId?: string; memberId?: string; churchId?: string; orgUnitId?: string; status?: string; q?: string; page?: number; limit?: number; sort?: 'displayName' | 'email' | 'church' | 'status' | 'created'; direction?: 'asc' | 'desc'; signal?: AbortSignal } = {}) {
     const { signal, ...query } = params
     return unwrap<MemberView[]>(this.client.raw.GET('/api/admin/operations/members', { params: { query }, signal }))
   }

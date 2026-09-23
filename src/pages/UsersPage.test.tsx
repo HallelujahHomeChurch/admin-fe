@@ -53,6 +53,19 @@ describe('UsersPage', () => {
     expect(operationsApi.listEffectiveVerifiedMemberAccountIDs).toHaveBeenCalledWith(['u1'], expect.any(AbortSignal))
   })
 
+  it.each([
+	['inactive', { is_active: false, is_email_verified: true }],
+	['unverified', { is_active: true, is_email_verified: false }],
+  ])('does not mark an Operations member when the Account is %s', async (_label, state) => {
+    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', roles: [], has_password: true, mfa_enabled: false, linked_providers: [], ...state }], total: 1, page: 1, per_page: 20 })
+    operationsApi.listEffectiveVerifiedMemberAccountIDs.mockResolvedValueOnce({ accountUserIds: ['u1'] })
+
+    render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
+
+    expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument()
+  })
+
   it('keeps the account list usable when Operations is unavailable', async () => {
     operationsApi.listEffectiveVerifiedMemberAccountIDs.mockRejectedValueOnce(new Error('unavailable'))
     render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)

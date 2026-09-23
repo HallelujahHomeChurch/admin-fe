@@ -38,6 +38,6 @@ it('loads a family responsible person roster from the family and descendant unit
 it('shows the member and links to membership management', async () => {
   render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
   expect(await screen.findByRole('link', { name: 'Edit member@example.test' })).toHaveAttribute('href', '/memberships/member-1')
-  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Member', 'Email', 'Church', 'Status', 'Actions'])
+  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[\u2195\u2191\u2193]/g, '').trim())).toEqual(['Member', 'Email', 'Church', 'Status', 'Actions'])
   expect(screen.getByText('Main Church')).toBeInTheDocument()
 })

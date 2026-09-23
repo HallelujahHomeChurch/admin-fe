@@ -152,11 +152,11 @@ export function UsersPage() {
               ) : null}
               {users.map((user) => (
                 <tr key={user.id}>
-                  <td data-column-kind="primary"><strong>{user.email}</strong>{effectiveMembers.has(user.id) ? <Star aria-label={messages.verifiedMember} className="verified-member-star" fill="currentColor" role="img" size={14} /> : null}</td>
+                  <td data-column-kind="primary"><strong>{user.email}</strong>{effectiveMembers.has(user.id) && user.is_active && user.is_email_verified ? <Star aria-label={messages.verifiedMember} className="verified-member-star" fill="currentColor" role="img" size={14} /> : null}</td>
                   <td>{[user.first_name, user.last_name].filter(Boolean).join(' ')}</td>
                   <td>{user.roles.map((role) => roleLabel(messages, role)).join(', ') || messages.none}</td>
                   <td><StatusBadge tone={user.mfa_enabled ? 'success' : 'warning'}>{user.mfa_enabled ? messages.enabled : messages.off}</StatusBadge></td>
-                  <td><StatusBadge tone={user.deletionStatus ? 'warning' : user.is_active ? 'success' : 'warning'}>{user.deletionStatus ? messages.deletionProcessing : user.is_active ? messages.active : messages.inactive}</StatusBadge></td>
+                  <td><StatusBadge tone={user.deletionStatus ? 'warning' : user.is_active ? 'success' : 'warning'}>{user.deletionStatus === 'processing_failed' ? messages.deletionFailedShort : user.deletionStatus ? messages.deletionProcessing : user.is_active ? messages.active : messages.inactive}</StatusBadge></td>
                   <td>{user.updated_at ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(user.updated_at)) : messages.none}</td>
                   <td className="data-table-actions">
                     <Link className="table-icon-action" title={formatMessage(messages.editUser, { email: user.email })} to={`/users/${encodeURIComponent(user.id)}`} aria-label={formatMessage(messages.editUser, { email: user.email })}>

@@ -8,8 +8,12 @@ function tsxFiles(directory: string): string[] {
 
 describe('table sorting inventory', () => {
   it('requires every plain table header to document why it is not sortable', () => {
+    const allowedExclusions = new Set(['action', 'detail', 'configuration-matrix', 'execution-matrix'])
     const misses = tsxFiles(join(process.cwd(), 'src/pages')).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/<th(?=\s|>)[^>]*>/gu)]
-      .filter(([tag]) => !tag.includes('data-sort-excluded'))
+      .filter(([tag]) => {
+        const exclusion = tag.match(/data-sort-excluded="([^"]+)"/)?.[1]
+        return !exclusion || !allowedExclusions.has(exclusion)
+      })
       .map((match) => `${file.replace(`${process.cwd()}/`, '')}:${readFileSync(file, 'utf8').slice(0, match.index).split('\n').length}`))
     expect(misses).toEqual([])
   })
