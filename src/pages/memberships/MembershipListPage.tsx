@@ -24,6 +24,7 @@ export function MembershipListPage() {
   const labels = copy[locale]
   const [searchParams, setSearchParams] = useSearchParams()
   const [members, setMembers] = useState<MemberView[]>([])
+  const [pendingMembers, setPendingMembers] = useState<MemberView[]>([])
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [churches, setChurches] = useState<ChurchUnit[]>([])
   const [churchMemberships, setChurchMemberships] = useState<ChurchMembership[]>([])
@@ -63,8 +64,9 @@ export function MembershipListPage() {
       const mergedMembers = uniqueBy(memberLists.flat(), (item) => item.id)
       const requests = globalRead ? nextMemberships.filter((item) => item.status === 'pending') : uniqueBy(scopedRequests, (item) => item.id)
       const missing = requests.filter((item) => !mergedMembers.some((member) => member.id === item.memberId))
-      const pendingMembers = await Promise.all(missing.map((item) => operationsApi.getMember(item.memberId)))
-      setMembers(uniqueBy([...mergedMembers, ...pendingMembers], (item) => item.id))
+      const hydratedPendingMembers = await Promise.all(missing.map((item) => operationsApi.getMember(item.memberId)))
+      setMembers(mergedMembers)
+      setPendingMembers(hydratedPendingMembers)
       setUnits(nextUnits)
       setChurches(nextUnits.filter((unit) => unit.kind === 'church'))
       setChurchMemberships(uniqueBy([...nextMemberships, ...requests], (item) => item.id))
@@ -76,8 +78,9 @@ export function MembershipListPage() {
   const churchNames = useMemo(() => new Map(churches.map((unit) => [unit.id, unit.name])), [churches])
   const currentByMember = useMemo(() => new Map(churchMemberships.filter((item) => item.status === 'active' || item.status === 'pending').map((item) => [item.memberId, item])), [churchMemberships])
   const pending = churchMemberships.filter((item) => item.status === 'pending')
-  const memberNames = useMemo(() => new Map(members.map((item) => [item.id, item.account?.displayName || item.account?.email || item.id])), [members])
-  const memberEmails = useMemo(() => new Map(members.map((item) => [item.id, item.account?.email ?? ''])), [members])
+  const memberDirectory = useMemo(() => uniqueBy([...members, ...pendingMembers], (item) => item.id), [members, pendingMembers])
+  const memberNames = useMemo(() => new Map(memberDirectory.map((item) => [item.id, item.account?.displayName || item.account?.email || item.id])), [memberDirectory])
+  const memberEmails = useMemo(() => new Map(memberDirectory.map((item) => [item.id, item.account?.email ?? ''])), [memberDirectory])
   const sortedPending = pendingSort ? sortTableRows(pending, (item) => pendingSort.key === 'member' ? memberNames.get(item.memberId) : pendingSort.key === 'email' ? memberEmails.get(item.memberId) : pendingSort.key === 'church' ? churchNames.get(item.churchOrgUnitId) : item.status, pendingSort.direction, locale) : pending
   function changeMemberSort(key: 'displayName' | 'email' | 'church' | 'status') {
     const next = nextSort(memberSortKey ? { key: memberSortKey, direction: memberSortDirection } : null, key)

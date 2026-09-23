@@ -41,3 +41,15 @@ it('shows the member and links to membership management', async () => {
   expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[\u2195\u2191\u2193]/g, '').trim())).toEqual(['Member', 'Email', 'Church', 'Status', 'Actions'])
   expect(screen.getByText('Main Church')).toBeInTheDocument()
 })
+
+it('hydrates pending member labels without appending them to the paged roster', async () => {
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'pending-1', memberId: 'member-2', churchOrgUnitId: 'unit-1', status: 'pending', requestedBy: 'admin-1', version: 1 }])
+  operationsApi.getMember.mockResolvedValue({ id: 'member-2', accountUserId: 'user-2', account: { accountUserId: 'user-2', email: 'pending@example.test', displayName: 'Pending Member' }, version: 1 })
+
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+
+  expect(await screen.findByText('Pending Member')).toBeInTheDocument()
+  expect(screen.getByText('1 members')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Edit pending@example.test' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Edit member@example.test' })).toBeInTheDocument()
+})
