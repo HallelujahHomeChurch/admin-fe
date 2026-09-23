@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -49,7 +50,11 @@ it('hydrates pending member labels without appending them to the paged roster', 
   render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
 
   expect(await screen.findByText('Pending Member')).toBeInTheDocument()
+  const roster = screen.getByRole('link', { name: 'Edit member@example.test' }).closest('table')!
+  expect(within(roster).getAllByRole('row')).toHaveLength(2)
+  expect(within(roster).queryByText('Pending Member')).not.toBeInTheDocument()
   expect(screen.getByText('1 members')).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Edit pending@example.test' })).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Edit member@example.test' })).toBeInTheDocument()
+  await userEvent.click(within(roster).getByRole('button', { name: 'Member' }))
+  await waitFor(() => expect(operationsApi.listMembers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, limit: 50, sort: 'displayName', direction: 'asc' })))
 })
