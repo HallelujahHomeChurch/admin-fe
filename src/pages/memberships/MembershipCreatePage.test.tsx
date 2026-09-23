@@ -42,6 +42,8 @@ it('fixes contextual admission to the route unit on an independent page', async 
   expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/memberships/organization-units/church')
   expect(screen.queryByRole('button', { name: /Church/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Initial affiliation/ })).not.toBeInTheDocument()
+  await waitFor(() => expect(operationsApi.listChurchUnitAccountCandidates).toHaveBeenCalledWith('church', '', 1, expect.any(AbortSignal)))
+  operationsApi.listChurchUnitAccountCandidates.mockClear()
 
   await userEvent.click(screen.getByRole('button', { name: 'HHC account: Search account name or email' }))
   await userEvent.type(screen.getByRole('searchbox', { name: 'HHC account' }), 'a')

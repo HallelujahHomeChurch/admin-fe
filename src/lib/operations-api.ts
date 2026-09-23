@@ -109,6 +109,12 @@ export class OperationsApi {
     }))
   }
 
+  listEffectiveVerifiedMemberAccountIDs(accountUserIds: string[], signal?: AbortSignal) {
+    return unwrap<{ accountUserIds: string[] }>(this.client.raw.POST('/api/admin/operations/members/effective-verification' as never, {
+      body: { accountUserIds }, signal,
+    } as never) as Promise<{ data?: { accountUserIds: string[] }; error?: unknown; response: Response }>)
+  }
+
   listChurchUnitAccountCandidates(id: string, q: string, page = 1, signal?: AbortSignal) {
     return unwrap<JoinCandidatePage>(this.client.raw.GET('/api/admin/operations/org-units/{id}/account-candidates', {
       params: { path: { id }, query: { q, page, limit: 20 } }, signal,

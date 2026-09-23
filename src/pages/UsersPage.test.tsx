@@ -6,13 +6,15 @@ import { LocaleProvider } from '../preferences/locale-context'
 import { UsersPage } from './UsersPage'
 
 const api = vi.hoisted(() => ({ listRoles: vi.fn(), listUsers: vi.fn() }))
-vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ api }) }))
+const operationsApi = vi.hoisted(() => ({ listEffectiveVerifiedMemberAccountIDs: vi.fn() }))
+vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ api, operationsApi }) }))
 
 describe('UsersPage', () => {
   beforeEach(() => {
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.listRoles.mockResolvedValue([])
     api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', first_name: 'Ada', last_name: 'Lin', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
+    operationsApi.listEffectiveVerifiedMemberAccountIDs.mockResolvedValue({ accountUserIds: [] })
   })
 
   it('renders name in its own labelled column', async () => {
@@ -41,5 +43,30 @@ describe('UsersPage', () => {
 
     await screen.findByText('ada@example.com')
     expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument()
+  })
+
+  it('marks Operations-confirmed effective members', async () => {
+    operationsApi.listEffectiveVerifiedMemberAccountIDs.mockResolvedValueOnce({ accountUserIds: ['u1'] })
+    render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
+
+    expect(await screen.findByRole('img', { name: 'Verified member' })).toBeInTheDocument()
+    expect(operationsApi.listEffectiveVerifiedMemberAccountIDs).toHaveBeenCalledWith(['u1'], expect.any(AbortSignal))
+  })
+
+  it('keeps the account list usable when Operations is unavailable', async () => {
+    operationsApi.listEffectiveVerifiedMemberAccountIDs.mockRejectedValueOnce(new Error('unavailable'))
+    render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
+
+    expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument())
+  })
+
+  it('shows durable force-deletion state instead of inactive', async () => {
+    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'deleting@example.com', roles: [], is_email_verified: true, has_password: true, is_active: false, mfa_enabled: false, linked_providers: [], deletionStatus: 'processing', finalizeAfter: '2026-09-23T08:16:00Z' }], total: 1, page: 1, per_page: 20 })
+
+    render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
+
+    expect(await screen.findByText('Deletion processing')).toBeInTheDocument()
+    expect(screen.queryByText('Inactive')).not.toBeInTheDocument()
   })
 })

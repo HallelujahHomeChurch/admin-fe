@@ -1485,7 +1485,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('button', { name: 'Search notifications' })).toBeInTheDocument()
-    await waitFor(() => expect(list).toHaveBeenCalledWith(1, 20, 'August', expect.any(AbortSignal)))
+    await waitFor(() => expect(list).toHaveBeenCalledWith(1, 20, 'August', expect.any(AbortSignal), undefined, 'updated', 'desc'))
   })
 
   it('creates a recurring web push schedule for a role', async () => {

@@ -1,10 +1,11 @@
-import { Button, DataTableFrame, Select, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { ChurchUnit, OperationsResource, ReservationSettings, ResourceMaintenanceBlock } from '../../lib/operations-api'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
 
 const copy = {
@@ -29,6 +30,7 @@ export function ResourceListPage() {
   const [maintenance, setMaintenance] = useState<ResourceMaintenanceBlock[]>([])
   const [maintenanceDraft, setMaintenanceDraft] = useState({ reason: '', startsAt: '', endsAt: '' })
   const [draft, setDraft] = useState({ key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', visibility: 'internal' as 'public' | 'internal' })
+  const [sort, setSort] = useState<{ key: 'name' | 'unit' | 'timezone' | 'visibility' | 'reservations' | 'status'; direction: SortDirection } | null>(null)
   const canWrite = hasPermission(profile, 'operations:resources:write') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'resource_manager')
 
   const load = useCallback((signal?: AbortSignal) => {
@@ -88,6 +90,8 @@ export function ResourceListPage() {
   }
 
   const unitNames = new Map(units.map((unit) => [unit.id, unit.name]))
+  const visibleResources = sort ? sortTableRows(resources, (resource) => ({ name: resource.name, unit: unitNames.get(resource.churchUnitId) ?? resource.churchUnitId, timezone: resource.timezone, visibility: labels[resource.visibility], reservations: Number(Boolean(resource.reservationEnabled)), status: resource.status })[sort.key], sort.direction, locale) : resources
+  const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string) => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key))}>{label}</SortableColumnHeader>
   return <section className="page-stack cms-list-page operations-resource-list">
     <h1 className="sr-only">{labels.title}</h1>
     <div className="list-toolbar"><span />{canWrite ? <Button aria-label={labels.add} className="mobile-icon-action" onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{createLabel}</span></Button> : null}</div>
@@ -100,8 +104,8 @@ export function ResourceListPage() {
       <div><Button type="button" variant="secondary" onPress={() => setCreating(false)}>{labels.cancel}</Button> <Button type="submit">{labels.create}</Button></div>
     </form> : null}
     {error ? <p role="alert">{labels.error}</p> : null}
-    <DataTableFrame><table className="data-table"><thead><tr><th>{labels.name}</th><th>{labels.unit}</th><th>{labels.timezone}</th><th>{labels.visibility}</th><th>{labels.reservations}</th><th>{labels.status}</th><th><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-      {resources.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong></td><td>{unitNames.get(resource.churchUnitId) ?? resource.churchUnitId}</td><td>{resource.timezone}</td><td>{labels[resource.visibility]}</td><td>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td><td><StatusBadge tone={resource.status === 'active' ? 'success' : 'neutral'}>{resource.status}</StatusBadge></td><td>{canWrite ? <Button size="sm" variant="outline" onPress={() => void configure(resource)}>{labels.configure} {resource.name}</Button> : null}</td></tr>)}
+    <DataTableFrame><table className="data-table"><thead><tr>{header('name', labels.name)}{header('unit', labels.unit)}{header('timezone', labels.timezone)}{header('visibility', labels.visibility)}{header('reservations', labels.reservations)}{header('status', labels.status)}<th data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
+      {visibleResources.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong></td><td>{unitNames.get(resource.churchUnitId) ?? resource.churchUnitId}</td><td>{resource.timezone}</td><td>{labels[resource.visibility]}</td><td>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td><td><StatusBadge tone={resource.status === 'active' ? 'success' : 'neutral'}>{resource.status}</StatusBadge></td><td>{canWrite ? <Button size="sm" variant="outline" onPress={() => void configure(resource)}>{labels.configure} {resource.name}</Button> : null}</td></tr>)}
       {!resources.length ? <tr><td colSpan={7}>{labels.empty}</td></tr> : null}
     </tbody></table></DataTableFrame>
     {selected && settings ? <section className="data-request-detail" aria-label={`${labels.configure} ${selected.name}`}><header><h2>{selected.name}</h2><Button variant="ghost" onPress={() => setSelected(null)}>{labels.close}</Button></header>

@@ -328,7 +328,7 @@ describe('MediaLibrarySection', () => {
     expect(await screen.findByText('item-105.jpg')).toBeInTheDocument()
     expect(screen.getAllByText('item-100.jpg')).toHaveLength(1)
     expect(screen.getByText('105 個檔案')).toBeInTheDocument()
-    expect(list).toHaveBeenLastCalledWith('collection-1', { cursor: 'next', limit: 100, signal: expect.any(AbortSignal) })
+    expect(list).toHaveBeenLastCalledWith('collection-1', { cursor: 'next', limit: 100, sort: 'created', direction: 'desc', signal: expect.any(AbortSignal) })
     expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('option', { name: 'item-1.jpg' }))
@@ -349,7 +349,7 @@ describe('MediaLibrarySection', () => {
 
     expect(oldSignal?.aborted).toBe(true)
     await waitFor(() => expect(list).toHaveBeenLastCalledWith('collection-1', {
-      query: 'new', limit: 100, signal: expect.any(AbortSignal),
+      query: 'new', limit: 100, sort: 'created', direction: 'desc', signal: expect.any(AbortSignal),
     }))
     expect(await screen.findByText('new.jpg')).toBeInTheDocument()
     await act(async () => previous.resolve({ items: [item('stale')], hasMore: false }))
@@ -374,7 +374,7 @@ describe('MediaLibrarySection', () => {
       await Promise.resolve()
     })
     expect(list).toHaveBeenLastCalledWith('collection-1', {
-      query: 'new', limit: 100, signal: expect.any(AbortSignal),
+      query: 'new', limit: 100, sort: 'created', direction: 'desc', signal: expect.any(AbortSignal),
     })
     expect(screen.getByText('new.jpg')).toBeInTheDocument()
     expect(screen.queryByText('old.jpg')).not.toBeInTheDocument()
@@ -400,7 +400,7 @@ describe('MediaLibrarySection', () => {
     expect(screen.getByText('無法搜尋媒體檔案，目前的結果已保留。')).toBeInTheDocument()
     expect(screen.getByText('old.jpg')).toBeInTheDocument()
     expect(list).toHaveBeenLastCalledWith('collection-1', {
-      query: 'new', limit: 100, signal: expect.any(AbortSignal),
+      query: 'new', limit: 100, sort: 'created', direction: 'desc', signal: expect.any(AbortSignal),
     })
   })
 
@@ -525,7 +525,7 @@ describe('MediaLibrarySection', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '重新命名' }))
 
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
-    expect(list).toHaveBeenLastCalledWith('collection-1', { query: 'foo', limit: 100, signal: expect.any(AbortSignal) })
+    expect(list).toHaveBeenLastCalledWith('collection-1', { query: 'foo', limit: 100, sort: 'created', direction: 'desc', signal: expect.any(AbortSignal) })
     expect(screen.queryByText('bar.jpg')).not.toBeInTheDocument()
     expect(screen.getByText('檔案已重新命名。')).toBeInTheDocument()
   })
@@ -673,7 +673,7 @@ describe('MediaLibrarySection', () => {
 
     expect(staleSignal?.aborted).toBe(true)
     expect(list).toHaveBeenLastCalledWith('collection-1', {
-      query: 'new', limit: 100, signal: expect.any(AbortSignal),
+      query: 'new', limit: 100, sort: 'created', direction: 'desc', signal: expect.any(AbortSignal),
     })
     expect(screen.getByText('latest.jpg')).toBeInTheDocument()
     await act(async () => pendingSearch.resolve({ items: [item('stale')], hasMore: false }))

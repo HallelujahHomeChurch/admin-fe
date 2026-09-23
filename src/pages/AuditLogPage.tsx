@@ -1,8 +1,10 @@
-import { Button, DataTableFrame, Select, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import type { AuditEvent, AuditEventQuery } from '../lib/audit-api'
+import { nextSort, type SortDirection } from '../lib/table-sort'
 import { useLocale } from '../preferences/locale-context'
 
 const copy = {
@@ -19,6 +21,9 @@ export function AuditLogPage() {
   const { auditApi } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
+  const [params, setParams] = useSearchParams()
+  const sortKey = auditSortKey(params.get('sort'))
+  const direction: SortDirection = params.get('direction') === 'asc' ? 'asc' : 'desc'
   const [filters, setFilters] = useState<Filters>(() => defaultFilters())
   const [query, setQuery] = useState<Filters>(() => defaultFilters())
   const [events, setEvents] = useState<AuditEvent[]>([])
@@ -29,12 +34,12 @@ export function AuditLogPage() {
   const load = useCallback(async (cursor?: string) => {
     setError(false)
     try {
-      const page = await auditApi.listEvents(toQuery(query, cursor))
+      const page = await auditApi.listEvents(toQuery(query, cursor, sortKey, direction))
       setEvents(page.events)
       setNextCursor(page.nextCursor)
       setDetail(null)
     } catch { setError(true) }
-  }, [auditApi, query])
+  }, [auditApi, direction, query, sortKey])
 
   useEffect(() => { void load() }, [load])
 
@@ -42,6 +47,13 @@ export function AuditLogPage() {
     setError(false)
     try { setDetail(await auditApi.getEvent(event.eventId)) }
     catch { setError(true) }
+  }
+
+  function changeSort(key: NonNullable<ReturnType<typeof auditSortKey>>, firstDirection: SortDirection = 'asc') {
+    const next = nextSort({ key: sortKey, direction }, key, firstDirection)
+    const values = new URLSearchParams(params)
+    values.set('sort', next.key); values.set('direction', next.direction)
+    setParams(values, { replace: true })
   }
 
   return <section className="page-stack audit-log-page">
@@ -56,7 +68,7 @@ export function AuditLogPage() {
     </form>
     {error ? <p role="alert">{labels.error}</p> : null}
     <DataTableFrame footer={nextCursor ? <Button variant="outline" onPress={() => void load(nextCursor)}>{labels.next}</Button> : undefined}>
-      <table className="data-table"><thead><tr><th>{labels.time}</th><th>{labels.action}</th><th>{labels.actor}</th><th>{labels.resource}</th><th>{labels.outcome}</th><th>{labels.source}</th><th><span className="sr-only">{labels.details}</span></th></tr></thead><tbody>
+      <table className="data-table"><thead><tr><SortableColumnHeader direction={sortKey === 'time' ? direction : undefined} onSort={() => changeSort('time', 'desc')}>{labels.time}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'action' ? direction : undefined} onSort={() => changeSort('action')}>{labels.action}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'actor' ? direction : undefined} onSort={() => changeSort('actor')}>{labels.actor}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'resource' ? direction : undefined} onSort={() => changeSort('resource')}>{labels.resource}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'outcome' ? direction : undefined} onSort={() => changeSort('outcome')}>{labels.outcome}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'source' ? direction : undefined} onSort={() => changeSort('source')}>{labels.source}</SortableColumnHeader><th data-sort-excluded="detail"><span className="sr-only">{labels.details}</span></th></tr></thead><tbody>
         {events.map((event) => <tr key={event.eventId}><td>{formatDate(locale, event.occurredAt)}</td><td><strong>{event.action}</strong></td><td>{event.actorId}</td><td>{event.resourceType}:{event.resourceId}</td><td><StatusBadge tone={event.outcome === 'success' ? 'success' : event.outcome === 'denied' ? 'warning' : 'danger'}>{event.outcome}</StatusBadge></td><td>{event.sourceService}</td><td><Button size="sm" variant="outline" onPress={() => void inspect(event)}>{labels.details}</Button></td></tr>)}
         {!events.length ? <tr><td colSpan={7}>{labels.empty}</td></tr> : null}
       </tbody></table>
@@ -72,7 +84,7 @@ function defaultFilters(): Filters {
   return { from: inputDate(from), to: inputDate(to), action: '', outcome: '', resourceType: '' }
 }
 
-function toQuery(filters: Filters, cursor?: string): AuditEventQuery {
+function toQuery(filters: Filters, cursor: string | undefined, sort: NonNullable<ReturnType<typeof auditSortKey>>, direction: SortDirection): AuditEventQuery {
   const exclusiveTo = new Date(`${filters.to}T00:00:00.000Z`)
   exclusiveTo.setUTCDate(exclusiveTo.getUTCDate() + 1)
   return {
@@ -83,7 +95,12 @@ function toQuery(filters: Filters, cursor?: string): AuditEventQuery {
     resourceType: filters.resourceType.trim() || undefined,
     cursor,
     limit: 50,
+    ...(sort === 'time' && direction === 'desc' ? {} : { sort, direction }),
   }
+}
+
+function auditSortKey(value: string | null): NonNullable<AuditEventQuery['sort']> {
+  return value && ['time', 'action', 'actor', 'resource', 'outcome', 'source'].includes(value) ? value as NonNullable<AuditEventQuery['sort']> : 'time'
 }
 
 function inputDate(value: Date) { return value.toISOString().slice(0, 10) }

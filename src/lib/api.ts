@@ -46,6 +46,14 @@ export type AdminUserSummary = {
   linked_providers: string[]
   created_at?: string
   updated_at?: string
+  deletionStatus?: 'processing' | 'retrying'
+  finalizeAfter?: string
+  lastErrorCode?: string
+}
+
+export type ForceDeletionState = {
+  status: 'processing' | 'retrying'
+  finalizeAfter: string
 }
 
 export type AdminUserDetail = AdminUserSummary & {
@@ -273,6 +281,8 @@ export class AdminApi {
     provider?: string
     emailVerified?: boolean
     mfaEnabled?: boolean
+    sort?: 'email' | 'name' | 'roles' | 'mfa' | 'status' | 'updated'
+    direction?: 'asc' | 'desc'
     signal?: AbortSignal
   } = {}) {
     const query = new URLSearchParams()
@@ -283,6 +293,8 @@ export class AdminApi {
     if (params.provider) query.set('provider', params.provider)
     if (params.emailVerified !== undefined) query.set('email_verified', String(params.emailVerified))
     if (params.mfaEnabled !== undefined) query.set('mfa_enabled', String(params.mfaEnabled))
+    if (params.sort) query.set('sort', params.sort)
+    if (params.direction) query.set('direction', params.direction)
 
     return this.request<AdminUserListResponse>(`/admin/users${query.size ? `?${query}` : ''}`, { signal: params.signal })
   }
@@ -304,6 +316,8 @@ export class AdminApi {
     status?: DSRRequestStatus
     page?: number
     perPage?: number
+    sort?: 'type' | 'status' | 'submitted'
+    direction?: 'asc' | 'desc'
     signal?: AbortSignal
   } = {}) {
     const query = new URLSearchParams()
@@ -311,6 +325,8 @@ export class AdminApi {
     if (params.status) query.set('status', params.status)
     if (params.page) query.set('page', String(params.page))
     if (params.perPage) query.set('per_page', String(params.perPage))
+    if (params.sort) query.set('sort', params.sort)
+    if (params.direction) query.set('direction', params.direction)
     return this.request<DSRAdminRequestList>(`/admin/dsr/requests${query.size ? `?${query}` : ''}`, { signal: params.signal })
   }
 
@@ -365,7 +381,7 @@ export class AdminApi {
   }
 
   deleteUser(userID: string, confirmationEmail: string) {
-    return this.request<void>(`/admin/users/${encodeURIComponent(userID)}`, {
+    return this.request<ForceDeletionState>(`/admin/users/${encodeURIComponent(userID)}`, {
       method: 'DELETE',
       body: { confirmation_email: confirmationEmail },
     })

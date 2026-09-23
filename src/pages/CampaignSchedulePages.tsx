@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, DatePicker, Field, IconButton, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, DatePicker, Field, IconButton, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -11,6 +11,7 @@ import { validateCampaignTarget } from '../lib/campaign-contract'
 import { cleanCampaignTranslations, fillBlankCampaignZhHans } from '../lib/campaign-click-behavior'
 import type { CampaignInput, CampaignSchedule, CampaignScheduleInput } from '../lib/cms-api'
 import { instantToWallTime, wallTimeToISOString } from '../lib/schedule-time'
+import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useLocale } from '../preferences/locale-context'
 
 type ScheduleDraft = Omit<CampaignScheduleInput, 'runAt'> & {
@@ -44,6 +45,7 @@ export function CampaignSchedulesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
+  const [sort, setSort] = useState<{ key: 'name' | 'channel' | 'audience' | 'schedule' | 'status' | 'next' | 'last'; direction: SortDirection } | null>(null)
   useEffect(() => {
     let active = true
     setLoading(true)
@@ -72,9 +74,8 @@ export function CampaignSchedulesPage() {
       toast.add({ message: messages.saveScheduleError, tone: 'danger' })
     }
   }
-  const visibleItems = useMemo(
-    () =>
-      query
+  const visibleItems = useMemo(() => {
+    const filtered = query
         ? items.filter((item) =>
             `${item.name} ${Object.values(item.translations)
               .map((value) => `${value.subject} ${value.body}`)
@@ -82,9 +83,10 @@ export function CampaignSchedulesPage() {
               .toLocaleLowerCase()
               .includes(query),
           )
-        : items,
-    [items, query],
-  )
+        : items
+    return sort ? sortTableRows(filtered, (item) => ({ name: item.name, channel: item.channel, audience: item.audienceType ?? 'newsletter', schedule: item.scheduleType, status: Number(item.enabled), next: item.nextRunAt ? Date.parse(item.nextRunAt) : 0, last: item.lastRunAt ? Date.parse(item.lastRunAt) : 0 })[sort.key], sort.direction, locale) : filtered
+  }, [items, locale, query, sort])
+  const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
   return (
     <section className="page-stack cms-list-page">
       <h1 className="sr-only">{messages.schedules}</h1>
@@ -116,14 +118,14 @@ export function CampaignSchedulesPage() {
         <table className="data-table" aria-busy={loading}>
           <thead>
             <tr>
-              <th data-column-kind="primary">{messages.newsletterName}</th>
-              <th>{messages.channel}</th>
-              <th>{messages.audience}</th>
-              <th>{messages.scheduleType}</th>
-              <th>{messages.status}</th>
-              <th>{messages.nextRun}</th>
-              <th>{messages.lastRun}</th>
-              <th className="data-table-actions">
+              {header('name', messages.newsletterName)}
+              {header('channel', messages.channel)}
+              {header('audience', messages.audience)}
+              {header('schedule', messages.scheduleType)}
+              {header('status', messages.status)}
+              {header('next', messages.nextRun, 'desc')}
+              {header('last', messages.lastRun, 'desc')}
+              <th className="data-table-actions" data-sort-excluded="action">
                 <span className="sr-only">{messages.selectItem}</span>
               </th>
             </tr>

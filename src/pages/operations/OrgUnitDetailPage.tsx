@@ -46,6 +46,8 @@ export function OrgUnitDetailPage() {
   const [candidateId, setCandidateId] = useState('')
   const [candidateQuery, setCandidateQuery] = useState('')
   const [candidates, setCandidates] = useState<MemberView[]>([])
+  const [candidatesLoading, setCandidatesLoading] = useState(false)
+  const [candidateError, setCandidateError] = useState('')
   const [removedResponsibilityIds, setRemovedResponsibilityIds] = useState<string[]>([])
   const [draftName, setDraftName] = useState('')
   const [draftEmail, setDraftEmail] = useState('')
@@ -93,9 +95,17 @@ export function OrgUnitDetailPage() {
   const responsibilityTargets = root && canAssignResponsibility(administrator, globalManage, scoped, root.id, units) ? [root] : []
   const canLoadCandidates = responsibilityTargets.length > 0
   useEffect(() => {
-    if (!canLoadCandidates || !editing) { setCandidates([]); return }
-    operationsApi.listChurchUnitMemberCandidates(orgUnitId).then(setCandidates).catch(() => setCandidates([]))
-  }, [canLoadCandidates, editing, operationsApi, orgUnitId])
+    const normalizedQuery = candidateQuery.trim()
+    if (!canLoadCandidates || !editing || normalizedQuery.length === 1) { setCandidates([]); setCandidatesLoading(false); return }
+    const controller = new AbortController()
+    setCandidatesLoading(true); setCandidateError('')
+    const timeout = window.setTimeout(() => operationsApi.listChurchUnitMemberCandidates(orgUnitId, normalizedQuery || undefined, controller.signal).then(setCandidates).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setCandidates([])
+      setCandidateError(error instanceof OperationsApiError && error.code === 'search_too_broad' ? tableLabels.searchBroad : labels.searchFailed)
+    }).finally(() => { if (!controller.signal.aborted) setCandidatesLoading(false) }), normalizedQuery ? 250 : 0)
+    return () => { window.clearTimeout(timeout); controller.abort() }
+  }, [candidateQuery, canLoadCandidates, editing, labels.searchFailed, operationsApi, orgUnitId, tableLabels.searchBroad])
   const memberNames = useMemo(() => new Map([...responsibleMemberNames, ...members.map((member) => [member.id, member.account?.displayName || member.account?.email || member.id] as const)]), [members, responsibleMemberNames])
   const activeResponsibilities = responsibilities.filter((item) => item.status === 'active')
   const selectedCandidate = candidates.find((item) => item.id === candidateId)
@@ -174,14 +184,14 @@ export function OrgUnitDetailPage() {
     {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
     {searchError ? <p className="error-notice" role="alert">{searchError}</p> : null}
     {q && Array.from(q).length === 1 && memberVisible ? <p className="notice" role="status">{tableLabels.searchHint}</p> : null}
-    <DataTableFrame className="cms-list-frame" footer={memberVisible ? <PaginationBar countLabel={memberPageLabel} page={page} totalPages={page + Number(Boolean(nextPage))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} /> : <div className="table-static-footer">{unitRows.length} {tableLabels.unit}</div>}><table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{labels.name}</th><th>{tableLabels.email}</th><th>{labels.type}</th><th>{tableLabels.kind}</th><th className="data-table-actions"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
+    <DataTableFrame className="cms-list-frame" footer={memberVisible ? <PaginationBar countLabel={memberPageLabel} page={page} totalPages={page + Number(Boolean(nextPage))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} /> : <div className="table-static-footer">{unitRows.length} {tableLabels.unit}</div>}><table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-column-kind="primary" data-sort-excluded="mixed-cross-owner-page">{labels.name}</th><th data-sort-excluded="mixed-cross-owner-page">{tableLabels.email}</th><th data-sort-excluded="mixed-cross-owner-page">{labels.type}</th><th data-sort-excluded="mixed-cross-owner-page">{tableLabels.kind}</th><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
       {unitRows.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><Link to={`/memberships/organization-units/${unit.id}`}><strong>{unit.name}</strong></Link></td><td>{unit.email ?? ''}</td><td>{tableLabels.unit}</td><td>{labels[unit.kind]}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link><OrgUnitDeleteAction unit={unit} allowed={canManageStructure(administrator, globalManage, scoped, unit, units)} onDeleted={load} /></div></td></tr>)}
       {memberVisible ? memberRows.map((member) => { const name = member.account?.displayName || member.account?.email || member.id; return <tr key={member.id}><td data-column-kind="primary"><strong>{name}</strong></td><td>{member.account?.email ?? ''}</td><td>{labels.member}</td><td></td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${name}`} className="table-icon-action" to={`/memberships/${member.id}?returnTo=${encodeURIComponent(memberReturnTo)}`}><Pencil size={16} aria-hidden="true" /></Link>{root && (globalManage || administrator || canManageRoster(scoped, root.id, units)) ? <Button aria-label={`${labels.revoke} ${name}`} className="table-icon-action table-icon-action--danger" size="sm" variant="ghost" onPress={() => void removeMemberBinding(member)}><Trash2 size={16} aria-hidden="true" /></Button> : null}</div></td></tr> }) : null}
       {!loading && !unitRows.length && (!memberVisible || !memberRows.length) ? <tr><td className="empty-table-cell" colSpan={5}>{labels.empty}</td></tr> : null}
     </tbody></table></DataTableFrame>
     <Dialog isOpen={editing} onOpenChange={setEditing} title={labels.manage} closeLabel={labels.cancel}><div className="organization-settings-dialog">
       {canEdit ? <><Field isRequired label={labels.name} value={draftName} onChange={setDraftName} /><Field label={tableLabels.email} type="email" value={draftEmail} onChange={setDraftEmail} />{root?.kind === 'small_group' ? <Select label={labels.parent} items={parentOptions.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={draftParentId} onSelectionChange={(key) => setDraftParentId(String(key))} /> : null}</> : null}
-      {responsibilityTargets.length ? <div className="organization-responsibility-editor"><SearchableSelect label={labels.member} placeholder={candidateId ? selectedCandidate?.account?.displayName || selectedCandidate?.account?.email || candidateId : labels.assign} inputValue={candidateQuery} onInputChange={setCandidateQuery} emptyText="—" loadingText="…" items={candidates.filter((member) => !activeResponsibilities.some((item) => item.memberId === member.id)).filter((member) => !candidateQuery || (member.account?.displayName ?? '').toLocaleLowerCase(locale).includes(candidateQuery.toLocaleLowerCase(locale)) || (member.account?.email ?? '').toLocaleLowerCase(locale).includes(candidateQuery.toLocaleLowerCase(locale))).map((member) => ({ id: member.id, label: member.account?.displayName || member.account?.email || member.id, description: member.account?.email, section: 'user' as const }))} onSelectionChange={setCandidateId} /></div> : null}
+      {responsibilityTargets.length ? <div className="organization-responsibility-editor"><SearchableSelect label={labels.member} placeholder={candidateId ? selectedCandidate?.account?.displayName || selectedCandidate?.account?.email || candidateId : labels.assign} inputValue={candidateQuery} onInputChange={setCandidateQuery} emptyText={candidateQuery.trim().length === 1 ? tableLabels.searchHint : candidateError || '—'} loadingText="…" isLoading={candidatesLoading} items={candidates.filter((member) => !activeResponsibilities.some((item) => item.memberId === member.id)).map((member) => ({ id: member.id, label: member.account?.displayName || member.account?.email || member.id, description: member.account?.email, section: 'user' as const }))} onSelectionChange={setCandidateId} /></div> : null}
       <div className="responsibility-chips">{activeResponsibilities.map((item) => <label key={item.id}><input type="checkbox" checked={!removedResponsibilityIds.includes(item.id)} onChange={() => setRemovedResponsibilityIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])} />{memberNames.get(item.memberId) ?? item.memberId}</label>)}</div>
       {saveError ? <p className="error-notice" role="alert">{saveError}</p> : null}
       <div className="modal-actions"><Button variant="outline" onPress={() => setEditing(false)}>{labels.cancel}</Button><Button isDisabled={!draftName.trim()} onPress={() => void saveUnit()}>{labels.save}</Button></div>

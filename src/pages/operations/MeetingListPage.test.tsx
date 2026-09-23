@@ -39,7 +39,7 @@ describe('MeetingListPage', () => {
 
     const table = await screen.findByRole('table')
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'meetingName', 'churchUnit', 'venue', 'meetingSchedule', 'nextOccurrence', 'visibility', 'status', 'edit',
+      'meetingName↕', 'churchUnit↕', 'venue↕', 'meetingSchedule↕', 'nextOccurrence↕', 'visibility↕', 'status↕', 'edit',
     ])
     const rows = within(table).getAllByRole('row')
     expect(rows[1]).toHaveTextContent('Sunday Service')

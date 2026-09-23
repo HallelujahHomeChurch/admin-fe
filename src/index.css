@@ -3119,6 +3119,8 @@ textarea:focus-visible {
 .organization-settings-heading { justify-content: space-between; }
 .organization-settings-heading h2 { margin: 0; }
 .organization-responsibility-editor { display: flex; flex-wrap: wrap; gap: 12px; }
+.organization-responsibility-editor > * { width: 100%; }
+.verified-member-star { color: #2563eb; margin-inline-start: 0.35rem; vertical-align: -0.1em; }
 .organization-candidates { display: grid; gap: 8px; max-height: 320px; overflow: auto; }
 .organization-candidates label { display: flex; align-items: center; gap: 10px; }
 .organization-candidates small { display: block; color: var(--color-muted); }

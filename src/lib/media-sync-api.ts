@@ -131,6 +131,8 @@ export class MediaSyncApi {
     query?: string
     cursor?: string
     limit?: number
+    sort?: 'name' | 'type' | 'size' | 'created' | 'retention'
+    direction?: 'asc' | 'desc'
     signal?: AbortSignal
   } = {}): Promise<ManagedMediaPage> {
     const collectionId = requireOpaqueId(inputCollectionId)
@@ -138,6 +140,8 @@ export class MediaSyncApi {
     if (input.query !== undefined) query.set('q', input.query)
     if (input.cursor !== undefined) query.set('cursor', input.cursor)
     if (input.limit !== undefined) query.set('limit', String(input.limit))
+    if (input.sort !== undefined) query.set('sort', input.sort)
+    if (input.direction !== undefined) query.set('direction', input.direction)
     return requireManagedMediaPage(await this.request<unknown>(
       `/line/media-sync/collections/${encodeURIComponent(collectionId)}/items${query.size ? `?${query}` : ''}`,
       { signal: input.signal },

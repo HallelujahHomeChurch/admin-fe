@@ -1,4 +1,4 @@
-import { Button, DataTableFrame, Form, Input, Label, Modal, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Form, Input, Label, Modal, SortableColumnHeader, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -7,6 +7,7 @@ import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { Role } from '../lib/api'
 import { permissionLabel, roleLabel } from '../lib/rbac-catalog'
+import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useLocale } from '../preferences/locale-context'
 
 export function AccessPage() {
@@ -19,6 +20,7 @@ export function AccessPage() {
   const [isRoleDialogOpen, setRoleDialogOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [sort, setSort] = useState<{ key: 'name' | 'permissions'; direction: SortDirection } | null>(null)
   const [searchParams] = useSearchParams()
   const query = searchParams.get('q')?.trim().toLocaleLowerCase() ?? ''
   const filteredRoles = query
@@ -31,6 +33,7 @@ export function AccessPage() {
           .includes(query),
       )
     : roles
+  const visibleRoles = sort ? sortTableRows(filteredRoles, (role) => sort.key === 'name' ? roleLabel(messages, role.name) : role.permissions?.length ?? 0, sort.direction, locale) : filteredRoles
   const canManage = hasPermission(profile, 'rbac:manage')
 
   const load = useCallback(async () => {
@@ -96,15 +99,15 @@ export function AccessPage() {
         <table className="data-table access-roles-table" aria-busy={isLoading}>
           <thead>
             <tr>
-              <th data-column-kind="primary">{messages.roleName}</th>
-              <th>{messages.permissions}</th>
-              <th className="data-table-actions">
+              <SortableColumnHeader direction={sort?.key === 'name' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'name'))}>{messages.roleName}</SortableColumnHeader>
+              <SortableColumnHeader direction={sort?.key === 'permissions' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'permissions'))}>{messages.permissions}</SortableColumnHeader>
+              <th className="data-table-actions" data-sort-excluded="action">
                 <span className="sr-only">{messages.editRole}</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {filteredRoles.map((role) => (
+            {visibleRoles.map((role) => (
               <tr key={role.id}>
                 <td data-column-kind="primary">
                   <span className="role-identity">

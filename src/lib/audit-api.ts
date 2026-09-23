@@ -36,6 +36,8 @@ export type AuditEventQuery = {
   sourceService?: string
   cursor?: string
   limit?: number
+  sort?: 'time' | 'action' | 'actor' | 'resource' | 'outcome' | 'source'
+  direction?: 'asc' | 'desc'
   signal?: AbortSignal
 }
 

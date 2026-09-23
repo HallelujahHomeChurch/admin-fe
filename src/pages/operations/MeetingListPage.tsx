@@ -1,21 +1,23 @@
-import { DataTableFrame, StatusBadge } from '@hallelujahhomechurch/ui'
+import { DataTableFrame, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
 import type { ChurchUnit, Meeting, OperationsResource } from '../../lib/operations-api'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
 
 export function MeetingListPage() {
   const { operationsApi } = useAuth()
-  const { messages } = useLocale()
+  const { locale, messages } = useLocale()
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [venues, setVenues] = useState<OperationsResource[]>([])
   const [includeArchived, setIncludeArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [sort, setSort] = useState<{ key: 'name' | 'unit' | 'venue' | 'schedule' | 'next' | 'visibility' | 'status'; direction: SortDirection } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -37,6 +39,8 @@ export function MeetingListPage() {
 
   const unitNames = new Map(units.map((item) => [item.id, item.name]))
   const venueNames = new Map(venues.map((item) => [item.id, item.name]))
+  const visibleMeetings = sort ? sortTableRows(meetings, (item) => ({ name: item.name, unit: unitNames.get(item.churchUnitId) ?? item.churchUnitId, venue: venueNames.get(item.venueResourceId) ?? item.venueResourceId, schedule: scheduleLabel(item, messages), next: item.nextOccurrence?.startsAt ? Date.parse(item.nextOccurrence.startsAt) : 0, visibility: item.visibility, status: item.status })[sort.key], sort.direction, locale) : meetings
+  const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
 
   return <section className="page-stack cms-list-page operations-meeting-list">
     <h1 className="sr-only">{messages.meetings}</h1>
@@ -48,9 +52,9 @@ export function MeetingListPage() {
     <DataTableFrame className="cms-list-frame">
       <table className="data-table" aria-busy={loading}>
         <thead><tr>
-          <th data-column-kind="primary">{messages.meetingName}</th><th>{messages.churchUnit}</th><th>{messages.venue}</th><th>{messages.meetingSchedule}</th><th>{messages.nextOccurrence}</th><th>{messages.visibility}</th><th>{messages.status}</th><th>{messages.edit}</th>
+          {header('name', messages.meetingName)}{header('unit', messages.churchUnit)}{header('venue', messages.venue)}{header('schedule', messages.meetingSchedule)}{header('next', messages.nextOccurrence, 'desc')}{header('visibility', messages.visibility)}{header('status', messages.status)}<th data-sort-excluded="action">{messages.edit}</th>
         </tr></thead>
-        <tbody>{meetings.map((item) => <tr key={item.id}>
+        <tbody>{visibleMeetings.map((item) => <tr key={item.id}>
           <td data-column-kind="primary"><strong>{item.name}</strong></td>
           <td>{unitNames.get(item.churchUnitId) ?? item.churchUnitId}</td>
           <td>{venueNames.get(item.venueResourceId) ?? item.venueResourceId}</td>

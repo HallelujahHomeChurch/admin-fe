@@ -51,7 +51,7 @@ describe('PageListPage', () => {
       expect(await screen.findByRole('link', { name: `Edit ${name}` })).toHaveAttribute('href', `/content/pages/page-${pageKey}`)
     }
     expect(screen.getAllByRole('row')).toHaveLength(5)
-    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Title', 'Status', 'Edit'])
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Title↕', 'Status↕', 'Edit'])
     expect(screen.queryByText('/about')).not.toBeInTheDocument()
     expect(screen.queryByText('1/5')).not.toBeInTheDocument()
   })
