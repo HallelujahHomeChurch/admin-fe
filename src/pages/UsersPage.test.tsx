@@ -11,6 +11,7 @@ vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ api, operationsApi })
 
 describe('UsersPage', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.listRoles.mockResolvedValue([])
     api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', first_name: 'Ada', last_name: 'Lin', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
@@ -51,6 +52,24 @@ describe('UsersPage', () => {
 
     expect(await screen.findByRole('img', { name: 'Verified member' })).toBeInTheDocument()
     expect(operationsApi.listEffectiveVerifiedMemberAccountIDs).toHaveBeenCalledWith(['u1'], expect.any(AbortSignal))
+  })
+
+  it('checks a 100-row account page in bounded Operations batches', async () => {
+    const users = Array.from({ length: 100 }, (_, index) => ({
+      id: `u${index + 1}`, email: `user${index + 1}@example.com`, roles: [],
+      is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [],
+    }))
+    api.listUsers.mockResolvedValue({ users, total: 100, page: 1, per_page: 100 })
+    operationsApi.listEffectiveVerifiedMemberAccountIDs.mockImplementation(async (ids: string[]) => ({ accountUserIds: ids }))
+
+    render(<LocaleProvider><MemoryRouter initialEntries={['/?per_page=100']}><UsersPage /></MemoryRouter></LocaleProvider>)
+
+    await screen.findByText('user100@example.com')
+    await vi.waitFor(() => expect(operationsApi.listEffectiveVerifiedMemberAccountIDs).toHaveBeenCalledTimes(2))
+    expect(operationsApi.listEffectiveVerifiedMemberAccountIDs.mock.calls.map(([ids]) => ids)).toEqual([
+      users.slice(0, 50).map((user) => user.id),
+      users.slice(50).map((user) => user.id),
+    ])
   })
 
   it.each([

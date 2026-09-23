@@ -43,6 +43,20 @@ it('shows the member and links to membership management', async () => {
   expect(screen.getByText('Main Church')).toBeInTheDocument()
 })
 
+it('renders church status from the server-paged member projection', async () => {
+  operationsApi.listMembers.mockResolvedValue([{
+    id: 'member-1', accountUserId: 'user-1', churchOrgUnitId: 'projected-church', churchName: 'Projected Church', churchStatus: 'active',
+    account: { accountUserId: 'user-1', email: 'member@example.test', displayName: 'Member' }, version: 1,
+    createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z',
+  }])
+  operationsApi.listChurchMemberships.mockResolvedValue([])
+
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+
+  expect(await screen.findByText('Projected Church')).toBeInTheDocument()
+  expect(screen.getByText('Member', { selector: '.hhc-status-badge' })).toBeInTheDocument()
+})
+
 it('hydrates pending member labels without appending them to the paged roster', async () => {
   operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'pending-1', memberId: 'member-2', churchOrgUnitId: 'unit-1', status: 'pending', requestedBy: 'admin-1', version: 1 }])
   operationsApi.getMember.mockResolvedValue({ id: 'member-2', accountUserId: 'user-2', account: { accountUserId: 'user-2', email: 'pending@example.test', displayName: 'Pending Member' }, version: 1 })

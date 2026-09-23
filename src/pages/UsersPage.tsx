@@ -86,8 +86,10 @@ export function UsersPage() {
         setTotal(response.total)
         setEffectiveMembers(new Set())
         try {
-          const result = await operationsApi.listEffectiveVerifiedMemberAccountIDs(response.users.map((user) => user.id), controller.signal)
-          if (sequence === requestSequence.current) setEffectiveMembers(new Set(result.accountUserIds))
+          const ids = response.users.map((user) => user.id)
+          const results = await Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) =>
+            operationsApi.listEffectiveVerifiedMemberAccountIDs(ids.slice(index * 50, index * 50 + 50), controller.signal)))
+          if (sequence === requestSequence.current) setEffectiveMembers(new Set(results.flatMap((result) => result.accountUserIds)))
         } catch (nextError) {
           if (isAbortError(nextError)) throw nextError
         }
