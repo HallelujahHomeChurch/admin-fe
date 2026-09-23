@@ -1,7 +1,7 @@
-import {Button, DataTableFrame, FileUploadField, Modal, PaginationBar, SearchableSelect, StatusBadge, type FileUploadItem} from '@hallelujahhomechurch/ui'
+import {Button, DataTableFrame, FileUploadField, Modal, PaginationBar, SearchableSelect, SortableColumnHeader, StatusBadge, type FileUploadItem} from '@hallelujahhomechurch/ui'
 import {ArrowLeft, Upload, UserRound} from 'lucide-react'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import {Link, useNavigate} from 'react-router-dom'
+import {Link, useNavigate, useSearchParams} from 'react-router-dom'
 
 import {useAuth} from '../auth/auth-context'
 import {hasPermission} from '../lib/access-control'
@@ -35,7 +35,10 @@ export function BulletinWatermarkLookup() {
   const {cmsApi, profile} = useAuth()
   const {locale} = useLocale()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const copy = labels[locale]
+  const sortKey = (['submitted', 'requested', 'actual', 'status', 'operator', 'account', 'issued'] as const).find((key) => key === searchParams.get('sort')) ?? 'submitted'
+  const sortDirection = searchParams.get('direction') === 'asc' ? 'asc' : 'desc'
   const [pages, setPages] = useState<BulletinWatermarkInvestigationPage[]>([])
   const [pageIndex, setPageIndex] = useState(0)
   const [isLoading, setLoading] = useState(true)
@@ -60,11 +63,11 @@ export function BulletinWatermarkLookup() {
   const issueItems = useMemo(() => issues.map((issue) => ({id: issue.id, label: issueLabel(issue), description: issue.versions.find((version) => version.locale === 'zh-Hant')?.title})), [issues])
 
   const loadFirstPage = useCallback(async (signal?: AbortSignal) => {
-    const page = await cmsApi.listBulletinWatermarkInvestigations({limit: 50, signal})
+    const page = await cmsApi.listBulletinWatermarkInvestigations({limit: 50, sort: sortKey, direction: sortDirection, signal})
     setPages([page])
     setPageIndex(0)
     return page
-  }, [cmsApi])
+  }, [cmsApi, sortDirection, sortKey])
 
   useEffect(() => {
     if (!hasPermission(profile, 'cms:bulletins:investigate')) return
@@ -204,7 +207,7 @@ export function BulletinWatermarkLookup() {
     if (!cursor) return
     setLoading(true)
     try {
-      const next = await cmsApi.listBulletinWatermarkInvestigations({cursor, limit: 50})
+      const next = await cmsApi.listBulletinWatermarkInvestigations({cursor, limit: 50, sort: sortKey, direction: sortDirection})
       setPages((current) => [...current, next])
       setPageIndex(nextPage - 1)
     } catch {
@@ -212,6 +215,13 @@ export function BulletinWatermarkLookup() {
     } finally {
       setLoading(false)
     }
+  }
+
+  function changeSort(key: typeof sortKey) {
+    const direction = sortKey === key ? (sortDirection === 'asc' ? 'desc' : 'asc') : key === 'submitted' || key === 'issued' ? 'desc' : 'asc'
+    const next = new URLSearchParams(searchParams)
+    next.set('sort', key); next.set('direction', direction)
+    setPages([]); setPageIndex(0); setSearchParams(next, {replace: true})
   }
 
   return <section className="page-stack cms-list-page bulletin-investigation-page">
@@ -223,7 +233,7 @@ export function BulletinWatermarkLookup() {
     {loadError ? <div className="error-notice" role="alert"><span>{loadError}</span><Button size="sm" variant="outline" onPress={() => {setLoading(true); setLoadError(''); void loadFirstPage().catch(() => setLoadError(copy.loadError)).finally(() => setLoading(false))}}>{copy.retry}</Button></div> : null}
     {isLoading && pages.length === 0 ? <p role="status">{copy.loading}</p> : null}
     <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={copy.count(currentPage.items.length)} page={pageIndex + 1} totalPages={Math.max(1, pages.length + (currentPage.nextCursor ? 1 : 0))} onPageChange={(page) => void changePage(page)} labels={{previous: copy.previous, next: copy.next}}/>}>
-      <table className="data-table" aria-busy={isLoading}><thead><tr><th>{copy.submitted}</th><th>{copy.requested}</th><th>{copy.actual}</th><th>{copy.statusLabel}</th><th data-column-kind="primary">{copy.operator}</th><th data-column-kind="primary">{copy.account}</th><th>{copy.issued}</th><th className="data-table-actions"><span className="sr-only">{copy.accountDetails}</span></th></tr></thead>
+      <table className="data-table" aria-busy={isLoading}><thead><tr>{(['submitted', 'requested', 'actual', 'status', 'operator', 'account', 'issued'] as const).map((key) => <SortableColumnHeader key={key} direction={sortKey === key ? sortDirection : undefined} onSort={() => changeSort(key)}>{key === 'status' ? copy.statusLabel : copy[key]}</SortableColumnHeader>)}<th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{copy.accountDetails}</span></th></tr></thead>
         <tbody>{currentPage.items.map((row) => <InvestigationRow key={row.id} row={row} copy={copy} locale={locale} canNavigate={hasPermission(profile, 'users:read')}/>)}{!isLoading && currentPage.items.length === 0 ? <tr><td className="empty-table-cell" colSpan={8}>{copy.empty}</td></tr> : null}</tbody>
       </table>
     </DataTableFrame>

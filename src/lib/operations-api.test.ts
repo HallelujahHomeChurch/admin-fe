@@ -87,4 +87,12 @@ describe('OperationsApi', () => {
     expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members', expect.objectContaining({ params: { path: { id: 'unit-1' }, query: { page: 2, limit: 50 } } }))
     expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members/batch', expect.objectContaining({ params: { path: { id: 'unit-1' }, header: { 'Idempotency-Key': 'retry-key' } }, body: { accountUserIds: ['account-1', 'account-2'] } }))
   })
+
+  it('checks effective membership for only the supplied account page', async () => {
+	const raw = { POST: vi.fn().mockReturnValue(result({ accountUserIds: ['account-1'] })) }
+	const api = new OperationsApi({ raw } as never)
+
+	await expect(api.listEffectiveVerifiedMemberAccountIDs(['account-1', 'account-2'])).resolves.toEqual({ accountUserIds: ['account-1'] })
+	expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/members/effective-verification', expect.objectContaining({ body: { accountUserIds: ['account-1', 'account-2'] } }))
+  })
 })

@@ -35,7 +35,7 @@ it('shows churches first and links to the drill-down page', async () => {
   expect(screen.queryByText('North Family')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Edit Main Church' })).toHaveAttribute('href', '/memberships/organization-units/unit-1')
   expect(screen.getByRole('link', { name: '+ Unit' })).toHaveAttribute('href', '/memberships/organization-units/new')
-  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Name', 'Email', 'Type', 'Unit kind', 'Actions'])
+  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Name↕', 'Email↕', 'Type↕', 'Unit kind↕', 'Actions'])
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
 })
 

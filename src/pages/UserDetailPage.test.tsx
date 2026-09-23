@@ -5,7 +5,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LocaleProvider } from '../preferences/locale-context'
-import { ApiError } from '../lib/api'
 import { UserDetailPage } from './UserDetailPage'
 
 const api = vi.hoisted(() => ({
@@ -85,7 +84,7 @@ describe('UserDetailPage', () => {
     api.removeRolesFromUser.mockReset().mockResolvedValue(undefined)
     api.addDirectPermissionsToUser.mockReset().mockResolvedValue({})
     api.removeDirectPermissionsFromUser.mockReset().mockResolvedValue(undefined)
-    api.deleteUser.mockReset().mockResolvedValue(undefined)
+    api.deleteUser.mockReset().mockResolvedValue({ status: 'processing', finalizeAfter: '2026-09-23T08:16:00Z' })
     cloudApi.getUserQuota.mockReset().mockResolvedValue({ activeBytes: 10, trashBytes: 5, protectedBytes: 0, usedBytes: 15, quotaBytes: 107374182400, overrideBytes: null })
     cloudApi.setUserQuota.mockReset().mockResolvedValue({ activeBytes: 10, trashBytes: 5, protectedBytes: 0, usedBytes: 15, quotaBytes: 128849018880, overrideBytes: 128849018880 })
   })
@@ -176,45 +175,46 @@ describe('UserDetailPage', () => {
     expect(api.removeRolesFromUser).toHaveBeenCalledWith('user-42', ['role-editor'])
   })
 
-  it('requires an inactive eligible account and exact email before permanent deletion', async () => {
-    api.getUser.mockResolvedValue({
-      ...structuredClone(detail),
-      is_active: false,
-      deletion_eligible_at: new Date(Date.now() - 60_000).toISOString(),
-    })
+  it('starts force deletion for an active account and refreshes durable state', async () => {
+	api.getUser.mockReset()
+		.mockResolvedValueOnce(structuredClone(detail))
+		.mockResolvedValue({ ...structuredClone(detail), is_active: false, deletionStatus: 'processing', finalizeAfter: '2026-09-23T08:16:00Z' })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
-    await userEvent.click(screen.getByRole('button', { name: 'Permanently delete' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Force delete' }))
     const confirmation = screen.getByRole('textbox', { name: 'Type editor@alive.org.tw to confirm' })
-    const deleteButton = screen.getByRole('button', { name: 'Permanently delete' })
+    const deleteButton = screen.getByRole('button', { name: 'Confirm force deletion' })
     expect(deleteButton).toBeDisabled()
 
     await userEvent.type(confirmation, 'editor@alive.org.tw')
     await userEvent.click(deleteButton)
 
     expect(api.deleteUser).toHaveBeenCalledWith('user-42', 'editor@alive.org.tw')
-    expect(await screen.findByRole('heading', { name: 'User directory' })).toBeInTheDocument()
-    expect(screen.getByText('Account permanently deleted.')).toBeInTheDocument()
+    expect(await screen.findByText('Force deletion started.')).toBeInTheDocument()
+    expect(screen.getByText(/Permanent deletion can complete no earlier than/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Force delete' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enable' })).toBeDisabled()
   })
 
-  it('keeps the owner cleanup result as a safe operator message', async () => {
-    api.getUser.mockResolvedValue({
-      ...structuredClone(detail),
-      is_active: false,
-      deletion_eligible_at: new Date(Date.now() - 60_000).toISOString(),
-    })
-    api.deleteUser.mockRejectedValue(new ApiError(409, 'Account cleanup is incomplete', 'ACC_ACCOUNT_DELETE_OWNER_INCOMPLETE', {
-      result: { owner: 'operations', category: 'unavailable' },
-    }))
+  it('shows only the bounded retry code for a reserved deletion', async () => {
+	api.getUser.mockResolvedValue({ ...structuredClone(detail), is_active: false, deletionStatus: 'retrying', finalizeAfter: '2026-09-23T08:16:00Z', lastErrorCode: 'FORCE_DELETE_OWNER_INCOMPLETE' })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
-    await userEvent.click(screen.getByRole('button', { name: 'Permanently delete' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Type editor@alive.org.tw to confirm' }), 'editor@alive.org.tw')
-    await userEvent.click(screen.getByRole('button', { name: 'Permanently delete' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('FORCE_DELETE_OWNER_INCOMPLETE')
+    expect(screen.queryByRole('button', { name: 'Force delete' })).not.toBeInTheDocument()
+  })
 
-    expect(await screen.findByText('Linked account data could not be cleaned up. The account was not deleted.')).toBeInTheDocument()
-    expect(screen.queryByText('operations')).not.toBeInTheDocument()
+  it('allows an administrator to restart a terminal force-deletion failure', async () => {
+	api.getUser.mockResolvedValue({ ...structuredClone(detail), is_active: false, deletionStatus: 'processing_failed', finalizeAfter: '2026-09-23T08:16:00Z', lastErrorCode: 'OWNER_UNAVAILABLE' })
+	renderPage()
+
+	await screen.findByRole('heading', { name: 'Ada Lin' })
+	expect(screen.getByRole('alert')).toHaveTextContent('OWNER_UNAVAILABLE')
+	await userEvent.click(screen.getByRole('button', { name: 'Retry force deletion' }))
+	await userEvent.type(screen.getByRole('textbox', { name: /Type editor@alive.org.tw to confirm/ }), 'editor@alive.org.tw')
+	await userEvent.click(screen.getByRole('button', { name: 'Confirm force deletion' }))
+	expect(api.deleteUser).toHaveBeenCalledWith('user-42', 'editor@alive.org.tw')
   })
 })

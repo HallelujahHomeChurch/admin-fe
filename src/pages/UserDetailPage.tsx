@@ -1,7 +1,7 @@
 import { AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
@@ -23,9 +23,8 @@ function providerLabel(provider: string) {
 
 export function UserDetailPage() {
   const { userId } = useParams()
-  const navigate = useNavigate()
   const { api, profile, getAccessToken, refreshAccessToken } = useAuth()
-  const { locale, messages } = useLocale()
+  const { messages } = useLocale()
   const toast = useToast()
   const [detail, setDetail] = useState<AdminUserDetail | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
@@ -82,9 +81,14 @@ export function UserDetailPage() {
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
   const displayName = [detail?.first_name, detail?.last_name].filter(Boolean).join(' ') || detail?.email || messages.loadingUserDetails
   const canManageUsers = hasPermission(profile, 'users:manage')
-  const canDeleteUser = canManageUsers && detail?.id !== profile?.id
-  const deletionEligible = Boolean(detail && !detail.is_active && detail.deletion_eligible_at && new Date(detail.deletion_eligible_at).getTime() <= Date.now())
-  const accountStateNote = detail?.is_active ? messages.activeAccountHelp : [messages.inactiveAccountHelp, detail?.deletion_eligible_at && !deletionEligible ? formatMessage(messages.deleteAccountAvailableAt, { date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(detail.deletion_eligible_at)) }) : messages.deleteAccountConsequences].join(' ')
+  const deletionReserved = Boolean(detail?.deletionStatus)
+  const deletionFailed = detail?.deletionStatus === 'processing_failed'
+  const canDeleteUser = canManageUsers && detail?.id !== profile?.id && (!deletionReserved || deletionFailed)
+  const accountStateNote = deletionFailed
+    ? formatMessage(messages.deletionFailed, { code: detail.lastErrorCode ?? messages.unknownErrorCode })
+    : deletionReserved
+    ? formatMessage(messages.deletionProcessingHelp, { date: formatDateTime(detail?.finalizeAfter) })
+    : detail?.is_active ? messages.activeAccountHelp : messages.inactiveAccountHelp
 
   async function mutate(action: () => Promise<unknown>, successMessage: string, failureMessage: string) {
     setMutating(true)
@@ -101,7 +105,7 @@ export function UserDetailPage() {
   }
 
   async function saveRoles() {
-    if (!detail || !rolesChanged || !canManageUsers) return
+    if (!detail || !rolesChanged || !canManageUsers || deletionReserved) return
     await mutate(async () => {
       if (addedRoleIDs.length) await api.assignRolesToUser(detail.id, addedRoleIDs)
       if (removedRoleIDs.length) await api.removeRolesFromUser(detail.id, removedRoleIDs)
@@ -109,7 +113,7 @@ export function UserDetailPage() {
   }
 
   async function saveCloudQuota(value: number | null) {
-    if (!detail || !canManageUsers) return
+    if (!detail || !canManageUsers || deletionReserved) return
     setMutating(true)
     setQuotaError(null)
     try {
@@ -125,7 +129,7 @@ export function UserDetailPage() {
   }
 
   function toggleRole(roleID: string) {
-    if (!canManageUsers) return
+    if (!canManageUsers || deletionReserved) return
     setSelectedRoleIDs((current) => {
       const next = new Set(current)
       if (next.has(roleID)) next.delete(roleID)
@@ -135,14 +139,15 @@ export function UserDetailPage() {
   }
 
   async function deleteAccount(close: () => void) {
-    if (!detail || !canDeleteUser || !deletionEligible || confirmationEmail !== detail.email) return
+    if (!detail || !canDeleteUser || confirmationEmail !== detail.email) return
     setMutating(true)
     setError(null)
     try {
       await api.deleteUser(detail.id, confirmationEmail)
       close()
-      toast.add({ message: messages.accountDeleted, tone: 'success' })
-      navigate('/users')
+      setConfirmationEmail('')
+      await refresh()
+      toast.add({ message: messages.deletionScheduled, tone: 'success' })
     } catch (nextError) {
       const key = nextError instanceof ApiError ? nextError.code : undefined
       setError({
@@ -151,6 +156,7 @@ export function UserDetailPage() {
         ACC_ACCOUNT_DELETE_EMAIL_MISMATCH: messages.deleteAccountEmailError,
         ACC_ACCOUNT_DELETE_GRACE: messages.deleteAccountGraceError,
         ACC_ACCOUNT_DELETE_OWNER_INCOMPLETE: messages.deleteAccountCleanupError,
+		ACC_RBAC_LAST_ADMIN_REQUIRED: messages.deleteAccountLastAdminError,
       }[key ?? ''] ?? messages.deleteAccountError)
     } finally {
       setMutating(false)
@@ -162,11 +168,13 @@ export function UserDetailPage() {
       <header className="editor-page-header user-settings-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{displayName}</h1></div>
-        {canManageUsers ? <div className="editor-header-actions"><Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={isMutating || !rolesChanged} onPress={() => void saveRoles()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button></div> : null}
+        {canManageUsers ? <div className="editor-header-actions"><Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={isMutating || deletionReserved || !rolesChanged} onPress={() => void saveRoles()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button></div> : null}
       </header>
 
       {message ? <p className="notice">{message}</p> : null}
       {error ? <p className="error-notice" role="alert">{error}</p> : null}
+      {detail?.deletionStatus === 'retrying' ? <p className="error-notice" role="alert">{formatMessage(messages.deletionRetrying, { code: detail.lastErrorCode ?? messages.unknownErrorCode })}</p> : null}
+      {deletionFailed ? <p className="error-notice" role="alert">{formatMessage(messages.deletionFailed, { code: detail.lastErrorCode ?? messages.unknownErrorCode })}</p> : null}
       {isLoading ? <p className="muted-copy">{messages.loadingUserDetails}</p> : null}
 
       {!isLoading && detail ? (
@@ -197,7 +205,7 @@ export function UserDetailPage() {
               {roles.map((role) => {
                 const description = roleDescription(messages, role.name, role.description)
                 return <label key={role.id} className="role-option">
-                  <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers} onChange={() => toggleRole(role.id)} />
+                  <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers || deletionReserved} onChange={() => toggleRole(role.id)} />
                   <span><strong>{roleLabel(messages, role.name)}</strong>{description ? <small>{description}</small> : null}</span>
                 </label>
               })}
@@ -219,8 +227,8 @@ export function UserDetailPage() {
               {canManageUsers ? <div className="operations-form-grid">
                 <Field label={messages.cloudQuotaOverrideGiB} type="number" value={quotaGiB} onChange={setQuotaGiB} />
                 <div className="modal-actions">
-                  <Button variant="secondary" isDisabled={isMutating || cloudQuota.overrideBytes === null} onPress={() => void saveCloudQuota(null)}>{messages.useDefaultCloudQuota}</Button>
-                  <Button isDisabled={isMutating || !validGiB(quotaGiB)} onPress={() => void saveCloudQuota(Number(quotaGiB) * 1024 ** 3)}>{messages.saveCloudQuota}</Button>
+                  <Button variant="secondary" isDisabled={isMutating || deletionReserved || cloudQuota.overrideBytes === null} onPress={() => void saveCloudQuota(null)}>{messages.useDefaultCloudQuota}</Button>
+                  <Button isDisabled={isMutating || deletionReserved || !validGiB(quotaGiB)} onPress={() => void saveCloudQuota(Number(quotaGiB) * 1024 ** 3)}>{messages.saveCloudQuota}</Button>
                 </div>
               </div> : null}
             </> : null}
@@ -229,10 +237,10 @@ export function UserDetailPage() {
 
           <section className="user-settings-danger" aria-labelledby="account-state-title">
             <div><h2 id="account-state-title">{messages.accountState}</h2><p>{accountStateNote}</p></div>
-            {canManageUsers ? <div className="user-settings-danger-actions"><AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError)} />
-            {!detail.is_active && canDeleteUser ? <Dialog
-              trigger={<Button variant="danger" isDisabled={isMutating || !deletionEligible}>{messages.permanentlyDeleteAccount}</Button>}
-              title={messages.permanentlyDeleteAccount}
+            {canManageUsers ? <div className="user-settings-danger-actions"><AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating || deletionReserved}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError)} />
+            {canDeleteUser ? <Dialog
+              trigger={<Button variant="danger" isDisabled={isMutating}>{deletionFailed ? messages.retryForceDeletion : messages.permanentlyDeleteAccount}</Button>}
+              title={deletionFailed ? messages.retryForceDeletion : messages.permanentlyDeleteAccount}
               isDismissable={false}
               onOpenChange={(open) => { if (!open) setConfirmationEmail('') }}
             >
@@ -254,6 +262,11 @@ export function UserDetailPage() {
 
 function formatMessage(template: string, values: Record<string, string>) {
   return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template)
+}
+
+function formatDateTime(value?: string) {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
 function validGiB(value: string) {

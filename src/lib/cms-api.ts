@@ -197,10 +197,10 @@ export class CmsApi {
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   createBulletinWatermarkInvestigation(input: BulletinWatermarkInvestigationInput, files: Blob[], key: string, signal?: AbortSignal) { return this.client.createBulletinWatermarkInvestigation(input, files, key, signal) }
   getBulletinWatermarkInvestigation(id: string, signal?: AbortSignal) { return this.client.getBulletinWatermarkInvestigation(id, signal) }
-  listBulletinWatermarkInvestigations(params: {cursor?: string; limit?: number; signal?: AbortSignal} = {}) { return this.client.listAllBulletinWatermarkInvestigations(params) }
+  listBulletinWatermarkInvestigations(params: {cursor?: string; limit?: number; sort?: 'submitted' | 'requested' | 'actual' | 'status' | 'operator' | 'account' | 'issued'; direction?: 'asc' | 'desc'; signal?: AbortSignal} = {}) { return this.client.listAllBulletinWatermarkInvestigations(params as never) }
   lookupBulletinWatermark(code: string, signal?: AbortSignal) { return this.client.lookupBulletinWatermark(code, signal) }
 
-  listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
+  listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; sort?: 'issueNumber' | 'date' | 'title' | 'languages' | 'status' | 'updated'; direction?: 'asc' | 'desc'; signal?: AbortSignal } = {}) {
     return this.client.listAdminBulletins(params)
   }
 
@@ -275,7 +275,7 @@ export class CmsApi {
     pageSize?: number
     query?: string
     status?: ContentStatus
-    sort?: 'updatedAt' | 'displayDate' | 'eventDate'
+    sort?: 'updatedAt' | 'displayDate' | 'eventDate' | 'title' | 'languages' | 'status' | 'youtubeVideoId' | 'homeEligible'
     direction?: 'asc' | 'desc'
     signal?: AbortSignal
   } = {}) {
@@ -341,10 +341,12 @@ export class CmsApi {
     return data
   }
 
-  listCampaigns(page = 1, perPage = 20, query = '', signal?: AbortSignal, bulletinIssueId?: string) {
+  listCampaigns(page = 1, perPage = 20, query = '', signal?: AbortSignal, bulletinIssueId?: string, sort?: string, direction?: 'asc' | 'desc') {
     const params = new URLSearchParams({ page: String(page), perPage: String(perPage) })
     if (query.trim()) params.set('q', query.trim())
     if (bulletinIssueId) params.set('bulletinIssueId', bulletinIssueId)
+    if (sort) params.set('sort', sort)
+    if (direction) params.set('direction', direction)
     return this.request<CampaignPage>(`/admin/campaigns?${params}`, { signal })
   }
   getCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}`) }
@@ -352,7 +354,7 @@ export class CmsApi {
   updateCampaign(id: string, input: CampaignInput) { return this.request<Campaign>(`/admin/campaigns/${id}`, { method: 'PUT', body: JSON.stringify(input) }) }
   deleteCampaign(id: string) { return this.request<void>(`/admin/campaigns/${id}`, { method: 'DELETE' }) }
   sendCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}/send`, { method: 'POST' }) }
-  listCampaignDeliveries(id: string, page = 1, perPage = 20) { return this.request<CampaignDeliveryPage>(`/admin/campaigns/${id}/deliveries?page=${page}&perPage=${perPage}`) }
+  listCampaignDeliveries(id: string, page = 1, perPage = 20, sort?: string, direction?: 'asc' | 'desc') { const params = new URLSearchParams({ page: String(page), perPage: String(perPage) }); if (sort) params.set('sort', sort); if (direction) params.set('direction', direction); return this.request<CampaignDeliveryPage>(`/admin/campaigns/${id}/deliveries?${params}`) }
   retryFailedCampaignDeliveries(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}/retry-failed`, { method: 'POST' }) }
   listCampaignSchedules() { return this.request<CampaignSchedule[]>('/admin/campaign-schedules') }
   getCampaignSchedule(id: string) { return this.request<CampaignSchedule>(`/admin/campaign-schedules/${id}`) }

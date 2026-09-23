@@ -160,7 +160,7 @@ describe('MediaSyncApi', () => {
     const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'access-token' })
 
     await expect(api.listCollectionItems('collection_one-1', {
-      query: 'Sunday & hymn', cursor: 'next page', limit: 100,
+      query: 'Sunday & hymn', cursor: 'next page', limit: 100, sort: 'name', direction: 'asc',
     })).resolves.toEqual({
       items: [{
         id: 'item-1',
@@ -174,7 +174,7 @@ describe('MediaSyncApi', () => {
       hasMore: true,
     })
 
-    expect(String(fetcher.mock.calls[0][0])).toBe('/api/line/media-sync/collections/collection_one-1/items?q=Sunday+%26+hymn&cursor=next+page&limit=100')
+    expect(String(fetcher.mock.calls[0][0])).toBe('/api/line/media-sync/collections/collection_one-1/items?q=Sunday+%26+hymn&cursor=next+page&limit=100&sort=name&direction=asc')
   })
 
   it('sends exact managed mutation bodies with cached CSRF and idempotency keys', async () => {

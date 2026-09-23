@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import type { AuditEvent } from '../lib/audit-api'
@@ -41,8 +42,10 @@ beforeEach(() => {
   auditApi.getEvent.mockResolvedValue(event)
 })
 
+const mount = (entry = '/') => render(<MemoryRouter initialEntries={[entry]}><AuditLogPage /></MemoryRouter>)
+
 it('filters audit events and requests only the provider contract', async () => {
-  render(<AuditLogPage />)
+  mount()
   await screen.findByText('role.assignment.created')
 
   await userEvent.type(screen.getByLabelText('Action'), 'membership.approved')
@@ -57,7 +60,7 @@ it('filters audit events and requests only the provider contract', async () => {
 })
 
 it('loads redacted detail only when the operator asks for it', async () => {
-  render(<AuditLogPage />)
+  mount()
   const row = (await screen.findByText('role.assignment.created')).closest('tr')!
   expect(auditApi.getEvent).not.toHaveBeenCalled()
 
@@ -70,8 +73,15 @@ it('loads redacted detail only when the operator asks for it', async () => {
 })
 
 it('uses the opaque cursor returned by audit-log', async () => {
-  render(<AuditLogPage />)
+  mount()
   await screen.findByText('role.assignment.created')
   await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
   await waitFor(() => expect(auditApi.listEvents).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'next-page' })))
+})
+
+it('restores sorting from the URL and serializes it to audit-log', async () => {
+  mount('/?sort=actor&direction=asc')
+
+  await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalledWith(expect.objectContaining({ sort: 'actor', direction: 'asc' })))
+  expect(screen.getByRole('columnheader', { name: /Actor/ })).toHaveAttribute('aria-sort', 'ascending')
 })

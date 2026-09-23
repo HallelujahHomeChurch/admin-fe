@@ -41,22 +41,22 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['*'] } } as never)
 })
 
-it('shows direct units and current-unit members in one table without descendant role requests', async () => {
+it('shows direct units and current-unit members in separate tables without descendant role requests', async () => {
   mount()
-  const table = await screen.findByRole('table')
-  expect(within(table).getByText('North Family')).toBeInTheDocument()
-  expect(within(table).getByText('member@example.test')).toBeInTheDocument()
-  expect(within(table).queryByText('Hidden Group')).not.toBeInTheDocument()
+  const [unitTable, memberTable] = await screen.findAllByRole('table')
+  expect(within(unitTable).getByText('North Family')).toBeInTheDocument()
+  expect(within(memberTable).getByText('member@example.test')).toBeInTheDocument()
+  expect(within(unitTable).queryByText('Hidden Group')).not.toBeInTheDocument()
   expect(operationsApi.listUnitResponsibilities).toHaveBeenCalledWith({ orgUnitId: 'church', status: 'active', limit: 100 })
   expect(operationsApi.listUnitResponsibilities).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('link', { name: 'Unit' })).toHaveAttribute('href', '/memberships/organization-units/new?parentId=church')
-  expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Name', 'Email', 'Type', 'Unit kind', 'Actions'])
-  expect(within(table).getByRole('link', { name: 'Edit Member' })).toHaveAttribute('href', '/memberships/member?returnTo=%2Fmemberships%2Forganization-units%2Fchurch')
+  expect(within(unitTable).getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[\u2195\u2191\u2193]/g, '').trim())).toEqual(['Name', 'Email', 'Type', 'Unit kind', 'Actions'])
+  expect(within(memberTable).getByRole('link', { name: 'Edit Member' })).toHaveAttribute('href', '/memberships/member?returnTo=%2Fmemberships%2Forganization-units%2Fchurch')
 })
 
 it('searches the full account directory before member paging and hints on one character', async () => {
   mount('/memberships/organization-units/church?q=member')
-  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 1, 'member'))
+  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 1, 'member', undefined, undefined))
 })
 
 it('shows a hint instead of a false empty member search for one character', async () => {
@@ -156,11 +156,11 @@ it('explains an invalid contact email without saving or closing settings', async
 
 it('pages the current-unit roster with the shared table footer', async () => {
   mount()
-  expect(await screen.findByRole('table')).toBeInTheDocument()
+  expect(await screen.findAllByRole('table')).toHaveLength(2)
   expect(screen.queryByRole('heading', { name: 'Unit settings' })).not.toBeInTheDocument()
   expect(screen.getByText('Member page 1')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))
-  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 2, undefined))
+  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 2, undefined, undefined, undefined))
 })
 
 it('opens icon edit and saves the current unit name', async () => {

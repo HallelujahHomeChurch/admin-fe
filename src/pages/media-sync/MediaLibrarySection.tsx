@@ -1,4 +1,4 @@
-import { AlertDialog, Button, ContextMenu, Form, IconButton, Input, Label, Menu, Modal, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, ContextMenu, Form, IconButton, Input, Label, Menu, Modal, SortableColumnHeader, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { Download, File, FileText, Grid2X2, Image, List, Lock, Music, Pencil, RefreshCw, Rows3, Trash2, Unlock, Video } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject } from 'react'
 
@@ -16,6 +16,7 @@ import { MediaViewer } from './MediaViewer'
 const viewPreferenceKey = 'hhc-admin-media-view-mode'
 const viewModes = ['list', 'small', 'medium', 'large'] as const
 type ViewMode = (typeof viewModes)[number]
+type MediaSort = 'name' | 'type' | 'size' | 'created' | 'retention'
 
 type MediaLibrarySectionProps = {
   api: MediaSyncApi
@@ -44,6 +45,8 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
   const [items, setItems] = useState<ManagedMediaItem[]>([])
   const [cursor, setCursor] = useState<string>()
   const [hasMore, setHasMore] = useState(false)
+  const [sort, setSort] = useState<MediaSort>('created')
+  const [direction, setDirection] = useState<'asc' | 'desc'>('desc')
   const [selection, setSelection] = useState<MediaSelectionState>({ selectedIds: new Set() })
   const [viewerItem, setViewerItem] = useState<ManagedMediaItem | null>(null)
   const [view, setView] = useState<ViewMode>(readViewPreference)
@@ -97,7 +100,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
     invalidateListRequests()
     setCursor(undefined)
     setHasMore(false)
-  }, [api, collectionId, query])
+  }, [api, collectionId, direction, query, sort])
 
   const requestThumbnail = useCallback((item: ManagedMediaItem) => {
     if (!supportsThumbnail(item) || attemptedThumbnails.current.has(item.id)) return
@@ -142,7 +145,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
       setLoading(true)
       setSearchError(false)
       void api.listCollectionItems(collectionId, {
-        ...(search ? { query: search } : {}), limit: 100, signal: controller.signal,
+        ...(search ? { query: search } : {}), limit: 100, sort, direction, signal: controller.signal,
       }).then((page) => {
         if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return
         const next = page.items
@@ -168,7 +171,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
       controller.abort()
       if (listController.current === controller) listController.current = null
     }
-  }, [api, collectionId, query])
+  }, [api, collectionId, direction, query, sort])
 
   async function refreshCurrentQuery() {
     invalidateListRequests()
@@ -179,7 +182,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
     try {
       const search = queryRef.current.trim()
       const page = await api.listCollectionItems(collectionId, {
-        ...(search ? { query: search } : {}), limit: 100, signal: controller.signal,
+        ...(search ? { query: search } : {}), limit: 100, sort, direction, signal: controller.signal,
       })
       if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return null
       const next = page.items
@@ -231,6 +234,8 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
         ...(query.trim() ? { query: query.trim() } : {}),
         cursor,
         limit: 100,
+        sort,
+        direction,
         signal: controller.signal,
       })
       if (!active.current || controller.signal.aborted || generation !== requestGeneration.current) return
@@ -604,7 +609,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
           if (event.currentTarget === event.target) setSelection({ selectedIds: new Set() })
         }}>
           <table aria-label={messages.mediaLibrary} aria-multiselectable="true" className="data-table media-library-table" role="grid">
-            <thead><tr><th data-column-kind="primary">{messages.fileName}</th><th>{messages.fileType}</th><th>{messages.fileSize}</th><th>{messages.createdAt}</th><th>{messages.retentionState}</th></tr></thead>
+            <thead><tr><SortableColumnHeader direction={sort === 'name' ? direction : undefined} onSort={() => { setSort('name'); setDirection(sort === 'name' && direction === 'asc' ? 'desc' : 'asc') }}>{messages.fileName}</SortableColumnHeader><SortableColumnHeader direction={sort === 'type' ? direction : undefined} onSort={() => { setSort('type'); setDirection(sort === 'type' && direction === 'asc' ? 'desc' : 'asc') }}>{messages.fileType}</SortableColumnHeader><SortableColumnHeader direction={sort === 'size' ? direction : undefined} onSort={() => { setSort('size'); setDirection(sort === 'size' && direction === 'asc' ? 'desc' : 'asc') }}>{messages.fileSize}</SortableColumnHeader><SortableColumnHeader direction={sort === 'created' ? direction : undefined} onSort={() => { setSort('created'); setDirection(sort === 'created' && direction === 'desc' ? 'asc' : 'desc') }}>{messages.createdAt}</SortableColumnHeader><SortableColumnHeader direction={sort === 'retention' ? direction : undefined} onSort={() => { setSort('retention'); setDirection(sort === 'retention' && direction === 'asc' ? 'desc' : 'asc') }}>{messages.retentionState}</SortableColumnHeader></tr></thead>
             <tbody aria-busy={loading}>
               {items.map((item) => (
                 <tr

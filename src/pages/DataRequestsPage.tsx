@@ -1,10 +1,11 @@
-import { AlertDialog, Button, DataTableFrame, Dialog, PaginationBar, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, Dialog, PaginationBar, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasCapability, hasPermission } from '../lib/access-control'
 import { ApiError, type DSRExecution, type DSRExecutionStatus, type DSRRequest, type DSRRequestStatus, type DSRRequestType } from '../lib/api'
+import { nextSort, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
 
 const requestTypes: DSRRequestType[] = ['access_export', 'correction', 'restrict_processing', 'erasure']
@@ -26,9 +27,11 @@ export function DataRequestsPage() {
   const status = enumParam(params.get('status'), requestStatuses)
   const requestType = enumParam(params.get('type'), requestTypes)
   const page = positiveInteger(params.get('page'))
+  const sortKey = dsrSortKey(params.get('sort'))
+  const sortDirection: SortDirection = params.get('direction') === 'asc' ? 'asc' : 'desc'
 
   const loadList = useCallback(async (signal?: AbortSignal) => {
-    const response = await api.listDSRRequests({ status, requestType, page, perPage: pageSize, signal })
+    const response = await api.listDSRRequests({ status, requestType, page, perPage: pageSize, sort: sortKey ?? undefined, direction: sortKey ? sortDirection : undefined, signal })
     if (response.requests.length === 0 && page > 1) {
       const next = new URLSearchParams(params)
       if (page === 2) next.delete('page')
@@ -37,7 +40,7 @@ export function DataRequestsPage() {
       return
     }
     setRequests(response.requests)
-  }, [api, page, params, requestType, setParams, status])
+  }, [api, page, params, requestType, setParams, sortDirection, sortKey, status])
 
   const loadDetail = useCallback(async (id: string, signal?: AbortSignal) => {
     const next = await api.getDSRRequest(id, signal)
@@ -97,6 +100,13 @@ export function DataRequestsPage() {
     setParams(next, { replace: true })
   }
 
+  function changeSort(key: NonNullable<ReturnType<typeof dsrSortKey>>, firstDirection: SortDirection = 'asc') {
+    const nextSortState = nextSort(sortKey ? { key: sortKey, direction: sortDirection } : null, key, firstDirection)
+    const next = new URLSearchParams(params)
+    next.set('sort', nextSortState.key); next.set('direction', nextSortState.direction); next.delete('page')
+    setDetail(null); setParams(next, { replace: true })
+  }
+
   return (
     <section className="page-stack data-requests-page">
       <h1 className="sr-only">{messages.dataRequests}</h1>
@@ -108,7 +118,7 @@ export function DataRequestsPage() {
           </div></div>
           {error ? <p className="error-notice" role="alert">{error}</p> : null}
           <DataTableFrame footer={<PaginationBar countLabel={messages.dataRequests} page={page} totalPages={requests.length < pageSize ? page : page + 1} onPageChange={setPage} labels={{ navigation: messages.dataRequests, previous: messages.previous, next: messages.next }} />}>
-            <table className="data-table data-requests-table"><thead><tr><th data-column-kind="primary">{messages.requestType}</th><th>{messages.status}</th><th>{messages.submittedAt}</th></tr></thead>
+            <table className="data-table data-requests-table"><thead><tr><SortableColumnHeader direction={sortKey === 'type' ? sortDirection : undefined} onSort={() => changeSort('type')}>{messages.requestType}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'status' ? sortDirection : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'submitted' ? sortDirection : undefined} onSort={() => changeSort('submitted', 'desc')}>{messages.submittedAt}</SortableColumnHeader></tr></thead>
               <tbody aria-busy={loading}>{!loading && requests.length === 0 ? <tr><td className="empty-table-cell" colSpan={3}>{messages.noDataRequests}</td></tr> : null}{requests.map((request) => <tr className={detail?.id === request.id ? 'is-selected' : ''} key={request.id}><td data-column-kind="primary" data-label={messages.requestType}><button aria-label={`${typeLabel(messages, request.request_type)} ${request.id}`} className="table-row-action" onClick={() => void selectRequest(request)}><span>{typeLabel(messages, request.request_type)}</span><code>{request.id.slice(0, 8)}…{request.id.slice(-4)}</code></button></td><td data-label={messages.status}><StatusBadge tone={statusTone(request.status)}>{statusLabel(messages, request.status)}</StatusBadge></td><td data-label={messages.submittedAt}>{formatDate(locale, request.submitted_at)}</td></tr>)}</tbody>
             </table>
           </DataTableFrame>
@@ -130,7 +140,7 @@ function RequestDetail({ api, canManage, locale, messages, mutate, request }: { 
       {canReject ? <ReasonDialog label={messages.reject} title={messages.rejectRequest} reasons={rejectionReasons} messages={messages} onConfirm={(reason, close) => mutate(() => api.rejectDSRRequest(request.id, request.version, reason), close)} /> : null}
     </div> : null}
     <h3>{messages.executionOwners}</h3>
-    <div className="execution-matrix"><table className="data-table"><thead><tr><th>{messages.owner}</th><th>{messages.action}</th><th>{messages.status}</th><th>{messages.attempts}</th><th>{messages.result}</th><th><span className="sr-only">{messages.action}</span></th></tr></thead><tbody>{request.executions?.map((execution) => <ExecutionRow api={api} canManage={canManage} execution={execution} key={`${execution.owner}:${execution.action}`} messages={messages} mutate={mutate} request={request} />)}</tbody></table></div>
+    <div className="execution-matrix"><table className="data-table"><thead><tr><th data-sort-excluded="execution-matrix">{messages.owner}</th><th data-sort-excluded="execution-matrix">{messages.action}</th><th data-sort-excluded="execution-matrix">{messages.status}</th><th data-sort-excluded="execution-matrix">{messages.attempts}</th><th data-sort-excluded="execution-matrix">{messages.result}</th><th data-sort-excluded="action"><span className="sr-only">{messages.action}</span></th></tr></thead><tbody>{request.executions?.map((execution) => <ExecutionRow api={api} canManage={canManage} execution={execution} key={`${execution.owner}:${execution.action}`} messages={messages} mutate={mutate} request={request} />)}</tbody></table></div>
     {request.events?.length ? <section className="data-request-timeline"><h3>{messages.caseTimeline}</h3><ol>{request.events.map((event, index) => <li key={`${event.created_at}:${index}`}><time>{formatDate(locale, event.created_at)}</time><span>{event.action}</span>{event.reason_code ? <code>{event.reason_code}</code> : null}</li>)}</ol></section> : null}
   </section>
 }
@@ -158,6 +168,7 @@ function resolutionReasons(execution: DSRExecution, status: 'succeeded' | 'faile
 }
 
 function enumParam<T extends string>(value: string | null, values: readonly T[]): T | undefined { return values.includes(value as T) ? value as T : undefined }
+function dsrSortKey(value: string | null) { return value && ['type', 'status', 'submitted'].includes(value) ? value as 'type' | 'status' | 'submitted' : null }
 function positiveInteger(value: string | null) { const parsed = Number(value); return Number.isInteger(parsed) && parsed > 0 ? parsed : 1 }
 function isAbortError(error: unknown) { return error instanceof DOMException && error.name === 'AbortError' }
 function formatDate(locale: string, value: string) { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }

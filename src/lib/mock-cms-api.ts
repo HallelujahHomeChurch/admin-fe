@@ -165,6 +165,7 @@ export class MockCmsApi {
   async revokeUnitResponsibility(_id: string, _version: number): Promise<UnitResponsibility> { throw new Error('Responsibility not found') }
   async resolveMembershipAccount(_email: string, _churchOrgUnitId: string): Promise<AccountReference> { throw new Error('Account not found') }
   async listMembers(): Promise<MemberView[]> { return [] }
+  async listEffectiveVerifiedMemberAccountIDs(): Promise<{ accountUserIds: string[] }> { return { accountUserIds: [] } }
   async getMember(_id: string): Promise<MemberView> { throw new Error('Member not found') }
   async createMemberBatch(_input: MemberBatchInput, _key: string): Promise<MemberBatchResult[]> { return [] }
   async listMembershipRequests(): Promise<ChurchMembership[]> { return [] }
@@ -342,7 +343,7 @@ export class MockCmsApi {
     pageSize?: number
     query?: string
     status?: ContentStatus
-    sort?: 'updatedAt' | 'displayDate' | 'eventDate'
+    sort?: 'updatedAt' | 'displayDate' | 'eventDate' | 'title' | 'languages' | 'status' | 'youtubeVideoId' | 'homeEligible'
     direction?: 'asc' | 'desc'
   } = {}) {
     const query = params.query?.toLocaleLowerCase()

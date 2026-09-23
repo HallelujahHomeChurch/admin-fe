@@ -1,19 +1,21 @@
-import { DataTableFrame, StatusBadge } from '@hallelujahhomechurch/ui'
+import { DataTableFrame, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
 import type { ContentItem, ContentStatus } from '../../lib/cms-api'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
 
 const pageOrder = ['home', 'about', 'privacy-policy', 'terms-of-use'] as const
 
 export function PageListPage() {
   const { cmsApi } = useAuth()
-  const { messages } = useLocale()
+  const { locale, messages } = useLocale()
   const [items, setItems] = useState<ContentItem[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [sort, setSort] = useState<{ key: 'title' | 'status'; direction: SortDirection } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -24,16 +26,18 @@ export function PageListPage() {
     })
     return () => controller.abort()
   }, [cmsApi, messages.loadContentError, messages.pages])
+  const titleFor = (item: ContentItem) => item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled
+  const visibleItems = sort ? sortTableRows(items, (item) => sort.key === 'title' ? titleFor(item) : item.status, sort.direction, locale) : items
 
   return <section className="page-stack cms-list-page">
     <h1 className="sr-only">{messages.siteSettings}</h1>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
     <DataTableFrame className="cms-list-frame">
       <table className="data-table" aria-busy={loading}>
-        <thead><tr><th data-column-kind="primary">{messages.title}</th><th>{messages.status}</th><th>{messages.edit}</th></tr></thead>
+        <thead><tr><SortableColumnHeader direction={sort?.key === 'title' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'title'))}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort?.key === 'status' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'status'))}>{messages.status}</SortableColumnHeader><th data-sort-excluded="action">{messages.edit}</th></tr></thead>
         <tbody>
-          {items.map((item) => {
-            const title = item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled
+          {visibleItems.map((item) => {
+            const title = titleFor(item)
             return <tr key={item.id}><td data-column-kind="primary">{title}</td><td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td><td><Link aria-label={`${messages.edit} ${title}`} className="table-row-action" to={`/content/pages/${item.id}`}>{messages.edit}</Link></td></tr>
           })}
         </tbody>

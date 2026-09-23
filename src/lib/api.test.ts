@@ -16,6 +16,15 @@ describe('AdminApi request cancellation', () => {
     )
   })
 
+  it('serializes user sorting only when selected', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ users: [], total: 0, page: 1, per_page: 20 })))
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+
+    await api.listUsers({ sort: 'email', direction: 'asc' })
+
+    expect(fetcher).toHaveBeenCalledWith('https://account.example.test/admin/users?sort=email&direction=asc', expect.anything())
+  })
+
   it('passes the caller signal to role directory requests', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify([])))
     const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
@@ -256,7 +265,7 @@ describe('AdminApi token refresh', () => {
     expect({ csrfCalls, mutationCalls }).toEqual({ csrfCalls: 2, mutationCalls: 2 })
   })
 
-  it('permanently deletes a user with CSRF and exact email confirmation', async () => {
+  it('reserves forced deletion with CSRF and parses the durable state', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
       expect(input).toBe('https://account.example.test/admin/users/user%2F1')
@@ -265,11 +274,11 @@ describe('AdminApi token refresh', () => {
         body: JSON.stringify({ confirmation_email: 'member@example.com' }),
       }))
       expect(new Headers(init?.headers).get('x-csrf-token')).toBe('csrf')
-      return new Response(null, { status: 204 })
+      return new Response(JSON.stringify({ status: 'processing', finalizeAfter: '2026-09-23T08:16:00Z' }), { status: 202 })
     })
     const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
 
-    await expect(api.deleteUser('user/1', 'member@example.com')).resolves.toBeUndefined()
+    await expect(api.deleteUser('user/1', 'member@example.com')).resolves.toEqual({ status: 'processing', finalizeAfter: '2026-09-23T08:16:00Z' })
   })
 })
 

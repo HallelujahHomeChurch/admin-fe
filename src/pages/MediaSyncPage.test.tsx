@@ -251,7 +251,7 @@ describe('MediaSyncPage', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'searchMediaLibrary' }), 'choir')
 
     await waitFor(() => expect(listItems).toHaveBeenLastCalledWith('collection-1', {
-      query: 'choir', limit: 100, signal: expect.any(AbortSignal),
+      query: 'choir', limit: 100, sort: 'created', direction: 'desc', signal: expect.any(AbortSignal),
     }), { timeout: 2_000 })
     expect(screen.queryAllByRole('searchbox', { name: 'searchMediaLibrary' })).toHaveLength(1)
   })

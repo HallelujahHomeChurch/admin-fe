@@ -1,4 +1,4 @@
-import { AlertDialog, Button, Dialog, DataTableFrame, PaginationBar, Select, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, Dialog, DataTableFrame, PaginationBar, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -12,6 +12,7 @@ import { contentLocales } from '../../preferences/preferences'
 const contentStatuses: ContentStatus[] = ['draft', 'publishing', 'published', 'publish_failed', 'unpublishing', 'unpublish_failed', 'unpublished', 'pending_removal']
 const PAGE_SIZE = 20
 type GenericContentModule = Exclude<ContentModule, 'locations' | 'pages'>
+type ContentSort = 'updatedAt' | 'displayDate' | 'eventDate' | 'title' | 'languages' | 'status' | 'youtubeVideoId' | 'homeEligible'
 
 export function ContentModulePage({ module, basePath = `/content/${module}`, embedded = false, onItemsChanged }: { module: GenericContentModule; basePath?: string; embedded?: boolean; onItemsChanged?: () => void }) {
   const { cmsApi, profile } = useAuth()
@@ -32,6 +33,7 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
   const status = contentStatus(searchParams.get('status'))
   const kind = module === 'news' && ['general', 'statement'].includes(searchParams.get('kind') ?? '') ? searchParams.get('kind') as 'general' | 'statement' : undefined
   const [sort, direction] = contentSort(searchParams.get('sort'))
+  const changeSort = (key: ContentSort, firstDirection: 'asc' | 'desc' = 'asc') => updateSearchParams({ sort: `${key}:${sort === key ? (direction === 'asc' ? 'desc' : 'asc') : firstDirection}`, page: 1 })
   const [items, setItems] = useState<ContentItem[]>([])
   const [isLoading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -98,7 +100,7 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
       </Dialog> : null}
       <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
         <table className="data-table" aria-busy={isLoading}>
-          <thead><TableHead module={module} /></thead>
+          <thead><TableHead module={module} sort={sort} direction={direction} onSort={changeSort} /></thead>
           <tbody>
             {items.map((item) => <ContentRow key={item.id} module={module} item={item} basePath={basePath} canDelete={canWrite && !isPublicationPending(item.status) && item.status !== 'pending_removal' && (embedded || !item.isPublished)} requestRemoval={embedded && item.isPublished} onDelete={deleteItem} />)}
             {!isLoading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.noContent}</td></tr> : null}
@@ -109,11 +111,13 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
   )
 }
 
-function TableHead({ module }: { module: GenericContentModule }) {
+function TableHead({ module, sort, direction, onSort }: { module: GenericContentModule; sort: ContentSort; direction: 'asc' | 'desc'; onSort: (key: ContentSort, firstDirection?: 'asc' | 'desc') => void }) {
   const { messages } = useLocale()
-  if (module === 'news') return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.displayDate}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
-  if (module === 'history') return <tr><th data-column-kind="primary">{messages.event}</th><th>{messages.date}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
-  return <tr><th data-column-kind="primary">{messages.title}</th><th>{messages.youtubeVideoId}</th><th>{messages.languages}</th><th>{messages.eligibleForHome}</th><th>{messages.status}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr>
+  const header = (key: ContentSort, label: string, firstDirection: 'asc' | 'desc' = 'asc') => <SortableColumnHeader direction={sort === key ? direction : undefined} onSort={() => onSort(key, firstDirection)}>{label}</SortableColumnHeader>
+  const action = <th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th>
+  if (module === 'news') return <tr>{header('title', messages.title)}{header('languages', messages.languages)}{header('status', messages.status)}{header('displayDate', messages.displayDate, 'desc')}{header('updatedAt', messages.recentlyUpdated, 'desc')}{action}</tr>
+  if (module === 'history') return <tr>{header('title', messages.event)}{header('eventDate', messages.date, 'desc')}{header('languages', messages.languages)}{header('status', messages.status)}{header('updatedAt', messages.recentlyUpdated, 'desc')}{action}</tr>
+  return <tr>{header('title', messages.title)}{header('youtubeVideoId', messages.youtubeVideoId)}{header('languages', messages.languages)}{header('homeEligible', messages.eligibleForHome, 'desc')}{header('status', messages.status)}{action}</tr>
 }
 
 function ContentRow({ module, item, basePath, canDelete, requestRemoval, onDelete }: { module: GenericContentModule; item: ContentItem; basePath: string; canDelete: boolean; requestRemoval: boolean; onDelete: (item: ContentItem) => Promise<void> }) {
@@ -138,8 +142,8 @@ function ContentRow({ module, item, basePath, canDelete, requestRemoval, onDelet
 function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; if (item.status === 'publishing' && item.isPublished) return messages.publishingChangesLive; return contentStatusLabel(item.status, messages) }
 function positiveInteger(value: string | null, fallback: number) { const parsed = Number(value); return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback }
 function contentStatus(value: string | null) { return contentStatuses.find((status) => status === value) }
-function contentSort(value: string | null): ['updatedAt' | 'displayDate' | 'eventDate', 'asc' | 'desc'] { const [sort, direction] = value?.split(':') ?? []; if (['updatedAt', 'displayDate', 'eventDate'].includes(sort) && (direction === 'asc' || direction === 'desc')) return [sort as 'updatedAt' | 'displayDate' | 'eventDate', direction]; return ['updatedAt', 'desc'] }
-function sortOptions(module: GenericContentModule, messages: ReturnType<typeof useLocale>['messages']) { const options = [{ id: 'updatedAt:desc', label: messages.recentlyUpdated }, { id: 'updatedAt:asc', label: messages.oldestUpdated }]; if (module === 'news') options.push({ id: 'displayDate:desc', label: messages.newestDisplayDate }); if (module === 'history') options.push({ id: 'eventDate:desc', label: messages.newestEventDate }); return options }
+function contentSort(value: string | null): [ContentSort, 'asc' | 'desc'] { const [sort, direction] = value?.split(':') ?? []; if (['updatedAt', 'displayDate', 'eventDate', 'title', 'languages', 'status', 'youtubeVideoId', 'homeEligible'].includes(sort) && (direction === 'asc' || direction === 'desc')) return [sort as ContentSort, direction]; return ['updatedAt', 'desc'] }
+function sortOptions(module: GenericContentModule, messages: ReturnType<typeof useLocale>['messages']) { const options = [{ id: 'updatedAt:desc', label: messages.recentlyUpdated }, { id: 'updatedAt:asc', label: messages.oldestUpdated }, { id: 'title:asc', label: messages.title }, { id: 'languages:asc', label: messages.languages }, { id: 'status:asc', label: messages.status }]; if (module === 'news') options.push({ id: 'displayDate:desc', label: messages.newestDisplayDate }); if (module === 'history') options.push({ id: 'eventDate:desc', label: messages.newestEventDate }); if (module === 'videos') options.push({ id: 'youtubeVideoId:asc', label: messages.youtubeVideoId }, { id: 'homeEligible:desc', label: messages.eligibleForHome }); return options }
 function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus, pending_removal: messages.pendingRemovalStatus }[status] }
 function isPublicationPending(status: ContentStatus) { return status === 'publishing' || status === 'unpublishing' }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }

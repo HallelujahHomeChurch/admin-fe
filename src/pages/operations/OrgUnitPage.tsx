@@ -1,4 +1,4 @@
-import { Button, DataTableFrame, PaginationBar } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, PaginationBar, SortableColumnHeader } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { ChurchUnit } from '../../lib/operations-api'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
 import { OrgUnitDeleteAction } from './OrgUnitDeleteAction'
 
@@ -26,6 +27,7 @@ export function OrgUnitPage() {
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
+  const [sort, setSort] = useState<{ key: 'name' | 'email' | 'type' | 'kind'; direction: SortDirection } | null>(null)
   const canCreate = hasPermission(profile, 'memberships:manage') || (operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some((item) => item.role === 'church_membership_manager'))
   const scopedOnly = !hasPermission(profile, 'memberships:read')
   const query = searchParams.get('q')?.trim().toLocaleLowerCase(locale) ?? ''
@@ -40,13 +42,14 @@ export function OrgUnitPage() {
 
   const managedIds = new Set(operationsAccess.status === 'available' ? [...operationsAccess.snapshot.responsibilities, ...operationsAccess.snapshot.orgRoles.filter((item) => item.role === 'church_membership_manager')].map((item) => item.orgUnit.id) : [])
   const roots = units.filter((unit) => (scopedOnly ? managedIds.has(unit.id) : unit.kind === 'church') && (!query || unit.name.toLocaleLowerCase(locale).includes(query)))
-  const visible = roots.slice((page - 1) * 50, page * 50)
+  const sortedRoots = sort ? sortTableRows(roots, (unit) => ({ name: unit.name, email: unit.email ?? '', type: labels.unit, kind: labels[unit.kind] })[sort.key], sort.direction, locale) : roots
+  const visible = sortedRoots.slice((page - 1) * 50, page * 50)
 
   return <section className="page-stack cms-list-page organization-units-page">
     <h1 className="sr-only">{labels.title}</h1>
     <header className="organization-folder-header"><nav aria-label={labels.title} className="organization-breadcrumb"><span aria-current="page">{scopedOnly ? labels.scope : labels.church}</span></nav><div className="organization-folder-actions">{canCreate ? <Link aria-label={`+ ${labels.create}`} className="hhc-button hhc-button--primary hhc-button--md" to="/memberships/organization-units/new"><Plus size={17} aria-hidden="true" />{labels.create}</Link> : null}</div></header>
     {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
-    <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${roots.length} ${labels.count}`} page={page} totalPages={Math.max(1, Math.ceil(roots.length / 50))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}><table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{labels.name}</th><th>{labels.email}</th><th>{labels.type}</th><th>{labels.kind}</th><th className="data-table-actions"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
+    <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${roots.length} ${labels.count}`} page={page} totalPages={Math.max(1, Math.ceil(roots.length / 50))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}><table className="data-table organization-units-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={sort?.key === 'name' ? sort.direction : undefined} onSort={() => { setSort((current) => nextSort(current, 'name')); setPage(1) }}>{labels.name}</SortableColumnHeader><SortableColumnHeader direction={sort?.key === 'email' ? sort.direction : undefined} onSort={() => { setSort((current) => nextSort(current, 'email')); setPage(1) }}>{labels.email}</SortableColumnHeader><SortableColumnHeader direction={sort?.key === 'type' ? sort.direction : undefined} onSort={() => { setSort((current) => nextSort(current, 'type')); setPage(1) }}>{labels.type}</SortableColumnHeader><SortableColumnHeader direction={sort?.key === 'kind' ? sort.direction : undefined} onSort={() => { setSort((current) => nextSort(current, 'kind')); setPage(1) }}>{labels.kind}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
       {!loading && !error && !roots.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.empty}</td></tr> : null}
       {visible.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><strong>{unit.name}</strong></td><td>{unit.email ?? ''}</td><td>{labels.unit}</td><td>{labels[unit.kind]}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link><OrgUnitDeleteAction unit={unit} allowed={hasPermission(profile, '*')} onDeleted={load} /></div></td></tr>)}
     </tbody></table></DataTableFrame>

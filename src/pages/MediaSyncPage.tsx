@@ -9,6 +9,7 @@ import {
   Label,
   Modal,
   SearchableSelect,
+  SortableColumnHeader,
   StatusBadge,
   TextField,
   useToast,
@@ -28,6 +29,7 @@ import {
   type ManagedMediaCollection,
 } from '../lib/media-sync-api'
 import { roleLabel } from '../lib/rbac-catalog'
+import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
 import { MediaLibrarySection } from './media-sync/MediaLibrarySection'
 
@@ -42,7 +44,7 @@ function subjectKey(type: 'user' | 'role', id: string) {
 
 export function MediaSyncPage() {
   const { getAccessToken, operationsApi, refreshAccessToken } = useAuth()
-  const { messages } = useLocale()
+  const { locale, messages } = useLocale()
   const { collectionId } = useParams()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -341,6 +343,7 @@ export function MediaSyncPage() {
       collections={collections}
       error={error}
       filteredCollections={filteredCollections}
+      locale={locale}
       loading={loading}
       messages={messages}
       onCreate={() => setDialog({ kind: 'create' })}
@@ -385,6 +388,7 @@ function MediaSyncList({
   error,
   filteredCollections,
   loading,
+  locale,
   messages,
   onCreate,
   onManage,
@@ -394,11 +398,15 @@ function MediaSyncList({
   error: string | null
   filteredCollections: MediaSyncManagedCollection[]
   loading: boolean
+  locale: string
   messages: AdminMessages
   onCreate: () => void
   onManage: (item: MediaSyncManagedCollection) => void
   onRetry: () => void
 }) {
+  const [sort, setSort] = useState<{ key: 'name' | 'status' | 'group' | 'acl' | 'updated'; direction: SortDirection } | null>(null)
+  const visibleCollections = sort ? sortTableRows(filteredCollections, (item) => ({ name: item.collection.name, status: item.binding ? 2 : item.pendingBinding ? 1 : 0, group: item.binding?.groupDisplayName ?? '', acl: item.acls.filter((acl) => !acl.revokedAt).length, updated: Date.parse(item.collection.updatedAt) })[sort.key], sort.direction, locale) : filteredCollections
+  const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
   return (
     <section className="page-stack cms-list-page">
       <h1 className="sr-only">{messages.mediaSync}</h1>
@@ -440,18 +448,18 @@ function MediaSyncList({
           <table className="data-table" aria-busy={loading}>
             <thead>
               <tr>
-                <th data-column-kind="primary">{messages.mediaCollectionName}</th>
-                <th>{messages.mediaSyncStatus}</th>
-                <th>{messages.mediaSyncGroupName}</th>
-                <th>{messages.mediaSyncAcl}</th>
-                <th>{messages.mediaSyncUpdated}</th>
-                <th className="data-table-actions">
+                {header('name', messages.mediaCollectionName)}
+                {header('status', messages.mediaSyncStatus)}
+                {header('group', messages.mediaSyncGroupName)}
+                {header('acl', messages.mediaSyncAcl)}
+                {header('updated', messages.mediaSyncUpdated, 'desc')}
+                <th className="data-table-actions" data-sort-excluded="action">
                   <span className="sr-only">{messages.mediaSyncActions}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {filteredCollections.map((item) => {
+              {visibleCollections.map((item) => {
                 const activeAclCount = item.acls.filter((acl) => !acl.revokedAt).length
                 const pending = !item.binding && Boolean(item.pendingBinding)
                 return (

@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -38,6 +39,36 @@ it('loads a family responsible person roster from the family and descendant unit
 it('shows the member and links to membership management', async () => {
   render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
   expect(await screen.findByRole('link', { name: 'Edit member@example.test' })).toHaveAttribute('href', '/memberships/member-1')
-  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Member', 'Email', 'Church', 'Status', 'Actions'])
+  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[\u2195\u2191\u2193]/g, '').trim())).toEqual(['Member', 'Email', 'Church', 'Status', 'Actions'])
   expect(screen.getByText('Main Church')).toBeInTheDocument()
+})
+
+it('renders church status from the server-paged member projection', async () => {
+  operationsApi.listMembers.mockResolvedValue([{
+    id: 'member-1', accountUserId: 'user-1', churchOrgUnitId: 'projected-church', churchName: 'Projected Church', churchStatus: 'active',
+    account: { accountUserId: 'user-1', email: 'member@example.test', displayName: 'Member' }, version: 1,
+    createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z',
+  }])
+  operationsApi.listChurchMemberships.mockResolvedValue([])
+
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+
+  expect(await screen.findByText('Projected Church')).toBeInTheDocument()
+  expect(screen.getByText('Member', { selector: '.hhc-status-badge' })).toBeInTheDocument()
+})
+
+it('hydrates pending member labels without appending them to the paged roster', async () => {
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'pending-1', memberId: 'member-2', churchOrgUnitId: 'unit-1', status: 'pending', requestedBy: 'admin-1', version: 1 }])
+  operationsApi.getMember.mockResolvedValue({ id: 'member-2', accountUserId: 'user-2', account: { accountUserId: 'user-2', email: 'pending@example.test', displayName: 'Pending Member' }, version: 1 })
+
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+
+  expect(await screen.findByText('Pending Member')).toBeInTheDocument()
+  const roster = screen.getByRole('link', { name: 'Edit member@example.test' }).closest('table')!
+  expect(within(roster).getAllByRole('row')).toHaveLength(2)
+  expect(within(roster).queryByText('Pending Member')).not.toBeInTheDocument()
+  expect(screen.getByText('1 members')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Edit pending@example.test' })).not.toBeInTheDocument()
+  await userEvent.click(within(roster).getByRole('button', { name: 'Member' }))
+  await waitFor(() => expect(operationsApi.listMembers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, limit: 50, sort: 'displayName', direction: 'asc' })))
 })

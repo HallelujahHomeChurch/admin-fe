@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, Field, PaginationBar, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, Field, PaginationBar, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Copy, Pencil, Plus, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -15,6 +15,8 @@ import { useLocale } from '../preferences/locale-context'
 import { contentLocales } from '../preferences/preferences'
 
 const PAGE_SIZE = 20
+type CampaignSort = 'name' | 'channel' | 'audience' | 'languages' | 'status' | 'deliveryResult' | 'updated'
+type DeliverySort = 'recipient' | 'channel' | 'locale' | 'status' | 'attempts' | 'failure'
 const emptyInput = (): CampaignInput => ({ name: '', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [], translations: { 'zh-Hant': { subject: '', body: '' } } })
 
 export function CampaignsPage() {
@@ -25,6 +27,8 @@ export function CampaignsPage() {
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('page')) || 1)
   const query = params.get('q')?.trim() ?? ''
+  const sort = campaignSort(params.get('sort'))
+  const direction = params.get('direction') === 'asc' ? 'asc' : 'desc'
   const [items, setItems] = useState<Campaign[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -36,7 +40,7 @@ export function CampaignsPage() {
     let active = true
     setLoading(true)
     setError(false)
-    void cmsApi.listCampaigns(page, PAGE_SIZE, query, controller.signal).then((result) => {
+    void cmsApi.listCampaigns(page, PAGE_SIZE, query, controller.signal, undefined, sort, direction).then((result) => {
       if (!active) return
       setItems(result.items)
       setTotal(result.total)
@@ -44,7 +48,9 @@ export function CampaignsPage() {
       if (page > lastPage) setCampaignPage(params, setParams, lastPage, true)
     }).catch((cause) => { if (active && !(cause instanceof DOMException && cause.name === 'AbortError')) setError(true) }).finally(() => { if (active) setLoading(false) })
     return () => { active = false; controller.abort() }
-  }, [cmsApi, page, params, query, reload, setParams])
+  }, [cmsApi, direction, page, params, query, reload, setParams, sort])
+
+  const changeSort = (key: CampaignSort, firstDirection: 'asc' | 'desc' = 'asc') => { const next = new URLSearchParams(params); next.set('sort', key); next.set('direction', sort === key ? (direction === 'asc' ? 'desc' : 'asc') : firstDirection); next.delete('page'); setParams(next, { replace: true }) }
 
   async function remove(item: Campaign) {
     try {
@@ -61,7 +67,7 @@ export function CampaignsPage() {
     <div className="list-toolbar"><span />{canWrite ? <Link aria-label={messages.createNewsletter} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/campaigns/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Link> : null}</div>
     {error ? <div className="error-notice" role="alert"><span>{messages.loadNewslettersError}</span><Button variant="secondary" onPress={() => setReload((value) => value + 1)}>{messages.retry}</Button></div> : null}
     <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setCampaignPage(params, setParams, next)} labels={{ previous: messages.previous, next: messages.next }} />}>
-      <table className="data-table" aria-busy={loading}><thead><tr><th data-column-kind="primary">{messages.newsletterName}</th><th>{messages.channel}</th><th>{messages.audience}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.deliveryResult}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
+      <table className="data-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={sort === 'name' ? direction : undefined} onSort={() => changeSort('name')}>{messages.newsletterName}</SortableColumnHeader><SortableColumnHeader direction={sort === 'channel' ? direction : undefined} onSort={() => changeSort('channel')}>{messages.channel}</SortableColumnHeader><SortableColumnHeader direction={sort === 'audience' ? direction : undefined} onSort={() => changeSort('audience')}>{messages.audience}</SortableColumnHeader><SortableColumnHeader direction={sort === 'languages' ? direction : undefined} onSort={() => changeSort('languages', 'desc')}>{messages.languages}</SortableColumnHeader><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'deliveryResult' ? direction : undefined} onSort={() => changeSort('deliveryResult', 'desc')}>{messages.deliveryResult}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updated' ? direction : undefined} onSort={() => changeSort('updated', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
         <tbody>{items.map((item) => <tr key={item.id}><td data-column-kind="primary"><Link className="table-row-action" to={`/campaigns/${item.id}`}>{item.name}</Link></td><td>{channelLabel(item.channel ?? 'email', messages)}</td><td>{audienceLabel(item.audienceType ?? 'newsletter', messages)}</td><td>{Object.keys(item.translations).length}/{contentLocales.length}</td><td><StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge></td><td>{deliverySummaryLabel(item, messages)}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/campaigns/${item.id}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link>{canWrite ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={messages.deleteNotificationTitle} description={messages.deleteNotificationDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}</div></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={8}>{messages.noContent}</td></tr> : null}</tbody>
       </table>
     </DataTableFrame>
@@ -88,6 +94,8 @@ export function CampaignEditorPage() {
   const [error, setError] = useState<string | null>(null)
   const [deliveries, setDeliveries] = useState<CampaignDeliveryPage | null>(null)
   const [deliveryPage, setDeliveryPage] = useState(1)
+  const [deliverySort, setDeliverySort] = useState<DeliverySort>('recipient')
+  const [deliveryDirection, setDeliveryDirection] = useState<'asc' | 'desc'>('asc')
   const allowNavigation = useRef(false)
   const isDirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(baseline), [baseline, draft])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
@@ -96,7 +104,7 @@ export function CampaignEditorPage() {
   const itemStatus = item?.status
 
   const loadResults = useCallback(async (id: string, page: number) => {
-    const result = await cmsApi.listCampaignDeliveries(id, page, PAGE_SIZE)
+    const result = await cmsApi.listCampaignDeliveries(id, page, PAGE_SIZE, deliverySort, deliveryDirection)
     setDeliveries(result)
     setItem((current) => current ? {
       ...current,
@@ -104,7 +112,7 @@ export function CampaignEditorPage() {
       deliverySummary: result.summary,
     } : current)
     return result.campaignStatus
-  }, [cmsApi])
+  }, [cmsApi, deliveryDirection, deliverySort])
 
   useEffect(() => {
     if (isCreating || !campaignId) { setLoading(false); return }
@@ -189,12 +197,12 @@ export function CampaignEditorPage() {
   return <section className="page-stack">
     <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leave}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{isCreating ? messages.createNewsletter : item?.name ?? messages.newsletters}</h1>{item ? <StatusBadge tone={campaignTone(item.status)}>{campaignStatusLabel(item.status, messages)}</StatusBadge> : null}</div><div className="editor-header-actions">{canWrite && item && item.status !== 'draft' ? <Button aria-label={messages.duplicateCampaign} className="mobile-icon-action" variant="secondary" isDisabled={saving} onPress={() => void duplicate()}><Copy size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.duplicateCampaign}</span></Button> : null}{editable ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="campaign-form" isDisabled={!isDirty || saving}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}{canSend && item?.status === 'draft' ? <AlertDialog trigger={<Button aria-label={messages.sendNewsletter} className="mobile-icon-action" variant="primary" isDisabled={isDirty || saving}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.sendNewsletter}</span></Button>} title={messages.sendNewsletterTitle} description={messages.sendNewsletterDescription} confirmLabel={messages.sendNewsletter} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={send} /> : null}</div></header>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
-    {loading ? <p>{messages.loading}</p> : item && item.status !== 'draft' ? <CampaignResults item={item} deliveries={deliveries} page={deliveryPage} onPageChange={setDeliveryPage} onRetry={retryFailed} canSend={canSend} saving={saving} /> : <form id="campaign-form" className="campaign-editor" onSubmit={(event) => void save(event)}><fieldset className="content-editor-fields campaign-editor-layout" disabled={!editable}><div className="campaign-editor-sidebar"><section className="content-editor-section campaign-editor-basics campaign-editor-card"><h2>{messages.basicSettings}</h2><div className="content-fields"><Field isRequired maxLength={120} label={messages.newsletterName} description={messages.newsletterNameHint} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} /><CampaignDeliveryFields value={draft} onChange={(target) => setDraft({ ...draft, ...target })} canManageRoles={canReadRoles} canManageUsers={canReadUsers} /></div></section></div><CampaignTranslationSection resourceId={item?.id} version={item?.version} channel={draft.channel} translations={draft.translations} hasSavedSource={Boolean(item?.translations['zh-Hant']?.subject.trim() || item?.translations['zh-Hant']?.body.trim())} sourceDirty={sourceDirty} canWrite={editable} selectedLocale={selectedLocale} onSelectedLocaleChange={setSelectedLocale} onChange={(update) => setDraft((current) => ({ ...current, translations: update(current.translations) }))} preview={(id, version, locale, replaceExisting) => cmsApi.previewCampaignTranslation(id, version, locale, replaceExisting)} /></fieldset></form>}
+    {loading ? <p>{messages.loading}</p> : item && item.status !== 'draft' ? <CampaignResults item={item} deliveries={deliveries} page={deliveryPage} sort={deliverySort} direction={deliveryDirection} onSort={(key, first = 'asc') => { setDeliverySort(key); setDeliveryDirection(key === deliverySort ? (deliveryDirection === 'asc' ? 'desc' : 'asc') : first); setDeliveryPage(1) }} onPageChange={setDeliveryPage} onRetry={retryFailed} canSend={canSend} saving={saving} /> : <form id="campaign-form" className="campaign-editor" onSubmit={(event) => void save(event)}><fieldset className="content-editor-fields campaign-editor-layout" disabled={!editable}><div className="campaign-editor-sidebar"><section className="content-editor-section campaign-editor-basics campaign-editor-card"><h2>{messages.basicSettings}</h2><div className="content-fields"><Field isRequired maxLength={120} label={messages.newsletterName} description={messages.newsletterNameHint} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} /><CampaignDeliveryFields value={draft} onChange={(target) => setDraft({ ...draft, ...target })} canManageRoles={canReadRoles} canManageUsers={canReadUsers} /></div></section></div><CampaignTranslationSection resourceId={item?.id} version={item?.version} channel={draft.channel} translations={draft.translations} hasSavedSource={Boolean(item?.translations['zh-Hant']?.subject.trim() || item?.translations['zh-Hant']?.body.trim())} sourceDirty={sourceDirty} canWrite={editable} selectedLocale={selectedLocale} onSelectedLocaleChange={setSelectedLocale} onChange={(update) => setDraft((current) => ({ ...current, translations: update(current.translations) }))} preview={(id, version, locale, replaceExisting) => cmsApi.previewCampaignTranslation(id, version, locale, replaceExisting)} /></fieldset></form>}
     <AlertDialog isOpen={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open && blocker.state === 'blocked') blocker.reset() }} title={messages.discardChangesTitle} description={messages.unsavedChangesDescription} confirmLabel={messages.discardChanges} cancelLabel={messages.keepEditing} confirmVariant="danger" onConfirm={() => { if (blocker.state === 'blocked') blocker.proceed() }} />
   </section>
 }
 
-function CampaignResults({ item, deliveries, page, onPageChange, onRetry, canSend, saving }: { item: Campaign; deliveries: CampaignDeliveryPage | null; page: number; onPageChange: (page: number) => void; onRetry: () => void; canSend: boolean; saving: boolean }) {
+function CampaignResults({ item, deliveries, page, sort, direction, onSort, onPageChange, onRetry, canSend, saving }: { item: Campaign; deliveries: CampaignDeliveryPage | null; page: number; sort: DeliverySort; direction: 'asc' | 'desc'; onSort: (key: DeliverySort, firstDirection?: 'asc' | 'desc') => void; onPageChange: (page: number) => void; onRetry: () => void; canSend: boolean; saving: boolean }) {
   const { messages } = useLocale()
   const summary = deliveries?.summary ?? item.deliverySummary
   const pages = Math.max(1, Math.ceil((deliveries?.total ?? 0) / PAGE_SIZE))
@@ -202,7 +210,7 @@ function CampaignResults({ item, deliveries, page, onPageChange, onRetry, canSen
   return <div className="campaign-results">
     <section className="content-editor-section campaign-summary-section"><h2>{messages.deliveryResult}</h2><div className="campaign-summary-grid"><Summary value={summary?.sent ?? 0} label={messages.delivered} tone="success" /><Summary value={summary?.failed ?? 0} label={messages.deliveryFailed} tone="danger" /><Summary value={summary?.suppressed ?? 0} label={messages.suppressed} /><Summary value={(summary?.pending ?? 0) + (summary?.processing ?? 0) + (summary?.submitted ?? 0)} label={messages.pendingDelivery} /></div>{canSend && (summary?.failed ?? 0) > 0 ? <AlertDialog trigger={<Button variant="secondary" isDisabled={saving}><RefreshCw size={16} aria-hidden="true" />{messages.retryFailed}</Button>} title={messages.retryFailedTitle} description={messages.retryFailedDescription} confirmLabel={messages.retryFailed} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={onRetry} /> : null}</section>
     <section className="content-editor-section"><h2>{messages.contentPreview}</h2><div className="campaign-content-preview"><strong>{translation?.subject}</strong><p>{translation?.body}</p></div></section>
-    <section className="content-editor-section"><h2>{messages.deliveryDetails}</h2><DataTableFrame footer={deliveries ? <PaginationBar countLabel={`${deliveries.total} ${messages.items}`} page={page} totalPages={pages} onPageChange={onPageChange} labels={{ previous: messages.previous, next: messages.next }} /> : undefined}><table className="data-table"><thead><tr><th data-column-kind="primary">{messages.recipients}</th><th>{messages.channel}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.attempts}</th><th>{messages.failureReason}</th></tr></thead><tbody>{deliveries?.items.map((delivery) => <tr key={delivery.recipientId}><td data-column-kind="primary"><code>{delivery.userId || delivery.recipientId}</code></td><td>{channelLabel(delivery.channel, messages)}</td><td>{delivery.locale}</td><td><StatusBadge tone={delivery.status === 'sent' ? 'success' : delivery.status === 'failed' ? 'danger' : 'neutral'}>{delivery.status}</StatusBadge></td><td>{delivery.attemptCount}</td><td>{delivery.failureCode || '—'}</td></tr>)}{deliveries && deliveries.items.length === 0 ? <tr><td colSpan={6} className="empty-table-cell">{messages.noDeliveryResults}</td></tr> : null}</tbody></table></DataTableFrame></section>
+    <section className="content-editor-section"><h2>{messages.deliveryDetails}</h2><DataTableFrame footer={deliveries ? <PaginationBar countLabel={`${deliveries.total} ${messages.items}`} page={page} totalPages={pages} onPageChange={onPageChange} labels={{ previous: messages.previous, next: messages.next }} /> : undefined}><table className="data-table"><thead><tr><SortableColumnHeader direction={sort === 'recipient' ? direction : undefined} onSort={() => onSort('recipient')}>{messages.recipients}</SortableColumnHeader><SortableColumnHeader direction={sort === 'channel' ? direction : undefined} onSort={() => onSort('channel')}>{messages.channel}</SortableColumnHeader><SortableColumnHeader direction={sort === 'locale' ? direction : undefined} onSort={() => onSort('locale')}>{messages.languages}</SortableColumnHeader><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => onSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'attempts' ? direction : undefined} onSort={() => onSort('attempts', 'desc')}>{messages.attempts}</SortableColumnHeader><SortableColumnHeader direction={sort === 'failure' ? direction : undefined} onSort={() => onSort('failure')}>{messages.failureReason}</SortableColumnHeader></tr></thead><tbody>{deliveries?.items.map((delivery) => <tr key={delivery.recipientId}><td data-column-kind="primary"><code>{delivery.userId || delivery.recipientId}</code></td><td>{channelLabel(delivery.channel, messages)}</td><td>{delivery.locale}</td><td><StatusBadge tone={delivery.status === 'sent' ? 'success' : delivery.status === 'failed' ? 'danger' : 'neutral'}>{delivery.status}</StatusBadge></td><td>{delivery.attemptCount}</td><td>{delivery.failureCode || '—'}</td></tr>)}{deliveries && deliveries.items.length === 0 ? <tr><td colSpan={6} className="empty-table-cell">{messages.noDeliveryResults}</td></tr> : null}</tbody></table></DataTableFrame></section>
   </div>
 }
 
@@ -213,6 +221,7 @@ function inputFromCampaign(value: Campaign): CampaignInput { return { name: valu
 function targetErrorMessage(error: NonNullable<ReturnType<typeof validateCampaignTarget>>, messages: ReturnType<typeof useLocale>['messages']) { return error === 'role' ? messages.roleRequired : error === 'users' ? messages.usersRequired : messages.usersLimit }
 function campaignStatusLabel(status: CampaignStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, queued: messages.queuedStatus, sending: messages.sendingStatus, completed: messages.completedStatus, completed_with_failures: messages.deliveryFailed, failed: messages.publishFailedStatus }[status] }
 function campaignTone(status: CampaignStatus) { return status === 'completed' ? 'success' : status === 'queued' || status === 'sending' ? 'warning' : status === 'failed' || status === 'completed_with_failures' ? 'danger' : 'neutral' }
+function campaignSort(value: string | null): CampaignSort { return ['name', 'channel', 'audience', 'languages', 'status', 'deliveryResult'].includes(value ?? '') ? value as CampaignSort : 'updated' }
 function deliverySummaryLabel(item: Campaign, messages: ReturnType<typeof useLocale>['messages']) { const summary = item.deliverySummary; return summary && summary.total > 0 ? `${messages.delivered} ${summary.sent} / ${messages.deliveryFailed} ${summary.failed} / ${summary.total}` : item.status === 'draft' ? '—' : String(item.recipientCount) }
 function channelLabel(channel: 'email' | 'web_push', messages: ReturnType<typeof useLocale>['messages']) { return channel === 'email' ? messages.emailChannel : messages.webPushChannel }
 function audienceLabel(audience: 'newsletter' | 'all' | 'role' | 'users', messages: ReturnType<typeof useLocale>['messages']) { return { newsletter: messages.newsletterSubscribers, all: messages.allPushSubscribers, role: messages.roleAudience, users: messages.selectedUsers }[audience] }

@@ -1,11 +1,12 @@
-import { Button, DataTableFrame, PaginationBar, Select as SharedSelect, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, PaginationBar, Select as SharedSelect, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Pencil } from 'lucide-react'
+import { Pencil, Star } from 'lucide-react'
 
 import { useAuth } from '../auth/auth-context'
 import type { AdminUserSummary, Role } from '../lib/api'
 import { roleLabel } from '../lib/rbac-catalog'
+import { nextSort, type SortDirection } from '../lib/table-sort'
 import { useLocale } from '../preferences/locale-context'
 
 const DEFAULT_USERS_PER_PAGE = 20
@@ -16,7 +17,7 @@ function isAbortError(error: unknown) {
 }
 
 export function UsersPage() {
-  const { api } = useAuth()
+  const { api, operationsApi } = useAuth()
   const { locale, messages } = useLocale()
   const [searchParams, setSearchParams] = useSearchParams()
   const querySearch = searchParams.get('search')?.trim() ?? ''
@@ -24,7 +25,10 @@ export function UsersPage() {
   const page = positiveInteger(searchParams.get('page'), 1)
   const requestedPageSize = positiveInteger(searchParams.get('per_page'), DEFAULT_USERS_PER_PAGE)
   const perPage = PAGE_SIZES.includes(requestedPageSize) ? requestedPageSize : DEFAULT_USERS_PER_PAGE
+  const sortKey = userSortKey(searchParams.get('sort'))
+  const sortDirection: SortDirection = searchParams.get('direction') === 'desc' ? 'desc' : 'asc'
   const [users, setUsers] = useState<AdminUserSummary[]>([])
+  const [effectiveMembers, setEffectiveMembers] = useState<Set<string>>(new Set())
   const [roles, setRoles] = useState<Role[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -33,12 +37,14 @@ export function UsersPage() {
   const [retryKey, setRetryKey] = useState(0)
   const requestSequence = useRef(0)
 
-  const updateSearchParams = useCallback((updates: { search?: string; role?: string; page?: number; perPage?: number }) => {
+  const updateSearchParams = useCallback((updates: { search?: string; role?: string; page?: number; perPage?: number; sort?: string; direction?: SortDirection }) => {
     const next = new URLSearchParams(searchParams)
     if (updates.search !== undefined) setOptionalParam(next, 'search', updates.search)
     if (updates.role !== undefined) setOptionalParam(next, 'role', updates.role)
     if (updates.page !== undefined) setOptionalParam(next, 'page', updates.page === 1 ? '' : String(updates.page))
     if (updates.perPage !== undefined) setOptionalParam(next, 'per_page', updates.perPage === DEFAULT_USERS_PER_PAGE ? '' : String(updates.perPage))
+    if (updates.sort !== undefined) setOptionalParam(next, 'sort', updates.sort)
+    if (updates.direction !== undefined) setOptionalParam(next, 'direction', updates.direction)
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
 
@@ -66,6 +72,8 @@ export function UsersPage() {
           perPage,
           search: querySearch,
           role: roleFilter || undefined,
+          sort: sortKey ?? undefined,
+          direction: sortKey ? sortDirection : undefined,
           signal: controller.signal,
         })
         if (sequence !== requestSequence.current) return
@@ -76,6 +84,15 @@ export function UsersPage() {
         }
         setUsers(response.users)
         setTotal(response.total)
+        setEffectiveMembers(new Set())
+        try {
+          const ids = response.users.map((user) => user.id)
+          const results = await Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) =>
+            operationsApi.listEffectiveVerifiedMemberAccountIDs(ids.slice(index * 50, index * 50 + 50), controller.signal)))
+          if (sequence === requestSequence.current) setEffectiveMembers(new Set(results.flatMap((result) => result.accountUserIds)))
+        } catch (nextError) {
+          if (isAbortError(nextError)) throw nextError
+        }
       } catch (nextError) {
         if (sequence === requestSequence.current && !isAbortError(nextError)) setError(messages.loadUsersError)
       } finally {
@@ -84,7 +101,12 @@ export function UsersPage() {
     }
     void loadUsers()
     return () => controller.abort()
-  }, [api, messages.loadUsersError, page, perPage, querySearch, retryKey, roleFilter, updateSearchParams])
+  }, [api, messages.loadUsersError, operationsApi, page, perPage, querySearch, retryKey, roleFilter, sortDirection, sortKey, updateSearchParams])
+
+  function changeSort(key: NonNullable<ReturnType<typeof userSortKey>>, firstDirection: SortDirection = 'asc') {
+    const next = nextSort(sortKey ? { key: sortKey, direction: sortDirection } : null, key, firstDirection)
+    updateSearchParams({ sort: next.key, direction: next.direction, page: 1 })
+  }
 
   return (
     <section className="page-stack cms-list-page">
@@ -117,13 +139,13 @@ export function UsersPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th data-column-kind="primary">{messages.email}</th>
-                <th>{messages.name}</th>
-                <th>{messages.roles}</th>
-                <th>{messages.mfa}</th>
-                <th>{messages.status}</th>
-                <th>{messages.recentlyUpdated}</th>
-                <th className="data-table-actions"><span className="sr-only">{messages.editUser}</span></th>
+                <SortableColumnHeader direction={sortKey === 'email' ? sortDirection : undefined} onSort={() => changeSort('email')}>{messages.email}</SortableColumnHeader>
+                <SortableColumnHeader direction={sortKey === 'name' ? sortDirection : undefined} onSort={() => changeSort('name')}>{messages.name}</SortableColumnHeader>
+                <SortableColumnHeader direction={sortKey === 'roles' ? sortDirection : undefined} onSort={() => changeSort('roles')}>{messages.roles}</SortableColumnHeader>
+                <SortableColumnHeader direction={sortKey === 'mfa' ? sortDirection : undefined} onSort={() => changeSort('mfa')}>{messages.mfa}</SortableColumnHeader>
+                <SortableColumnHeader direction={sortKey === 'status' ? sortDirection : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader>
+                <SortableColumnHeader direction={sortKey === 'updated' ? sortDirection : undefined} onSort={() => changeSort('updated', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader>
+                <th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.editUser}</span></th>
               </tr>
             </thead>
             <tbody aria-busy={isLoading}>
@@ -132,11 +154,11 @@ export function UsersPage() {
               ) : null}
               {users.map((user) => (
                 <tr key={user.id}>
-                  <td data-column-kind="primary"><strong>{user.email}</strong></td>
+                  <td data-column-kind="primary"><strong>{user.email}</strong>{effectiveMembers.has(user.id) && user.is_active && user.is_email_verified ? <Star aria-label={messages.verifiedMember} className="verified-member-star" fill="currentColor" role="img" size={14} /> : null}</td>
                   <td>{[user.first_name, user.last_name].filter(Boolean).join(' ')}</td>
                   <td>{user.roles.map((role) => roleLabel(messages, role)).join(', ') || messages.none}</td>
                   <td><StatusBadge tone={user.mfa_enabled ? 'success' : 'warning'}>{user.mfa_enabled ? messages.enabled : messages.off}</StatusBadge></td>
-                  <td><StatusBadge tone={user.is_active ? 'success' : 'warning'}>{user.is_active ? messages.active : messages.inactive}</StatusBadge></td>
+                  <td><StatusBadge tone={user.deletionStatus ? 'warning' : user.is_active ? 'success' : 'warning'}>{user.deletionStatus === 'processing_failed' ? messages.deletionFailedShort : user.deletionStatus ? messages.deletionProcessing : user.is_active ? messages.active : messages.inactive}</StatusBadge></td>
                   <td>{user.updated_at ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(user.updated_at)) : messages.none}</td>
                   <td className="data-table-actions">
                     <Link className="table-icon-action" title={formatMessage(messages.editUser, { email: user.email })} to={`/users/${encodeURIComponent(user.id)}`} aria-label={formatMessage(messages.editUser, { email: user.email })}>
@@ -160,6 +182,10 @@ function positiveInteger(value: string | null, fallback: number) {
 function setOptionalParam(params: URLSearchParams, key: string, value: string) {
   if (value) params.set(key, value)
   else params.delete(key)
+}
+
+function userSortKey(value: string | null) {
+  return value && ['email', 'name', 'roles', 'mfa', 'status', 'updated'].includes(value) ? value as 'email' | 'name' | 'roles' | 'mfa' | 'status' | 'updated' : null
 }
 
 function formatMessage(template: string, values: Record<string, string>) {

@@ -112,7 +112,7 @@ export function RoleDetailPage() {
         {invalid ? <p className="error-notice" role="alert">{labels.invalid}</p> : null}
         {sections.map((section) => <section className="permission-group-card" key={section.label}>
           <h2>{labels.sections[section.label]}</h2>
-          <div className="capability-table-wrap"><table className="data-table capability-table"><thead><tr><th>{labels.capability}</th><th>{labels.access}</th></tr></thead><tbody>
+          <div className="capability-table-wrap"><table className="data-table capability-table"><thead><tr><th data-sort-excluded="configuration-matrix">{labels.capability}</th><th data-sort-excluded="configuration-matrix">{labels.access}</th></tr></thead><tbody>
             {section.capabilities.map((capability) => <tr key={capability}><td>{labels.capabilities[capability]}</td><td><Select hideLabel isDisabled={!canManage || saving || wildcard} label={`${labels.capabilities[capability]} ${labels.access}`} items={Object.keys(capabilityLevels[capability]).map((level) => ({ id: level, label: labels.levels[level as keyof typeof labels.levels] }))} selectedKey={selectedCapabilityLevel(capability, selectedCodes)} onSelectionChange={(level) => changeLevel(capability, String(level))} /></td></tr>)}
           </tbody></table></div>
         </section>)}

@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, DatePicker, Form, Input, Label, Modal, PaginationBar, Select, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, DatePicker, Form, Input, Label, Modal, PaginationBar, Select, SortableColumnHeader, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus, ScanSearch, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -12,6 +12,7 @@ import { isBulletinEdition, localeMetadata } from '../preferences/preferences'
 const DEFAULT_PAGE_SIZE = 20
 const PAGE_SIZES = [20, 50, 100]
 const bulletinStatuses: BulletinStatus[] = ['draft', 'publishing', 'published', 'unpublishing', 'unpublish_failed', 'unpublished']
+type BulletinSort = 'issueNumber' | 'date' | 'title' | 'languages' | 'status' | 'updated'
 
 export function CmsPage() {
   const { cmsApi, profile } = useAuth()
@@ -27,6 +28,8 @@ export function CmsPage() {
   const requestedStatus = searchParams.get('status')
   const status = isBulletinStatus(requestedStatus) ? requestedStatus : undefined
   const query = searchParams.get('q')?.trim() ?? ''
+  const sort = bulletinSort(searchParams.get('sort'))
+  const direction = searchParams.get('direction') === 'asc' ? 'asc' : 'desc'
   const [issues, setIssues] = useState<BulletinIssue[]>([])
   const [total, setTotal] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
@@ -37,20 +40,23 @@ export function CmsPage() {
   const [issueNumber, setIssueNumber] = useState('')
   const [isSaving, setSaving] = useState(false)
   const requestSequence = useRef(0)
-  const updateSearchParams = useCallback((updates: { page?: number; pageSize?: number; status?: string }) => {
+  const updateSearchParams = useCallback((updates: { page?: number; pageSize?: number; status?: string; sort?: BulletinSort; direction?: 'asc' | 'desc' }) => {
     const next = new URLSearchParams(searchParams)
     if (updates.page !== undefined) setOptionalParam(next, 'page', updates.page === 1 ? '' : String(updates.page))
     if (updates.pageSize !== undefined) setOptionalParam(next, 'page_size', updates.pageSize === DEFAULT_PAGE_SIZE ? '' : String(updates.pageSize))
     if (updates.status !== undefined) setOptionalParam(next, 'status', updates.status)
+    if (updates.sort !== undefined) setOptionalParam(next, 'sort', updates.sort === 'issueNumber' ? '' : updates.sort)
+    if (updates.direction !== undefined) setOptionalParam(next, 'direction', updates.direction === 'desc' ? '' : updates.direction)
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
+  const changeSort = (key: BulletinSort, firstDirection: 'asc' | 'desc' = 'asc') => updateSearchParams({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : firstDirection, page: 1 })
 
   useEffect(() => {
     const controller = new AbortController()
     const sequence = ++requestSequence.current
     setIsLoading(true)
     setError(null)
-    void cmsApi.listBulletins({ page, pageSize, status, query: query || undefined, signal: controller.signal }).then((response) => {
+    void cmsApi.listBulletins({ page, pageSize, status, query: query || undefined, sort, direction, signal: controller.signal }).then((response) => {
       if (sequence !== requestSequence.current) return
       setIssues(response.data)
       setTotal(response.meta.total)
@@ -62,7 +68,7 @@ export function CmsPage() {
       if (sequence === requestSequence.current && !controller.signal.aborted) setIsLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, messages.loadBulletinsError, page, pageSize, query, reloadKey, status, updateSearchParams])
+  }, [cmsApi, direction, messages.loadBulletinsError, page, pageSize, query, reloadKey, sort, status, updateSearchParams])
 
   async function createIssue(event: React.FormEvent) {
     event.preventDefault()
@@ -104,7 +110,7 @@ export function CmsPage() {
       </div><div className="toolbar-actions">{canInvestigate ? <Button aria-label={messages.investigate} className="mobile-icon-action" variant="secondary" onPress={() => navigate('/content/bulletins/investigations')}><ScanSearch size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.investigate}</span></Button> : null}{canWrite ? <Button aria-label={messages.createIssue} className="mobile-icon-action" onPress={() => setCreateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}</div></div>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
       <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.issues}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
-        <table className="data-table" aria-busy={isLoading}><thead><tr><th>{messages.issueNumber}</th><th>{messages.date}</th><th data-column-kind="primary">{messages.title}</th><th>{messages.languages}</th><th>{messages.status}</th><th>{messages.recentlyUpdated}</th><th className="data-table-actions"><span className="sr-only">{messages.selectItem}</span></th></tr></thead><tbody>
+        <table className="data-table" aria-busy={isLoading}><thead><tr><SortableColumnHeader direction={sort === 'issueNumber' ? direction : undefined} onSort={() => changeSort('issueNumber', 'desc')}>{messages.issueNumber}</SortableColumnHeader><SortableColumnHeader direction={sort === 'date' ? direction : undefined} onSort={() => changeSort('date', 'desc')}>{messages.date}</SortableColumnHeader><SortableColumnHeader direction={sort === 'title' ? direction : undefined} onSort={() => changeSort('title')}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort === 'languages' ? direction : undefined} onSort={() => changeSort('languages', 'desc')}>{messages.languages}</SortableColumnHeader><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updated' ? direction : undefined} onSort={() => changeSort('updated', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead><tbody>
           {issues.map((issue) => { const title = issue.versions.find((version) => version.locale === 'zh-Hant')?.title ?? ''; const hasLegacyEditions = issue.versions.some((version) => !isBulletinEdition(version.locale)); const canDelete = canWrite && !hasLegacyEditions && !issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status); return <tr key={issue.id}><td><strong>{issue.issueNumber ?? messages.none}</strong></td><td>{issue.issueDate}</td><td data-column-kind="primary">{title}</td><td>{issue.versions.filter((version) => isBulletinEdition(version.locale)).map((version) => bulletinLocaleShortLabel(version.locale)).join(' / ') || messages.none}{hasLegacyEditions ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}</td><td><IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /></td><td>{issue.updatedAt.slice(0, 10)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteIssue(issue)} /> : null}</div></td></tr> })}
           {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.createFirstIssue}</td></tr> : null}
         </tbody></table>
@@ -116,6 +122,7 @@ export function CmsPage() {
 
 function positiveInteger(value: string | null, fallback: number) { const parsed = Number(value); return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback }
 function isBulletinStatus(value: string | null): value is BulletinStatus { return bulletinStatuses.some((status) => status === value) }
+function bulletinSort(value: string | null): BulletinSort { return ['date', 'title', 'languages', 'status', 'updated'].includes(value ?? '') ? value as BulletinSort : 'issueNumber' }
 function setOptionalParam(params: URLSearchParams, key: string, value: string) { if (value) params.set(key, value); else params.delete(key) }
 function IssueStatus({ status, label }: { status: BulletinStatus; label: string }) { const tone = status === 'published' ? 'success' : isPublicationPending(status) ? 'warning' : status === 'unpublished' || status === 'unpublish_failed' ? 'danger' : 'neutral'; return <StatusBadge tone={tone}>{label}</StatusBadge> }
 function isPublicationPending(status: BulletinStatus) { return status === 'publishing' || status === 'unpublishing' }
