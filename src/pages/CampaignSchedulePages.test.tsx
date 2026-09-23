@@ -79,6 +79,8 @@ describe('campaign schedule list actions', () => {
       profile: { permissions: ['campaigns:read', 'campaigns:write'] },
     } as never)
     renderList()
-    expect(await screen.findByRole('button', { name: 'Delete' })).toHaveTextContent('')
+    const deleteAction = await screen.findByRole('button', { name: 'Delete' })
+    expect(deleteAction).toHaveTextContent('')
+    expect(deleteAction).toHaveClass('table-icon-action', 'table-icon-action--danger')
   })
 })

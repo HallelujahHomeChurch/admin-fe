@@ -402,6 +402,7 @@ describe('typed content routes', () => {
     expect(cells[2]).toHaveTextContent('Draft')
     expect(cells[3]).toHaveTextContent('2026-07-13')
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveTextContent('')
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('table-icon-action', 'table-icon-action--danger')
     expect(screen.queryByLabelText('Slug')).not.toBeInTheDocument()
   })
 
