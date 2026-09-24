@@ -51,7 +51,7 @@ const detail = {
   roles: ['page_settings_editor'],
   linked_providers: ['line'],
   direct_permissions: ['cms:pages:write'],
-  effective_permissions: ['cms:pages:read', 'cms:pages:write'],
+  effective_permissions: ['cms:pages:read', 'cms:pages:write', 'presenter:cloud:manage'],
   linked_identities: [{ provider: 'line' }],
   mfa: { enabled: true, methods: [{ type: 'totp' }] },
 }
@@ -159,6 +159,23 @@ describe('UserDetailPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Use default quota' }))
     expect(cloudApi.setUserQuota).toHaveBeenCalledWith('user-42', null)
   })
+
+	it('hides Presenter storage and skips quota lookup when the target has no cloud access', async () => {
+		api.getUser.mockResolvedValue({ ...structuredClone(detail), effective_permissions: ['cms:pages:read'] })
+		renderPage()
+
+		await screen.findByRole('heading', { name: 'Ada Lin' })
+		expect(screen.queryByRole('heading', { name: 'Presenter cloud storage' })).not.toBeInTheDocument()
+		expect(cloudApi.getUserQuota).not.toHaveBeenCalled()
+	})
+
+	it.each(['presenter:cloud:manage', 'presenter:cloud:use', '*'])('loads Presenter storage for %s', async (permission) => {
+		api.getUser.mockResolvedValue({ ...structuredClone(detail), effective_permissions: [permission] })
+		renderPage()
+
+		expect(await screen.findByRole('heading', { name: 'Presenter cloud storage' })).toBeInTheDocument()
+		expect(cloudApi.getUserQuota).toHaveBeenCalledWith('user-42', expect.any(AbortSignal))
+	})
 
   it('leaves an absent name blank', async () => {
     api.getUser.mockResolvedValue({ ...structuredClone(detail), first_name: '', last_name: '' })
