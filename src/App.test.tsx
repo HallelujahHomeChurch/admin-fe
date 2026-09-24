@@ -1292,6 +1292,14 @@ describe('App', () => {
     expect(screen.getByRole('searchbox', { name: 'Search content' })).toHaveValue('summer')
   })
 
+  it('uses the shared header search for audit queries', async () => {
+    window.history.pushState({}, '', '/audit?q=member')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('searchbox', { name: 'Search audit log' })).toHaveValue('member')
+    expect(screen.getByPlaceholderText('Search actions, resources, or sources')).toBeInTheDocument()
+  })
+
   it('shows revision loading failures instead of an empty revision history', async () => {
     vi.spyOn(MockCmsApi.prototype, 'listContentRevisions').mockRejectedValue(new Error('unavailable'))
     window.history.pushState({}, '', '/content/news/news-1')

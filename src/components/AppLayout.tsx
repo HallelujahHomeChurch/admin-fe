@@ -159,9 +159,10 @@ function HeaderSearch() {
   const isMediaSyncDetail = location.pathname.startsWith('/operations/media-sync/')
   const isMemberList = location.pathname === '/memberships'
   const isOrganizationRoute = location.pathname === '/memberships/organization-units' || (location.pathname.startsWith('/memberships/organization-units/') && !location.pathname.endsWith('/new'))
+  const isAuditRoute = location.pathname === '/audit'
   const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/operations/media-sync', '/audit'].includes(location.pathname) || isMediaSyncDetail || isMemberList || isOrganizationRoute ? 'q' : null
-  const label = searchKey === 'search' || isMemberList ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollections : messages.searchContent
-  const placeholder = searchKey === 'search' || isMemberList ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollectionsPlaceholder : messages.searchContentPlaceholder
+  const label = searchKey === 'search' || isMemberList ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isAuditRoute ? messages.searchAudit : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollections : messages.searchContent
+  const placeholder = searchKey === 'search' || isMemberList ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isAuditRoute ? messages.searchAuditPlaceholder : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollectionsPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
   const [value, setValue] = useState(parameterValue)
 

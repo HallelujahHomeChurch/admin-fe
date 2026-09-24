@@ -67,7 +67,7 @@ export function CampaignEditorPage() {
   const { campaignId } = useParams<{ campaignId: string }>()
   const navigate = useNavigate()
   const { cmsApi, profile } = useAuth()
-  const { locale, messages } = useLocale()
+  const { messages } = useLocale()
   const toast = useToast()
   const isCreating = !campaignId || campaignId === 'new'
   const canWrite = hasPermission(profile, 'campaigns:write')
