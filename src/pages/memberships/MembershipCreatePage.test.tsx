@@ -32,6 +32,7 @@ it('searches HHC accounts and admits selected accounts to the chosen fixed targe
   await selectAccount('alice', 'Alice')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(operationsApi.admitChurchUnitMembers).toHaveBeenCalledWith('church', ['account-1'], expect.any(String)))
+  expect(operationsApi.listChurchUnitAccountCandidates).toHaveBeenCalledWith('church', 'alice', 1, expect.any(AbortSignal))
 })
 
 it('fixes contextual admission to the route unit on an independent page', async () => {
@@ -97,7 +98,7 @@ it('accumulates unique accounts across searches and removes a selected account',
   await waitFor(() => expect(operationsApi.admitChurchUnitMembers).toHaveBeenCalledWith('church', ['account-2'], expect.any(String)))
 })
 
-it('disables accounts that cannot be admitted to the target', async () => {
+it('disables same-church accounts already joined to the target', async () => {
   operationsApi.listChurchUnitAccountCandidates.mockResolvedValue({ items: [{ account: { accountUserId: 'account-1', displayName: 'Alice', email: 'alice@example.test' }, state: 'already_joined' }], page: 1 })
   mountContextual()
 
