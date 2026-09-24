@@ -779,7 +779,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     expect(await screen.findByText('Role created.')).toBeInTheDocument()
-    expect((await screen.findAllByText('publisher')).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('Publisher')).length).toBeGreaterThan(0)
   })
 
   it('does not expose OAuth client management in the Admin console', async () => {

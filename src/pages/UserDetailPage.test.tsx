@@ -95,7 +95,8 @@ describe('UserDetailPage', () => {
   it('links an active verified member from the account information card', async () => {
     renderPage()
 
-    const certification = (await screen.findByText('Membership certification')).closest('div')!
+    await screen.findByText('Verified member')
+    const certification = screen.getByText('Membership certification').closest('div')!
     expect(certification).toHaveTextContent('Verified member')
     const link = within(certification).getByRole('link', { name: 'Manage membership' })
     expect(link).toHaveAttribute('href', '/memberships/member-7?returnTo=%2Fusers%2Fuser-42')
