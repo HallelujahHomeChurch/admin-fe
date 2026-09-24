@@ -28,43 +28,32 @@ function renderList() {
   ], { initialEntries: ['/campaigns'] })} />)
 }
 
-describe('campaign notification deletion', () => {
-  const statuses = ['draft', 'queued', 'sending', 'completed', 'completed_with_failures', 'failed'] as const
-
+describe('logical notification list', () => {
   beforeEach(() => {
     document.cookie = 'hhc_admin_locale=en; Path=/'
   })
 
-  it('offers an icon-only delete action for every campaign status', async () => {
-    const items = statuses.map((status, index) => ({
-      id: `10000000-0000-4000-8000-00000000000${index}`, version: 1, name: status, channel: 'email' as const, audienceType: 'newsletter' as const, roleId: '', userIds: [], status,
-      recipientCount: 0, translations: { 'zh-Hant': { subject: status, body: status } }, createdBy: 'user-1', createdAt: '2026-09-22T00:00:00Z', updatedAt: '2026-09-22T00:00:00Z',
-    }))
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listCampaigns: vi.fn().mockResolvedValue({ items, total: items.length }) }, profile: { permissions: ['campaigns:read', 'campaigns:write'] } } as never)
-
-    renderList()
-
-    const deletes = await screen.findAllByRole('button', { name: 'Delete' })
-    expect(deletes).toHaveLength(statuses.length)
-    expect(deletes.every((button) => button.textContent === '')).toBe(true)
-    expect(deletes.every((button) => button.classList.contains('table-icon-action') && button.classList.contains('table-icon-action--danger'))).toBe(true)
-  })
-
-  it('deletes a sending notification with the notification-specific warning', async () => {
+  it('shows one bulletin row with ordered channels and aggregate delivery totals', async () => {
     const item = {
-      id: '10000000-0000-4000-8000-000000000001', version: 1, name: 'Sending', channel: 'email' as const, audienceType: 'newsletter' as const, roleId: '', userIds: [], status: 'sending' as const,
-      recipientCount: 1, translations: { 'zh-Hant': { subject: 'Sending', body: 'Sending' } }, createdBy: 'user-1', createdAt: '2026-09-22T00:00:00Z', updatedAt: '2026-09-22T00:00:00Z',
+      key: 'bulletin:issue-1:0', primaryCampaignId: '10000000-0000-4000-8000-000000000001', name: 'Weekly bulletin', status: 'partial_failure', updatedAt: '2026-09-22T00:00:00Z',
+      channels: [
+        { campaignId: '10000000-0000-4000-8000-000000000002', channel: 'web_push', status: 'completed_with_failures', deliverySummary: { total: 188, sent: 187, failed: 1, retryableFailed: 0, pending: 0, processing: 0, submitted: 0, suppressed: 0 } },
+        { campaignId: '10000000-0000-4000-8000-000000000001', channel: 'email', status: 'completed', deliverySummary: { total: 200, sent: 200, failed: 0, retryableFailed: 0, pending: 0, processing: 0, submitted: 0, suppressed: 0 } },
+      ],
+      deliverySummary: { total: 388, sent: 387, failed: 1, retryableFailed: 0, pending: 0, processing: 0, submitted: 0, suppressed: 0 },
     }
-    const deleteCampaign = vi.fn().mockResolvedValue(undefined)
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listCampaigns: vi.fn().mockResolvedValue({ items: [item], total: 1 }), deleteCampaign }, profile: { permissions: ['campaigns:read', 'campaigns:write'] } } as never)
+    const listNotificationSummaries = vi.fn().mockResolvedValue({ items: [item], total: 1 })
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listNotificationSummaries }, profile: { permissions: ['campaigns:read', 'campaigns:write'] } } as never)
+
     renderList()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Notifications not yet submitted to the provider will stop; submitted or delivered notifications cannot be recalled.')
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
-
-    await waitFor(() => expect(deleteCampaign).toHaveBeenCalledWith(item.id))
-    expect(screen.queryByText('Sending')).not.toBeInTheDocument()
+    expect(await screen.findByText('Weekly bulletin')).toBeInTheDocument()
+    expect(screen.getByText('Web Push / Email')).toBeInTheDocument()
+    expect(screen.getByText('387 / 388')).toBeInTheDocument()
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', `/campaigns/${item.primaryCampaignId}`)
+    expect(listNotificationSummaries).toHaveBeenCalledWith(1, 20, '', expect.any(AbortSignal), 'updatedAt', 'desc')
   })
 })
 
@@ -199,7 +188,7 @@ describe('bulletin notification channels', () => {
 		document.cookie = 'hhc_admin_locale=en; Path=/'
 	})
 
-	const summary = (failed: number) => ({ total: 10, pending: 0, processing: 0, submitted: 0, sent: 10 - failed, failed, suppressed: 0 })
+	const summary = (failed: number) => ({ total: 10, pending: 0, processing: 0, submitted: 0, sent: 10 - failed, failed, retryableFailed: failed, suppressed: 0 })
 	const email = {
 		id: '10000000-0000-4000-8000-000000000001', version: 1, name: 'Weekly bulletin', source: { kind: 'bulletin', issueId: '20000000-0000-4000-8000-000000000001', notificationGeneration: 0 }, channel: 'email' as const, audienceType: 'bulletin_members' as const,
 		status: 'completed_with_failures' as const, recipientCount: 10, deliverySummary: summary(2), translations: { 'zh-Hant': { subject: '週報', body: '內容' } }, createdBy: 'user-1', createdAt: '2026-09-24T00:00:00Z', updatedAt: '2026-09-24T00:00:00Z',
@@ -266,6 +255,25 @@ describe('bulletin notification channels', () => {
 		await screen.findByRole('heading', { name: 'Delivery result' })
 		expect(listCampaigns).not.toHaveBeenCalled()
 		expect(screen.queryByRole('heading', { name: 'Notification channels' })).not.toBeInTheDocument()
+	})
+
+	it('shows readable delivery targets and hides retry for permanent failures', async () => {
+		const manual = { ...push, source: undefined, deliverySummary: { ...summary(1), retryableFailed: 0 } }
+		const results = {
+			items: [
+				{ recipientId: '30000000-0000-4000-8000-000000000001', userId: '40000000-0000-4000-8000-000000000001', displayName: 'HHC Member', accountAvailable: true, channel: 'web_push', locale: 'zh-Hant', status: 'sent', attemptCount: 1, generationAttemptCount: 1, attemptCountKnown: true, updatedAt: '' },
+				{ recipientId: '30000000-0000-4000-8000-000000000002', channel: 'web_push', locale: 'zh-Hant', status: 'failed', attemptCount: 5, generationAttemptCount: 5, attemptCountKnown: false, failureCode: 'invalid_endpoint', updatedAt: '' },
+			], page: 1, perPage: 20, total: 2, summary: manual.deliverySummary, campaignStatus: 'completed_with_failures',
+		}
+		vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(manual), listCampaignDeliveries: vi.fn().mockResolvedValue(results), listCampaigns: vi.fn() }, profile: { permissions: ['campaigns:read', 'campaigns:send'] } } as never)
+
+		renderEditor(`/campaigns/${manual.id}`)
+
+		expect(await screen.findByText('HHC Member · 30000000…0001')).toBeInTheDocument()
+		expect(screen.getByText('Anonymous device · 30000000…0002')).toBeInTheDocument()
+		expect(screen.getByText('Historical count unavailable')).toBeInTheDocument()
+		expect(screen.queryByRole('button', { name: 'Retry failed' })).not.toBeInTheDocument()
+		expect(document.querySelector('.campaign-results-layout')).toBeInTheDocument()
 	})
 })
 

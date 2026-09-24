@@ -1480,12 +1480,12 @@ describe('App', () => {
   })
 
   it('searches notification campaigns from the shared header field', async () => {
-    const list = vi.spyOn(MockCmsApi.prototype, 'listCampaigns')
+    const list = vi.spyOn(MockCmsApi.prototype, 'listNotificationSummaries')
     window.history.pushState({}, '', '/campaigns?q=August')
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('button', { name: 'Search notifications' })).toBeInTheDocument()
-    await waitFor(() => expect(list).toHaveBeenCalledWith(1, 20, 'August', expect.any(AbortSignal), undefined, 'updated', 'desc'))
+    await waitFor(() => expect(list).toHaveBeenCalledWith(1, 20, 'August', expect.any(AbortSignal), 'updatedAt', 'desc'))
   })
 
   it('creates a recurring web push schedule for a role', async () => {

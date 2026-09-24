@@ -1867,10 +1867,16 @@ textarea:focus-visible {
 .statement-preview-strong { font-weight: 700; }
 .statement-preview-emphasis { font-style: italic; }
 
-.campaign-results {
+.campaign-results-layout {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  gap: 18px;
+  align-items: start;
 }
+
+.campaign-results-main,
+.campaign-results-aside { display: grid; min-width: 0; gap: 16px; }
+.campaign-delivery-section { min-height: min(58vh, 640px); }
 
 .campaign-summary-section {
   align-items: start;
@@ -1902,7 +1908,7 @@ textarea:focus-visible {
 
 .campaign-channel-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
 }
 
@@ -1945,8 +1951,9 @@ textarea:focus-visible {
 }
 
 @media (max-width: 760px) {
+  .campaign-results-layout { grid-template-columns: 1fr; }
   .campaign-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .campaign-channel-grid { grid-template-columns: 1fr; }
+  .campaign-delivery-section { min-height: 0; }
 }
 
 .content-field {

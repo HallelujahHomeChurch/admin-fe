@@ -21,12 +21,14 @@ import type {
   CampaignSchedule,
   CampaignScheduleInput,
   CampaignTranslationTargetLocale,
+  NotificationSummary,
 } from './cms-api'
 import type { AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
 const siteLocales = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'] as const
+const emptyDeliverySummary = (total = 0) => ({ total, pending: total, processing: 0, submitted: 0, sent: 0, failed: 0, retryableFailed: 0, suppressed: 0 })
 const initialBulletins: BulletinIssue[] = [
   {
     id: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
@@ -195,6 +197,19 @@ export class MockCmsApi {
     const source = bulletinIssueId ? campaigns.filter(item => item.source?.issueId === bulletinIssueId) : campaigns
     const filtered = normalized ? source.filter((item) => `${item.name} ${Object.values(item.translations).map((value) => `${value.subject} ${value.body}`).join(' ')}`.toLocaleLowerCase().includes(normalized)) : source
     return { items: structuredClone(filtered.slice((page - 1) * perPage, page * perPage)), page, perPage, total: filtered.length }
+  }
+  async listNotificationSummaries(page = 1, perPage = 20, query = '') {
+    const normalized = query.trim().toLocaleLowerCase()
+    const items: NotificationSummary[] = campaigns.filter((item) => !normalized || item.name.toLocaleLowerCase().includes(normalized)).map((item) => ({
+      key: `campaign:${item.id}`,
+      primaryCampaignId: item.id,
+      name: item.name,
+      channels: [{ campaignId: item.id, channel: item.channel ?? 'email', status: item.status, deliverySummary: item.deliverySummary ?? emptyDeliverySummary(item.recipientCount) }],
+      status: item.status,
+      deliverySummary: item.deliverySummary ?? emptyDeliverySummary(item.recipientCount),
+      updatedAt: item.updatedAt,
+    }))
+    return { items: structuredClone(items.slice((page - 1) * perPage, page * perPage)), page, perPage, total: items.length }
   }
   async getCampaign(id: string) { return structuredClone(findCampaign(id)) }
   async previewCampaignTranslation(id: string, version: number, targetLocale: CampaignTranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
