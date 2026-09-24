@@ -41,9 +41,10 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['*'] } } as never)
 })
 
-it('shows direct units and current-unit members in separate tables without descendant role requests', async () => {
+it('shows direct units and current-unit members in one card without descendant role requests', async () => {
   mount()
   const [unitTable, memberTable] = await screen.findAllByRole('table')
+  expect(document.querySelectorAll('.hhc-data-table-frame')).toHaveLength(1)
   expect(within(unitTable).getByText('North Family')).toBeInTheDocument()
   expect(within(memberTable).getByText('member@example.test')).toBeInTheDocument()
   expect(within(unitTable).queryByText('Hidden Group')).not.toBeInTheDocument()
@@ -157,6 +158,7 @@ it('explains an invalid contact email without saving or closing settings', async
 it('pages the current-unit roster with the shared table footer', async () => {
   mount()
   expect(await screen.findAllByRole('table')).toHaveLength(2)
+  expect(document.querySelectorAll('.hhc-data-table-frame')).toHaveLength(1)
   expect(screen.queryByRole('heading', { name: 'Unit settings' })).not.toBeInTheDocument()
   expect(screen.getByText('Member page 1')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))

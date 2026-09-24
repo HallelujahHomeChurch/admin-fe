@@ -33,6 +33,7 @@ export function UsersPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [memberVerificationWarning, setMemberVerificationWarning] = useState<string | null>(null)
   const [total, setTotal] = useState(0)
   const [retryKey, setRetryKey] = useState(0)
   const requestSequence = useRef(0)
@@ -85,6 +86,7 @@ export function UsersPage() {
         setUsers(response.users)
         setTotal(response.total)
         setEffectiveMembers(new Set())
+        setMemberVerificationWarning(null)
         try {
           const ids = response.users.map((user) => user.id)
           const results = await Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) =>
@@ -92,6 +94,7 @@ export function UsersPage() {
           if (sequence === requestSequence.current) setEffectiveMembers(new Set(results.flatMap((result) => result.accountUserIds)))
         } catch (nextError) {
           if (isAbortError(nextError)) throw nextError
+          if (sequence === requestSequence.current) setMemberVerificationWarning(messages.loadMemberVerificationError)
         }
       } catch (nextError) {
         if (sequence === requestSequence.current && !isAbortError(nextError)) setError(messages.loadUsersError)
@@ -101,7 +104,7 @@ export function UsersPage() {
     }
     void loadUsers()
     return () => controller.abort()
-  }, [api, messages.loadUsersError, operationsApi, page, perPage, querySearch, retryKey, roleFilter, sortDirection, sortKey, updateSearchParams])
+  }, [api, messages.loadMemberVerificationError, messages.loadUsersError, operationsApi, page, perPage, querySearch, retryKey, roleFilter, sortDirection, sortKey, updateSearchParams])
 
   function changeSort(key: NonNullable<ReturnType<typeof userSortKey>>, firstDirection: SortDirection = 'asc') {
     const next = nextSort(sortKey ? { key: sortKey, direction: sortDirection } : null, key, firstDirection)
@@ -128,6 +131,7 @@ export function UsersPage() {
       </div></div>
 
       {message ? <p className="notice">{message}</p> : null}
+      {memberVerificationWarning ? <p className="notice">{memberVerificationWarning}</p> : null}
       {error ? (
         <div className="error-notice" role="alert">
           <span>{error}</span>

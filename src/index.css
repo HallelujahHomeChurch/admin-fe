@@ -3121,6 +3121,7 @@ textarea:focus-visible {
 .organization-responsibility-editor { display: flex; flex-wrap: wrap; gap: 12px; }
 .organization-responsibility-editor > * { width: 100%; }
 .verified-member-star { color: #2563eb; margin-inline-start: 0.35rem; vertical-align: -0.1em; }
+.organization-table-section + .organization-table-section { border-top: 1px solid var(--color-line); }
 .organization-candidates { display: grid; gap: 8px; max-height: 320px; overflow: auto; }
 .organization-candidates label { display: flex; align-items: center; gap: 10px; }
 .organization-candidates small { display: block; color: var(--color-muted); }
@@ -3128,6 +3129,9 @@ textarea:focus-visible {
 .member-selected-accounts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .member-selected-accounts li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--color-line); border-radius: 8px; padding: 10px 12px; }
 .member-selected-accounts small { display: block; color: var(--color-muted); }
+.organization-account-selector { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.organization-account-selector .account-list-button { min-height: 44px; }
+.account-list-dialog { display: grid; gap: 16px; min-width: min(760px, 80vw); }
 
 .organization-folder-title { display: grid; min-width: 0; gap: 4px; }
 .organization-folder-header { min-width: 0; flex-wrap: nowrap; }
