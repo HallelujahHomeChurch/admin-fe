@@ -3248,6 +3248,45 @@ textarea:focus-visible {
 .organization-unit-detail-page > .cms-list-frame,
 .membership-list-page > .cms-list-frame { flex: 1 1 auto; min-height: min(280px, 100%); }
 
+.account-email-with-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.organization-unit-list {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.organization-unit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 16px;
+}
+
+.organization-unit-card {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.organization-unit-card h2,
+.organization-unit-card p,
+.organization-unit-card dl,
+.organization-unit-card dd { margin: 0; }
+.organization-unit-card p,
+.organization-unit-card dt { color: var(--color-muted); }
+.organization-unit-card dl { display: grid; gap: 8px; }
+.organization-unit-card dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.organization-unit-card .table-row-actions { justify-self: end; }
+
 .organization-unit-form {
   margin-bottom: 0;
 }
@@ -3726,13 +3765,6 @@ textarea:focus-visible {
 
   .membership-table [data-column-kind="primary"] { min-width: 0; }
   .membership-table td:nth-child(2) { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-
-  .organization-units-table { min-width: 0; }
-  .organization-units-table [data-column-kind="primary"] { min-width: 0; }
-  .organization-units-table th:nth-child(2),
-  .organization-units-table td:nth-child(2),
-  .organization-units-table th:nth-child(4),
-  .organization-units-table td:nth-child(4) { display: none; }
 
   .membership-table .empty-table-cell {
     display: table-cell;

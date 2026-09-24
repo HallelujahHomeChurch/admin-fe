@@ -39,8 +39,22 @@ it('loads a family responsible person roster from the family and descendant unit
 it('shows the member and links to membership management', async () => {
   render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
   expect(await screen.findByRole('link', { name: 'Edit member@example.test' })).toHaveAttribute('href', '/memberships/member-1')
-  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[\u2195\u2191\u2193]/g, '').trim())).toEqual(['Member', 'Email', 'Church', 'Status', 'Actions'])
+  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[\u2195\u2191\u2193]/g, '').trim())).toEqual(['Member', 'Email', 'Church', 'Status', 'Latest update', 'Actions'])
   expect(screen.getByText('Main Church')).toBeInTheDocument()
+  expect(screen.getByText(new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2026-09-01T00:00:00Z')))).toBeInTheDocument()
+  expect(screen.queryByText('member-1')).not.toBeInTheDocument()
+  expect(screen.queryByText('user-1')).not.toBeInTheDocument()
+})
+
+it('shows a missing church affiliation and timestamp without treating the row as test data', async () => {
+  operationsApi.listMembers.mockResolvedValue([{ id: 'member-1', accountUserId: 'user-1', account: { accountUserId: 'user-1', email: 'member@example.test', displayName: 'Member' }, version: 1 }])
+  operationsApi.listChurchMemberships.mockResolvedValue([])
+
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+
+  expect(await screen.findAllByText('No church affiliation')).toHaveLength(2)
+  expect(screen.getByText('—')).toBeInTheDocument()
+  expect(screen.queryByText(/test data/i)).not.toBeInTheDocument()
 })
 
 it('renders church status from the server-paged member projection', async () => {

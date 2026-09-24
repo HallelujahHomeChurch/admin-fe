@@ -14,7 +14,7 @@ describe('UsersPage', () => {
     vi.clearAllMocks()
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.listRoles.mockResolvedValue([])
-    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', first_name: 'Ada', last_name: 'Lin', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
+    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', first_name: 'Ada', last_name: 'Lin', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [], updated_at: '2026-09-24T01:02:03Z' }], total: 1, page: 1, per_page: 20 })
     operationsApi.listEffectiveVerifiedMemberAccountIDs.mockResolvedValue({ accountUserIds: [] })
   })
 
@@ -50,9 +50,20 @@ describe('UsersPage', () => {
     operationsApi.listEffectiveVerifiedMemberAccountIDs.mockResolvedValueOnce({ accountUserIds: ['u1'] })
     render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
 
-    expect(await screen.findByRole('img', { name: 'Verified member' })).toBeInTheDocument()
+    const star = await screen.findByRole('img', { name: 'Verified member' })
+    const email = screen.getByText('ada@example.com')
+    expect(email.parentElement).toBe(star.parentElement)
+    expect(email.parentElement).toHaveClass('account-email-with-status')
+    expect(email.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(operationsApi.listEffectiveVerifiedMemberAccountIDs).toHaveBeenCalledWith(['u1'], expect.any(AbortSignal))
   })
+
+	it('shows the latest account update time', async () => {
+		render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
+
+    expect(await screen.findByRole('columnheader', { name: 'Recently updated' })).toBeInTheDocument()
+		expect(screen.getByText(new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2026-09-24T01:02:03Z')))).toBeInTheDocument()
+	})
 
   it('checks a 100-row account page in bounded Operations batches', async () => {
     const users = Array.from({ length: 100 }, (_, index) => ({
