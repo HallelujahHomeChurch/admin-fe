@@ -84,6 +84,18 @@ it('shows only extra permissions in the member profile', async () => {
   expect(within(section).getAllByText('Meeting manager').length).toBeGreaterThan(0)
 })
 
+it('places entitlements and affiliations side by side with extra permissions below', async () => {
+  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  const entitlements = (await screen.findByRole('heading', { name: 'Member access' })).closest('section')!
+  const affiliations = screen.getByRole('heading', { name: 'Organization affiliations' }).closest('section')!
+  const extraPermissions = screen.getByRole('heading', { name: 'Extra permissions' }).closest('section')!
+  expect(entitlements).not.toHaveClass('user-settings-section--wide')
+  expect(affiliations).not.toHaveClass('user-settings-section--wide')
+  expect(extraPermissions).toHaveClass('user-settings-section--wide')
+  expect(entitlements.compareDocumentPosition(affiliations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(affiliations.compareDocumentPosition(extraPermissions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 it('approves the source side of a pending church transfer', async () => {
   operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'church-membership', memberId: 'member-1', churchOrgUnitId: 'church-a', status: 'active', requestedBy: 'admin-1', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church-a', kind: 'church', name: 'Church A', status: 'active', version: 1 }, { id: 'church-b', kind: 'church', name: 'Church B', status: 'active', version: 1 }])
