@@ -38,6 +38,7 @@ export function UserDetailPage() {
   const [quotaGiB, setQuotaGiB] = useState('')
   const [quotaError, setQuotaError] = useState<string | null>(null)
   const [memberId, setMemberId] = useState<string | null>(null)
+  const [memberCertification, setMemberCertification] = useState<'checking' | 'verified' | 'not-certified' | 'unavailable'>('checking')
   const cloudApi = useMemo(() => new PresenterCloudApi({ baseUrl: window.location.origin, getAccessToken, refreshAccessToken }), [getAccessToken, refreshAccessToken])
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -75,11 +76,17 @@ export function UserDetailPage() {
 
   useEffect(() => {
     setMemberId(null)
-    if (!detail?.is_active || !detail.is_email_verified) return
+    if (!detail) { setMemberCertification('checking'); return }
+    if (!detail.is_active || !detail.is_email_verified) { setMemberCertification('not-certified'); return }
     const controller = new AbortController()
+    setMemberCertification('checking')
     void operationsApi.listMembers({ accountUserId: detail.id, status: 'active', signal: controller.signal })
-      .then((members) => { if (!controller.signal.aborted) setMemberId(members[0]?.id ?? null) })
-      .catch(() => undefined)
+      .then((members) => {
+        if (controller.signal.aborted) return
+        setMemberId(members[0]?.id ?? null)
+        setMemberCertification(members.length ? 'verified' : 'not-certified')
+      })
+      .catch(() => { if (!controller.signal.aborted) setMemberCertification('unavailable') })
     return () => controller.abort()
   }, [detail?.id, detail?.is_active, detail?.is_email_verified, operationsApi])
 
@@ -191,11 +198,12 @@ export function UserDetailPage() {
       {!isLoading && detail ? (
         <div className="user-settings">
           <section className="user-settings-section" aria-labelledby="account-information-title">
-            <header><h2 id="account-information-title">{messages.accountInformation}</h2>{memberId ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/memberships/${encodeURIComponent(memberId)}`}>{messages.memberProfile}</Link> : null}</header>
+            <header><h2 id="account-information-title">{messages.accountInformation}</h2></header>
             <dl className="settings-rows">
               <div><dt>{messages.email}</dt><dd>{detail.email}</dd></div>
               <div><dt>{messages.name}</dt><dd>{[detail.first_name, detail.last_name].filter(Boolean).join(' ')}</dd></div>
               <div><dt>{messages.emailVerification}</dt><dd><StatusBadge tone={detail.is_email_verified ? 'success' : 'warning'}>{detail.is_email_verified ? messages.verified : messages.notVerified}</StatusBadge></dd></div>
+              <div><dt>{messages.membershipCertification}</dt><dd className="membership-certification"><StatusBadge tone={memberCertification === 'verified' ? 'success' : memberCertification === 'unavailable' ? 'warning' : 'neutral'}>{memberCertification === 'verified' ? messages.verifiedMember : memberCertification === 'not-certified' ? messages.notCertifiedMember : memberCertification === 'unavailable' ? messages.memberVerificationUnavailable : messages.loading}</StatusBadge>{memberId ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/memberships/${encodeURIComponent(memberId)}?returnTo=${encodeURIComponent(`/users/${detail.id}`)}`}>{messages.manageMembership}</Link> : null}</dd></div>
             </dl>
           </section>
 

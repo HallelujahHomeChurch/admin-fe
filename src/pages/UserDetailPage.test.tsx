@@ -1,5 +1,5 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -95,9 +95,10 @@ describe('UserDetailPage', () => {
   it('links an active verified member from the account information card', async () => {
     renderPage()
 
-    const link = await screen.findByRole('link', { name: 'Member profile' })
-    expect(link).toHaveAttribute('href', '/memberships/member-7')
-    expect(link.closest('header')).toHaveTextContent('Account information')
+    const certification = (await screen.findByText('Membership certification')).closest('div')!
+    expect(certification).toHaveTextContent('Verified member')
+    const link = within(certification).getByRole('link', { name: 'Manage membership' })
+    expect(link).toHaveAttribute('href', '/memberships/member-7?returnTo=%2Fusers%2Fuser-42')
     expect(operationsApi.listMembers).toHaveBeenCalledWith({ accountUserId: 'user-42', status: 'active', signal: expect.any(AbortSignal) })
   })
 
@@ -110,7 +111,15 @@ describe('UserDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
     expect(operationsApi.listMembers).not.toHaveBeenCalled()
-    expect(screen.queryByRole('link', { name: 'Member profile' })).not.toBeInTheDocument()
+    expect(screen.getByText('Membership certification').closest('div')).toHaveTextContent('Not certified')
+    expect(screen.queryByRole('link', { name: 'Manage membership' })).not.toBeInTheDocument()
+  })
+
+  it('distinguishes an unavailable membership lookup from a non-member', async () => {
+    operationsApi.listMembers.mockRejectedValue(new Error('unavailable'))
+    renderPage()
+
+    expect((await screen.findByText('Membership certification')).closest('div')).toHaveTextContent('Temporarily unavailable')
   })
 
   it('loads the routed user and owns its security and access actions', async () => {

@@ -2952,6 +2952,13 @@ textarea:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.settings-rows dd.membership-certification {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .verified-membership-indicator {
   display: inline-flex;
   margin-inline-start: 6px;

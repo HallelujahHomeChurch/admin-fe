@@ -25,6 +25,13 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
 })
 
+it('returns to the originating account for an allowlisted return path', async () => {
+  const userId = '018f47d2-e5d1-7f3f-8f18-6c8e32621f71'
+  render(<MemoryRouter initialEntries={[`/memberships/member-1?returnTo=${encodeURIComponent(`/users/${userId}`)}`]}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+
+  expect(await screen.findByRole('link', { name: 'Back' })).toHaveAttribute('href', `/users/${userId}`)
+})
+
 it('removes a non-final direct binding without confirmation', async () => {
   operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', orgUnitId: 'group', memberId: 'member-1', version: 2 }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }, { id: 'group', kind: 'small_group', parentId: 'church', name: 'Group', status: 'active' }])

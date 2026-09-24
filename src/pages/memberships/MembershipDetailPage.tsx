@@ -6,6 +6,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
+import { adminReturnPath } from '../../lib/admin-return-path'
 import { canManageRoster } from '../../lib/membership-access'
 import type { ChurchMembership, ChurchUnit, EntitlementAssignment, MemberView, MembershipTransfer, OrgMembership, OrgRoleAssignment, OrgRoleAssignmentInput } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
@@ -40,8 +41,7 @@ const copy = {
 export function MembershipDetailPage() {
   const { memberId = '' } = useParams()
   const [searchParams] = useSearchParams()
-  const requestedReturn = searchParams.get('returnTo') ?? ''
-  const backTo = /^\/memberships\/organization-units\/[0-9a-f-]{36}$/i.test(requestedReturn) ? requestedReturn : '/memberships'
+  const backTo = adminReturnPath(searchParams.get('returnTo'), '/memberships')
   const { operationsAccess, operationsApi, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
