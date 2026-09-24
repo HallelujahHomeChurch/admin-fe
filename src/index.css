@@ -1898,6 +1898,36 @@ textarea:focus-visible {
 .campaign-summary--success strong { color: var(--color-success); }
 .campaign-summary--danger strong { color: var(--color-danger); }
 
+.campaign-channel-section { gap: 12px; }
+
+.campaign-channel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.campaign-channel-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-inline-start-width: 4px;
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.campaign-channel-card--email { border-inline-start-color: var(--color-primary); }
+.campaign-channel-card--web-push { border-inline-start-color: var(--color-teal); }
+.campaign-channel-card--missing { border-style: dashed; border-inline-start-color: var(--color-line); color: var(--color-muted); }
+.campaign-channel-card header,
+.campaign-channel-card footer,
+.campaign-channel-facts { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.campaign-channel-card footer { flex-wrap: wrap; }
+.campaign-channel-card footer > a { color: var(--color-primary); font-size: 13px; font-weight: 700; }
+.campaign-channel-facts { justify-content: flex-start; color: var(--color-muted); font-size: 13px; }
+.campaign-channel-failure { color: var(--color-danger); font-weight: 700; }
+
 .campaign-content-preview {
   display: grid;
   gap: 8px;
@@ -1916,6 +1946,7 @@ textarea:focus-visible {
 
 @media (max-width: 760px) {
   .campaign-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .campaign-channel-grid { grid-template-columns: 1fr; }
 }
 
 .content-field {

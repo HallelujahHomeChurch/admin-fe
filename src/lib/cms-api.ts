@@ -88,7 +88,7 @@ export type Campaign = {
   id: string
   version?: number
   name: string
-  source?: {kind: string; issueId?: string; notificationGeneration?: number}
+  source?: { kind: 'bulletin'; issueId: string; notificationGeneration: number }
   channel?: CampaignChannel
   audienceType?: CampaignAudienceType
   roleId?: string

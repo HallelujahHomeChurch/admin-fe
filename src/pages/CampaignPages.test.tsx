@@ -194,6 +194,66 @@ describe('campaign discard navigation', () => {
   })
 })
 
+describe('bulletin notification channels', () => {
+	beforeEach(() => {
+		document.cookie = 'hhc_admin_locale=en; Path=/'
+	})
+
+	const summary = (failed: number) => ({ total: 10, pending: 0, processing: 0, submitted: 0, sent: 10 - failed, failed, suppressed: 0 })
+	const email = {
+		id: '10000000-0000-4000-8000-000000000001', version: 1, name: 'Weekly bulletin', source: { kind: 'bulletin', issueId: '20000000-0000-4000-8000-000000000001', notificationGeneration: 0 }, channel: 'email' as const, audienceType: 'bulletin_members' as const,
+		status: 'completed_with_failures' as const, recipientCount: 10, deliverySummary: summary(2), translations: { 'zh-Hant': { subject: '週報', body: '內容' } }, createdBy: 'user-1', createdAt: '2026-09-24T00:00:00Z', updatedAt: '2026-09-24T00:00:00Z',
+	}
+	const push = { ...email, id: '10000000-0000-4000-8000-000000000002', channel: 'web_push' as const, deliverySummary: summary(1) }
+	const deliveries = { items: [], page: 1, perPage: 20, total: 10, summary: summary(2), campaignStatus: 'completed_with_failures' as const }
+
+	it('shows Email and Web Push siblings and retries each child independently', async () => {
+		const retryFailedCampaignDeliveries = vi.fn().mockResolvedValue({})
+		const listCampaigns = vi.fn().mockResolvedValue({ items: [email, push], page: 1, perPage: 20, total: 2 })
+		vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(email), listCampaignDeliveries: vi.fn().mockResolvedValue(deliveries), listCampaigns, retryFailedCampaignDeliveries }, profile: { permissions: ['campaigns:read', 'campaigns:send'] } } as never)
+
+		renderEditor(`/campaigns/${email.id}`)
+
+		expect(await screen.findByRole('heading', { name: 'Notification channels' })).toBeInTheDocument()
+		expect(listCampaigns).toHaveBeenCalledWith(1, 20, '', expect.any(AbortSignal), email.source.issueId)
+		expect(screen.getByRole('link', { name: 'View Email details' })).toHaveAttribute('href', `/campaigns/${email.id}`)
+		expect(screen.getByRole('link', { name: 'View Web Push details' })).toHaveAttribute('href', `/campaigns/${push.id}`)
+		expect(screen.getAllByText('Recipients 10')).toHaveLength(2)
+		expect(screen.getByText('Failed 2')).toBeInTheDocument()
+		expect(screen.getByText('Failed 1')).toBeInTheDocument()
+
+		await userEvent.click(screen.getByRole('button', { name: 'Retry failed Email deliveries' }))
+		await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retry failed Email deliveries' }))
+		await waitFor(() => expect(retryFailedCampaignDeliveries).toHaveBeenLastCalledWith(email.id))
+
+		await userEvent.click(screen.getByRole('button', { name: 'Retry failed Web Push deliveries' }))
+		await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retry failed Web Push deliveries' }))
+		await waitFor(() => expect(retryFailedCampaignDeliveries).toHaveBeenLastCalledWith(push.id))
+	})
+
+	it('marks a missing sibling as not created', async () => {
+		vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(email), listCampaignDeliveries: vi.fn().mockResolvedValue(deliveries), listCampaigns: vi.fn().mockResolvedValue({ items: [email], page: 1, perPage: 20, total: 1 }) }, profile: { permissions: ['campaigns:read'] } } as never)
+
+		renderEditor(`/campaigns/${email.id}`)
+
+		expect(await screen.findByRole('heading', { name: 'Notification channels' })).toBeInTheDocument()
+		expect(screen.getByText('Not created')).toBeInTheDocument()
+		expect(screen.queryByRole('link', { name: 'View Web Push details' })).not.toBeInTheDocument()
+	})
+
+	it('does not load sibling campaigns for a manually created campaign', async () => {
+		const manual = { ...email, source: undefined }
+		const listCampaigns = vi.fn()
+		vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(manual), listCampaignDeliveries: vi.fn().mockResolvedValue(deliveries), listCampaigns }, profile: { permissions: ['campaigns:read'] } } as never)
+
+		renderEditor(`/campaigns/${manual.id}`)
+
+		await screen.findByRole('heading', { name: 'Delivery result' })
+		expect(listCampaigns).not.toHaveBeenCalled()
+		expect(screen.queryByRole('heading', { name: 'Notification channels' })).not.toBeInTheDocument()
+	})
+})
+
 describe('campaign Simplified Chinese completion', () => {
   it('fills only blank fields and preserves editor copy', () => {
     const result = fillBlankCampaignZhHans({
