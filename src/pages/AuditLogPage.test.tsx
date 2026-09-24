@@ -108,3 +108,18 @@ it('restores sorting from the URL and serializes it to audit-log', async () => {
   await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalledWith(expect.objectContaining({ sort: 'actor', direction: 'asc' })))
   expect(screen.getByRole('columnheader', { name: /Actor/ })).toHaveAttribute('aria-sort', 'ascending')
 })
+
+it('ignores a stale response after the sort changes', async () => {
+  let resolveFirst!: (value: { events: AuditEvent[]; nextCursor?: string }) => void
+  auditApi.listEvents
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+    .mockResolvedValueOnce({ events: [{ ...event, eventId: 'new-event', action: 'new.result' }] })
+  mount()
+
+  await userEvent.click(screen.getByRole('button', { name: /Actor/ }))
+  expect(await screen.findByText('new.result')).toBeInTheDocument()
+  resolveFirst({ events: [{ ...event, eventId: 'old-event', action: 'old.result' }] })
+
+  await waitFor(() => expect(screen.queryByText('old.result')).not.toBeInTheDocument())
+  expect(screen.getByText('new.result')).toBeInTheDocument()
+})

@@ -34,17 +34,20 @@ export function AuditLogPage() {
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
   const detailTrigger = useRef<HTMLElement | null>(null)
+  const loadSequence = useRef(0)
 
   const load = useCallback(async (cursor?: string, targetPage = 1) => {
+    const sequence = ++loadSequence.current
     setError(false); setLoading(true)
     try {
       const result = await auditApi.listEvents(toQuery(appliedFilters, cursor, sortKey, direction))
+      if (sequence !== loadSequence.current) return
       setEvents(result.events)
       setNextCursor(result.nextCursor)
       setPage(targetPage)
       setDetail(null)
-    } catch { setError(true) }
-    finally { setLoading(false) }
+    } catch { if (sequence === loadSequence.current) setError(true) }
+    finally { if (sequence === loadSequence.current) setLoading(false) }
   }, [appliedFilters, auditApi, direction, sortKey])
 
   useEffect(() => { setFilters(appliedFilters); setCursors([undefined]); void load() }, [appliedFilters, load])

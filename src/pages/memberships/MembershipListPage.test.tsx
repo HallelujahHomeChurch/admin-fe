@@ -57,6 +57,19 @@ it('shows a missing church affiliation and timestamp without treating the row as
   expect(screen.queryByText(/test data/i)).not.toBeInTheDocument()
 })
 
+it('does not expose member or church IDs when related labels are unavailable', async () => {
+  operationsApi.listMembers.mockResolvedValue([{ id: 'member-hidden', accountUserId: 'user-hidden', version: 1 }])
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'membership-hidden', memberId: 'member-hidden', churchOrgUnitId: 'church-hidden', status: 'pending', requestedBy: 'admin-1', version: 1 }])
+  operationsApi.listChurchUnits.mockResolvedValue([])
+
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+
+  expect((await screen.findAllByText('Member unavailable')).length).toBeGreaterThan(0)
+  expect(screen.getAllByText('Church unavailable')).toHaveLength(2)
+  expect(screen.queryByText('member-hidden')).not.toBeInTheDocument()
+  expect(screen.queryByText('church-hidden')).not.toBeInTheDocument()
+})
+
 it('renders church status from the server-paged member projection', async () => {
   operationsApi.listMembers.mockResolvedValue([{
     id: 'member-1', accountUserId: 'user-1', churchOrgUnitId: 'projected-church', churchName: 'Projected Church', churchStatus: 'active',

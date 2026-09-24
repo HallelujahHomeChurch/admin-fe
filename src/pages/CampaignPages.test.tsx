@@ -241,6 +241,21 @@ describe('bulletin notification channels', () => {
 		expect(screen.queryByRole('link', { name: 'View Web Push details' })).not.toBeInTheDocument()
 	})
 
+	it('loads all pages and keeps sibling channels within the same bulletin generation', async () => {
+		const currentEmail = { ...email, source: { ...email.source, notificationGeneration: 1 } }
+		const currentPush = { ...push, id: '10000000-0000-4000-8000-000000000003', source: { ...push.source, notificationGeneration: 1 } }
+		const older = Array.from({ length: 20 }, (_, index) => ({ ...email, id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}` }))
+		const listCampaigns = vi.fn().mockImplementation(async (page: number) => page === 1
+			? { items: older, page: 1, perPage: 20, total: 22 }
+			: { items: [currentEmail, currentPush], page: 2, perPage: 20, total: 22 })
+		vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(currentEmail), listCampaignDeliveries: vi.fn().mockResolvedValue(deliveries), listCampaigns }, profile: { permissions: ['campaigns:read'] } } as never)
+
+		renderEditor(`/campaigns/${currentEmail.id}`)
+
+		expect(await screen.findByRole('link', { name: 'View Web Push details' })).toHaveAttribute('href', `/campaigns/${currentPush.id}`)
+		expect(listCampaigns).toHaveBeenCalledWith(2, 20, '', expect.any(AbortSignal), currentEmail.source.issueId)
+	})
+
 	it('does not load sibling campaigns for a manually created campaign', async () => {
 		const manual = { ...email, source: undefined }
 		const listCampaigns = vi.fn()

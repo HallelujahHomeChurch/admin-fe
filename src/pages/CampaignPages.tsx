@@ -130,18 +130,25 @@ export function CampaignEditorPage() {
   }, [campaignId, cmsApi, isCreating, messages.loadNewslettersError])
 
   const bulletinIssueId = item?.source?.kind === 'bulletin' ? item.source.issueId : undefined
+  const bulletinGeneration = item?.source?.kind === 'bulletin' ? item.source.notificationGeneration : undefined
   useEffect(() => {
-    if (!bulletinIssueId) { setSiblings(null); return }
+    if (!bulletinIssueId || bulletinGeneration === undefined) { setSiblings(null); return }
     const controller = new AbortController()
     let active = true
     setSiblings(null)
-    void cmsApi.listCampaigns(1, PAGE_SIZE, '', controller.signal, bulletinIssueId).then((result) => {
-      if (active) setSiblings(result.items)
-    }).catch((cause) => {
+    void (async () => {
+      const campaigns: Campaign[] = []
+      for (let page = 1; ; page++) {
+        const result = await cmsApi.listCampaigns(page, PAGE_SIZE, '', controller.signal, bulletinIssueId)
+        campaigns.push(...result.items)
+        if (campaigns.length >= result.total || result.items.length === 0) break
+      }
+      if (active) setSiblings(campaigns.filter((campaign) => campaign.source?.notificationGeneration === bulletinGeneration))
+    })().catch((cause) => {
       if (active && !(cause instanceof DOMException && cause.name === 'AbortError')) setError(messages.loadNewslettersError)
     })
     return () => { active = false; controller.abort() }
-  }, [bulletinIssueId, cmsApi, messages.loadNewslettersError, siblingReload])
+  }, [bulletinGeneration, bulletinIssueId, cmsApi, messages.loadNewslettersError, siblingReload])
 
   useEffect(() => {
     if (!campaignId || isCreating || !itemStatus || itemStatus === 'draft') return
