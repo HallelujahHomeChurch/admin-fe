@@ -3161,7 +3161,6 @@ textarea:focus-visible {
 .organization-responsibility-editor { display: flex; flex-wrap: wrap; gap: 12px; }
 .organization-responsibility-editor > * { width: 100%; }
 .verified-member-star { color: #2563eb; margin-inline-start: 0.35rem; vertical-align: -0.1em; }
-.organization-table-section + .organization-table-section { border-top: 1px solid var(--color-line); }
 .organization-candidates { display: grid; gap: 8px; max-height: 320px; overflow: auto; }
 .organization-candidates label { display: flex; align-items: center; gap: 10px; }
 .organization-candidates small { display: block; color: var(--color-muted); }
@@ -3255,39 +3254,6 @@ textarea:focus-visible {
   align-items: center;
   gap: 6px;
 }
-
-.organization-unit-list {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.organization-unit-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: 16px;
-}
-
-.organization-unit-card {
-  display: grid;
-  gap: 16px;
-  padding: 18px;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-surface);
-}
-
-.organization-unit-card h2,
-.organization-unit-card p,
-.organization-unit-card dl,
-.organization-unit-card dd { margin: 0; }
-.organization-unit-card p,
-.organization-unit-card dt { color: var(--color-muted); }
-.organization-unit-card dl { display: grid; gap: 8px; }
-.organization-unit-card dl > div { display: flex; justify-content: space-between; gap: 12px; }
-.organization-unit-card .table-row-actions { justify-self: end; }
 
 .organization-unit-form {
   margin-bottom: 0;
