@@ -31,6 +31,13 @@ const roleMessageKeys = {
 
 const roleDescriptionMessageKeys = {
   admin: 'roleAdminDescription',
+  page_settings_viewer: 'permissionPageSettingsRead', page_settings_editor: 'permissionPageSettingsWrite', page_settings_publisher: 'permissionPageSettingsPublish',
+  news_viewer: 'permissionNewsRead', news_editor: 'permissionNewsWrite', news_publisher: 'permissionNewsPublish',
+  bulletin_viewer: 'permissionBulletinsRead', bulletin_editor: 'permissionBulletinsWrite', bulletin_publisher: 'permissionBulletinsPublish', bulletin_investigator: 'permissionBulletinsInvestigate',
+  meeting_viewer: 'permissionMeetingsRead', meeting_editor: 'permissionMeetingsWrite',
+  resource_viewer: 'permissionResourcesRead', resource_editor: 'permissionResourcesWrite',
+  reservation_viewer: 'permissionReservationsRead', reservation_approver: 'permissionReservationsApprove', operations_manager: 'roleOperationsManagerDescription',
+  membership_viewer: 'permissionMembershipsRead', membership_manager: 'permissionMembershipsManage', audit_reader: 'permissionAuditRead',
   notification_editor: 'roleNotificationEditorDescription', notification_reader: 'roleNotificationReaderDescription',
   iam_editor: 'roleIamEditorDescription', iam_reader: 'roleIamReaderDescription', user: 'roleUserDescription',
   media_sync_manager: 'roleMediaSyncManagerDescription',

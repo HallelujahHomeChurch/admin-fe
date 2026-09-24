@@ -112,7 +112,6 @@ export function AccessPage() {
                 <td data-column-kind="primary">
                   <span className="role-identity">
                     <strong>{roleLabel(messages, role.name)}</strong>
-                    <code className="role-code">{role.name}</code>
                   </span>
                 </td>
                 <td>

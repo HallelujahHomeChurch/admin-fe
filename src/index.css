@@ -2319,11 +2319,6 @@ textarea:focus-visible {
   gap: 2px;
 }
 
-.role-code {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
 .media-sync-empty h2,
 .media-sync-empty p,
 .media-sync-card h2,
@@ -3351,6 +3346,17 @@ textarea:focus-visible {
   gap: 16px;
 }
 
+.permission-summary-card {
+  display: grid;
+  gap: 6px;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-paper);
+  padding: 16px 18px;
+}
+
+.permission-summary-card p { margin: 0; }
+.permission-summary-card p:last-child { color: var(--color-muted); font-size: 13px; }
+
 .permission-group-card {
   display: grid;
   gap: 14px;
@@ -3367,8 +3373,6 @@ textarea:focus-visible {
 .capability-table th:last-child,
 .capability-table td:last-child { width: 220px; }
 .capability-table select { width: 100%; min-height: 38px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-paper); padding: 0 10px; color: inherit; }
-.permission-code-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.permission-code-list code { display: block; border-radius: 5px; background: var(--color-paper-raised); padding: 5px 7px; }
 
 .user-delete-confirmation {
   display: grid;

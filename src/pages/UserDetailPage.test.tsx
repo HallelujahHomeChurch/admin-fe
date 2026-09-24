@@ -119,7 +119,7 @@ describe('UserDetailPage', () => {
     operationsApi.listMembers.mockRejectedValue(new Error('unavailable'))
     renderPage()
 
-    expect((await screen.findByText('Membership certification')).closest('div')).toHaveTextContent('Temporarily unavailable')
+    expect(await screen.findByText('Temporarily unavailable')).toBeInTheDocument()
   })
 
   it('loads the routed user and owns its security and access actions', async () => {
@@ -197,7 +197,9 @@ describe('UserDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
     expect(screen.getByText('Full platform administration across all services.')).toBeInTheDocument()
-    expect(screen.getByText('Edit page settings')).toBeInTheDocument()
+    expect(screen.getAllByText('Edit page-setting drafts')).toHaveLength(2)
+    expect(screen.queryByText('page_settings_editor')).not.toBeInTheDocument()
+    expect(document.querySelector('code')).not.toBeInTheDocument()
     const save = screen.getByRole('button', { name: 'Save role changes' })
     expect(save.closest('.editor-page-header')).toBeInTheDocument()
   })
