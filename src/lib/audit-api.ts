@@ -21,6 +21,8 @@ export type AuditEvent = {
   metadataClassification: 'internal' | 'sensitive'
   retentionClass: string
   metadata: Record<string, unknown>
+  actorDisplayName?: string
+  actorAvailable?: boolean
 }
 
 export type AuditEventPage = { events: AuditEvent[]; nextCursor?: string }
@@ -34,6 +36,7 @@ export type AuditEventQuery = {
   resourceType?: string
   resourceId?: string
   sourceService?: string
+  q?: string
   cursor?: string
   limit?: number
   sort?: 'time' | 'action' | 'actor' | 'resource' | 'outcome' | 'source'

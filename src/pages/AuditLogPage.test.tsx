@@ -24,6 +24,8 @@ const event: AuditEvent = {
   sourceService: 'account-api',
   actorType: 'user',
   actorId: 'admin-1',
+  actorDisplayName: 'Admin User',
+  actorAvailable: true,
   action: 'role.assignment.created',
   category: 'authorization',
   resourceOwnerService: 'account-api',
@@ -49,32 +51,37 @@ function LocationProbe() {
   return <output data-testid="location">{location.search}</output>
 }
 
-it('filters audit events and requests only the provider contract', async () => {
-  mount()
+it('uses the shared header query and applies the compact filters', async () => {
+  mount('/?q=membership&outcome=denied')
   await screen.findByText('role.assignment.created')
 
-  await userEvent.type(screen.getByLabelText('Action'), 'membership.approved')
-  await userEvent.click(screen.getByLabelText('Outcome'))
-  await userEvent.click(await screen.findByRole('option', { name: 'denied' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
 
   await waitFor(() => expect(auditApi.listEvents).toHaveBeenLastCalledWith(expect.objectContaining({
-    action: 'membership.approved', outcome: 'denied', limit: 50,
+    q: 'membership', outcome: 'denied', limit: 50,
   })))
   expect(auditApi.listEvents.mock.calls.at(-1)![0]).not.toHaveProperty('includeSensitive')
-  expect(screen.getByTestId('location')).toHaveTextContent('action=membership.approved')
   expect(screen.getByTestId('location')).toHaveTextContent('outcome=denied')
 })
 
 it('initializes filters from the URL', async () => {
-  mount('/?from=2026-09-01&to=2026-09-10&action=role.updated&outcome=failure&resourceType=role')
+  mount('/?from=2026-09-01&to=2026-09-10&q=role.updated&outcome=failure')
 
-  expect(screen.getByLabelText('From date')).toHaveValue('2026-09-01')
-  expect(screen.getByLabelText('To date')).toHaveValue('2026-09-10')
-  expect(screen.getByLabelText('Action')).toHaveValue('role.updated')
+  expect(document.querySelector('input[value="2026-09-01"]')).toBeInTheDocument()
+  expect(document.querySelector('input[value="2026-09-10"]')).toBeInTheDocument()
   expect(screen.getByLabelText('Outcome')).toHaveTextContent('failure')
-  expect(screen.getByLabelText('Resource type')).toHaveValue('role')
-  await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalledWith(expect.objectContaining({ action: 'role.updated', outcome: 'failure', resourceType: 'role' })))
+  await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalledWith(expect.objectContaining({ q: 'role.updated', outcome: 'failure' })))
+})
+
+it('shows human-readable actor, resource, and source labels without raw identifiers', async () => {
+  mount()
+  await screen.findByText('role.assignment.created')
+
+  expect(screen.getByText('Admin User')).toBeInTheDocument()
+  expect(screen.getByText('Role')).toBeInTheDocument()
+  expect(screen.getByText('Account')).toBeInTheDocument()
+  expect(screen.queryByText('admin-1')).not.toBeInTheDocument()
+  expect(screen.queryByText('role-1')).not.toBeInTheDocument()
 })
 
 it('loads redacted detail only when the operator asks for it', async () => {
