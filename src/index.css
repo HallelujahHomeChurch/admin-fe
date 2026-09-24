@@ -3357,6 +3357,36 @@ textarea:focus-visible {
 .permission-summary-card p { margin: 0; }
 .permission-summary-card p:last-child { color: var(--color-muted); font-size: 13px; }
 
+.audit-log-page {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.audit-log-header h1,
+.audit-log-header p { margin: 0; }
+.audit-log-header p { color: var(--color-muted); }
+
+.audit-filter-card {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-paper);
+  padding: 16px;
+}
+
+.audit-table-frame { min-height: min(320px, 100%); flex: 1 1 auto; }
+
+.audit-detail-dialog { display: grid; gap: 18px; }
+.audit-detail-dialog h3 { margin: 0 0 8px; }
+.audit-detail-dialog pre {
+  max-height: min(45vh, 420px);
+  margin: 0;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--color-paper-raised);
+  padding: 12px;
+}
+
 .permission-group-card {
   display: grid;
   gap: 14px;
