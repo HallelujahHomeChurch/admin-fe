@@ -7,7 +7,7 @@ import {
 type Schemas = components['schemas']
 type OperationsClient = ReturnType<typeof createOperationsClient>
 
-export type ChurchUnit = Schemas['OrgUnit']
+export type ChurchUnit = Schemas['OrgUnit'] & { updatedAt?: string }
 export type ChurchUnitInput = Schemas['OrgUnitInput']
 export type OrgUnitBatchInput = Schemas['OrgUnitBatchInput']
 export type OrgUnitDependencies = Schemas['OrgUnitDependencies']

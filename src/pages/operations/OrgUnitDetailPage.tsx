@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, Dialog, Field, PaginationBar, SearchableSelect, Select, SortableColumnHeader } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, Dialog, Field, PaginationBar, SearchableSelect, Select } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,18 +8,16 @@ import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { canAssignResponsibility, canManageRoster, canManageStructure, isDescendant } from '../../lib/membership-access'
 import type { ChurchUnit, MemberView, UnitResponsibility } from '../../lib/operations-api'
-import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
 import { OrgUnitDeleteAction } from './OrgUnitDeleteAction'
 
 type FolderType = 'all' | 'unit' | 'member'
-type FolderSortKey = 'name' | 'email' | 'type' | 'kind'
 const tableCopy = {
-  'zh-Hant': { email: 'Email', kind: '單位種類', unit: '單位', searchHint: '請至少輸入兩個字搜尋會員。', searchBroad: '符合的帳號太多，請縮小搜尋範圍。', memberPage: '會員第 {page} 頁' },
-  'zh-Hans': { email: 'Email', kind: '单位种类', unit: '单位', searchHint: '请至少输入两个字搜索会员。', searchBroad: '符合的账号太多，请缩小搜索范围。', memberPage: '会员第 {page} 页' },
-  en: { email: 'Email', kind: 'Unit kind', unit: 'Unit', searchHint: 'Enter at least two characters to search members.', searchBroad: 'Too many accounts match. Narrow the search.', memberPage: 'Member page {page}' },
-  ja: { email: 'Email', kind: '組織の種類', unit: '組織', searchHint: '会員の検索には２文字以上入力してください。', searchBroad: '該当するアカウントが多すぎます。検索を絞ってください。', memberPage: '会員 {page} ページ' },
-  ko: { email: 'Email', kind: '조직 종류', unit: '조직', searchHint: '회원을 검색하려면 두 글자 이상 입력하세요.', searchBroad: '일치하는 계정이 너무 많습니다. 검색 범위를 좁히세요.', memberPage: '회원 {page}페이지' },
+  'zh-Hant': { email: 'Email', kind: '單位種類', unit: '單位', latestUpdate: '最新更新', searchHint: '請至少輸入兩個字搜尋會員。', searchBroad: '符合的帳號太多，請縮小搜尋範圍。', memberPage: '會員第 {page} 頁' },
+  'zh-Hans': { email: 'Email', kind: '单位种类', unit: '单位', latestUpdate: '最新更新', searchHint: '请至少输入两个字搜索会员。', searchBroad: '符合的账号太多，请缩小搜索范围。', memberPage: '会员第 {page} 页' },
+  en: { email: 'Email', kind: 'Unit kind', unit: 'Unit', latestUpdate: 'Latest update', searchHint: 'Enter at least two characters to search members.', searchBroad: 'Too many accounts match. Narrow the search.', memberPage: 'Member page {page}' },
+  ja: { email: 'Email', kind: '組織の種類', unit: '組織', latestUpdate: '最終更新', searchHint: '会員の検索には２文字以上入力してください。', searchBroad: '該当するアカウントが多すぎます。検索を絞ってください。', memberPage: '会員 {page} ページ' },
+  ko: { email: 'Email', kind: '조직 종류', unit: '조직', latestUpdate: '최근 업데이트', searchHint: '회원을 검색하려면 두 글자 이상 입력하세요.', searchBroad: '일치하는 계정이 너무 많습니다. 검색 범위를 좁히세요.', memberPage: '회원 {page}페이지' },
 } as const
 const copy = {
   'zh-Hant': { removeError: '無法取消此人的組織歸屬，請重試。', endMembership: '確定結束此人的 {church} 會員資格', invalidEmail: '請輸入有效的 Email。', nameSaveFailed: '名稱儲存失敗，已重新載入目前資料。', responsibilitySaveFailed: '負責人儲存失敗，已重新載入已確認的資料。', church: '教會', scope: '管理範圍', type: '類型', all: '全部', addMember: '會員', addUnit: '單位', edit: '編輯', searchAccount: '搜尋 HHC 帳號', join: '加入會員', completed: '已加入', failed: '加入失敗', searchFailed: '搜尋帳號失敗', previous: '上一頁', next: '下一頁', already: '已在此單位', transfer: '需轉移教會', back: '返回', family: '家族', small_group: '小家', fellowship: '團契', member: '會員', responsibility: '負責人', name: '名稱', parent: '上層單位', people: '負責人', status: '狀態', active: '使用中', archived: '已封存', empty: '目前沒有資料。', assign: '指派負責人', target: '組織單位', manage: '單位設定', save: '儲存', archive: '封存', restore: '還原', delete: '永久刪除', deleteHelp: '只有從未使用、沒有歷史關聯的單位可以永久刪除。', revoke: '撤銷', cancel: '取消', actions: '操作', loadError: '無法載入組織單位。', retry: '重試' },
@@ -60,11 +58,8 @@ export function OrgUnitDetailPage() {
   const [finalBindingError, setFinalBindingError] = useState(false)
   const [searchError, setSearchError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [unitSort, setUnitSort] = useState<{ key: FolderSortKey; direction: SortDirection } | null>(null)
   const q = searchParams.get('q')?.trim() ?? ''
   const typeFilter = (searchParams.get('type') ?? 'all') as FolderType
-  const memberSortKey = (['displayName', 'email'] as const).find((key) => key === searchParams.get('memberSort'))
-  const memberSortDirection = searchParams.get('memberDirection') === 'desc' ? 'desc' : 'asc'
   useEffect(() => { setPage(1); setEditing(false) }, [orgUnitId, q, typeFilter])
   useEffect(() => { setRoot(null); setMembers([]); setResponsibilities([]) }, [orgUnitId])
   const globalManage = hasPermission(profile, 'memberships:manage')
@@ -80,7 +75,7 @@ export function OrgUnitDetailPage() {
       const nextUnits = uniqueBy([nextRoot, ...allUnits], (unit) => unit.id)
       let nextSearchError = ''
       const [memberPage, nextResponsibilities] = await Promise.all([
-        Array.from(q).length === 1 || typeFilter === 'unit' ? Promise.resolve({ items: [] as MemberView[], nextPage: 0 }) : operationsApi.listCurrentUnitMembers(nextRoot.id, page, q || undefined, memberSortKey, memberSortKey ? memberSortDirection : undefined).catch((error: unknown) => {
+        Array.from(q).length === 1 || typeFilter === 'unit' ? Promise.resolve({ items: [] as MemberView[], nextPage: 0 }) : operationsApi.listCurrentUnitMembers(nextRoot.id, page, q || undefined, undefined, undefined).catch((error: unknown) => {
           if (error instanceof OperationsApiError && error.code === 'search_too_broad') { nextSearchError = tableLabels.searchBroad; return { items: [] as MemberView[], nextPage: 0 } }
           throw error
         }),
@@ -93,7 +88,7 @@ export function OrgUnitDetailPage() {
       setResponsibleMemberNames(new Map(extraNames.flatMap((result, index) => result.status === 'fulfilled' ? [[extraResponsibleMembers[index], result.value.account?.displayName || result.value.account?.email || extraResponsibleMembers[index]] as const] : [])))
       setRoot(nextRoot); setUnits(nextUnits); setMembers(memberPage.items); setNextPage(memberPage.nextPage ?? 0); setResponsibilities(nextResponsibilities); setDraftName(nextRoot.name); setDraftEmail(nextRoot.email ?? ''); setDraftParentId(nextRoot.parentId ?? ''); setSearchError(nextSearchError)
     } catch { if (sequence === loadSequence.current) setError(true) } finally { if (sequence === loadSequence.current) setLoading(false) }
-  }, [memberSortDirection, memberSortKey, operationsApi, orgUnitId, page, q, tableLabels.searchBroad, typeFilter])
+  }, [operationsApi, orgUnitId, page, q, tableLabels.searchBroad, typeFilter])
   useEffect(() => { void load() }, [load])
 
   const directUnits = root ? units.filter((unit) => unit.parentId === root.id) : []
@@ -116,7 +111,6 @@ export function OrgUnitDetailPage() {
   const selectedCandidate = candidates.find((item) => item.id === candidateId)
   const unitRows = directUnits.filter((unit) => typeFilter !== 'member' && matches(unit.name, q, locale))
   const memberRows = members
-  const sortedUnitRows = unitSort ? sortTableRows(unitRows, (unit) => unitSort.key === 'name' ? unit.name : unitSort.key === 'email' ? unit.email : unitSort.key === 'type' ? tableLabels.unit : labels[unit.kind], unitSort.direction, locale) : unitRows
   const canEdit = root ? canManageStructure(administrator, globalManage, scoped, root, units) : false
   const canAddMember = root?.status === 'active' && (globalManage || administrator || canManageRoster(scoped, root.id, units))
   const canAddUnit = root?.status === 'active' && (root.kind === 'church' || root.kind === 'family') && (administrator || globalManage || scoped.grants.some((item) => item.role === 'church_membership_manager' && (item.orgUnit.id === root.id || isDescendant(root.id, item.orgUnit.id, units))))
@@ -177,12 +171,6 @@ export function OrgUnitDetailPage() {
   const visibleBreadcrumbs = breadcrumbs.slice(-3)
   const memberReturnTo = `/memberships/organization-units/${orgUnitId}`
   const memberPageLabel = tableLabels.memberPage.replace('{page}', String(page))
-  function changeMemberSort(key: 'displayName' | 'email') {
-    const next = nextSort(memberSortKey ? { key: memberSortKey, direction: memberSortDirection } : null, key)
-    const params = new URLSearchParams(searchParams)
-    params.set('memberSort', next.key); params.set('memberDirection', next.direction)
-    setSearchParams(params, { replace: true }); setPage(1)
-  }
   const tableFooter = memberVisible
     ? <PaginationBar countLabel={memberPageLabel} page={page} totalPages={page + Number(Boolean(nextPage))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />
     : <div className="table-static-footer">{unitRows.length} {tableLabels.unit}</div>
@@ -200,14 +188,11 @@ export function OrgUnitDetailPage() {
     {searchError ? <p className="error-notice" role="alert">{searchError}</p> : null}
     {q && Array.from(q).length === 1 && memberVisible ? <p className="notice" role="status">{tableLabels.searchHint}</p> : null}
     <DataTableFrame className="cms-list-frame" footer={tableFooter}>
-    {typeFilter !== 'member' ? <div className="organization-table-section"><table className="data-table organization-units-table" aria-busy={loading}><thead><tr>{(['name', 'email', 'type', 'kind'] as const).map((key) => <SortableColumnHeader key={key} direction={unitSort?.key === key ? unitSort.direction : undefined} onSort={() => setUnitSort((current) => nextSort(current, key))}>{key === 'name' || key === 'type' ? labels[key] : tableLabels[key]}</SortableColumnHeader>)}<th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-      {sortedUnitRows.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><Link to={`/memberships/organization-units/${unit.id}`}><strong>{unit.name}</strong></Link></td><td>{unit.email ?? ''}</td><td>{tableLabels.unit}</td><td>{labels[unit.kind]}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link><OrgUnitDeleteAction unit={unit} allowed={canManageStructure(administrator, globalManage, scoped, unit, units)} onDeleted={load} /></div></td></tr>)}
-      {!loading && !unitRows.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.empty}</td></tr> : null}
-    </tbody></table></div> : null}
-    {memberVisible ? <div className="organization-table-section"><table className="data-table organization-members-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={memberSortKey === 'displayName' ? memberSortDirection : undefined} onSort={() => changeMemberSort('displayName')}>{labels.name}</SortableColumnHeader><SortableColumnHeader direction={memberSortKey === 'email' ? memberSortDirection : undefined} onSort={() => changeMemberSort('email')}>{tableLabels.email}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-      {memberRows.map((member) => { const name = member.account?.displayName || member.account?.email || member.id; return <tr key={member.id}><td data-column-kind="primary"><strong>{name}</strong></td><td>{member.account?.email ?? ''}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${name}`} className="table-icon-action" to={`/memberships/${member.id}?returnTo=${encodeURIComponent(memberReturnTo)}`}><Pencil size={16} aria-hidden="true" /></Link>{root && (globalManage || administrator || canManageRoster(scoped, root.id, units)) ? <Button aria-label={`${labels.revoke} ${name}`} className="table-icon-action table-icon-action--danger" size="sm" variant="ghost" onPress={() => void removeMemberBinding(member)}><Trash2 size={16} aria-hidden="true" /></Button> : null}</div></td></tr> })}
-      {!loading && !memberRows.length ? <tr><td className="empty-table-cell" colSpan={3}>{labels.empty}</td></tr> : null}
-    </tbody></table></div> : null}
+    <table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-sort-excluded="organization-order">{labels.name}</th><th data-sort-excluded="organization-order">{tableLabels.email}</th><th data-sort-excluded="organization-order">{labels.type}</th><th data-sort-excluded="organization-order">{tableLabels.kind}</th><th data-sort-excluded="organization-order">{tableLabels.latestUpdate}</th><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
+      {typeFilter !== 'member' ? unitRows.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><Link to={`/memberships/organization-units/${unit.id}`}><strong>{unit.name}</strong></Link></td><td>{unit.email ?? ''}</td><td>{tableLabels.unit}</td><td>{labels[unit.kind]}</td><td>{formatUpdatedAt(unit.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link><OrgUnitDeleteAction unit={unit} allowed={canManageStructure(administrator, globalManage, scoped, unit, units)} onDeleted={load} /></div></td></tr>) : null}
+      {memberVisible ? memberRows.map((member) => { const name = member.account?.displayName || member.account?.email || member.id; return <tr key={member.id}><td data-column-kind="primary"><strong>{name}</strong></td><td>{member.account?.email ?? ''}</td><td>{labels.member}</td><td></td><td>{formatUpdatedAt(member.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${name}`} className="table-icon-action" to={`/memberships/${member.id}?returnTo=${encodeURIComponent(memberReturnTo)}`}><Pencil size={16} aria-hidden="true" /></Link>{root && (globalManage || administrator || canManageRoster(scoped, root.id, units)) ? <Button aria-label={`${labels.revoke} ${name}`} className="table-icon-action table-icon-action--danger" size="sm" variant="ghost" onPress={() => void removeMemberBinding(member)}><Trash2 size={16} aria-hidden="true" /></Button> : null}</div></td></tr> }) : null}
+      {!loading && !(typeFilter !== 'member' && unitRows.length) && !(memberVisible && memberRows.length) ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
+    </tbody></table>
     </DataTableFrame>
     <Dialog isOpen={editing} onOpenChange={setEditing} title={labels.manage} closeLabel={labels.cancel}><div className="organization-settings-dialog">
       {canEdit ? <><Field isRequired label={labels.name} value={draftName} onChange={setDraftName} /><Field label={tableLabels.email} type="email" value={draftEmail} onChange={setDraftEmail} />{root?.kind === 'small_group' ? <Select label={labels.parent} items={parentOptions.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={draftParentId} onSelectionChange={(key) => setDraftParentId(String(key))} /> : null}</> : null}
@@ -222,5 +207,6 @@ export function OrgUnitDetailPage() {
 }
 
 function matches(value: string, query: string, locale: string) { return !query || value.toLocaleLowerCase(locale).includes(query) }
+function formatUpdatedAt(value: string | undefined, locale: string) { return value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—' }
 function uniqueBy<T>(items: T[], key: (item: T) => string) { return [...new Map(items.map((item) => [key(item), item])).values()] }
 function churchFor(unitId: string, units: ChurchUnit[]) { const byId = new Map(units.map((unit) => [unit.id, unit])); let current = byId.get(unitId); while (current?.parentId) current = byId.get(current.parentId); return current?.kind === 'church' ? current.id : '' }

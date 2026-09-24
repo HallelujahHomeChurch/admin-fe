@@ -41,18 +41,21 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['*'] } } as never)
 })
 
-it('shows direct units and current-unit members in one card without descendant role requests', async () => {
+it('shows direct units and current-unit members in one table without descendant role requests', async () => {
   mount()
-  const [unitTable, memberTable] = await screen.findAllByRole('table')
+  const table = await screen.findByRole('table')
   expect(document.querySelectorAll('.hhc-data-table-frame')).toHaveLength(1)
-  expect(within(unitTable).getByText('North Family')).toBeInTheDocument()
-  expect(within(memberTable).getByText('member@example.test')).toBeInTheDocument()
-  expect(within(unitTable).queryByText('Hidden Group')).not.toBeInTheDocument()
+  expect(within(table).getByText('North Family')).toBeInTheDocument()
+  expect(within(table).getByText('member@example.test')).toBeInTheDocument()
+  expect(within(table).queryByText('Hidden Group')).not.toBeInTheDocument()
   expect(operationsApi.listUnitResponsibilities).toHaveBeenCalledWith({ orgUnitId: 'church', status: 'active', limit: 100 })
   expect(operationsApi.listUnitResponsibilities).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('link', { name: 'Unit' })).toHaveAttribute('href', '/memberships/organization-units/new?parentId=church')
-  expect(within(unitTable).getAllByRole('columnheader').map((cell) => cell.textContent?.replace(/[\u2195\u2191\u2193]/g, '').trim())).toEqual(['Name', 'Email', 'Type', 'Unit kind', 'Actions'])
-  expect(within(memberTable).getByRole('link', { name: 'Edit Member' })).toHaveAttribute('href', '/memberships/member?returnTo=%2Fmemberships%2Forganization-units%2Fchurch')
+  expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent?.trim())).toEqual(['Name', 'Email', 'Type', 'Unit kind', 'Latest update', 'Actions'])
+  expect(within(table).getAllByRole('row').map((row) => row.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('North Family'), expect.stringContaining('Member')]))
+  expect(within(table).getByText('North Family').closest('tr')!.compareDocumentPosition(within(table).getByText('Member').closest('tr')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(within(table).getByRole('link', { name: 'Edit Member' })).toHaveAttribute('href', '/memberships/member?returnTo=%2Fmemberships%2Forganization-units%2Fchurch')
+  expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 1, undefined, undefined, undefined)
 })
 
 it('searches the full account directory before member paging and hints on one character', async () => {
@@ -157,7 +160,7 @@ it('explains an invalid contact email without saving or closing settings', async
 
 it('pages the current-unit roster with the shared table footer', async () => {
   mount()
-  expect(await screen.findAllByRole('table')).toHaveLength(2)
+  expect(await screen.findAllByRole('table')).toHaveLength(1)
   expect(document.querySelectorAll('.hhc-data-table-frame')).toHaveLength(1)
   expect(screen.queryByRole('heading', { name: 'Unit settings' })).not.toBeInTheDocument()
   expect(screen.getByText('Member page 1')).toBeInTheDocument()

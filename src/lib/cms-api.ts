@@ -78,10 +78,10 @@ export type {
   HomeBannerCompleteInput,
 }
 
-export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed'
+export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed' | 'cancelled'
 export type CampaignClickBehavior = 'home' | 'url' | 'dismiss'
-export type CampaignDeliverySummary = { total: number; pending: number; processing: number; submitted: number; sent: number; failed: number; suppressed: number }
-export type CampaignDelivery = { recipientId: string; userId?: string; channel: CampaignChannel; locale: string; status: string; attemptCount: number; failureCode?: string; updatedAt: string }
+export type CampaignDeliverySummary = { total: number; pending: number; processing: number; submitted: number; sent: number; failed: number; retryableFailed: number; suppressed: number }
+export type CampaignDelivery = { recipientId: string; userId?: string; displayName?: string; accountAvailable?: boolean; channel: CampaignChannel; locale: string; status: string; attemptCount: number; generationAttemptCount: number; attemptCountKnown: boolean; failureCode?: string; updatedAt: string }
 export type CampaignDeliveryPage = { items: CampaignDelivery[]; page: number; perPage: number; total: number; summary: CampaignDeliverySummary; campaignStatus?: CampaignStatus }
 export type CampaignTranslation = { subject: string; body: string; clickBehavior?: CampaignClickBehavior; actionUrl?: string }
 export type Campaign = {
@@ -111,6 +111,8 @@ export type CampaignInput = {
   translations: Record<string, CampaignTranslation>
 }
 export type CampaignPage = { items: Campaign[]; page: number; perPage: number; total: number }
+export type NotificationSummary = { key: string; primaryCampaignId: string; name: string; channels: Array<{ campaignId: string; channel: CampaignChannel; status: CampaignStatus; deliverySummary: CampaignDeliverySummary }>; status: CampaignStatus | 'partial_failure'; deliverySummary: CampaignDeliverySummary; updatedAt: string }
+export type NotificationSummaryPage = { items: NotificationSummary[]; page: number; perPage: number; total: number }
 export type CampaignSchedule = {
   id: string
   version?: number
@@ -348,6 +350,13 @@ export class CmsApi {
     if (sort) params.set('sort', sort)
     if (direction) params.set('direction', direction)
     return this.request<CampaignPage>(`/admin/campaigns?${params}`, { signal })
+  }
+  listNotificationSummaries(page = 1, perPage = 20, query = '', signal?: AbortSignal, sort?: string, direction?: 'asc' | 'desc') {
+    const params = new URLSearchParams({ page: String(page), perPage: String(perPage) })
+    if (query.trim()) params.set('q', query.trim())
+    if (sort) params.set('sort', sort)
+    if (direction) params.set('direction', direction)
+    return this.request<NotificationSummaryPage>(`/admin/notification-summaries?${params}`, { signal })
   }
   getCampaign(id: string) { return this.request<Campaign>(`/admin/campaigns/${id}`) }
   createCampaign(input: CampaignInput) { return this.request<Campaign>('/admin/campaigns', { method: 'POST', body: JSON.stringify(input) }) }

@@ -193,6 +193,15 @@ describe('CmsApi', () => {
     expect((fetcher.mock.calls[0][0] as Request).url).toBe('https://admin.alive.org.tw/api/admin/campaigns?page=1&perPage=20&bulletinIssueId=00000000-0000-4000-8000-000000000001')
   })
 
+  it('loads server-paginated logical notification summaries', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: { items: [], page: 2, perPage: 20, total: 0 } }), { status: 200 }))
+    const api = new CmsApi({ baseUrl: 'https://admin.alive.org.tw/api', fetcher, getAccessToken: () => 'token' })
+
+    await api.listNotificationSummaries(2, 20, 'weekly', undefined, 'deliveryResult', 'desc')
+
+    expect((fetcher.mock.calls[0][0] as Request).url).toBe('https://admin.alive.org.tw/api/admin/notification-summaries?page=2&perPage=20&q=weekly&sort=deliveryResult&direction=desc')
+  })
+
   it('loads campaign delivery results and retries only failed deliveries', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { items: [], page: 2, perPage: 50, total: 0, summary: { total: 0, sent: 0, failed: 0, suppressed: 0, pending: 0, processing: 0, submitted: 0 } } }), { status: 200 }))

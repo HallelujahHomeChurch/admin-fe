@@ -21,12 +21,14 @@ import type {
   CampaignSchedule,
   CampaignScheduleInput,
   CampaignTranslationTargetLocale,
+  NotificationSummary,
 } from './cms-api'
 import type { AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
 const siteLocales = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'] as const
+const emptyDeliverySummary = (total = 0) => ({ total, pending: total, processing: 0, submitted: 0, sent: 0, failed: 0, retryableFailed: 0, suppressed: 0 })
 const initialBulletins: BulletinIssue[] = [
   {
     id: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
@@ -196,6 +198,19 @@ export class MockCmsApi {
     const filtered = normalized ? source.filter((item) => `${item.name} ${Object.values(item.translations).map((value) => `${value.subject} ${value.body}`).join(' ')}`.toLocaleLowerCase().includes(normalized)) : source
     return { items: structuredClone(filtered.slice((page - 1) * perPage, page * perPage)), page, perPage, total: filtered.length }
   }
+  async listNotificationSummaries(page = 1, perPage = 20, query = '') {
+    const normalized = query.trim().toLocaleLowerCase()
+    const items: NotificationSummary[] = campaigns.filter((item) => !normalized || item.name.toLocaleLowerCase().includes(normalized)).map((item) => ({
+      key: `campaign:${item.id}`,
+      primaryCampaignId: item.id,
+      name: item.name,
+      channels: [{ campaignId: item.id, channel: item.channel ?? 'email', status: item.status, deliverySummary: item.deliverySummary ?? emptyDeliverySummary(item.recipientCount) }],
+      status: item.status,
+      deliverySummary: item.deliverySummary ?? emptyDeliverySummary(item.recipientCount),
+      updatedAt: item.updatedAt,
+    }))
+    return { items: structuredClone(items.slice((page - 1) * perPage, page * perPage)), page, perPage, total: items.length }
+  }
   async getCampaign(id: string) { return structuredClone(findCampaign(id)) }
   async previewCampaignTranslation(id: string, version: number, targetLocale: CampaignTranslationTargetLocale, replaceExisting: boolean): Promise<TranslationPreview> {
     return previewCampaignSource(findCampaign(id), version, targetLocale, replaceExisting)
@@ -204,7 +219,7 @@ export class MockCmsApi {
   async updateCampaign(id: string, input: CampaignInput) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, structuredClone(input), { version: (item.version ?? 0) + 1, updatedAt: now }); return structuredClone(item) }
   async deleteCampaign(id: string) { findCampaign(id); campaigns = campaigns.filter((value) => value.id !== id) }
   async sendCampaign(id: string) { const item = findCampaign(id); if (item.status !== 'draft') throw new Error('conflict'); Object.assign(item, { status: 'queued' as const, recipientCount: 12, queuedAt: now, updatedAt: now }); return structuredClone(item) }
-  async listCampaignDeliveries(id: string, page = 1, perPage = 20) { const item = findCampaign(id); const sent = item.status === 'completed' ? item.recipientCount : 0; const failed = item.status === 'failed' || item.status === 'completed_with_failures' ? 1 : 0; return { items: [], page, perPage, total: sent + failed, campaignStatus: item.status, summary: { total: sent + failed, pending: 0, processing: 0, submitted: 0, sent, failed, suppressed: 0 } } }
+  async listCampaignDeliveries(id: string, page = 1, perPage = 20) { const item = findCampaign(id); const sent = item.status === 'completed' ? item.recipientCount : 0; const failed = item.status === 'failed' || item.status === 'completed_with_failures' ? 1 : 0; return { items: [], page, perPage, total: sent + failed, campaignStatus: item.status, summary: { total: sent + failed, pending: 0, processing: 0, submitted: 0, sent, failed, retryableFailed: failed, suppressed: 0 } } }
   async retryFailedCampaignDeliveries(id: string) { const item = findCampaign(id); Object.assign(item, { status: 'queued' as const, updatedAt: now }); return structuredClone(item) }
   async listCampaignSchedules() { return structuredClone(campaignSchedules) }
   async getCampaignSchedule(id: string) { return structuredClone(findCampaignSchedule(id)) }

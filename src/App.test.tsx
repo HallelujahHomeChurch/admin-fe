@@ -1292,6 +1292,14 @@ describe('App', () => {
     expect(screen.getByRole('searchbox', { name: 'Search content' })).toHaveValue('summer')
   })
 
+  it('uses the shared header search for audit queries', async () => {
+    window.history.pushState({}, '', '/audit?q=member')
+    render(<App config={{ mockApi: true }} />)
+
+    expect(await screen.findByRole('searchbox', { name: 'Search audit log' })).toHaveValue('member')
+    expect(screen.getByPlaceholderText('Search actions, resources, or sources')).toBeInTheDocument()
+  })
+
   it('shows revision loading failures instead of an empty revision history', async () => {
     vi.spyOn(MockCmsApi.prototype, 'listContentRevisions').mockRejectedValue(new Error('unavailable'))
     window.history.pushState({}, '', '/content/news/news-1')
@@ -1480,12 +1488,12 @@ describe('App', () => {
   })
 
   it('searches notification campaigns from the shared header field', async () => {
-    const list = vi.spyOn(MockCmsApi.prototype, 'listCampaigns')
+    const list = vi.spyOn(MockCmsApi.prototype, 'listNotificationSummaries')
     window.history.pushState({}, '', '/campaigns?q=August')
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('button', { name: 'Search notifications' })).toBeInTheDocument()
-    await waitFor(() => expect(list).toHaveBeenCalledWith(1, 20, 'August', expect.any(AbortSignal), undefined, 'updated', 'desc'))
+    await waitFor(() => expect(list).toHaveBeenCalledWith(1, 20, 'August', expect.any(AbortSignal), 'updatedAt', 'desc'))
   })
 
   it('creates a recurring web push schedule for a role', async () => {

@@ -1,4 +1,5 @@
-import { Button, DataTableFrame, Dialog, PaginationBar, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, DatePicker, Dialog, IconButton, PaginationBar, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Eye } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -8,14 +9,14 @@ import { nextSort, type SortDirection } from '../lib/table-sort'
 import { useLocale } from '../preferences/locale-context'
 
 const copy = {
-  'zh-Hant': { title: '稽核紀錄', description: '查詢已去識別與過濾的管理操作紀錄。', from: '開始日期', to: '結束日期', action: '操作', outcome: '結果', resourceType: '資源類型', all: '全部', apply: '套用篩選', time: '時間', actor: '操作者', resource: '資源', source: '來源', details: '查看詳細資料', detailTitle: '稽核事件詳細資料', requestId: '請求識別碼', metadata: '中繼資料', close: '關閉', previous: '上一頁', next: '下一頁', empty: '此範圍沒有稽核紀錄。', error: '無法載入稽核紀錄。' },
-  'zh-Hans': { title: '审核记录', description: '查询已去识别与过滤的管理操作记录。', from: '开始日期', to: '结束日期', action: '操作', outcome: '结果', resourceType: '资源类型', all: '全部', apply: '套用筛选', time: '时间', actor: '操作者', resource: '资源', source: '来源', details: '查看详细资料', detailTitle: '审核事件详细资料', requestId: '请求识别码', metadata: '中继资料', close: '关闭', previous: '上一页', next: '下一页', empty: '此范围没有审核记录。', error: '无法加载审核记录。' },
-  en: { title: 'Audit log', description: 'Query redacted and allowlisted administrative events.', from: 'From date', to: 'To date', action: 'Action', outcome: 'Outcome', resourceType: 'Resource type', all: 'All', apply: 'Apply filters', time: 'Time', actor: 'Actor', resource: 'Resource', source: 'Source', details: 'View details', detailTitle: 'Audit event details', requestId: 'Request ID', metadata: 'Metadata', close: 'Close', previous: 'Previous', next: 'Next', empty: 'No audit events in this range.', error: 'Audit events could not be loaded.' },
-  ja: { title: '監査ログ', description: '編集済みで許可された管理イベントを検索します。', from: '開始日', to: '終了日', action: '操作', outcome: '結果', resourceType: 'リソース種別', all: 'すべて', apply: 'フィルターを適用', time: '日時', actor: '実行者', resource: 'リソース', source: '発生元', details: '詳細を表示', detailTitle: '監査イベントの詳細', requestId: 'リクエスト ID', metadata: 'メタデータ', close: '閉じる', previous: '前へ', next: '次へ', empty: 'この期間の監査イベントはありません。', error: '監査イベントを読み込めません。' },
-  ko: { title: '감사 로그', description: '마스킹되고 허용된 관리 이벤트를 조회합니다.', from: '시작일', to: '종료일', action: '작업', outcome: '결과', resourceType: '리소스 유형', all: '전체', apply: '필터 적용', time: '시간', actor: '작업자', resource: '리소스', source: '출처', details: '세부 정보 보기', detailTitle: '감사 이벤트 세부 정보', requestId: '요청 ID', metadata: '메타데이터', close: '닫기', previous: '이전', next: '다음', empty: '이 기간에는 감사 이벤트가 없습니다.', error: '감사 이벤트를 불러올 수 없습니다.' },
+  'zh-Hant': { title: '稽核紀錄', from: '開始', to: '結束', action: '操作', outcome: '結果', all: '全部', apply: '套用', time: '時間', actor: '操作者', resource: '資源', source: '來源', details: '查看詳細資料', detailTitle: '稽核事件詳細資料', requestId: '請求識別碼', metadata: '中繼資料', close: '關閉', previous: '上一頁', next: '下一頁', empty: '此範圍沒有稽核紀錄。', error: '無法載入稽核紀錄。', unavailableActor: '帳號已停用或刪除', unresolvedActor: '名稱暫時無法載入', serviceActor: '系統服務', unknownResource: '其他資源', unknownSource: '其他服務' },
+  'zh-Hans': { title: '审核记录', from: '开始', to: '结束', action: '操作', outcome: '结果', all: '全部', apply: '套用', time: '时间', actor: '操作者', resource: '资源', source: '来源', details: '查看详细资料', detailTitle: '审核事件详细资料', requestId: '请求识别码', metadata: '中继资料', close: '关闭', previous: '上一页', next: '下一页', empty: '此范围没有审核记录。', error: '无法加载审核记录。', unavailableActor: '账号已停用或删除', unresolvedActor: '名称暂时无法加载', serviceActor: '系统服务', unknownResource: '其他资源', unknownSource: '其他服务' },
+  en: { title: 'Audit log', from: 'From', to: 'To', action: 'Action', outcome: 'Outcome', all: 'All', apply: 'Apply', time: 'Time', actor: 'Actor', resource: 'Resource', source: 'Source', details: 'View details', detailTitle: 'Audit event details', requestId: 'Request ID', metadata: 'Metadata', close: 'Close', previous: 'Previous', next: 'Next', empty: 'No audit events in this range.', error: 'Audit events could not be loaded.', unavailableActor: 'Inactive or deleted account', unresolvedActor: 'Name temporarily unavailable', serviceActor: 'System service', unknownResource: 'Other resource', unknownSource: 'Other service' },
+  ja: { title: '監査ログ', from: '開始', to: '終了', action: '操作', outcome: '結果', all: 'すべて', apply: '適用', time: '日時', actor: '実行者', resource: 'リソース', source: '発生元', details: '詳細を表示', detailTitle: '監査イベントの詳細', requestId: 'リクエスト ID', metadata: 'メタデータ', close: '閉じる', previous: '前へ', next: '次へ', empty: 'この期間の監査イベントはありません。', error: '監査イベントを読み込めません。', unavailableActor: '無効または削除済みのアカウント', unresolvedActor: '名前を一時的に取得できません', serviceActor: 'システムサービス', unknownResource: 'その他のリソース', unknownSource: 'その他のサービス' },
+  ko: { title: '감사 로그', from: '시작', to: '종료', action: '작업', outcome: '결과', all: '전체', apply: '적용', time: '시간', actor: '작업자', resource: '리소스', source: '출처', details: '세부 정보 보기', detailTitle: '감사 이벤트 세부 정보', requestId: '요청 ID', metadata: '메타데이터', close: '닫기', previous: '이전', next: '다음', empty: '이 기간에는 감사 이벤트가 없습니다.', error: '감사 이벤트를 불러올 수 없습니다.', unavailableActor: '비활성 또는 삭제된 계정', unresolvedActor: '이름을 일시적으로 불러올 수 없음', serviceActor: '시스템 서비스', unknownResource: '기타 리소스', unknownSource: '기타 서비스' },
 } as const
 
-type Filters = { from: string; to: string; action: string; outcome: '' | AuditEvent['outcome']; resourceType: string }
+type Filters = { from: string; to: string; outcome: '' | AuditEvent['outcome'] }
 
 export function AuditLogPage() {
   const { auditApi } = useAuth()
@@ -24,6 +25,7 @@ export function AuditLogPage() {
   const [params, setParams] = useSearchParams()
   const sortKey = auditSortKey(params.get('sort'))
   const direction: SortDirection = params.get('direction') === 'asc' ? 'asc' : 'desc'
+  const queryText = params.get('q')?.trim() || undefined
   const appliedFilters = useMemo(() => filtersFromParams(params), [params])
   const [filters, setFilters] = useState<Filters>(() => appliedFilters)
   const [events, setEvents] = useState<AuditEvent[]>([])
@@ -40,7 +42,7 @@ export function AuditLogPage() {
     const sequence = ++loadSequence.current
     setError(false); setLoading(true)
     try {
-      const result = await auditApi.listEvents(toQuery(appliedFilters, cursor, sortKey, direction))
+      const result = await auditApi.listEvents(toQuery(appliedFilters, cursor, sortKey, direction, queryText))
       if (sequence !== loadSequence.current) return
       setEvents(result.events)
       setNextCursor(result.nextCursor)
@@ -48,7 +50,7 @@ export function AuditLogPage() {
       setDetail(null)
     } catch { if (sequence === loadSequence.current) setError(true) }
     finally { if (sequence === loadSequence.current) setLoading(false) }
-  }, [appliedFilters, auditApi, direction, sortKey])
+  }, [appliedFilters, auditApi, direction, queryText, sortKey])
 
   useEffect(() => { setFilters(appliedFilters); setCursors([undefined]); void load() }, [appliedFilters, load])
 
@@ -84,23 +86,21 @@ export function AuditLogPage() {
   }
 
   return <section className="page-stack audit-log-page">
-    <header className="audit-log-header"><h1>{labels.title}</h1><p>{labels.description}</p></header>
-    <form className="operations-form-grid audit-filter-card" onSubmit={(event) => { event.preventDefault(); applyFilters() }}>
-      <label>{labels.from}<input aria-label={labels.from} required type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} /></label>
-      <label>{labels.to}<input aria-label={labels.to} required type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} /></label>
-      <label>{labels.action}<input aria-label={labels.action} value={filters.action} onChange={(event) => setFilters({ ...filters, action: event.target.value })} /></label>
+    <h1 className="sr-only">{labels.title}</h1>
+    <form className="audit-filter-card" onSubmit={(event) => { event.preventDefault(); applyFilters() }}>
+      <DatePicker label={labels.from} value={filters.from} onChange={(from) => setFilters({ ...filters, from: from ?? '' })} isRequired labels={{ calendar: labels.from, previous: labels.previous, next: labels.next }} />
+      <DatePicker label={labels.to} value={filters.to} onChange={(to) => setFilters({ ...filters, to: to ?? '' })} isRequired labels={{ calendar: labels.to, previous: labels.previous, next: labels.next }} />
       <Select label={labels.outcome} items={[{ id: '', label: labels.all }, { id: 'success', label: 'success' }, { id: 'failure', label: 'failure' }, { id: 'denied', label: 'denied' }]} selectedKey={filters.outcome} onSelectionChange={(outcome) => setFilters({ ...filters, outcome: outcome as Filters['outcome'] })} />
-      <label>{labels.resourceType}<input aria-label={labels.resourceType} value={filters.resourceType} onChange={(event) => setFilters({ ...filters, resourceType: event.target.value })} /></label>
-      <div><Button type="submit">{labels.apply}</Button></div>
+      <Button type="submit">{labels.apply}</Button>
     </form>
     {error ? <p className="error-notice" role="alert">{labels.error}</p> : null}
     <DataTableFrame className="cms-list-frame audit-table-frame" footer={<PaginationBar countLabel={`${events.length} ${labels.title}`} page={page} totalPages={page + Number(Boolean(nextCursor))} onPageChange={changePage} labels={{ previous: labels.previous, next: labels.next }} />}>
-      <table className="data-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={sortKey === 'time' ? direction : undefined} onSort={() => changeSort('time', 'desc')}>{labels.time}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'action' ? direction : undefined} onSort={() => changeSort('action')}>{labels.action}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'actor' ? direction : undefined} onSort={() => changeSort('actor')}>{labels.actor}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'resource' ? direction : undefined} onSort={() => changeSort('resource')}>{labels.resource}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'outcome' ? direction : undefined} onSort={() => changeSort('outcome')}>{labels.outcome}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'source' ? direction : undefined} onSort={() => changeSort('source')}>{labels.source}</SortableColumnHeader><th data-sort-excluded="detail"><span className="sr-only">{labels.details}</span></th></tr></thead><tbody>
-        {events.map((event) => <tr key={event.eventId}><td>{formatDate(locale, event.occurredAt)}</td><td><strong>{event.action}</strong></td><td>{event.actorId}</td><td>{event.resourceType}:{event.resourceId}</td><td><StatusBadge tone={event.outcome === 'success' ? 'success' : event.outcome === 'denied' ? 'warning' : 'danger'}>{event.outcome}</StatusBadge></td><td>{event.sourceService}</td><td><Button size="sm" variant="outline" onPress={(pressEvent) => { detailTrigger.current = pressEvent.target as HTMLElement; void inspect(event) }}>{labels.details}</Button></td></tr>)}
+      <table className="data-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={sortKey === 'time' ? direction : undefined} onSort={() => changeSort('time', 'desc')}>{labels.time}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'action' ? direction : undefined} onSort={() => changeSort('action')}>{labels.action}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'actor' ? direction : undefined} onSort={() => changeSort('actor')}>{labels.actor}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'resource' ? direction : undefined} onSort={() => changeSort('resource')}>{labels.resource}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'source' ? direction : undefined} onSort={() => changeSort('source')}>{labels.source}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'outcome' ? direction : undefined} onSort={() => changeSort('outcome')}>{labels.outcome}</SortableColumnHeader><th data-sort-excluded="detail"><span className="sr-only">{labels.details}</span></th></tr></thead><tbody>
+        {events.map((event) => <tr key={event.eventId}><td>{formatDate(locale, event.occurredAt)}</td><td><strong>{event.action}</strong></td><td>{actorLabel(event, locale, labels)}</td><td>{resourceLabel(event.resourceType, locale, labels.unknownResource)}</td><td>{sourceLabel(event.sourceService, locale, labels.unknownSource)}</td><td><StatusBadge tone={event.outcome === 'success' ? 'success' : event.outcome === 'denied' ? 'warning' : 'danger'}>{event.outcome}</StatusBadge></td><td><IconButton aria-label={labels.details} icon={<Eye size={16} aria-hidden="true" />} size="sm" variant="ghost" onPress={(pressEvent) => { detailTrigger.current = pressEvent.target as HTMLElement; void inspect(event) }} /></td></tr>)}
         {!loading && !events.length ? <tr><td className="empty-table-cell" colSpan={7}>{labels.empty}</td></tr> : null}
       </tbody></table>
     </DataTableFrame>
-    <Dialog isOpen={Boolean(detail)} onOpenChange={(open) => { if (!open) { setDetail(null); queueMicrotask(() => detailTrigger.current?.focus()) } }} title={labels.detailTitle} closeLabel={labels.close}>{detail ? <div className="audit-detail-dialog"><dl className="data-request-facts"><div><dt>{labels.requestId}</dt><dd>{detail.requestId}</dd></div><div><dt>{labels.action}</dt><dd>{detail.action}</dd></div><div><dt>{labels.actor}</dt><dd>{detail.actorType}:{detail.actorId}</dd></div><div><dt>{labels.resource}</dt><dd>{detail.resourceType}:{detail.resourceId}</dd></div></dl><section><h3>{labels.metadata}</h3><pre>{JSON.stringify(detail.metadata, null, 2)}</pre></section></div> : <span />}</Dialog>
+    <Dialog isOpen={Boolean(detail)} onOpenChange={(open) => { if (!open) { setDetail(null); queueMicrotask(() => detailTrigger.current?.focus()) } }} title={labels.detailTitle} closeLabel={labels.close}>{detail ? <div className="audit-detail-dialog"><dl className="data-request-facts audit-detail-facts"><div><dt>{labels.requestId}</dt><dd className="audit-identifier">{detail.requestId}</dd></div><div><dt>{labels.action}</dt><dd>{detail.action}</dd></div><div><dt>{labels.actor}</dt><dd className="audit-identifier">{detail.actorType}:{detail.actorId}</dd></div><div><dt>{labels.resource}</dt><dd className="audit-identifier">{detail.resourceType}:{detail.resourceId}</dd></div>{detail.traceId ? <div><dt>Trace ID</dt><dd className="audit-identifier">{detail.traceId}</dd></div> : null}</dl><section><h3>{labels.metadata}</h3><pre>{JSON.stringify(detail.metadata, null, 2)}</pre></section></div> : <span />}</Dialog>
   </section>
 }
 
@@ -108,7 +108,7 @@ function defaultFilters(): Filters {
   const to = new Date()
   const from = new Date(to)
   from.setUTCDate(from.getUTCDate() - 7)
-  return { from: inputDate(from), to: inputDate(to), action: '', outcome: '', resourceType: '' }
+  return { from: inputDate(from), to: inputDate(to), outcome: '' }
 }
 
 function filtersFromParams(params: URLSearchParams): Filters {
@@ -117,21 +117,18 @@ function filtersFromParams(params: URLSearchParams): Filters {
   return {
     from: params.get('from') || defaults.from,
     to: params.get('to') || defaults.to,
-    action: params.get('action') || '',
     outcome: outcome === 'success' || outcome === 'failure' || outcome === 'denied' ? outcome : '',
-    resourceType: params.get('resourceType') || '',
   }
 }
 
-function toQuery(filters: Filters, cursor: string | undefined, sort: NonNullable<ReturnType<typeof auditSortKey>>, direction: SortDirection): AuditEventQuery {
+function toQuery(filters: Filters, cursor: string | undefined, sort: NonNullable<ReturnType<typeof auditSortKey>>, direction: SortDirection, q?: string): AuditEventQuery {
   const exclusiveTo = new Date(`${filters.to}T00:00:00.000Z`)
   exclusiveTo.setUTCDate(exclusiveTo.getUTCDate() + 1)
   return {
     from: `${filters.from}T00:00:00.000Z`,
     to: exclusiveTo.toISOString(),
-    action: filters.action.trim() || undefined,
     outcome: filters.outcome || undefined,
-    resourceType: filters.resourceType.trim() || undefined,
+    q,
     cursor,
     limit: 50,
     ...(sort === 'time' && direction === 'desc' ? {} : { sort, direction }),
@@ -144,3 +141,6 @@ function auditSortKey(value: string | null): NonNullable<AuditEventQuery['sort']
 
 function inputDate(value: Date) { return value.toISOString().slice(0, 10) }
 function formatDate(locale: string, value: string) { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
+function actorLabel(event: AuditEvent, locale: string, labels: typeof copy[keyof typeof copy]) { return event.actorType === 'user' ? event.actorAvailable === false ? labels.unavailableActor : event.actorDisplayName || labels.unresolvedActor : `${labels.serviceActor} · ${sourceLabel(event.actorId, locale, labels.unknownSource)}` }
+function resourceLabel(value: string, locale: string, fallback: string) { return ({ user: ['使用者', 'User'], role: ['角色', 'Role'], permission: ['權限', 'Permission'], campaign: ['通知', 'Notification'], bulletin: ['週報', 'Bulletin'], org_unit: ['組織單位', 'Organization unit'], membership: ['會員資格', 'Membership'], audit_query: ['稽核查詢', 'Audit query'] } as Record<string, [string, string]>)[value]?.[locale.startsWith('zh') ? 0 : 1] ?? fallback }
+function sourceLabel(value: string, locale: string, fallback: string) { return ({ 'account-api': ['帳號服務', 'Account'], 'operations-api': ['教會營運', 'Operations'], 'hhc-web-api': ['網站管理', 'Website'], 'engagement-api': ['通知管理', 'Notifications'], 'asset-api': ['檔案服務', 'Assets'], 'api-gateway': ['API 閘道', 'API gateway'], 'audit-log': ['稽核服務', 'Audit'] } as Record<string, [string, string]>)[value]?.[locale.startsWith('zh') ? 0 : 1] ?? fallback }
