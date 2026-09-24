@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -42,12 +42,41 @@ it('fixes contextual admission to the route unit on an independent page', async 
   expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/memberships/organization-units/church')
   expect(screen.queryByRole('button', { name: /Church/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Initial affiliation/ })).not.toBeInTheDocument()
-  await waitFor(() => expect(operationsApi.listChurchUnitAccountCandidates).toHaveBeenCalledWith('church', '', 1, expect.any(AbortSignal)))
-  operationsApi.listChurchUnitAccountCandidates.mockClear()
+  await waitFor(() => expect(operationsApi.listChurchUnits).toHaveBeenCalled())
+  expect(operationsApi.listChurchUnitAccountCandidates).not.toHaveBeenCalled()
 
   await userEvent.click(screen.getByRole('button', { name: 'HHC account: Search account name or email' }))
   await userEvent.type(screen.getByRole('searchbox', { name: 'HHC account' }), 'a')
   expect(operationsApi.listChurchUnitAccountCandidates).not.toHaveBeenCalled()
+})
+
+it('opens a paginated account-list dialog and keeps selections across pages', async () => {
+  operationsApi.listChurchUnitAccountCandidates.mockImplementation((_target: string, _query: string, page: number) => Promise.resolve({
+    items: page === 1
+      ? [{ account: { accountUserId: 'account-1', displayName: 'Alice', email: 'alice@example.test' }, state: 'available' }]
+      : [{ account: { accountUserId: 'account-2', displayName: 'Bob', email: 'bob@example.test' }, state: 'available' }],
+    page,
+    nextPage: page === 1 ? 2 : undefined,
+  }))
+  mountContextual()
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Browse account list' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Browse account list' })
+  await waitFor(() => expect(operationsApi.listChurchUnitAccountCandidates).toHaveBeenCalledWith('church', '', 1, expect.any(AbortSignal)))
+  await userEvent.click(await within(dialog).findByRole('checkbox', { name: /Alice/ }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
+  await userEvent.click(await within(dialog).findByRole('checkbox', { name: /Bob/ }))
+  expect(within(dialog).getByRole('checkbox', { name: /Bob/ })).toBeChecked()
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+  expect(screen.getByRole('list', { name: 'Selected HHC accounts' })).toHaveTextContent('Alicealice@example.testBobbob@example.test')
+})
+
+it('aligns search and browse controls without implementation guidance copy', async () => {
+  mountContextual()
+  const browse = await screen.findByRole('button', { name: 'Browse account list' })
+  expect(browse.closest('.organization-account-selector')).toHaveClass('organization-account-selector')
+  expect(screen.queryByText(/does not load the account list/i)).not.toBeInTheDocument()
 })
 
 it('accumulates unique accounts across searches and removes a selected account', async () => {

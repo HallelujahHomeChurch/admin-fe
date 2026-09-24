@@ -90,7 +90,8 @@ describe('UsersPage', () => {
     render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
 
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
-    await vi.waitFor(() => expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument())
+    expect(await screen.findByText('Member verification status is temporarily unavailable.')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Verified member' })).not.toBeInTheDocument()
   })
 
   it('shows durable force-deletion state instead of inactive', async () => {

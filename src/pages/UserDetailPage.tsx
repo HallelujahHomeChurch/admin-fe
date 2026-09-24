@@ -23,7 +23,7 @@ function providerLabel(provider: string) {
 
 export function UserDetailPage() {
   const { userId } = useParams()
-  const { api, profile, getAccessToken, refreshAccessToken } = useAuth()
+  const { api, operationsApi, profile, getAccessToken, refreshAccessToken } = useAuth()
   const { messages } = useLocale()
   const toast = useToast()
   const [detail, setDetail] = useState<AdminUserDetail | null>(null)
@@ -37,6 +37,7 @@ export function UserDetailPage() {
   const [cloudQuota, setCloudQuota] = useState<PresenterCloudQuota | null>(null)
   const [quotaGiB, setQuotaGiB] = useState('')
   const [quotaError, setQuotaError] = useState<string | null>(null)
+  const [memberId, setMemberId] = useState<string | null>(null)
   const cloudApi = useMemo(() => new PresenterCloudApi({ baseUrl: window.location.origin, getAccessToken, refreshAccessToken }), [getAccessToken, refreshAccessToken])
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -71,6 +72,16 @@ export function UserDetailPage() {
       })
     return () => controller.abort()
   }, [messages.loadUserDetailsError, refresh])
+
+  useEffect(() => {
+    setMemberId(null)
+    if (!detail?.is_active || !detail.is_email_verified) return
+    const controller = new AbortController()
+    void operationsApi.listMembers({ accountUserId: detail.id, status: 'active', signal: controller.signal })
+      .then((members) => { if (!controller.signal.aborted) setMemberId(members[0]?.id ?? null) })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [detail?.id, detail?.is_active, detail?.is_email_verified, operationsApi])
 
   const originalRoleIDs = useMemo(
     () => new Set(roles.filter((role) => detail?.roles.includes(role.name)).map((role) => role.id)),
@@ -180,7 +191,7 @@ export function UserDetailPage() {
       {!isLoading && detail ? (
         <div className="user-settings">
           <section className="user-settings-section" aria-labelledby="account-information-title">
-            <header><h2 id="account-information-title">{messages.accountInformation}</h2></header>
+            <header><h2 id="account-information-title">{messages.accountInformation}</h2>{memberId ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/memberships/${encodeURIComponent(memberId)}`}>{messages.memberProfile}</Link> : null}</header>
             <dl className="settings-rows">
               <div><dt>{messages.email}</dt><dd>{detail.email}</dd></div>
               <div><dt>{messages.name}</dt><dd>{[detail.first_name, detail.last_name].filter(Boolean).join(' ')}</dd></div>

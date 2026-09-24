@@ -26,6 +26,8 @@ const cloudApi = vi.hoisted(() => ({
   setUserQuota: vi.fn(),
 }))
 
+const operationsApi = vi.hoisted(() => ({ listMembers: vi.fn() }))
+
 vi.mock('../lib/presenter-cloud-api', () => ({
   PresenterCloudApi: class {
     getUserQuota = cloudApi.getUserQuota
@@ -34,7 +36,7 @@ vi.mock('../lib/presenter-cloud-api', () => ({
 }))
 
 vi.mock('../auth/auth-context', () => ({
-  useAuth: () => ({ api, profile: { id: 'admin-1', permissions: ['users:read', 'users:manage'] }, getAccessToken: api.getAccessToken, refreshAccessToken: api.refreshAccessToken }),
+  useAuth: () => ({ api, operationsApi, profile: { id: 'admin-1', permissions: ['users:read', 'users:manage'] }, getAccessToken: api.getAccessToken, refreshAccessToken: api.refreshAccessToken }),
 }))
 
 const detail = {
@@ -87,6 +89,28 @@ describe('UserDetailPage', () => {
     api.deleteUser.mockReset().mockResolvedValue({ status: 'processing', finalizeAfter: '2026-09-23T08:16:00Z' })
     cloudApi.getUserQuota.mockReset().mockResolvedValue({ activeBytes: 10, trashBytes: 5, protectedBytes: 0, usedBytes: 15, quotaBytes: 107374182400, overrideBytes: null })
     cloudApi.setUserQuota.mockReset().mockResolvedValue({ activeBytes: 10, trashBytes: 5, protectedBytes: 0, usedBytes: 15, quotaBytes: 128849018880, overrideBytes: 128849018880 })
+    operationsApi.listMembers.mockReset().mockResolvedValue([{ id: 'member-7', accountUserId: 'user-42', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
+  })
+
+  it('links an active verified member from the account information card', async () => {
+    renderPage()
+
+    const link = await screen.findByRole('link', { name: 'Member profile' })
+    expect(link).toHaveAttribute('href', '/memberships/member-7')
+    expect(link.closest('header')).toHaveTextContent('Account information')
+    expect(operationsApi.listMembers).toHaveBeenCalledWith({ accountUserId: 'user-42', status: 'active', signal: expect.any(AbortSignal) })
+  })
+
+  it.each([
+    ['inactive', { is_active: false, is_email_verified: true }],
+    ['unverified', { is_active: true, is_email_verified: false }],
+  ])('does not query or show a member shortcut for an %s account', async (_label, state) => {
+    api.getUser.mockResolvedValue({ ...structuredClone(detail), ...state })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    expect(operationsApi.listMembers).not.toHaveBeenCalled()
+    expect(screen.queryByRole('link', { name: 'Member profile' })).not.toBeInTheDocument()
   })
 
   it('loads the routed user and owns its security and access actions', async () => {
