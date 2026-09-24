@@ -90,7 +90,7 @@ export function UserDetailPage() {
       })
       .catch(() => { if (!controller.signal.aborted) setMemberCertification('unavailable') })
     return () => controller.abort()
-  }, [detail?.id, detail?.is_active, detail?.is_email_verified, operationsApi])
+  }, [detail, operationsApi])
 
   const originalRoleIDs = useMemo(
     () => new Set(roles.filter((role) => detail?.roles.includes(role.name)).map((role) => role.id)),
