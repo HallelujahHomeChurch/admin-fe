@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import type { AuditEvent } from '../lib/audit-api'
@@ -42,7 +42,12 @@ beforeEach(() => {
   auditApi.getEvent.mockResolvedValue(event)
 })
 
-const mount = (entry = '/') => render(<MemoryRouter initialEntries={[entry]}><AuditLogPage /></MemoryRouter>)
+const mount = (entry = '/') => render(<MemoryRouter initialEntries={[entry]}><AuditLogPage /><LocationProbe /></MemoryRouter>)
+
+function LocationProbe() {
+  const location = useLocation()
+  return <output data-testid="location">{location.search}</output>
+}
 
 it('filters audit events and requests only the provider contract', async () => {
   mount()
@@ -57,6 +62,19 @@ it('filters audit events and requests only the provider contract', async () => {
     action: 'membership.approved', outcome: 'denied', limit: 50,
   })))
   expect(auditApi.listEvents.mock.calls.at(-1)![0]).not.toHaveProperty('includeSensitive')
+  expect(screen.getByTestId('location')).toHaveTextContent('action=membership.approved')
+  expect(screen.getByTestId('location')).toHaveTextContent('outcome=denied')
+})
+
+it('initializes filters from the URL', async () => {
+  mount('/?from=2026-09-01&to=2026-09-10&action=role.updated&outcome=failure&resourceType=role')
+
+  expect(screen.getByLabelText('From date')).toHaveValue('2026-09-01')
+  expect(screen.getByLabelText('To date')).toHaveValue('2026-09-10')
+  expect(screen.getByLabelText('Action')).toHaveValue('role.updated')
+  expect(screen.getByLabelText('Outcome')).toHaveTextContent('failure')
+  expect(screen.getByLabelText('Resource type')).toHaveValue('role')
+  await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalledWith(expect.objectContaining({ action: 'role.updated', outcome: 'failure', resourceType: 'role' })))
 })
 
 it('loads redacted detail only when the operator asks for it', async () => {
@@ -70,13 +88,18 @@ it('loads redacted detail only when the operator asks for it', async () => {
   const dialog = await screen.findByRole('dialog', { name: 'Audit event details' })
   expect(within(dialog).getByText('request-1')).toBeInTheDocument()
   expect(within(dialog).getByText(/"roleId": "role-1"/)).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog', { name: 'Audit event details' })).not.toBeInTheDocument()
+  expect(within(row).getByRole('button', { name: 'View details' })).toHaveFocus()
 })
 
 it('uses the opaque cursor returned by audit-log', async () => {
   mount()
   await screen.findByText('role.assignment.created')
-  await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+  expect(document.querySelectorAll('.hhc-data-table-frame')).toHaveLength(1)
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }))
   await waitFor(() => expect(auditApi.listEvents).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'next-page' })))
+  expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled()
 })
 
 it('restores sorting from the URL and serializes it to audit-log', async () => {
@@ -84,4 +107,19 @@ it('restores sorting from the URL and serializes it to audit-log', async () => {
 
   await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalledWith(expect.objectContaining({ sort: 'actor', direction: 'asc' })))
   expect(screen.getByRole('columnheader', { name: /Actor/ })).toHaveAttribute('aria-sort', 'ascending')
+})
+
+it('ignores a stale response after the sort changes', async () => {
+  let resolveFirst!: (value: { events: AuditEvent[]; nextCursor?: string }) => void
+  auditApi.listEvents
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+    .mockResolvedValueOnce({ events: [{ ...event, eventId: 'new-event', action: 'new.result' }] })
+  mount()
+
+  await userEvent.click(screen.getByRole('button', { name: /Actor/ }))
+  expect(await screen.findByText('new.result')).toBeInTheDocument()
+  resolveFirst({ events: [{ ...event, eventId: 'old-event', action: 'old.result' }] })
+
+  await waitFor(() => expect(screen.queryByText('old.result')).not.toBeInTheDocument())
+  expect(screen.getByText('new.result')).toBeInTheDocument()
 })

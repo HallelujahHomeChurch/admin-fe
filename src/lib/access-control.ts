@@ -37,6 +37,10 @@ export function hasPermission(profile: Profile | null, permission: string) {
   return profile !== null && hasExactPermission(profile.permissions ?? [], permission)
 }
 
+export function hasPresenterCloudAccess(permissions: readonly string[]) {
+  return ['*', 'presenter:cloud:manage', 'presenter:cloud:use'].some((code) => permissions.includes(code))
+}
+
 export function hasCapability(
   profile: Profile | null,
   capability: AdminCapability,

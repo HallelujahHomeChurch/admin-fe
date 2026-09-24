@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
-import { hasPermission } from '../lib/access-control'
+import { hasPermission, hasPresenterCloudAccess } from '../lib/access-control'
 import { ApiError, type AdminUserDetail, type Role } from '../lib/api'
 import { permissionLabel, roleDescription, roleLabel } from '../lib/rbac-catalog'
 import { PresenterCloudApi, type PresenterCloudQuota } from '../lib/presenter-cloud-api'
@@ -38,25 +38,28 @@ export function UserDetailPage() {
   const [quotaGiB, setQuotaGiB] = useState('')
   const [quotaError, setQuotaError] = useState<string | null>(null)
   const [memberId, setMemberId] = useState<string | null>(null)
+  const [memberCertification, setMemberCertification] = useState<'checking' | 'verified' | 'not-certified' | 'unavailable'>('checking')
   const cloudApi = useMemo(() => new PresenterCloudApi({ baseUrl: window.location.origin, getAccessToken, refreshAccessToken }), [getAccessToken, refreshAccessToken])
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!userId) return
-    const [nextDetail, nextRoles, nextQuota] = await Promise.all([
+    const [nextDetail, nextRoles] = await Promise.all([
       api.getUser(userId, signal),
       api.listRoles(),
-      cloudApi.getUserQuota(userId, signal).catch((error) => {
+    ])
+    signal?.throwIfAborted()
+    const cloudEnabled = hasPresenterCloudAccess(nextDetail.effective_permissions ?? [])
+    const nextQuota = cloudEnabled ? await cloudApi.getUserQuota(userId, signal).catch((error) => {
         if (isAbortError(error)) throw error
         return null
-      }),
-    ])
+      }) : null
     signal?.throwIfAborted()
     setDetail(nextDetail)
     setRoles(nextRoles)
     setSelectedRoleIDs(new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id)))
     setCloudQuota(nextQuota)
     setQuotaGiB(nextQuota ? String((nextQuota.overrideBytes ?? nextQuota.quotaBytes) / 1024 ** 3) : '')
-    setQuotaError(nextQuota ? null : messages.loadCloudQuotaError)
+    setQuotaError(cloudEnabled && !nextQuota ? messages.loadCloudQuotaError : null)
   }, [api, cloudApi, messages.loadCloudQuotaError, userId])
 
   useEffect(() => {
@@ -75,13 +78,19 @@ export function UserDetailPage() {
 
   useEffect(() => {
     setMemberId(null)
-    if (!detail?.is_active || !detail.is_email_verified) return
+    if (!detail) { setMemberCertification('checking'); return }
+    if (!detail.is_active || !detail.is_email_verified) { setMemberCertification('not-certified'); return }
     const controller = new AbortController()
+    setMemberCertification('checking')
     void operationsApi.listMembers({ accountUserId: detail.id, status: 'active', signal: controller.signal })
-      .then((members) => { if (!controller.signal.aborted) setMemberId(members[0]?.id ?? null) })
-      .catch(() => undefined)
+      .then((members) => {
+        if (controller.signal.aborted) return
+        setMemberId(members[0]?.id ?? null)
+        setMemberCertification(members.length ? 'verified' : 'not-certified')
+      })
+      .catch(() => { if (!controller.signal.aborted) setMemberCertification('unavailable') })
     return () => controller.abort()
-  }, [detail?.id, detail?.is_active, detail?.is_email_verified, operationsApi])
+  }, [detail, operationsApi])
 
   const originalRoleIDs = useMemo(
     () => new Set(roles.filter((role) => detail?.roles.includes(role.name)).map((role) => role.id)),
@@ -191,11 +200,12 @@ export function UserDetailPage() {
       {!isLoading && detail ? (
         <div className="user-settings">
           <section className="user-settings-section" aria-labelledby="account-information-title">
-            <header><h2 id="account-information-title">{messages.accountInformation}</h2>{memberId ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/memberships/${encodeURIComponent(memberId)}`}>{messages.memberProfile}</Link> : null}</header>
+            <header><h2 id="account-information-title">{messages.accountInformation}</h2></header>
             <dl className="settings-rows">
               <div><dt>{messages.email}</dt><dd>{detail.email}</dd></div>
               <div><dt>{messages.name}</dt><dd>{[detail.first_name, detail.last_name].filter(Boolean).join(' ')}</dd></div>
               <div><dt>{messages.emailVerification}</dt><dd><StatusBadge tone={detail.is_email_verified ? 'success' : 'warning'}>{detail.is_email_verified ? messages.verified : messages.notVerified}</StatusBadge></dd></div>
+              <div><dt>{messages.membershipCertification}</dt><dd className="membership-certification"><StatusBadge tone={memberCertification === 'verified' ? 'success' : memberCertification === 'unavailable' ? 'warning' : 'neutral'}>{memberCertification === 'verified' ? messages.verifiedMember : memberCertification === 'not-certified' ? messages.notCertifiedMember : memberCertification === 'unavailable' ? messages.memberVerificationUnavailable : messages.loading}</StatusBadge>{memberId ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/memberships/${encodeURIComponent(memberId)}?returnTo=${encodeURIComponent(`/users/${detail.id}`)}`}>{messages.manageMembership}</Link> : null}</dd></div>
             </dl>
           </section>
 
@@ -228,7 +238,7 @@ export function UserDetailPage() {
             <div className="permission-list">{detail.effective_permissions?.length ? detail.effective_permissions.map((code) => <span key={code}>{permissionLabel(messages, code)}</span>) : <span>{messages.none}</span>}</div>
           </section>
 
-          <section className="user-settings-section user-settings-section--wide" aria-labelledby="presenter-cloud-title">
+          {hasPresenterCloudAccess(detail.effective_permissions ?? []) ? <section className="user-settings-section user-settings-section--wide" aria-labelledby="presenter-cloud-title">
             <header><div><h2 id="presenter-cloud-title">{messages.presenterCloudStorage}</h2><p>{messages.presenterCloudStorageHelp}</p></div></header>
             {cloudQuota ? <>
               <dl className="settings-rows">
@@ -244,7 +254,7 @@ export function UserDetailPage() {
               </div> : null}
             </> : null}
             {quotaError ? <p className="error-notice" role="alert">{quotaError}</p> : null}
-          </section>
+          </section> : null}
 
           <section className="user-settings-danger" aria-labelledby="account-state-title">
             <div><h2 id="account-state-title">{messages.accountState}</h2><p>{accountStateNote}</p></div>

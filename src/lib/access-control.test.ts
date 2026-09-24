@@ -1,7 +1,7 @@
 import type { OperationsAccessState } from '@hallelujahhomechurch/operations-client'
 import { describe, expect, it } from 'vitest'
 
-import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasPermission, routeCapabilities } from './access-control'
+import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasPermission, hasPresenterCloudAccess, routeCapabilities } from './access-control'
 
 const profile = (permissions: string[] = []) => ({ id: '1', email: 'a@example.test', permissions })
 const scoped = (role: 'church_membership_manager' | 'meeting_manager' | 'resource_manager' | 'reservation_approver'): OperationsAccessState => ({
@@ -31,6 +31,12 @@ const responsible = (): OperationsAccessState => ({
 })
 
 describe('canonical Admin access control', () => {
+	it('recognizes canonical and legacy Presenter cloud grants', () => {
+		expect(hasPresenterCloudAccess([])).toBe(false)
+		expect(hasPresenterCloudAccess(['presenter:cloud:manage'])).toBe(true)
+		expect(hasPresenterCloudAccess(['presenter:cloud:use'])).toBe(true)
+		expect(hasPresenterCloudAccess(['*'])).toBe(true)
+	})
   it('maps every destination to its exact canonical requirement', () => {
     expect(routeCapabilities).toMatchObject({
       '/content/pages': 'cms:pages:read',

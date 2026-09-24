@@ -1,5 +1,5 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -51,7 +51,7 @@ const detail = {
   roles: ['page_settings_editor'],
   linked_providers: ['line'],
   direct_permissions: ['cms:pages:write'],
-  effective_permissions: ['cms:pages:read', 'cms:pages:write'],
+  effective_permissions: ['cms:pages:read', 'cms:pages:write', 'presenter:cloud:manage'],
   linked_identities: [{ provider: 'line' }],
   mfa: { enabled: true, methods: [{ type: 'totp' }] },
 }
@@ -95,9 +95,11 @@ describe('UserDetailPage', () => {
   it('links an active verified member from the account information card', async () => {
     renderPage()
 
-    const link = await screen.findByRole('link', { name: 'Member profile' })
-    expect(link).toHaveAttribute('href', '/memberships/member-7')
-    expect(link.closest('header')).toHaveTextContent('Account information')
+    await screen.findByText('Verified member')
+    const certification = screen.getByText('Membership certification').closest('div')!
+    expect(certification).toHaveTextContent('Verified member')
+    const link = within(certification).getByRole('link', { name: 'Manage membership' })
+    expect(link).toHaveAttribute('href', '/memberships/member-7?returnTo=%2Fusers%2Fuser-42')
     expect(operationsApi.listMembers).toHaveBeenCalledWith({ accountUserId: 'user-42', status: 'active', signal: expect.any(AbortSignal) })
   })
 
@@ -110,7 +112,15 @@ describe('UserDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
     expect(operationsApi.listMembers).not.toHaveBeenCalled()
-    expect(screen.queryByRole('link', { name: 'Member profile' })).not.toBeInTheDocument()
+    expect(screen.getByText('Membership certification').closest('div')).toHaveTextContent('Not certified')
+    expect(screen.queryByRole('link', { name: 'Manage membership' })).not.toBeInTheDocument()
+  })
+
+  it('distinguishes an unavailable membership lookup from a non-member', async () => {
+    operationsApi.listMembers.mockRejectedValue(new Error('unavailable'))
+    renderPage()
+
+    expect(await screen.findByText('Temporarily unavailable')).toBeInTheDocument()
   })
 
   it('loads the routed user and owns its security and access actions', async () => {
@@ -151,6 +161,23 @@ describe('UserDetailPage', () => {
     expect(cloudApi.setUserQuota).toHaveBeenCalledWith('user-42', null)
   })
 
+	it('hides Presenter storage and skips quota lookup when the target has no cloud access', async () => {
+		api.getUser.mockResolvedValue({ ...structuredClone(detail), effective_permissions: ['cms:pages:read'] })
+		renderPage()
+
+		await screen.findByRole('heading', { name: 'Ada Lin' })
+		expect(screen.queryByRole('heading', { name: 'Presenter cloud storage' })).not.toBeInTheDocument()
+		expect(cloudApi.getUserQuota).not.toHaveBeenCalled()
+	})
+
+	it.each(['presenter:cloud:manage', 'presenter:cloud:use', '*'])('loads Presenter storage for %s', async (permission) => {
+		api.getUser.mockResolvedValue({ ...structuredClone(detail), effective_permissions: [permission] })
+		renderPage()
+
+		expect(await screen.findByRole('heading', { name: 'Presenter cloud storage' })).toBeInTheDocument()
+		expect(cloudApi.getUserQuota).toHaveBeenCalledWith('user-42', expect.any(AbortSignal))
+	})
+
   it('leaves an absent name blank', async () => {
     api.getUser.mockResolvedValue({ ...structuredClone(detail), first_name: '', last_name: '' })
     renderPage()
@@ -171,7 +198,9 @@ describe('UserDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
     expect(screen.getByText('Full platform administration across all services.')).toBeInTheDocument()
-    expect(screen.getByText('Edit page settings')).toBeInTheDocument()
+    expect(screen.getAllByText('Edit page-setting drafts')).toHaveLength(2)
+    expect(screen.queryByText('page_settings_editor')).not.toBeInTheDocument()
+    expect(document.querySelector('code')).not.toBeInTheDocument()
     const save = screen.getByRole('button', { name: 'Save role changes' })
     expect(save.closest('.editor-page-header')).toBeInTheDocument()
   })

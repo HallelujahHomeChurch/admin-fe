@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { allCapabilityCodes, capabilityCodes, canonicalRoleCodes, isCapabilitySelectionValid, permissionMessageKey, roleMessageKey, selectedCapabilityLevel } from './rbac-catalog'
+import { allCapabilityCodes, capabilityCodes, canonicalRoleCodes, isCapabilitySelectionValid, permissionMessageKey, roleDescription, roleMessageKey, selectedCapabilityLevel } from './rbac-catalog'
 
 describe('RBAC catalog presentation', () => {
   it('contains the canonical granular system roles and no retired website roles', () => {
@@ -31,6 +31,12 @@ describe('RBAC catalog presentation', () => {
     expect(roleMessageKey('bulletin_editor')).toBe('roleBulletinEditor')
     expect(permissionMessageKey('cms:pages:write')).toBe('permissionPageSettingsWrite')
     expect(permissionMessageKey('cms:bulletins:write')).toBe('permissionBulletinsWrite')
+  })
+
+  it('gives every canonical role a business description', () => {
+    const messages = new Proxy({}, { get: (_target, key) => String(key) })
+    for (const code of canonicalRoleCodes) expect(roleDescription(messages as never, code, '')).not.toBe('')
+    expect(roleDescription(messages as never, 'meeting_editor', '')).toBe('permissionMeetingsWrite')
   })
 
   it('rejects incomplete cumulative permission combinations', () => {

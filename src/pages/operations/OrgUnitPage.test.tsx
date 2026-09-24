@@ -12,7 +12,7 @@ vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale:
 const operationsApi = { listChurchUnits: vi.fn(), getChurchUnitDependencies: vi.fn(), deleteChurchUnit: vi.fn() }
 beforeEach(() => {
   vi.resetAllMocks()
-  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }, { id: 'unit-2', kind: 'family', name: 'North Family', parentId: 'unit-1', status: 'active', version: 1 }])
+  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1, updatedAt: '2026-09-24T01:02:03Z' }, { id: 'unit-2', kind: 'family', name: 'North Family', parentId: 'unit-1', status: 'active', version: 1 }])
   vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
 })
 
@@ -21,9 +21,9 @@ it('adds Pencil then Trash for an administrator and reloads after deleting a nev
   operationsApi.deleteChurchUnit.mockResolvedValue(undefined)
   vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, operationsApi, profile: { permissions: ['*'] } } as never)
   render(<MemoryRouter><OrgUnitPage /></MemoryRouter>)
-  const row = (await screen.findByText('Main Church')).closest('tr')!
-  expect(within(row).getByRole('link', { name: 'Edit Main Church' })).toBeInTheDocument()
-  await userEvent.click(within(row).getByRole('button', { name: 'Delete Main Church' }))
+  const card = (await screen.findByText('Main Church')).closest('article')!
+  expect(within(card).getByRole('link', { name: 'Edit Main Church' })).toBeInTheDocument()
+  await userEvent.click(within(card).getByRole('button', { name: 'Delete Main Church' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Delete unit' }))
   await waitFor(() => expect(operationsApi.deleteChurchUnit).toHaveBeenCalledWith('unit-1', 1))
   expect(operationsApi.listChurchUnits).toHaveBeenCalledTimes(2)
@@ -35,7 +35,10 @@ it('shows churches first and links to the drill-down page', async () => {
   expect(screen.queryByText('North Family')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Edit Main Church' })).toHaveAttribute('href', '/memberships/organization-units/unit-1')
   expect(screen.getByRole('link', { name: '+ Unit' })).toHaveAttribute('href', '/memberships/organization-units/new')
-  expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Name↕', 'Email↕', 'Type↕', 'Unit kind↕', 'Actions'])
+  expect(screen.queryAllByRole('columnheader')).toHaveLength(0)
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  expect(screen.getByText('Latest update')).toBeInTheDocument()
+  expect(screen.getByText(new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2026-09-24T01:02:03Z')))).toBeInTheDocument()
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
 })
 
