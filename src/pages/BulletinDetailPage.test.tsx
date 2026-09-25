@@ -26,6 +26,7 @@ const issue = {
   versions: [{
     id: 'version-1',
     issueId: 'issue-1',
+    series: 'general' as const,
     locale: 'zh-Hant' as const,
     title: '2026-07-13 週報',
     subtitle: '',
@@ -74,6 +75,11 @@ function renderDetail() {
   ], { initialEntries: ['/content/bulletins/issue-1'] })
   render(<RouterProvider router={router} />)
   return router
+}
+
+async function editionRow(series: 'General bulletin' | "Children's bulletin", locale: string) {
+  const group = (await screen.findByRole('heading', {name: series})).closest('.cms-locale-list') as HTMLElement
+  return within(group).getByText(locale).closest('.cms-locale-row') as HTMLElement
 }
 
 describe('weekly bulletin routes', () => {
@@ -135,24 +141,26 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
   })
 
-  it('loads one issue and exposes exactly the three weekly-paper editions in canonical order', async () => {
+  it('loads one issue and exposes exactly five grouped weekly-paper editions in canonical order', async () => {
     renderDetail()
 
     expect(await screen.findByRole('heading', { name: 'Issue 1732' })).toBeInTheDocument()
     expect(cmsApi.getBulletin).toHaveBeenCalledWith('issue-1', expect.any(AbortSignal))
     expect(screen.getAllByRole('button', { name: /^Upload PDF for|^Replace .* PDF/ }).map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Upload PDF for 繁體中文',
-      'Upload PDF for 简体中文',
-      'Upload PDF for English',
+      'Upload PDF for General bulletin 繁體中文',
+      'Upload PDF for General bulletin 简体中文',
+      'Upload PDF for General bulletin English',
+      "Upload PDF for Children's bulletin 繁體中文",
+      "Upload PDF for Children's bulletin English",
     ])
     expect(screen.queryByText('日本語')).not.toBeInTheDocument()
     expect(screen.queryByText('한국어')).not.toBeInTheDocument()
     expect(screen.getByText('weekly.pdf')).toBeInTheDocument()
     expect(await screen.findByText('Security scan complete')).toHaveClass('hhc-status-badge--success')
     expect(cmsApi.getBulletinAssetStatus).toHaveBeenCalledWith('issue-1', 'asset-1', expect.any(AbortSignal))
-    expect(screen.getAllByText('Not uploaded')).toHaveLength(2)
+    expect(screen.getAllByText('Not uploaded')).toHaveLength(4)
 
-    const localeRow = screen.getByText('繁體中文').closest('.cms-locale-row')
+    const localeRow = await editionRow('General bulletin', '繁體中文')
     expect(localeRow).not.toBeNull()
     expect(within(localeRow as HTMLElement).getByText('Draft')).toBeInTheDocument()
     expect(within(localeRow as HTMLElement).getByText('weekly.pdf').closest('.cms-file-meta')).not.toBeNull()
@@ -188,7 +196,7 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByRole('button', { name: /Generate|Retry .* preview|Replace .* preview/ })).not.toBeInTheDocument()
     expect(cmsApi.previewBulletinTranslation).not.toHaveBeenCalled()
     const simplifiedRow = screen.getByText('简体中文').closest('.cms-locale-row') as HTMLElement
-    await userEvent.click(within(simplifiedRow).getByRole('button', { name: 'Upload PDF for 简体中文' }))
+    await userEvent.click(within(simplifiedRow).getByRole('button', { name: 'Upload PDF for General bulletin 简体中文' }))
     const uploadDialog = screen.getByRole('dialog')
     expect(within(uploadDialog).getByLabelText('Title')).toHaveValue('2026-07-13 周报')
     expect(within(uploadDialog).getByLabelText('Subtitle')).toHaveValue('')
@@ -206,7 +214,7 @@ describe('weekly bulletin routes', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1800')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
-    await waitFor(() => expect(cmsApi.updateBulletinVersion).toHaveBeenCalledWith('issue-1', 'zh-Hans', 3, '2026-07-13 周报', ''))
+    await waitFor(() => expect(cmsApi.updateBulletinVersion).toHaveBeenCalledWith('issue-1', expect.objectContaining({series: 'general', locale: 'zh-Hans'}), 3, '2026-07-13 周报', ''))
     expect(cmsApi.previewBulletinTranslation).not.toHaveBeenCalled()
   })
 
@@ -302,7 +310,7 @@ describe('weekly bulletin routes', () => {
   it('replaces an existing PDF without leaving the upload dialog open', async () => {
     renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for 繁體中文' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
     const file = new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' })
     await userEvent.upload(screen.getByLabelText('PDF file'), file)
     await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
@@ -322,7 +330,7 @@ describe('weekly bulletin routes', () => {
     cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3 })
     renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for 繁體中文' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
     await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
     await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
 
@@ -343,7 +351,7 @@ describe('weekly bulletin routes', () => {
   it('keeps member mode controls out of the editor', async () => {
     cmsApi.getAdminBulletinAccess.mockResolvedValue({ membershipEnabled: true, requestedEnabled: false, effectiveEnabled: false, status: 'disabled', version: 2 })
     renderDetail()
-    await screen.findByRole('button', { name: 'Publish 繁體中文' })
+    await screen.findByRole('button', { name: 'Publish General bulletin 繁體中文' })
     expect(screen.queryByText('Member mode is active. Only verified members can view, download, and receive notifications.')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Weekly bulletins' })).not.toBeInTheDocument()
   })
@@ -352,19 +360,19 @@ describe('weekly bulletin routes', () => {
     cmsApi.publishBulletin.mockResolvedValue(issue)
     renderDetail()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish 繁體中文' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish General bulletin 繁體中文' }))
     expect(screen.queryByRole('switch', { name: 'Notify subscribers' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
-    await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, 'zh-Hant', { notifySubscribers: true }))
+    await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, expect.objectContaining({series: 'general', locale: 'zh-Hant'}), { notifySubscribers: true }))
     expect(await screen.findByText('Publication started.')).toBeInTheDocument()
   })
 
   it('guards the bulletin publish handler if metadata becomes dirty after the modal opens', async () => {
     renderDetail()
 
-    const row = (await screen.findByText('繁體中文')).closest('.cms-locale-row') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Publish 繁體中文' }))
+    const row = await editionRow('General bulletin', '繁體中文')
+    await userEvent.click(within(row).getByRole('button', { name: 'Publish General bulletin 繁體中文' }))
     fireEvent.change(row.querySelector('input')!, { target: { value: 'Dirty after opening' } })
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Publish' }))
 
@@ -375,9 +383,9 @@ describe('weekly bulletin routes', () => {
     cmsApi.getBulletin.mockResolvedValue({ ...issue, status: 'published', versions: [{ ...issue.versions[0], status: 'published' }] })
     renderDetail()
 
-    const row = (await screen.findByText('繁體中文')).closest('.cms-locale-row') as HTMLElement
+    const row = await editionRow('General bulletin', '繁體中文')
     await userEvent.type(within(row).getAllByRole('textbox')[0], ' dirty')
-    expect(within(row).getByRole('button', { name: 'Unpublish 繁體中文' })).toBeDisabled()
+    expect(within(row).getByRole('button', { name: 'Unpublish General bulletin 繁體中文' })).toBeDisabled()
   })
 
 

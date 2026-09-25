@@ -13,7 +13,7 @@ const create = vi.fn()
 const get = vi.fn()
 const list = vi.fn()
 const listBulletins = vi.fn()
-const issue = {id: 'issue-1738', issueNumber: 1738, issueDate: '2026-08-24', status: 'published', version: 1, versions: [{locale: 'zh-Hant', title: '第 1738 期'}]}
+const issue = {id: 'issue-1738', issueNumber: 1738, issueDate: '2026-08-24', status: 'published', version: 1, versions: [{series: 'general', locale: 'zh-Hant', title: '第 1738 期'}]}
 const row = {
   id: 'job-1',
   requestedIssue: {issueId: 'issue-1738', issueNumber: 1738, issueDate: '2026-08-24'},
@@ -112,7 +112,7 @@ it('links the matched account only with both account permissions', async () => {
   expect(await screen.findByRole('link', {name: '帳號詳情'})).toHaveAttribute('href', '/users/account-1')
 })
 
-it('requires an issue and valid files, then submits all files without a locale', async () => {
+it('requires an issue and valid files, then submits all files with the preferred source series', async () => {
   const user = userEvent.setup()
   list.mockResolvedValueOnce({items: []}).mockResolvedValue({items: [row]})
   render(view())
@@ -127,7 +127,7 @@ it('requires an issue and valid files, then submits all files without a locale',
   await user.click(confirm)
 
   await waitFor(() => expect(create).toHaveBeenCalledWith(
-    {issueId: 'issue-1738'},
+    {issueId: 'issue-1738', series: 'general'},
     expect.arrayContaining([expect.any(File), expect.any(File)]),
     'retry-key',
     expect.any(AbortSignal),

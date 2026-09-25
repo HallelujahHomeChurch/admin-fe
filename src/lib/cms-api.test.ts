@@ -95,7 +95,7 @@ describe('CmsApi', () => {
     const api = new CmsApi({ baseUrl: '/api', fetcher, getAccessToken: () => 'token' })
 
     await api.completeBulletinUpload('issue-1', 'asset-1', 1, {
-      locale: 'zh-Hant', title: '週報', subtitle: '', fileName: 'weekly.pdf', mimeType: 'application/pdf', sizeBytes: 128, checksumSha256: 'a'.repeat(64),
+      series: 'general', locale: 'zh-Hant', title: '週報', subtitle: '', fileName: 'weekly.pdf', mimeType: 'application/pdf', sizeBytes: 128, checksumSha256: 'a'.repeat(64),
     })
 
     const request = fetcher.mock.calls[0][0] as Request
@@ -111,7 +111,7 @@ describe('CmsApi', () => {
     }), { status: 412 }))
     const api = new CmsApi({ baseUrl: '/api', fetcher, getAccessToken: () => 'token' })
 
-		await expect(api.publishBulletin('issue-1', 2, 'zh-Hant')).rejects.toMatchObject({
+		await expect(api.publishBulletin('issue-1', 2, {series: 'general', locale: 'zh-Hant'})).rejects.toMatchObject({
       status: 412,
       code: 'version_conflict',
 		} satisfies Partial<CmsApiError>)
@@ -200,6 +200,27 @@ describe('CmsApi', () => {
     await api.listNotificationSummaries(2, 20, 'weekly', undefined, 'deliveryResult', 'desc')
 
     expect((fetcher.mock.calls[0][0] as Request).url).toBe('https://admin.alive.org.tw/api/admin/notification-summaries?page=2&perPage=20&q=weekly&sort=deliveryResult&direction=desc')
+  })
+
+  it('uses the exact bulletin preview and atomic notification submission contracts', async () => {
+    const preview = { name: 'Weekly bulletin 1740', series: 'general', hasPreviousNotification: false, notifications: [] }
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: preview, meta: {}, error: null }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { issueId: 'issue-1', series: 'general', notificationGeneration: 1 }, meta: {}, error: null }), { status: 202 }))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+    const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })
+
+    await api.previewBulletinNotification('issue-1', 'general')
+    await api.submitBulletinNotification('issue-1', 'general', 'key-bulletin')
+    await api.submitCustomNotifications({ name: 'Reminder', notifications: [{ channel: 'email', audienceType: 'newsletter', translations: { en: { subject: 'Reminder', body: 'Body' } } }] }, 'key-custom')
+
+    const [previewRequest, bulletinRequest, customRequest] = fetcher.mock.calls.map(([input]) => input as Request)
+    expect(previewRequest.url).toBe('https://www.alive.org.tw/api/admin/bulletins/issue-1/notification-preview?series=general')
+    expect(bulletinRequest.url).toBe('https://www.alive.org.tw/api/admin/bulletins/issue-1/notifications?series=general')
+    expect(bulletinRequest.headers.get('Idempotency-Key')).toBe('key-bulletin')
+    expect(customRequest.url).toBe('https://www.alive.org.tw/api/admin/campaign-submissions')
+    expect(customRequest.headers.get('Idempotency-Key')).toBe('key-custom')
+    expect(await customRequest.json()).toMatchObject({ name: 'Reminder', notifications: [{ channel: 'email', audienceType: 'newsletter' }] })
   })
 
   it('loads campaign delivery results and retries only failed deliveries', async () => {

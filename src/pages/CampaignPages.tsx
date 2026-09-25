@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, Field, PaginationBar, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, Field, PaginationBar, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Copy, Pencil, Plus, RefreshCw, Save, Send } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -6,11 +6,12 @@ import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react
 import { useAuth } from '../auth/auth-context'
 import { CampaignDeliveryFields } from '../components/CampaignDeliveryFields'
 import { CampaignTranslationSection } from '../components/CampaignTranslationSection'
+import { TemplateSelectorDialog } from '../components/TemplateSelectorDialog'
 import { hasPermission } from '../lib/access-control'
-import { validateCampaignTarget } from '../lib/campaign-contract'
+import { notificationCommands, validateCampaignTarget, type NotificationTarget, type NotificationTemplate } from '../lib/campaign-contract'
 import { cleanCampaignTranslations, fillBlankCampaignZhHans } from '../lib/campaign-click-behavior'
 import { campaignPollDelay } from '../lib/campaign-polling'
-import type { Campaign, CampaignDelivery, CampaignDeliveryPage, CampaignInput, CampaignStatus, NotificationSummary } from '../lib/cms-api'
+import type { BulletinIssue, BulletinNotificationPreview, BulletinSeries, Campaign, CampaignDelivery, CampaignDeliveryPage, CampaignInput, CampaignStatus, NotificationSummary } from '../lib/cms-api'
 import { useLocale } from '../preferences/locale-context'
 
 const PAGE_SIZE = 20
@@ -21,6 +22,7 @@ const emptyInput = (): CampaignInput => ({ name: '', channel: 'email', audienceT
 export function CampaignsPage() {
   const { cmsApi, profile } = useAuth()
   const { locale, messages } = useLocale()
+  const navigate = useNavigate()
   const canWrite = hasPermission(profile, 'campaigns:write')
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('page')) || 1)
@@ -32,6 +34,7 @@ export function CampaignsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
+  const [templateOpen, setTemplateOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -53,7 +56,8 @@ export function CampaignsPage() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   return <section className="page-stack cms-list-page">
     <h1 className="sr-only">{messages.newsletters}</h1>
-    <div className="list-toolbar"><span />{canWrite ? <Link aria-label={messages.createNewsletter} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/campaigns/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Link> : null}</div>
+    <div className="list-toolbar"><span />{canWrite ? <Button aria-label={messages.createNewsletter} className="mobile-icon-action" onPress={() => setTemplateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}</div>
+    <TemplateSelectorDialog isOpen={templateOpen} onOpenChange={setTemplateOpen} onSelect={(template) => { setTemplateOpen(false); navigate(`/campaigns/new?template=${template}`) }} />
     {error ? <div className="error-notice" role="alert"><span>{messages.loadNewslettersError}</span><Button variant="secondary" onPress={() => setReload((value) => value + 1)}>{messages.retry}</Button></div> : null}
     <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setCampaignPage(params, setParams, next)} labels={{ previous: messages.previous, next: messages.next }} />}>
       <table className="data-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={sort === 'name' ? direction : undefined} onSort={() => changeSort('name')}>{messages.newsletterName}</SortableColumnHeader><th data-sort-excluded="channel">{messages.channel}</th><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'deliveryResult' ? direction : undefined} onSort={() => changeSort('deliveryResult', 'desc')}>{messages.deliveryResult}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updatedAt' ? direction : undefined} onSort={() => changeSort('updatedAt', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
@@ -64,6 +68,14 @@ export function CampaignsPage() {
 }
 
 export function CampaignEditorPage() {
+  const { campaignId } = useParams<{ campaignId: string }>()
+  const [params] = useSearchParams()
+  const template = notificationTemplate(params.get('template'))
+  if ((!campaignId || campaignId === 'new') && template) return <NotificationComposer template={template} />
+  return <CampaignDraftEditorPage />
+}
+
+function CampaignDraftEditorPage() {
   const { campaignId } = useParams<{ campaignId: string }>()
   const navigate = useNavigate()
   const { cmsApi, profile } = useAuth()
@@ -217,6 +229,101 @@ export function CampaignEditorPage() {
   </section>
 }
 
+function NotificationComposer({ template }: { template: NotificationTemplate }) {
+  return template === 'custom' ? <CustomNotificationComposer /> : <BulletinNotificationComposer series={template === 'weekly_bulletin_general' ? 'general' : 'children'} />
+}
+
+function CustomNotificationComposer() {
+  const navigate = useNavigate()
+  const { cmsApi, profile } = useAuth()
+  const { messages } = useLocale()
+  const toast = useToast()
+  const canReadUsers = hasPermission(profile, 'users:read')
+  const canReadRoles = canReadUsers || hasPermission(profile, 'rbac:read')
+  const [target, setTarget] = useState<NotificationTarget>({ channel: 'both', audienceType: 'newsletter', roleId: '', userIds: [] })
+  const [name, setName] = useState('')
+  const [translations, setTranslations] = useState<CampaignInput['translations']>({ 'zh-Hant': { subject: '', body: '' } })
+  const [selectedLocale, setSelectedLocale] = useState('zh-Hant')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const key = useRef<string | null>(null)
+  const cleaned = cleanCampaignTranslations(target.channel === 'web_push' ? 'web_push' : 'email', fillBlankCampaignZhHans(translations))
+  const valid = Boolean(name.trim() && Object.keys(cleaned).length && !validateCampaignTarget(target))
+
+  async function submit() {
+    if (!valid || saving) return
+    setSaving(true); setError(null)
+    try {
+      key.current ??= crypto.randomUUID()
+      await cmsApi.submitCustomNotifications({ name: name.trim(), notifications: notificationCommands(target, cleaned) }, key.current)
+      key.current = null
+      toast.add({ message: messages.newsletterQueued, tone: 'success' })
+      navigate('/campaigns')
+    } catch { setError(messages.sendNewsletterError) } finally { setSaving(false) }
+  }
+
+  return <section className="page-stack">
+    <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/campaigns')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{messages.blankNotification}</h1></div><AlertDialog trigger={<Button variant="primary" isDisabled={!valid || saving}><Send size={16} aria-hidden="true" />{messages.sendNewsletter}</Button>} title={messages.sendNewsletterTitle} description={messages.sendNewsletterDescription} confirmLabel={messages.sendNewsletter} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={submit} /></header>
+    {error ? <div className="error-notice" role="alert">{error}</div> : null}
+    <div className="campaign-editor"><fieldset className="content-editor-fields campaign-editor-layout" disabled={saving}><div className="campaign-editor-sidebar"><section className="content-editor-section campaign-editor-basics campaign-editor-card"><h2>{messages.basicSettings}</h2><div className="content-fields"><Field isRequired maxLength={120} label={messages.newsletterName} description={messages.newsletterNameHint} value={name} onChange={setName} /><CampaignDeliveryFields value={target} onChange={setTarget} canManageRoles={canReadRoles} canManageUsers={canReadUsers} allowBoth /></div></section></div><CampaignTranslationSection channel={target.channel === 'web_push' ? 'web_push' : 'email'} translations={translations} hasSavedSource={false} sourceDirty canWrite selectedLocale={selectedLocale} onSelectedLocaleChange={setSelectedLocale} onChange={(update) => setTranslations(update)} preview={() => Promise.reject(new Error('unavailable'))} /></fieldset></div>
+  </section>
+}
+
+function BulletinNotificationComposer({ series }: { series: BulletinSeries }) {
+  const navigate = useNavigate()
+  const { cmsApi } = useAuth()
+  const { locale, messages } = useLocale()
+  const toast = useToast()
+  const [issues, setIssues] = useState<BulletinIssue[]>([])
+  const [issueId, setIssueId] = useState('')
+  const [preview, setPreview] = useState<BulletinNotificationPreview | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const key = useRef<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    void cmsApi.listBulletins({ pageSize: 100, status: 'published', signal: controller.signal }).then((result) => {
+      const available = result.data.filter((issue) => issue.versions.some((version) => version.series === series && version.status === 'published'))
+      setIssues(available)
+      if (available.length === 1) setIssueId(available[0].id)
+    }).catch((cause) => { if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError(messages.loadBulletinsError) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [cmsApi, messages.loadBulletinsError, series])
+
+  useEffect(() => {
+    setPreview(null); setError(null); key.current = null
+    if (!issueId) return
+    const controller = new AbortController()
+    setLoading(true)
+    void cmsApi.previewBulletinNotification(issueId, series, controller.signal).then(setPreview).catch((cause) => { if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError(messages.loadBulletinsError) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [cmsApi, issueId, messages.loadBulletinsError, series])
+
+  async function submit() {
+    if (!issueId || !preview || saving) return
+    setSaving(true); setError(null)
+    try {
+      key.current ??= crypto.randomUUID()
+      await cmsApi.submitBulletinNotification(issueId, series, key.current)
+      key.current = null
+      toast.add({ message: messages.newsletterQueued, tone: 'success' })
+      navigate('/campaigns')
+    } catch { setError(messages.sendNewsletterError) } finally { setSaving(false) }
+  }
+
+  const title = series === 'general' ? messages.generalBulletinNotification : messages.childrenBulletinNotification
+  return <section className="page-stack">
+    <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/campaigns')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{title}</h1></div>{preview ? <AlertDialog trigger={<Button variant="primary" isDisabled={saving}><Send size={16} aria-hidden="true" />{messages.sendNewsletter}</Button>} title={messages.sendNewsletterTitle} description={preview.hasPreviousNotification ? messages.sendBothChannelsAgain : messages.sendNewsletterDescription} confirmLabel={messages.sendNewsletter} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={submit} /> : null}</header>
+    {error ? <div className="error-notice" role="alert">{error}</div> : null}
+    <section className="content-editor-section campaign-editor-card"><Select label={messages.selectBulletinIssue} placeholder={messages.selectBulletinIssue} items={issues.map((issue) => ({ id: issue.id, label: `#${issue.issueNumber ?? '—'} · ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(`${issue.issueDate}T00:00:00`))}` }))} selectedKey={issueId} onSelectionChange={(id) => setIssueId(String(id))} isDisabled={loading || issues.length === 0} />{!loading && issues.length === 0 ? <p>{messages.noPublishedBulletins}</p> : null}</section>
+    {loading && issueId ? <p>{messages.loading}</p> : null}
+    {preview ? <fieldset className="content-editor-fields campaign-editor-layout" disabled><div className="campaign-editor-sidebar"><section className="content-editor-section campaign-editor-basics campaign-editor-card"><h2>{messages.basicSettings}</h2><div className="content-fields"><Field label={messages.newsletterName} value={preview.name} isReadOnly /><Field label={messages.channel} value={messages.bothChannels} isReadOnly /><Field label={messages.audience} value={messages.notifySubscribers} isReadOnly />{preview.hasPreviousNotification && preview.latestGeneration !== undefined && preview.latestAt ? <p className="form-hint">{formatMessage(messages.previousNotificationSummary, { generation: String(preview.latestGeneration), time: formatDate(preview.latestAt, locale) })}</p> : null}</div></section></div><section className="content-editor-section campaign-editor-content campaign-editor-card"><h2>{messages.contentSection}</h2>{preview.notifications[0] ? Object.entries(preview.notifications[0].translations).map(([language, translation]) => <article className="campaign-content-preview" key={language}><strong>{language} · {translation.subject}</strong><p>{translation.body}</p></article>) : null}</section></fieldset> : null}
+  </section>
+}
+
 function CampaignResults({ item, siblings, deliveries, page, sort, direction, onSort, onPageChange, onRetry, canSend, saving }: { item: Campaign; siblings: Campaign[] | null; deliveries: CampaignDeliveryPage | null; page: number; sort: DeliverySort; direction: 'asc' | 'desc'; onSort: (key: DeliverySort, firstDirection?: 'asc' | 'desc') => void; onPageChange: (page: number) => void; onRetry: (campaign?: Campaign) => void; canSend: boolean; saving: boolean }) {
   const { locale, messages } = useLocale()
   const summary = deliveries?.summary ?? item.deliverySummary
@@ -257,5 +364,7 @@ function notificationTone(status: NotificationSummary['status']) { return status
 function recipientLabel(delivery: CampaignDelivery, locale: string) { const copy = deliveryCopy(locale); const account = delivery.accountAvailable === false ? copy.unavailableAccount : delivery.displayName || copy.unresolvedAccount; return delivery.channel === 'web_push' ? `${delivery.userId ? account : copy.anonymousDevice} · ${shortId(delivery.recipientId)}` : account }
 function deliveryCopy(locale: string) { return locale.startsWith('zh') ? { unavailableAccount: '帳號已停用或刪除', unresolvedAccount: '名稱暫時無法載入', anonymousDevice: '匿名裝置', unknownAttempts: '歷史次數不明' } : { unavailableAccount: 'Inactive or deleted account', unresolvedAccount: 'Name temporarily unavailable', anonymousDevice: 'Anonymous device', unknownAttempts: 'Historical count unavailable' } }
 function shortId(value: string) { return value.length > 12 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value }
+function notificationTemplate(value: string | null): NotificationTemplate | null { return value === 'custom' || value === 'weekly_bulletin_general' || value === 'weekly_bulletin_children' ? value : null }
+function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 function formatDate(value: string, locale: string) { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
 function setCampaignPage(params: URLSearchParams, setParams: ReturnType<typeof useSearchParams>[1], page: number, replace = false) { const next = new URLSearchParams(params); if (page === 1) next.delete('page'); else next.set('page', String(page)); setParams(next, { replace }) }

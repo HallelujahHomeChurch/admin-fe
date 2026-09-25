@@ -8,11 +8,17 @@ import {
   type BulletinWatermarkInvestigationPage,
   type BulletinWatermarkInvestigationRow,
   type BulletinIssue,
+  type BulletinEdition,
   type BulletinLocale,
+  type BulletinSeries,
   type BulletinRevision,
   type BulletinStatus,
   type BulletinTranslationTargetEdition,
   type CompleteBulletinUploadInput,
+  type CreateBulletinUploadInput,
+  type CustomNotificationSubmission,
+  type BulletinNotificationPreview,
+  type BulletinNotificationSubmission,
   type StatementNotificationRequest,
   type ContentItem,
   type OperationProgress,
@@ -39,7 +45,7 @@ import { recordRequestId } from '../observability'
 
 import type { Fetcher } from './api'
 import type { CampaignAudienceType, CampaignChannel } from './campaign-contract'
-import { isBulletinEdition, type ContentLocale } from '../preferences/preferences'
+import type { ContentLocale } from '../preferences/preferences'
 import type { TranslationTargetLocale } from './translation-previews'
 import type { StatementDocument } from '../pages/content/statement-document'
 
@@ -52,11 +58,17 @@ export type {
   BulletinWatermarkInvestigationPage,
   BulletinWatermarkInvestigationRow,
   BulletinIssue,
+  BulletinEdition,
   BulletinLocale,
+  BulletinSeries,
   BulletinRevision,
   BulletinStatus,
   BulletinTranslationTargetEdition,
   CompleteBulletinUploadInput,
+  CreateBulletinUploadInput,
+  CustomNotificationSubmission,
+  BulletinNotificationPreview,
+  BulletinNotificationSubmission,
   ContentItem,
   OperationProgress,
   ContentModule,
@@ -228,7 +240,7 @@ export class CmsApi {
 
   createBulletinUpload(
     id: string,
-    input: { locale: BulletinLocale; fileName: string; mimeType: 'application/pdf'; sizeBytes: number },
+    input: CreateBulletinUploadInput,
     idempotencyKey: string,
     signal?: AbortSignal,
   ) {
@@ -239,21 +251,25 @@ export class CmsApi {
     return this.client.completeBulletinUpload(id, assetId, version, input, signal)
   }
 
-  updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string, subtitle: string) {
-    return this.client.updateBulletinVersion(id, locale, version, title, subtitle)
+  updateBulletinVersion(id: string, edition: BulletinEdition, version: number, title: string, subtitle: string) {
+    return this.client.updateBulletinVersion(id, edition, version, title, subtitle)
   }
 
-  deleteBulletinVersion(id: string, locale: BulletinLocale, version: number) {
-    return this.client.deleteBulletinVersion(id, locale, version)
+  deleteBulletinVersion(id: string, edition: BulletinEdition, version: number) {
+    return this.client.deleteBulletinVersion(id, edition, version)
   }
 
-  publishBulletin(id: string, version: number, locale: BulletinLocale, options?: { notifySubscribers?: boolean }) {
-    return this.client.publishBulletin(id, version, locale, { notifySubscribers: options?.notifySubscribers ?? false })
+  publishBulletin(id: string, version: number, edition: BulletinEdition, options?: { notifySubscribers?: boolean }) {
+    return this.client.publishBulletin(id, version, edition, { notifySubscribers: options?.notifySubscribers ?? false })
   }
 
-  unpublishBulletin(id: string, version: number, locale: BulletinLocale) {
-    return this.client.unpublishBulletin(id, version, locale)
+  unpublishBulletin(id: string, version: number, edition: BulletinEdition) {
+    return this.client.unpublishBulletin(id, version, edition)
   }
+
+  previewBulletinNotification(id: string, series: BulletinSeries, signal?: AbortSignal) { return this.client.previewBulletinNotification(id, series, signal) }
+  submitBulletinNotification(id: string, series: BulletinSeries, key: string, signal?: AbortSignal) { return this.client.submitBulletinNotification(id, series, key, signal) }
+  submitCustomNotifications(input: CustomNotificationSubmission, key: string, signal?: AbortSignal) { return this.client.submitCustomNotifications(input, key, signal) }
 
   deleteBulletin(id: string, version: number) {
     return this.client.deleteBulletin(id, version)
@@ -309,7 +325,7 @@ export class CmsApi {
 
   async previewBulletinTranslation(id: string, version: number, targetLocale: BulletinTranslationTargetEdition, replaceExisting: boolean) {
     const requestedLocale: string = targetLocale
-    if (!isBulletinEdition(requestedLocale) || requestedLocale === 'zh-Hant') throw new HhcWebApiError(400, 'invalid_translation_request', 'Translation preview unavailable.')
+    if (requestedLocale !== 'zh-Hans' && requestedLocale !== 'en') throw new HhcWebApiError(400, 'invalid_translation_request', 'Translation preview unavailable.')
     return this.previewTranslation(`/admin/bulletins/${encodeURIComponent(id)}/translation-previews/${targetLocale}`, version, targetLocale, replaceExisting)
   }
 

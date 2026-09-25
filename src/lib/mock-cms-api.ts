@@ -2,8 +2,10 @@ import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-c
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
+  BulletinNotificationPreview,
+  BulletinSeries,
   BulletinWatermarkInvestigationRow,
-  BulletinLocale,
+  BulletinEdition,
   BulletinTranslationTargetEdition,
   BulletinStatus,
   CompleteBulletinUploadInput,
@@ -33,17 +35,17 @@ const initialBulletins: BulletinIssue[] = [
   {
     id: 'bulletin-2026-07-13', issueNumber: 1732, issueDate: '2026-07-13', status: 'draft', version: 2, createdAt: now, updatedAt: now,
     createdBy: 'admin-1', updatedBy: 'admin-1',
-    versions: [{ id: 'version-1', issueId: 'bulletin-2026-07-13', locale: 'zh-Hant', title: '2026-07-13 週報', subtitle: '', pdfAssetId: 'asset-1', pdfFileName: 'weekly-2026-07-13.pdf', status: 'draft', version: 1, createdAt: now, updatedAt: now }],
+    versions: [{ id: 'version-1', issueId: 'bulletin-2026-07-13', series: 'general', locale: 'zh-Hant', title: '2026-07-13 週報', subtitle: '', pdfAssetId: 'asset-1', pdfFileName: 'weekly-2026-07-13.pdf', status: 'draft', version: 1, createdAt: now, updatedAt: now }],
   },
   {
     id: 'bulletin-2026-07-06', issueNumber: 1731, issueDate: '2026-07-06', status: 'published', version: 3, publishedAt: now, createdAt: now, updatedAt: now,
     createdBy: 'admin-1', updatedBy: 'admin-1',
-    versions: [{ id: 'version-2', issueId: 'bulletin-2026-07-06', locale: 'zh-Hant', title: '2026-07-06 週報', subtitle: '', pdfAssetId: 'asset-2', pdfFileName: 'weekly-2026-07-06.pdf', status: 'published', version: 2, publishedAt: now, createdAt: now, updatedAt: now }],
+    versions: [{ id: 'version-2', issueId: 'bulletin-2026-07-06', series: 'general', locale: 'zh-Hant', title: '2026-07-06 週報', subtitle: '', pdfAssetId: 'asset-2', pdfFileName: 'weekly-2026-07-06.pdf', status: 'published', version: 2, publishedAt: now, createdAt: now, updatedAt: now }],
   },
   {
     id: 'bulletin-2026-06-29', issueNumber: 1730, issueDate: '2026-06-29', status: 'unpublish_failed', version: 4, createdAt: now, updatedAt: now,
     createdBy: 'admin-1', updatedBy: 'admin-1',
-    versions: [{ id: 'version-3', issueId: 'bulletin-2026-06-29', locale: 'en', title: '2026-06-29 Weekly', subtitle: '', pdfAssetId: 'asset-3', pdfFileName: 'weekly-2026-06-29.pdf', status: 'unpublish_failed', workflowStatus: 'failed', workflowError: 'Asset grant could not be revoked.', version: 3, createdAt: now, updatedAt: now }],
+    versions: [{ id: 'version-3', issueId: 'bulletin-2026-06-29', series: 'general', locale: 'en', title: '2026-06-29 Weekly', subtitle: '', pdfAssetId: 'asset-3', pdfFileName: 'weekly-2026-06-29.pdf', status: 'unpublish_failed', workflowStatus: 'failed', workflowError: 'Asset grant could not be revoked.', version: 3, createdAt: now, updatedAt: now }],
   },
 ]
 
@@ -95,7 +97,7 @@ const initialCampaignSchedules: CampaignSchedule[] = [{
 }]
 let campaigns = structuredClone(initialCampaigns)
 let campaignSchedules = structuredClone(initialCampaignSchedules)
-const initialChurchUnits: ChurchUnit[] = [{ id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1 }]
+const initialChurchUnits: ChurchUnit[] = [{ id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
 const initialOperationsResources: OperationsResource[] = [{ id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }]
 const initialMeetings: MeetingDetail[] = [{
   id: 'meeting-sunday', key: 'sunday-service', name: '主日聚會', description: '每週主日聚會', churchUnitId: 'unit-main', venueResourceId: 'venue-sanctuary', timezone: 'Asia/Taipei',
@@ -130,13 +132,13 @@ export class MockCmsApi {
   async getChurchUnit(id: string) { return structuredClone(findChurchUnit(id)) }
   async getChurchUnitDependencies(): Promise<OrgUnitDependencies> { return { children: { active: 0, total: 0 }, churchMemberships: { active: 0, total: 0 }, affiliations: { active: 0, total: 0 }, responsibilities: { active: 0, total: 0 }, scopedGrants: { active: 0, total: 0 }, meetings: { active: 0, total: 0 }, resources: { active: 0, total: 0 }, transfers: { active: 0, total: 0 }, canArchive: true, canDelete: true } }
   async getOperationOptions(_domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived')) } }
-  async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1 }; churchUnits.push(item); return structuredClone(item) }
-  async updateChurchUnit(id: string, version: number, input: ChurchUnitInput) { const item = findChurchUnit(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { version: item.version + 1 }); return structuredClone(item) }
+  async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1, updatedAt: new Date().toISOString() }; churchUnits.push(item); return structuredClone(item) }
+  async updateChurchUnit(id: string, version: number, input: ChurchUnitInput) { const item = findChurchUnit(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { version: item.version + 1, updatedAt: new Date().toISOString() }); return structuredClone(item) }
   async deleteChurchUnit(id: string, version: number) { const item = findChurchUnit(id); requireVersion(item, version); churchUnits = churchUnits.filter((unit) => unit.id !== id) }
   async createChurchUnitBatch(input: OrgUnitBatchInput) {
     const created: ChurchUnit[] = []
     for (const row of input.items) {
-      const item: ChurchUnit = { id: crypto.randomUUID(), kind: row.kind, name: row.name, email: row.email, description: row.description, parentId: row.parentId ?? (row.parentIndex === undefined ? undefined : created[row.parentIndex]?.id), status: 'active', version: 1 }
+      const item: ChurchUnit = { id: crypto.randomUUID(), kind: row.kind, name: row.name, email: row.email, description: row.description, parentId: row.parentId ?? (row.parentIndex === undefined ? undefined : created[row.parentIndex]?.id), status: 'active', version: 1, updatedAt: new Date().toISOString() }
       created.push(item)
     }
     churchUnits.push(...created)
@@ -146,7 +148,7 @@ export class MockCmsApi {
   async listChurchUnitAccountCandidates(_id: string, _q: string, page = 1): Promise<JoinCandidatePage> { return { items: [], page } }
   async listCurrentUnitMembers(_id: string, page = 1): Promise<UnitMemberPage> { return { items: [], page } }
   async admitChurchUnitMembers(_id: string, _accountUserIds: string[], _key: string): Promise<MemberBatchResult[]> { return [] }
-  async setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) { const item = findChurchUnit(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
+  async setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) { const item = findChurchUnit(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; item.updatedAt = new Date().toISOString(); return structuredClone(item) }
   async listOperationsResources(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return structuredClone(operationsResources.filter((item) => params.includeArchived || item.status !== 'archived')) }
   async createOperationsResource(input: OperationsResourceInput) { const item: OperationsResource = { ...structuredClone(input), id: crypto.randomUUID(), reservationEnabled: false, status: 'active', version: 1 }; operationsResources.push(item); return structuredClone(item) }
   async listResourceReservations(_params: { resourceId?: string; status?: ResourceReservation['status']; signal?: AbortSignal } = {}): Promise<ResourceReservation[]> { return [] }
@@ -255,11 +257,23 @@ export class MockCmsApi {
   async getBulletin(id: string) {
     return structuredClone(findBulletin(id))
   }
+  async previewBulletinNotification(id: string, series: BulletinSeries): Promise<BulletinNotificationPreview> {
+    const issue = findBulletin(id)
+    const versions = issue.versions.filter((item) => item.series === series && item.status === 'published')
+    if (!versions.length) throw new CmsApiError(409, 'bulletin_series_not_published', 'The bulletin series is not published.')
+    const translations = Object.fromEntries(versions.map((item) => [item.locale, { subject: `${item.title} 已發布`, body: item.subtitle || item.title, clickBehavior: 'url' as const, actionUrl: `/${item.locale}/literature-ministry` }]))
+    return { name: `${series === 'general' ? 'Weekly bulletin' : 'Children weekly bulletin'} ${issue.issueNumber ?? ''}`.trim(), series, hasPreviousNotification: false, notifications: [{ channel: 'email', audienceType: 'bulletin_members', translations }, { channel: 'web_push', audienceType: 'bulletin_members', translations }] }
+  }
+  async submitBulletinNotification(id: string, series: BulletinSeries, _key: string) {
+    findBulletin(id)
+    return { issueId: id, series, notificationGeneration: 1 }
+  }
+  async submitCustomNotifications() {}
   async previewBulletinTranslation(id: string, version: number, targetLocale: BulletinTranslationTargetEdition, replaceExisting: boolean): Promise<TranslationPreview> {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new CmsApiError(412, 'version_mismatch', 'Translation preview unavailable.')
-    if (issue.versions.some((item) => item.locale === targetLocale) && !replaceExisting) throw new CmsApiError(409, 'translation_exists', 'Translation preview unavailable.')
-    const source = issue.versions.find((item) => item.locale === 'zh-Hant')
+    if (issue.versions.some((item) => item.series === 'general' && item.locale === targetLocale) && !replaceExisting) throw new CmsApiError(409, 'translation_exists', 'Translation preview unavailable.')
+    const source = issue.versions.find((item) => item.series === 'general' && item.locale === 'zh-Hant')
     if (!source) throw new CmsApiError(409, 'translation_source_missing', 'Translation preview unavailable.')
     return { sourceLocale: 'zh-Hant', targetLocale, sourceVersion: version, translation: { title: `${source.title} (${targetLocale})`, subtitle: source.subtitle } }
   }
@@ -276,25 +290,25 @@ export class MockCmsApi {
     Object.assign(issue, { issueNumber, issueDate, version: issue.version + 1, updatedAt: now })
     return structuredClone(issue)
   }
-  async createBulletinUpload(id: string, input: { locale: BulletinLocale }, _key: string, _signal?: AbortSignal): Promise<CreatedBulletinUpload> {
+  async createBulletinUpload(id: string, input: BulletinEdition, _key: string, _signal?: AbortSignal): Promise<CreatedBulletinUpload> {
     findBulletin(id)
-    return { asset: { id: `asset-${id}-${input.locale}` }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } }
+    return { asset: { id: `asset-${id}-${input.series}-${input.locale}` }, uploadTarget: { url: 'mock://upload', method: 'PUT', headers: {}, expiresAt: now } }
   }
   async uploadFile(_target: UploadTarget, _file: File) {}
   async completeBulletinUpload(id: string, assetId: string, version: number, input: CompleteBulletinUploadInput, _signal?: AbortSignal) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
-    const existing = issue.versions.find((item) => item.locale === input.locale)
-    const next = { id: existing?.id ?? `version-${assetId}`, issueId: id, locale: input.locale, title: input.title, subtitle: input.subtitle, pdfAssetId: assetId, pdfFileName: input.fileName, status: 'draft' as const, version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now }
-    issue.versions = [...issue.versions.filter((item) => item.locale !== input.locale), next]
+    const existing = issue.versions.find((item) => item.series === input.series && item.locale === input.locale)
+    const next = { id: existing?.id ?? `version-${assetId}`, issueId: id, series: input.series, locale: input.locale, title: input.title, subtitle: input.subtitle, pdfAssetId: assetId, pdfFileName: input.fileName, status: 'draft' as const, version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now }
+    issue.versions = [...issue.versions.filter((item) => item.series !== input.series || item.locale !== input.locale), next]
     issue.status = 'draft'
     issue.version++
     return structuredClone(issue)
   }
-  async updateBulletinVersion(id: string, locale: BulletinLocale, version: number, title: string, subtitle: string) {
+  async updateBulletinVersion(id: string, edition: BulletinEdition, version: number, title: string, subtitle: string) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
-    const localized = issue.versions.find((item) => item.locale === locale)
+    const localized = issue.versions.find((item) => item.series === edition.series && item.locale === edition.locale)
     if (!localized) throw new Error('not_found')
     localized.title = title
     localized.subtitle = subtitle
@@ -303,31 +317,31 @@ export class MockCmsApi {
     issue.status = 'draft'
     return structuredClone(issue)
   }
-  async deleteBulletinVersion(id: string, locale: BulletinLocale, version: number) {
+  async deleteBulletinVersion(id: string, edition: BulletinEdition, version: number) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
-    issue.versions = issue.versions.filter((item) => item.locale !== locale)
+    issue.versions = issue.versions.filter((item) => item.series !== edition.series || item.locale !== edition.locale)
     issue.version++
     issue.status = 'draft'
     return structuredClone(issue)
   }
   async getBulletinAssetStatus(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'clean' as const, processingStatus: 'not_required' as const, retryable: false } }
   async retryBulletinAssetScan(_id: string, assetId: string) { return { id: assetId, uploadStatus: 'completed' as const, scanStatus: 'pending' as const, processingStatus: 'not_required' as const, retryable: false } }
-  async publishBulletin(id: string, version: number, locale: BulletinLocale, _options?: { notifySubscribers?: boolean }) {
+  async publishBulletin(id: string, version: number, edition: BulletinEdition, _options?: { notifySubscribers?: boolean }) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
-    const localized = issue.versions.find((item) => item.locale === locale)
+    const localized = issue.versions.find((item) => item.series === edition.series && item.locale === edition.locale)
     if (!localized) throw new Error('not_publishable')
     issue.version++
     issue.status = 'publishing'
     localized.status = 'publishing'
     localized.workflowStatus = 'waiting_asset_scan'
-    return { id: `workflow-${id}-${locale}`, status: 'waiting_asset_scan' }
+    return { id: `workflow-${id}-${edition.series}-${edition.locale}`, status: 'waiting_asset_scan' }
   }
-  async unpublishBulletin(id: string, version: number, locale: BulletinLocale) {
+  async unpublishBulletin(id: string, version: number, edition: BulletinEdition) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
-    const localized = issue.versions.find((item) => item.locale === locale)
+    const localized = issue.versions.find((item) => item.series === edition.series && item.locale === edition.locale)
     if (!localized) throw new Error('not_publishable')
     localized.status = 'unpublishing'
     localized.workflowStatus = 'revoke_pending'
