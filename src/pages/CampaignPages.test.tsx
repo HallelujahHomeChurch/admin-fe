@@ -23,9 +23,12 @@ function renderEditor(initialEntry = '/campaigns/new') {
 }
 
 function renderList() {
-  render(<RouterProvider router={createMemoryRouter([
+  const router = createMemoryRouter([
     { path: '/campaigns', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignsPage /></ToastProvider></LocaleProvider> },
-  ], { initialEntries: ['/campaigns'] })} />)
+    { path: '/campaigns/new', element: <h1>Composer</h1> },
+  ], { initialEntries: ['/campaigns'] })
+  render(<RouterProvider router={router} />)
+  return router
 }
 
 describe('logical notification list', () => {
@@ -35,7 +38,7 @@ describe('logical notification list', () => {
 
   it('shows one bulletin row with ordered channels and aggregate delivery totals', async () => {
     const item = {
-      key: 'bulletin:issue-1:0', primaryCampaignId: '10000000-0000-4000-8000-000000000001', name: 'Weekly bulletin', status: 'partial_failure', updatedAt: '2026-09-22T00:00:00Z',
+      key: 'bulletin:issue-1:general:0', primaryCampaignId: '10000000-0000-4000-8000-000000000001', name: 'Weekly bulletin', status: 'partial_failure', updatedAt: '2026-09-22T00:00:00Z',
       channels: [
         { campaignId: '10000000-0000-4000-8000-000000000002', channel: 'web_push', status: 'completed_with_failures', deliverySummary: { total: 188, sent: 187, failed: 1, retryableFailed: 0, pending: 0, processing: 0, submitted: 0, suppressed: 0 } },
         { campaignId: '10000000-0000-4000-8000-000000000001', channel: 'email', status: 'completed', deliverySummary: { total: 200, sent: 200, failed: 0, retryableFailed: 0, pending: 0, processing: 0, submitted: 0, suppressed: 0 } },
@@ -57,6 +60,60 @@ describe('logical notification list', () => {
   })
 })
 
+describe('notification composer', () => {
+  beforeEach(() => {
+    document.cookie = 'hhc_admin_locale=en; Path=/'
+  })
+
+  it('opens the shared template selector and routes to the selected composer', async () => {
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listNotificationSummaries: vi.fn().mockResolvedValue({ items: [], total: 0 }) }, profile: { permissions: ['campaigns:read', 'campaigns:write'] } } as never)
+    const router = renderList()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Create newsletter' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Blank notification')
+    await userEvent.click(screen.getByRole('button', { name: "Children's bulletin notification" }))
+
+    expect(router.state.location.pathname).toBe('/campaigns/new')
+    expect(router.state.location.search).toBe('?template=weekly_bulletin_children')
+  })
+
+  it('submits both custom channels in one request', async () => {
+    const submitCustomNotifications = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { submitCustomNotifications }, api: {}, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] } } as never)
+    renderEditor('/campaigns/new?template=custom')
+
+    await userEvent.type(screen.getByLabelText('Notification name'), 'Sunday reminder')
+    await userEvent.type(screen.getByLabelText('Subject'), 'Worship starts soon')
+    await userEvent.type(screen.getByLabelText('Body'), 'Join us at 10:00.')
+    await userEvent.click(screen.getByRole('button', { name: 'Send newsletter' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Send newsletter' }))
+
+    await waitFor(() => expect(submitCustomNotifications).toHaveBeenCalledTimes(1))
+    const [input, key] = submitCustomNotifications.mock.calls[0]
+    expect(key).toMatch(/^[0-9a-f-]{36}$/)
+    expect(input.notifications.map((item: { channel: string; audienceType: string }) => [item.channel, item.audienceType])).toEqual([['email', 'newsletter'], ['web_push', 'all']])
+  })
+
+  it('loads only published issues for the selected bulletin series and sends the locked preview', async () => {
+    const issue = (id: string, series: 'general' | 'children') => ({ id, issueNumber: Number(id), issueDate: '2026-09-20', status: 'published', version: 1, createdBy: 'user-1', updatedBy: 'user-1', createdAt: '', updatedAt: '', versions: [{ id: `${id}-version`, issueId: id, series, locale: 'zh-Hant', title: id, subtitle: '', pdfAssetId: 'asset-1', pdfFileName: 'weekly.pdf', status: 'published', version: 1, createdAt: '', updatedAt: '' }] })
+    const children = issue('1740', 'children')
+    const preview = { name: 'Children weekly bulletin 1740', series: 'children', hasPreviousNotification: true, latestGeneration: 1, latestAt: '2026-09-24T00:00:00Z', notifications: [{ channel: 'email', audienceType: 'bulletin_members', translations: { 'zh-Hant': { subject: '兒童週報 1740', body: '已發布' } } }, { channel: 'web_push', audienceType: 'bulletin_members', translations: { 'zh-Hant': { subject: '兒童週報 1740', body: '已發布' } } }] }
+    const previewBulletinNotification = vi.fn().mockResolvedValue(preview)
+    const submitBulletinNotification = vi.fn().mockResolvedValue({ issueId: children.id, series: 'children', notificationGeneration: 2 })
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listBulletins: vi.fn().mockResolvedValue({ data: [issue('1739', 'general'), children], meta: { page: 1, pageSize: 100, total: 2 } }), previewBulletinNotification, submitBulletinNotification }, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] } } as never)
+    renderEditor('/campaigns/new?template=weekly_bulletin_children')
+
+    expect(await screen.findByDisplayValue('Children weekly bulletin 1740')).toBeDisabled()
+    expect(previewBulletinNotification).toHaveBeenCalledWith(children.id, 'children', expect.any(AbortSignal))
+    expect(screen.getByText(/兒童週報 1740/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Send newsletter' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('This issue was sent before')
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Send newsletter' }))
+
+    await waitFor(() => expect(submitBulletinNotification).toHaveBeenCalledWith(children.id, 'children', expect.stringMatching(/^[0-9a-f-]{36}$/)))
+  })
+})
+
 describe('campaign discard navigation', () => {
   beforeEach(() => {
     vi.mocked(useAuth).mockReturnValue({
@@ -67,7 +124,7 @@ describe('campaign discard navigation', () => {
 
   it('leaves a dirty new campaign after one discard confirmation', async () => {
     const router = renderEditor()
-    await userEvent.type(screen.getByLabelText(/^Internal name/), 'Draft newsletter')
+    await userEvent.type(screen.getByLabelText(/^Notification name/), 'Draft newsletter')
 
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))
     await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
@@ -79,7 +136,7 @@ describe('campaign discard navigation', () => {
 
   it('keeps the dirty campaign when discard is cancelled', async () => {
     const router = renderEditor()
-    const name = screen.getByLabelText(/^Internal name/)
+    const name = screen.getByLabelText(/^Notification name/)
     await userEvent.type(name, 'Draft newsletter')
 
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))

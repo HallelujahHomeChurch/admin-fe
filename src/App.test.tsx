@@ -688,7 +688,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/content/bulletins')
     const { unmount } = render(<App config={{ mockApi: true }} />)
     await userEvent.click(await screen.findByRole('link', { name: 'View bulletin 2026-07-13' }))
-    expect(await screen.findAllByRole('button', { name: /Upload PDF/ })).toHaveLength(3)
+    expect(await screen.findAllByRole('button', { name: /Upload PDF/ })).toHaveLength(5)
 
     unmount()
     window.history.pushState({}, '', '/content/news/news-1')
@@ -1140,7 +1140,7 @@ describe('App', () => {
 		render(<App config={{ mockApi: true }} />)
 
 		await screen.findByRole('heading', { level: 1, name: 'Issue 1732' })
-		await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for English' }))
+		await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin English' }))
 		const file = new File(['%PDF-1.4\n%%EOF'], 'weekly-en.pdf', { type: 'application/pdf' })
 		await userEvent.upload(await screen.findByLabelText('PDF file'), file)
 		await userEvent.type(screen.getAllByLabelText('Title').at(-1)!, 'Weekly bulletin')
@@ -1149,8 +1149,8 @@ describe('App', () => {
 		expect(await screen.findByText('PDF attached.')).toBeInTheDocument()
 		expect(createUpload).toHaveBeenCalled()
 		expect(completeUpload).toHaveBeenCalled()
-		await userEvent.click(await screen.findByRole('button', { name: 'Publish English' }))
-		expect(await screen.findByRole('heading', { name: 'Publish English bulletin?' })).toBeInTheDocument()
+		await userEvent.click(await screen.findByRole('button', { name: 'Publish General bulletin English' }))
+		expect(await screen.findByRole('heading', { name: 'Publish General bulletin English bulletin?' })).toBeInTheDocument()
 		await userEvent.click(screen.getByRole('button', { name: /^publish$/i }))
 		expect(publish).toHaveBeenCalled()
   expect(await screen.findByText('Publication started.')).toBeInTheDocument()
@@ -1161,8 +1161,8 @@ describe('App', () => {
 		window.history.pushState({}, '', '/content/bulletins/bulletin-2026-06-29')
 		render(<App config={{ mockApi: true }} />)
 
-		await userEvent.click(await screen.findByRole('button', { name: 'Retry unpublish English' }))
-		expect(await screen.findByRole('heading', { name: 'Unpublish English bulletin?' })).toBeInTheDocument()
+		await userEvent.click(await screen.findByRole('button', { name: 'Retry unpublish General bulletin English' }))
+		expect(await screen.findByRole('heading', { name: 'Unpublish General bulletin English bulletin?' })).toBeInTheDocument()
 		await userEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
 
 		expect(unpublish).toHaveBeenCalled()
@@ -1398,7 +1398,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'September newsletter')
+    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'September newsletter')
     await userEvent.type(screen.getByLabelText('Subject'), 'September news')
     await userEvent.type(screen.getByLabelText('Body'), 'Church updates for September.')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
@@ -1414,7 +1414,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaign-schedules/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'September reminder')
+    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'September reminder')
     const date = screen.getByRole('group', { name: 'Send date' })
     await userEvent.type(within(date).getByRole('spinbutton', { name: /month/i }), '9')
     await userEvent.type(within(date).getByRole('spinbutton', { name: /day/i }), '1')
@@ -1432,7 +1432,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'Office alert')
+    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'Office alert')
     await userEvent.click(screen.getByRole('button', { name: /channel/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
     await userEvent.click(screen.getByRole('button', { name: /audience/i }))
@@ -1468,7 +1468,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'Dismissible alert')
+    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'Dismissible alert')
     await userEvent.click(screen.getByRole('button', { name: /channel/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
     await userEvent.type(screen.getByLabelText('Notification title'), 'Reminder')
@@ -1502,7 +1502,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaign-schedules/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Internal name/), 'Weekly office alert')
+    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'Weekly office alert')
     await userEvent.click(screen.getByRole('button', { name: /channel/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
     await userEvent.click(screen.getByRole('button', { name: /audience/i }))
@@ -1541,7 +1541,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/new')
     render(<App config={{ mockApi: true }} />)
 
-    await screen.findByLabelText(/^Internal name/)
+    await screen.findByLabelText(/^Notification name/)
     await userEvent.click(screen.getByRole('button', { name: /audience/i }))
     expect(screen.getByRole('option', { name: 'Newsletter subscribers' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Role' })).not.toBeInTheDocument()
@@ -1567,7 +1567,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/new')
     render(<App config={{ mockApi: true }} />)
 
-    await screen.findByLabelText(/^Internal name/)
+    await screen.findByLabelText(/^Notification name/)
     await userEvent.click(screen.getByRole('button', { name: /audience/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Role' }))
     await waitFor(() => expect(listRoles).toHaveBeenCalledOnce())
@@ -1613,7 +1613,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/campaign-locked')
     render(<App config={{ mockApi: true }} />)
 
-    const name = await screen.findByLabelText(/^Internal name/)
+    const name = await screen.findByLabelText(/^Notification name/)
     expect(screen.getByRole('button', { name: /role audience/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /email channel/i })).toBeDisabled()
     expect(screen.getByRole('textbox', { name: 'Role' })).toHaveValue('role-office')
@@ -1663,7 +1663,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaign-schedules/schedule-locked')
     render(<App config={{ mockApi: true }} />)
 
-    const name = await screen.findByLabelText(/^Internal name/)
+    const name = await screen.findByLabelText(/^Notification name/)
     expect(screen.getByRole('button', { name: /selected users audience/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /web push channel/i })).toBeDisabled()
     expect(screen.getByText('user-1')).toBeInTheDocument()
@@ -1693,7 +1693,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/campaign-legacy')
     render(<App config={{ mockApi: true }} />)
 
-    await screen.findByLabelText(/^Internal name/)
+    await screen.findByLabelText(/^Notification name/)
     expect(screen.getByRole('button', { name: /email channel/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /newsletter subscribers audience/i })).toBeInTheDocument()
   })
@@ -1731,7 +1731,7 @@ describe('App', () => {
     expect(within(row!).getByText('Newsletter subscribers')).toBeInTheDocument()
 
     await userEvent.click(scheduleLink)
-    const name = await screen.findByLabelText(/^Internal name/)
+    const name = await screen.findByLabelText(/^Notification name/)
     expect(screen.getByRole('button', { name: /email channel/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /newsletter subscribers audience/i })).toBeInTheDocument()
 

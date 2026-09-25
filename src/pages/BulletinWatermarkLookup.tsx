@@ -60,7 +60,7 @@ export function BulletinWatermarkLookup() {
   const pendingFiles = useRef<UploadEntry[]>([])
   const currentPage = pages[pageIndex] ?? {items: []}
   const canSubmit = Boolean(selectedIssue && files.length && files.length <= MAX_FILES && files.reduce((total, item) => total + item.size, 0) <= MAX_BYTES && files.every((item) => !item.error) && !isSubmitting)
-  const issueItems = useMemo(() => issues.map((issue) => ({id: issue.id, label: issueLabel(issue), description: issue.versions.find((version) => version.locale === 'zh-Hant')?.title})), [issues])
+  const issueItems = useMemo(() => issues.map((issue) => ({id: issue.id, label: issueLabel(issue), description: preferredInvestigationEdition(issue)?.title})), [issues])
 
   const loadFirstPage = useCallback(async (signal?: AbortSignal) => {
     const page = await cmsApi.listBulletinWatermarkInvestigations({limit: 50, sort: sortKey, direction: sortDirection, signal})
@@ -165,7 +165,7 @@ export function BulletinWatermarkLookup() {
     const controller = new AbortController()
     createController.current = controller
     try {
-      const created = await cmsApi.createBulletinWatermarkInvestigation({issueId: selectedIssue.id}, files.map((item) => item.file), retryKey.current, controller.signal)
+      const created = await cmsApi.createBulletinWatermarkInvestigation({issueId: selectedIssue.id, series: preferredInvestigationEdition(selectedIssue)?.series ?? 'general'}, files.map((item) => item.file), retryKey.current, controller.signal)
       if (!mounted.current || controller.signal.aborted) return
       const optimistic: BulletinWatermarkInvestigationRow = {id: created.id, requestedIssue: {issueId: selectedIssue.id, issueNumber: selectedIssue.issueNumber, issueDate: selectedIssue.issueDate}, resolvedLocale: '—', resolvedRevision: 1, status: 'queued', createdAt: new Date().toISOString(), submittedBy: {id: profile!.id, available: true, displayName: displayAccountName(profile, copy.unavailable)}}
       setPages((current) => [{items: [optimistic, ...(current[0]?.items ?? []).filter((row) => row.id !== created.id)], nextCursor: current[0]?.nextCursor}, ...current.slice(1)])
@@ -268,8 +268,15 @@ function Identity({identity, unavailable, showEmail = false}: {identity: Bulleti
 }
 
 function issueLabel(issue: BulletinIssue) {
-  const title = issue.versions.find((version) => version.locale === 'zh-Hant')?.title
+  const title = preferredInvestigationEdition(issue)?.title
   return [`#${issue.issueNumber ?? '—'}`, issue.issueDate, title].filter(Boolean).join(' · ')
+}
+
+function preferredInvestigationEdition(issue: BulletinIssue) {
+  return issue.versions.find((version) => version.series === 'general' && version.locale === 'zh-Hant')
+    ?? issue.versions.find((version) => version.series === 'children' && version.locale === 'zh-Hant')
+    ?? issue.versions.find((version) => version.series === 'general')
+    ?? issue.versions.find((version) => version.series === 'children')
 }
 
 function issueReference(issue: BulletinWatermarkInvestigationRow['requestedIssue']) {

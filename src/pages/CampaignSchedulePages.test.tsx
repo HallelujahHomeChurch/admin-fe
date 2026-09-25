@@ -35,7 +35,7 @@ describe('campaign schedule discard navigation', () => {
 
   it('leaves a dirty new schedule after one discard confirmation', async () => {
     const router = renderEditor()
-    await userEvent.type(screen.getByLabelText(/^Internal name/), 'Draft schedule')
+    await userEvent.type(screen.getByLabelText(/^Notification name/), 'Draft schedule')
 
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))
     await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
@@ -47,7 +47,7 @@ describe('campaign schedule discard navigation', () => {
 
   it('keeps the dirty schedule when discard is cancelled', async () => {
     const router = renderEditor()
-    const name = screen.getByLabelText(/^Internal name/)
+    const name = screen.getByLabelText(/^Notification name/)
     await userEvent.type(name, 'Draft schedule')
 
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))

@@ -4,17 +4,18 @@ import { useEffect, useState } from 'react'
 
 import { useAuth } from '../auth/auth-context'
 import type { AdminUserSummary, Role } from '../lib/api'
-import { normalizeAudienceType, type CampaignTarget } from '../lib/campaign-contract'
+import { normalizeAudienceType, type CampaignTarget, type NotificationTarget } from '../lib/campaign-contract'
 import { useLocale } from '../preferences/locale-context'
 
-type CampaignDeliveryFieldsProps = {
-  value: CampaignTarget
-  onChange: (value: CampaignTarget) => void
+type CampaignDeliveryFieldsProps<T extends CampaignTarget | NotificationTarget> = {
+  value: T
+  onChange: (value: T) => void
   canManageRoles: boolean
   canManageUsers: boolean
+  allowBoth?: boolean
 }
 
-export function CampaignDeliveryFields({ value, onChange, canManageRoles, canManageUsers }: CampaignDeliveryFieldsProps) {
+export function CampaignDeliveryFields<T extends CampaignTarget | NotificationTarget>({ value, onChange, canManageRoles, canManageUsers, allowBoth = false }: CampaignDeliveryFieldsProps<T>) {
   const { api } = useAuth()
   const { messages } = useLocale()
   const [roles, setRoles] = useState<Role[]>([])
@@ -56,7 +57,7 @@ export function CampaignDeliveryFields({ value, onChange, canManageRoles, canMan
     return () => { window.clearTimeout(timeout); controller.abort() }
   }, [api, canManageUsers, messages.loadUsersError, search, value.audienceType])
 
-  const audiences = value.channel === 'email'
+  const audiences = value.channel === 'email' || value.channel === 'both'
     ? [{ id: 'newsletter', label: messages.newsletterSubscribers }]
     : [{ id: 'all', label: messages.allPushSubscribers }]
   if (canManageRoles) audiences.push({ id: 'role', label: messages.roleAudience })
@@ -69,17 +70,17 @@ export function CampaignDeliveryFields({ value, onChange, canManageRoles, canMan
   return <>
     <Select
       label={messages.channel}
-      items={[{ id: 'email', label: messages.emailChannel }, { id: 'web_push', label: messages.webPushChannel }]}
+      items={[{ id: 'email', label: messages.emailChannel }, { id: 'web_push', label: messages.webPushChannel }, ...(allowBoth ? [{id: 'both', label: messages.bothChannels}] : [])]}
       isDisabled={targetLocked}
       selectedKey={value.channel}
-      onSelectionChange={(channel) => onChange({ ...value, channel: channel as CampaignTarget['channel'], audienceType: normalizeAudienceType(channel as CampaignTarget['channel'], value.audienceType) })}
+      onSelectionChange={(channel) => onChange({ ...value, channel, audienceType: normalizeAudienceType(channel as NotificationTarget['channel'], value.audienceType) } as T)}
     />
     <Select
       label={messages.audience}
       items={audiences}
       isDisabled={targetLocked}
       selectedKey={value.audienceType}
-      onSelectionChange={(audienceType) => onChange({ ...value, audienceType: audienceType as CampaignTarget['audienceType'], roleId: '', userIds: [] })}
+      onSelectionChange={(audienceType) => onChange({ ...value, audienceType: audienceType as CampaignTarget['audienceType'], roleId: '', userIds: [] } as T)}
     />
     {value.audienceType === 'role' && canManageRoles ? <Select
       label={messages.roleAudience}

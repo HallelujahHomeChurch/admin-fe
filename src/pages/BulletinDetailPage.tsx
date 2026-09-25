@@ -9,13 +9,13 @@ import { startBoundedPolling } from '../lib/bounded-polling'
 import { type AssetStatus, type BulletinIssue, type BulletinRevision, type BulletinStatus } from '../lib/cms-api'
 import { fillBlankZhHans } from '../lib/zh-hans'
 import { useLocale } from '../preferences/locale-context'
-import { bulletinEditions, isBulletinEdition, localeMetadata, type BulletinEdition } from '../preferences/preferences'
+import { bulletinEditions, bulletinSeries, isBulletinEdition, localeMetadata, type BulletinEdition, type BulletinSeries } from '../preferences/preferences'
 
 const MAX_PDF_SIZE = 20 << 20
 const API_UPLOAD_TIMEOUT_MS = 15_000
 const FILE_UPLOAD_TIMEOUT_MS = 120_000
-type UploadDialog = { locale: BulletinEdition } | null
-type PublicationDialog = { locale: BulletinEdition; action: 'publish' | 'unpublish' } | null
+type UploadDialog = { edition: BulletinEdition } | null
+type PublicationDialog = { edition: BulletinEdition; action: 'publish' | 'unpublish' } | null
 type UploadStage = 'idle' | 'preparing' | 'uploading' | 'attaching'
 
 export function BulletinDetailPage() {
@@ -39,8 +39,8 @@ export function BulletinDetailPage() {
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [uploadStage, setUploadStage] = useState<UploadStage>('idle')
   const [isSaving, setSaving] = useState(false)
-  const [titles, setTitles] = useState<Partial<Record<BulletinEdition, string>>>({})
-  const [subtitles, setSubtitles] = useState<Partial<Record<BulletinEdition, string>>>({})
+  const [titles, setTitles] = useState<Record<string, string>>({})
+  const [subtitles, setSubtitles] = useState<Record<string, string>>({})
   const [issueNumber, setIssueNumber] = useState('')
   const [issueDate, setIssueDate] = useState<string | null>(null)
   const [revisions, setRevisions] = useState<BulletinRevision[]>([])
@@ -51,13 +51,14 @@ export function BulletinDetailPage() {
   const allowNavigation = useRef(false)
   const pollingIssueID = issue?.id
   const pollingIssueStatus = issue?.status
-  const assetPollingKey = issue?.versions.filter((version) => isBulletinEdition(version.locale)).map((version) => version.pdfAssetId).filter(Boolean).sort().join(',') ?? ''
+  const assetPollingKey = issue?.versions.filter(isBulletinEdition).map((version) => version.pdfAssetId).filter(Boolean).sort().join(',') ?? ''
   const metadataDirty = Boolean(issue && issueDate && (Number(issueNumber) !== issue.issueNumber || issueDate !== issue.issueDate))
-  const versionsDirty = issue?.versions.some((version) => isBulletinEdition(version.locale) && ((titles[version.locale]?.trim() ?? '') !== version.title || (subtitles[version.locale]?.trim() ?? '') !== version.subtitle)) ?? false
-  const hasLegacyEditions = issue?.versions.some((version) => !isBulletinEdition(version.locale)) ?? false
-  const isDirty = useMemo(() => metadataDirty || bulletinEditions.some((locale) => {
-    const version = issue?.versions.find((item) => item.locale === locale)
-    return (titles[locale] ?? '') !== (version?.title ?? '') || (subtitles[locale] ?? '') !== (version?.subtitle ?? '')
+  const versionsDirty = issue?.versions.some((version) => isBulletinEdition(version) && ((titles[editionKey(version)]?.trim() ?? '') !== version.title || (subtitles[editionKey(version)]?.trim() ?? '') !== version.subtitle)) ?? false
+  const hasLegacyEditions = issue?.versions.some((version) => !isBulletinEdition(version)) ?? false
+  const isDirty = useMemo(() => metadataDirty || bulletinEditions.some((edition) => {
+    const key = editionKey(edition)
+    const version = issue?.versions.find((item) => matchesEdition(item, edition))
+    return (titles[key] ?? '') !== (version?.title ?? '') || (subtitles[key] ?? '') !== (version?.subtitle ?? '')
   }), [issue, metadataDirty, subtitles, titles])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
 
@@ -111,11 +112,15 @@ export function BulletinDetailPage() {
     })
   }, [assetPollingKey, assetPollingRevision, cmsApi, issueId, messages.assetStatusError])
 
-  function openUpload(locale: BulletinEdition) {
-    const version = issue?.versions.find((item) => item.locale === locale)
-    const source = { title: titles['zh-Hant'] ?? issue?.versions.find((item) => item.locale === 'zh-Hant')?.title ?? '', subtitle: subtitles['zh-Hant'] ?? issue?.versions.find((item) => item.locale === 'zh-Hant')?.subtitle ?? '' }
-    const metadata = locale === 'zh-Hans' ? fillBlankZhHans(source, { title: titles[locale] ?? version?.title ?? '', subtitle: subtitles[locale] ?? version?.subtitle ?? '' }, ['title', 'subtitle']) : { title: titles[locale] ?? version?.title ?? '', subtitle: subtitles[locale] ?? version?.subtitle ?? '' }
-    setUploadDialog({ locale })
+  function openUpload(edition: BulletinEdition) {
+    const key = editionKey(edition)
+    const version = issue?.versions.find((item) => matchesEdition(item, edition))
+    const sourceEdition = {series: edition.series, locale: 'zh-Hant'} as const
+    const sourceKey = editionKey(sourceEdition)
+    const sourceVersion = issue?.versions.find((item) => matchesEdition(item, sourceEdition))
+    const source = { title: titles[sourceKey] ?? sourceVersion?.title ?? '', subtitle: subtitles[sourceKey] ?? sourceVersion?.subtitle ?? '' }
+    const metadata = edition.locale === 'zh-Hans' ? fillBlankZhHans(source, { title: titles[key] ?? version?.title ?? '', subtitle: subtitles[key] ?? version?.subtitle ?? '' }, ['title', 'subtitle']) : { title: titles[key] ?? version?.title ?? '', subtitle: subtitles[key] ?? version?.subtitle ?? '' }
+    setUploadDialog({ edition })
     setUploadTitle(metadata.title)
     setUploadSubtitle(metadata.subtitle)
     setUploadFile(null)
@@ -130,10 +135,13 @@ export function BulletinDetailPage() {
     setError(null)
     try {
       const checksumSha256 = await sha256(uploadFile)
-      const source = { title: titles['zh-Hant'] ?? issue.versions.find((item) => item.locale === 'zh-Hant')?.title ?? '', subtitle: subtitles['zh-Hant'] ?? issue.versions.find((item) => item.locale === 'zh-Hant')?.subtitle ?? '' }
-      const metadata = uploadDialog.locale === 'zh-Hans' ? fillBlankZhHans(source, { title: uploadTitle, subtitle: uploadSubtitle }, ['title', 'subtitle']) : { title: uploadTitle, subtitle: uploadSubtitle }
-      const input = { locale: uploadDialog.locale, title: metadata.title.trim(), subtitle: metadata.subtitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf' as const, sizeBytes: uploadFile.size, checksumSha256 }
-      const created = await cmsApi.createBulletinUpload(issue.id, { locale: uploadDialog.locale, fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size }, crypto.randomUUID(), AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
+      const sourceEdition = {series: uploadDialog.edition.series, locale: 'zh-Hant'} as const
+      const sourceKey = editionKey(sourceEdition)
+      const sourceVersion = issue.versions.find((item) => matchesEdition(item, sourceEdition))
+      const source = { title: titles[sourceKey] ?? sourceVersion?.title ?? '', subtitle: subtitles[sourceKey] ?? sourceVersion?.subtitle ?? '' }
+      const metadata = uploadDialog.edition.locale === 'zh-Hans' ? fillBlankZhHans(source, { title: uploadTitle, subtitle: uploadSubtitle }, ['title', 'subtitle']) : { title: uploadTitle, subtitle: uploadSubtitle }
+      const input = { ...uploadDialog.edition, title: metadata.title.trim(), subtitle: metadata.subtitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf' as const, sizeBytes: uploadFile.size, checksumSha256 }
+      const created = await cmsApi.createBulletinUpload(issue.id, { ...uploadDialog.edition, fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size }, crypto.randomUUID(), AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
       setUploadStage('uploading')
       await cmsApi.uploadFile(created.uploadTarget, uploadFile, AbortSignal.timeout(FILE_UPLOAD_TIMEOUT_MS))
       setUploadStage('attaching')
@@ -145,7 +153,7 @@ export function BulletinDetailPage() {
         const latest = await cmsApi.getBulletin(issue.id, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
         updated = await cmsApi.completeBulletinUpload(issue.id, created.asset.id, latest.version, input, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
       }
-      replaceIssue(updated, { preserveDraft: true, resetLocale: uploadDialog.locale })
+      replaceIssue(updated, { preserveDraft: true, resetEdition: uploadDialog.edition })
       setUploadDialog(null)
       toast.add({ message: messages.pdfAttached, tone: 'success' })
     } catch (nextError) {
@@ -157,12 +165,12 @@ export function BulletinDetailPage() {
 
   async function changePublication() {
     if (!canPublish || !issue || !publicationDialog || isDirty) return
-    const { locale, action } = publicationDialog
+    const { edition, action } = publicationDialog
     setSaving(true)
     setError(null)
     try {
-      if (action === 'publish') await cmsApi.publishBulletin(issue.id, issue.version, locale, { notifySubscribers: true })
-      else await cmsApi.unpublishBulletin(issue.id, issue.version, locale)
+      if (action === 'publish') await cmsApi.publishBulletin(issue.id, issue.version, edition, { notifySubscribers: true })
+      else await cmsApi.unpublishBulletin(issue.id, issue.version, edition)
       replaceIssue(await cmsApi.getBulletin(issue.id))
       setPublicationDialog(null)
       toast.add({ message: action === 'publish' ? messages.publicationStarted : messages.unpublishingStarted, tone: 'success' })
@@ -173,9 +181,9 @@ export function BulletinDetailPage() {
     }
   }
 
-  function openPublication(locale: BulletinEdition, action: 'publish' | 'unpublish') {
+  function openPublication(edition: BulletinEdition, action: 'publish' | 'unpublish') {
     if (isDirty) return
-    setPublicationDialog({ locale, action })
+    setPublicationDialog({ edition, action })
   }
 
   async function saveDraft() {
@@ -189,12 +197,14 @@ export function BulletinDetailPage() {
         next = await cmsApi.updateBulletin(issue.id, next.version, number, issueDate)
       }
       for (const version of issue.versions) {
-        if (!isBulletinEdition(version.locale)) continue
-        const source = { title: titles['zh-Hant'] ?? '', subtitle: subtitles['zh-Hant'] ?? '' }
-        const metadata = version.locale === 'zh-Hans' ? fillBlankZhHans(source, { title: titles[version.locale] ?? '', subtitle: subtitles[version.locale] ?? '' }, ['title', 'subtitle']) : { title: titles[version.locale] ?? '', subtitle: subtitles[version.locale] ?? '' }
+        if (!isBulletinEdition(version)) continue
+        const key = editionKey(version)
+        const sourceKey = editionKey({series: version.series, locale: 'zh-Hant'})
+        const source = { title: titles[sourceKey] ?? '', subtitle: subtitles[sourceKey] ?? '' }
+        const metadata = version.locale === 'zh-Hans' ? fillBlankZhHans(source, { title: titles[key] ?? '', subtitle: subtitles[key] ?? '' }, ['title', 'subtitle']) : { title: titles[key] ?? '', subtitle: subtitles[key] ?? '' }
         const title = metadata.title.trim()
         const subtitle = metadata.subtitle.trim()
-        if (title && (title !== version.title || subtitle !== version.subtitle)) next = await cmsApi.updateBulletinVersion(issue.id, version.locale, next.version, title, subtitle)
+        if (title && (title !== version.title || subtitle !== version.subtitle)) next = await cmsApi.updateBulletinVersion(issue.id, version, next.version, title, subtitle)
       }
       replaceIssue(next)
       toast.add({ message: messages.saveDraftSuccess, tone: 'success' })
@@ -205,10 +215,10 @@ export function BulletinDetailPage() {
     }
   }
 
-  async function deleteVersion(locale: BulletinEdition) {
+  async function deleteVersion(edition: BulletinEdition) {
     if (!canWrite || !issue) return
     try {
-      replaceIssue(await cmsApi.deleteBulletinVersion(issue.id, locale, issue.version), { preserveDraft: true, resetLocale: locale })
+      replaceIssue(await cmsApi.deleteBulletinVersion(issue.id, edition, issue.version), { preserveDraft: true, resetEdition: edition })
       toast.add({ message: messages.pdfRemoved, tone: 'success' })
     } catch { setError(messages.removePdfError) }
   }
@@ -232,19 +242,20 @@ export function BulletinDetailPage() {
   }
 
   async function restoreRevision(revision: BulletinRevision) {
-    if (!issue || !canWrite || isDirty || hasLegacyEditions || revision.snapshot.versions.some((version) => !isBulletinEdition(version.locale))) return
+    if (!issue || !canWrite || isDirty || hasLegacyEditions || revision.snapshot.versions.some((version) => !isBulletinEdition(version))) return
     try {
       replaceIssue(await cmsApi.restoreBulletinRevision(issue.id, revision.version, issue.version))
       toast.add({ message: formatMessage(messages.revisionRestored, { version: String(revision.version) }), tone: 'success' })
     } catch { setError(messages.restoreRevisionError) }
   }
 
-  function replaceIssue(next: BulletinIssue, { preserveDraft = false, resetLocale }: { preserveDraft?: boolean; resetLocale?: BulletinEdition } = {}) {
+  function replaceIssue(next: BulletinIssue, { preserveDraft = false, resetEdition }: { preserveDraft?: boolean; resetEdition?: BulletinEdition } = {}) {
     setIssue(next)
-    const saved = Object.fromEntries(next.versions.map((version) => [version.locale, version]))
-    const preserveLocale = (locale: BulletinEdition) => preserveDraft && locale !== resetLocale
-    setTitles((current) => Object.fromEntries(bulletinEditions.map((locale) => [locale, preserveLocale(locale) ? current[locale] ?? saved[locale]?.title ?? '' : saved[locale]?.title ?? ''])))
-    setSubtitles((current) => Object.fromEntries(bulletinEditions.map((locale) => [locale, preserveLocale(locale) ? current[locale] ?? saved[locale]?.subtitle ?? '' : saved[locale]?.subtitle ?? ''])))
+    const saved = Object.fromEntries(next.versions.filter(isBulletinEdition).map((version) => [editionKey(version), version]))
+    const resetKey = resetEdition ? editionKey(resetEdition) : undefined
+    const preserveEdition = (key: string) => preserveDraft && key !== resetKey
+    setTitles((current) => Object.fromEntries(bulletinEditions.map((edition) => { const key = editionKey(edition); return [key, preserveEdition(key) ? current[key] ?? saved[key]?.title ?? '' : saved[key]?.title ?? ''] })))
+    setSubtitles((current) => Object.fromEntries(bulletinEditions.map((edition) => { const key = editionKey(edition); return [key, preserveEdition(key) ? current[key] ?? saved[key]?.subtitle ?? '' : saved[key]?.subtitle ?? ''] })))
     if (!preserveDraft) {
       setIssueNumber(next.issueNumber ? String(next.issueNumber) : '')
       setIssueDate(next.issueDate)
@@ -275,7 +286,7 @@ export function BulletinDetailPage() {
 
   return (
     <section className="page-stack">
-      <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions}  variant="outline" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => { const hasLegacyRevision = revision.snapshot.versions.some((version) => !isBulletinEdition(version.locale)); return <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{hasLegacyRevision ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}<Button variant="secondary" isDisabled={isDirty || hasLegacyEditions || hasLegacyRevision} onPress={() => void restoreRevision(revision)}>{messages.restore}</Button></div> }) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" isDisabled={isSaving || !canSave} onPress={() => void saveDraft()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}</div></header>
+      <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{issue ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions}  variant="outline" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => { const hasLegacyRevision = revision.snapshot.versions.some((version) => !isBulletinEdition(version)); return <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{hasLegacyRevision ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}<Button variant="secondary" isDisabled={isDirty || hasLegacyEditions || hasLegacyRevision} onPress={() => void restoreRevision(revision)}>{messages.restore}</Button></div> }) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" isDisabled={isSaving || !canSave} onPress={() => void saveDraft()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}</div></header>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => isDirty ? setConfirmReload(true) : reloadTranslationSource()}>{messages.retry}</Button></div> : null}
 
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
@@ -294,20 +305,23 @@ export function BulletinDetailPage() {
           <section className="bulletin-editor-section" aria-labelledby="bulletin-versions-title">
             <h2 id="bulletin-versions-title">{messages.pdfVersions}</h2>
             {assetStatusError ? <p className="form-error" role="alert">{assetStatusError}</p> : null}
-            <div className="cms-locale-list">
-              {bulletinEditions.map((locale) => {
-                const language = bulletinLocaleLabel(locale, messages)
-                const version = issue.versions.find((item) => item.locale === locale)
+            {bulletinSeries.map((series) => <div className="cms-locale-list" key={series}>
+              <h3>{bulletinSeriesLabel(series, messages)}</h3>
+              {bulletinEditions.filter((edition) => edition.series === series).map((edition) => {
+                const key = editionKey(edition)
+                const localeLabel = bulletinLocaleLabel(edition, messages)
+                const language = `${bulletinSeriesLabel(edition.series, messages)} ${localeLabel}`
+                const version = issue.versions.find((item) => matchesEdition(item, edition))
                 const assetStatus = version?.pdfAssetId ? assetStatuses[version.pdfAssetId] : undefined
                 const canPublishVersion = assetStatus?.scanStatus === 'clean' && (assetStatus.processingStatus === 'ready' || assetStatus.processingStatus === 'not_required')
                 return (
-                  <section className="cms-locale-row" key={locale}>
+                  <section className="cms-locale-row" key={key}>
                     <div className="cms-locale-heading">
-                      <strong>{language}</strong>
+                      <strong>{localeLabel}</strong>
                       {version ? <IssueStatus status={version.status} label={bulletinStatusLabel(version.status, messages)} /> : <StatusBadge>{messages.notUploaded}</StatusBadge>}
                     </div>
                     <div className="cms-locale-main">
-                      <div className="cms-locale-fields"><label className="content-field"><span>{messages.title}</span><input value={titles[locale] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [locale]: event.target.value }))} /></label><label className="content-field"><span>{messages.subtitle}</span><input value={subtitles[locale] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setSubtitles((current) => ({ ...current, [locale]: event.target.value }))} /></label></div>
+                      <div className="cms-locale-fields"><label className="content-field"><span>{messages.title}</span><input value={titles[key] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [key]: event.target.value }))} /></label><label className="content-field"><span>{messages.subtitle}</span><input value={subtitles[key] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setSubtitles((current) => ({ ...current, [key]: event.target.value }))} /></label></div>
                       <div className="cms-file-meta">
                         <FileText size={16} aria-hidden="true" />
                         <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
@@ -316,15 +330,15 @@ export function BulletinDetailPage() {
                       {assetStatus && isAssetActive(assetStatus) ? <span className="cms-file-status-hint">{messages.scanUsuallyCompletesSoon}</span> : null}
                     </div>
                     <div className="cms-locale-actions">
-                      {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(locale)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
-                      {canWrite && version && version.status !== 'published' && !isPublicationPending(version.status) ? <AlertDialog trigger={<Button size="sm" variant="danger"><X size={15} aria-hidden="true" />{messages.remove}</Button>} title={messages.removePdfTitle} description={messages.removePdfDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteVersion(locale)} /> : null}
+                      {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(edition)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
+                      {canWrite && version && version.status !== 'published' && !isPublicationPending(version.status) ? <AlertDialog trigger={<Button size="sm" variant="danger"><X size={15} aria-hidden="true" />{messages.remove}</Button>} title={messages.removePdfTitle} description={messages.removePdfDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteVersion(edition)} /> : null}
                       {canUpload && version?.pdfAssetId && assetStatus?.retryable ? <Button size="sm" variant="outline" onPress={() => void retryAssetScan(version.pdfAssetId!)}>{messages.retry}</Button> : null}
-                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <Button className="mobile-icon-action" size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={isDirty} onPress={() => openPublication(locale, 'unpublish')}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button> : canPublish && version ? <Button className="mobile-icon-action" size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={isDirty || isPublicationPending(issue.status) || !canPublishVersion} onPress={() => openPublication(locale, 'publish')}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button> : null}
+                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <Button className="mobile-icon-action" size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={isDirty} onPress={() => openPublication(edition, 'unpublish')}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button> : canPublish && version ? <Button className="mobile-icon-action" size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={isDirty || isPublicationPending(issue.status) || !canPublishVersion} onPress={() => openPublication(edition, 'publish')}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button> : null}
                     </div>
                   </section>
                 )
               })}
-            </div>
+            </div>)}
           </section>
           <div className="content-editor-actions">
             {canWrite && !hasLegacyEditions && !hasPublishedVersion && !isPublicationPending(issue.status) ? <AlertDialog trigger={<Button variant="danger"><Trash2 size={16} aria-hidden="true" />{messages.delete}</Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteIssue} /> : null}
@@ -348,7 +362,7 @@ export function BulletinDetailPage() {
 
       <Modal isOpen={Boolean(publicationDialog)} onOpenChange={(open) => !open && setPublicationDialog(null)}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
-          <Modal.Header><Modal.Heading>{publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: bulletinLocaleLabel(publicationDialog.locale, messages) }) : ''}</Modal.Heading></Modal.Header>
+          <Modal.Header><Modal.Heading>{publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: `${bulletinSeriesLabel(publicationDialog.edition.series, messages)} ${bulletinLocaleLabel(publicationDialog.edition, messages)}` }) : ''}</Modal.Heading></Modal.Header>
           <Modal.Body className="modal-form-grid">
             <p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p>
           </Modal.Body>
@@ -378,7 +392,10 @@ function isPublicationPending(status: BulletinStatus) { return status === 'publi
 function isAssetActive(status: AssetStatus) { return status.scanStatus === 'pending' || (status.scanStatus === 'clean' && status.processingStatus === 'pending') }
 function assetStatusLabel(status: AssetStatus, messages: ReturnType<typeof useLocale>['messages']) { return status.scanStatus === 'pending' ? messages.scanPending : status.scanStatus === 'clean' && status.processingStatus === 'pending' ? messages.processingPending : status.scanStatus === 'clean' ? messages.scanClean : status.scanStatus === 'infected' ? messages.scanInfected : messages.scanFailed }
 function assetStatusTone(status: AssetStatus) { return status.scanStatus === 'clean' && status.processingStatus !== 'pending' ? 'success' as const : status.scanStatus === 'infected' || status.scanStatus === 'failed' ? 'danger' as const : 'warning' as const }
-function bulletinLocaleLabel(locale: BulletinEdition, _messages: ReturnType<typeof useLocale>['messages']) { return localeMetadata.find((item) => item.code === locale)!.nativeLabel }
+function editionKey(edition: Pick<BulletinEdition, 'series' | 'locale'>) { return `${edition.series}:${edition.locale}` }
+function matchesEdition(candidate: {series: string; locale: string}, edition: BulletinEdition) { return candidate.series === edition.series && candidate.locale === edition.locale }
+function bulletinLocaleLabel(edition: BulletinEdition, _messages: ReturnType<typeof useLocale>['messages']) { return localeMetadata.find((item) => item.code === edition.locale)!.nativeLabel }
+function bulletinSeriesLabel(series: BulletinSeries, messages: ReturnType<typeof useLocale>['messages']) { return series === 'general' ? messages.generalBulletin : messages.childrenBulletin }
 function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
