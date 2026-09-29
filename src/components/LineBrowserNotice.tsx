@@ -6,11 +6,12 @@ import { ArrowUpRight, PanelTopOpen } from 'lucide-react'
 import { useLocale } from '../preferences/locale-context'
 
 const dismissalKey = 'hhc:admin:line-browser-notice:dismissed'
+let dismissedWithoutStorage = false
 
 export const isLineBrowser = (userAgent: string) => /\bLINE\/\d/i.test(userAgent)
 
 export function shouldOfferLineNotice(): boolean {
-  if (!isLineBrowser(navigator.userAgent)) return false
+  if (!isLineBrowser(navigator.userAgent) || dismissedWithoutStorage) return false
   try { return sessionStorage.getItem(dismissalKey) !== '1' } catch { return true }
 }
 
@@ -29,7 +30,7 @@ export function LineBrowserNotice({ targetPath, onDismiss }: { targetPath?: stri
   const path = targetPath ?? `${location.pathname}${location.search}${location.hash}`
   function close() {
     setDismissed(true)
-    try { sessionStorage.setItem(dismissalKey, '1') } catch { /* This mounted page still remembers dismissal. */ }
+    try { sessionStorage.setItem(dismissalKey, '1') } catch { dismissedWithoutStorage = true }
     onDismiss?.()
   }
 

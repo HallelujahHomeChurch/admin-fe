@@ -37,4 +37,16 @@ describe('Admin LINE browser notice', () => {
     expect(url.searchParams.get('source')).toBe('line')
     expect(url.hash).toBe('#top')
   })
+
+  it('keeps dismissal after remount when session storage is unavailable', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 LINE/15.0.0')
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('storage denied') })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage denied') })
+    const first = render(<MemoryRouter initialEntries={['/users']}><LocaleProvider><LineBrowserNotice /></LocaleProvider></MemoryRouter>)
+    await userEvent.click(screen.getByRole('button', { name: 'Close browser notice and continue sign-in' }))
+    first.unmount()
+
+    render(<MemoryRouter initialEntries={['/audit']}><LocaleProvider><LineBrowserNotice /></LocaleProvider></MemoryRouter>)
+    expect(screen.queryByRole('complementary', { name: 'Browser opening notice' })).not.toBeInTheDocument()
+  })
 })
