@@ -1,8 +1,8 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, type DSRRequest } from '../lib/api'
 import { MockAdminApi } from '../lib/mock-api'
@@ -11,7 +11,7 @@ import { DataRequestsPage } from './DataRequestsPage'
 
 const api = {
   listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
-  retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(),
+  retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(), reviewDSRRequest: vi.fn(), listDSRAttachments: vi.fn(), uploadDSRAttachment: vi.fn(), approveDSRAttachment: vi.fn(), discardDSRAttachment: vi.fn(),
 }
 let permissions = ['dsr:read', 'dsr:manage']
 let dsrEnabled = true
@@ -36,10 +36,14 @@ const resolvableRequest: DSRRequest = {
   ...request, id: '019c-request-resolve', status: 'processing',
 }
 
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
 beforeEach(() => {
   vi.clearAllMocks()
   permissions = ['dsr:read', 'dsr:manage']
   dsrEnabled = true
+  api.reviewDSRRequest.mockResolvedValue(request)
+  api.listDSRAttachments.mockResolvedValue([])
   api.listDSRRequests.mockResolvedValue({ requests: [request], page: 1, per_page: 20 })
   api.getDSRRequest.mockResolvedValue(request)
   api.approveDSRRequest.mockResolvedValue({ ...request, status: 'processing', version: 8 })
@@ -133,10 +137,13 @@ describe('DataRequestsPage', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Not applicable' }))
     await userEvent.click(within(dialog).getByLabelText('Reason'))
     await userEvent.click(await screen.findByRole('option', { name: 'Out of scope' }))
+    await userEvent.type(within(dialog).getByLabelText('Records and scope checked'), 'Checked linked records')
+    expect(within(dialog).getByRole('button', { name: 'Resolve owner execution' })).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText('Result for requester'), 'This record belongs to a different account.')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve owner execution' }))
 
     expect(api.resolveDSRExecution).toHaveBeenCalledWith('019c-request-resolve', 'website_manual', {
-      version: 7, action: 'correct', expectedAttempt: 0, status: 'not_applicable', reasonCodes: ['DSR_REQUEST_OUT_OF_SCOPE'],
+      reviewScope: 'Checked linked records', publicResponse: 'This record belongs to a different account.', supplement: '', version: 7, action: 'correct', expectedAttempt: 0, status: 'not_applicable', reasonCodes: ['DSR_REQUEST_OUT_OF_SCOPE'],
     })
   })
 
@@ -153,11 +160,15 @@ describe('DataRequestsPage', () => {
     await screen.findByRole('heading', { name: 'Request details' })
     await userEvent.click(screen.getByRole('button', { name: 'Resolve' }))
     const dialog = await screen.findByRole('dialog', { name: 'Resolve owner execution' })
+    expect(within(dialog).getByRole('button', { name: 'Resolve owner execution' })).toBeDisabled()
+    await userEvent.click(within(dialog).getByLabelText('Outcome'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Checked; no additional records' }))
     expect(within(dialog).getByLabelText('Reason')).toHaveTextContent('Website data review completed')
+    await userEvent.type(within(dialog).getByLabelText('Records and scope checked'), 'Checked linked records')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve owner execution' }))
 
     expect(api.resolveDSRExecution).toHaveBeenCalledWith('019c-request-resolve', 'website_manual', {
-      version: 7, action: 'export', expectedAttempt: 0, status: 'succeeded', reasonCodes: ['DSR_WEBSITE_MANUAL_CHECK_COMPLETED'],
+      reviewScope: 'Checked linked records', publicResponse: '', supplement: '', version: 7, action: 'export', expectedAttempt: 0, status: 'succeeded', reasonCodes: ['DSR_WEBSITE_MANUAL_CHECK_COMPLETED'],
     })
   })
 
@@ -183,7 +194,8 @@ describe('DataRequestsPage', () => {
     expect(api.approveDSRRequest).toHaveBeenCalledWith('019c-request-1', 7)
   })
 
-  it('does not render arbitrary free text notes', async () => {
+  it('does not let read-only maintainers edit case notes', async () => {
+    permissions = ['dsr:read']
     renderPage()
     await openRequest()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -250,3 +262,112 @@ async function openRequest() {
   await userEvent.click(await screen.findByRole('button', { name: /019c-request-1/ }))
   await screen.findByRole('heading', { name: 'Request details' })
 }
+
+it('shows the requester and the next human action', async () => {
+ const identified = { ...resolvableRequest, requester: { id: 'subject', name: 'Example Member', email: 'member@example.test' } }
+ api.listDSRRequests.mockResolvedValue({ requests: [identified], page: 1, per_page: 20 })
+ api.getDSRRequest.mockResolvedValue(identified)
+ renderPage()
+ expect(await screen.findByText('member@example.test')).toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button', { name: /019c-request-resolve/ }))
+ expect(await screen.findByRole('heading', { name: 'Request details' })).toBeInTheDocument()
+ expect(screen.getAllByText('Complete the manual checks below.')).toHaveLength(2)
+})
+
+it('filters manual and information work on the server and resets pagination', async () => {
+  renderPage('/data-requests?page=2')
+  await userEvent.click(await screen.findByLabelText('Work queue'))
+  await userEvent.click(screen.getByRole('option', { name: 'Waiting for information' }))
+  await waitFor(() => expect(api.listDSRRequests).toHaveBeenLastCalledWith(expect.objectContaining({ workState: 'information', page: 1 })))
+  expect(screen.getByTestId('location')).toHaveTextContent('work_state=information')
+  await userEvent.click(screen.getByLabelText('Work queue'))
+  await userEvent.click(screen.getByRole('option', { name: 'Manual review' }))
+  await waitFor(() => expect(api.listDSRRequests).toHaveBeenLastCalledWith(expect.objectContaining({ workState: 'manual' })))
+})
+
+it('shows queue next step, waiting time and assignee fallback', async () => {
+  api.listDSRRequests.mockResolvedValue({ requests: [{ ...resolvableRequest, assigned_to: 'maintainer-42' }], page: 1, per_page: 20 })
+  renderPage()
+  const row = (await screen.findByRole('button', { name: /019c-request-resolve/ })).closest('tr')!
+  expect(within(row).getByText('Complete the manual checks below.')).toBeInTheDocument()
+  expect(within(row).getByText(/maintainer-42/)).toBeInTheDocument()
+  expect(within(row).getByText(/Waiting:/)).toBeInTheDocument()
+})
+
+it('shows checked scope, public reply and exceptions while keeping raw codes in diagnostics', async () => {
+  api.getDSRRequest.mockResolvedValue({ ...request, status: 'completed', executions: [{ owner: 'website_manual', action: 'erase', status: 'not_applicable', attempt_count: 1, result_summary: { review_scope: 'Archived website records', public_response: 'Legal retention applies to the listed records.', reason_codes: ['DSR_REQUEST_OUT_OF_SCOPE'] } }], events: [{ actor_type: 'administrator', action: 'execution_resolved', reason_code: 'DSR_WEBSITE_ERASURE_APPLIED', created_at: request.submitted_at }] })
+  renderPage()
+  await openRequest()
+  expect(screen.getByText('Archived website records')).toBeInTheDocument()
+  expect(screen.getByText('Legal retention applies to the listed records.')).toBeInTheDocument()
+  expect(screen.getByText(/Exclusions or retention exceptions/)).toBeInTheDocument()
+  expect(screen.getByText('Erase records')).toBeInTheDocument()
+  expect(screen.getByText('Manual review recorded')).toBeInTheDocument()
+  const diagnostics = screen.getByText('Technical diagnostics').closest('details')!
+  expect(diagnostics).not.toHaveAttribute('open')
+  expect(diagnostics.textContent).toContain('DSR_WEBSITE_ERASURE_APPLIED')
+})
+
+it('labels notification acceptance without claiming delivery and explains retries', async () => {
+  api.getDSRRequest.mockResolvedValue({ ...request, notifications: [{ event: 'completed', state: 'queued' }, { event: 'submitted', state: 'retrying', retry_at: '2026-10-01T02:00:00Z' }] })
+  renderPage()
+  await openRequest()
+  expect(screen.getByText('Accepted by delivery service; delivery is not confirmed.')).toBeInTheDocument()
+  expect(screen.getByText(/Automatic retry:/)).toBeInTheDocument()
+  expect(screen.queryByText('Delivered')).not.toBeInTheDocument()
+})
+
+it('polls only while visible and preserves the maintainer draft across version changes', async () => {
+  vi.useFakeTimers()
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  api.getDSRRequest.mockResolvedValueOnce(request).mockResolvedValue({ ...request, version: 8, internal_note: 'Server note', information_requested: 'Please provide the record ID.' })
+  const view = renderPage()
+  await act(async () => {})
+  fireEvent.click(screen.getByRole('button', { name: /019c-request-1/ }))
+  await act(async () => {})
+  fireEvent.change(screen.getByLabelText('Internal note (not shared with requester)'), { target: { value: 'Unsent review notes' } })
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+  expect(api.getDSRRequest).toHaveBeenCalledTimes(2)
+  expect(screen.getByLabelText('Internal note (not shared with requester)')).toHaveValue('Unsent review notes')
+  expect(screen.getByLabelText('Information needed from requester')).toHaveValue('Please provide the record ID.')
+  expect(screen.getByText(/This case changed while you were editing/)).toBeInTheDocument()
+  api.reviewDSRRequest.mockRejectedValue(new ApiError(409, 'changed', 'ACC_DSR_CONFLICT'))
+  fireEvent.click(screen.getByRole('button', { name: 'Assign to me and save' }))
+  await act(async () => {})
+  expect(api.reviewDSRRequest).toHaveBeenCalledWith(request.id, { version: 7, internal_note: 'Unsent review notes', information_requested: 'Please provide the record ID.', claim: true })
+  expect(screen.getByLabelText('Internal note (not shared with requester)')).toHaveValue('Unsent review notes')
+  visibility.mockReturnValue('hidden')
+  fireEvent(document, new Event('visibilitychange'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(api.getDSRRequest).toHaveBeenCalledTimes(3)
+  view.unmount()
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(api.getDSRRequest).toHaveBeenCalledTimes(3)
+})
+
+it('requests missing information from the resolution dialog without marking the execution complete', async () => {
+  api.getDSRRequest.mockResolvedValue(resolvableRequest)
+  api.reviewDSRRequest.mockResolvedValue({ ...resolvableRequest, version: 8, information_requested: 'Which record should change?' })
+  renderPage()
+  await openRequest()
+  await userEvent.click(screen.getByRole('button', { name: 'Resolve' }))
+  const dialog = screen.getByRole('dialog', { name: 'Resolve owner execution' })
+  await userEvent.click(within(dialog).getByLabelText('Outcome'))
+  await userEvent.click(screen.getByRole('option', { name: 'Need information from requester' }))
+  await userEvent.type(within(dialog).getByLabelText('Information needed from requester'), 'Which record should change?')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Request information' }))
+  expect(api.reviewDSRRequest).toHaveBeenCalledWith('019c-request-resolve', { version: 7, internal_note: '', information_requested: 'Which record should change?', claim: true })
+  expect(api.resolveDSRExecution).not.toHaveBeenCalled()
+})
+
+
+it('does not request information from a deactivated erasure account', async () => {
+  api.getDSRRequest.mockResolvedValue({ ...resolvableRequest, request_type: 'erasure', executions: [{ ...resolvableRequest.executions![0], action: 'erase' }] })
+  renderPage()
+  await openRequest()
+  expect(screen.queryByLabelText('Information needed from requester')).not.toBeInTheDocument()
+  expect(screen.getByText(/The account is deactivated/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Resolve' }))
+  await userEvent.click(within(screen.getByRole('dialog')).getByLabelText('Outcome'))
+  expect(screen.queryByRole('option', { name: 'Need information from requester' })).not.toBeInTheDocument()
+})

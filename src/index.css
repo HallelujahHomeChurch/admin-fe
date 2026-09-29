@@ -3881,3 +3881,20 @@ textarea:focus-visible {
   content: " *";
   color: var(--hhc-danger);
 }
+
+.dsr-queue-next { margin: 6px 0; white-space: normal; font-size: 12px; line-height: 1.5; }
+.dsr-waiting { display: block; margin-top: 4px; color: var(--color-muted); }
+.data-requests-table td { overflow-wrap: anywhere; }
+.data-request-detail textarea, .data-request-dialog textarea { width: 100%; min-width: 0; resize: vertical; border: 1px solid var(--color-line); border-radius: 8px; padding: 10px; font: inherit; color: var(--color-ink); background: var(--color-paper); }
+.data-request-detail label, .data-request-dialog label { display: grid; gap: 6px; }
+.dsr-exceptions { border-left: 3px solid var(--color-warning, #a66b00); padding: 10px; background: var(--color-canvas); }
+.dsr-diagnostics pre { max-width: 100%; overflow: auto; font-size: 12px; }
+.dsr-notifications ul { display: grid; gap: 10px; padding-left: 20px; }
+.execution-matrix td p { margin-top: 8px; }
+.dsr-attachments { display: grid; gap: 12px; border-top: 1px solid var(--color-line); padding-top: 16px; }
+.dsr-attachments > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dsr-attachments > ul { display: grid; gap: 16px; list-style: none; padding: 0; margin: 0; }
+.dsr-attachments > ul > li { display: grid; gap: 12px; border: 1px solid var(--color-line); border-radius: 8px; padding: 12px; }
+.data-request-detail .dsr-review-attestation { display: flex; align-items: start; gap: 8px; }
+.dsr-checksum { grid-column: 1 / -1; }
+.dsr-attachments input[type="file"] { max-width: 100%; }

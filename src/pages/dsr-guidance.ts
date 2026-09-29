@@ -1,0 +1,98 @@
+import type { DSRRequest } from '../lib/api'
+import { tw2s } from '../lib/zh-hans'
+
+const english = {
+ reloadDraft: 'Discard draft and load latest case',
+ draftChanged: 'This case changed while you were editing. Your draft is preserved; reload and review the latest case before saving.',
+ noAdditional: 'Checked; no additional records', additionalAdded: 'Additional data added',
+ erasureSupport: 'The account is deactivated. Complete the manual review and contact support for missing information.',
+ needInformation: 'Need information from requester', requestInformation: 'Request information',
+ requester: 'Requester', unavailable: 'Account no longer available', next: 'Next step',
+ manual: 'Complete the manual checks below.', information: 'Waiting for the requester to supply information.',
+ failed: 'Resolve the failed step, then retry only that step.', review: 'Review the request and its scope before approving.',
+ automatic: 'Automatic processing is running. No manual action is required yet.', closed: 'This request is closed. Review the recorded outcome and any exceptions.',
+ description: 'Requested scope', current: 'Current value', requested: 'Requested correction', absent: 'Not provided',
+ internal: 'Internal note (not shared with requester)', more: 'Information needed from requester', claim: 'Assign to me and save',
+ scope: 'Records and scope checked', response: 'Result for requester', supplement: 'Supplementary data to include in export',
+ choose: 'Choose a result', guide: 'What to check',
+ export: 'Check records explicitly linked to this account, including website content and data not covered by automatic export. Remove third-party data, add missing data, and explain any retained or excluded records.',
+ correction: 'Identify the exact record and requested correction. Apply it through the owning service before recording success. Ask for information if the request is unclear.',
+ erasure: 'Approval deactivates the account and revokes sessions first. Check linked website records and retention exceptions, apply manual removal, then confirm this step before final account cleanup.',
+ restriction: 'Apply the restriction to the relevant website uses and record necessary uses that remain. Do not interpret this as deletion.',
+ attachments: 'Supplementary files', zip: 'Supplementary ZIP', uploadZip: 'Upload ZIP', uploadHelp: 'ZIP only, up to 10 MiB each and four files per case. Review the original files before approval; this page does not provide a file preview.',
+ invalidZip: 'Choose a ZIP no larger than 10 MiB.', attachmentLimit: 'The four-file limit is reached. Discard an unused file before uploading another.',
+ noAttachments: 'No supplementary files.', attachmentLoadFailed: 'Unable to load supplementary files.', attachmentFailed: 'Unable to update this attachment. Refresh the case and check its scan status.',
+ approveAttachment: 'Approve for export', discardAttachment: 'Discard attachment', originalReviewed: 'I reviewed the original ZIP matching this checksum and excluded third-party information.',
+ uploader: 'Uploaded by', reviewer: 'Reviewed by', checksum: 'SHA-256 checksum', expires: 'Expires', refreshAttachments: 'Refresh files',
+ attachmentStatuses: { uploading: 'Upload in progress', uploaded: 'Awaiting review', approved: 'Approved for export', failed: 'Upload failed' },
+ scanClean: 'Safety scan passed', scanPending: 'Safety scan pending', scanUnknown: 'Safety scan status unavailable', scanBlocked: 'Not cleared for export', attachmentExpired: 'This supplementary file has expired. Discard it and upload a replacement.',
+ workQueue: 'Work queue', allWork: 'All work', manualFilter: 'Manual review', informationFilter: 'Waiting for information',
+ assignee: 'Assignee', unassigned: 'Unassigned', waiting: 'Waiting', identityChecked: 'Identity verified at',
+ awaitConfirmation: 'Waiting for the requester to confirm account erasure.', exceptions: 'Exclusions or retention exceptions are recorded. Review the checked scope and reply below.',
+ diagnostics: 'Technical diagnostics', otherReason: 'Review the recorded response or diagnostics.', updated: 'Case updated',
+ notifications: 'Applicant notifications', automaticRetry: 'Automatic retry', notificationExpired: 'Notification expired. Contact the maintainer to arrange follow-up.',
+ notificationStates: { queued: 'Accepted by delivery service; delivery is not confirmed.', pending: 'Waiting to send', retrying: 'Delivery handoff failed; an automatic retry is scheduled.', expired: 'Expired', superseded: 'Replaced by a newer notification' },
+ actions: { export: 'Export records', correct: 'Correct records', erase: 'Erase records', restrict_processing: 'Restrict processing' },
+ events: { review_reopened: 'Manual review reopened', received: 'Request received', 'information-required': 'Information requested', 'action-required': 'Follow-up required', case_reviewed: 'Case review updated', submitted: 'Request received', approved: 'Processing approved', rejected: 'Request declined', cancelled: 'Request cancelled', erasure_confirmed: 'Applicant confirmed erasure', execution_retried: 'Failed step retried', execution_resolved: 'Manual review recorded', completed: 'Request completed', action_required: 'Follow-up required', review_updated: 'Case review updated', information_requested: 'Information requested', information_supplied: 'Applicant supplied information', supplemented: 'Applicant supplied information', retry_limit_reached: 'Automatic retry limit reached', attachment_uploaded: 'Supplementary file uploaded', attachment_reviewed: 'Supplementary file review recorded' },
+ reasons: { DSR_WEBSITE_ERASURE_APPLIED: 'Website records removed', DSR_WEBSITE_RESTRICTION_APPLIED: 'Website processing restricted', DSR_WAITING_FOR_MANUAL_RESOLUTION: 'Waiting for manual review', DSR_WAITING_FOR_OWNERS: 'Waiting for other data checks', DSR_EXPORT_SCAN_PENDING: 'Waiting for export safety scan', DSR_EXPORT_SCAN_FAILED: 'Export safety scan failed', DSR_RETRY_LIMIT_REACHED: 'Automatic retry limit reached', DSR_ATTACHMENT_SCAN_REQUIRED: 'Supplementary files need a safety scan', DSR_ATTACHMENT_REVIEW_REQUIRED: 'Supplementary files need reviewer approval' },
+ owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
+}
+const traditional = {
+ reloadDraft: '捨棄草稿並載入最新案件',
+ draftChanged: '編輯期間案件已更新，草稿已保留；請重新載入並核對最新案件後再儲存。',
+ noAdditional: '已查核，無額外資料', additionalAdded: '已補充資料',
+ erasureSupport: '帳號已停用。請完成人工查核；如缺少資訊，請透過支援管道聯繫。',
+ needInformation: '需要申請人補充資訊', requestInformation: '要求補充資訊',
+ requester: '申請人', unavailable: '帳號已不存在或無法取得', next: '下一步',
+ manual: '請完成下方人工查核。', information: '等待申請人補充資料。',
+ failed: '請先排除失敗原因，再重試該步驟。', review: '確認申請內容與範圍後，再核准開始處理。',
+ automatic: '系統正在處理，目前不需人工操作。', closed: '案件已結束，請查看處理結果與保留例外。',
+ description: '申請範圍', current: '目前資料', requested: '希望更正為', absent: '未提供',
+ internal: '內部備註（不向申請人公開）', more: '需要申請人補充的資訊', claim: '由我承辦並儲存',
+ scope: '已查核的紀錄與範圍', response: '提供給申請人的處理結果', supplement: '加入匯出包的補充資料',
+ choose: '請選擇結果', guide: '查核說明',
+ export: '查核明確綁定此帳號的紀錄，包括網站內容與自動匯出未涵蓋資料。排除第三人資料，補上缺漏，並說明保留或排除項目。',
+ correction: '確認確切紀錄及更正內容，先透過資料所屬功能實際更正，再記錄成功。內容不明確時先要求補件。',
+ erasure: '核准後會先停用帳號並撤銷登入工作階段。請查核關聯網站紀錄與保留例外，完成必要的人工刪除後確認此步驟，系統才會進行最終帳號清理。',
+ restriction: '實際停止相關網站用途並記錄仍需保留的必要用途；限制處理不等於刪除。',
+ attachments: '補充檔案', zip: '補充 ZIP 檔案', uploadZip: '上傳 ZIP', uploadHelp: '限 ZIP，每份最多 10 MiB，每案最多四份。核准前須查核原始檔案；此頁不提供檔案預覽。',
+ invalidZip: '請選擇不超過 10 MiB 的 ZIP 檔案。', attachmentLimit: '已達四份檔案上限，請先移除不需要的檔案。',
+ noAttachments: '尚無補充檔案。', attachmentLoadFailed: '無法載入補充檔案。', attachmentFailed: '無法更新此檔案，請重新整理案件並確認掃描狀態。',
+ approveAttachment: '核准加入匯出', discardAttachment: '移除補充檔案', originalReviewed: '我已查核與此校驗碼一致的原始 ZIP，並排除第三人資訊。',
+ uploader: '上傳者', reviewer: '審核者', checksum: 'SHA-256 校驗碼', expires: '到期時間', refreshAttachments: '重新整理檔案',
+ attachmentStatuses: { uploading: '上傳中', uploaded: '等待人工審核', approved: '已核准加入匯出', failed: '上傳失敗' },
+ scanClean: '已通過安全掃描', scanPending: '等待安全掃描', scanUnknown: '無法確認安全掃描狀態', scanBlocked: '尚未通過匯出安全檢查', attachmentExpired: '此補充檔案已到期，請移除後重新上傳。',
+ workQueue: '待辦篩選', allWork: '全部待辦', manualFilter: '待人工查核', informationFilter: '待申請人補件',
+ assignee: '承辦人', unassigned: '尚未指派', waiting: '已等待', identityChecked: '身分確認時間',
+ awaitConfirmation: '等待申請人確認帳戶刪除。', exceptions: '本案記錄了排除或保留例外，請核對下方查核範圍與處理說明。',
+ diagnostics: '技術診斷', otherReason: '請查看處理說明或技術診斷。', updated: '案件已更新',
+ notifications: '申請人通知', automaticRetry: '自動重試時間', notificationExpired: '通知已到期，請聯絡維護者安排後續通知。',
+ notificationStates: { queued: '投遞服務已受理，尚未確認送達。', pending: '等待發送', retrying: '交付投遞服務失敗，已排程自動重試。', expired: '已到期', superseded: '已由較新的通知取代' },
+ actions: { export: '匯出資料', correct: '更正資料', erase: '刪除資料', restrict_processing: '限制資料處理' },
+ events: { review_reopened: '重新開啟人工查核', received: '已收到申請', 'information-required': '已要求補件', 'action-required': '需要後續處理', case_reviewed: '已更新案件查核', submitted: '已收到申請', approved: '已核准開始處理', rejected: '申請未獲接受', cancelled: '申請已取消', erasure_confirmed: '申請人已確認刪除', execution_retried: '已重試失敗步驟', execution_resolved: '已記錄人工查核結果', completed: '案件處理完成', action_required: '需要後續處理', review_updated: '已更新案件查核', information_requested: '已要求補件', information_supplied: '申請人已補充資料', supplemented: '申請人已補充資料', retry_limit_reached: '自動重試已達上限', attachment_uploaded: '已上傳補充檔案', attachment_reviewed: '已記錄補充檔案審核' },
+ reasons: { DSR_WEBSITE_ERASURE_APPLIED: '已刪除適用的網站資料', DSR_WEBSITE_RESTRICTION_APPLIED: '已限制適用的網站資料處理', DSR_WAITING_FOR_MANUAL_RESOLUTION: '等待人工查核', DSR_WAITING_FOR_OWNERS: '等待其他資料查核', DSR_EXPORT_SCAN_PENDING: '等待匯出檔案安全掃描', DSR_EXPORT_SCAN_FAILED: '匯出檔案未通過安全掃描', DSR_RETRY_LIMIT_REACHED: '自動重試已達上限', DSR_ATTACHMENT_SCAN_REQUIRED: '補充檔案需通過安全掃描', DSR_ATTACHMENT_REVIEW_REQUIRED: '補充檔案需完成審核' },
+ owners: { account: '帳號資料', engagement: '訂閱', notification: '訊息投遞', operations: '會員與組織', asset: '檔案', website_watermark: '個人化週報', website_manual: '網站人工查核' },
+}
+const simplified = JSON.parse(tw2s(JSON.stringify(traditional))) as typeof traditional
+export const dsrText = (locale: string) => locale === 'en' ? english : locale === 'zh-Hans' ? simplified : traditional
+
+export function hasDSRExceptions(request: DSRRequest) {
+ // ponytail: reason-code fallback; use structured retention scope when owner contracts expose it.
+ return request.executions?.some(execution => execution.status === 'not_applicable' || execution.result_summary.reason_codes?.some(code => /RETAIN|PARTIAL|EXCEPTION|OUT_OF_SCOPE/i.test(code))) === true
+}
+
+export function dsrEventLabel(locale: string, event: string) {
+ const t = dsrText(locale)
+ return t.events[event as keyof typeof t.events] ?? t.updated
+}
+
+export function nextDSRAction(request: DSRRequest, locale: string) {
+ const t = dsrText(locale)
+ if (['completed','rejected','cancelled'].includes(request.status)) return t.closed
+ if (request.request_type === 'erasure' && request.status === 'submitted') return t.awaitConfirmation
+ if (request.information_requested) return t.information
+ if (request.status === 'action_required') return t.failed
+ if (['submitted','in_review'].includes(request.status)) return t.review
+ if (request.executions?.some(e => e.status === 'manual')) return t.manual
+ return t.automatic
+}
