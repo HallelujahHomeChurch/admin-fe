@@ -577,7 +577,7 @@ textarea:focus-visible {
 
 .data-request-timeline time { color: var(--color-muted); }
 .data-requests-empty-detail { display: grid; place-items: center; color: var(--color-muted); }
-.data-request-dialog { display: grid; min-width: min(360px, 80vw); gap: 18px; }
+.data-request-dialog { display: grid; min-width: 0; gap: 18px; }
 
 .embedded-content-group {
   min-inline-size: 0;
@@ -3897,4 +3897,4 @@ textarea:focus-visible {
 .dsr-attachments > ul > li { display: grid; gap: 12px; border: 1px solid var(--color-line); border-radius: 8px; padding: 12px; }
 .data-request-detail .dsr-review-attestation { display: flex; align-items: start; gap: 8px; }
 .dsr-checksum { grid-column: 1 / -1; }
-.dsr-attachments input[type="file"] { max-width: 100%; }
+.dsr-attachments input[type="file"] { width: 100%; min-width: 0; max-width: 100%; }
