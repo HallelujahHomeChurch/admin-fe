@@ -17,11 +17,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@hallelujahhomechurch/account-client": "1.0.24",
-    "@hallelujahhomechurch/hhc-web-client": "1.0.24",
-    "@hallelujahhomechurch/operations-client": "1.0.24",
-    "@hallelujahhomechurch/preferences": "1.0.24",
-    "@hallelujahhomechurch/ui": "1.0.24",
+    "@hallelujahhomechurch/account-client": "1.0.26",
+    "@hallelujahhomechurch/hhc-web-client": "1.0.26",
+    "@hallelujahhomechurch/operations-client": "1.0.26",
+    "@hallelujahhomechurch/preferences": "1.0.26",
+    "@hallelujahhomechurch/ui": "1.0.26",
     "@internationalized/date": "3.12.3",
     "@noble/hashes": "^2.4.0",
     "@sentry/react": "10.69.0",
