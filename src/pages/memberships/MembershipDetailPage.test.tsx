@@ -76,6 +76,20 @@ it('grants one explicit bulletin edition entitlement without a staff permission'
   expect(screen.getByRole('status')).toHaveTextContent('Saved')
 })
 
+it('grants video access only through the active member entitlement', async () => {
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'church-membership', memberId: 'member-1', churchOrgUnitId: 'church', status: 'active', version: 1 }])
+  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  await userEvent.click(await screen.findByRole('button', { name: 'Grant Member videos' }))
+  await waitFor(() => expect(operationsApi.createEntitlementAssignment).toHaveBeenCalledWith(expect.objectContaining({ memberId: 'member-1', entitlementCode: 'video.meeting-recordings.access', source: 'manual_assignment' }), expect.any(String)))
+})
+
+it('does not offer video access for a pending church member', async () => {
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'church-membership', memberId: 'member-1', churchOrgUnitId: 'church', status: 'pending', version: 1 }])
+  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  expect(await screen.findByRole('heading', { name: /Ada Lin/ })).toBeInTheDocument()
+  expect(screen.queryByText('Member videos')).not.toBeInTheDocument()
+})
+
 it('shows only extra permissions in the member profile', async () => {
   operationsApi.listOrgRoleAssignments.mockResolvedValue([{ id: 'role-1', memberId: 'member-1', orgUnitId: 'unit-1', role: 'meeting_manager', status: 'active', assignedBy: 'admin-1', assignedAt: '2026-09-01T00:00:00Z', version: 1 }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'family', name: 'North Family', status: 'active', version: 1 }])
