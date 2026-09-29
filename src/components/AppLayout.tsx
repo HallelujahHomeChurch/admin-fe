@@ -105,7 +105,7 @@ export function AppLayout() {
             }}
             links={[
               { id: 'official-site', label: messages.officialSite, href: `${runtimeConfig.publicSiteUrl}/${locale}` },
-              { id: 'projection', label: messages.projectionSystem, href: 'https://client.alive.org.tw/' },
+              { id: 'projection', label: messages.projectionSystem, href: 'https://client.alive.org.tw/', newWindow: { label: messages.projectionWindowLabel, blockedMessage: messages.projectionPopupBlocked } },
             ]}
             manageAccountHref={`${runtimeConfig.accountSiteUrl}/profile`}
             onSignOut={() => void logout()}
