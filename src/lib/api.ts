@@ -121,6 +121,7 @@ export type DSRAttachment = {
 
 export type DSRAssignee = { id: string; name: string }
 
+export type DSRReviewSourceObservation = { key: 'provider-profile'; state: 'checked' | 'unavailable'; case_version: number; observed_at?: string; profile_count?: number; additional_payload_count?: number; source_boundary: string }
 export type DSRReviewRequirement = { key: string; execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; source_boundary?: string }
 export type DSRChecklistItemInput = {
   key: string
@@ -134,6 +135,7 @@ export type DSRChecklistItemInput = {
 export type DSRReviewItem = DSRChecklistItemInput & { execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; recorded_at: string; reviewed_by: string; recorded_version: number }
 
 export type DSRRequest = {
+  review_source_observations?: DSRReviewSourceObservation[]
   review_requirements?: DSRReviewRequirement[]
   review_items?: DSRReviewItem[]
   reviewers?: DSRAssignee[]

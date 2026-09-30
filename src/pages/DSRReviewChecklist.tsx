@@ -27,7 +27,7 @@ export function DSRReviewChecklist({ request, owner, locale, canManage, onSave, 
  const touched = drafts.filter(d => d.coverage_state || d.outcome || d.evidence_ref || d.reason || d.public_response)
  const ready = touched.length > 0 && touched.every(validDSRReviewDraft)
  function update(index: number, value: Partial<DSRReviewDraft>) {
-  setDrafts(current => current.map((item, i) => i === index ? { ...item, ...value, ...(("evidence_ref" in value || "coverage_state" in value || "outcome" in value) ? { observed_at: undefined } : {}) } : item))
+  setDrafts(current => current.map((item, i) => i === index ? { ...item, ...value, ...((!("observed_at" in value) && ("evidence_ref" in value || "coverage_state" in value || "outcome" in value)) ? { observed_at: undefined } : {}) } : item))
   if (!dirty) { setVersion(request.version); setDraftScope(scope) }
   setDirty(true); onDirtyChange?.(true)
  }
@@ -43,9 +43,16 @@ export function DSRReviewChecklist({ request, owner, locale, canManage, onSave, 
   }}>
    {requirements.map((requirement, index) => {
     const item = drafts[index] ?? { key: requirement.key }, scope = t.scopes[requirement.key as keyof typeof t.scopes]
+    const observations = request.review_source_observations?.filter(source => source.key === requirement.key) ?? []
+    const source = observations.length === 1 ? observations[0] : undefined
+    const observed = Date.parse(source?.observed_at ?? '')
+    const checked = source?.state === 'checked' && source.case_version === request.version && Number.isFinite(observed) && observed <= Date.now()
+      && Number.isSafeInteger(source.profile_count) && source.profile_count! >= 0 && Number.isSafeInteger(source.additional_payload_count) && source.additional_payload_count! >= 0 && source.additional_payload_count! <= source.profile_count!
     const recorded = request.review_items?.find(i => i.key === requirement.key && i.execution_owner === owner)
     return <fieldset className="form-stack" key={requirement.key} disabled={!editable || saving || stale}>
      <legend>{scope[0]}</legend><p>{scope[1]}</p>
+     {observations.length ? <div role="status"><p>{t.sourceHelp}</p>{checked ? <><p>{t.sourceProfiles}: {source!.profile_count} · {t.sourcePayloads}: {source!.additional_payload_count}</p><time dateTime={source!.observed_at}>{new Date(observed).toLocaleString(locale)}</time>{editable ? <Button variant="secondary" isDisabled={Boolean(item.evidence_ref?.trim())} onPress={() => update(index, { evidence_ref: `account.identities profile observation; case=${request.id}; version=${source!.case_version}; profiles=${source!.profile_count}; additional_payloads=${source!.additional_payload_count}; observed_at=${source!.observed_at}`, observed_at: source!.observed_at })}>{t.adoptSource}</Button> : null}</> : <p>{t.sourceUnavailable}</p>}</div> : null}
+
      <label>{t.coverage}<select value={item.coverage_state ?? ''} onChange={e => update(index, { coverage_state: dsrReviewCoverage.find(v => v === e.target.value) })}><option value="">{t.choose}</option>{dsrReviewCoverage.map((v,i) => <option key={v} value={v}>{t.coverageLabels[i]}</option>)}</select></label>
      <label>{t.outcome}<select value={item.outcome ?? ''} onChange={e => update(index, { outcome: dsrReviewOutcomes.find(v => v === e.target.value) })}><option value="">{t.choose}</option>{dsrReviewOutcomes.map((v,i) => <option key={v} value={v}>{t.outcomeLabels[i]}</option>)}</select></label>
      <label>{t.evidence}<textarea maxLength={4000} value={item.evidence_ref ?? ''} onChange={e => update(index, { evidence_ref: e.target.value })} /></label>
