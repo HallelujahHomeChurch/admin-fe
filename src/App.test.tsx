@@ -413,10 +413,7 @@ describe('App', () => {
       'href',
       'https://www.alive.org.tw/en',
     )
-    expect(screen.getByRole('menuitem', { name: 'Projection system' })).toHaveAttribute(
-      'href',
-      'https://client.alive.org.tw/',
-    )
+    expect(screen.getByRole('menuitem', { name: 'Projection system（Open in a new window）' }).querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByRole('menuitem', { name: 'Manage account' })).toHaveAttribute(
       'href',
       'http://localhost:5173/profile',

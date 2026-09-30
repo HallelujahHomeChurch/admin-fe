@@ -1,0 +1,36 @@
+import { Button } from '@hallelujahhomechurch/ui'
+import { useEffect, useState } from 'react'
+import type { DSRRequest } from '../lib/api'
+import { dsrText, hasDSRExceptions, nextDSRAction } from './dsr-guidance'
+
+export function DSRCasePanel({ request, locale, canManage, onSave }: { request: DSRRequest; locale: string; canManage: boolean; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean }) => Promise<boolean> }) {
+ const t = dsrText(locale)
+ const [note,setNote] = useState(request.internal_note ?? '')
+ const [information,setInformation] = useState(request.information_requested ?? '')
+ const [noteDirty,setNoteDirty] = useState(false)
+ const [informationDirty,setInformationDirty] = useState(false)
+ useEffect(() => { if (!noteDirty) setNote(request.internal_note ?? '') }, [noteDirty, request.internal_note])
+ useEffect(() => { if (!informationDirty) setInformation(request.information_requested ?? '') }, [informationDirty, request.information_requested])
+ const [draftVersion,setDraftVersion] = useState<number | null>(null)
+ const [saving,setSaving] = useState(false)
+ const canAsk = request.request_type !== 'erasure' || ['submitted','in_review'].includes(request.status)
+ const guide = request.request_type === 'access_export' ? t.export : request.request_type === 'correction' ? t.correction : request.request_type === 'erasure' ? t.erasure : t.restriction
+ return <div className="page-stack">
+  <div role="status"><strong>{t.next}</strong><p>{nextDSRAction(request,locale)}</p></div>
+  {hasDSRExceptions(request) ? <p className="dsr-exceptions" role="status">{t.exceptions}</p> : null}
+  <dl className="data-request-facts">
+   <div><dt>{t.assignee}</dt><dd>{request.assigned_to ?? t.unassigned}</dd></div>
+   <div><dt>{t.identityChecked}</dt><dd><time dateTime={request.identity_verified_at}>{new Date(request.identity_verified_at).toLocaleString(locale)}</time></dd></div>
+   <div><dt>{t.requester}</dt><dd>{request.requester ? `${request.requester.name} · ${request.requester.email}` : t.unavailable}</dd></div>
+   <div><dt>{t.description}</dt><dd>{request.description || t.absent}</dd></div>
+   {request.request_type === 'correction' ? <><div><dt>{t.current}</dt><dd>{request.current_value || t.absent}</dd></div><div><dt>{t.requested}</dt><dd>{request.requested_value || t.absent}</dd></div></> : null}
+  </dl>
+  <details open><summary>{t.guide}</summary><p>{guide}</p></details>
+  {canManage && !['completed','rejected','cancelled'].includes(request.status) ? <form className="form-stack" onSubmit={async e => {e.preventDefault();setSaving(true);try {if (await onSave({version:draftVersion ?? request.version,internal_note:note,information_requested:information,claim:true})) { setNoteDirty(false); setInformationDirty(false); setDraftVersion(null) }} finally {setSaving(false)} }}>
+   <label>{t.internal}<textarea value={note} maxLength={4000} onChange={e => { setDraftVersion(value => value ?? request.version); setNote(e.target.value); setNoteDirty(true) }} rows={3} /></label>
+   {canAsk ? <label>{t.more}<textarea value={information} maxLength={4000} onChange={e => { setDraftVersion(value => value ?? request.version); setInformation(e.target.value); setInformationDirty(true) }} rows={2} /></label> : <p>{t.erasureSupport}</p>}
+   {draftVersion !== null && draftVersion !== request.version ? <div><p role="status">{t.draftChanged}</p><Button variant="secondary" onPress={() => { setNote(request.internal_note ?? ''); setInformation(request.information_requested ?? ''); setNoteDirty(false); setInformationDirty(false); setDraftVersion(null) }}>{t.reloadDraft}</Button></div> : null}
+   <Button type="submit" isPending={saving}>{t.claim}</Button>
+  </form> : null}
+ </div>
+}

@@ -82,7 +82,7 @@ export type MembershipDirectoryUserList = {
 export type DSRRequestType = 'access_export' | 'correction' | 'restrict_processing' | 'erasure'
 export type DSRRequestStatus = 'submitted' | 'in_review' | 'processing' | 'action_required' | 'completed' | 'rejected' | 'cancelled'
 export type DSRExecutionStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'manual' | 'not_applicable'
-export type DSROwner = 'account' | 'engagement' | 'notification' | 'asset' | 'website_manual'
+export type DSROwner = 'account' | 'engagement' | 'notification' | 'asset' | 'website_manual' | 'operations' | 'website_watermark'
 export type DSRAction = 'export' | 'correct' | 'restrict_processing' | 'erase'
 
 export type DSRExecution = {
@@ -90,7 +90,7 @@ export type DSRExecution = {
   action: DSRAction
   status: DSRExecutionStatus
   attempt_count: number
-  result_summary: { record_count?: number; checksum?: string; reason_codes?: string[] }
+  result_summary: { record_count?: number; checksum?: string; reason_codes?: string[]; review_scope?: string; public_response?: string; supplement?: string }
   last_error_code?: string
   started_at?: string
   completed_at?: string
@@ -105,7 +105,21 @@ export type DSREvent = {
   created_at: string
 }
 
+export type DSRAttachment = {
+ id: string; request_id: string; owner: string; uploader_id: string | null; reviewer_id?: string
+ checksum: string; size_bytes: number; status: string; scan_status?: string; review_scope: string; created_at: string; expires_at: string
+}
+
 export type DSRRequest = {
+  notifications?: { event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string }[]
+  requester?: { id: string; name: string; email: string } | null
+  assigned_to?: string
+  internal_note?: string
+  description?: string
+  current_value?: string
+  requested_value?: string
+  information_requested?: string
+
   id: string
   request_type: DSRRequestType
   status: DSRRequestStatus
@@ -149,6 +163,7 @@ export type AdminApiOptions = {
 }
 
 type RequestOptions = {
+  zip?: Blob
   method?: string
   body?: unknown
   auth?: boolean
@@ -312,6 +327,7 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
+    workState?: 'manual' | 'information'
     requestType?: DSRRequestType
     status?: DSRRequestStatus
     page?: number
@@ -321,6 +337,7 @@ export class AdminApi {
     signal?: AbortSignal
   } = {}) {
     const query = new URLSearchParams()
+    if (params.workState) query.set('work_state', params.workState)
     if (params.requestType) query.set('request_type', params.requestType)
     if (params.status) query.set('status', params.status)
     if (params.page) query.set('page', String(params.page))
@@ -332,6 +349,26 @@ export class AdminApi {
 
   getDSRRequest(requestID: string, signal?: AbortSignal) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}`, { signal })
+  }
+
+  listDSRAttachments(requestID: string, signal?: AbortSignal) {
+    return this.request<DSRAttachment[]>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/attachments`, { signal })
+  }
+
+  uploadDSRAttachment(requestID: string, version: number, zip: Blob) {
+    return this.request<DSRAttachment>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/attachments?version=${version}`, { method: 'POST', zip })
+  }
+
+  approveDSRAttachment(requestID: string, attachmentID: string, version: number, reviewScope: string) {
+    return this.request<DSRAttachment>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/attachments/${encodeURIComponent(attachmentID)}/approve`, { method: 'POST', body: { version, review_scope: reviewScope } })
+  }
+
+  discardDSRAttachment(requestID: string, attachmentID: string, version: number) {
+    return this.request<{ discarded: boolean }>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/attachments/${encodeURIComponent(attachmentID)}/discard`, { method: 'POST', body: { version } })
+  }
+
+  reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean }) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/review`, { method: 'POST', body: input })
   }
 
   approveDSRRequest(requestID: string, version: number) {
@@ -354,6 +391,9 @@ export class AdminApi {
     expectedAttempt: number
     status: Extract<DSRExecutionStatus, 'succeeded' | 'failed' | 'not_applicable'>
     reasonCodes: string[]
+    reviewScope?: string
+    publicResponse?: string
+    supplement?: string
     errorCode?: string
   }) {
     return this.request<{ resolved: boolean; request_completed: boolean }>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/executions/${encodeURIComponent(owner)}/resolve`, {
@@ -364,6 +404,9 @@ export class AdminApi {
         expected_attempt: input.expectedAttempt,
         status: input.status,
         reason_codes: input.reasonCodes,
+        review_scope: input.reviewScope,
+        public_response: input.publicResponse,
+        supplement: input.supplement,
         ...(input.errorCode ? { error_code: input.errorCode } : {}),
       },
     })
@@ -459,7 +502,10 @@ export class AdminApi {
     }
 
     let body: BodyInit | undefined
-    if (options.form) {
+    if (options.zip) {
+      headers.set('Content-Type', 'application/zip')
+      body = options.zip
+    } else if (options.form) {
       headers.set('Content-Type', 'application/x-www-form-urlencoded')
       body = options.form
     } else if (options.body !== undefined) {

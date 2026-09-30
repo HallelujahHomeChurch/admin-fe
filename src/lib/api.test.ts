@@ -343,3 +343,21 @@ it.each([undefined, null, 'cms:read', ['*', false]])('rejects a malformed profil
   }), {headers: {'content-type': 'application/json'}})})
   await expect(api.me()).rejects.toThrow('Invalid account permissions')
 })
+
+describe('DSR supplemental uploads', () => {
+ it('sends raw ZIP bytes with CSRF and bearer credentials', async () => {
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/csrf-token') ? {csrf_token:'csrf-value'} : {id:'attachment'})))
+  const api = new AdminApi({baseUrl:'https://account.example.test',fetcher,getAccessToken:()=> 'access-value'})
+  const zip = new Blob(['zip-content'],{type:'application/zip'})
+  await api.uploadDSRAttachment('request/1',4,zip)
+  const call = fetcher.mock.calls.find(([url])=>String(url).includes('/attachments'))
+  expect(call?.[0]).toBe('https://account.example.test/admin/dsr/requests/request%2F1/attachments?version=4')
+  const init = (call as unknown as [RequestInfo, RequestInit])[1]
+  expect(init.body).toBe(zip)
+  expect(init.credentials).toBe('include')
+  const headers = new Headers(init.headers)
+  expect(headers.get('Content-Type')).toBe('application/zip')
+  expect(headers.get('X-CSRF-Token')).toBe('csrf-value')
+  expect(headers.get('Authorization')).toBe('Bearer access-value')
+ })
+})
