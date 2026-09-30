@@ -1,9 +1,10 @@
+import { DSRAccountProfileCorrection } from './DSRAccountProfileCorrection'
 import { AlertDialog, Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
-import type { DSRAssignee, DSRExternalVerificationInput, DSRExternalFulfilmentInput, DSRRequest } from '../lib/api'
+import type { DSRAccountProfileCorrectionInput, DSRAssignee, DSRExternalVerificationInput, DSRExternalFulfilmentInput, DSRRequest } from '../lib/api'
 import { dsrText, dsrChecklistText, hasDSRExceptions, hasUnverifiedDSRCoverage, nextDSRAction } from './dsr-guidance'
 
-export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave, onVerify, onReload, onFulfil }: { request: DSRRequest; locale: string; canManage: boolean; assignees: DSRAssignee[]; onFulfil: (input: DSRExternalFulfilmentInput) => Promise<boolean>; onReload: () => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean>; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean }) => Promise<boolean> }) {
+export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave, onVerify, onReload, onFulfil, onCorrect }: { request: DSRRequest; locale: string; canManage: boolean; onCorrect: (input: DSRAccountProfileCorrectionInput) => Promise<boolean>; assignees: DSRAssignee[]; onFulfil: (input: DSRExternalFulfilmentInput) => Promise<boolean>; onReload: () => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean>; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean }) => Promise<boolean> }) {
  const t = dsrText(locale)
  const [assignment, setAssignment] = useState(request.assigned_to ?? '')
  const [assignmentDirty, setAssignmentDirty] = useState(false)
@@ -37,6 +38,7 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
    <div><dt>{t.description}</dt><dd>{request.description || t.absent}</dd></div>
    {request.request_type === 'correction' ? <><div><dt>{t.current}</dt><dd>{request.current_value || t.absent}</dd></div><div><dt>{t.requested}</dt><dd>{request.requested_value || t.absent}</dd></div></> : null}
   </dl>
+  {canManage && request.account_correction_profile ? <DSRAccountProfileCorrection request={request} locale={locale} onCorrect={onCorrect} onReload={onReload} /> : null}
   {canManage && request.external_intake?.identity_state === 'pending' && ['submitted','in_review'].includes(request.status) ? <ExternalVerification request={request} locale={locale} onVerify={onVerify} onReload={onReload} /> : null}
   {request.external_intake?.verification ? <dl className="data-request-facts"><div><dt>{t.identityProof}</dt><dd>{request.external_intake.verification.identity_evidence_ref}</dd></div><div><dt>{t.subjectProof}</dt><dd>{request.external_intake.verification.subject_evidence_ref}</dd></div>{request.external_intake.verification.authority_evidence_ref ? <div><dt>{t.authorityProof}</dt><dd>{request.external_intake.verification.authority_evidence_ref}</dd></div> : null}</dl> : null}
   {canManage && request.external_intake?.identity_state === 'verified' && request.status === 'in_review' && !request.information_requested && !request.executions?.length ? <ExternalFulfilment request={request} locale={locale} onFulfil={onFulfil} onReload={onReload} /> : null}

@@ -161,6 +161,7 @@ export type DSRRequest = {
   request_type: DSRRequestType
   status: DSRRequestStatus
   identity_verified_at?: string
+  account_correction_profile?: { first_name: string; last_name: string; updated_at: string }
   external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending' | 'verified'; authority_state: 'not_required' | 'pending' | 'verified'; created_by: string; fulfilment?: Omit<DSRExternalFulfilmentInput, 'version'> & { recorded_by: string; recorded_at: string }; verification?: { identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string; verified_by: string; verified_at: string } }
   approved_at?: string
   decision_public_response?: string
@@ -179,6 +180,8 @@ export type DSRExternalFulfilmentInput = { version: number; coverage_state: 'com
 export type DSRExternalVerificationInput = { version: number; identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string }
 
 export type DSRExternalIntakeInput = { creation_key: string; request_type: DSRRequestType; source: 'email' | 'offline'; received_at: string; requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; description?: string; current_value?: string; requested_value?: string }
+
+export type DSRAccountProfileCorrectionInput = { version: number; expected_first_name: string; expected_last_name: string; expected_updated_at: string; first_name: string; last_name: string; purpose_confirmed: true }
 
 export type DSRAdminRequestList = {
   requests: DSRRequest[]
@@ -404,6 +407,10 @@ export class AdminApi {
   fulfilExternalDSRRequest(requestID: string, input: DSRExternalFulfilmentInput) {
  return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-fulfilment`, { method: 'POST', body: input })
  }
+  correctDSRAccountProfile(requestID: string, input: DSRAccountProfileCorrectionInput) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/account-profile-correction`, { method: 'POST', body: input })
+  }
+
   createExternalDSRRequest(input: DSRExternalIntakeInput) {
     return this.request<DSRRequest>('/admin/dsr/requests', { method: 'POST', body: input })
   }

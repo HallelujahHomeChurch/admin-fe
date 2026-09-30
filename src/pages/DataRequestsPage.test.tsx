@@ -10,7 +10,7 @@ import { LocaleProvider } from '../preferences/locale-context'
 import { DataRequestsPage } from './DataRequestsPage'
 
 const api = {
-  fulfilExternalDSRRequest: vi.fn(), verifyExternalDSRRequest: vi.fn(), resendDSRNotification: vi.fn(), listDSRNotificationHistory: vi.fn(), listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
+  correctDSRAccountProfile: vi.fn(), fulfilExternalDSRRequest: vi.fn(), verifyExternalDSRRequest: vi.fn(), resendDSRNotification: vi.fn(), listDSRNotificationHistory: vi.fn(), listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
   retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(), reviewDSRRequest: vi.fn(), listDSRAttachments: vi.fn(), uploadDSRAttachment: vi.fn(), approveDSRAttachment: vi.fn(), discardDSRAttachment: vi.fn(),
 }
 let permissions = ['dsr:read', 'dsr:manage']
@@ -58,6 +58,17 @@ beforeEach(() => {
 })
 
 describe('DataRequestsPage', () => {
+ it('applies a confirmed current Account name change without resolving manual execution', async () => {
+  const correction={...request,status:'processing' as const,account_correction_profile:{first_name:'Old',last_name:'Person',updated_at:'2026-09-01T00:00:00Z'},executions:[{owner:'account',action:'correct',status:'manual' as const,attempt_count:0,result_summary:{}}]}
+  api.listDSRRequests.mockResolvedValue({requests:[correction],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(correction);api.correctDSRAccountProfile.mockResolvedValue(correction)
+  renderPage();await openRequest()
+  fireEvent.change(screen.getByLabelText('Requested first name'),{target:{value:'New'}});fireEvent.change(screen.getByLabelText('Requested last name'),{target:{value:'Person'}})
+  await userEvent.click(screen.getByLabelText('This case explicitly requests this Account name change.'))
+  await userEvent.click(screen.getByRole('button',{name:'Apply Account name correction'}));await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Apply name change'}))
+  expect(api.correctDSRAccountProfile).toHaveBeenCalledWith(request.id,{version:7,expected_first_name:'Old',expected_last_name:'Person',expected_updated_at:'2026-09-01T00:00:00Z',first_name:'New',last_name:'Person',purpose_confirmed:true})
+  expect(api.resolveDSRExecution).not.toHaveBeenCalled();expect(api.approveDSRRequest).not.toHaveBeenCalled()
+ })
+
   it.each(['retained','out_of_scope'])('requires a decision reference for external %s results',async(outcome)=>{
     const external={...request,requester:null,executions:[],external_intake:{requester_kind:'self',requester_label:'Synthetic verified self',evidence_ref:'Restricted source',identity_state:'verified',authority_state:'not_required',created_by:'staff-1'}}
     api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(external)
