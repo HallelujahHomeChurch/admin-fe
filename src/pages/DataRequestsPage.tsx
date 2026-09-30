@@ -9,6 +9,7 @@ import { nextSort, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
 
 import { DSRAttachmentsPanel } from './DSRAttachmentsPanel'
+import { DSRExternalIntakeDialog } from './DSRExternalIntakeDialog'
 import { DSRNotificationHistoryPanel } from './DSRNotificationHistoryPanel'
 import { DSRCasePanel } from './DSRCasePanel'
 import { DSRReviewChecklist } from './DSRReviewChecklist'
@@ -216,7 +217,7 @@ export function DataRequestsPage() {
             <Select label={messages.requestType} items={[{ id: 'all', label: messages.allRequestTypes }, ...requestTypes.map((value) => ({ id: value, label: typeLabel(messages, value) }))]} selectedKey={requestType ?? 'all'} onSelectionChange={(value) => setFilter('type', value === 'all' ? '' : value)} />
             <Select label={text.assignee} items={[{ id: 'all', label: text.allWork }, { id: 'me', label: text.mine }, { id: 'unassigned', label: text.unassigned }]} selectedKey={assignee ?? 'all'} onSelectionChange={value => setFilter('assignee', value === 'all' ? '' : value)} />
             <form onSubmit={e => { e.preventDefault(); setFilter('search', searchDraft.trim()) }}><label>{text.search}<input type="search" maxLength={128} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} /></label><Button type="submit" variant="outline">{text.find}</Button></form>
-          </div></div>
+          </div>{canManage ? <DSRExternalIntakeDialog locale={locale} create={input => api.createExternalDSRRequest(input)} onCreated={request => { selectRequest(request); void loadList().catch(() => setError(messages.loadDataRequestsError)) }} /> : null}</div>
           {canManage && selectedCases.length > 0 ? <form className="form-stack" onSubmit={e => { e.preventDefault(); void assignSelected() }}><label>{text.assign}<select value={batchAssignee} onChange={e => setBatchAssignee(e.target.value)}><option value="">{text.unassigned}</option>{assignees.map(staff => <option key={staff.id} value={staff.id}>{staff.name}</option>)}</select></label><Button type="submit" isPending={mutating} isDisabled={loading}>{text.batchAssign} ({selectedCases.length})</Button></form> : null}
           {error ? <p className="error-notice" role="alert">{error}</p> : null}
           <DataTableFrame footer={<PaginationBar countLabel={messages.dataRequests} page={page} totalPages={requests.length < pageSize ? page : page + 1} onPageChange={setPage} labels={{ navigation: messages.dataRequests, previous: messages.previous, next: messages.next }} />}>

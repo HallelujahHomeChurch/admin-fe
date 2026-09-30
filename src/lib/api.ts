@@ -178,6 +178,8 @@ export type DSRExternalFulfilmentInput = { version: number; coverage_state: 'com
 
 export type DSRExternalVerificationInput = { version: number; identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string }
 
+export type DSRExternalIntakeInput = { creation_key: string; request_type: DSRRequestType; source: 'email' | 'offline'; received_at: string; requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; description?: string; current_value?: string; requested_value?: string }
+
 export type DSRAdminRequestList = {
   requests: DSRRequest[]
   page: number
@@ -402,6 +404,9 @@ export class AdminApi {
   fulfilExternalDSRRequest(requestID: string, input: DSRExternalFulfilmentInput) {
  return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-fulfilment`, { method: 'POST', body: input })
  }
+  createExternalDSRRequest(input: DSRExternalIntakeInput) {
+    return this.request<DSRRequest>('/admin/dsr/requests', { method: 'POST', body: input })
+  }
 
   verifyExternalDSRRequest(requestID: string, input: DSRExternalVerificationInput) {
  return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-verification`, { method: 'POST', body: input })
