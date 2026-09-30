@@ -2,6 +2,8 @@ import type { DSRRequest } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ confirmedScope: 'Confirmed restriction purposes', legacyScope: 'Legacy restriction: scope was not confirmed. Ask the requester to confirm purposes before any action. Started steps require individual review; do not retry them or replace the plan automatically.',
+ restrictionTargets: { subscriptions: 'Newsletter subscriptions only; Web Push remains active', membership: 'Revoke verified and unit membership, roles and responsibilities', personalized_bulletins: 'Stop personalized bulletin access', website_content: 'Manual website content review' },
  reloadDraft: 'Discard draft and load latest case',
  draftChanged: 'This case changed while you were editing. Your draft is preserved; reload and review the latest case before saving.',
  noAdditional: 'Checked; no additional records', additionalAdded: 'Additional data added',
@@ -34,10 +36,12 @@ const english = {
  notificationStates: { queued: 'Accepted by delivery service; delivery is not confirmed.', pending: 'Waiting to send', retrying: 'Delivery handoff failed; an automatic retry is scheduled.', expired: 'Expired', superseded: 'Replaced by a newer notification' },
  actions: { export: 'Export records', correct: 'Correct records', erase: 'Erase records', restrict_processing: 'Restrict processing' },
  events: { review_reopened: 'Manual review reopened', received: 'Request received', 'information-required': 'Information requested', 'action-required': 'Follow-up required', case_reviewed: 'Case review updated', submitted: 'Request received', approved: 'Processing approved', rejected: 'Request declined', cancelled: 'Request cancelled', erasure_confirmed: 'Applicant confirmed erasure', execution_retried: 'Failed step retried', execution_resolved: 'Manual review recorded', completed: 'Request completed', action_required: 'Follow-up required', review_updated: 'Case review updated', information_requested: 'Information requested', information_supplied: 'Applicant supplied information', supplemented: 'Applicant supplied information', retry_limit_reached: 'Automatic retry limit reached', attachment_uploaded: 'Supplementary file uploaded', attachment_reviewed: 'Supplementary file review recorded' },
- reasons: { DSR_WEBSITE_ERASURE_APPLIED: 'Website records removed', DSR_WEBSITE_RESTRICTION_APPLIED: 'Website processing restricted', DSR_WAITING_FOR_MANUAL_RESOLUTION: 'Waiting for manual review', DSR_WAITING_FOR_OWNERS: 'Waiting for other data checks', DSR_EXPORT_SCAN_PENDING: 'Waiting for export safety scan', DSR_EXPORT_SCAN_FAILED: 'Export safety scan failed', DSR_RETRY_LIMIT_REACHED: 'Automatic retry limit reached', DSR_ATTACHMENT_SCAN_REQUIRED: 'Supplementary files need a safety scan', DSR_ATTACHMENT_REVIEW_REQUIRED: 'Supplementary files need reviewer approval' },
+ reasons: { DSR_SCOPE_CONFIRMATION_REQUIRED: 'Scope confirmation required before owner actions', DSR_WEBSITE_ERASURE_APPLIED: 'Website records removed', DSR_WEBSITE_RESTRICTION_APPLIED: 'Website processing restricted', DSR_WAITING_FOR_MANUAL_RESOLUTION: 'Waiting for manual review', DSR_WAITING_FOR_OWNERS: 'Waiting for other data checks', DSR_EXPORT_SCAN_PENDING: 'Waiting for export safety scan', DSR_EXPORT_SCAN_FAILED: 'Export safety scan failed', DSR_RETRY_LIMIT_REACHED: 'Automatic retry limit reached', DSR_ATTACHMENT_SCAN_REQUIRED: 'Supplementary files need a safety scan', DSR_ATTACHMENT_REVIEW_REQUIRED: 'Supplementary files need reviewer approval' },
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ confirmedScope: '已確認的限制用途', legacyScope: '舊限制案件尚未確認範圍。先請本人確認用途；已開始的步驟須逐案核對，不可自動重試或改寫原計劃。',
+ restrictionTargets: { subscriptions: '只停止電子報訂閱，Web Push 保持啟用', membership: '撤銷認證會員、單位成員身分、角色及職責', personalized_bulletins: '停止個人化週報存取', website_content: '人工查核指定的網站內容' },
  reloadDraft: '捨棄草稿並載入最新案件',
  draftChanged: '編輯期間案件已更新，草稿已保留；請重新載入並核對最新案件後再儲存。',
  noAdditional: '已查核，無額外資料', additionalAdded: '已補充資料',
@@ -70,7 +74,7 @@ const traditional = {
  notificationStates: { queued: '投遞服務已受理，尚未確認送達。', pending: '等待發送', retrying: '交付投遞服務失敗，已排程自動重試。', expired: '已到期', superseded: '已由較新的通知取代' },
  actions: { export: '匯出資料', correct: '更正資料', erase: '刪除資料', restrict_processing: '限制資料處理' },
  events: { review_reopened: '重新開啟人工查核', received: '已收到申請', 'information-required': '已要求補件', 'action-required': '需要後續處理', case_reviewed: '已更新案件查核', submitted: '已收到申請', approved: '已核准開始處理', rejected: '申請未獲接受', cancelled: '申請已取消', erasure_confirmed: '申請人已確認刪除', execution_retried: '已重試失敗步驟', execution_resolved: '已記錄人工查核結果', completed: '案件處理完成', action_required: '需要後續處理', review_updated: '已更新案件查核', information_requested: '已要求補件', information_supplied: '申請人已補充資料', supplemented: '申請人已補充資料', retry_limit_reached: '自動重試已達上限', attachment_uploaded: '已上傳補充檔案', attachment_reviewed: '已記錄補充檔案審核' },
- reasons: { DSR_WEBSITE_ERASURE_APPLIED: '已刪除適用的網站資料', DSR_WEBSITE_RESTRICTION_APPLIED: '已限制適用的網站資料處理', DSR_WAITING_FOR_MANUAL_RESOLUTION: '等待人工查核', DSR_WAITING_FOR_OWNERS: '等待其他資料查核', DSR_EXPORT_SCAN_PENDING: '等待匯出檔案安全掃描', DSR_EXPORT_SCAN_FAILED: '匯出檔案未通過安全掃描', DSR_RETRY_LIMIT_REACHED: '自動重試已達上限', DSR_ATTACHMENT_SCAN_REQUIRED: '補充檔案需通過安全掃描', DSR_ATTACHMENT_REVIEW_REQUIRED: '補充檔案需完成審核' },
+ reasons: { DSR_SCOPE_CONFIRMATION_REQUIRED: '需確認範圍，尚未呼叫資料 owner', DSR_WEBSITE_ERASURE_APPLIED: '已刪除適用的網站資料', DSR_WEBSITE_RESTRICTION_APPLIED: '已限制適用的網站資料處理', DSR_WAITING_FOR_MANUAL_RESOLUTION: '等待人工查核', DSR_WAITING_FOR_OWNERS: '等待其他資料查核', DSR_EXPORT_SCAN_PENDING: '等待匯出檔案安全掃描', DSR_EXPORT_SCAN_FAILED: '匯出檔案未通過安全掃描', DSR_RETRY_LIMIT_REACHED: '自動重試已達上限', DSR_ATTACHMENT_SCAN_REQUIRED: '補充檔案需通過安全掃描', DSR_ATTACHMENT_REVIEW_REQUIRED: '補充檔案需完成審核' },
  owners: { account: '帳號資料', engagement: '訂閱', notification: '訊息投遞', operations: '會員與組織', asset: '檔案', website_watermark: '個人化週報', website_manual: '網站人工查核' },
 }
 const simplified = JSON.parse(tw2s(JSON.stringify(traditional))) as typeof traditional
@@ -90,6 +94,7 @@ export function nextDSRAction(request: DSRRequest, locale: string) {
  const t = dsrText(locale)
  if (['completed','rejected','cancelled'].includes(request.status)) return t.closed
  if (request.request_type === 'erasure' && request.status === 'submitted') return t.awaitConfirmation
+ if (request.request_type==='restrict_processing' && request.plan_version!==1) return t.legacyScope
  if (request.information_requested) return t.information
  if (request.status === 'action_required') return t.failed
  if (['submitted','in_review'].includes(request.status)) return t.review

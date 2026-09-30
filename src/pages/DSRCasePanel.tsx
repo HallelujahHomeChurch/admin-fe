@@ -22,6 +22,7 @@ export function DSRCasePanel({ request, locale, canManage, onSave }: { request: 
    <div><dt>{t.assignee}</dt><dd>{request.assigned_to ?? t.unassigned}</dd></div>
    <div><dt>{t.identityChecked}</dt><dd><time dateTime={request.identity_verified_at}>{new Date(request.identity_verified_at).toLocaleString(locale)}</time></dd></div>
    <div><dt>{t.requester}</dt><dd>{request.requester ? `${request.requester.name} · ${request.requester.email}` : t.unavailable}</dd></div>
+   {request.request_type === 'restrict_processing' ? <div><dt>{t.confirmedScope}</dt><dd>{request.plan_version === 1 && request.scope_targets?.length ? <ul>{request.scope_targets.map(target => <li key={target}>{t.restrictionTargets[target as keyof typeof t.restrictionTargets] ?? `${t.otherReason}: ${target}`}</li>)}</ul> : t.legacyScope}</dd></div> : null}
    <div><dt>{t.description}</dt><dd>{request.description || t.absent}</dd></div>
    {request.request_type === 'correction' ? <><div><dt>{t.current}</dt><dd>{request.current_value || t.absent}</dd></div><div><dt>{t.requested}</dt><dd>{request.requested_value || t.absent}</dd></div></> : null}
   </dl>
