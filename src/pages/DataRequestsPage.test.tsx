@@ -423,3 +423,17 @@ it('assigns explicitly and preserves a case deep link',async()=>{
   expect(api.assignDSRRequest).toHaveBeenCalledWith(resolvableRequest.id,12,'admin-2')
   expect(api.reviewDSRRequest).not.toHaveBeenCalled()
  })
+
+ it('drops selected cases that leave the page during polling while keeping captured versions', async () => {
+  api.listDSRRequests.mockResolvedValue({requests:[request,resolvableRequest],page:1,per_page:20})
+  renderPage()
+  await userEvent.click(await screen.findByRole('checkbox',{name:'Select case 019c-request-1'}))
+  await userEvent.click(screen.getByRole('checkbox',{name:'Select case 019c-request-resolve'}))
+  api.listDSRRequests.mockResolvedValue({requests:[{...resolvableRequest,version:99}],page:1,per_page:20})
+  fireEvent(document,new Event('visibilitychange'))
+  await waitFor(()=>expect(screen.queryByRole('checkbox',{name:'Select case 019c-request-1'})).not.toBeInTheDocument())
+  await userEvent.selectOptions(screen.getByLabelText('Assign or transfer to'),'admin-2')
+  await userEvent.click(screen.getByRole('button',{name:'Update selected assignments (1)'}))
+  await waitFor(()=>expect(api.assignDSRRequest).toHaveBeenCalledTimes(1))
+  expect(api.assignDSRRequest).toHaveBeenCalledWith(resolvableRequest.id,7,'admin-2')
+ })
