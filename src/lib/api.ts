@@ -115,6 +115,12 @@ export type DSRAttachment = {
 export type DSRAssignee = { id: string; name: string }
 
 export type DSRRequest = {
+  received_at?: string
+  received_source?: 'unknown' | 'portal' | 'email' | 'offline'
+  decision_at?: string
+  decision_due_at?: string
+  deadline_state?: 'needs_review' | 'confirmed'
+  policy_version?: string
   scope_targets?: string[]
   plan_version?: number
   assignee?: DSRAssignee | null

@@ -437,3 +437,11 @@ it('assigns explicitly and preserves a case deep link',async()=>{
   await waitFor(()=>expect(api.assignDSRRequest).toHaveBeenCalledTimes(1))
   expect(api.assignDSRRequest).toHaveBeenCalledWith(resolvableRequest.id,7,'admin-2')
  })
+
+it('does not infer a deadline or decision from a legacy processing case',async()=>{
+ api.getDSRRequest.mockResolvedValue({...request,status:'processing',started_at:request.submitted_at})
+ renderPage()
+ await userEvent.click(await screen.findByRole('button',{name:/019c-request-1/}))
+ expect(await screen.findByText('Decision deadline needs verification')).toBeInTheDocument()
+ expect(screen.getByText('Receipt time needs verification')).toBeInTheDocument()
+})

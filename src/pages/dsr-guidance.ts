@@ -2,6 +2,7 @@ import type { DSRRequest } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ received: 'Received at', receiptPending: 'Receipt time needs verification', decision: 'Decision recorded at', decisionPending: 'Decision record needs verification', due: 'Decision deadline', duePending: 'Decision deadline needs verification', finished: 'Processing completed at', notificationSeparate: 'A recorded decision does not confirm notification delivery.',
  confirmedScope: 'Confirmed restriction purposes', legacyScope: 'Legacy restriction: scope was not confirmed. Ask the requester to confirm purposes before any action. Started steps require individual review; do not retry them or replace the plan automatically.',
  restrictionTargets: { subscriptions: 'Newsletter subscriptions only; Web Push remains active', membership: 'Revoke verified and unit membership, roles and responsibilities', personalized_bulletins: 'Stop personalized bulletin access', website_content: 'Manual website content review' },
  reloadDraft: 'Discard draft and load latest case',
@@ -42,6 +43,7 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ received: '實際收件時間', receiptPending: '收件時間待核對', decision: '准駁紀錄時間', decisionPending: '准駁紀錄待核對', due: '准駁期限', duePending: '准駁期限待核對', finished: '執行完成時間', notificationSeparate: '准駁紀錄不代表通知已送達，請另核對通知狀態。',
  confirmedScope: '已確認的限制用途', legacyScope: '舊限制案件尚未確認範圍。先請本人確認用途；已開始的步驟須逐案核對，不可自動重試或改寫原計劃。',
  restrictionTargets: { subscriptions: '只停止電子報訂閱，Web Push 保持啟用', membership: '撤銷認證會員、單位成員身分、角色及職責', personalized_bulletins: '停止個人化週報存取', website_content: '人工查核指定的網站內容' },
  reloadDraft: '捨棄草稿並載入最新案件',
