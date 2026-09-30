@@ -172,6 +172,7 @@ export type TranslationPreview = {
 export type CampaignTranslationTargetLocale = 'en' | 'ja' | 'ko'
 
 export class CmsApi {
+  readonly legal: Pick<HhcWebClient, 'getLegalDraft' | 'saveLegalDraft' | 'publishLegalDraft' | 'getPublicPage'>
   private readonly client: HhcWebClient
   private readonly baseUrl: string
   private readonly fetcher: typeof fetch
@@ -214,6 +215,7 @@ export class CmsApi {
       fetcher: this.fetcher,
       getAccessToken: options.getAccessToken,
     })
+    this.legal = {getLegalDraft: this.client.getLegalDraft, saveLegalDraft: this.client.saveLegalDraft, publishLegalDraft: this.client.publishLegalDraft, getPublicPage: this.client.getPublicPage}
   }
 
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
