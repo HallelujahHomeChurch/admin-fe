@@ -10,7 +10,7 @@ import { LocaleProvider } from '../preferences/locale-context'
 import { DataRequestsPage } from './DataRequestsPage'
 
 const api = {
-  listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
+  listDSRNotificationHistory: vi.fn(), listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
   retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(), reviewDSRRequest: vi.fn(), listDSRAttachments: vi.fn(), uploadDSRAttachment: vi.fn(), approveDSRAttachment: vi.fn(), discardDSRAttachment: vi.fn(),
 }
 let permissions = ['dsr:read', 'dsr:manage']
@@ -44,6 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   permissions = ['dsr:read', 'dsr:manage']
   dsrEnabled = true
+  api.listDSRNotificationHistory.mockResolvedValue({ notifications: [] })
   api.listDSRAssignees.mockResolvedValue([{id:"admin-1",name:"Current maintainer"},{id:"admin-2",name:"Other maintainer"}])
   api.assignDSRRequest.mockResolvedValue({...request,assigned_to:"admin-2",assignee:{id:"admin-2",name:"Other maintainer"},version:8})
   api.reviewDSRRequest.mockResolvedValue(request)
@@ -501,4 +502,22 @@ it('separates observed provider status, check attempts and legacy uncertainty', 
  expect(screen.getByText('The latest status check failed or its observation window ended; the recorded status may be stale.')).toBeInTheDocument()
  expect(screen.getByText('Delivery status is unverified; no job receipt was recorded for this notice.')).toBeInTheDocument()
  expect(screen.getAllByText(/Last status check attempt:/)).toHaveLength(2)
+})
+
+it('loads archived notifications only on demand and preserves pages on retry', async () => {
+ api.listDSRNotificationHistory.mockResolvedValueOnce({ notifications: [{ id:'old-1', event:'information-required', created_at:'2026-09-01T00:00:00Z', archived_at:'2026-09-02T00:00:00Z', delivery_state:'sent', check_failed:true }], next_cursor:'old-1' }).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ notifications: [], next_cursor:'' })
+ renderPage()
+ await openRequest()
+ expect(api.listDSRNotificationHistory).not.toHaveBeenCalled()
+ await userEvent.click(screen.getByText('Previous notification rounds'))
+ const history = screen.getByText('Previous notification rounds').closest('details')!
+ history.open = true
+ fireEvent(history, new Event('toggle'))
+ await screen.findByText('Replaced by a newer notification; this is the last recorded state.')
+ expect(screen.getByText('Round timing needs verification')).toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button', {name:'Load more'}))
+ await screen.findByRole('alert')
+ expect(screen.getByText('Round timing needs verification')).toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button', {name:'Retry'}))
+ await waitFor(() => expect(api.listDSRNotificationHistory).toHaveBeenLastCalledWith(request.id, 'old-1'))
 })

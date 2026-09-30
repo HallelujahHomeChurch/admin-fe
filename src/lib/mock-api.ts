@@ -286,6 +286,11 @@ export class MockAdminApi {
     return this.getDSRRequest(requestID)
   }
 
+  async listDSRNotificationHistory(requestID: string) {
+    this.findDSRRequest(requestID)
+    return { notifications: [] }
+  }
+
   async listDSRAttachments(requestID: string) {
     this.findDSRRequest(requestID)
     return structuredClone(this.dsrAttachments.filter(attachment => attachment.request_id === requestID && attachment.status !== 'discarded'))

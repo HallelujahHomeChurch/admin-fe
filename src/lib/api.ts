@@ -97,7 +97,14 @@ export type DSRExecution = {
   updated_at?: string
 }
 
+export type DSRPublicSupplement = { description: string; current_value: string; requested_value: string }
+export type DSRNotificationHistory = { id: string; event: string; case_version?: number; created_at: string; accepted_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed: boolean; archived_at: string }
+export type DSRNotificationHistoryPage = { notifications: DSRNotificationHistory[]; next_cursor?: string }
+
 export type DSREvent = {
+  case_version?: number
+  public_message?: string
+  public_supplement?: DSRPublicSupplement
   actor_type: 'administrator' | 'subject' | 'system'
   actor_id?: string
   assignee_from?: string
@@ -391,6 +398,12 @@ export class AdminApi {
 
   getDSRRequest(requestID: string, signal?: AbortSignal) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}`, { signal })
+  }
+
+  listDSRNotificationHistory(requestID: string, cursor?: string) {
+    const query = new URLSearchParams()
+    if (cursor) query.set('cursor', cursor)
+    return this.request<DSRNotificationHistoryPage>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/notifications/history${query.size ? `?${query}` : ''}`)
   }
 
   listDSRAttachments(requestID: string, signal?: AbortSignal) {
