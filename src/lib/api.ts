@@ -146,7 +146,7 @@ export type DSRRequest = {
   scope_targets?: string[]
   plan_version?: number
   assignee?: DSRAssignee | null
-  notifications?: { event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed?: boolean }[]
+  notifications?: { can_resend?: boolean; event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed?: boolean }[]
   requester?: { id: string; name: string; email: string } | null
   assigned_to?: string
   internal_note?: string
@@ -363,7 +363,7 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
-    workState?: 'active' | 'all' | 'manual' | 'information'
+    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification'
     assignee?: 'me' | 'unassigned'
     search?: string
     requestType?: DSRRequestType
@@ -398,6 +398,10 @@ export class AdminApi {
 
   getDSRRequest(requestID: string, signal?: AbortSignal) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}`, { signal })
+  }
+
+  resendDSRNotification(requestID: string, event: string, version: number) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/notifications/resend`, { method: 'POST', body: { event, version } })
   }
 
   listDSRNotificationHistory(requestID: string, cursor?: string) {
