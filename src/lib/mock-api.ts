@@ -228,7 +228,7 @@ export class MockAdminApi {
     users.splice(index, 1)
   }
 
-  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
+  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information' | 'notification'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
     const page = params.page ?? 1
     const perPage = params.perPage ?? 20
     const filtered = this.dsrRequests.filter(request => {
@@ -236,7 +236,7 @@ export class MockAdminApi {
       return (!params.requestType || request.request_type === params.requestType) && (!params.status || request.status === params.status)
         && (!params.assignee || (params.assignee === 'me' ? request.assigned_to === users[0].id : !request.assigned_to))
         && (!params.search || [request.id, request.requester?.name, request.requester?.email].some(value => value?.toLowerCase().includes(params.search!.toLowerCase())))
-        && (!params.workState || params.workState === 'all' || (params.workState === 'active' ? active : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
+        && (!params.workState || params.workState === 'all' || (params.workState === 'notification' ? request.notifications?.some(n => n.can_resend) : params.workState === 'active' ? active : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
     })
     const start = (page - 1) * perPage
     return { requests: structuredClone(filtered.slice(start, start + perPage)), page, per_page: perPage }
@@ -283,6 +283,18 @@ export class MockAdminApi {
     request.reviewers = [{ id: users[0].id, name: `${users[0].first_name} ${users[0].last_name}` }]
     request.version++
     request.events?.push({ actor_type: 'administrator', actor_id: users[0].id, action: 'review_checklist_updated', created_at: now })
+    return this.getDSRRequest(requestID)
+  }
+
+  async resendDSRNotification(requestID: string, event: string, version: number) {
+    const request = this.findDSRRequest(requestID)
+    if (request.version !== version) throw dsrConflict()
+    const notice = request.notifications?.find(n => n.event === event && n.can_resend)
+    if (!notice) throw dsrConflict()
+    notice.can_resend = false
+    notice.state = 'pending'
+    notice.delivery_state = undefined
+    request.version++
     return this.getDSRRequest(requestID)
   }
 

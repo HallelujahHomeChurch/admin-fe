@@ -10,7 +10,7 @@ import { LocaleProvider } from '../preferences/locale-context'
 import { DataRequestsPage } from './DataRequestsPage'
 
 const api = {
-  listDSRNotificationHistory: vi.fn(), listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
+  resendDSRNotification: vi.fn(), listDSRNotificationHistory: vi.fn(), listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
   retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(), reviewDSRRequest: vi.fn(), listDSRAttachments: vi.fn(), uploadDSRAttachment: vi.fn(), approveDSRAttachment: vi.fn(), discardDSRAttachment: vi.fn(),
 }
 let permissions = ['dsr:read', 'dsr:manage']
@@ -82,6 +82,38 @@ describe('DataRequestsPage', () => {
     api.getDSRRequest.mockResolvedValue({...request,requester:{id:'subject/uuid',name:'Same Name',email:'subject@example.test'}})
     renderPage();await openRequest()
     expect(screen.queryByRole('link',{name:'View the exact account'})).not.toBeInTheDocument()
+  })
+  it('filters notification follow-up and confirms a version-bound resend without retrying data', async () => {
+    const failed = {...request, status: 'completed' as const, notifications: [{event:'completed',state:'queued' as const,delivery_state:'failed' as const,can_resend:true}]}
+    api.getDSRRequest.mockResolvedValue(failed)
+    api.resendDSRNotification.mockResolvedValue({...failed,version:8})
+    renderPage()
+    await userEvent.click(await screen.findByLabelText('Work queue'))
+    await userEvent.click(await screen.findByRole('option',{name:'Notification follow-up'}))
+    await waitFor(()=>expect(api.listDSRRequests).toHaveBeenLastCalledWith(expect.objectContaining({workState:'notification'})))
+    await openRequest()
+    await userEvent.click(screen.getByRole('button',{name:'Resend notice'}))
+    const dialog=await screen.findByRole('dialog',{name:'Resend notice'})
+    expect(within(dialog).getByText(/duplicate email/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button',{name:'Resend notice'}))
+    await waitFor(()=>expect(api.resendDSRNotification).toHaveBeenCalledWith(failed.id,'completed',7))
+    expect(api.retryDSRExecution).not.toHaveBeenCalled()
+  })
+  it.each([false,true])('does not expose resend without capability and permission (%s)',async readOnly=>{
+    if(readOnly) permissions=['dsr:read']
+    api.getDSRRequest.mockResolvedValue({...request,notifications:[{event:'received',state:'queued',delivery_state:'failed',can_resend:readOnly}]})
+    renderPage();await openRequest()
+    expect(screen.queryByRole('button',{name:'Resend notice'})).not.toBeInTheDocument()
+  })
+  it('blocks a conflicted resend instead of silently adopting the newer version',async()=>{
+    const failed={...request,notifications:[{event:'received',state:'queued' as const,delivery_state:'failed' as const,can_resend:true}]}
+    api.getDSRRequest.mockResolvedValueOnce(failed).mockResolvedValue({...failed,version:8})
+    api.resendDSRNotification.mockRejectedValue(new ApiError(409,'ACC_DSR_CONFLICT','Conflict'))
+    renderPage();await openRequest();await userEvent.click(screen.getByRole('button',{name:'Resend notice'}))
+    const dialog=await screen.findByRole('dialog',{name:'Resend notice'})
+    await userEvent.click(within(dialog).getByRole('button',{name:'Resend notice'}))
+    await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Resend notice'})).toBeDisabled())
+    expect(api.resendDSRNotification).toHaveBeenCalledTimes(1)
   })
 
   it('hides DSR when capability is false even with permission', () => {
