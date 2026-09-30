@@ -139,7 +139,7 @@ export type DSRRequest = {
   scope_targets?: string[]
   plan_version?: number
   assignee?: DSRAssignee | null
-  notifications?: { event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string }[]
+  notifications?: { event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed?: boolean }[]
   requester?: { id: string; name: string; email: string } | null
   assigned_to?: string
   internal_note?: string
