@@ -150,6 +150,7 @@ export function nextDSRAction(request: DSRRequest, locale: string) {
 export const dsrReviewCoverage = ['complete', 'partial', 'unavailable'] as const
 export const dsrReviewOutcomes = ['no_records', 'fulfilled', 'retained', 'out_of_scope', 'unresolved'] as const
 const reviewEnglish = {
+ sourceHelp: 'This reads Account-owned profile payload counts only. External providers and identity audits are excluded; additional payloads still need safe manual review. Adopting a reference does not complete the check.', sourceProfiles: 'Account identity records', sourcePayloads: 'Payloads needing manual review', adoptSource: 'Use source observation', sourceUnavailable: 'The source is unavailable, changed or unsupported. Do not record this as no records.',
  title: 'Manual review evidence', coverage: 'Coverage', outcome: 'Review result', evidence: 'Private evidence reference', reason: 'Private reason or decision reference', response: 'Explanation for the requester', save: 'Save review draft', choose: 'Choose a result',
  help: 'Record the exact checked source and evidence. Saving a draft does not finish the case. Only fully checked requirements can be completed.', unsupported: 'This review scope needs maintainer support. Refresh the case before completing it.',
  coverageLabels: ['Fully checked scope', 'Only partly checked', 'Unable to check'], outcomeLabels: ['No records found', 'Requested action fulfilled', 'Records retained', 'Outside the agreed scope', 'Still unresolved'],
@@ -163,6 +164,7 @@ const reviewEnglish = {
  },
 }
 const reviewTraditional: typeof reviewEnglish = {
+ sourceHelp: '此查詢只統計 Account 內的 profile payload，不含外部供應商或身分稽核紀錄。額外 payload 仍須安全的人工查核；採用參照不會完成查核。', sourceProfiles: 'Account 登入身分紀錄', sourcePayloads: '需人工查核的 payload', adoptSource: '採用查詢紀錄', sourceUnavailable: '資料源無法查詢、已變更或不支援，不能記為無資料。',
  title: '人工查核證據', coverage: '涵蓋範圍', outcome: '查核結果', evidence: '私有證據參照', reason: '內部理由或決定參照', response: '提供給申請人的說明', save: '儲存查核草稿', choose: '請選擇結果',
  help: '記錄實際查核的資料位置與證據。儲存草稿不會結案；必查範圍完整確認後才能完成。', unsupported: '此查核範圍需要維護者協助，請重新載入案件後再確認完成。',
  coverageLabels: ['已完整確認此範圍', '僅確認部分範圍', '無法查核'], outcomeLabels: ['確認無資料', '已完成要求的動作', '保留資料', '不在約定範圍內', '仍待處理'],
