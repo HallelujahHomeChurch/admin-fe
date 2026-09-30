@@ -33,7 +33,7 @@ const english = {
  assign: 'Assign or transfer to', updateAssignment: 'Update assignment', activeWork: 'Open cases', mine: 'My cases', search: 'Name, email or case reference', find: 'Search',
  workQueue: 'Work queue', allWork: 'All work', manualFilter: 'Manual review', informationFilter: 'Waiting for information',
  assignee: 'Assignee', unassigned: 'Unassigned', waiting: 'Waiting', identityChecked: 'Identity verified at',
- awaitConfirmation: 'Waiting for the requester to confirm account erasure.', exceptions: 'Exclusions or retention exceptions are recorded. Review the checked scope and reply below.',
+ awaitConfirmation: 'Waiting for the requester to confirm account erasure.', coverageNeedsReview: 'Some coverage results need verification. Check the scope and evidence before treating this case as complete.', exceptions: 'Exclusions or retention exceptions are recorded. Review the checked scope and reply below.',
  diagnostics: 'Technical diagnostics', otherReason: 'Review the recorded response or diagnostics.', updated: 'Case updated',
  notifications: 'Applicant notifications', automaticRetry: 'Automatic retry', notificationExpired: 'Notification expired. Contact the maintainer to arrange follow-up.',
  notificationStates: { queued: 'Accepted by delivery service; delivery is not confirmed.', pending: 'Waiting to send', retrying: 'Delivery handoff failed; an automatic retry is scheduled.', expired: 'Expired', superseded: 'Replaced by a newer notification' },
@@ -74,7 +74,7 @@ const traditional = {
  assign: '指派或移交給', updateAssignment: '更新承辦人', activeWork: '未結案件', mine: '我承辦的案件', search: '姓名、電子郵件或案件編號', find: '搜尋',
  workQueue: '待辦篩選', allWork: '全部待辦', manualFilter: '待人工查核', informationFilter: '待申請人補件',
  assignee: '承辦人', unassigned: '尚未指派', waiting: '已等待', identityChecked: '身分確認時間',
- awaitConfirmation: '等待申請人確認帳戶刪除。', exceptions: '本案記錄了排除或保留例外，請核對下方查核範圍與處理說明。',
+ awaitConfirmation: '等待申請人確認帳戶刪除。', coverageNeedsReview: '部分涵蓋結果尚待核對，請確認範圍與證據，不要將它視為完整查核。', exceptions: '本案記錄了排除或保留例外，請核對下方查核範圍與處理說明。',
  diagnostics: '技術診斷', otherReason: '請查看處理說明或技術診斷。', updated: '案件已更新',
  notifications: '申請人通知', automaticRetry: '自動重試時間', notificationExpired: '通知已到期，請聯絡維護者安排後續通知。',
  notificationStates: { queued: '投遞服務已受理，尚未確認送達。', pending: '等待發送', retrying: '交付投遞服務失敗，已排程自動重試。', expired: '已到期', superseded: '已由較新的通知取代' },
@@ -87,8 +87,31 @@ const simplified = JSON.parse(tw2s(JSON.stringify(traditional))) as typeof tradi
 export const dsrText = (locale: string) => locale === 'en' ? english : locale === 'zh-Hans' ? simplified : traditional
 
 export function hasDSRExceptions(request: DSRRequest) {
- // ponytail: reason-code fallback; use structured retention scope when owner contracts expose it.
- return request.executions?.some(execution => execution.status === 'not_applicable' || execution.result_summary.reason_codes?.some(code => /RETAIN|PARTIAL|EXCEPTION|OUT_OF_SCOPE/i.test(code))) === true
+ // Legacy contracts have no typed coverage; recognize only existing owner reasons.
+ return request.executions?.some(execution => ['retained', 'out_of_scope'].includes(execution.result_summary.review_outcome ?? '') || execution.result_summary.reason_codes?.some(isExceptionReason)) === true
+}
+
+const exceptionReasons = new Set([
+ 'DSR_REQUEST_OUT_OF_SCOPE', 'ordinary_receipt_retention', 'audit_retained',
+ 'central_audit_outbox_retained', 'shared_operations_retained', 'relationship_attribution_retained',
+ 'reservation_history_retained', 'reservation_attribution_retained', 'processing_restriction_retained',
+ 'dsr_action_result_retained',
+])
+function isExceptionReason(code: string) {
+ return exceptionReasons.has(code)
+}
+
+export function hasUnverifiedDSRCoverage(request: DSRRequest) {
+ return request.executions?.some(execution => {
+  const summary = execution.result_summary
+  const codes = summary.reason_codes ?? []
+  const hasTypedCoverage = summary.coverage_state !== undefined || summary.review_outcome !== undefined
+  const verifiedCoverage = summary.coverage_state === 'complete' && summary.review_scope?.trim()
+   && ['no_records', 'fulfilled', 'retained', 'out_of_scope'].includes(summary.review_outcome ?? '')
+   && (summary.review_outcome !== 'no_records' || !summary.record_count)
+  return (hasTypedCoverage && !verifiedCoverage) || codes.some(code => !isExceptionReason(code) && /RETAIN|RETENTION|PARTIAL|EXCEPTION|OUT_OF_SCOPE|MANUAL_REVIEW|UNAVAILABLE|UNRESOLVED/i.test(code))
+   || (execution.status === 'not_applicable' && !verifiedCoverage && (codes.length === 0 || codes.some(code => !isExceptionReason(code))))
+ }) === true
 }
 
 export function dsrEventLabel(locale: string, event: string) {

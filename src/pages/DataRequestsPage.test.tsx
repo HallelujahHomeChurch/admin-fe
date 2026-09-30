@@ -445,3 +445,19 @@ it('does not infer a deadline or decision from a legacy processing case',async()
  expect(await screen.findByText('Decision deadline needs verification')).toBeInTheDocument()
  expect(screen.getByText('Receipt time needs verification')).toBeInTheDocument()
 })
+
+it('shows an unverified non-applicable result without inventing a retention exception', async () => {
+ api.getDSRRequest.mockResolvedValue({ ...request, status: 'completed', executions: [{ owner: 'notification', action: 'restrict_processing', status: 'not_applicable', attempt_count: 1, result_summary: { reason_codes: ['legacy_retained_unknown_reason'] } }] })
+ renderPage()
+ await openRequest()
+ expect(await screen.findByText('Some coverage results need verification. Check the scope and evidence before treating this case as complete.')).toBeInTheDocument()
+ expect(screen.queryByText(/Exclusions or retention exceptions are recorded/)).not.toBeInTheDocument()
+})
+
+it.each(['succeeded', 'not_applicable'] as const)('keeps unknown coverage visible for %s despite a recognized result', async status => {
+ api.getDSRRequest.mockResolvedValue({ ...request, status: 'completed', executions: [{ owner: 'notification', action: 'restrict_processing', status, attempt_count: 1, result_summary: { reason_codes: ['ordinary_receipt_retention', 'legacy_retained_unknown_reason'] } }] })
+ renderPage()
+ await openRequest()
+ expect(await screen.findByText('Some coverage results need verification. Check the scope and evidence before treating this case as complete.')).toBeInTheDocument()
+ expect(screen.getByText(/Exclusions or retention exceptions are recorded/)).toBeInTheDocument()
+})

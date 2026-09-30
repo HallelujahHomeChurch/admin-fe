@@ -1,7 +1,7 @@
 import { Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
 import type { DSRAssignee, DSRRequest } from '../lib/api'
-import { dsrText, hasDSRExceptions, nextDSRAction } from './dsr-guidance'
+import { dsrText, hasDSRExceptions, hasUnverifiedDSRCoverage, nextDSRAction } from './dsr-guidance'
 
 export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave }: { request: DSRRequest; locale: string; canManage: boolean; assignees: DSRAssignee[]; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean }) => Promise<boolean> }) {
  const t = dsrText(locale)
@@ -23,6 +23,7 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
  return <div className="page-stack">
   <div role="status"><strong>{t.next}</strong><p>{nextDSRAction(request,locale)}</p></div>
   {hasDSRExceptions(request) ? <p className="dsr-exceptions" role="status">{t.exceptions}</p> : null}
+  {hasUnverifiedDSRCoverage(request) ? <p className="dsr-exceptions" role="status">{t.coverageNeedsReview}</p> : null}
   <dl className="data-request-facts">
    <div><dt>{t.assignee}</dt><dd>{request.assignee?.name ?? (request.assigned_to ? t.unavailable : t.unassigned)}</dd></div>
    <div><dt>{t.received}</dt><dd>{request.received_at ? <time dateTime={request.received_at}>{new Date(request.received_at).toLocaleString(locale)}</time> : t.receiptPending}</dd></div>
