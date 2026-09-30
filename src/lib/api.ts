@@ -161,7 +161,7 @@ export type DSRRequest = {
   request_type: DSRRequestType
   status: DSRRequestStatus
   identity_verified_at?: string
-  external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending' | 'verified'; authority_state: 'not_required' | 'pending' | 'verified'; created_by: string; verification?: { identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string; verified_by: string; verified_at: string } }
+  external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending' | 'verified'; authority_state: 'not_required' | 'pending' | 'verified'; created_by: string; fulfilment?: Omit<DSRExternalFulfilmentInput, 'version'> & { recorded_by: string; recorded_at: string }; verification?: { identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string; verified_by: string; verified_at: string } }
   approved_at?: string
   decision_public_response?: string
   rejected_reason_code?: string
@@ -173,6 +173,8 @@ export type DSRRequest = {
   executions?: DSRExecution[]
   events?: DSREvent[]
 }
+
+export type DSRExternalFulfilmentInput = { version: number; coverage_state: 'complete'; outcome: 'no_records' | 'fulfilled' | 'retained' | 'out_of_scope'; review_scope: string; action_evidence_ref: string; reason_ref?: string; public_response: string; delivery_evidence_ref: string; safe_delivery_confirmed: true }
 
 export type DSRExternalVerificationInput = { version: number; identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string }
 
@@ -396,6 +398,10 @@ export class AdminApi {
     const result = await this.request<{ assignees: DSRAssignee[] }>('/admin/dsr/assignees', { signal })
     return result.assignees
   }
+
+  fulfilExternalDSRRequest(requestID: string, input: DSRExternalFulfilmentInput) {
+ return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-fulfilment`, { method: 'POST', body: input })
+ }
 
   verifyExternalDSRRequest(requestID: string, input: DSRExternalVerificationInput) {
  return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-verification`, { method: 'POST', body: input })

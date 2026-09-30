@@ -2,8 +2,9 @@ import type { DSRRequest, DSRChecklistItemInput } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ fulfilTitle: 'Record manual fulfilment', fulfilConfirmTitle: 'Record completed manual work and delivery?', fulfilConfirm: 'Record completion', fulfilHelp: 'Record only fully checked scope and work already performed, with the exact public reply already safely delivered. This closes the case; it does not perform the action or send mail. Incomplete coverage stays open.', manualOutcome: 'Manual review result', externalScope: 'Checked external scope', actionProof: 'Action evidence reference', decisionProof: 'Decision or retention evidence reference', deliveredReply: 'Delivered public reply', deliveryProof: 'Safe delivery receipt reference', scopeAck: 'I fully checked the declared scope.', deliveryAck: 'I already completed safe delivery to the verified requester or authorized proxy.',
  verifyTitle: 'Record identity verification', verifyConfirmTitle: 'Record external identity verification?', verifyConfirm: 'Record verification', verifyHelp: 'Confirm that you manually checked the original identity, exact data subject and any proxy mandate. Save restricted references only. This does not bind an account, perform data actions or confirm delivery.', identityProof: 'Identity evidence reference', subjectProof: 'Data subject evidence reference', authorityProof: 'Proxy mandate evidence reference', authorityVerified: 'Proxy authority verified', cancel: 'Cancel',
- identityPending: 'Identity verification pending', authority: 'Proxy authority', authorityPending: 'Proxy authority verification pending', externalSource: 'Restricted source reference', externalContact: 'Contact and deliver replies manually through the restricted source reference. This case does not send automatic mail.', externalReview: 'Verify the original receipt, requester identity and proxy authority through the restricted source reference. Record verified evidence here; external fulfilment still needs the next review stage.',
+ identityPending: 'Identity verification pending', authority: 'Proxy authority', authorityPending: 'Proxy authority verification pending', externalSource: 'Restricted source reference', externalContact: 'Contact and deliver replies manually through the restricted source reference. This case does not send automatic mail.', externalReview: 'Verify the original receipt, requester identity and proxy authority through the restricted source reference. Then complete the declared scope and safe manual delivery before recording fulfilment.',
  accountSource: 'View the exact account', replyDraft: 'Draft from saved review results', replyDraftHelp: 'Check and edit this summary. The saved public explanations are included by the server; private evidence is never copied. This does not perform or verify the requested action.', replyDraftHeading: 'Recorded review results:', replyContact: 'For clarification or follow-up, contact support@alive.org.tw.',
  reviewEvidenceRequired: 'Save complete evidence for every required check before recording success. Missing or unsupported checklists need maintainer support.',
  refusalPending: 'The public reason for this legacy refusal needs verification. Confirm the recorded decision and next steps through support@alive.org.tw; do not invent a historical reason.',
@@ -53,8 +54,9 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ fulfilTitle: '記錄人工履行', fulfilConfirmTitle: '記錄已完成的人工處理及交付？', fulfilConfirm: '記錄完成', fulfilHelp: '只記錄已完整查核的範圍、實際完成的動作，以及已安全交付的確切公開回覆。此操作會結案，不會執行動作或寄信；涵蓋不完整時請保持待處理。', manualOutcome: '人工查核結果', externalScope: '已查核的外部申請範圍', actionProof: '實際動作證據參照', decisionProof: '決定或保留理由證據參照', deliveredReply: '已交付的公開回覆', deliveryProof: '安全交付收據參照', scopeAck: '我已完整查核所聲明的範圍。', deliveryAck: '我已完成向經驗證的本人或授權代理人安全交付。',
  verifyTitle: '記錄身分驗證', verifyConfirmTitle: '記錄外部申請的身分驗證？', verifyConfirm: '確認記錄', verifyHelp: '確認已人工核對原始身分、確切資料當事人及必要的代理授權。只儲存受限證據參照；不會綁定帳號、執行資料動作或確認交付。', identityProof: '身分證據參照', subjectProof: '資料當事人證據參照', authorityProof: '代理授權證據參照', authorityVerified: '代理授權已確認', cancel: '取消',
- identityPending: '身分驗證待完成', authority: '代理授權', authorityPending: '代理授權待確認', externalSource: '受限的原始收件參照', externalContact: '請透過受限的原始收件參照人工聯絡及交付回覆；此案件不會自動寄信。', externalReview: '透過受限的原始收件參照核對實際收件、本人身分及代理授權。帳號綁定與外部申請的履行仍需要下一階段功能。',
+ identityPending: '身分驗證待完成', authority: '代理授權', authorityPending: '代理授權待確認', externalSource: '受限的原始收件參照', externalContact: '請透過受限的原始收件參照人工聯絡及交付回覆；此案件不會自動寄信。', externalReview: '透過受限的原始收件參照核對實際收件、本人身分及代理授權，再完成聲明範圍的處理與安全人工交付，最後記錄履行結果。',
  accountSource: '檢視此帳號', replyDraft: '從已儲存查核建立草稿', replyDraftHelp: '請核對並修改摘要。伺服器會加入已儲存的公開說明，不會複製內部證據；建立草稿不會執行或驗證申請的動作。', replyDraftHeading: '已記錄的查核結果：', replyContact: '若需釐清或後續協助，請聯絡 support@alive.org.tw。',
  reviewEvidenceRequired: '必查項目須先儲存完整證據才能記錄成功。清單缺少或尚未支援時，請聯絡維護者確認。',
  refusalPending: '這筆舊申請的公開拒絕理由尚待核對。請透過 support@alive.org.tw 確認決定與下一步，不得補造歷史理由。',
@@ -108,7 +110,7 @@ export const dsrText = (locale: string) => locale === 'en' ? english : locale ==
 
 export function hasDSRExceptions(request: DSRRequest) {
  // Legacy contracts have no typed coverage; recognize only existing owner reasons.
- return request.executions?.some(execution => ['retained', 'out_of_scope'].includes(execution.result_summary.review_outcome ?? '') || execution.result_summary.reason_codes?.some(isExceptionReason)) === true
+ return ['retained', 'out_of_scope'].includes(request.external_intake?.fulfilment?.outcome ?? '') || request.executions?.some(execution => ['retained', 'out_of_scope'].includes(execution.result_summary.review_outcome ?? '') || execution.result_summary.reason_codes?.some(isExceptionReason)) === true
 }
 
 const exceptionReasons = new Set([
@@ -122,6 +124,10 @@ function isExceptionReason(code: string) {
 }
 
 export function hasUnverifiedDSRCoverage(request: DSRRequest) {
+ if (request.external_intake && request.status === 'completed') {
+  const proof = request.external_intake.fulfilment
+  if (!proof || proof.coverage_state !== 'complete' || !['no_records', 'fulfilled', 'retained', 'out_of_scope'].includes(proof.outcome) || proof.safe_delivery_confirmed !== true) return true
+ }
  return request.executions?.some(execution => {
   const summary = execution.result_summary
   const codes = summary.reason_codes ?? []
@@ -142,7 +148,7 @@ export function dsrEventLabel(locale: string, event: string) {
 export function nextDSRAction(request: DSRRequest, locale: string) {
  const t = dsrText(locale)
  if (['completed','rejected','cancelled'].includes(request.status)) return t.closed
- if (request.external_intake) return t.externalReview
+ if (request.external_intake) return request.information_requested ? t.information : request.external_intake.identity_state === 'verified' ? t.fulfilHelp : t.externalReview
  if (request.request_type === 'erasure' && request.status === 'submitted') return t.awaitConfirmation
  if (request.request_type==='restrict_processing' && request.plan_version!==1) return t.legacyScope
  if (request.information_requested) return t.information

@@ -244,6 +244,8 @@ export class MockAdminApi {
 
   async listDSRAssignees() { return [{ id: users[0].id, name: `${users[0].first_name} ${users[0].last_name}` }] }
 
+  async fulfilExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
+
   async verifyExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
 
   async assignDSRRequest(requestID: string, version: number, assignedTo: string | null) {
