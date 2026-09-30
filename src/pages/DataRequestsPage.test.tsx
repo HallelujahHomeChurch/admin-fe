@@ -371,3 +371,10 @@ it('does not request information from a deactivated erasure account', async () =
   await userEvent.click(within(screen.getByRole('dialog')).getByLabelText('Outcome'))
   expect(screen.queryByRole('option', { name: 'Need information from requester' })).not.toBeInTheDocument()
 })
+
+it('shows frozen restriction purposes and flags legacy scope for review', async () => {
+ api.getDSRRequest.mockResolvedValue({...request,request_type:'restrict_processing',plan_version:1,scope_targets:['subscriptions']})
+ renderPage()
+ await userEvent.click(await screen.findByRole('button',{name:/019c-request-1/}))
+ expect(await screen.findByText('Newsletter subscriptions only; Web Push remains active')).toBeInTheDocument()
+})

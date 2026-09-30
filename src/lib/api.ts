@@ -111,6 +111,8 @@ export type DSRAttachment = {
 }
 
 export type DSRRequest = {
+  scope_targets?: string[]
+  plan_version?: number
   notifications?: { event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string }[]
   requester?: { id: string; name: string; email: string } | null
   assigned_to?: string
