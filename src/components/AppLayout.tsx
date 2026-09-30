@@ -46,7 +46,7 @@ export function AppLayout() {
 	const { capabilities, profile, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
-  const displayName = displayAccountName(profile, 'Admin')
+  const displayName = displayAccountName(profile, messages.memberFallback)
   const runtimeConfig = readRuntimeConfig()
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
   const mobileTitle = mobileTitleKey ? messages[mobileTitleKey] : null

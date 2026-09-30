@@ -1,3 +1,4 @@
+import { displayAccountName } from '../lib/account-display'
 import { Field, Select } from '@hallelujahhomechurch/ui'
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -100,7 +101,7 @@ export function CampaignDeliveryFields<T extends CampaignTarget | NotificationTa
           {value.userIds.map((userId) => {
             const user = selectedUsers[userId]
             const label = user?.email ?? userId
-            const name = user ? [user.first_name, user.last_name].filter(Boolean).join(' ') : ''
+            const name = user ? displayAccountName(user, messages.memberFallback) : ''
             return <div key={userId} className="campaign-selected-user">
               <span><strong>{label}</strong>{name ? <small>{name}</small> : null}</span>
               {canManageUsers ? <button type="button" aria-label={`${messages.remove} ${label}`} onClick={() => onChange({ ...value, userIds: value.userIds.filter((id) => id !== userId) })}>
@@ -124,7 +125,7 @@ export function CampaignDeliveryFields<T extends CampaignTarget | NotificationTa
                 onChange({ ...value, userIds: event.target.checked ? [...value.userIds, user.id] : value.userIds.filter((id) => id !== user.id) })
               }}
             />
-            <span><strong>{user.email}</strong><small>{[user.first_name, user.last_name].filter(Boolean).join(' ')}</small></span>
+            <span><strong>{user.email}</strong><small>{displayAccountName(user, messages.memberFallback)}</small></span>
           </label>
         })}
         {!users.length && !loadError ? <span className="campaign-user-empty">{messages.noUsers}</span> : null}

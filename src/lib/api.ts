@@ -15,6 +15,7 @@ const refreshCoordinator = createRefreshCoordinator()
 export type Profile = {
   id: string
   email: string
+  nickname?: string
   first_name?: string
   last_name?: string
   avatar_url?: string
@@ -35,6 +36,7 @@ export type AdminCapabilities = { dsr: { enabled: boolean } }
 export type AdminUserSummary = {
   id: string
   email: string
+  nickname?: string
   first_name?: string
   last_name?: string
   avatar_url?: string
@@ -71,7 +73,7 @@ export type AdminUserListResponse = {
   per_page: number
 }
 
-export type MembershipDirectoryUser = Pick<AdminUserSummary, 'id' | 'email' | 'first_name' | 'last_name'>
+export type MembershipDirectoryUser = Pick<AdminUserSummary, 'id' | 'email' | 'nickname' | 'first_name' | 'last_name'>
 export type MembershipDirectoryUserList = {
   users: MembershipDirectoryUser[]
   total: number
