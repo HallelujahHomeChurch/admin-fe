@@ -3,6 +3,8 @@ import { tw2s } from '../lib/zh-hans'
 
 const english = {
  reviewEvidenceRequired: 'Save complete evidence for every required check before recording success. Missing or unsupported checklists need maintainer support.',
+ refusalPending: 'The public reason for this legacy refusal needs verification. Confirm the recorded decision and next steps through support@alive.org.tw; do not invent a historical reason.',
+ refusalHelp: 'Explain the specific refusal reason and available next steps. Keep private evidence and third-party information out of this public reply; email only links to the recorded decision.',
  received: 'Received at', receiptPending: 'Receipt time needs verification', decision: 'Decision recorded at', decisionPending: 'Decision record needs verification', due: 'Decision deadline', duePending: 'Decision deadline needs verification', finished: 'Processing completed at', notificationSeparate: 'A recorded decision does not confirm notification delivery.',
  confirmedScope: 'Confirmed restriction purposes', legacyScope: 'Legacy restriction: scope was not confirmed. Ask the requester to confirm purposes before any action. Started steps require individual review; do not retry them or replace the plan automatically.',
  restrictionTargets: { subscriptions: 'Newsletter subscriptions only; Web Push remains active', membership: 'Revoke verified and unit membership, roles and responsibilities', personalized_bulletins: 'Stop personalized bulletin access', website_content: 'Manual website content review' },
@@ -45,6 +47,8 @@ const english = {
 }
 const traditional = {
  reviewEvidenceRequired: '必查項目須先儲存完整證據才能記錄成功。清單缺少或尚未支援時，請聯絡維護者確認。',
+ refusalPending: '這筆舊申請的公開拒絕理由尚待核對。請透過 support@alive.org.tw 確認決定與下一步，不得補造歷史理由。',
+ refusalHelp: '說明具體拒絕理由與可採取的下一步。公開回覆不得包含私有證據或第三人資訊；郵件只提供查看決定的連結。',
  received: '實際收件時間', receiptPending: '收件時間待核對', decision: '准駁紀錄時間', decisionPending: '准駁紀錄待核對', due: '准駁期限', duePending: '准駁期限待核對', finished: '執行完成時間', notificationSeparate: '准駁紀錄不代表通知已送達，請另核對通知狀態。',
  confirmedScope: '已確認的限制用途', legacyScope: '舊限制案件尚未確認範圍。先請本人確認用途；已開始的步驟須逐案核對，不可自動重試或改寫原計劃。',
  restrictionTargets: { subscriptions: '只停止電子報訂閱，Web Push 保持啟用', membership: '撤銷認證會員、單位成員身分、角色及職責', personalized_bulletins: '停止個人化週報存取', website_content: '人工查核指定的網站內容' },

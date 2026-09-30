@@ -348,12 +348,15 @@ export class MockAdminApi {
     return structuredClone(request)
   }
 
-  async rejectDSRRequest(requestID: string, version: number, reasonCode: string) {
+  async rejectDSRRequest(requestID: string, version: number, reasonCode: string, publicResponse: string) {
     if (!['DSR_IDENTITY_UNVERIFIED', 'DSR_REQUEST_OUT_OF_SCOPE', 'DSR_REQUEST_DUPLICATE', 'DSR_REQUEST_INVALID'].includes(reasonCode)) throw dsrInvalid()
+    if (!publicResponse.trim() || [...publicResponse].length > 4000 || publicResponse.includes('\0')) throw dsrInvalid()
     const request = this.findDSRRequest(requestID)
     if (request.version !== version || !['submitted', 'in_review'].includes(request.status)) throw dsrConflict()
+    request.decision_at = new Date().toISOString()
     request.status = 'rejected'
     request.version++
+    request.decision_public_response = publicResponse.trim()
     request.rejected_reason_code = reasonCode
     request.events?.push({ actor_type: 'administrator', action: 'rejected', reason_code: reasonCode, created_at: now })
     return structuredClone(request)
