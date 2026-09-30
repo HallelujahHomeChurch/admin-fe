@@ -58,6 +58,32 @@ beforeEach(() => {
 })
 
 describe('DataRequestsPage', () => {
+  it('builds a saved-outcome draft while preserving operator edits',async()=>{
+    api.getDSRRequest.mockResolvedValue(resolvableRequest)
+    renderPage();await openRequest();await userEvent.click(screen.getByRole('button',{name:'Resolve'}))
+    const dialog=await screen.findByRole('dialog',{name:'Resolve owner execution'})
+    await userEvent.click(within(dialog).getByRole('button',{name:'Draft from saved review results'}))
+    const response=within(dialog).getByLabelText('Result for requester')
+    expect((response as HTMLTextAreaElement).value).toContain('Requested action fulfilled')
+    await userEvent.clear(response);await userEvent.type(response,'My reviewed response')
+    expect(within(dialog).getByRole('button',{name:'Draft from saved review results'})).toBeDisabled()
+    expect(response).toHaveValue('My reviewed response')
+  })
+  it('provides an exact-subject account link only with account read permission',async()=>{
+    permissions=['dsr:read','users:read']
+    api.getDSRRequest.mockResolvedValue({...request,requester:{id:'subject/uuid',name:'Same Name',email:'subject@example.test'}})
+    renderPage();await openRequest()
+    const link=screen.getByRole('link',{name:'View the exact account'})
+    expect(link).toHaveAttribute('href','/users/subject%2Fuuid')
+    expect(link).toHaveAttribute('target','_blank')
+    expect(link).toHaveAttribute('rel','noopener noreferrer')
+  })
+  it('does not infer an account link from email or without permission',async()=>{
+    api.getDSRRequest.mockResolvedValue({...request,requester:{id:'subject/uuid',name:'Same Name',email:'subject@example.test'}})
+    renderPage();await openRequest()
+    expect(screen.queryByRole('link',{name:'View the exact account'})).not.toBeInTheDocument()
+  })
+
   it('hides DSR when capability is false even with permission', () => {
     dsrEnabled = false
     renderPage()

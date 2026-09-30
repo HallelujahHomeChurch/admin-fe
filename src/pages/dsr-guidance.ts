@@ -2,6 +2,7 @@ import type { DSRRequest, DSRChecklistItemInput } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ accountSource: 'View the exact account', replyDraft: 'Draft from saved review results', replyDraftHelp: 'Check and edit this summary. The saved public explanations are included by the server; private evidence is never copied. This does not perform or verify the requested action.', replyDraftHeading: 'Recorded review results:', replyContact: 'For clarification or follow-up, contact support@alive.org.tw.',
  reviewEvidenceRequired: 'Save complete evidence for every required check before recording success. Missing or unsupported checklists need maintainer support.',
  refusalPending: 'The public reason for this legacy refusal needs verification. Confirm the recorded decision and next steps through support@alive.org.tw; do not invent a historical reason.',
  refusalHelp: 'Explain the specific refusal reason and available next steps. Keep private evidence and third-party information out of this public reply; email only links to the recorded decision.',
@@ -49,6 +50,7 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ accountSource: '檢視此帳號', replyDraft: '從已儲存查核建立草稿', replyDraftHelp: '請核對並修改摘要。伺服器會加入已儲存的公開說明，不會複製內部證據；建立草稿不會執行或驗證申請的動作。', replyDraftHeading: '已記錄的查核結果：', replyContact: '若需釐清或後續協助，請聯絡 support@alive.org.tw。',
  reviewEvidenceRequired: '必查項目須先儲存完整證據才能記錄成功。清單缺少或尚未支援時，請聯絡維護者確認。',
  refusalPending: '這筆舊申請的公開拒絕理由尚待核對。請透過 support@alive.org.tw 確認決定與下一步，不得補造歷史理由。',
  refusalHelp: '說明具體拒絕理由與可採取的下一步。公開回覆不得包含私有證據或第三人資訊；郵件只提供查看決定的連結。',
@@ -150,7 +152,7 @@ const reviewEnglish = {
  help: 'Record the exact checked source and evidence. Saving a draft does not finish the case. Only fully checked requirements can be completed.', unsupported: 'This review scope needs maintainer support. Refresh the case before completing it.',
  coverageLabels: ['Fully checked scope', 'Only partly checked', 'Unable to check'], outcomeLabels: ['No records found', 'Requested action fulfilled', 'Records retained', 'Outside the agreed scope', 'Still unresolved'],
  scopes: {
-  'account-correction': ['Account correction', 'Verify the exact requested fields and apply the correction through the account management page before recording success.'],
+  'account-correction': ['Account correction', 'Verify the exact fields and apply the correction through the function that owns the data before recording success. The account link is read-only; keep unsupported changes unresolved and contact the maintainer.'],
   'website-content': ['Website content', 'Check the exact content locations supplied by the requester, including originals, revisions and published content. Do not infer identity from a matching name.'],
   'provider-profile': ['Additional provider profile', 'Check provider profile fields not included in the automatic export. Exclude credentials and third-party information.'],
   'session-history': ['Additional session history', 'Check historical session metadata not covered by the export. An unavailable source is unresolved, not no records.'],
@@ -163,7 +165,7 @@ const reviewTraditional: typeof reviewEnglish = {
  help: '記錄實際查核的資料位置與證據。儲存草稿不會結案；必查範圍完整確認後才能完成。', unsupported: '此查核範圍需要維護者協助，請重新載入案件後再確認完成。',
  coverageLabels: ['已完整確認此範圍', '僅確認部分範圍', '無法查核'], outcomeLabels: ['確認無資料', '已完成要求的動作', '保留資料', '不在約定範圍內', '仍待處理'],
  scopes: {
-  'account-correction': ['帳號資料更正', '核對要求更正的確切欄位，先透過帳號管理頁實際更正，再記錄成功。'],
+  'account-correction': ['帳號資料更正', '核對要求更正的確切欄位，先透過資料所屬功能實際更正，再記錄成功。帳號入口僅供檢視；沒有可用更正功能時保持待處理並聯絡維護者。'],
   'website-content': ['網站內容', '依申請人提供的確切位置查核原始內容、修訂與發布結果，不以同名推測是同一人。'],
   'provider-profile': ['第三方登入的補充個人資料', '查核自動匯出未涵蓋的 provider profile 欄位，排除憑證與第三人資料。'],
   'session-history': ['補充登入歷史', '查核自動匯出未涵蓋的歷史工作階段資料；資料源無法查詢時應保持待處理，不能填無資料。'],
@@ -177,7 +179,7 @@ export const dsrChecklistText = (locale: string) => locale === 'en' ? reviewEngl
 export type DSRReviewDraft = { key: string } & Partial<Omit<DSRChecklistItemInput, 'key'>>
 
 export function validDSRReviewDraft(item: DSRReviewDraft): item is DSRChecklistItemInput {
- return Boolean(item.coverage_state && item.outcome && item.evidence_ref?.trim()
+ return Boolean(item.coverage_state && dsrReviewCoverage.includes(item.coverage_state) && item.outcome && dsrReviewOutcomes.includes(item.outcome) && item.evidence_ref?.trim()
   && (!['no_records', 'fulfilled'].includes(item.outcome) || item.coverage_state === 'complete')
   && (!['retained', 'out_of_scope'].includes(item.outcome) || (item.reason?.trim() && item.public_response?.trim())))
 }
@@ -190,8 +192,25 @@ export function hasCompleteDSRChecklist(request: DSRRequest, owner: string) {
   const matches = items.filter(i => i.key === requirement.key)
   if (matches.length !== 1) return false
   const item = matches[0]
-  return validDSRReviewDraft(item) && item.coverage_state === 'complete' && item.outcome !== 'unresolved'
+  const observed = Date.parse(item.observed_at ?? ''), recorded = Date.parse(item.recorded_at)
+  return Number.isFinite(observed) && Number.isFinite(recorded) && observed <= recorded && recorded <= Date.now() && validDSRReviewDraft(item) && item.coverage_state === 'complete' && item.outcome !== 'unresolved'
    && Boolean(item.reviewed_by && item.recorded_at && item.observed_at && item.recorded_version > 0 && item.recorded_version <= request.version)
    && (item.dataset_keys ?? []).join('\u0000') === (requirement.dataset_keys ?? []).join('\u0000')
  })
+}
+
+// Use recorded outcomes only; the server composes saved public explanations once.
+export function dsrReplyDraft(request: DSRRequest, owner: string, locale: string): string | undefined {
+ if (!hasCompleteDSRChecklist(request, owner)) return undefined
+ const text = dsrText(locale), checklist = dsrChecklistText(locale)
+ const lines = request.review_requirements!.filter(r => r.execution_owner === owner).map(requirement => {
+  const item = request.review_items!.find(i => i.execution_owner === owner && i.key === requirement.key)!
+  return `${checklist.scopes[requirement.key as keyof typeof checklist.scopes][0]}: ${checklist.outcomeLabels[dsrReviewOutcomes.indexOf(item.outcome)]}`
+ })
+ const draft = [text.replyDraftHeading, ...lines, text.replyContact].join('\n')
+ let combined = draft
+ for (const item of request.review_items!.filter(i => i.execution_owner === owner)) {
+  if (item.public_response) combined = `${combined}\n${item.key}: ${item.public_response}`.trim()
+ }
+ return draft.length <= 4000 && Array.from(combined).length <= 4000 ? draft : undefined
 }
