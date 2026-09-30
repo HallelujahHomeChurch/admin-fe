@@ -34,6 +34,8 @@ const retryableRequest: DSRRequest = {
 
 const resolvableRequest: DSRRequest = {
   ...request, id: '019c-request-resolve', status: 'processing',
+  review_requirements: [{ key: 'website-content', execution_owner: 'website_manual' }],
+  review_items: [{ key: 'website-content', execution_owner: 'website_manual', coverage_state: 'complete', outcome: 'fulfilled', evidence_ref: 'Synthetic saved source proof', observed_at: '2026-09-02T01:00:00Z', recorded_at: '2026-09-02T01:01:00Z', reviewed_by: 'admin-1', recorded_version: 6 }],
 }
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })

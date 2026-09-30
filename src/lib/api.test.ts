@@ -302,6 +302,20 @@ describe('AdminApi DSR contract', () => {
     expect(fetcher).toHaveBeenCalledWith('https://account.example.test/admin/dsr/requests/request%2F1', expect.objectContaining({ method: 'GET' }))
   })
 
+  it('saves private checklist inputs with the captured version and no claim side effect', async () => {
+    const requests: Request[] = []
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
+      requests.push(new Request(input, init))
+      return new Response(JSON.stringify({ id: 'request/1', version: 8 }))
+    })
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+    const items = [{ key: 'website-content', coverage_state: 'complete' as const, outcome: 'no_records' as const, evidence_ref: 'Restricted synthetic evidence' }]
+    await api.saveDSRChecklist('request/1', 'website_manual', 7, items)
+    expect(requests[0].url).toBe('https://account.example.test/admin/dsr/requests/request%2F1/checklist')
+    expect(await requests[0].json()).toEqual({ owner: 'website_manual', version: 7, items })
+  })
+
   it('sends exact optimistic DSR mutation bodies', async () => {
     const requests: Request[] = []
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

@@ -114,7 +114,22 @@ export type DSRAttachment = {
 
 export type DSRAssignee = { id: string; name: string }
 
+export type DSRReviewRequirement = { key: string; execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; source_boundary?: string }
+export type DSRChecklistItemInput = {
+  key: string
+  coverage_state: 'complete' | 'partial' | 'unavailable'
+  outcome: 'no_records' | 'fulfilled' | 'retained' | 'out_of_scope' | 'unresolved'
+  evidence_ref: string
+  reason?: string
+  public_response?: string
+  observed_at?: string
+}
+export type DSRReviewItem = DSRChecklistItemInput & { execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; recorded_at: string; reviewed_by: string; recorded_version: number }
+
 export type DSRRequest = {
+  review_requirements?: DSRReviewRequirement[]
+  review_items?: DSRReviewItem[]
+  reviewers?: DSRAssignee[]
   received_at?: string
   received_source?: 'unknown' | 'portal' | 'email' | 'offline'
   decision_at?: string
@@ -391,6 +406,10 @@ export class AdminApi {
 
   discardDSRAttachment(requestID: string, attachmentID: string, version: number) {
     return this.request<{ discarded: boolean }>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/attachments/${encodeURIComponent(attachmentID)}/discard`, { method: 'POST', body: { version } })
+  }
+
+  saveDSRChecklist(requestID: string, owner: 'account' | 'website_manual', version: number, items: DSRChecklistItemInput[]) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/checklist`, { method: 'POST', body: { owner, version, items } })
   }
 
   reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean }) {
