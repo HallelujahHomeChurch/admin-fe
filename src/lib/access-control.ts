@@ -13,6 +13,7 @@ export type AdminCapability = string | ScopedCapability
 
 export const routeCapabilities = {
   '/content/bulletins': 'cms:bulletins:read',
+  '/content/recordings': 'cms:recordings:read',
   '/content/bulletins/investigations': 'cms:bulletins:investigate',
   '/content/news': 'cms:news:read',
   '/content/pages': 'cms:pages:read',
@@ -81,7 +82,7 @@ export function firstAuthorizedAdminRoute(
 ) {
   if (hasPermission(profile, '*')) return '/'
   const routes = [
-    '/content/pages', '/content/news', '/content/bulletins', '/content/bulletins/investigations', '/campaigns',
+    '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', '/content/bulletins/investigations', '/campaigns',
     '/operations/meetings', '/operations/resources', '/operations/reservations',
     '/memberships', '/users', '/access', '/audit', '/operations/media-sync',
     ...(dsrEnabled ? ['/data-requests'] : []),

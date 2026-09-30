@@ -1,4 +1,5 @@
 import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
+import { mockRecordings } from './mock-recordings'
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
@@ -122,6 +123,19 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
+  listRecordings = mockRecordings.listRecordings
+  getRecording = mockRecordings.getRecording
+  listRecordingFiles = mockRecordings.listRecordingFiles
+  createRecording = mockRecordings.createRecording
+  updateRecordingTitle = mockRecordings.updateRecordingTitle
+  setRecordingExposure = mockRecordings.setRecordingExposure
+  publishRecording = mockRecordings.publishRecording
+  unpublishRecording = mockRecordings.unpublishRecording
+  createRecordingUpload = mockRecordings.createRecordingUpload
+  signRecordingPart = mockRecordings.signRecordingPart
+  completeRecordingUpload = mockRecordings.completeRecordingUpload
+  getRecordingUpload = mockRecordings.getRecordingUpload
+  listRecordingUploadedParts = mockRecordings.listRecordingUploadedParts
   async listPublicMeetings(): Promise<PublicMeeting[]> {
     return meetings.filter((item) => item.status === 'active' && item.visibility === 'public').map((item) => ({
       key: item.key, name: item.name, description: item.description, timezone: item.timezone, schedule: structuredClone(item.schedule), durationMinutes: item.durationMinutes,
