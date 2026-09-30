@@ -1,9 +1,9 @@
-import { Button } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
-import type { DSRAssignee, DSRRequest } from '../lib/api'
+import type { DSRAssignee, DSRExternalVerificationInput, DSRRequest } from '../lib/api'
 import { dsrText, hasDSRExceptions, hasUnverifiedDSRCoverage, nextDSRAction } from './dsr-guidance'
 
-export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave }: { request: DSRRequest; locale: string; canManage: boolean; assignees: DSRAssignee[]; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean }) => Promise<boolean> }) {
+export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave, onVerify, onReload }: { request: DSRRequest; locale: string; canManage: boolean; assignees: DSRAssignee[]; onReload: () => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean>; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean }) => Promise<boolean> }) {
  const t = dsrText(locale)
  const [assignment, setAssignment] = useState(request.assigned_to ?? '')
  const [assignmentDirty, setAssignmentDirty] = useState(false)
@@ -32,11 +32,13 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
    {request.completed_at ? <div><dt>{t.finished}</dt><dd><time dateTime={request.completed_at}>{new Date(request.completed_at).toLocaleString(locale)}</time></dd></div> : null}
    <div><dt>{t.identityChecked}</dt><dd>{request.identity_verified_at ? <time dateTime={request.identity_verified_at}>{new Date(request.identity_verified_at).toLocaleString(locale)}</time> : t.identityPending}</dd></div>
    <div><dt>{t.requester}</dt><dd>{request.requester ? `${request.requester.name} · ${request.requester.email}` : request.external_intake?.requester_label ?? t.unavailable}</dd></div>
-   {request.external_intake ? <><div><dt>{t.externalSource}</dt><dd>{request.external_intake.evidence_ref}</dd></div>{request.external_intake.authority_state === 'pending' ? <div><dt>{t.authority}</dt><dd>{t.authorityPending}</dd></div> : null}</> : null}
+   {request.external_intake ? <><div><dt>{t.externalSource}</dt><dd>{request.external_intake.evidence_ref}</dd></div>{request.external_intake.requester_kind === 'proxy' ? <div><dt>{t.authority}</dt><dd>{request.external_intake.authority_state === 'verified' ? t.authorityVerified : t.authorityPending}</dd></div> : null}</> : null}
    {request.request_type === 'restrict_processing' ? <div><dt>{t.confirmedScope}</dt><dd>{request.plan_version === 1 && request.scope_targets?.length ? <ul>{request.scope_targets.map(target => <li key={target}>{t.restrictionTargets[target as keyof typeof t.restrictionTargets] ?? `${t.otherReason}: ${target}`}</li>)}</ul> : t.legacyScope}</dd></div> : null}
    <div><dt>{t.description}</dt><dd>{request.description || t.absent}</dd></div>
    {request.request_type === 'correction' ? <><div><dt>{t.current}</dt><dd>{request.current_value || t.absent}</dd></div><div><dt>{t.requested}</dt><dd>{request.requested_value || t.absent}</dd></div></> : null}
   </dl>
+  {canManage && request.external_intake?.identity_state === 'pending' && ['submitted','in_review'].includes(request.status) ? <ExternalVerification request={request} locale={locale} onVerify={onVerify} onReload={onReload} /> : null}
+  {request.external_intake?.verification ? <dl className="data-request-facts"><div><dt>{t.identityProof}</dt><dd>{request.external_intake.verification.identity_evidence_ref}</dd></div><div><dt>{t.subjectProof}</dt><dd>{request.external_intake.verification.subject_evidence_ref}</dd></div>{request.external_intake.verification.authority_evidence_ref ? <div><dt>{t.authorityProof}</dt><dd>{request.external_intake.verification.authority_evidence_ref}</dd></div> : null}</dl> : null}
   {request.external_intake ? <p role="status">{t.externalContact}</p> : null}
   {canManage && !['completed','rejected','cancelled'].includes(request.status) ? <form className="form-stack" onSubmit={async e => { e.preventDefault(); setAssigning(true); try { if (await onAssign(assignmentVersion, assignment || null)) setAssignmentDirty(false) } finally { setAssigning(false) } }}>
    <label>{t.assign}<select value={assignment} onChange={e => { setAssignment(e.target.value); if (!assignmentDirty) setAssignmentVersion(request.version); setAssignmentDirty(true) }}><option value="">{t.unassigned}</option>{request.assigned_to && !assignees.some(staff => staff.id === request.assigned_to) ? <option value={request.assigned_to} disabled>{request.assignee?.name ?? t.unavailable}</option> : null}{assignees.map(staff => <option key={staff.id} value={staff.id}>{staff.name}</option>)}</select></label>
@@ -51,4 +53,36 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
    <Button type="submit" isPending={saving}>{t.claim}</Button>
   </form> : null}
  </div>
+}
+
+function ExternalVerification({ request, locale, onVerify, onReload }: { request: DSRRequest; locale: string; onReload: () => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean> }) {
+ const t = dsrText(locale)
+ const empty = () => ({ version: request.version, identity_evidence_ref: '', subject_evidence_ref: '', authority_evidence_ref: '' })
+ const [proof, setProof] = useState(empty)
+ const [saving, setSaving] = useState(false)
+ const [blocked, setBlocked] = useState(false)
+ const dirty = Boolean(proof.identity_evidence_ref || proof.subject_evidence_ref || proof.authority_evidence_ref)
+ useEffect(() => { if (!dirty) setProof(previous => ({ ...previous, version: request.version })) }, [dirty, request.version])
+ const proxy = request.external_intake?.requester_kind === 'proxy'
+ const fields: ['identity_evidence_ref' | 'subject_evidence_ref' | 'authority_evidence_ref', string][] = [['identity_evidence_ref', t.identityProof], ['subject_evidence_ref', t.subjectProof]]
+ if (proxy) fields.push(['authority_evidence_ref', t.authorityProof])
+ const changed = blocked || proof.version !== request.version
+ async function reload() {
+  setSaving(true)
+  try { if (await onReload()) { setProof(empty()); setBlocked(false) } } finally { setSaving(false) }
+ }
+ async function verify() {
+  if (changed) return
+  setSaving(true)
+  try {
+   const success = await onVerify({ version: proof.version, identity_evidence_ref: proof.identity_evidence_ref.trim(), subject_evidence_ref: proof.subject_evidence_ref.trim(), ...(proxy ? { authority_evidence_ref: proof.authority_evidence_ref.trim() } : {}) })
+   if (success) setProof(empty())
+   else setBlocked(true)
+  } finally { setSaving(false) }
+ }
+ return <section className="form-stack"><h3>{t.verifyTitle}</h3><p>{t.verifyHelp}</p>
+  {fields.map(([key, label]) => <label key={key}>{label}<input maxLength={500} value={proof[key]} onChange={e => setProof(previous => ({ ...previous, [key]: e.target.value }))} /></label>)}
+  {changed ? <div><p role="status">{t.draftChanged}</p><Button variant="secondary" isPending={saving} onPress={reload}>{t.reloadDraft}</Button></div> : null}
+  <AlertDialog trigger={<Button isDisabled={saving || changed || !proof.identity_evidence_ref.trim() || !proof.subject_evidence_ref.trim() || (proxy && !proof.authority_evidence_ref.trim())}>{t.verifyTitle}</Button>} title={t.verifyConfirmTitle} description={t.verifyHelp} confirmLabel={t.verifyConfirm} cancelLabel={t.cancel} onConfirm={verify} />
+ </section>
 }

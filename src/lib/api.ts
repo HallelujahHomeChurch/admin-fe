@@ -161,7 +161,7 @@ export type DSRRequest = {
   request_type: DSRRequestType
   status: DSRRequestStatus
   identity_verified_at?: string
-  external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending'; authority_state: 'not_required' | 'pending'; created_by: string }
+  external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending' | 'verified'; authority_state: 'not_required' | 'pending' | 'verified'; created_by: string; verification?: { identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string; verified_by: string; verified_at: string } }
   approved_at?: string
   decision_public_response?: string
   rejected_reason_code?: string
@@ -173,6 +173,8 @@ export type DSRRequest = {
   executions?: DSRExecution[]
   events?: DSREvent[]
 }
+
+export type DSRExternalVerificationInput = { version: number; identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string }
 
 export type DSRAdminRequestList = {
   requests: DSRRequest[]
@@ -394,6 +396,10 @@ export class AdminApi {
     const result = await this.request<{ assignees: DSRAssignee[] }>('/admin/dsr/assignees', { signal })
     return result.assignees
   }
+
+  verifyExternalDSRRequest(requestID: string, input: DSRExternalVerificationInput) {
+ return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-verification`, { method: 'POST', body: input })
+ }
 
   assignDSRRequest(requestID: string, version: number, assignedTo: string | null) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/assign`, { method: 'POST', body: { version, assigned_to: assignedTo } })
