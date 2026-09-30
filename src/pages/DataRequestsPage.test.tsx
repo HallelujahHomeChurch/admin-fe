@@ -487,3 +487,18 @@ it('preserves a refusal draft after a version conflict and requires explicit rel
  expect(within(dialog).getByLabelText('Result for requester')).toHaveValue('')
  expect(within(dialog).getByRole('button', { name: 'Reject request' })).toBeDisabled()
 })
+
+it('separates observed provider status, check attempts and legacy uncertainty', async () => {
+ api.getDSRRequest.mockResolvedValue({ ...request, notifications: [
+  {event:'rejected',state:'queued',delivery_state:'sent',last_checked_at:'2026-09-30T01:00:00Z'},
+  {event:'information-required',state:'queued',delivery_state:'failed',check_failed:true,last_checked_at:'2026-09-30T02:00:00Z'},
+  {event:'received',state:'queued'},
+ ] })
+ renderPage()
+ await openRequest()
+ expect(screen.getByText('Mail provider accepted the message; recipient receipt/read is not confirmed.')).toBeInTheDocument()
+ expect(screen.getByText('Delivery failed. Follow up without rerunning data processing.')).toBeInTheDocument()
+ expect(screen.getByText('The latest status check failed or its observation window ended; the recorded status may be stale.')).toBeInTheDocument()
+ expect(screen.getByText('Delivery status is unverified; no job receipt was recorded for this notice.')).toBeInTheDocument()
+ expect(screen.getAllByText(/Last status check attempt:/)).toHaveLength(2)
+})
