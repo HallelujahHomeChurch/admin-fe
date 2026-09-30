@@ -19,7 +19,7 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
  const [draftVersion,setDraftVersion] = useState<number | null>(null)
  const [saving,setSaving] = useState(false)
  const canAsk = request.request_type !== 'erasure' || ['submitted','in_review'].includes(request.status)
- const guide = request.request_type === 'access_export' ? t.export : request.request_type === 'correction' ? t.correction : request.request_type === 'erasure' ? t.erasure : t.restriction
+ const guide = request.external_intake ? t.externalReview : request.request_type === 'access_export' ? t.export : request.request_type === 'correction' ? t.correction : request.request_type === 'erasure' ? t.erasure : t.restriction
  return <div className="page-stack">
   <div role="status"><strong>{t.next}</strong><p>{nextDSRAction(request,locale)}</p></div>
   {hasDSRExceptions(request) ? <p className="dsr-exceptions" role="status">{t.exceptions}</p> : null}
@@ -30,12 +30,14 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
    <div><dt>{t.due}</dt><dd>{request.deadline_state === 'confirmed' && request.received_at && request.policy_version && request.decision_due_at ? <time dateTime={request.decision_due_at}>{new Date(request.decision_due_at).toLocaleString(locale)}</time> : t.duePending}</dd></div>
    <div><dt>{t.decision}</dt><dd>{request.decision_at ? <><time dateTime={request.decision_at}>{new Date(request.decision_at).toLocaleString(locale)}</time><p>{t.notificationSeparate}</p></> : t.decisionPending}</dd></div>
    {request.completed_at ? <div><dt>{t.finished}</dt><dd><time dateTime={request.completed_at}>{new Date(request.completed_at).toLocaleString(locale)}</time></dd></div> : null}
-   <div><dt>{t.identityChecked}</dt><dd><time dateTime={request.identity_verified_at}>{new Date(request.identity_verified_at).toLocaleString(locale)}</time></dd></div>
-   <div><dt>{t.requester}</dt><dd>{request.requester ? `${request.requester.name} · ${request.requester.email}` : t.unavailable}</dd></div>
+   <div><dt>{t.identityChecked}</dt><dd>{request.identity_verified_at ? <time dateTime={request.identity_verified_at}>{new Date(request.identity_verified_at).toLocaleString(locale)}</time> : t.identityPending}</dd></div>
+   <div><dt>{t.requester}</dt><dd>{request.requester ? `${request.requester.name} · ${request.requester.email}` : request.external_intake?.requester_label ?? t.unavailable}</dd></div>
+   {request.external_intake ? <><div><dt>{t.externalSource}</dt><dd>{request.external_intake.evidence_ref}</dd></div>{request.external_intake.authority_state === 'pending' ? <div><dt>{t.authority}</dt><dd>{t.authorityPending}</dd></div> : null}</> : null}
    {request.request_type === 'restrict_processing' ? <div><dt>{t.confirmedScope}</dt><dd>{request.plan_version === 1 && request.scope_targets?.length ? <ul>{request.scope_targets.map(target => <li key={target}>{t.restrictionTargets[target as keyof typeof t.restrictionTargets] ?? `${t.otherReason}: ${target}`}</li>)}</ul> : t.legacyScope}</dd></div> : null}
    <div><dt>{t.description}</dt><dd>{request.description || t.absent}</dd></div>
    {request.request_type === 'correction' ? <><div><dt>{t.current}</dt><dd>{request.current_value || t.absent}</dd></div><div><dt>{t.requested}</dt><dd>{request.requested_value || t.absent}</dd></div></> : null}
   </dl>
+  {request.external_intake ? <p role="status">{t.externalContact}</p> : null}
   {canManage && !['completed','rejected','cancelled'].includes(request.status) ? <form className="form-stack" onSubmit={async e => { e.preventDefault(); setAssigning(true); try { if (await onAssign(assignmentVersion, assignment || null)) setAssignmentDirty(false) } finally { setAssigning(false) } }}>
    <label>{t.assign}<select value={assignment} onChange={e => { setAssignment(e.target.value); if (!assignmentDirty) setAssignmentVersion(request.version); setAssignmentDirty(true) }}><option value="">{t.unassigned}</option>{request.assigned_to && !assignees.some(staff => staff.id === request.assigned_to) ? <option value={request.assigned_to} disabled>{request.assignee?.name ?? t.unavailable}</option> : null}{assignees.map(staff => <option key={staff.id} value={staff.id}>{staff.name}</option>)}</select></label>
    {assignmentDirty && assignmentVersion !== request.version ? <div><p role="status">{t.draftChanged}</p><Button variant="secondary" onPress={() => setAssignmentDirty(false)}>{t.reloadDraft}</Button></div> : null}

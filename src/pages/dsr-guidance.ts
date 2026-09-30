@@ -2,6 +2,7 @@ import type { DSRRequest, DSRChecklistItemInput } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ identityPending: 'Identity verification pending', authority: 'Proxy authority', authorityPending: 'Proxy authority verification pending', externalSource: 'Restricted source reference', externalContact: 'Contact and deliver replies manually through the restricted source reference. This case does not send automatic mail.', externalReview: 'Verify the original receipt, requester identity and proxy authority through the restricted source reference. Account binding and external fulfilment need the next review stage.',
  accountSource: 'View the exact account', replyDraft: 'Draft from saved review results', replyDraftHelp: 'Check and edit this summary. The saved public explanations are included by the server; private evidence is never copied. This does not perform or verify the requested action.', replyDraftHeading: 'Recorded review results:', replyContact: 'For clarification or follow-up, contact support@alive.org.tw.',
  reviewEvidenceRequired: 'Save complete evidence for every required check before recording success. Missing or unsupported checklists need maintainer support.',
  refusalPending: 'The public reason for this legacy refusal needs verification. Confirm the recorded decision and next steps through support@alive.org.tw; do not invent a historical reason.',
@@ -51,6 +52,7 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ identityPending: '身分驗證待完成', authority: '代理授權', authorityPending: '代理授權待確認', externalSource: '受限的原始收件參照', externalContact: '請透過受限的原始收件參照人工聯絡及交付回覆；此案件不會自動寄信。', externalReview: '透過受限的原始收件參照核對實際收件、本人身分及代理授權。帳號綁定與外部申請的履行仍需要下一階段功能。',
  accountSource: '檢視此帳號', replyDraft: '從已儲存查核建立草稿', replyDraftHelp: '請核對並修改摘要。伺服器會加入已儲存的公開說明，不會複製內部證據；建立草稿不會執行或驗證申請的動作。', replyDraftHeading: '已記錄的查核結果：', replyContact: '若需釐清或後續協助，請聯絡 support@alive.org.tw。',
  reviewEvidenceRequired: '必查項目須先儲存完整證據才能記錄成功。清單缺少或尚未支援時，請聯絡維護者確認。',
  refusalPending: '這筆舊申請的公開拒絕理由尚待核對。請透過 support@alive.org.tw 確認決定與下一步，不得補造歷史理由。',
@@ -138,6 +140,7 @@ export function dsrEventLabel(locale: string, event: string) {
 export function nextDSRAction(request: DSRRequest, locale: string) {
  const t = dsrText(locale)
  if (['completed','rejected','cancelled'].includes(request.status)) return t.closed
+ if (request.external_intake) return t.externalReview
  if (request.request_type === 'erasure' && request.status === 'submitted') return t.awaitConfirmation
  if (request.request_type==='restrict_processing' && request.plan_version!==1) return t.legacyScope
  if (request.information_requested) return t.information

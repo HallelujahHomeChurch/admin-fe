@@ -160,7 +160,8 @@ export type DSRRequest = {
   id: string
   request_type: DSRRequestType
   status: DSRRequestStatus
-  identity_verified_at: string
+  identity_verified_at?: string
+  external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending'; authority_state: 'not_required' | 'pending'; created_by: string }
   approved_at?: string
   decision_public_response?: string
   rejected_reason_code?: string

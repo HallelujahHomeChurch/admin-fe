@@ -58,6 +58,20 @@ beforeEach(() => {
 })
 
 describe('DataRequestsPage', () => {
+  it('shows unbound external requester and manual contact without false verification or approval',async()=>{
+    const external={...request,requester:null,identity_verified_at:undefined,executions:[],external_intake:{requester_kind:'proxy',requester_label:'Synthetic external proxy',evidence_ref:'Shared mailbox reference 123',identity_state:'pending',authority_state:'pending',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20})
+    api.getDSRRequest.mockResolvedValue(external)
+    renderPage();await openRequest()
+    expect(screen.getAllByText('Synthetic external proxy').length).toBeGreaterThan(0)
+    expect(screen.getByText('Shared mailbox reference 123')).toBeInTheDocument()
+    expect(screen.getByText('Identity verification pending')).toBeInTheDocument()
+    expect(screen.getByText('Proxy authority verification pending')).toBeInTheDocument()
+    expect(screen.getByText('Contact and deliver replies manually through the restricted source reference. This case does not send automatic mail.')).toBeInTheDocument()
+    expect(screen.queryByText('Invalid Date')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Approve'})).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Reject'})).toBeInTheDocument()
+  })
   it('builds a saved-outcome draft while preserving operator edits',async()=>{
     api.getDSRRequest.mockResolvedValue(resolvableRequest)
     renderPage();await openRequest();await userEvent.click(screen.getByRole('button',{name:'Resolve'}))
