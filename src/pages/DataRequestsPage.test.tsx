@@ -183,8 +183,10 @@ describe('DataRequestsPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Reject request' })
     await userEvent.click(within(dialog).getByLabelText('Reason'))
     await userEvent.click(await screen.findByRole('option', { name: 'Invalid request' }))
+    expect(within(dialog).getByRole('button', { name: 'Reject request' })).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText('Result for requester'), 'The requested record needs a reliable source. Contact support to clarify the exact record.')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reject request' }))
-    expect(api.rejectDSRRequest).toHaveBeenCalledWith('019c-request-1', 7, 'DSR_REQUEST_INVALID')
+    expect(api.rejectDSRRequest).toHaveBeenCalledWith('019c-request-1', 7, 'DSR_REQUEST_INVALID', 'The requested record needs a reliable source. Contact support to clarify the exact record.')
   })
 
   it('requires destructive confirmation before erasure approval', async () => {
@@ -462,4 +464,26 @@ it.each(['succeeded', 'not_applicable'] as const)('keeps unknown coverage visibl
  await openRequest()
  expect(await screen.findByText('Some coverage results need verification. Check the scope and evidence before treating this case as complete.')).toBeInTheDocument()
  expect(screen.getByText(/Exclusions or retention exceptions are recorded/)).toBeInTheDocument()
+})
+
+it('preserves a refusal draft after a version conflict and requires explicit reload', async () => {
+ api.rejectDSRRequest.mockImplementationOnce(async () => {
+  api.getDSRRequest.mockResolvedValue({ ...request, version: 8 })
+  throw new ApiError(409, 'changed', 'ACC_DSR_CONFLICT')
+ })
+ renderPage()
+ await openRequest()
+ await userEvent.click(screen.getByRole('button', { name: 'Reject' }))
+ const dialog = await screen.findByRole('dialog', { name: 'Reject request' })
+ await userEvent.click(within(dialog).getByLabelText('Reason'))
+ await userEvent.click(await screen.findByRole('option', { name: 'Invalid request' }))
+ await userEvent.type(within(dialog).getByLabelText('Result for requester'), 'Original public draft')
+ await userEvent.click(within(dialog).getByRole('button', { name: 'Reject request' }))
+ const reload = await within(dialog).findByRole('button', { name: 'Discard draft and load latest case' })
+ expect(within(dialog).getByLabelText('Result for requester')).toHaveValue('Original public draft')
+ expect(within(dialog).getByRole('button', { name: 'Reject request' })).toBeDisabled()
+ expect(api.rejectDSRRequest).toHaveBeenCalledWith(request.id, 7, 'DSR_REQUEST_INVALID', 'Original public draft')
+ await userEvent.click(reload)
+ expect(within(dialog).getByLabelText('Result for requester')).toHaveValue('')
+ expect(within(dialog).getByRole('button', { name: 'Reject request' })).toBeDisabled()
 })

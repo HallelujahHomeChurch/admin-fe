@@ -326,7 +326,7 @@ describe('AdminApi DSR contract', () => {
     const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
 
     await api.approveDSRRequest('request/1', 7)
-    await api.rejectDSRRequest('request/1', 7, 'DSR_REQUEST_INVALID')
+    await api.rejectDSRRequest('request/1', 7, 'DSR_REQUEST_INVALID', 'Specific public refusal reason and next steps')
     await api.retryDSRExecution('request/1', 'website_manual', 7)
     await api.resolveDSRExecution('request/1', 'website_manual', {
       version: 7,
@@ -344,7 +344,7 @@ describe('AdminApi DSR contract', () => {
     ])
     await expect(Promise.all(requests.map((request) => request.clone().json()))).resolves.toEqual([
       { version: 7 },
-      { version: 7, reason_code: 'DSR_REQUEST_INVALID' },
+      { version: 7, reason_code: 'DSR_REQUEST_INVALID', public_response: 'Specific public refusal reason and next steps' },
       { version: 7 },
       { version: 7, action: 'correct', expected_attempt: 2, status: 'not_applicable', reason_codes: ['DSR_REQUEST_OUT_OF_SCOPE'] },
     ])

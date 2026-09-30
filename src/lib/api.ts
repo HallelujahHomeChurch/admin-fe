@@ -153,6 +153,7 @@ export type DSRRequest = {
   status: DSRRequestStatus
   identity_verified_at: string
   approved_at?: string
+  decision_public_response?: string
   rejected_reason_code?: string
   export_expires_at?: string
   submitted_at: string
@@ -420,8 +421,8 @@ export class AdminApi {
     return this.dsrMutation(requestID, 'approve', { version })
   }
 
-  rejectDSRRequest(requestID: string, version: number, reasonCode: string) {
-    return this.dsrMutation(requestID, 'reject', { version, reason_code: reasonCode })
+  rejectDSRRequest(requestID: string, version: number, reasonCode: string, publicResponse: string) {
+    return this.dsrMutation(requestID, 'reject', { version, reason_code: reasonCode, public_response: publicResponse })
   }
 
   retryDSRExecution(requestID: string, owner: DSROwner, version: number) {
@@ -533,7 +534,7 @@ export class AdminApi {
     })
   }
 
-  private dsrMutation(requestID: string, action: 'approve' | 'reject', body: { version: number; reason_code?: string }) {
+  private dsrMutation(requestID: string, action: 'approve' | 'reject', body: { version: number; reason_code?: string; public_response?: string }) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/${action}`, { method: 'POST', body })
   }
 
