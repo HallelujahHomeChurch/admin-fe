@@ -25,6 +25,10 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
   {hasDSRExceptions(request) ? <p className="dsr-exceptions" role="status">{t.exceptions}</p> : null}
   <dl className="data-request-facts">
    <div><dt>{t.assignee}</dt><dd>{request.assignee?.name ?? (request.assigned_to ? t.unavailable : t.unassigned)}</dd></div>
+   <div><dt>{t.received}</dt><dd>{request.received_at ? <time dateTime={request.received_at}>{new Date(request.received_at).toLocaleString(locale)}</time> : t.receiptPending}</dd></div>
+   <div><dt>{t.due}</dt><dd>{request.deadline_state === 'confirmed' && request.received_at && request.policy_version && request.decision_due_at ? <time dateTime={request.decision_due_at}>{new Date(request.decision_due_at).toLocaleString(locale)}</time> : t.duePending}</dd></div>
+   <div><dt>{t.decision}</dt><dd>{request.decision_at ? <><time dateTime={request.decision_at}>{new Date(request.decision_at).toLocaleString(locale)}</time><p>{t.notificationSeparate}</p></> : t.decisionPending}</dd></div>
+   {request.completed_at ? <div><dt>{t.finished}</dt><dd><time dateTime={request.completed_at}>{new Date(request.completed_at).toLocaleString(locale)}</time></dd></div> : null}
    <div><dt>{t.identityChecked}</dt><dd><time dateTime={request.identity_verified_at}>{new Date(request.identity_verified_at).toLocaleString(locale)}</time></dd></div>
    <div><dt>{t.requester}</dt><dd>{request.requester ? `${request.requester.name} · ${request.requester.email}` : t.unavailable}</dd></div>
    {request.request_type === 'restrict_processing' ? <div><dt>{t.confirmedScope}</dt><dd>{request.plan_version === 1 && request.scope_targets?.length ? <ul>{request.scope_targets.map(target => <li key={target}>{t.restrictionTargets[target as keyof typeof t.restrictionTargets] ?? `${t.otherReason}: ${target}`}</li>)}</ul> : t.legacyScope}</dd></div> : null}
