@@ -68,3 +68,18 @@ it('discards only the selected attachment using the latest request version', asy
   expect(api.discardDSRAttachment).toHaveBeenCalledWith('case-1', 'attachment-1', 9)
   await waitFor(() => expect(api.listDSRAttachments).toHaveBeenCalledTimes(2))
 })
+
+it('shows the selectable exact delivery evidence path only for an approved valid clean ZIP', async () => {
+ api.listDSRAttachments.mockResolvedValue([{ ...attachment, status: 'approved' }])
+ const view = mount()
+ const evidence = await screen.findByLabelText('Private evidence reference')
+ expect(evidence).toHaveValue('supplements/attachment-1.zip')
+ expect(evidence).toHaveAttribute('readonly')
+ fireEvent.focus(evidence)
+ expect((evidence as HTMLInputElement).selectionEnd).toBe('supplements/attachment-1.zip'.length)
+ view.unmount()
+ api.listDSRAttachments.mockResolvedValue([{ ...attachment, status: 'approved', scan_status: 'infected' }])
+ mount()
+ await screen.findByText('abc123')
+ expect(screen.queryByLabelText('Private evidence reference')).not.toBeInTheDocument()
+})

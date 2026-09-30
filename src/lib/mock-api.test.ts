@@ -54,7 +54,9 @@ describe('MockAdminApi DSR contract', () => {
 
     await expect(api.resolveDSRExecution(requestID, 'website_manual', { ...input, reasonCodes: ['not-structured'] })).rejects.toMatchObject({ status: 400, code: 'ACC_DSR_INVALID' })
     await expect(api.resolveDSRExecution(requestID, 'website_manual', { ...input, action: 'erase' })).rejects.toMatchObject({ status: 409, code: 'ACC_DSR_CONFLICT' })
-    await expect(api.resolveDSRExecution(requestID, 'website_manual', input)).resolves.toEqual({ resolved: true, request_completed: true })
-    await expect(api.getDSRRequest(requestID)).resolves.toEqual(expect.objectContaining({ status: 'completed', version: 2 }))
+    await expect(api.resolveDSRExecution(requestID, 'website_manual', input)).rejects.toMatchObject({ status: 400, code: 'ACC_DSR_INVALID' })
+    const saved = await api.saveDSRChecklist(requestID, 'website_manual', 1, [{ key: 'website-content', coverage_state: 'complete', outcome: 'fulfilled', evidence_ref: 'Restricted synthetic correction proof' }])
+    await expect(api.resolveDSRExecution(requestID, 'website_manual', { ...input, version: saved.version })).resolves.toEqual({ resolved: true, request_completed: true })
+    await expect(api.getDSRRequest(requestID)).resolves.toEqual(expect.objectContaining({ status: 'completed', version: 3 }))
   })
 })

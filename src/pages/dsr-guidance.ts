@@ -1,7 +1,8 @@
-import type { DSRRequest } from '../lib/api'
+import type { DSRRequest, DSRChecklistItemInput } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ reviewEvidenceRequired: 'Save complete evidence for every required check before recording success. Missing or unsupported checklists need maintainer support.',
  received: 'Received at', receiptPending: 'Receipt time needs verification', decision: 'Decision recorded at', decisionPending: 'Decision record needs verification', due: 'Decision deadline', duePending: 'Decision deadline needs verification', finished: 'Processing completed at', notificationSeparate: 'A recorded decision does not confirm notification delivery.',
  confirmedScope: 'Confirmed restriction purposes', legacyScope: 'Legacy restriction: scope was not confirmed. Ask the requester to confirm purposes before any action. Started steps require individual review; do not retry them or replace the plan automatically.',
  restrictionTargets: { subscriptions: 'Newsletter subscriptions only; Web Push remains active', membership: 'Revoke verified and unit membership, roles and responsibilities', personalized_bulletins: 'Stop personalized bulletin access', website_content: 'Manual website content review' },
@@ -43,6 +44,7 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ reviewEvidenceRequired: '必查項目須先儲存完整證據才能記錄成功。清單缺少或尚未支援時，請聯絡維護者確認。',
  received: '實際收件時間', receiptPending: '收件時間待核對', decision: '准駁紀錄時間', decisionPending: '准駁紀錄待核對', due: '准駁期限', duePending: '准駁期限待核對', finished: '執行完成時間', notificationSeparate: '准駁紀錄不代表通知已送達，請另核對通知狀態。',
  confirmedScope: '已確認的限制用途', legacyScope: '舊限制案件尚未確認範圍。先請本人確認用途；已開始的步驟須逐案核對，不可自動重試或改寫原計劃。',
  restrictionTargets: { subscriptions: '只停止電子報訂閱，Web Push 保持啟用', membership: '撤銷認證會員、單位成員身分、角色及職責', personalized_bulletins: '停止個人化週報存取', website_content: '人工查核指定的網站內容' },
@@ -92,7 +94,7 @@ export function hasDSRExceptions(request: DSRRequest) {
 }
 
 const exceptionReasons = new Set([
- 'DSR_REQUEST_OUT_OF_SCOPE', 'ordinary_receipt_retention', 'audit_retained',
+ 'DSR_REQUEST_OUT_OF_SCOPE', 'DSR_REVIEW_RECORDS_RETAINED', 'ordinary_receipt_retention', 'audit_retained',
  'central_audit_outbox_retained', 'shared_operations_retained', 'relationship_attribution_retained',
  'reservation_history_retained', 'reservation_attribution_retained', 'processing_restriction_retained',
  'dsr_action_result_retained',
@@ -129,4 +131,57 @@ export function nextDSRAction(request: DSRRequest, locale: string) {
  if (['submitted','in_review'].includes(request.status)) return t.review
  if (request.executions?.some(e => e.status === 'manual')) return t.manual
  return t.automatic
+}
+
+export const dsrReviewCoverage = ['complete', 'partial', 'unavailable'] as const
+export const dsrReviewOutcomes = ['no_records', 'fulfilled', 'retained', 'out_of_scope', 'unresolved'] as const
+const reviewEnglish = {
+ title: 'Manual review evidence', coverage: 'Coverage', outcome: 'Review result', evidence: 'Private evidence reference', reason: 'Private reason or decision reference', response: 'Explanation for the requester', save: 'Save review draft', choose: 'Choose a result',
+ help: 'Record the exact checked source and evidence. Saving a draft does not finish the case. Only fully checked requirements can be completed.', unsupported: 'This review scope needs maintainer support. Refresh the case before completing it.',
+ coverageLabels: ['Fully checked scope', 'Only partly checked', 'Unable to check'], outcomeLabels: ['No records found', 'Requested action fulfilled', 'Records retained', 'Outside the agreed scope', 'Still unresolved'],
+ scopes: {
+  'account-correction': ['Account correction', 'Verify the exact requested fields and apply the correction through the account management page before recording success.'],
+  'website-content': ['Website content', 'Check the exact content locations supplied by the requester, including originals, revisions and published content. Do not infer identity from a matching name.'],
+  'provider-profile': ['Additional provider profile', 'Check provider profile fields not included in the automatic export. Exclude credentials and third-party information.'],
+  'session-history': ['Additional session history', 'Check historical session metadata not covered by the export. An unavailable source is unresolved, not no records.'],
+  'case-audit-history': ['Case and audit history', 'Check subject-bound case and audit records. Explain any retained records and exclude other people’s identities.'],
+  'avatar-bytes': ['Original avatar files', 'Verify the referenced original files are supplied through approved supplementary files. For Fulfilled, set the evidence reference to supplements/<attachment UUID>.zip for the approved ZIP containing the original image. Metadata alone does not deliver the image.'],
+ },
+}
+const reviewTraditional: typeof reviewEnglish = {
+ title: '人工查核證據', coverage: '涵蓋範圍', outcome: '查核結果', evidence: '私有證據參照', reason: '內部理由或決定參照', response: '提供給申請人的說明', save: '儲存查核草稿', choose: '請選擇結果',
+ help: '記錄實際查核的資料位置與證據。儲存草稿不會結案；必查範圍完整確認後才能完成。', unsupported: '此查核範圍需要維護者協助，請重新載入案件後再確認完成。',
+ coverageLabels: ['已完整確認此範圍', '僅確認部分範圍', '無法查核'], outcomeLabels: ['確認無資料', '已完成要求的動作', '保留資料', '不在約定範圍內', '仍待處理'],
+ scopes: {
+  'account-correction': ['帳號資料更正', '核對要求更正的確切欄位，先透過帳號管理頁實際更正，再記錄成功。'],
+  'website-content': ['網站內容', '依申請人提供的確切位置查核原始內容、修訂與發布結果，不以同名推測是同一人。'],
+  'provider-profile': ['第三方登入的補充個人資料', '查核自動匯出未涵蓋的 provider profile 欄位，排除憑證與第三人資料。'],
+  'session-history': ['補充登入歷史', '查核自動匯出未涵蓋的歷史工作階段資料；資料源無法查詢時應保持待處理，不能填無資料。'],
+  'case-audit-history': ['案件與稽核歷史', '查核明確綁定本人的案件與稽核紀錄，說明保留項目並排除其他人的身分資料。'],
+  'avatar-bytes': ['原始頭像檔案', '確認已透過核准的補充檔案提供所參照的原始檔；選已履行時，證據參照填包含原始圖片的核准 ZIP 路徑 supplements/<附件 UUID>.zip。只有 metadata 不代表已交付圖片。'],
+ },
+}
+const reviewSimplified = JSON.parse(tw2s(JSON.stringify(reviewTraditional))) as typeof reviewEnglish
+export const dsrChecklistText = (locale: string) => locale === 'en' ? reviewEnglish : locale === 'zh-Hans' ? reviewSimplified : reviewTraditional
+
+export type DSRReviewDraft = { key: string } & Partial<Omit<DSRChecklistItemInput, 'key'>>
+
+export function validDSRReviewDraft(item: DSRReviewDraft): item is DSRChecklistItemInput {
+ return Boolean(item.coverage_state && item.outcome && item.evidence_ref?.trim()
+  && (!['no_records', 'fulfilled'].includes(item.outcome) || item.coverage_state === 'complete')
+  && (!['retained', 'out_of_scope'].includes(item.outcome) || (item.reason?.trim() && item.public_response?.trim())))
+}
+
+export function hasCompleteDSRChecklist(request: DSRRequest, owner: string) {
+ const required = request.review_requirements?.filter(r => r.execution_owner === owner) ?? []
+ const items = request.review_items?.filter(i => i.execution_owner === owner) ?? []
+ if (!required.length || items.length !== required.length || required.some(r => !Object.hasOwn(reviewEnglish.scopes, r.key))) return false
+ return required.every(requirement => {
+  const matches = items.filter(i => i.key === requirement.key)
+  if (matches.length !== 1) return false
+  const item = matches[0]
+  return validDSRReviewDraft(item) && item.coverage_state === 'complete' && item.outcome !== 'unresolved'
+   && Boolean(item.reviewed_by && item.recorded_at && item.observed_at && item.recorded_version > 0 && item.recorded_version <= request.version)
+   && (item.dataset_keys ?? []).join('\u0000') === (requirement.dataset_keys ?? []).join('\u0000')
+ })
 }

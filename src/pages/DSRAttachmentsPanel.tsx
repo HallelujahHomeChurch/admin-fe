@@ -1,7 +1,7 @@
 import { Button, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AdminApi, DSRAttachment, DSRRequest } from '../lib/api'
-import { dsrText } from './dsr-guidance'
+import { dsrText, dsrChecklistText } from './dsr-guidance'
 
 type AttachmentApi = Pick<AdminApi, 'listDSRAttachments' | 'uploadDSRAttachment' | 'approveDSRAttachment' | 'discardDSRAttachment'>
 type Mutate = (action: () => Promise<unknown>) => Promise<boolean>
@@ -66,6 +66,7 @@ function AttachmentReview({ attachment, locale, canEdit, busy, approve, discard 
     <StatusBadge tone={attachment.status === 'approved' && !expired ? 'success' : 'warning'}>{t.attachmentStatuses[attachment.status as keyof typeof t.attachmentStatuses] ?? t.otherReason}</StatusBadge>
     <p>{scanLabel}</p>
     <dl className="data-request-facts"><div><dt>{t.uploader}</dt><dd>{attachment.uploader_id ?? t.unavailable}</dd></div><div><dt>{t.expires}</dt><dd><time dateTime={attachment.expires_at}>{new Date(attachment.expires_at).toLocaleString(locale)}</time></dd></div><div className="dsr-checksum"><dt>{t.checksum}</dt><dd><code>{attachment.checksum}</code></dd></div>{attachment.reviewer_id ? <div><dt>{t.reviewer}</dt><dd>{attachment.reviewer_id}</dd></div> : null}</dl>
+    {attachment.status === 'approved' && clean && !expired ? <label>{dsrChecklistText(locale).evidence}<input readOnly value={`supplements/${attachment.id}.zip`} onFocus={event => event.currentTarget.select()} /></label> : null}
     {attachment.review_scope ? <p>{t.scope}: {attachment.review_scope}</p> : null}
     {expired ? <p className="error-notice">{t.attachmentExpired}</p> : null}
     {canEdit ? <>
