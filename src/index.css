@@ -983,6 +983,55 @@ textarea:focus-visible {
   font-size: 16px;
 }
 
+.recording-editor { max-width: 1280px; margin-inline: auto; width: 100%; }
+.recording-editor-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); align-items: start; gap: 24px; }
+.recording-editor-main { display: grid; gap: 20px; min-width: 0; }
+.recording-editor .bulletin-editor-section { padding: 24px; gap: 20px; }
+.recording-editor .form-hint { margin: 0; color: var(--color-muted); line-height: 1.65; }
+.recording-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.recording-save-status { color: var(--color-muted); font-size: 13px; }
+.recording-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0; padding-bottom: 20px; border-bottom: 1px solid var(--color-line); }
+.recording-summary dt { color: var(--color-muted); font-size: 13px; margin-bottom: 6px; }
+.recording-summary dd { margin: 0; font-weight: 600; }
+.recording-summary small, .recording-toggle small { display: block; color: var(--color-muted); font-size: 13px; font-weight: 400; margin-top: 6px; }
+.recording-binding { display: grid; gap: 12px; }
+.recording-binding > button { justify-self: start; }
+.recording-retention { margin: 0; font-size: 13px; color: var(--color-muted); line-height: 1.65; padding: 12px; background: var(--color-cream); border-radius: 6px; }
+.recording-toggle { display: flex; gap: 12px; align-items: start; cursor: pointer; }
+.recording-toggle input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--color-primary); flex-shrink: 0; }
+.recording-files { min-width: 0; }
+.recording-section-heading, .recording-file-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.recording-section-heading svg { color: var(--color-primary); flex-shrink: 0; }
+.recording-file-list { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.recording-file-list:empty { display: none; }
+.recording-file-list li { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--color-line); border-radius: 8px; }
+.recording-file-list li > small { color: var(--color-muted); }
+.recording-file-list li > button { justify-self: start; }
+.recording-file-name strong, .recording-upload-progress strong { overflow-wrap: anywhere; font-size: 14px; }
+.recording-file-name svg { flex-shrink: 0; color: var(--color-muted); }
+.recording-file-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.recording-file-status small { color: var(--color-muted); }
+.recording-upload-progress { display: grid; gap: 12px; background: var(--color-cream); border: 1px solid var(--color-line); border-radius: 8px; padding: 18px; }
+.recording-upload-progress > svg { color: var(--color-primary); }
+.recording-upload-progress > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.recording-upload-progress progress { display: block; width: 100%; height: 8px; accent-color: var(--color-primary); }
+.recording-upload-progress p { margin: 0; font-size: 13px; color: var(--color-muted); line-height: 1.6; }
+.recording-upload-progress button { justify-self: start; }
+.recording-file-picker .hhc-file-upload__dropzone { flex-direction: column; text-align: center; min-height: 144px; }
+.recording-publish-hint { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--color-muted); font-size: 13px; line-height: 1.6; }
+@media (max-width: 1100px) {
+  .recording-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .recording-editor .editor-page-header { display: grid; }
+  .recording-editor .editor-title-group { display: flex; }
+}
+@media (max-width: 640px) {
+  .recording-editor .bulletin-editor-section { padding: 18px; }
+  .recording-editor .editor-page-header { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .recording-editor .editor-header-actions { grid-column: 1 / -1; justify-self: stretch; justify-content: flex-end; }
+  .recording-header-actions .recording-save-status { margin-right: auto; }
+  .recording-summary { grid-template-columns: 1fr; }
+}
+
 .bulletin-investigation-actions,
 .user-settings-danger-actions {
   display: flex;

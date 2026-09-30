@@ -13,6 +13,8 @@ import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasGlobalCo
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
+const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
+const RecordingDetailPage = lazy(() => import('./pages/recordings/RecordingDetailPage').then((module) => ({ default: module.RecordingDetailPage })))
 const BulletinWatermarkLookup = lazy(() => import('./pages/BulletinWatermarkLookup').then((module) => ({ default: module.BulletinWatermarkLookup })))
 const CampaignEditorPage = lazy(() => import('./pages/CampaignPages').then((module) => ({ default: module.CampaignEditorPage })))
 const CampaignsPage = lazy(() => import('./pages/CampaignPages').then((module) => ({ default: module.CampaignsPage })))
@@ -119,6 +121,10 @@ function AppRoutes() {
               <Route element={<RequireCapability capability={routeCapabilities['/content/bulletins']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
                 <Route path="/content/bulletins/:issueId" element={<Deferred><BulletinDetailPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/content/recordings']} />}>
+                <Route path="/content/recordings" element={<Deferred><RecordingListPage /></Deferred>} />
+                <Route path="/content/recordings/:recordingId" element={<Deferred><RecordingDetailPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/bulletins/investigations']} />}>
                 <Route path="/content/bulletins/investigations" element={<Deferred><BulletinWatermarkLookup /></Deferred>} />
