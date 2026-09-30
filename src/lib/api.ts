@@ -100,6 +100,8 @@ export type DSRExecution = {
 export type DSREvent = {
   actor_type: 'administrator' | 'subject' | 'system'
   actor_id?: string
+  assignee_from?: string
+  assignee_to?: string
   action: string
   reason_code?: string
   created_at: string
@@ -110,9 +112,12 @@ export type DSRAttachment = {
  checksum: string; size_bytes: number; status: string; scan_status?: string; review_scope: string; created_at: string; expires_at: string
 }
 
+export type DSRAssignee = { id: string; name: string }
+
 export type DSRRequest = {
   scope_targets?: string[]
   plan_version?: number
+  assignee?: DSRAssignee | null
   notifications?: { event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string }[]
   requester?: { id: string; name: string; email: string } | null
   assigned_to?: string
@@ -329,7 +334,9 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
-    workState?: 'manual' | 'information'
+    workState?: 'active' | 'all' | 'manual' | 'information'
+    assignee?: 'me' | 'unassigned'
+    search?: string
     requestType?: DSRRequestType
     status?: DSRRequestStatus
     page?: number
@@ -340,6 +347,8 @@ export class AdminApi {
   } = {}) {
     const query = new URLSearchParams()
     if (params.workState) query.set('work_state', params.workState)
+    if (params.assignee) query.set('assignee', params.assignee)
+    if (params.search) query.set('search', params.search)
     if (params.requestType) query.set('request_type', params.requestType)
     if (params.status) query.set('status', params.status)
     if (params.page) query.set('page', String(params.page))
@@ -347,6 +356,15 @@ export class AdminApi {
     if (params.sort) query.set('sort', params.sort)
     if (params.direction) query.set('direction', params.direction)
     return this.request<DSRAdminRequestList>(`/admin/dsr/requests${query.size ? `?${query}` : ''}`, { signal: params.signal })
+  }
+
+  async listDSRAssignees(signal?: AbortSignal) {
+    const result = await this.request<{ assignees: DSRAssignee[] }>('/admin/dsr/assignees', { signal })
+    return result.assignees
+  }
+
+  assignDSRRequest(requestID: string, version: number, assignedTo: string | null) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/assign`, { method: 'POST', body: { version, assigned_to: assignedTo } })
   }
 
   getDSRRequest(requestID: string, signal?: AbortSignal) {

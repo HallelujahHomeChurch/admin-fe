@@ -10,7 +10,7 @@ import { LocaleProvider } from '../preferences/locale-context'
 import { DataRequestsPage } from './DataRequestsPage'
 
 const api = {
-  listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
+  listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
   retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(), reviewDSRRequest: vi.fn(), listDSRAttachments: vi.fn(), uploadDSRAttachment: vi.fn(), approveDSRAttachment: vi.fn(), discardDSRAttachment: vi.fn(),
 }
 let permissions = ['dsr:read', 'dsr:manage']
@@ -42,6 +42,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   permissions = ['dsr:read', 'dsr:manage']
   dsrEnabled = true
+  api.listDSRAssignees.mockResolvedValue([{id:"admin-1",name:"Current maintainer"},{id:"admin-2",name:"Other maintainer"}])
+  api.assignDSRRequest.mockResolvedValue({...request,assigned_to:"admin-2",assignee:{id:"admin-2",name:"Other maintainer"},version:8})
   api.reviewDSRRequest.mockResolvedValue(request)
   api.listDSRAttachments.mockResolvedValue([])
   api.listDSRRequests.mockResolvedValue({ requests: [request], page: 1, per_page: 20 })
@@ -290,7 +292,7 @@ it('shows queue next step, waiting time and assignee fallback', async () => {
   renderPage()
   const row = (await screen.findByRole('button', { name: /019c-request-resolve/ })).closest('tr')!
   expect(within(row).getByText('Complete the manual checks below.')).toBeInTheDocument()
-  expect(within(row).getByText(/maintainer-42/)).toBeInTheDocument()
+  expect(within(row).getByText('Assignee: Account no longer available')).toBeInTheDocument()
   expect(within(row).getByText(/Waiting:/)).toBeInTheDocument()
 })
 
@@ -332,9 +334,9 @@ it('polls only while visible and preserves the maintainer draft across version c
   expect(screen.getByLabelText('Information needed from requester')).toHaveValue('Please provide the record ID.')
   expect(screen.getByText(/This case changed while you were editing/)).toBeInTheDocument()
   api.reviewDSRRequest.mockRejectedValue(new ApiError(409, 'changed', 'ACC_DSR_CONFLICT'))
-  fireEvent.click(screen.getByRole('button', { name: 'Assign to me and save' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save notes and information request' }))
   await act(async () => {})
-  expect(api.reviewDSRRequest).toHaveBeenCalledWith(request.id, { version: 7, internal_note: 'Unsent review notes', information_requested: 'Please provide the record ID.', claim: true })
+  expect(api.reviewDSRRequest).toHaveBeenCalledWith(request.id, { version: 7, internal_note: 'Unsent review notes', information_requested: 'Please provide the record ID.', claim: false })
   expect(screen.getByLabelText('Internal note (not shared with requester)')).toHaveValue('Unsent review notes')
   visibility.mockReturnValue('hidden')
   fireEvent(document, new Event('visibilitychange'))
@@ -356,7 +358,7 @@ it('requests missing information from the resolution dialog without marking the 
   await userEvent.click(screen.getByRole('option', { name: 'Need information from requester' }))
   await userEvent.type(within(dialog).getByLabelText('Information needed from requester'), 'Which record should change?')
   await userEvent.click(within(dialog).getByRole('button', { name: 'Request information' }))
-  expect(api.reviewDSRRequest).toHaveBeenCalledWith('019c-request-resolve', { version: 7, internal_note: '', information_requested: 'Which record should change?', claim: true })
+  expect(api.reviewDSRRequest).toHaveBeenCalledWith('019c-request-resolve', { version: 7, internal_note: '', information_requested: 'Which record should change?', claim: false })
   expect(api.resolveDSRExecution).not.toHaveBeenCalled()
 })
 
@@ -378,3 +380,46 @@ it('shows frozen restriction purposes and flags legacy scope for review', async 
  await userEvent.click(await screen.findByRole('button',{name:/019c-request-1/}))
  expect(await screen.findByText('Newsletter subscriptions only; Web Push remains active')).toBeInTheDocument()
 })
+it('assigns explicitly and preserves a case deep link',async()=>{
+ renderPage()
+ await userEvent.click(await screen.findByRole('button',{name:/019c-request-1/}))
+ expect(screen.getByTestId('location')).toHaveTextContent('case=019c-request-1')
+ const select=await screen.findByLabelText('Assign or transfer to')
+ await userEvent.selectOptions(select,'admin-2')
+ await userEvent.click(screen.getByRole('button',{name:'Update assignment'}))
+ expect(api.assignDSRRequest).toHaveBeenCalledWith(request.id,request.version,'admin-2')
+ expect(api.reviewDSRRequest).not.toHaveBeenCalled()
+})
+
+ it('opens a deep link directly and defaults to open cases', async () => {
+  renderPage('/data-requests?case=019c-request-1')
+  expect(await screen.findByRole('heading', { name: 'Request details' })).toBeInTheDocument()
+  expect(api.getDSRRequest).toHaveBeenCalledWith('019c-request-1', expect.any(AbortSignal))
+  expect(api.listDSRRequests).toHaveBeenCalledWith(expect.objectContaining({ workState: 'active' }))
+ })
+
+ it('filters my cases and searches only on submit', async () => {
+  renderPage()
+  await screen.findByRole('button', { name: /019c-request-1/ })
+  await userEvent.click(screen.getByLabelText('Assignee'))
+  await userEvent.click(screen.getByRole('option', { name: 'My cases' }))
+  await waitFor(() => expect(api.listDSRRequests).toHaveBeenLastCalledWith(expect.objectContaining({ assignee: 'me' })))
+  const count = api.listDSRRequests.mock.calls.length
+  await userEvent.type(screen.getByLabelText('Name, email or case reference'), 'member@example.test')
+  expect(api.listDSRRequests).toHaveBeenCalledTimes(count)
+  await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+  await waitFor(() => expect(api.listDSRRequests).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'member@example.test', assignee: 'me' })))
+ })
+
+ it('batch assignment uses each selected case version and never saves notes', async () => {
+  api.listDSRRequests.mockResolvedValue({ requests: [request, {...resolvableRequest,version:12}], page:1, per_page:20 })
+  renderPage()
+  await userEvent.click(await screen.findByRole('checkbox', {name: 'Select case 019c-request-1'}))
+  await userEvent.click(screen.getByRole('checkbox', {name: 'Select case 019c-request-resolve'}))
+  await userEvent.selectOptions(screen.getByLabelText('Assign or transfer to'), 'admin-2')
+  await userEvent.click(screen.getByRole('button', {name: 'Update selected assignments (2)'}))
+  await waitFor(() => expect(api.assignDSRRequest).toHaveBeenCalledTimes(2))
+  expect(api.assignDSRRequest).toHaveBeenCalledWith(request.id,7,'admin-2')
+  expect(api.assignDSRRequest).toHaveBeenCalledWith(resolvableRequest.id,12,'admin-2')
+  expect(api.reviewDSRRequest).not.toHaveBeenCalled()
+ })
