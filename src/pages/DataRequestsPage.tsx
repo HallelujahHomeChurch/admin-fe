@@ -147,9 +147,9 @@ export function DataRequestsPage() {
     setParams(next)
   }
 
-  async function reloadCase() {
+  async function reloadCase(requireCorrectionProfile = false) {
  if (!detail) return false
- try { await loadDetail(detail.id); return true } catch { setError(messages.loadDataRequestsError); return false }
+ try { const next = await loadDetail(detail.id); return !requireCorrectionProfile || Boolean(next.account_correction_profile) } catch { setError(messages.loadDataRequestsError); return false }
  }
 
   async function mutate(action: () => Promise<unknown>, close?: () => void) {
@@ -232,7 +232,7 @@ export function DataRequestsPage() {
   )
 }
 
-function RequestDetail({ api, assignees, canManage, locale, messages, mutate, request, onReload }: { onReload: () => Promise<boolean>; approvedAttachment?: boolean; assignees: DSRAssignee[]; api: ReturnType<typeof useAuth>['api']; canManage: boolean; locale: string; messages: AdminMessages; mutate: (action: () => Promise<unknown>, close?: () => void) => Promise<boolean>; request: DSRRequest }) {
+function RequestDetail({ api, assignees, canManage, locale, messages, mutate, request, onReload }: { onReload: (requireCorrectionProfile?: boolean) => Promise<boolean>; approvedAttachment?: boolean; assignees: DSRAssignee[]; api: ReturnType<typeof useAuth>['api']; canManage: boolean; locale: string; messages: AdminMessages; mutate: (action: () => Promise<unknown>, close?: () => void) => Promise<boolean>; request: DSRRequest }) {
   const text = dsrText(locale)
   const { profile } = useAuth()
   const [approvedAttachment, setApprovedAttachment] = useState(false)

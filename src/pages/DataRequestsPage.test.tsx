@@ -58,6 +58,20 @@ beforeEach(() => {
 })
 
 describe('DataRequestsPage', () => {
+ it('preserves a name correction draft through an omitted preview and refuses to discard it on another unavailable reload', async () => {
+  const correction={...request,status:'processing' as const,account_correction_profile:{first_name:'Old',last_name:'Person',updated_at:'2026-09-01T00:00:00Z'},executions:[{owner:'account',action:'correct',status:'manual' as const,attempt_count:0,result_summary:{}}]}
+  const unavailable={...correction,account_correction_profile:undefined}
+  api.listDSRRequests.mockResolvedValue({requests:[correction],page:1,per_page:20});api.getDSRRequest.mockResolvedValueOnce(correction).mockResolvedValue(unavailable)
+  renderPage();await openRequest()
+  fireEvent.change(screen.getByLabelText('Requested first name'),{target:{value:'New'}});fireEvent.change(screen.getByLabelText('Requested last name'),{target:{value:'Person'}});await userEvent.click(screen.getByLabelText('This case explicitly requests this Account name change.'))
+  await openRequest();await screen.findByText('Current Account profile is unavailable. Your draft is preserved; load the latest available case before applying a change.')
+  expect(screen.getByLabelText('Requested first name')).toHaveValue('New');expect(screen.getByRole('button',{name:'Apply Account name correction'})).toBeDisabled()
+  await userEvent.click(screen.getByRole('button',{name:'Discard draft and load latest case'}));await waitFor(()=>expect(api.getDSRRequest).toHaveBeenCalledTimes(3))
+  expect(screen.getByLabelText('Requested first name')).toHaveValue('New')
+  api.getDSRRequest.mockResolvedValue(correction);await openRequest();await waitFor(()=>expect(screen.getByRole('button',{name:'Apply Account name correction'})).toBeEnabled())
+  expect(screen.getByLabelText('Requested first name')).toHaveValue('New');expect(api.correctDSRAccountProfile).not.toHaveBeenCalled()
+ })
+
  it('applies a confirmed current Account name change without resolving manual execution', async () => {
   const correction={...request,status:'processing' as const,account_correction_profile:{first_name:'Old',last_name:'Person',updated_at:'2026-09-01T00:00:00Z'},executions:[{owner:'account',action:'correct',status:'manual' as const,attempt_count:0,result_summary:{}}]}
   api.listDSRRequests.mockResolvedValue({requests:[correction],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(correction);api.correctDSRAccountProfile.mockResolvedValue(correction)

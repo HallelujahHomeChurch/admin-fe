@@ -27,8 +27,10 @@ export function DSRAccountProfileCorrection({ request, locale, onCorrect, onRelo
    if (success) setDraft(empty()); else setBlocked(true)
   } finally { setSaving(false) }
  }
- if (!profile) return null
- return <section className="form-stack"><h3>{label(t.title)}</h3><p>{label(t.help)}</p><p>{label(t.original)}: {profile.first_name} {profile.last_name} <time dateTime={profile.updated_at}>{new Date(profile.updated_at).toLocaleString(locale)}</time></p>
+ if (!profile && !dirty) return null
+ const displayed = profile ?? { first_name: draft.expected_first_name, last_name: draft.expected_last_name, updated_at: draft.expected_updated_at }
+ return <section className="form-stack"><h3>{label(t.title)}</h3><p>{label(t.help)}</p><p>{label(t.original)}: {displayed.first_name} {displayed.last_name} <time dateTime={displayed.updated_at}>{new Date(displayed.updated_at).toLocaleString(locale)}</time></p>
+  {!profile ? <p role="status">{common.profileUnavailable}</p> : null}
   <label>{label(t.first)}<input maxLength={255} value={draft.first_name} onChange={e => setDraft(previous => ({ ...previous, first_name: e.target.value }))} /></label>
   <label>{label(t.last)}<input maxLength={255} value={draft.last_name} onChange={e => setDraft(previous => ({ ...previous, last_name: e.target.value }))} /></label>
   <label><input type="checkbox" checked={draft.purpose} onChange={e => setDraft(previous => ({ ...previous, purpose: e.target.checked }))} />{label(t.purpose)}</label>
