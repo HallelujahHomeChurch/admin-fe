@@ -33,9 +33,10 @@ import {
   type CreatedBulletinUpload,
   type HhcWebClient,
   type MemberRecording,
-  type RecordingFile,
-  type RecordingUploadSession,
-  type RecordingPartURL,
+  type RecordingSourceInput,
+  type RecordingSource,
+  type RecordingSourceStatus,
+  type RecordingPackageStatus,
   type PageMeta,
   type UploadTarget,
   type AssetStatus,
@@ -93,9 +94,10 @@ export type {
   HomeBannerUploadInput,
   HomeBannerCompleteInput,
   MemberRecording,
-  RecordingFile,
-  RecordingUploadSession,
-  RecordingPartURL,
+  RecordingSource,
+  RecordingSourceInput,
+  RecordingSourceStatus,
+  RecordingPackageStatus,
 }
 
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed' | 'cancelled'
@@ -221,17 +223,17 @@ export class CmsApi {
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   listRecordings(signal?: AbortSignal) { return this.client.listAdminRecordings(signal) }
   getRecording(id: string, signal?: AbortSignal) { return this.client.getAdminRecording(id, signal) }
-  listRecordingFiles(id: string, signal?: AbortSignal) { return this.client.listAdminRecordingFiles(id, signal) }
   createRecording(title: string, key: string) { return this.client.createAdminRecording(title, key) }
   updateRecordingTitle(id: string, version: number, title: string) { return this.client.updateAdminRecordingTitle(id, version, title) }
   setRecordingExposure(id: string, version: number, featured: boolean, hidden: boolean) { return this.client.setAdminRecordingExposure(id, version, featured, hidden) }
   publishRecording(id: string, version: number) { return this.client.publishAdminRecording(id, version) }
   unpublishRecording(id: string, version: number) { return this.client.unpublishAdminRecording(id, version) }
-  createRecordingUpload(id: string, fileName: string, sizeBytes: number, checksumSHA256: string, key: string) { return this.client.createAdminRecordingUpload(id, {fileName, sizeBytes, checksumSHA256}, key) }
-  signRecordingPart(id: string, sessionID: string, number: number) { return this.client.signAdminRecordingPart(id, sessionID, number) }
-  completeRecordingUpload(id: string, sessionID: string) { return this.client.completeAdminRecordingUpload(id, sessionID) }
-  getRecordingUpload(id: string, sessionID: string, signal?: AbortSignal) { return this.client.getAdminRecordingUpload(id, sessionID, signal) }
-  listRecordingUploadedParts(id: string, sessionID: string) { return this.client.listAdminRecordingUploadedParts(id, sessionID) }
+  createRecordingSource(id: string, input: RecordingSourceInput, key: string, signal?: AbortSignal) { return this.client.createAdminRecordingSource(id, input, key, signal) }
+  getRecordingSource(id: string, sourceID: string, options: {cursor?: number; limit?: number; signal?: AbortSignal} = {}) { return this.client.getAdminRecordingSource(id, sourceID, options) }
+  signRecordingSource(id: string, sourceID: string, numbers: number[], signal?: AbortSignal) { return this.client.signAdminRecordingSource(id, sourceID, numbers, signal) }
+  completeRecordingSource(id: string, sourceID: string, signal?: AbortSignal) { return this.client.completeAdminRecordingSource(id, sourceID, signal) }
+  retryRecordingSource(id: string, sourceID: string, signal?: AbortSignal) { return this.client.retryAdminRecordingSource(id, sourceID, signal) }
+  getRecordingPackage(id: string, packageID: string, signal?: AbortSignal) { return this.client.getAdminRecordingPackage(id, packageID, signal) }
   createBulletinWatermarkInvestigation(input: BulletinWatermarkInvestigationInput, files: Blob[], key: string, signal?: AbortSignal) { return this.client.createBulletinWatermarkInvestigation(input, files, key, signal) }
   getBulletinWatermarkInvestigation(id: string, signal?: AbortSignal) { return this.client.getBulletinWatermarkInvestigation(id, signal) }
   listBulletinWatermarkInvestigations(params: {cursor?: string; limit?: number; sort?: 'submitted' | 'requested' | 'actual' | 'status' | 'operator' | 'account' | 'issued'; direction?: 'asc' | 'desc'; signal?: AbortSignal} = {}) { return this.client.listAllBulletinWatermarkInvestigations(params as never) }

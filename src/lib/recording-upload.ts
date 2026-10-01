@@ -1,8 +1,8 @@
 import { sha256 } from '@noble/hashes/sha2.js'
-import type { CmsApi, RecordingUploadSession } from './cms-api'
+import type { CmsApi, RecordingSource } from './cms-api'
 
 const partSize = 16 << 20
-const maxSize = 10_000_000_000
+const maxSize = 50_000_000_000
 const maxAttempts = 3
 
 export async function hashRecording(file: Blob, onProgress?: (fraction: number) => void, signal?: AbortSignal) {
@@ -15,7 +15,12 @@ export async function hashRecording(file: Blob, onProgress?: (fraction: number) 
   return Array.from(hash.digest(), (value) => value.toString(16).padStart(2, '0')).join('')
 }
 
-type RecordingUploadApi = Pick<CmsApi, 'createRecordingUpload' | 'listRecordingUploadedParts' | 'signRecordingPart' | 'completeRecordingUpload'>
+type RecordingUploadApi = Pick<CmsApi, 'createRecordingSource' | 'getRecordingSource' | 'signRecordingSource' | 'completeRecordingSource'>
+
+export function hasDurableSourceReceipt(source: RecordingSource): boolean {
+  return ['finalizing', 'queued', 'processing', 'ready', 'failed'].includes(source.state)
+    && Number.isFinite(Date.parse(source.completedAt ?? '')) && Number.isFinite(Date.parse(source.retryUntil ?? ''))
+}
 
 function prepareRecording(file: File, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<string> {
   if (typeof Worker === 'undefined') return hashRecording(file, onProgress, signal)
@@ -44,14 +49,36 @@ export async function uploadRecording(
   fetcher: typeof fetch = fetch,
   key: string = crypto.randomUUID(),
   onSession?: (id: string) => void,
-): Promise<RecordingUploadSession> {
-  if (file.size < 1 || file.size > maxSize || !/\.mp4$/i.test(file.name)) throw new Error('Select an MP4 file smaller than 10 GB.')
+  resumeSourceID?: string,
+): Promise<RecordingSource> {
+  if (file.size < 1 || file.size > maxSize || !/\.mp4$/i.test(file.name)) throw new Error('Select a non-empty MP4 file no larger than 50 GB.')
   const checksum = await prepareRecording(file, (fraction) => onProgress('hashing', fraction), signal)
   signal.throwIfAborted()
-  const session = await api.createRecordingUpload(recordingId, file.name, file.size, checksum, key)
-  onSession?.(session.id)
+  const source = resumeSourceID
+    ? await api.getRecordingSource(recordingId, resumeSourceID, {limit: 1000, signal})
+    : await api.createRecordingSource(recordingId, {fileName: file.name, sizeBytes: file.size, checksumSHA256: checksum}, key, signal)
   const count = Math.ceil(file.size / partSize)
-  const existingParts = new Set(await api.listRecordingUploadedParts(recordingId, session.id))
+  if (source.recordingId !== recordingId || !/^[a-f0-9]{32}$/.test(source.sourceId) || (resumeSourceID && source.sourceId !== resumeSourceID)
+    || source.sizeBytes !== file.size || source.checksumSHA256 !== checksum || source.blockCount !== count) throw new Error('Select the original source file.')
+  onSession?.(source.sourceId)
+  if (hasDurableSourceReceipt(source)) return source
+  if (source.state !== 'uploading' || !(Date.parse(source.expiresAt) > Date.now())) throw new Error('Upload session expired.')
+  const existingParts = new Set<number>()
+  let cursor = 0
+  do {
+    const status = await api.getRecordingSource(recordingId, source.sourceId, {cursor, limit: 1000, signal})
+    if (status.sourceId !== source.sourceId || status.recordingId !== recordingId || status.checksumSHA256 !== checksum
+      || !Array.isArray(status.confirmedBlocks) || status.confirmedBlocks.length > 1000
+      || !Number.isInteger(status.nextCursor) || status.nextCursor < 0 || status.nextCursor > count
+      || (status.nextCursor !== 0 && status.nextCursor <= cursor)) throw new Error('Invalid source upload status.')
+    if (hasDurableSourceReceipt(status)) return status
+    if (status.state !== 'uploading') throw new Error('Upload session expired.')
+    for (const number of status.confirmedBlocks) {
+      if (!Number.isInteger(number) || number <= cursor || number > count || existingParts.has(number)) throw new Error('Invalid source upload status.')
+      existingParts.add(number)
+    }
+    cursor = status.nextCursor
+  } while (cursor !== 0)
   let nextPart = 1
   let completed = existingParts.size
   onProgress('uploading', completed / count)
@@ -66,15 +93,18 @@ export async function uploadRecording(
       let uploaded = false
       for (let attempt = 0; attempt < maxAttempts && !uploaded; attempt++) {
         partsSignal.throwIfAborted()
-        const target = await api.signRecordingPart(recordingId, session.id, number)
+        const targets = await api.signRecordingSource(recordingId, source.sourceId, [number], partsSignal)
+        const target = targets[0]
+        if (targets.length !== 1 || target.number !== number || target.method !== 'PUT' || !(Date.parse(target.expiresAt) > Date.now())) throw new Error('Invalid upload target.')
+        const url = new URL(target.url)
+        if (url.protocol !== 'https:' || !url.hostname.endsWith('.blob.core.windows.net') || url.username || url.password || url.hash) throw new Error('Invalid upload target.')
         partsSignal.throwIfAborted()
-        const headers = new Headers()
-        for (const [name, values] of Object.entries(target.headers)) for (const value of values) headers.append(name, value)
+        const headers = new Headers(target.headers)
         let response: Response
-        try { response = await fetcher(target.url, {method: 'PUT', body: part, headers, credentials: 'omit', signal: partsSignal}) }
-        catch (error) {partsSignal.throwIfAborted(); if (attempt === maxAttempts - 1) throw error; continue}
+        try { response = await fetcher(target.url, {method: 'PUT', body: part, headers, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: partsSignal}) }
+        catch {partsSignal.throwIfAborted(); if (attempt === maxAttempts - 1) throw new Error('Block upload failed.'); continue}
         uploaded = response.ok
-        if (!uploaded && response.status >= 400 && response.status < 500 && response.status !== 403) throw new Error(`Upload rejected (${response.status})`)
+        if (!uploaded && response.status >= 400 && response.status < 500 && ![403,408,429].includes(response.status)) throw new Error(`Upload rejected (${response.status})`)
       }
       if (!uploaded) throw new Error(`Part ${number} failed after ${maxAttempts} attempts`)
       completed++
@@ -84,5 +114,7 @@ export async function uploadRecording(
   await Promise.allSettled(Array.from({length: Math.min(3, count)}, () => worker().catch(error => {partsController.abort(error); throw error})))
   partsSignal.throwIfAborted()
   onProgress('validating', 0)
-  return api.completeRecordingUpload(recordingId, session.id)
+  const receipt = await api.completeRecordingSource(recordingId, source.sourceId, signal)
+  if (receipt.sourceId !== source.sourceId || receipt.recordingId !== recordingId || !hasDurableSourceReceipt(receipt)) throw new Error('Missing durable source receipt.')
+  return receipt
 }
