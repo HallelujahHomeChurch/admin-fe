@@ -10,6 +10,7 @@ import { LocaleProvider } from '../preferences/locale-context'
 import { DataRequestsPage } from './DataRequestsPage'
 
 const api = {
+  getDSRDeadlineSummary: vi.fn(),
   correctDSRAccountProfile: vi.fn(), fulfilExternalDSRRequest: vi.fn(), verifyExternalDSRRequest: vi.fn(), resendDSRNotification: vi.fn(), listDSRNotificationHistory: vi.fn(), listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
   retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(), reviewDSRRequest: vi.fn(), listDSRAttachments: vi.fn(), uploadDSRAttachment: vi.fn(), approveDSRAttachment: vi.fn(), discardDSRAttachment: vi.fn(),
 }
@@ -49,6 +50,7 @@ beforeEach(() => {
   api.assignDSRRequest.mockResolvedValue({...request,assigned_to:"admin-2",assignee:{id:"admin-2",name:"Other maintainer"},version:8})
   api.reviewDSRRequest.mockResolvedValue(request)
   api.listDSRAttachments.mockResolvedValue([])
+  api.getDSRDeadlineSummary.mockResolvedValue({policy_enabled:false,observed_at:new Date().toISOString(),needs_review:1,due_soon:0,due_tomorrow:0,overdue:0})
   api.listDSRRequests.mockResolvedValue({ requests: [request], page: 1, per_page: 20 })
   api.getDSRRequest.mockResolvedValue(request)
   api.approveDSRRequest.mockResolvedValue({ ...request, status: 'processing', version: 8 })
@@ -756,3 +758,17 @@ async function fillExternalManual(outcome:string){
  await userEvent.click(screen.getByLabelText('I fully checked the declared scope.'))
  await userEvent.click(screen.getByLabelText('I already completed safe delivery to the verified requester or authorized proxy.'))
 }
+
+it('never commits an aborted old queue while its deadline summary is pending',async()=>{
+ let releaseSummary!:(value:unknown)=>void
+ api.getDSRDeadlineSummary.mockImplementationOnce(()=>new Promise(resolve=>{releaseSummary=resolve}))
+ api.listDSRRequests.mockResolvedValueOnce({requests:[request],page:1,per_page:20}).mockResolvedValue({requests:[retryableRequest],page:1,per_page:20})
+ renderPage()
+ await waitFor(()=>expect(api.listDSRRequests).toHaveBeenCalledTimes(1))
+ await userEvent.type(screen.getByLabelText('Name, email or case reference'),'new-filter')
+ await userEvent.click(screen.getByRole('button',{name:'Search'}))
+ await screen.findByRole('button',{name:/019c-request-retry/})
+ await act(async()=>{releaseSummary({policy_enabled:false,observed_at:new Date().toISOString(),needs_review:1,due_soon:0,due_tomorrow:0,overdue:0})})
+ expect(screen.queryByRole('button',{name:/019c-request-1/})).not.toBeInTheDocument()
+ expect(screen.getByRole('button',{name:/019c-request-retry/})).toBeInTheDocument()
+})

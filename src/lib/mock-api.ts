@@ -7,6 +7,8 @@ import {
   type AdminCapabilities,
   type MembershipDirectoryUserList,
   type DSRAction,
+  type DSRDeadlineSummary,
+  type DSRDeadlinePreview,
  type DSRWithdrawalPreview,
  type DSRWithdrawalInput,
  type DSRWithdrawalOwner,
@@ -231,7 +233,7 @@ export class MockAdminApi {
     users.splice(index, 1)
   }
 
-  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up' | 'withdrawal'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
+  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up' | 'withdrawal' | 'due' | 'overdue' | 'deadline_review'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
     const page = params.page ?? 1
     const perPage = params.perPage ?? 20
     const filtered = this.dsrRequests.filter(request => {
@@ -239,12 +241,16 @@ export class MockAdminApi {
       return (!params.requestType || request.request_type === params.requestType) && (!params.status || request.status === params.status)
         && (!params.assignee || (params.assignee === 'me' ? request.assigned_to === users[0].id : !request.assigned_to))
         && (!params.search || [request.id, request.requester?.name, request.requester?.email].some(value => value?.toLowerCase().includes(params.search!.toLowerCase())))
-        && (!params.workState || params.workState === 'all' || (params.workState === 'withdrawal' ? request.executions?.some(e=>e.action==='withdraw_restriction'&&['pending','running','failed'].includes(e.status)) : params.workState === 'follow_up' ? Boolean(request.follow_up_required) && active : params.workState === 'notification' ? request.notifications?.some(n => n.can_resend) : params.workState === 'active' ? active || request.executions?.some(e=>e.action==='withdraw_restriction'&&['pending','running','failed'].includes(e.status)) : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
+        && (!params.workState || params.workState === 'all' || (params.workState === 'due' || params.workState === 'overdue' ? false : params.workState === 'deadline_review' ? active && !request.decision_at && request.deadline_state !== 'confirmed' : params.workState === 'withdrawal' ? request.executions?.some(e=>e.action==='withdraw_restriction'&&['pending','running','failed'].includes(e.status)) : params.workState === 'follow_up' ? Boolean(request.follow_up_required) && active : params.workState === 'notification' ? request.notifications?.some(n => n.can_resend) : params.workState === 'active' ? active || request.executions?.some(e=>e.action==='withdraw_restriction'&&['pending','running','failed'].includes(e.status)) : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
     })
     const start = (page - 1) * perPage
     return { requests: structuredClone(filtered.slice(start, start + perPage)), page, per_page: perPage }
   }
 
+  async getDSRDeadlineSummary():Promise<DSRDeadlineSummary>{return {policy_enabled:false,observed_at:new Date().toISOString(),needs_review:this.dsrRequests.filter(r=>!r.decision_at&&!['completed','rejected','cancelled'].includes(r.status)&&r.deadline_state!=='confirmed').length,due_soon:0,due_tomorrow:0,overdue:0}}
+  async previewDSRDeadline():Promise<DSRDeadlinePreview>{throw new ApiError(409,'Policy not configured','ACC_DSR_DEADLINE_POLICY_REQUIRED')}
+  async confirmDSRDeadline():Promise<DSRRequest>{throw dsrConflict()}
+  async extendDSRDeadline():Promise<DSRRequest>{throw dsrConflict()}
   async listDSRAssignees() { return [{ id: users[0].id, name: `${users[0].first_name} ${users[0].last_name}` }] }
 
   async fulfilExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }

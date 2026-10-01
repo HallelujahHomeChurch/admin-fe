@@ -153,6 +153,9 @@ export function hasUnverifiedDSRCoverage(request: DSRRequest) {
 
 export function dsrEventLabel(locale: string, event: string) {
  const t = dsrText(locale)
+ const deadlineEvents:Record<string,string>={deadline_confirmed:locale==='en'?'Receipt and deadline confirmed':locale==='zh-Hans'?'已核对收件与期限':'已核對收件與期限',deadline_extended:locale==='en'?'Decision deadline extended':locale==='zh-Hans'?'已展延准驳期限':'已展延准駁期限'}
+ if(event==='extended')return deadlineEvents.deadline_extended
+ if(deadlineEvents[event])return deadlineEvents[event]
  const recorded = { restriction_withdrawal_requested: t.withdrawalRequested, follow_up_acknowledged: t.acknowledgeFollowUp, account_profile_corrected: t.profileCorrected, external_intake_registered: t.externalRegistered, external_identity_verified: t.identityRecorded, external_fulfilment_recorded: t.fulfilRecorded }
  if (Object.hasOwn(recorded, event)) return recorded[event as keyof typeof recorded]
  return t.events[event as keyof typeof t.events] ?? t.updated
@@ -244,3 +247,7 @@ export function dsrReplyDraft(request: DSRRequest, owner: string, locale: string
  }
  return draft.length <= 4000 && Array.from(combined).length <= 4000 ? draft : undefined
 }
+
+const queueEn={inactive:'Automatic deadlines are off. Cases needing review are excluded from due counts.',title:'Deadline reminders · all cases',due:'Due within 3 days',tomorrow:'within 1 day',overdue:'Overdue',review:'Receipt / policy review',unavailable:'Deadline summary is unavailable; no zero-count assumption was made.',sort:'Decision deadline'}
+const queueZh={inactive:'新期限自動計算尚未啟用；待核對案件不納入到期數。',title:'期限提醒・全部案件',due:'三日內到期',tomorrow:'其中一日內',overdue:'已逾期',review:'收件／政策待核對',unavailable:'期限摘要目前無法取得，不能視為沒有待辦。',sort:'准駁期限'}
+export function deadlineQueueText(locale:string){return locale==='en'?queueEn:locale==='zh-Hans'?Object.fromEntries(Object.entries(queueZh).map(([k,v])=>[k,tw2s(v)])) as typeof queueZh:queueZh}
