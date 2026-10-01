@@ -147,9 +147,9 @@ export function DataRequestsPage() {
     setParams(next)
   }
 
-  async function reloadCase() {
+  async function reloadCase(requireCorrectionProfile = false) {
  if (!detail) return false
- try { await loadDetail(detail.id); return true } catch { setError(messages.loadDataRequestsError); return false }
+ try { const next = await loadDetail(detail.id); return !requireCorrectionProfile || Boolean(next.account_correction_profile) } catch { setError(messages.loadDataRequestsError); return false }
  }
 
   async function mutate(action: () => Promise<unknown>, close?: () => void) {
@@ -232,7 +232,7 @@ export function DataRequestsPage() {
   )
 }
 
-function RequestDetail({ api, assignees, canManage, locale, messages, mutate, request, onReload }: { onReload: () => Promise<boolean>; approvedAttachment?: boolean; assignees: DSRAssignee[]; api: ReturnType<typeof useAuth>['api']; canManage: boolean; locale: string; messages: AdminMessages; mutate: (action: () => Promise<unknown>, close?: () => void) => Promise<boolean>; request: DSRRequest }) {
+function RequestDetail({ api, assignees, canManage, locale, messages, mutate, request, onReload }: { onReload: (requireCorrectionProfile?: boolean) => Promise<boolean>; approvedAttachment?: boolean; assignees: DSRAssignee[]; api: ReturnType<typeof useAuth>['api']; canManage: boolean; locale: string; messages: AdminMessages; mutate: (action: () => Promise<unknown>, close?: () => void) => Promise<boolean>; request: DSRRequest }) {
   const text = dsrText(locale)
   const { profile } = useAuth()
   const [approvedAttachment, setApprovedAttachment] = useState(false)
@@ -245,7 +245,7 @@ function RequestDetail({ api, assignees, canManage, locale, messages, mutate, re
     <dl className="data-request-facts"><div><dt>{messages.requestType}</dt><dd>{typeLabel(messages, request.request_type)}</dd></div><div><dt>{messages.submittedAt}</dt><dd>{formatDate(locale, request.submitted_at)}</dd></div></dl>
     {request.decision_public_response ? <p><strong>{text.response}: </strong><span>{request.decision_public_response}</span></p> : request.status === 'rejected' ? <p role="status">{text.refusalPending}</p> : null}
     {request.requester && hasPermission(profile, 'users:read') ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/users/${encodeURIComponent(request.requester.id)}`} target="_blank" rel="noopener noreferrer">{text.accountSource}</Link> : null}
-    <DSRCasePanel key={request.id} request={request} locale={locale} canManage={canManage} assignees={assignees} onAssign={(version, assignedTo) => mutate(() => api.assignDSRRequest(request.id, version, assignedTo))} onSave={input => mutate(() => api.reviewDSRRequest(request.id, input))} onVerify={input => mutate(() => api.verifyExternalDSRRequest(request.id, input))} onReload={onReload} onFulfil={input => mutate(() => api.fulfilExternalDSRRequest(request.id, input))} />
+    <DSRCasePanel key={request.id} request={request} locale={locale} canManage={canManage} assignees={assignees} onAssign={(version, assignedTo) => mutate(() => api.assignDSRRequest(request.id, version, assignedTo))} onSave={input => mutate(() => api.reviewDSRRequest(request.id, input))} onVerify={input => mutate(() => api.verifyExternalDSRRequest(request.id, input))} onReload={onReload} onCorrect={input => mutate(() => api.correctDSRAccountProfile(request.id, input))} onFulfil={input => mutate(() => api.fulfilExternalDSRRequest(request.id, input))} />
     {(['account', 'website_manual'] as const).map(owner => <DSRReviewChecklist key={`${request.id}:${owner}`} request={request} owner={owner} locale={locale} canManage={canManage} onDirtyChange={dirty => setDirtyReviews(current => ({ ...current, [owner]: dirty }))} onSave={(version, items) => mutate(() => api.saveDSRChecklist(request.id, owner, version, items))} />)}
     {canManage && (canApprove || canReject) ? <div className="data-request-actions">
       {canApprove ? <AlertDialog trigger={<Button variant={request.request_type === 'erasure' ? 'danger' : 'primary'}>{messages.approve}</Button>} title={request.request_type === 'erasure' ? messages.approveErasureTitle : messages.approveRequestTitle} description={request.request_type === 'erasure' ? messages.approveErasureDescription : undefined} confirmLabel={request.request_type === 'erasure' ? messages.approveErasure : messages.approveRequest} cancelLabel={messages.cancel} confirmVariant={request.request_type === 'erasure' ? 'danger' : 'primary'} onConfirm={async () => { await mutate(() => api.approveDSRRequest(request.id, request.version)) }} /> : null}

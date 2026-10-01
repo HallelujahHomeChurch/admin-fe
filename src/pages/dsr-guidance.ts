@@ -2,6 +2,8 @@ import type { DSRRequest, DSRChecklistItemInput } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ profileUnavailable: 'Current Account profile is unavailable. Your draft is preserved; load the latest available case before applying a change.',
+ profileCorrected: 'Account name corrected', externalRegistered: 'External request registered', identityRecorded: 'External identity verification recorded', fulfilRecorded: 'Manual work and safe delivery recorded',
  fulfilTitle: 'Record manual fulfilment', fulfilConfirmTitle: 'Record completed manual work and delivery?', fulfilConfirm: 'Record completion', fulfilHelp: 'Record only fully checked scope and work already performed, with the exact public reply already safely delivered. This closes the case; it does not perform the action or send mail. Incomplete coverage stays open.', manualOutcome: 'Manual review result', externalScope: 'Checked external scope', actionProof: 'Action evidence reference', decisionProof: 'Decision or retention evidence reference', deliveredReply: 'Delivered public reply', deliveryProof: 'Safe delivery receipt reference', scopeAck: 'I fully checked the declared scope.', deliveryAck: 'I already completed safe delivery to the verified requester or authorized proxy.',
  verifyTitle: 'Record identity verification', verifyConfirmTitle: 'Record external identity verification?', verifyConfirm: 'Record verification', verifyHelp: 'Confirm that you manually checked the original identity, exact data subject and any proxy mandate. Save restricted references only. This does not bind an account, perform data actions or confirm delivery.', identityProof: 'Identity evidence reference', subjectProof: 'Data subject evidence reference', authorityProof: 'Proxy mandate evidence reference', authorityVerified: 'Proxy authority verified', cancel: 'Cancel',
  identityPending: 'Identity verification pending', authority: 'Proxy authority', authorityPending: 'Proxy authority verification pending', externalSource: 'Restricted source reference', externalContact: 'Contact and deliver replies manually through the restricted source reference. This case does not send automatic mail.', externalReview: 'Verify the original receipt, requester identity and proxy authority through the restricted source reference. Then complete the declared scope and safe manual delivery before recording fulfilment.',
@@ -54,6 +56,8 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ profileUnavailable: '目前無法取得帳號資料。草稿已保留，請先重新讀取可用的最新案件再套用變更。',
+ profileCorrected: '已更正帳號姓名', externalRegistered: '已登錄外部申請', identityRecorded: '已記錄外部身分驗證', fulfilRecorded: '已記錄人工處理與安全交付',
  fulfilTitle: '記錄人工履行', fulfilConfirmTitle: '記錄已完成的人工處理及交付？', fulfilConfirm: '記錄完成', fulfilHelp: '只記錄已完整查核的範圍、實際完成的動作，以及已安全交付的確切公開回覆。此操作會結案，不會執行動作或寄信；涵蓋不完整時請保持待處理。', manualOutcome: '人工查核結果', externalScope: '已查核的外部申請範圍', actionProof: '實際動作證據參照', decisionProof: '決定或保留理由證據參照', deliveredReply: '已交付的公開回覆', deliveryProof: '安全交付收據參照', scopeAck: '我已完整查核所聲明的範圍。', deliveryAck: '我已完成向經驗證的本人或授權代理人安全交付。',
  verifyTitle: '記錄身分驗證', verifyConfirmTitle: '記錄外部申請的身分驗證？', verifyConfirm: '確認記錄', verifyHelp: '確認已人工核對原始身分、確切資料當事人及必要的代理授權。只儲存受限證據參照；不會綁定帳號、執行資料動作或確認交付。', identityProof: '身分證據參照', subjectProof: '資料當事人證據參照', authorityProof: '代理授權證據參照', authorityVerified: '代理授權已確認', cancel: '取消',
  identityPending: '身分驗證待完成', authority: '代理授權', authorityPending: '代理授權待確認', externalSource: '受限的原始收件參照', externalContact: '請透過受限的原始收件參照人工聯絡及交付回覆；此案件不會自動寄信。', externalReview: '透過受限的原始收件參照核對實際收件、本人身分及代理授權，再完成聲明範圍的處理與安全人工交付，最後記錄履行結果。',
@@ -142,6 +146,8 @@ export function hasUnverifiedDSRCoverage(request: DSRRequest) {
 
 export function dsrEventLabel(locale: string, event: string) {
  const t = dsrText(locale)
+ const recorded = { account_profile_corrected: t.profileCorrected, external_intake_registered: t.externalRegistered, external_identity_verified: t.identityRecorded, external_fulfilment_recorded: t.fulfilRecorded }
+ if (Object.hasOwn(recorded, event)) return recorded[event as keyof typeof recorded]
  return t.events[event as keyof typeof t.events] ?? t.updated
 }
 
