@@ -1,3 +1,5 @@
+import {DSRDeadlinePanel} from './DSRDeadlinePanel'
+import {deadlineQueueText} from './dsr-guidance'
 import {DSRRestrictionWithdrawal} from './DSRRestrictionWithdrawal'
 import { AlertDialog, Button, DataTableFrame, Dialog, PaginationBar, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -5,7 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasCapability, hasPermission } from '../lib/access-control'
-import { ApiError, type DSRAssignee, type DSRExecution, type DSRExecutionStatus, type DSRRequest, type DSRRequestStatus, type DSRRequestType } from '../lib/api'
+import { ApiError, type DSRDeadlineSummary, type DSRAssignee, type DSRExecution, type DSRExecutionStatus, type DSRRequest, type DSRRequestStatus, type DSRRequestType } from '../lib/api'
 import { nextSort, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
 
@@ -33,6 +35,8 @@ export function DataRequestsPage() {
   const [searchDraft, setSearchDraft] = useState(params.get('search') ?? '')
   const setParamsRef = useRef(setParams)
   useEffect(() => { setParamsRef.current = setParams }, [setParams])
+  const [deadlineSummary,setDeadlineSummary]=useState<DSRDeadlineSummary|null>(null)
+  const [summaryUnavailable,setSummaryUnavailable]=useState(false)
   const [requests, setRequests] = useState<DSRRequest[]>([])
   const [detail, setDetail] = useState<DSRRequest | null>(null)
   const [loading, setLoading] = useState(false)
@@ -40,10 +44,11 @@ export function DataRequestsPage() {
   const [mutating, setMutating] = useState(false)
   const [now, setNow] = useState(Date.now)
   const selectedID = useRef<string | null>(null)
+  const deadlineLabels=deadlineQueueText(locale)
   const text = dsrText(locale)
   const canRead = capabilities.dsr.enabled && hasCapability(profile, 'dsr:read')
   const canManage = hasPermission(profile, 'dsr:manage')
-  const workState = enumParam(params.get('work_state'), ['active', 'all', 'manual', 'information', 'notification', 'follow_up', 'withdrawal'] as const) ?? 'active'
+  const workState = enumParam(params.get('work_state'), ['active', 'all', 'manual', 'information', 'notification', 'follow_up', 'withdrawal', 'due', 'overdue', 'deadline_review'] as const) ?? 'active'
   const assignee = enumParam(params.get('assignee'), ['me', 'unassigned'] as const)
   const search = params.get('search') ?? ''
   const caseID = params.get('case')
@@ -54,6 +59,7 @@ export function DataRequestsPage() {
   const sortDirection: SortDirection = params.get('direction') === 'asc' ? 'asc' : 'desc'
 
   const loadList = useCallback(async (signal?: AbortSignal) => {
+    const summaryPromise=api.getDSRDeadlineSummary(signal).then(value=>{if(!signal?.aborted){setDeadlineSummary(value);setSummaryUnavailable(false)}}).catch(()=>{if(!signal?.aborted){setDeadlineSummary(null);setSummaryUnavailable(true)}})
     const response = await api.listDSRRequests({ workState, assignee, search, status, requestType, page, perPage: pageSize, sort: sortKey ?? undefined, direction: sortKey ? sortDirection : undefined, signal })
     if (signal?.aborted) return
     if (response.requests.length === 0 && page > 1) {
@@ -66,6 +72,8 @@ export function DataRequestsPage() {
       return
     }
     setSelectedCases(previous => previous.filter(selected => response.requests.some(request => request.id === selected.id)))
+    await summaryPromise
+    if(signal?.aborted)return
     setRequests(response.requests)
     setNow(Date.now())
   }, [api, page, requestType, sortDirection, sortKey, status, workState, assignee, search])
@@ -210,10 +218,11 @@ export function DataRequestsPage() {
   return (
     <section className="page-stack data-requests-page">
       <h1 className="sr-only">{messages.dataRequests}</h1>
+      {deadlineSummary?<section className="form-stack" aria-label={deadlineLabels.title}><strong>{deadlineLabels.title}</strong>{!deadlineSummary.policy_enabled?<p>{deadlineLabels.inactive}</p>:null}<div className="toolbar-left">{([{key:'overdue',label:deadlineLabels.overdue,count:deadlineSummary.overdue},{key:'due',label:`${deadlineLabels.due} (${deadlineLabels.tomorrow}: ${deadlineSummary.due_tomorrow})`,count:deadlineSummary.due_soon},{key:'deadline_review',label:deadlineLabels.review,count:deadlineSummary.needs_review}] as const).map(item=><Button key={item.key} variant="secondary" onPress={()=>{const next=new URLSearchParams();next.set('work_state',item.key);next.set('sort','due');next.set('direction','asc');setSelectedCases([]);setSearchDraft('');selectedID.current=null;setDetail(null);setParams(next,{replace:true})}}>{item.label}: {item.count}</Button>)}</div></section>:summaryUnavailable?<p role="status">{deadlineLabels.unavailable}</p>:null}
       <div className="data-requests-layout">
         <section className="data-requests-queue" aria-label={messages.dataRequests}>
           <div className="list-toolbar"><div className="toolbar-left">
-            <Select label={text.workQueue} items={[{ id: 'active', label: text.activeWork }, { id: 'all', label: text.allWork }, { id: 'manual', label: text.manualFilter }, { id: 'information', label: text.informationFilter }, { id: 'notification', label: text.notificationFilter }, { id: 'follow_up', label: text.followUpFilter }, {id:'withdrawal',label:text.withdrawalFilter}]} selectedKey={workState} onSelectionChange={(value) => setFilter('work_state', value)} />
+            <Select label={text.workQueue} items={[{ id: 'active', label: text.activeWork }, { id: 'all', label: text.allWork }, { id: 'manual', label: text.manualFilter }, { id: 'information', label: text.informationFilter }, { id: 'notification', label: text.notificationFilter }, { id: 'follow_up', label: text.followUpFilter }, {id:'withdrawal',label:text.withdrawalFilter},{id:'due',label:deadlineLabels.due},{id:'overdue',label:deadlineLabels.overdue},{id:'deadline_review',label:deadlineLabels.review}]} selectedKey={workState} onSelectionChange={(value) => setFilter('work_state', value)} />
             <Select label={messages.requestStatus} items={[{ id: 'all', label: messages.allStatuses }, ...requestStatuses.map((value) => ({ id: value, label: statusLabel(messages, value) }))]} selectedKey={status ?? 'all'} onSelectionChange={(value) => setFilter('status', value === 'all' ? '' : value)} />
             <Select label={messages.requestType} items={[{ id: 'all', label: messages.allRequestTypes }, ...requestTypes.map((value) => ({ id: value, label: typeLabel(messages, value) }))]} selectedKey={requestType ?? 'all'} onSelectionChange={(value) => setFilter('type', value === 'all' ? '' : value)} />
             <Select label={text.assignee} items={[{ id: 'all', label: text.allWork }, { id: 'me', label: text.mine }, { id: 'unassigned', label: text.unassigned }]} selectedKey={assignee ?? 'all'} onSelectionChange={value => setFilter('assignee', value === 'all' ? '' : value)} />
@@ -222,7 +231,7 @@ export function DataRequestsPage() {
           {canManage && selectedCases.length > 0 ? <form className="form-stack" onSubmit={e => { e.preventDefault(); void assignSelected() }}><label>{text.assign}<select value={batchAssignee} onChange={e => setBatchAssignee(e.target.value)}><option value="">{text.unassigned}</option>{assignees.map(staff => <option key={staff.id} value={staff.id}>{staff.name}</option>)}</select></label><Button type="submit" isPending={mutating} isDisabled={loading}>{text.batchAssign} ({selectedCases.length})</Button></form> : null}
           {error ? <p className="error-notice" role="alert">{error}</p> : null}
           <DataTableFrame footer={<PaginationBar countLabel={messages.dataRequests} page={page} totalPages={requests.length < pageSize ? page : page + 1} onPageChange={setPage} labels={{ navigation: messages.dataRequests, previous: messages.previous, next: messages.next }} />}>
-            <table className="data-table data-requests-table"><thead><tr><SortableColumnHeader direction={sortKey === 'type' ? sortDirection : undefined} onSort={() => changeSort('type')}>{messages.requestType}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'status' ? sortDirection : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'submitted' ? sortDirection : undefined} onSort={() => changeSort('submitted', 'desc')}>{messages.submittedAt}</SortableColumnHeader></tr></thead>
+            <Button variant="tertiary" onPress={()=>changeSort('due')}>{deadlineLabels.sort}{sortKey==='due'?` (${sortDirection})`:''}</Button><table className="data-table data-requests-table"><thead><tr><SortableColumnHeader direction={sortKey === 'type' ? sortDirection : undefined} onSort={() => changeSort('type')}>{messages.requestType}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'status' ? sortDirection : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'submitted' ? sortDirection : undefined} onSort={() => changeSort('submitted', 'desc')}>{messages.submittedAt}</SortableColumnHeader></tr></thead>
               <tbody aria-busy={loading}>{!loading && requests.length === 0 ? <tr><td className="empty-table-cell" colSpan={3}>{messages.noDataRequests}</td></tr> : null}{requests.map((request) => <tr className={detail?.id === request.id ? 'is-selected' : ''} key={request.id}><td data-column-kind="primary" data-label={messages.requestType}>{canManage && !['completed','rejected','cancelled'].includes(request.status) ? <label><input type="checkbox" aria-label={`${text.selectCase} ${request.id}`} checked={selectedCases.some(selected => selected.id === request.id)} disabled={mutating || loading || (selectedCases.length >= pageSize && !selectedCases.some(selected => selected.id === request.id))} onChange={e => { const checked = e.target.checked; setSelectedCases(previous => checked ? previous.length < pageSize ? [...previous, request] : previous : previous.filter(selected => selected.id !== request.id)) }} /></label> : null}<button aria-label={`${typeLabel(messages, request.request_type)} ${request.id}`} className="table-row-action" onClick={() => void selectRequest(request)}><span>{typeLabel(messages, request.request_type)}</span><span>{request.requester?.name ?? request.external_intake?.requester_label}</span><span>{request.requester?.email ?? (request.external_intake ? text.externalSource : text.unavailable)}</span><code>{request.id.slice(0, 8)}…{request.id.slice(-4)}</code></button><p className="dsr-queue-next">{workState === 'notification' ? text.notificationFollowUp : nextDSRAction(request, locale)}</p><small>{text.assignee}: {request.assignee?.name ?? (request.assigned_to ? text.unavailable : text.unassigned)}</small></td><td data-label={messages.status}><StatusBadge tone={request.status === 'completed' && (hasDSRExceptions(request) || hasUnverifiedDSRCoverage(request)) ? 'warning' : statusTone(request.status)}>{statusLabel(messages, request.status)}</StatusBadge></td><td data-label={messages.submittedAt}><time dateTime={request.submitted_at}>{formatDate(locale, request.submitted_at)}</time>{!['completed', 'rejected', 'cancelled'].includes(request.status) ? <small className="dsr-waiting">{text.waiting}: {formatWaiting(locale, request.submitted_at, now)}</small> : null}</td></tr>)}</tbody>
             </table>
           </DataTableFrame>
@@ -246,6 +255,7 @@ function RequestDetail({ api, assignees, canManage, locale, messages, mutate, re
     <dl className="data-request-facts"><div><dt>{messages.requestType}</dt><dd>{typeLabel(messages, request.request_type)}</dd></div><div><dt>{messages.submittedAt}</dt><dd>{formatDate(locale, request.submitted_at)}</dd></div></dl>
     {request.decision_public_response ? <p><strong>{text.response}: </strong><span>{request.decision_public_response}</span></p> : request.status === 'rejected' ? <p role="status">{text.refusalPending}</p> : null}
     {request.requester && hasPermission(profile, 'users:read') ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/users/${encodeURIComponent(request.requester.id)}`} target="_blank" rel="noopener noreferrer">{text.accountSource}</Link> : null}
+    <DSRDeadlinePanel key={`deadline:${request.id}`} request={request} locale={locale} canManage={canManage} onPreview={(version,received)=>api.previewDSRDeadline(request.id,version,received)} onConfirm={input=>mutate(()=>api.confirmDSRDeadline(request.id,input))} onExtend={input=>mutate(()=>api.extendDSRDeadline(request.id,input))}/>
     <DSRCasePanel key={request.id} request={request} locale={locale} canManage={canManage} assignees={assignees} onAssign={(version, assignedTo) => mutate(() => api.assignDSRRequest(request.id, version, assignedTo))} onSave={input => mutate(() => api.reviewDSRRequest(request.id, input))} onVerify={input => mutate(() => api.verifyExternalDSRRequest(request.id, input))} onReload={onReload} onCorrect={input => mutate(() => api.correctDSRAccountProfile(request.id, input))} onFulfil={input => mutate(() => api.fulfilExternalDSRRequest(request.id, input))} />
     {(['account', 'website_manual'] as const).map(owner => <DSRReviewChecklist key={`${request.id}:${owner}`} request={request} owner={owner} locale={locale} canManage={canManage} onDirtyChange={dirty => setDirtyReviews(current => ({ ...current, [owner]: dirty }))} onSave={(version, items) => mutate(() => api.saveDSRChecklist(request.id, owner, version, items))} />)}
     {canManage && (canApprove || canReject) ? <div className="data-request-actions">
@@ -256,7 +266,7 @@ function RequestDetail({ api, assignees, canManage, locale, messages, mutate, re
     {canManage?<DSRRestrictionWithdrawal key={`withdrawal:${request.id}`} request={request} locale={locale} onPreview={(owner,version)=>api.previewDSRRestrictionWithdrawal(request.id,owner,version)} onQueue={input=>mutate(()=>api.queueDSRRestrictionWithdrawal(request.id,input))}/>:null}
     <h3>{messages.executionOwners}</h3>
     <div className="execution-matrix"><table className="data-table"><thead><tr><th data-sort-excluded="execution-matrix">{messages.owner}</th><th data-sort-excluded="execution-matrix">{messages.action}</th><th data-sort-excluded="execution-matrix">{messages.status}</th><th data-sort-excluded="execution-matrix">{messages.result}</th><th data-sort-excluded="action"><span className="sr-only">{messages.action}</span></th></tr></thead><tbody>{request.executions?.map((execution) => <ExecutionRow checklistReady={!dirtyReviews[execution.owner] && hasCompleteDSRChecklist(request, execution.owner)} approvedAttachment={approvedAttachment} api={api} canManage={canManage} execution={execution} key={`${execution.owner}:${execution.action}`} messages={messages} mutate={mutate} request={request} />)}</tbody></table></div>
-    {request.notifications?.length ? <section className="dsr-notifications"><h3>{text.notifications}</h3><p>{text.manualContact}</p><ul>{request.notifications.map((notification, index) => <li key={`${notification.event}:${index}`}><strong>{dsrEventLabel(locale, notification.event)}</strong><p>{text.notificationStates[notification.state]}</p>{notification.delivery_state ? <p>{text.deliveryStates[notification.delivery_state]}</p> : notification.state === 'queued' ? <p>{text.deliveryUnverified}</p> : null}{notification.last_checked_at ? <p>{text.lastStatusCheck}: <time dateTime={notification.last_checked_at}>{formatDate(locale, notification.last_checked_at)}</time></p> : null}{notification.check_failed ? <p role="status">{text.statusCheckFailed}</p> : null}{notification.state === 'retrying' && notification.retry_at ? <p>{text.automaticRetry}: <time dateTime={notification.retry_at}>{formatDate(locale, notification.retry_at)}</time></p> : null}{notification.state === 'expired' ? <p>{text.notificationExpired}</p> : null}{canManage && notification.can_resend && ['received','information-required','action-required','completed','rejected'].includes(notification.event) ? <NotificationResendDialog currentVersion={request.version} locale={locale} messages={messages} onConfirm={version => mutate(() => api.resendDSRNotification(request.id, notification.event, version))} /> : null}</li>)}</ul></section> : null}
+    {request.notifications?.length ? <section className="dsr-notifications"><h3>{text.notifications}</h3><p>{text.manualContact}</p><ul>{request.notifications.map((notification, index) => <li key={`${notification.event}:${index}`}><strong>{dsrEventLabel(locale, notification.event)}</strong><p>{text.notificationStates[notification.state]}</p>{notification.delivery_state ? <p>{text.deliveryStates[notification.delivery_state]}</p> : notification.state === 'queued' ? <p>{text.deliveryUnverified}</p> : null}{notification.last_checked_at ? <p>{text.lastStatusCheck}: <time dateTime={notification.last_checked_at}>{formatDate(locale, notification.last_checked_at)}</time></p> : null}{notification.check_failed ? <p role="status">{text.statusCheckFailed}</p> : null}{notification.state === 'retrying' && notification.retry_at ? <p>{text.automaticRetry}: <time dateTime={notification.retry_at}>{formatDate(locale, notification.retry_at)}</time></p> : null}{notification.state === 'expired' ? <p>{text.notificationExpired}</p> : null}{canManage && notification.can_resend && ['received','information-required','action-required','completed','rejected','extended'].includes(notification.event) ? <NotificationResendDialog currentVersion={request.version} locale={locale} messages={messages} onConfirm={version => mutate(() => api.resendDSRNotification(request.id, notification.event, version))} /> : null}</li>)}</ul></section> : null}
     <DSRNotificationHistoryPanel key={`history:${request.id}`} api={api} requestID={request.id} locale={locale} />
     <details className="dsr-diagnostics"><summary>{text.diagnostics}</summary><pre>{JSON.stringify({ version: request.version, executions: request.executions?.map(({ owner, action, attempt_count, last_error_code, result_summary }) => ({ owner, action, attempt_count, last_error_code, reason_codes: result_summary.reason_codes })), events: request.events?.map(({ action, reason_code, actor_type, actor_id }) => ({ action, reason_code, actor_type, actor_id })) }, null, 2)}</pre></details>
     {request.events?.length ? <section className="data-request-timeline"><h3>{messages.caseTimeline}</h3><ol>{request.events.map((event, index) => <li key={`${event.created_at}:${index}`}><time>{formatDate(locale, event.created_at)}</time><span>{dsrEventLabel(locale, event.action)}</span>{event.public_message ? <p className="dsr-public-content">{event.public_message}</p> : null}{event.public_supplement ? <div className="dsr-public-content"><p>{event.public_supplement.description}</p><p>{text.current}: {event.public_supplement.current_value}</p><p>{text.requested}: {event.public_supplement.requested_value}</p></div> : null}{event.reason_code ? <span>{reasonLabel(messages, event.reason_code, locale)}</span> : null}</li>)}</ol></section> : null}
@@ -306,7 +316,7 @@ function resolutionReasons(execution: DSRExecution, status: 'succeeded' | 'faile
 }
 
 function enumParam<T extends string>(value: string | null, values: readonly T[]): T | undefined { return values.includes(value as T) ? value as T : undefined }
-function dsrSortKey(value: string | null) { return value && ['type', 'status', 'submitted'].includes(value) ? value as 'type' | 'status' | 'submitted' : null }
+function dsrSortKey(value: string | null) { return value && ['type', 'status', 'submitted', 'due'].includes(value) ? value as 'type' | 'status' | 'submitted' | 'due' : null }
 function positiveInteger(value: string | null) { const parsed = Number(value); return Number.isInteger(parsed) && parsed > 0 ? parsed : 1 }
 function isAbortError(error: unknown) { return error instanceof DOMException && error.name === 'AbortError' }
 function formatDate(locale: string, value: string) { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }

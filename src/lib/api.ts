@@ -141,7 +141,56 @@ export type DSRChecklistItemInput = {
 export type DSRReviewItem = DSRChecklistItemInput & { execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; recorded_at: string; reviewed_by: string; recorded_version: number }
 
 export type DSRWithdrawalEvidence = { command_id: string; actor_id: string; recorded_at: string; evidence_ref: string }
+export type DSRDeadlinePreview = {
+  request_id: string
+  version: number
+  received_at: string
+  policy_version: string
+  policy_hash: string
+  original_due_at: string
+  maximum_due_at: string
+}
+export type DSRDeadlineConfirmation = {
+  preview: DSRDeadlinePreview
+  received_source: NonNullable<DSRRequest['received_source']>
+  receipt_evidence_ref: string
+  confirmed: true
+}
+export type DSRDeadlineExtensionInput = {
+  version: number
+  new_due_at: string
+  public_reason: string
+  external_notice_ref?: string
+  confirmed: true
+}
+export type DSRDeadlineRecord = {
+  policy_hash: string
+  original_due_at: string
+  maximum_due_at: string
+  confirmed_at: string
+  confirmed_by?: string
+  receipt_evidence_ref?: string
+  extension?: {
+    from_due_at: string
+    new_due_at: string
+    public_reason?: string
+    recorded_at: string
+    recorded_by: string
+    notice_id?: string
+    external_notice_ref?: string
+  }
+}
+export type DSRDeadlineSummary = {
+  policy_enabled: boolean
+  observed_at: string
+  needs_review: number
+  due_soon: number
+  due_tomorrow: number
+  overdue: number
+}
 export type DSRRequest = {
+  deadline_policy_enabled?: boolean
+  deadline?: DSRDeadlineRecord
   withdrawal_evidence?: { owner: DSRWithdrawalOwner; current: DSRWithdrawalEvidence; previous: DSRWithdrawalEvidence[] }[]
   follow_up_required?: boolean
   review_source_observations?: DSRReviewSourceObservation[]
@@ -384,14 +433,14 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
-    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up' | 'withdrawal'
+    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up' | 'withdrawal' | 'due' | 'overdue' | 'deadline_review'
     assignee?: 'me' | 'unassigned'
     search?: string
     requestType?: DSRRequestType
     status?: DSRRequestStatus
     page?: number
     perPage?: number
-    sort?: 'type' | 'status' | 'submitted'
+    sort?: 'type' | 'status' | 'submitted' | 'due'
     direction?: 'asc' | 'desc'
     signal?: AbortSignal
   } = {}) {
@@ -406,6 +455,28 @@ export class AdminApi {
     if (params.sort) query.set('sort', params.sort)
     if (params.direction) query.set('direction', params.direction)
     return this.request<DSRAdminRequestList>(`/admin/dsr/requests${query.size ? `?${query}` : ''}`, { signal: params.signal })
+  }
+
+  getDSRDeadlineSummary(signal?: AbortSignal) {
+    return this.request<DSRDeadlineSummary>('/admin/dsr/deadline-summary', { signal })
+  }
+
+  previewDSRDeadline(id: string, version: number, received_at?: string) {
+    return this.request<DSRDeadlinePreview>(`/admin/dsr/requests/${encodeURIComponent(id)}/deadline/preview`, {
+      method: 'POST', body: { version, received_at },
+    })
+  }
+
+  confirmDSRDeadline(id: string, input: DSRDeadlineConfirmation) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(id)}/deadline/confirm`, {
+      method: 'POST', body: input,
+    })
+  }
+
+  extendDSRDeadline(id: string, input: DSRDeadlineExtensionInput) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(id)}/deadline/extend`, {
+      method: 'POST', body: input,
+    })
   }
 
   async listDSRAssignees(signal?: AbortSignal) {

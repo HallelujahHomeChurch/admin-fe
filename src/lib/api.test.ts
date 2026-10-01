@@ -391,3 +391,15 @@ describe('DSR notification resend',()=>{
     expect(await requests[0].json()).toEqual({event:'completed',version:7})
   })
 })
+
+it('sends deadline preview as a JSON object with CSRF and an encoded case id',async()=>{
+ const fetcher=vi.fn(async(url:RequestInfo|URL,init?:RequestInit)=>{
+ if(String(url).endsWith('/csrf-token'))return new Response(JSON.stringify({csrf_token:'csrf'}))
+ expect(JSON.parse(String(init?.body))).toEqual({version:2,received_at:'2026-10-01T00:00:00Z'})
+ expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('csrf')
+ return new Response(JSON.stringify({version:2}))
+ })
+ const api=new AdminApi({baseUrl:'https://example.test',fetcher})
+ await api.previewDSRDeadline('case/1',2,'2026-10-01T00:00:00Z')
+ expect(fetcher).toHaveBeenLastCalledWith('https://example.test/admin/dsr/requests/case%2F1/deadline/preview',expect.objectContaining({method:'POST'}))
+})
