@@ -3947,3 +3947,4 @@ textarea:focus-visible {
 .data-request-detail .dsr-review-attestation { display: flex; align-items: start; gap: 8px; }
 .dsr-checksum { grid-column: 1 / -1; }
 .dsr-attachments input[type="file"] { width: 100%; min-width: 0; max-width: 100%; }
+.dsr-public-content { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; }

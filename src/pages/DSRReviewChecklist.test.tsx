@@ -64,3 +64,23 @@ it('requires reload when required scope changes without a case version change', 
  expect(save).not.toHaveBeenCalled()
  expect(screen.queryByRole('button', { name: 'Save review draft' })).not.toBeInTheDocument()
 })
+
+it('copies only a checked current source reference and keeps outcome explicit',()=>{
+ const observed={key:'provider-profile' as const,state:'checked' as const,case_version:7,observed_at:'2026-09-30T02:00:00Z',profile_count:2,additional_payload_count:0,source_boundary:'Account profile payloads only'}
+ const fixture:DSRRequest={...request,request_type:'access_export',review_requirements:[{key:'provider-profile',execution_owner:'website_manual'}],review_source_observations:[observed]}
+ render(<DSRReviewChecklist request={fixture} owner="website_manual" locale="en" canManage onSave={vi.fn()} />)
+ fireEvent.click(screen.getByRole('button',{name:'Use source observation'}))
+ expect((screen.getByLabelText('Private evidence reference') as HTMLTextAreaElement).value).toContain('synthetic-case')
+ expect((screen.getByLabelText('Private evidence reference') as HTMLTextAreaElement).value).toContain('2026-09-30T02:00:00Z')
+ expect(screen.getByLabelText('Coverage')).toHaveValue('')
+ expect(screen.getByLabelText('Review result')).toHaveValue('')
+ expect(screen.getByRole('button',{name:'Save review draft'})).toBeDisabled()
+ expect(screen.getByRole('button',{name:'Use source observation'})).toBeDisabled()
+})
+it.each(['unavailable','stale','malformed'])('never adopts an unavailable or invalid source (%s)',kind=>{
+ const source={key:'provider-profile' as const,state:kind==='unavailable'?'unavailable' as const:'checked' as const,case_version:kind==='stale'?6:7,observed_at:'2026-09-30T02:00:00Z',profile_count:2,additional_payload_count:kind==='malformed'?3:0,source_boundary:'Account profile payloads only'}
+ const fixture:DSRRequest={...request,review_requirements:[{key:'provider-profile',execution_owner:'website_manual'}],review_source_observations:[source]}
+ render(<DSRReviewChecklist request={fixture} owner="website_manual" locale="en" canManage onSave={vi.fn()} />)
+ expect(screen.queryByRole('button',{name:'Use source observation'})).not.toBeInTheDocument()
+ expect(screen.getByLabelText('Private evidence reference')).toHaveValue('')
+})

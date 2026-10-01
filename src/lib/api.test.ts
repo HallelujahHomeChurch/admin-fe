@@ -375,3 +375,19 @@ describe('DSR supplemental uploads', () => {
   expect(headers.get('Authorization')).toBe('Bearer access-value')
  })
 })
+
+describe('DSR notification resend',()=>{
+  it('posts only event and version with CSRF',async()=>{
+    const requests:Request[]=[]
+    const fetcher=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      if(String(input).endsWith('/csrf-token'))return new Response(JSON.stringify({csrf_token:'synthetic-csrf'}))
+      requests.push(new Request(input,init));return new Response(JSON.stringify({id:'request-1',version:8}))
+    })
+    const api=new AdminApi({baseUrl:'https://account.example.test',fetcher})
+    await api.resendDSRNotification('request/1','completed',7)
+    expect(requests[0].url).toBe('https://account.example.test/admin/dsr/requests/request%2F1/notifications/resend')
+    expect(requests[0].method).toBe('POST')
+    expect(requests[0].headers.get('X-CSRF-Token')).toBe('synthetic-csrf')
+    expect(await requests[0].json()).toEqual({event:'completed',version:7})
+  })
+})

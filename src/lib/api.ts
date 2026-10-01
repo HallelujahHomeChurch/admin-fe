@@ -97,7 +97,14 @@ export type DSRExecution = {
   updated_at?: string
 }
 
+export type DSRPublicSupplement = { description: string; current_value: string; requested_value: string }
+export type DSRNotificationHistory = { id: string; event: string; case_version?: number; created_at: string; accepted_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed: boolean; archived_at: string }
+export type DSRNotificationHistoryPage = { notifications: DSRNotificationHistory[]; next_cursor?: string }
+
 export type DSREvent = {
+  case_version?: number
+  public_message?: string
+  public_supplement?: DSRPublicSupplement
   actor_type: 'administrator' | 'subject' | 'system'
   actor_id?: string
   assignee_from?: string
@@ -114,6 +121,7 @@ export type DSRAttachment = {
 
 export type DSRAssignee = { id: string; name: string }
 
+export type DSRReviewSourceObservation = { key: 'provider-profile'; state: 'checked' | 'unavailable'; case_version: number; observed_at?: string; profile_count?: number; additional_payload_count?: number; source_boundary: string }
 export type DSRReviewRequirement = { key: string; execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; source_boundary?: string }
 export type DSRChecklistItemInput = {
   key: string
@@ -127,6 +135,7 @@ export type DSRChecklistItemInput = {
 export type DSRReviewItem = DSRChecklistItemInput & { execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; recorded_at: string; reviewed_by: string; recorded_version: number }
 
 export type DSRRequest = {
+  review_source_observations?: DSRReviewSourceObservation[]
   review_requirements?: DSRReviewRequirement[]
   review_items?: DSRReviewItem[]
   reviewers?: DSRAssignee[]
@@ -139,7 +148,7 @@ export type DSRRequest = {
   scope_targets?: string[]
   plan_version?: number
   assignee?: DSRAssignee | null
-  notifications?: { event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed?: boolean }[]
+  notifications?: { can_resend?: boolean; event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed?: boolean }[]
   requester?: { id: string; name: string; email: string } | null
   assigned_to?: string
   internal_note?: string
@@ -151,7 +160,8 @@ export type DSRRequest = {
   id: string
   request_type: DSRRequestType
   status: DSRRequestStatus
-  identity_verified_at: string
+  identity_verified_at?: string
+  external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending' | 'verified'; authority_state: 'not_required' | 'pending' | 'verified'; created_by: string; fulfilment?: Omit<DSRExternalFulfilmentInput, 'version'> & { recorded_by: string; recorded_at: string }; verification?: { identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string; verified_by: string; verified_at: string } }
   approved_at?: string
   decision_public_response?: string
   rejected_reason_code?: string
@@ -163,6 +173,12 @@ export type DSRRequest = {
   executions?: DSRExecution[]
   events?: DSREvent[]
 }
+
+export type DSRExternalFulfilmentInput = { version: number; coverage_state: 'complete'; outcome: 'no_records' | 'fulfilled' | 'retained' | 'out_of_scope'; review_scope: string; action_evidence_ref: string; reason_ref?: string; public_response: string; delivery_evidence_ref: string; safe_delivery_confirmed: true }
+
+export type DSRExternalVerificationInput = { version: number; identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string }
+
+export type DSRExternalIntakeInput = { creation_key: string; request_type: DSRRequestType; source: 'email' | 'offline'; received_at: string; requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; description?: string; current_value?: string; requested_value?: string }
 
 export type DSRAdminRequestList = {
   requests: DSRRequest[]
@@ -356,7 +372,7 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
-    workState?: 'active' | 'all' | 'manual' | 'information'
+    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification'
     assignee?: 'me' | 'unassigned'
     search?: string
     requestType?: DSRRequestType
@@ -385,12 +401,33 @@ export class AdminApi {
     return result.assignees
   }
 
+  fulfilExternalDSRRequest(requestID: string, input: DSRExternalFulfilmentInput) {
+ return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-fulfilment`, { method: 'POST', body: input })
+ }
+  createExternalDSRRequest(input: DSRExternalIntakeInput) {
+    return this.request<DSRRequest>('/admin/dsr/requests', { method: 'POST', body: input })
+  }
+
+  verifyExternalDSRRequest(requestID: string, input: DSRExternalVerificationInput) {
+ return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-verification`, { method: 'POST', body: input })
+ }
+
   assignDSRRequest(requestID: string, version: number, assignedTo: string | null) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/assign`, { method: 'POST', body: { version, assigned_to: assignedTo } })
   }
 
   getDSRRequest(requestID: string, signal?: AbortSignal) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}`, { signal })
+  }
+
+  resendDSRNotification(requestID: string, event: string, version: number) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/notifications/resend`, { method: 'POST', body: { event, version } })
+  }
+
+  listDSRNotificationHistory(requestID: string, cursor?: string) {
+    const query = new URLSearchParams()
+    if (cursor) query.set('cursor', cursor)
+    return this.request<DSRNotificationHistoryPage>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/notifications/history${query.size ? `?${query}` : ''}`)
   }
 
   listDSRAttachments(requestID: string, signal?: AbortSignal) {
