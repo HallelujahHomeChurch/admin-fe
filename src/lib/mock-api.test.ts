@@ -28,10 +28,10 @@ describe('MockAdminApi DSR contract', () => {
     await expect(api.approveDSRRequest(correctionID, 1)).resolves.toEqual(expect.objectContaining({ status: 'processing', version: 2 }))
     await expect(api.getDSRRequest(correctionID)).resolves.toEqual(expect.objectContaining({ status: 'processing', version: 2 }))
     expect((await api.getDSRRequest(erasureID)).events).toHaveLength(1)
-    await expect(api.rejectDSRRequest(correctionID, 1, 'DSR_REQUEST_INVALID')).rejects.toMatchObject({ status: 409, code: 'ACC_DSR_CONFLICT' })
+    await expect(api.rejectDSRRequest(correctionID, 1, 'DSR_REQUEST_INVALID', 'Specify the exact record and contact support.')).rejects.toMatchObject({ status: 409, code: 'ACC_DSR_CONFLICT' })
     await expect(api.approveDSRRequest(erasureID, 1)).rejects.toMatchObject({ status: 409, code: 'ACC_DSR_CONFLICT' })
 
-    await expect(api.rejectDSRRequest(erasureID, 1, 'DSR_IDENTITY_UNVERIFIED')).resolves.toEqual(expect.objectContaining({ status: 'rejected', version: 2, rejected_reason_code: 'DSR_IDENTITY_UNVERIFIED' }))
+    await expect(api.rejectDSRRequest(erasureID, 1, 'DSR_IDENTITY_UNVERIFIED', 'Identity could not be verified; contact support to verify safely.')).resolves.toEqual(expect.objectContaining({ status: 'rejected', version: 2, rejected_reason_code: 'DSR_IDENTITY_UNVERIFIED' }))
     await expect(api.getDSRRequest(erasureID)).resolves.toEqual(expect.objectContaining({ status: 'rejected', version: 2 }))
   })
 
@@ -54,7 +54,17 @@ describe('MockAdminApi DSR contract', () => {
 
     await expect(api.resolveDSRExecution(requestID, 'website_manual', { ...input, reasonCodes: ['not-structured'] })).rejects.toMatchObject({ status: 400, code: 'ACC_DSR_INVALID' })
     await expect(api.resolveDSRExecution(requestID, 'website_manual', { ...input, action: 'erase' })).rejects.toMatchObject({ status: 409, code: 'ACC_DSR_CONFLICT' })
-    await expect(api.resolveDSRExecution(requestID, 'website_manual', input)).resolves.toEqual({ resolved: true, request_completed: true })
-    await expect(api.getDSRRequest(requestID)).resolves.toEqual(expect.objectContaining({ status: 'completed', version: 2 }))
+    await expect(api.resolveDSRExecution(requestID, 'website_manual', input)).rejects.toMatchObject({ status: 400, code: 'ACC_DSR_INVALID' })
+    const saved = await api.saveDSRChecklist(requestID, 'website_manual', 1, [{ key: 'website-content', coverage_state: 'complete', outcome: 'fulfilled', evidence_ref: 'Restricted synthetic correction proof' }])
+    await expect(api.resolveDSRExecution(requestID, 'website_manual', { ...input, version: saved.version })).resolves.toEqual({ resolved: true, request_completed: true })
+    await expect(api.getDSRRequest(requestID)).resolves.toEqual(expect.objectContaining({ status: 'completed', version: 3 }))
   })
+})
+
+it('does not change a case when its public refusal is missing', async () => {
+ const api = new MockAdminApi()
+ const id = '019c0000-0000-7000-8000-000000000001'
+ const before = await api.getDSRRequest(id)
+ await expect(api.rejectDSRRequest(id, before.version, 'DSR_REQUEST_INVALID', '')).rejects.toMatchObject({ status:400 })
+ expect(await api.getDSRRequest(id)).toEqual(before)
 })
