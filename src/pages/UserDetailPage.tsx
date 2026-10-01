@@ -1,3 +1,4 @@
+import { displayAccountName } from '../lib/account-display'
 import { AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -99,7 +100,7 @@ export function UserDetailPage() {
   const addedRoleIDs = [...selectedRoleIDs].filter((id) => !originalRoleIDs.has(id))
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
-  const displayName = [detail?.first_name, detail?.last_name].filter(Boolean).join(' ') || detail?.email || messages.loadingUserDetails
+  const displayName = displayAccountName(detail, messages.memberFallback)
   const canManageUsers = hasPermission(profile, 'users:manage')
   const deletionReserved = Boolean(detail?.deletionStatus)
   const deletionFailed = detail?.deletionStatus === 'processing_failed'
@@ -203,7 +204,7 @@ export function UserDetailPage() {
             <header><h2 id="account-information-title">{messages.accountInformation}</h2></header>
             <dl className="settings-rows">
               <div><dt>{messages.email}</dt><dd>{detail.email}</dd></div>
-              <div><dt>{messages.name}</dt><dd>{[detail.first_name, detail.last_name].filter(Boolean).join(' ')}</dd></div>
+              <div><dt>{messages.name}</dt><dd>{displayAccountName(detail, messages.memberFallback)}</dd></div>
               <div><dt>{messages.emailVerification}</dt><dd><StatusBadge tone={detail.is_email_verified ? 'success' : 'warning'}>{detail.is_email_verified ? messages.verified : messages.notVerified}</StatusBadge></dd></div>
               <div><dt>{messages.membershipCertification}</dt><dd className="membership-certification"><StatusBadge tone={memberCertification === 'verified' ? 'success' : memberCertification === 'unavailable' ? 'warning' : 'neutral'}>{memberCertification === 'verified' ? messages.verifiedMember : memberCertification === 'not-certified' ? messages.notCertifiedMember : memberCertification === 'unavailable' ? messages.memberVerificationUnavailable : messages.loading}</StatusBadge>{memberId ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/memberships/${encodeURIComponent(memberId)}?returnTo=${encodeURIComponent(`/users/${detail.id}`)}`}>{messages.manageMembership}</Link> : null}</dd></div>
             </dl>

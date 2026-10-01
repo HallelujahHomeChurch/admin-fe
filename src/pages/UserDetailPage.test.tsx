@@ -178,13 +178,13 @@ describe('UserDetailPage', () => {
 		expect(cloudApi.getUserQuota).toHaveBeenCalledWith('user-42', expect.any(AbortSignal))
 	})
 
-  it('leaves an absent name blank', async () => {
-    api.getUser.mockResolvedValue({ ...structuredClone(detail), first_name: '', last_name: '' })
+  it('uses the member fallback for an empty nickname', async () => {
+    api.getUser.mockResolvedValue({ ...structuredClone(detail), nickname: '', first_name: 'Old', last_name: 'Name' })
     renderPage()
 
-    const nameLabel = await screen.findByText('Name')
+    const nameLabel = await screen.findByText('Nickname')
     const nameValue = nameLabel.closest('div')?.querySelector('dd')
-    expect(nameValue).toBeEmptyDOMElement()
+    expect(nameValue).toHaveTextContent('Member')
     expect(screen.queryByText('No name')).not.toBeInTheDocument()
   })
 

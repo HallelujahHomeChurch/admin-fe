@@ -18,22 +18,23 @@ describe('UsersPage', () => {
     operationsApi.listEffectiveVerifiedMemberAccountIDs.mockResolvedValue({ accountUserIds: [] })
   })
 
-  it('renders name in its own labelled column', async () => {
+  it('renders nickname in its own labelled column', async () => {
+    api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'ada@example.com', nickname: 'Chosen alias', first_name: 'Ada', last_name: 'Lin', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
     render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
-    expect(await screen.findByRole('columnheader', { name: 'Name' })).toBeInTheDocument()
+    expect(await screen.findByRole('columnheader', { name: 'Nickname' })).toBeInTheDocument()
     const row = screen.getByText('ada@example.com').closest('tr')!
     expect(row.children[0]).toHaveTextContent('ada@example.com')
     expect(row.children[0]).not.toHaveTextContent('Ada Lin')
-    expect(row.children[1]).toHaveTextContent('Ada Lin')
+    expect(row.children[1]).toHaveTextContent('Chosen alias')
   })
 
-  it('leaves an absent name blank', async () => {
+  it('uses the member fallback for an empty nickname', async () => {
     api.listUsers.mockResolvedValue({ users: [{ id: 'u1', email: 'blank@example.com', first_name: '', last_name: '', roles: ['user'], is_email_verified: true, has_password: true, is_active: true, mfa_enabled: false, linked_providers: [] }], total: 1, page: 1, per_page: 20 })
 
     render(<LocaleProvider><MemoryRouter><UsersPage /></MemoryRouter></LocaleProvider>)
 
     const row = (await screen.findByText('blank@example.com')).closest('tr')!
-    expect(row.children[1]).toBeEmptyDOMElement()
+    expect(row.children[1]).toHaveTextContent('Member')
     expect(screen.queryByText('No name')).not.toBeInTheDocument()
   })
 
