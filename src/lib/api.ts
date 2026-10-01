@@ -85,7 +85,11 @@ export type DSRRequestType = 'access_export' | 'correction' | 'restrict_processi
 export type DSRRequestStatus = 'submitted' | 'in_review' | 'processing' | 'action_required' | 'completed' | 'rejected' | 'cancelled'
 export type DSRExecutionStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'manual' | 'not_applicable'
 export type DSROwner = 'account' | 'engagement' | 'notification' | 'asset' | 'website_manual' | 'operations' | 'website_watermark'
-export type DSRAction = 'export' | 'correct' | 'restrict_processing' | 'erase'
+export type DSRAction = 'export' | 'correct' | 'restrict_processing' | 'erase' | 'withdraw_restriction'
+
+export type DSRWithdrawalOwner = 'operations' | 'website_watermark'
+export type DSRWithdrawalPreview = {version:number;owner:DSRWithdrawalOwner;can_submit:boolean;retry_original:boolean;state:{canWithdraw:boolean;activeRestrictions:number;fencePresent:boolean;stateToken:string;reasonCodes:string[]}}
+export type DSRWithdrawalInput = {version:number;owner:DSRWithdrawalOwner;expected_state:string;evidence_ref:string;confirmed:boolean}
 
 export type DSRExecution = {
   owner: DSROwner
@@ -136,7 +140,9 @@ export type DSRChecklistItemInput = {
 }
 export type DSRReviewItem = DSRChecklistItemInput & { execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; recorded_at: string; reviewed_by: string; recorded_version: number }
 
+export type DSRWithdrawalEvidence = { command_id: string; actor_id: string; recorded_at: string; evidence_ref: string }
 export type DSRRequest = {
+  withdrawal_evidence?: { owner: DSRWithdrawalOwner; current: DSRWithdrawalEvidence; previous: DSRWithdrawalEvidence[] }[]
   follow_up_required?: boolean
   review_source_observations?: DSRReviewSourceObservation[]
   review_requirements?: DSRReviewRequirement[]
@@ -378,7 +384,7 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
-    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up'
+    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up' | 'withdrawal'
     assignee?: 'me' | 'unassigned'
     search?: string
     requestType?: DSRRequestType
@@ -410,6 +416,8 @@ export class AdminApi {
   fulfilExternalDSRRequest(requestID: string, input: DSRExternalFulfilmentInput) {
  return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-fulfilment`, { method: 'POST', body: input })
  }
+  previewDSRRestrictionWithdrawal(requestID:string,owner:DSRWithdrawalOwner,version:number){return this.request<DSRWithdrawalPreview>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/restriction-withdrawal/preview`,{method:'POST',body:{owner,version}})}
+  queueDSRRestrictionWithdrawal(requestID:string,input:DSRWithdrawalInput){return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/restriction-withdrawal`,{method:'POST',body:input})}
   correctDSRAccountProfile(requestID: string, input: DSRAccountProfileCorrectionInput) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/account-profile-correction`, { method: 'POST', body: input })
   }

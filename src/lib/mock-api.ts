@@ -7,6 +7,9 @@ import {
   type AdminCapabilities,
   type MembershipDirectoryUserList,
   type DSRAction,
+ type DSRWithdrawalPreview,
+ type DSRWithdrawalInput,
+ type DSRWithdrawalOwner,
   type DSRChecklistItemInput,
   type DSRReviewRequirement,
   type DSRAttachment,
@@ -228,7 +231,7 @@ export class MockAdminApi {
     users.splice(index, 1)
   }
 
-  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
+  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up' | 'withdrawal'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
     const page = params.page ?? 1
     const perPage = params.perPage ?? 20
     const filtered = this.dsrRequests.filter(request => {
@@ -236,7 +239,7 @@ export class MockAdminApi {
       return (!params.requestType || request.request_type === params.requestType) && (!params.status || request.status === params.status)
         && (!params.assignee || (params.assignee === 'me' ? request.assigned_to === users[0].id : !request.assigned_to))
         && (!params.search || [request.id, request.requester?.name, request.requester?.email].some(value => value?.toLowerCase().includes(params.search!.toLowerCase())))
-        && (!params.workState || params.workState === 'all' || (params.workState === 'follow_up' ? Boolean(request.follow_up_required) && active : params.workState === 'notification' ? request.notifications?.some(n => n.can_resend) : params.workState === 'active' ? active : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
+        && (!params.workState || params.workState === 'all' || (params.workState === 'withdrawal' ? request.executions?.some(e=>e.action==='withdraw_restriction'&&['pending','running','failed'].includes(e.status)) : params.workState === 'follow_up' ? Boolean(request.follow_up_required) && active : params.workState === 'notification' ? request.notifications?.some(n => n.can_resend) : params.workState === 'active' ? active || request.executions?.some(e=>e.action==='withdraw_restriction'&&['pending','running','failed'].includes(e.status)) : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
     })
     const start = (page - 1) * perPage
     return { requests: structuredClone(filtered.slice(start, start + perPage)), page, per_page: perPage }
@@ -245,6 +248,11 @@ export class MockAdminApi {
   async listDSRAssignees() { return [{ id: users[0].id, name: `${users[0].first_name} ${users[0].last_name}` }] }
 
   async fulfilExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
+  async previewDSRRestrictionWithdrawal(requestID:string,owner:DSRWithdrawalOwner,version:number):Promise<DSRWithdrawalPreview>{
+ const r=this.dsrRequests.find(r=>r.id===requestID);if(!r||r.version!==version||r.status!=='completed'||r.plan_version!==1||r.request_type!=='restrict_processing')throw dsrConflict()
+ return {version,owner,can_submit:false,retry_original:false,state:{canWithdraw:false,activeRestrictions:0,fencePresent:true,stateToken:'a'.repeat(64),reasonCodes:['restriction_origin_unverified']}}
+ }
+ async queueDSRRestrictionWithdrawal(_requestID:string,_input:DSRWithdrawalInput):Promise<DSRRequest>{throw dsrConflict()}
   async correctDSRAccountProfile(): Promise<DSRRequest> { throw dsrConflict() }
 
   async createExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
