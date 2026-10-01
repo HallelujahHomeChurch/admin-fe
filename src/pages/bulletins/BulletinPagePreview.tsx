@@ -1,4 +1,4 @@
-import {BulletinDocumentRenderer,Button,bulletinBlocks,type BulletinCanonicalMetadata} from '@hallelujahhomechurch/ui'
+import {BulletinDocumentRenderer,ReaderWatermark,Button,bulletinBlocks,type BulletinCanonicalMetadata} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {useEffect,useRef,useState} from 'react'
 import {GlobalWorkerOptions,getDocument,type PDFDocumentProxy} from 'pdfjs-dist'
@@ -69,6 +69,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
     <div className="online-preview-controls"><div role="group" aria-label={c.preview}>{(['online','original','overlay'] as const).map(value=><Button key={value} size="sm" variant={mode===value?'secondary':'ghost'} aria-pressed={mode===value} isDisabled={value==='overlay'&&Boolean(source)&&!matching} onPress={()=>{setMode(value);setPage(0)}}>{c[value]}</Button>)}</div><div role="group" aria-label={c.desktop}>{(['desktop','ipad','mobile'] as const).map(value=><Button key={value} size="sm" variant={device===value?'secondary':'ghost'} aria-pressed={device===value} onPress={()=>setDevice(value)}>{c[value]}</Button>)}</div></div>
     <div className="online-page-controls">{!wantsPDF&&mobile?<span>{c.continuous}</span>:<><Button size="sm" variant="outline" isDisabled={page===0||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p-1)}>{c.previous}</Button><span>{c.page} {Math.min(page+1,count)} / {count}</span><Button size="sm" variant="outline" isDisabled={page>=count-1||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p+1)}>{c.next}</Button></>}</div>
     <p className="online-field-hint">{c.sourcePages}: {content.sourcePageCount} · {c.onlinePages}: {content.pages.length}</p>
+    {mode==='online'&&<p className="online-field-hint">{c.watermarkDemo}</p>}
     {dirty&&mode==='online'&&<p role="status">{c.provisional}</p>}
     {wantsPDF&&source&&<p className="online-checksum">{c.currentPdf} · v{source.canonicalVersion} · SHA-256 {source.checksum}</p>}
     {wantsPDF&&source&&!matching&&<p role="status">{c.checksumMismatch}</p>}
@@ -76,7 +77,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
     {pdfError&&wantsPDF&&<div role="alert">{c.pdfError}<Button variant="outline" size="sm" onPress={()=>setRetry(n=>n+1)}>{c.retry}</Button></div>}
     {wantsPDF&&!pdf&&!pdfError&&<p role="status">{c.loading}</p>}
     <div className="online-preview-scroll" ref={container}>
-      {mode==='online' ? mobile ? <div className="online-mobile-preview" style={{maxWidth:device==='mobile'?390:displayedWidth}}><BulletinDocumentRenderer document={content} mode="mobile" canonicalMetadata={canonicalMetadata}/></div> : currentPage && <div style={{width:currentPage.width*4/3*scale,height:currentPage.height*4/3*scale,margin:'0 auto'}}><div style={{transform:`scale(${scale})`,transformOrigin:'top left'}}><BulletinDocumentRenderer document={content} mode="paper" activePage={currentPage.id} canonicalMetadata={canonicalMetadata}/></div></div> : <div className="online-source-canvas" style={{width:displayedWidth}}>
+      {mode==='online' ? mobile ? <div className="online-mobile-preview" style={{position:'relative',maxWidth:device==='mobile'?390:displayedWidth}}><BulletinDocumentRenderer document={content} mode="mobile" canonicalMetadata={canonicalMetadata}/><ReaderWatermark traceCode="DEMO-0000-0000-0000"/></div> : currentPage && <div style={{width:currentPage.width*4/3*scale,height:currentPage.height*4/3*scale,margin:'0 auto'}}><div style={{position:'relative',width:currentPage.width*4/3,height:currentPage.height*4/3,transform:`scale(${scale})`,transformOrigin:'top left'}}><BulletinDocumentRenderer document={content} mode="paper" activePage={currentPage.id} canonicalMetadata={canonicalMetadata}/><ReaderWatermark traceCode="DEMO-0000-0000-0000"/></div></div> : <div className="online-source-canvas" style={{width:displayedWidth}}>
         <canvas ref={canvas} aria-label={`${c.currentPdf} ${page+1}`} style={{width:'100%',height:'auto',display:pdf&&!pdfError?'block':'none'}}/>
         {evidence.map(item=><button type="button" key={item.id} className="online-source-evidence" aria-label={`${c.source} ${item.id}`} style={{left:`${item.box.x*100}%`,top:`${item.box.y*100}%`,width:`${item.box.width*100}%`,height:`${item.box.height*100}%`}} onClick={()=>onSelect?.(item.componentId)}/>)}
       </div>}

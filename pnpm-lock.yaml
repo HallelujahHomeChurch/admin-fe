@@ -21,8 +21,8 @@ importers:
         specifier: 1.0.26
         version: 1.0.26
       '@hallelujahhomechurch/ui':
-        specifier: file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.28.tgz
-        version: file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.28.tgz(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.29.tgz
+        version: file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.29.tgz(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@internationalized/date':
         specifier: 3.12.3
         version: 3.12.3
@@ -292,9 +292,9 @@ packages:
   '@hallelujahhomechurch/preferences@1.0.26':
     resolution: {integrity: sha512-p88X4qRQyG9S0l/GSu08wKnFvJY1bsQGD/kjIZS6miEoUW5rBvdN2UncaTud1X0iJ7sf+L0Ony6Tt81xbzE8Qg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/preferences/1.0.26/204f91150622a2369e94fff9c61861aa504ba2c9}
 
-  '@hallelujahhomechurch/ui@file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.28.tgz':
-    resolution: {integrity: sha512-egwjSSV9Od1HeSydRDUX2/l5+rMaBs6NSdLX24XutOzGINxcYeoI2AnGU0kNy1gAjjiH5pBYA8IAKqNcO+45ZQ==, tarball: file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.28.tgz}
-    version: 1.0.28
+  '@hallelujahhomechurch/ui@file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.29.tgz':
+    resolution: {integrity: sha512-k2kC1QSm1Km3N9uCMAZd+MkznbwOEjzPeBqUpo1xJf8Ud0MyUyQIGbFEhpPmVurSG/Cd6ok/onpjtqxiapQvuA==, tarball: file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.29.tgz}
+    version: 1.0.29
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -2136,7 +2136,7 @@ snapshots:
 
   '@hallelujahhomechurch/preferences@1.0.26': {}
 
-  '@hallelujahhomechurch/ui@file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.28.tgz(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@hallelujahhomechurch/ui@file:../frontend-platform/artifacts/hallelujahhomechurch-ui-1.0.29.tgz(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@internationalized/date': 3.12.3
       input-otp: 1.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

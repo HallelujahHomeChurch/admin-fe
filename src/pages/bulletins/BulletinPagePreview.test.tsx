@@ -9,6 +9,12 @@ import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist'
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it('shows the shared synthetic watermark without adding selectable trace text',()=>{
+    const {container}=render(<LocaleProvider><BulletinPagePreview document={document} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
+    expect(screen.getByText('Watermark preview · DEMO')).toBeVisible()
+    expect(container.querySelector('[data-reader-watermark]')).toHaveAttribute('aria-hidden','true')
+    expect(container.textContent).not.toContain('DEMO-0000-0000-0000')
+  })
   it('disables source overlay on checksum mismatch and aborts the PDF task when leaving',async()=>{
     const destroy=vi.fn().mockResolvedValue(undefined)
     vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:1,getPage:()=>new Promise(()=>{})}),destroy} as never)

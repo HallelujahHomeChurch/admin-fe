@@ -2,6 +2,7 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  watermarkDemo:'Watermark preview · DEMO',
   notStarted:'Not started',extracting:'Extracting',reviewRequired:'Review required',ready:'Ready',published:'Published',extractionFailed:'Extraction failed',queued:'Queued',parsing:'Parsing',validating:'Validating layout',review_ready:'Ready for review',failed:'Failed',superseded:'Superseded',
   content:'Content',continuous:'Continuous reading',
   mapping:'Annotation mapping',mappingHint:'Keep anchors for typo corrections. Explicitly map split/merged sentences; removed sentences keep their historical notes.',mappingRequired:'Resolve every removed/new anchor and include all source sentences of each merge.',keepAnchor:'Keep existing anchor',removed:'Removed — keep historical notes',targets:'Target sentences',searchSentences:'Find sentences',showAll:'Show all source sentences',
@@ -17,6 +18,7 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  watermarkDemo:'浮水印預覽 · DEMO',
   notStarted:'尚未開始',extracting:'擷取中',reviewRequired:'待審核',ready:'已完成',published:'已發布',extractionFailed:'擷取失敗',queued:'排程中',parsing:'解析中',validating:'驗證版面中',review_ready:'待審核',failed:'失敗',superseded:'已由新版本取代',
   content:'內容',continuous:'連續閱讀',
   mapping:'標註對應',mappingHint:'改錯字保留原句位置。拆分或合併請明確指定對應；刪除句子的歷史筆記仍會保留。',mappingRequired:'請處理所有刪除／新增的位置，合併時需包含每一個原句。',keepAnchor:'保留原句位置',removed:'已刪除 — 保留歷史筆記',targets:'對應句子',searchSentences:'搜尋句子',showAll:'顯示所有原句',
