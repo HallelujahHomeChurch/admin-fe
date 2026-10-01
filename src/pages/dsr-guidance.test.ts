@@ -74,3 +74,12 @@ describe('DSR public reply drafts',()=>{
   expect(dsrReplyDraft({...request,review_requirements:[{key:'unknown',execution_owner:'website_manual'}]},'website_manual','en')).toBeUndefined()
  })
 })
+
+it('treats an explicitly superseded withdrawal as ended work, not a legal exception', () => {
+ const request=caseWith('not_applicable',['DSR_WITHDRAWAL_SUPERSEDED_BY_ERASURE'])
+ request.executions![0].action='withdraw_restriction'
+ expect(hasUnverifiedDSRCoverage(request)).toBe(false)
+ expect(hasDSRExceptions(request)).toBe(false)
+ request.executions![0].action='restrict_processing'
+ expect(hasUnverifiedDSRCoverage(request)).toBe(true)
+})
