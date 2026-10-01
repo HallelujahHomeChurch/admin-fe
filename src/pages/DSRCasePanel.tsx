@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { DSRAccountProfileCorrectionInput, DSRAssignee, DSRExternalVerificationInput, DSRExternalFulfilmentInput, DSRRequest } from '../lib/api'
 import { dsrText, dsrChecklistText, hasDSRExceptions, hasUnverifiedDSRCoverage, nextDSRAction } from './dsr-guidance'
 
-export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave, onVerify, onReload, onFulfil, onCorrect }: { request: DSRRequest; locale: string; canManage: boolean; onCorrect: (input: DSRAccountProfileCorrectionInput) => Promise<boolean>; assignees: DSRAssignee[]; onFulfil: (input: DSRExternalFulfilmentInput) => Promise<boolean>; onReload: (requireCorrectionProfile?: boolean) => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean>; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean }) => Promise<boolean> }) {
+export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave, onVerify, onReload, onFulfil, onCorrect }: { request: DSRRequest; locale: string; canManage: boolean; onCorrect: (input: DSRAccountProfileCorrectionInput) => Promise<boolean>; assignees: DSRAssignee[]; onFulfil: (input: DSRExternalFulfilmentInput) => Promise<boolean>; onReload: (requireCorrectionProfile?: boolean) => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean>; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean; acknowledge_follow_up?: boolean }) => Promise<boolean> }) {
  const t = dsrText(locale)
  const [assignment, setAssignment] = useState(request.assigned_to ?? '')
  const [assignmentDirty, setAssignmentDirty] = useState(false)
@@ -23,6 +23,7 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
  const guide = request.external_intake ? t.externalReview : request.request_type === 'access_export' ? t.export : request.request_type === 'correction' ? t.correction : request.request_type === 'erasure' ? t.erasure : t.restriction
  return <div className="page-stack">
   <div role="status"><strong>{t.next}</strong><p>{nextDSRAction(request,locale)}</p></div>
+  {request.follow_up_required && !['completed','rejected','cancelled'].includes(request.status) ? <section className="form-stack"><p>{t.followUpHelp}</p>{canManage ? <Button variant="secondary" isPending={saving} onPress={async () => { setSaving(true); try { await onSave({ version: request.version, acknowledge_follow_up: true, claim: false, internal_note: '', information_requested: '' }) } finally { setSaving(false) } }}>{t.acknowledgeFollowUp}</Button> : null}</section> : null}
   {hasDSRExceptions(request) ? <p className="dsr-exceptions" role="status">{t.exceptions}</p> : null}
   {hasUnverifiedDSRCoverage(request) ? <p className="dsr-exceptions" role="status">{t.coverageNeedsReview}</p> : null}
   <dl className="data-request-facts">

@@ -2,6 +2,7 @@ import type { DSRRequest, DSRChecklistItemInput } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ followUpFilter: 'New handoff or reply', acknowledgeFollowUp: 'Acknowledge handoff or reply', followUpHelp: 'Review the latest assignment or applicant reply in the case history, then acknowledge it. This only clears the follow-up reminder; it does not approve, finish, or notify anyone.',
  profileUnavailable: 'Current Account profile is unavailable. Your draft is preserved; load the latest available case before applying a change.',
  profileCorrected: 'Account name corrected', externalRegistered: 'External request registered', identityRecorded: 'External identity verification recorded', fulfilRecorded: 'Manual work and safe delivery recorded',
  fulfilTitle: 'Record manual fulfilment', fulfilConfirmTitle: 'Record completed manual work and delivery?', fulfilConfirm: 'Record completion', fulfilHelp: 'Record only fully checked scope and work already performed, with the exact public reply already safely delivered. This closes the case; it does not perform the action or send mail. Incomplete coverage stays open.', manualOutcome: 'Manual review result', externalScope: 'Checked external scope', actionProof: 'Action evidence reference', decisionProof: 'Decision or retention evidence reference', deliveredReply: 'Delivered public reply', deliveryProof: 'Safe delivery receipt reference', scopeAck: 'I fully checked the declared scope.', deliveryAck: 'I already completed safe delivery to the verified requester or authorized proxy.',
@@ -56,6 +57,7 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ followUpFilter: '新交接或補件回覆', acknowledgeFollowUp: '確認已查看交接或回覆', followUpHelp: '請查看案件紀錄中的最新交接或申請人回覆，再確認已查看。這只清除待跟進提示，不會核准、結案或發送通知。',
  profileUnavailable: '目前無法取得帳號資料。草稿已保留，請先重新讀取可用的最新案件再套用變更。',
  profileCorrected: '已更正帳號姓名', externalRegistered: '已登錄外部申請', identityRecorded: '已記錄外部身分驗證', fulfilRecorded: '已記錄人工處理與安全交付',
  fulfilTitle: '記錄人工履行', fulfilConfirmTitle: '記錄已完成的人工處理及交付？', fulfilConfirm: '記錄完成', fulfilHelp: '只記錄已完整查核的範圍、實際完成的動作，以及已安全交付的確切公開回覆。此操作會結案，不會執行動作或寄信；涵蓋不完整時請保持待處理。', manualOutcome: '人工查核結果', externalScope: '已查核的外部申請範圍', actionProof: '實際動作證據參照', decisionProof: '決定或保留理由證據參照', deliveredReply: '已交付的公開回覆', deliveryProof: '安全交付收據參照', scopeAck: '我已完整查核所聲明的範圍。', deliveryAck: '我已完成向經驗證的本人或授權代理人安全交付。',
@@ -146,7 +148,7 @@ export function hasUnverifiedDSRCoverage(request: DSRRequest) {
 
 export function dsrEventLabel(locale: string, event: string) {
  const t = dsrText(locale)
- const recorded = { account_profile_corrected: t.profileCorrected, external_intake_registered: t.externalRegistered, external_identity_verified: t.identityRecorded, external_fulfilment_recorded: t.fulfilRecorded }
+ const recorded = { follow_up_acknowledged: t.acknowledgeFollowUp, account_profile_corrected: t.profileCorrected, external_intake_registered: t.externalRegistered, external_identity_verified: t.identityRecorded, external_fulfilment_recorded: t.fulfilRecorded }
  if (Object.hasOwn(recorded, event)) return recorded[event as keyof typeof recorded]
  return t.events[event as keyof typeof t.events] ?? t.updated
 }
@@ -154,6 +156,7 @@ export function dsrEventLabel(locale: string, event: string) {
 export function nextDSRAction(request: DSRRequest, locale: string) {
  const t = dsrText(locale)
  if (['completed','rejected','cancelled'].includes(request.status)) return t.closed
+ if (request.follow_up_required) return t.followUpHelp
  if (request.external_intake) return request.information_requested ? t.information : request.external_intake.identity_state === 'verified' ? t.fulfilHelp : t.externalReview
  if (request.request_type === 'erasure' && request.status === 'submitted') return t.awaitConfirmation
  if (request.request_type==='restrict_processing' && request.plan_version!==1) return t.legacyScope
