@@ -29,3 +29,25 @@ describe('DSR Account profile correction',()=>{
   expect(screen.getByLabelText('Requested first name')).toHaveValue('New');expect(onCorrect).toHaveBeenCalledTimes(1)
  })
 })
+
+it('uses the nickname snapshot and does not send legacy names after cutover',async()=>{
+ const onCorrect=vi.fn().mockResolvedValue(true)
+ const next={...request,account_correction_profile:{...request.account_correction_profile!,nickname:'Previous',nickname_write_enabled:true}}
+ render(<DSRAccountProfileCorrection request={next} locale="en" onCorrect={onCorrect} onReload={vi.fn()} />)
+ expect(screen.queryByLabelText('Requested first name')).not.toBeInTheDocument()
+ fireEvent.change(screen.getByLabelText('Requested nickname'),{target:{value:' Chosen '}})
+ await userEvent.click(screen.getByLabelText('This case explicitly requests this Account nickname change.'))
+ await userEvent.click(screen.getByRole('button',{name:'Apply Account nickname correction'}))
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Apply nickname change'}))
+ expect(onCorrect).toHaveBeenCalledWith({version:7,expected_nickname:'Previous',expected_updated_at:'2026-09-01T00:00:00Z',nickname:'Chosen',purpose_confirmed:true})
+})
+
+it('keeps a dirty nickname draft blocked when the writer mode changes',async()=>{
+ const next={...request,account_correction_profile:{...request.account_correction_profile!,nickname:'Previous',nickname_write_enabled:true}}
+ const props={request:next,locale:'en',onCorrect:vi.fn(),onReload:vi.fn()}
+ const view=render(<DSRAccountProfileCorrection {...props} />)
+ fireEvent.change(screen.getByLabelText('Requested nickname'),{target:{value:'Chosen'}})
+ view.rerender(<DSRAccountProfileCorrection {...props} request={{...next,account_correction_profile:{...next.account_correction_profile,nickname_write_enabled:false}}} />)
+ expect(screen.getByRole('button',{name:/Apply Account .* correction/})).toBeDisabled()
+ expect(props.onCorrect).not.toHaveBeenCalled()
+})
