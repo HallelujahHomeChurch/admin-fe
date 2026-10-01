@@ -42,7 +42,7 @@ export function DataRequestsPage() {
   const text = dsrText(locale)
   const canRead = capabilities.dsr.enabled && hasCapability(profile, 'dsr:read')
   const canManage = hasPermission(profile, 'dsr:manage')
-  const workState = enumParam(params.get('work_state'), ['active', 'all', 'manual', 'information', 'notification'] as const) ?? 'active'
+  const workState = enumParam(params.get('work_state'), ['active', 'all', 'manual', 'information', 'notification', 'follow_up'] as const) ?? 'active'
   const assignee = enumParam(params.get('assignee'), ['me', 'unassigned'] as const)
   const search = params.get('search') ?? ''
   const caseID = params.get('case')
@@ -212,7 +212,7 @@ export function DataRequestsPage() {
       <div className="data-requests-layout">
         <section className="data-requests-queue" aria-label={messages.dataRequests}>
           <div className="list-toolbar"><div className="toolbar-left">
-            <Select label={text.workQueue} items={[{ id: 'active', label: text.activeWork }, { id: 'all', label: text.allWork }, { id: 'manual', label: text.manualFilter }, { id: 'information', label: text.informationFilter }, { id: 'notification', label: text.notificationFilter }]} selectedKey={workState} onSelectionChange={(value) => setFilter('work_state', value)} />
+            <Select label={text.workQueue} items={[{ id: 'active', label: text.activeWork }, { id: 'all', label: text.allWork }, { id: 'manual', label: text.manualFilter }, { id: 'information', label: text.informationFilter }, { id: 'notification', label: text.notificationFilter }, { id: 'follow_up', label: text.followUpFilter }]} selectedKey={workState} onSelectionChange={(value) => setFilter('work_state', value)} />
             <Select label={messages.requestStatus} items={[{ id: 'all', label: messages.allStatuses }, ...requestStatuses.map((value) => ({ id: value, label: statusLabel(messages, value) }))]} selectedKey={status ?? 'all'} onSelectionChange={(value) => setFilter('status', value === 'all' ? '' : value)} />
             <Select label={messages.requestType} items={[{ id: 'all', label: messages.allRequestTypes }, ...requestTypes.map((value) => ({ id: value, label: typeLabel(messages, value) }))]} selectedKey={requestType ?? 'all'} onSelectionChange={(value) => setFilter('type', value === 'all' ? '' : value)} />
             <Select label={text.assignee} items={[{ id: 'all', label: text.allWork }, { id: 'me', label: text.mine }, { id: 'unassigned', label: text.unassigned }]} selectedKey={assignee ?? 'all'} onSelectionChange={value => setFilter('assignee', value === 'all' ? '' : value)} />

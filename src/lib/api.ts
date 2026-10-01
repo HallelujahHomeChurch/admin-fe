@@ -135,6 +135,7 @@ export type DSRChecklistItemInput = {
 export type DSRReviewItem = DSRChecklistItemInput & { execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; recorded_at: string; reviewed_by: string; recorded_version: number }
 
 export type DSRRequest = {
+  follow_up_required?: boolean
   review_source_observations?: DSRReviewSourceObservation[]
   review_requirements?: DSRReviewRequirement[]
   review_items?: DSRReviewItem[]
@@ -375,7 +376,7 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
-    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification'
+    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up'
     assignee?: 'me' | 'unassigned'
     search?: string
     requestType?: DSRRequestType
@@ -457,7 +458,7 @@ export class AdminApi {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/checklist`, { method: 'POST', body: { owner, version, items } })
   }
 
-  reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean }) {
+  reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean; acknowledge_follow_up?: boolean }) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/review`, { method: 'POST', body: input })
   }
 

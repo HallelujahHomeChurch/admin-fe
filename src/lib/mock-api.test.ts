@@ -3,6 +3,20 @@ import { describe, expect, it } from 'vitest'
 import { MockAdminApi } from './mock-api'
 
 describe('MockAdminApi DSR contract', () => {
+  it('keeps a handoff pending until explicit acknowledgement without changing notes', async () => {
+    const api = new MockAdminApi()
+    const request = (await api.listDSRRequests()).requests[0]
+    const staff = (await api.listDSRAssignees())[0]
+    const assigned = await api.assignDSRRequest(request.id, request.version, staff.id)
+    expect(assigned.follow_up_required).toBe(true)
+    expect((await api.listDSRRequests({workState:'follow_up'})).requests.map(r => r.id)).toContain(request.id)
+    const ack = await api.reviewDSRRequest(request.id, {version:assigned.version,acknowledge_follow_up:true,claim:false,internal_note:'',information_requested:''})
+    expect(ack.follow_up_required).toBe(false)
+    expect(ack.internal_note).toBe(request.internal_note)
+    expect(ack.status).toBe(request.status)
+    const same = await api.assignDSRRequest(request.id, ack.version, staff.id)
+    expect(same.follow_up_required).toBe(false)
+  })
   it('applies request type, status, page, and per-page filters', async () => {
     const api = new MockAdminApi()
 

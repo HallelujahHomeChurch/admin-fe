@@ -58,6 +58,26 @@ beforeEach(() => {
 })
 
 describe('DataRequestsPage', () => {
+ it('explicitly acknowledges follow-up without saving a private note draft or resolving the case', async () => {
+  const pending = { ...request, follow_up_required: true, internal_note: 'Saved note' }
+  api.getDSRRequest.mockResolvedValue(pending)
+  renderPage(); await openRequest()
+  fireEvent.change(screen.getByLabelText('Internal note (not shared with requester)'), { target: { value: 'Unsent draft' } })
+  await userEvent.click(screen.getByRole('button', { name: 'Acknowledge handoff or reply' }))
+  await waitFor(() => expect(api.reviewDSRRequest).toHaveBeenCalledWith(request.id, { version: 7, acknowledge_follow_up: true, claim: false, internal_note: '', information_requested: '' }))
+  expect(screen.getByLabelText('Internal note (not shared with requester)')).toHaveValue('Unsent draft')
+  expect(api.resolveDSRExecution).not.toHaveBeenCalled()
+  expect(api.approveDSRRequest).not.toHaveBeenCalled()
+ })
+
+ it('keeps a failed follow-up acknowledgement available', async () => {
+  api.getDSRRequest.mockResolvedValue({ ...request, follow_up_required: true })
+  api.reviewDSRRequest.mockRejectedValue(new ApiError(409, 'changed', 'ACC_DSR_CONFLICT'))
+  renderPage(); await openRequest()
+  await userEvent.click(screen.getByRole('button', { name: 'Acknowledge handoff or reply' }))
+  await waitFor(() => expect(api.reviewDSRRequest).toHaveBeenCalledTimes(1))
+  expect(screen.getByRole('button', { name: 'Acknowledge handoff or reply' })).toBeInTheDocument()
+ })
  it('preserves a name correction draft through an omitted preview and refuses to discard it on another unavailable reload', async () => {
   const correction={...request,status:'processing' as const,account_correction_profile:{first_name:'Old',last_name:'Person',updated_at:'2026-09-01T00:00:00Z'},executions:[{owner:'account',action:'correct',status:'manual' as const,attempt_count:0,result_summary:{}}]}
   const unavailable={...correction,account_correction_profile:undefined}
