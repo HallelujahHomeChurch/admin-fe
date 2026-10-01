@@ -1,0 +1,81 @@
+import type {components,OnlineBulletinComparison,OnlineBulletinCompareInput} from '@hallelujahhomechurch/hhc-web-client'
+
+export type Block = components['schemas']['OnlineBulletinBlock']
+export type Component = components['schemas']['OnlineBulletinComponent']
+export type Sentence = components['schemas']['OnlineBulletinSentence']
+export type Item = components['schemas']['OnlineBulletinItem']
+export type ReviewIssue = components['schemas']['OnlineBulletinReviewIssue']
+export const reviewKey=(issue:ReviewIssue)=>`${issue.code}:${issue.componentId??''}`
+
+export function editableComponents(value: Component[]): Component[] {
+  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' ? undefined : entry)) as Component[]
+}
+
+type RecoveryUnits=OnlineBulletinComparison['units']
+export function compareRecoveredComponents(base:Component[],local:Component[],incoming:Component[]):RecoveryUnits {
+  const lists=[base,local,incoming].map(editableComponents)
+  const maps=lists.map(list=>new Map(list.map(component=>[component.id,component])))
+  const ids=[...new Set([...local,...incoming,...base].map(component=>component.id))]
+  const unit=(componentId:string,values:RecoveryUnits[number]['local'][]):RecoveryUnits[number]=>{
+    const [base=null,local=null,incoming=null]=values
+    const [b,l,i]=values.map(value=>JSON.stringify(value))
+    return {componentId,blockId:'',base,local,incoming,suggestion:l===i?'same':b===l?'incoming':b===i?'local':'conflict'}
+  }
+  return [unit('',lists.map(list=>list.map(component=>component.id))),...ids.map(id=>unit(id,maps.map(map=>map.get(id)??null)))]
+}
+
+export function mergeRecoveredComponents(units:RecoveryUnits,choices:NonNullable<OnlineBulletinCompareInput['choices']>):Component[] {
+  const selected=new Map(choices.map(choice=>[choice.componentId,choice]))
+  const value=(unit:RecoveryUnits[number])=>{
+    const choice=selected.get(unit.componentId)
+    return choice?.choice==='manual'?choice.value:(choice?.choice??unit.suggestion)==='incoming'?unit.incoming:unit.local
+  }
+  const order=value(units.find(unit=>!unit.componentId)!)
+  const merged=new Map<string,Component>()
+  for(const unit of units.filter(unit=>unit.componentId)) {
+    const component=value(unit)
+    if(component&&typeof component==='object'&&!Array.isArray(component)&&'type' in component)merged.set(component.id,component)
+  }
+  // A chosen order cannot silently delete components accepted in another decision.
+  const ids=[...new Set([...(Array.isArray(order)?order:[]),...merged.keys()])]
+  return editableComponents(ids.flatMap(id=>merged.has(id)?[merged.get(id)!]:[]))
+}
+
+export function splitSentence(block: Block, index: number, offset: number, id: string = crypto.randomUUID()): Block {
+  const sentence = block.sentences[index]
+  if (!sentence || !Number.isInteger(offset) || offset <= 0 || offset >= sentence.spans.reduce((n,s)=>n+Array.from(s.text).length,0)) throw new Error('invalid_split')
+  let remaining = offset
+  const left: Sentence['spans'] = [], right: Sentence['spans'] = []
+  for (const span of sentence.spans) {
+    const points = Array.from(span.text), boundary = Math.min(remaining, points.length)
+    if (boundary) left.push({...span,text:points.slice(0,boundary).join('')})
+    if (boundary < points.length) right.push({...span,text:points.slice(boundary).join('')})
+    remaining -= boundary
+  }
+  return {...block,sentences:block.sentences.flatMap((s,i)=>i===index ? [{id:s.id,spans:left},{id,spans:right}] : [s])}
+}
+
+export function mergeSentence(block: Block, index: number): Block {
+  const first = block.sentences[index], next = block.sentences[index+1]
+  if (!first || !next) throw new Error('invalid_merge')
+  return {...block,sentences:block.sentences.flatMap((s,i)=>i===index ? [{id:s.id,spans:[...s.spans,...next.spans]}] : i===index+1 ? [] : [s])}
+}
+
+export function changedWords(base: string, value: string): {text:string;changed:boolean}[] {
+  const segmenter=new Intl.Segmenter('zh-Hant',{granularity:'word'})
+  const before=Array.from(segmenter.segment(base),s=>s.segment), after=Array.from(segmenter.segment(value),s=>s.segment)
+  let start=0,end=0
+  while(start<before.length && start<after.length && before[start]===after[start]) start++
+  while(end<before.length-start && end<after.length-start && before[before.length-1-end]===after[after.length-1-end]) end++
+  // ponytail: linear changed-range diff; use a bounded edit-distance diff if scattered edits need finer review.
+  return after.map((text,index)=>({text,changed:index>=start && index<after.length-end}))
+}
+
+const reviewable = new Set(['ambiguous_body_heading','ambiguous_inline_speaker','inferred_inline_speaker_geometry','inferred_body_art_geometry','inferred_body_header_geometry','non_uniform_source_tracking','unexpected_cover_item_count','unknown_font_role','unknown_source_image','unmapped_fixed_template','unmapped_back_decoration','unmapped_vertical_template','missing_source_page_number'])
+export function canConfirm(issues: ReviewIssue[], layoutReady: boolean, saved: boolean) {
+  return layoutReady && saved && issues.every(issue=>reviewable.has(issue.code))
+}
+export function blockText(block: Block) { return block.sentences.flatMap(sentence=>sentence.spans.map(span=>span.text)).join('') }
+export function newBlock(sample?: Block): Block {
+  return {id:crypto.randomUUID(),style:sample ? {...sample.style} : {fontSize:14,lineHeight:20,indent:0,firstLineIndent:0,spaceBefore:0,spaceAfter:0},sentences:[{id:crypto.randomUUID(),spans:[{text:'',fontRole:'body'}]}]}
+}

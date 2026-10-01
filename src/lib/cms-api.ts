@@ -177,6 +177,8 @@ export class CmsApi {
   private readonly fetcher: typeof fetch
   private readonly getAccessToken: () => string | null
 
+  get onlineBulletins() { return this.client }
+
   constructor(options: {
     baseUrl: string
     fetcher?: Fetcher
@@ -284,8 +286,8 @@ export class CmsApi {
     return this.client.publishBulletin(id, version, edition, { notifySubscribers: options?.notifySubscribers ?? false })
   }
 
-  unpublishBulletin(id: string, version: number, edition: BulletinEdition) {
-    return this.client.unpublishBulletin(id, version, edition)
+  unpublishBulletin(id: string, version: number, edition: BulletinEdition, options?:{unpublishOnline:true;onlineVersion:number}) {
+    return this.client.unpublishBulletin(id, version, edition,options)
   }
 
   previewBulletinNotification(id: string, series: BulletinSeries, signal?: AbortSignal) { return this.client.previewBulletinNotification(id, series, signal) }

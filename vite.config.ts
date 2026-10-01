@@ -25,6 +25,7 @@ export default defineConfig({
   build: { sourcemap: uploadSourceMaps ? 'hidden' : false },
   server: {
     proxy: {
+      '/assets/weekly/': process.env.HHC_BULLETIN_ASSET_ORIGIN ?? 'http://127.0.0.1:3000',
       '/api/account': 'http://127.0.0.1:8080',
 			'/api/admin': {
 				target: 'http://127.0.0.1:8082',

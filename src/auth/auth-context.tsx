@@ -15,6 +15,7 @@ import { CmsApi } from '../lib/cms-api'
 import { MockAdminApi } from '../lib/mock-api'
 import { MockCmsApi } from '../lib/mock-cms-api'
 import { OperationsApi } from '../lib/operations-api'
+import { syncOnlineRecoveryAccount } from '../lib/online-bulletin-recovery'
 import { accountAuthorizeBaseUrl, readRuntimeConfig, type RuntimeConfig } from './runtime-config'
 
 export type AdminApiClient = AdminApi | MockAdminApi
@@ -86,6 +87,8 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const [state, setState] = useState<AuthState>(emptyState)
 
   const commitState = useCallback((next: AuthState) => {
+    if (next.status === 'authenticated') syncOnlineRecoveryAccount(next.profile?.id ?? null)
+    else if (next.status === 'anonymous') syncOnlineRecoveryAccount(null)
     tokenRef.current = next.accessToken
     stateRef.current = next
     setState(next)

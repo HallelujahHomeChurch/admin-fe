@@ -1,0 +1,77 @@
+import {createHhcWebClient,type BulletinIssue,type OnlineBulletinState,type OnlineBulletinDocument,type components} from '@hallelujahhomechurch/hhc-web-client'
+import {BULLETIN_RENDERER_V1_DIGEST,bulletinBlocks} from '@hallelujahhomechurch/ui'
+
+// Synthetic UI demo only. Production layout authority lives exclusively in the worker.
+export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
+  const states=new Map<string,OnlineBulletinState>()
+  const revisions=new Map<string,Map<number,components['schemas']['OnlineBulletinHistoricalRevision']>>()
+  const response=(data:unknown,status=200)=>new Response(JSON.stringify({data,meta:{},error:status>=400?{code:status===409?'version_conflict':'not_found',message:'Mock operation unavailable'}:null}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
+  function save(state:OnlineBulletinState,document:OnlineBulletinDocument) {
+    const history=revisions.get(state.issueId)??new Map();revisions.set(state.issueId,history)
+    const revision=Math.max(0,...history.keys())+1
+    const snapshot={documentId:state.documentId,revision,document:structuredClone(document),reviewIssues:[],canonicalMetadata:state.canonicalMetadata,createdBy:'mock-admin',createdAt:new Date().toISOString()}
+    history.set(revision,snapshot)
+    return snapshot
+  }
+  return createHhcWebClient({baseUrl:'/api',getAccessToken:()=>null,fetcher:async input=>{
+    const request=input as Request,match=new URL(request.url).pathname.match(/^\/api\/admin\/bulletins\/([^/]+)\/online\/general\/zh-Hant(.*)$/)
+    if(!match)return response(null,404)
+    const [,issueId,suffix]=match,issue=getIssue(issueId!),edition=issue.versions.find(value=>value.series==='general'&&value.locale==='zh-Hant')
+    if(!edition)return response(null,404)
+    const metadata={title:edition.title,subtitle:edition.subtitle,issueNumber:issue.issueNumber!,date:issue.issueDate}
+    let state=states.get(issueId!)
+    if(!state){state={issueId:issueId!,series:'general',contentLocale:'zh-Hant',canonicalVersion:issue.version,canonicalMetadata:metadata,pdfStatus:edition.status,documentId:'',version:0,draftStatus:'notStarted',baseRevision:null,incomingRevision:null,publishedRevision:null,metadataSyncPending:false,confirmed:false,publishedMetadata:null,local:null,extraction:null,layout:null};states.set(issueId!,state)}
+    state.canonicalVersion=issue.version;state.canonicalMetadata=metadata;state.pdfStatus=edition.status
+    if(request.method==='GET') {
+      if(!suffix)return response(state)
+      if(suffix==='/source-pdf')return response(null,404)
+      if(suffix==='/revisions'){const before=Number(new URL(request.url).searchParams.get('before'))||Infinity;const items=[...(revisions.get(issueId!)?.values()??[])].filter(row=>row.revision<before).sort((a,b)=>b.revision-a.revision).slice(0,20);return response({documentId:state.documentId,items:items.map(row=>({revision:row.revision,createdBy:row.createdBy,createdAt:row.createdAt,sourceAssetChecksum:row.document.sourceAssetChecksum,layoutValidated:true})),nextBefore:items.length===20?items.at(-1)!.revision:null})}
+      if(/^\/revisions\/\d+$/.test(suffix!)){const value=revisions.get(issueId!)?.get(Number(suffix!.split('/')[2]));return response(value??null,value?200:404)}
+      if(suffix==='/comparison'&&state.local&&state.incomingRevision){const incoming=revisions.get(issueId!)!.get(state.incomingRevision)!,base=revisions.get(issueId!)!.get(state.baseRevision!)!;return response({documentId:state.documentId,version:state.version,canonicalVersion:state.canonicalVersion,baseRevision:state.baseRevision,localRevision:state.local.revision,incomingRevision:state.incomingRevision,units:state.local.document.components.map(local=>({componentId:local.id,blockId:'',base:base.document.components.find(c=>c.id===local.id)??null,local,incoming:incoming.document.components.find(c=>c.id===local.id)??null,suggestion:'conflict'}))})}
+      return response(null,404)
+    }
+    const body=await request.json()
+    if(request.headers.get('If-Match')!==`"${state.version}"`||body.canonicalVersion!==state.canonicalVersion)return response(null,409)
+    if(suffix==='/extractions') {
+      state.documentId=`mock-${issueId}`
+      const document=mockDocument(issueId!)
+      const revision=save(state,document)
+      if(!state.local){state.local=revision;state.baseRevision=revision.revision}else state.incomingRevision=revision.revision
+      state.version++;state.draftStatus='reviewRequired';state.confirmed=false;state.extraction={id:'mock-extraction',status:'ready',attempts:1,errorCode:''};state.layout={id:'mock-layout',status:'ready',attempts:1,errorCode:''}
+      return response({documentId:state.documentId,version:state.version,job:state.extraction})
+    }
+    if(!state.local)return response(null,409)
+    if(suffix==='/draft'||suffix==='/compare'||/^\/revisions\/\d+\/restore$/.test(suffix!)) {
+      let document=structuredClone(state.local.document)
+      if(suffix==='/draft')document.components=body.components
+      else if(suffix==='/compare') {
+        const incoming=revisions.get(issueId!)!.get(state.incomingRevision!)!
+        for(const choice of body.choices??[]) {const selected=choice.choice==='manual'?choice.value:choice.choice==='incoming'?incoming.document.components.find(c=>c.id===choice.componentId):document.components.find(c=>c.id===choice.componentId);document.components=document.components.filter(c=>c.id!==choice.componentId);if(selected)document.components.push(selected)}
+        state.baseRevision=state.incomingRevision;state.incomingRevision=null
+      }else {const snapshot=revisions.get(issueId!)?.get(Number(suffix!.split('/')[2]));if(!snapshot)return response(null,404);document=structuredClone(snapshot.document)}
+      composeMock(document);state.local=save(state,document);state.version++;state.confirmed=false;state.draftStatus='reviewRequired';state.layout={id:'mock-layout',status:'ready',attempts:1,errorCode:''}
+      return response({documentId:state.documentId,version:state.version,revision:state.local.revision,layoutJobId:'mock-layout'})
+    }
+    if(suffix==='/confirm'){state.confirmed=true;state.version++;return response({documentId:state.documentId,version:state.version,revision:state.local.revision})}
+    if(suffix==='/publish'){if(!state.confirmed||state.pdfStatus!=='published')return response(null,409);state.publishedRevision=state.local.revision;state.publishedMetadata=state.canonicalMetadata;state.draftStatus='published';state.version++;return response({documentId:state.documentId,version:state.version,revision:state.local.revision})}
+    if(suffix==='/unpublish'){state.publishedRevision=null;state.publishedMetadata=null;state.version++;return response({documentId:state.documentId,version:state.version})}
+    return response(null,404)
+  }})
+}
+
+function mockDocument(issueId:string):OnlineBulletinDocument {
+  let id=0
+  const block=(text:string):components['schemas']['OnlineBulletinBlock']=>({id:`b${++id}`,style:{fontSize:16,lineHeight:24,indent:0,firstLineIndent:0,spaceBefore:0,spaceAfter:0},sentences:[{id:`s${id}`,spans:[{text,fontRole:'body'}]}]})
+  const item=(text:string)=>({id:`i${id}`,blocks:[block(text)]})
+  const document:OnlineBulletinDocument={issueId,series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:6,pages:[],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[]},components:[
+    {id:'cover',type:'cover',cover:{welcome:[block('歡迎參加主日聚會（示範內容）')],worship:[item('讚美與敬拜'),item('主是我的牧者'),item('恩典之路')],work:[item('同心禱告'),item('彼此關懷'),item('分享福音')],wordQuestions:[item('本週如何應用所領受的話語？')],weeklyVerses:[block('耶和華是我的牧者，我必不致缺乏。')]}},
+    {id:'body',type:'bodySection',bodySection:{kind:'sermon',title:block('主是我們的牧者'),header:{lectureDate:block('2026年10月1日'),contributors:[{role:'speaker',name:block('示範講員')},{role:'transcriber',name:block('示範謄稿')},{role:'editor',name:block('示範完稿')}]},blocks:[block('這是供管理介面驗證的示範內容，不是正式週報。'),block('文字可以在元件內修改，儲存後另行審核與發布。')]}},
+    {id:'hymns',type:'hymnLyrics',hymnLyrics:{hymns:[{id:'h1',title:block('敬拜詩歌'),sections:[{id:'verse1',kind:'verse',lines:[block('以感謝的心來敬拜。')]}]}]}},
+    {id:'summary',type:'backSummary',items:[item('本週信息摘要。')]},{id:'announcements',type:'announcements',items:[item('本週聚會通知。')]},{id:'prayers',type:'victoriesAndPrayers',items:[item('為弟兄姊妹代禱。')]},
+  ]}
+  composeMock(document);return document
+}
+function composeMock(document:OnlineBulletinDocument) {
+  document.pages=[];document.layoutManifest.pages=[]
+  for(const component of document.components){const pageId=`page-${component.id}`;document.pages.push({id:pageId,width:595.32,height:841.92});document.layoutManifest.pages.push({pageId,slots:bulletinBlocks(document).filter(entry=>entry.componentId===component.id).map(({block},index)=>({id:`slot-${block.id}`,componentId:component.id,blockId:block.id,box:{x:.1,y:.06+index*.065,width:.8,height:.06},fragments:block.sentences.map(sentence=>({sentenceId:sentence.id,start:0,end:Array.from(sentence.spans.map(span=>span.text).join('')).length}))}))})}
+}

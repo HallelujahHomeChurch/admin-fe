@@ -1,0 +1,85 @@
+import {BulletinDocumentRenderer,Button,bulletinBlocks,type BulletinCanonicalMetadata} from '@hallelujahhomechurch/ui'
+import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
+import {useEffect,useRef,useState} from 'react'
+import {GlobalWorkerOptions,getDocument,type PDFDocumentProxy} from 'pdfjs-dist'
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import '@hallelujahhomechurch/ui/bulletin-paper.css'
+import {useOnlineCopy} from './online-copy'
+
+GlobalWorkerOptions.workerSrc=workerUrl
+type SourcePDF={bytes:ArrayBuffer;checksum:string;canonicalVersion:number}
+
+export function BulletinPagePreview({document:content,sourceDocument,canonicalMetadata,loadSource,dirty=false,onSelect}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;onSelect?:(componentId:string)=>void}) {
+  const c=useOnlineCopy()
+  const [mode,setMode]=useState<'online'|'original'|'overlay'>('online')
+  const [device,setDevice]=useState<'desktop'|'ipad'|'mobile'>('desktop')
+  const [page,setPage]=useState(0)
+  const [width,setWidth]=useState(620)
+  const [pdf,setPdf]=useState<PDFDocumentProxy|null>(null)
+  const [source,setSource]=useState<{checksum:string;canonicalVersion:number}|null>(null)
+  const [pdfError,setPdfError]=useState(false)
+  const [retry,setRetry]=useState(0)
+  const canvas=useRef<HTMLCanvasElement>(null),container=useRef<HTMLDivElement>(null)
+  const wantsPDF=mode!=='online'
+  useEffect(()=>{if(container.current){container.current.scrollTop=0;container.current.scrollLeft=0}},[page,mode,device])
+  useEffect(()=>{
+    const element=container.current
+    if (!element || typeof ResizeObserver==='undefined') return
+    const observer=new ResizeObserver(entries=>setWidth(Math.max(200,entries[0]!.contentRect.width-24)))
+    observer.observe(element);return()=>observer.disconnect()
+  },[])
+  useEffect(()=>{
+    if(!wantsPDF) return
+    const controller=new AbortController()
+    let task:ReturnType<typeof getDocument>|undefined
+    setPdf(null);setSource(null);setPdfError(false)
+    void loadSource(controller.signal).then(async value=>{
+      if(controller.signal.aborted) return
+      setSource({checksum:value.checksum,canonicalVersion:value.canonicalVersion})
+      task=getDocument({data:value.bytes,useWasm:false,useWorkerFetch:false,stopAtErrors:true,verbosity:0})
+      const next=await task.promise
+      if(controller.signal.aborted) return
+      if(next.numPages<1 || next.numPages>200) throw new Error('invalid_source')
+      setPdf(next);setPage(p=>Math.min(p,next.numPages-1))
+    }).catch(()=>{if(!controller.signal.aborted)setPdfError(true)})
+    return()=>{controller.abort();void task?.destroy().catch(()=>{})}
+  },[loadSource,wantsPDF,retry])
+  const displayedWidth=Math.min(width,device==='desktop'?860:device==='ipad'?768:390)
+  useEffect(()=>{
+    if(!pdf || !canvas.current || !wantsPDF) return
+    let disposed=false,task:ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']>|undefined
+    void pdf.getPage(Math.min(page+1,pdf.numPages)).then(sourcePage=>{
+      if(disposed || !canvas.current)return
+      const original=sourcePage.getViewport({scale:1})
+      if(!Number.isFinite(original.width) || !Number.isFinite(original.height) || original.width<=0 || original.height<=0 || original.height/original.width>10) throw new Error('invalid_source')
+      const viewport=sourcePage.getViewport({scale:displayedWidth/original.width*Math.min(window.devicePixelRatio||1,2)})
+      canvas.current.width=Math.ceil(viewport.width);canvas.current.height=Math.ceil(viewport.height)
+      task=sourcePage.render({canvas:canvas.current,viewport})
+      return task.promise
+    }).catch(()=>{if(!disposed)setPdfError(true)})
+    return()=>{disposed=true;task?.cancel()}
+  },[pdf,page,displayedWidth,wantsPDF])
+  const matching=source?.checksum===content.sourceAssetChecksum
+  const currentPage=content.pages[Math.min(page,content.pages.length-1)]
+  const mobile=device==='mobile'||dirty
+  const count=wantsPDF ? pdf?.numPages??content.sourcePageCount : content.pages.length
+  const scale=currentPage?Math.min(1,displayedWidth/(currentPage.width*4/3)):1
+  const evidence=mode==='overlay'&&matching&&pdf&&!pdfError ? bulletinBlocks(sourceDocument??content).flatMap(({componentId,block})=>block.sentences.flatMap(sentence=>sentence.source?.page===page+1?[{componentId,id:sentence.id,box:sentence.source.box}]:[])) : []
+  return <section className="online-preview" aria-label={c.preview}>
+    <div className="online-preview-controls"><div role="group" aria-label={c.preview}>{(['online','original','overlay'] as const).map(value=><Button key={value} size="sm" variant={mode===value?'secondary':'ghost'} aria-pressed={mode===value} isDisabled={value==='overlay'&&Boolean(source)&&!matching} onPress={()=>{setMode(value);setPage(0)}}>{c[value]}</Button>)}</div><div role="group" aria-label={c.desktop}>{(['desktop','ipad','mobile'] as const).map(value=><Button key={value} size="sm" variant={device===value?'secondary':'ghost'} aria-pressed={device===value} onPress={()=>setDevice(value)}>{c[value]}</Button>)}</div></div>
+    <div className="online-page-controls">{!wantsPDF&&mobile?<span>{c.continuous}</span>:<><Button size="sm" variant="outline" isDisabled={page===0||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p-1)}>{c.previous}</Button><span>{c.page} {Math.min(page+1,count)} / {count}</span><Button size="sm" variant="outline" isDisabled={page>=count-1||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p+1)}>{c.next}</Button></>}</div>
+    <p className="online-field-hint">{c.sourcePages}: {content.sourcePageCount} · {c.onlinePages}: {content.pages.length}</p>
+    {dirty&&mode==='online'&&<p role="status">{c.provisional}</p>}
+    {wantsPDF&&source&&<p className="online-checksum">{c.currentPdf} · v{source.canonicalVersion} · SHA-256 {source.checksum}</p>}
+    {wantsPDF&&source&&!matching&&<p role="status">{c.checksumMismatch}</p>}
+    {mode==='overlay'&&matching&&<p>{c.overlayHint}</p>}
+    {pdfError&&wantsPDF&&<div role="alert">{c.pdfError}<Button variant="outline" size="sm" onPress={()=>setRetry(n=>n+1)}>{c.retry}</Button></div>}
+    {wantsPDF&&!pdf&&!pdfError&&<p role="status">{c.loading}</p>}
+    <div className="online-preview-scroll" ref={container}>
+      {mode==='online' ? mobile ? <div className="online-mobile-preview" style={{maxWidth:device==='mobile'?390:displayedWidth}}><BulletinDocumentRenderer document={content} mode="mobile" canonicalMetadata={canonicalMetadata}/></div> : currentPage && <div style={{width:currentPage.width*4/3*scale,height:currentPage.height*4/3*scale,margin:'0 auto'}}><div style={{transform:`scale(${scale})`,transformOrigin:'top left'}}><BulletinDocumentRenderer document={content} mode="paper" activePage={currentPage.id} canonicalMetadata={canonicalMetadata}/></div></div> : <div className="online-source-canvas" style={{width:displayedWidth}}>
+        <canvas ref={canvas} aria-label={`${c.currentPdf} ${page+1}`} style={{width:'100%',height:'auto',display:pdf&&!pdfError?'block':'none'}}/>
+        {evidence.map(item=><button type="button" key={item.id} className="online-source-evidence" aria-label={`${c.source} ${item.id}`} style={{left:`${item.box.x*100}%`,top:`${item.box.y*100}%`,width:`${item.box.width*100}%`,height:`${item.box.height*100}%`}} onClick={()=>onSelect?.(item.componentId)}/>)}
+      </div>}
+    </div>
+  </section>
+}

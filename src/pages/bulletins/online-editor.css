@@ -1,0 +1,44 @@
+.online-editor { container-type:inline-size; min-width:0; }
+.online-editor-header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; background:var(--hhc-surface,#fff); padding:12px 0; border-bottom:1px solid var(--hhc-border,#ddd); }
+.online-editor-header h1 { margin:4px 0; font-size:1.35rem; }
+.online-editor-header p { margin:0; font-size:.85rem; }
+.online-header-actions,.online-toolbar,.online-row-actions,.online-page-controls,.online-preview-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.online-workspace { display:grid; grid-template-columns:180px minmax(280px,1fr) minmax(400px,1.25fr); gap:20px; align-items:start; }
+.online-workspace > * { min-width:0; }
+.online-component-tree ol { list-style:none; padding:0; margin:0; }
+.online-component-tree button { width:100%; justify-content:start; text-align:start; white-space:normal; }
+.online-component-tree small { display:block; font-size:.8rem; font-weight:400; overflow-wrap:anywhere; }
+.online-component-form { border:0; min-width:0; margin:0; padding:0; }
+.online-component-form > legend { font-size:1.2rem; font-weight:600; margin-bottom:16px; }
+.online-array,.online-block { min-width:0; margin:16px 0; }
+.online-array-row { border-inline-start:2px solid var(--hhc-border,#ddd); padding-inline-start:12px; margin-block:12px; }
+.online-block { border:1px solid var(--hhc-border,#ddd); border-radius:8px; padding:12px; }
+.online-block legend { font-size:.9rem; font-weight:600; }
+.online-sentence { margin-block:12px; }
+.online-span { display:grid; gap:8px; margin-block:8px; }
+.online-editor textarea { resize:vertical; min-height:64px; width:100%; box-sizing:border-box; }
+.online-editor input,.online-editor select,.online-editor textarea { max-width:100%; }
+.online-style-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.online-field-hint { font-size:.85rem; opacity:.75; }
+.online-row-actions .hhc-field { max-width:150px; }
+.online-preview { min-width:0; }
+.online-preview-controls { justify-content:space-between; margin-bottom:12px; }
+.online-preview-controls [role=group] { display:flex; flex-wrap:wrap; }
+.online-page-controls { justify-content:center; }
+.online-preview-scroll { padding:12px; box-sizing:border-box; max-height:75dvh; overflow:auto; overscroll-behavior:contain; background:#e6e6e6; border-radius:8px; }
+.online-mobile-preview { margin-inline:auto; padding:16px; background:white; }
+.online-source-canvas { position:relative; margin-inline:auto; max-width:100%; }
+.online-source-evidence { position:absolute; border:1px solid #2563eb; background:rgb(37 99 235 / 6%); cursor:pointer; min-height:2px; padding:0; }
+.online-source-evidence:focus-visible { outline:3px solid #2563eb; }
+.online-checksum { overflow-wrap:anywhere; font-size:.75rem; }
+.online-review-workspace { display:grid; grid-template-columns:minmax(260px,1fr) minmax(320px,1.5fr); gap:24px; align-items:start; }
+.online-review-issue,.online-recovery,.online-compare-unit { border:1px solid var(--hhc-border,#ddd); border-radius:8px; padding:16px; margin-block:12px; min-width:0; }
+.online-review-issue:focus { outline:2px solid #2563eb; outline-offset:2px; }
+.online-review-choice { display:flex; gap:8px; padding-block:12px; }
+.online-compare-panes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.online-compare-panes p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25rem; overflow:auto; }
+.online-compare-panes mark { background:#ffedb0; color:#111; }
+.online-publication-modal { width:min(800px,calc(100vw - 32px)); }
+.online-publication-modal select { width:100%; }
+@container (max-width:1199px) { .online-workspace { display:block; } .online-tree-trigger { margin-bottom:12px; } .online-compare-panes { grid-template-columns:1fr; } }
+@container (max-width:767px) { .online-review-workspace { grid-template-columns:1fr; } .online-header-actions { width:100%; } .online-header-actions > button { flex:1; } .online-editor-header h1 { font-size:1.1rem; } .online-style-fields { grid-template-columns:1fr; } }
