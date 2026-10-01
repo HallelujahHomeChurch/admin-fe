@@ -2,6 +2,7 @@ import type { DSRRequest, DSRChecklistItemInput } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ followUpNext: 'Review the new handoff or applicant reply in the case history.',
  followUpFilter: 'New handoff or reply', acknowledgeFollowUp: 'Acknowledge handoff or reply', followUpHelp: 'Review the latest assignment or applicant reply in the case history, then acknowledge it. This only clears the follow-up reminder; it does not approve, finish, or notify anyone.',
  profileUnavailable: 'Current Account profile is unavailable. Your draft is preserved; load the latest available case before applying a change.',
  profileCorrected: 'Account name corrected', externalRegistered: 'External request registered', identityRecorded: 'External identity verification recorded', fulfilRecorded: 'Manual work and safe delivery recorded',
@@ -57,6 +58,7 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ followUpNext: '有新交接或補件回覆，請查看案件紀錄。',
  followUpFilter: '新交接或補件回覆', acknowledgeFollowUp: '確認已查看交接或回覆', followUpHelp: '請查看案件紀錄中的最新交接或申請人回覆，再確認已查看。這只清除待跟進提示，不會核准、結案或發送通知。',
  profileUnavailable: '目前無法取得帳號資料。草稿已保留，請先重新讀取可用的最新案件再套用變更。',
  profileCorrected: '已更正帳號姓名', externalRegistered: '已登錄外部申請', identityRecorded: '已記錄外部身分驗證', fulfilRecorded: '已記錄人工處理與安全交付',
@@ -156,7 +158,7 @@ export function dsrEventLabel(locale: string, event: string) {
 export function nextDSRAction(request: DSRRequest, locale: string) {
  const t = dsrText(locale)
  if (['completed','rejected','cancelled'].includes(request.status)) return t.closed
- if (request.follow_up_required) return t.followUpHelp
+ if (request.follow_up_required) return t.followUpNext
  if (request.external_intake) return request.information_requested ? t.information : request.external_intake.identity_state === 'verified' ? t.fulfilHelp : t.externalReview
  if (request.request_type === 'erasure' && request.status === 'submitted') return t.awaitConfirmation
  if (request.request_type==='restrict_processing' && request.plan_version!==1) return t.legacyScope
