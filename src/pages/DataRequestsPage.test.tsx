@@ -10,7 +10,7 @@ import { LocaleProvider } from '../preferences/locale-context'
 import { DataRequestsPage } from './DataRequestsPage'
 
 const api = {
-  resendDSRNotification: vi.fn(), listDSRNotificationHistory: vi.fn(), listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
+  correctDSRAccountProfile: vi.fn(), fulfilExternalDSRRequest: vi.fn(), verifyExternalDSRRequest: vi.fn(), resendDSRNotification: vi.fn(), listDSRNotificationHistory: vi.fn(), listDSRRequests: vi.fn(), getDSRRequest: vi.fn(), listDSRAssignees: vi.fn(), assignDSRRequest: vi.fn(), approveDSRRequest: vi.fn(), rejectDSRRequest: vi.fn(),
   retryDSRExecution: vi.fn(), resolveDSRExecution: vi.fn(), reviewDSRRequest: vi.fn(), listDSRAttachments: vi.fn(), uploadDSRAttachment: vi.fn(), approveDSRAttachment: vi.fn(), discardDSRAttachment: vi.fn(),
 }
 let permissions = ['dsr:read', 'dsr:manage']
@@ -58,6 +58,176 @@ beforeEach(() => {
 })
 
 describe('DataRequestsPage', () => {
+ it('explicitly acknowledges follow-up without saving a private note draft or resolving the case', async () => {
+  const pending = { ...request, follow_up_required: true, internal_note: 'Saved note' }
+  api.getDSRRequest.mockResolvedValue(pending)
+  renderPage(); await openRequest()
+  fireEvent.change(screen.getByLabelText('Internal note (not shared with requester)'), { target: { value: 'Unsent draft' } })
+  await userEvent.click(screen.getByRole('button', { name: 'Acknowledge handoff or reply' }))
+  await waitFor(() => expect(api.reviewDSRRequest).toHaveBeenCalledWith(request.id, { version: 7, acknowledge_follow_up: true, claim: false, internal_note: '', information_requested: '' }))
+  expect(screen.getByLabelText('Internal note (not shared with requester)')).toHaveValue('Unsent draft')
+  expect(api.resolveDSRExecution).not.toHaveBeenCalled()
+  expect(api.approveDSRRequest).not.toHaveBeenCalled()
+ })
+
+ it('keeps a failed follow-up acknowledgement available', async () => {
+  api.getDSRRequest.mockResolvedValue({ ...request, follow_up_required: true })
+  api.reviewDSRRequest.mockRejectedValue(new ApiError(409, 'changed', 'ACC_DSR_CONFLICT'))
+  renderPage(); await openRequest()
+  await userEvent.click(screen.getByRole('button', { name: 'Acknowledge handoff or reply' }))
+  await waitFor(() => expect(api.reviewDSRRequest).toHaveBeenCalledTimes(1))
+  expect(screen.getByRole('button', { name: 'Acknowledge handoff or reply' })).toBeInTheDocument()
+ })
+ it('preserves a name correction draft through an omitted preview and refuses to discard it on another unavailable reload', async () => {
+  const correction={...request,status:'processing' as const,account_correction_profile:{first_name:'Old',last_name:'Person',updated_at:'2026-09-01T00:00:00Z'},executions:[{owner:'account',action:'correct',status:'manual' as const,attempt_count:0,result_summary:{}}]}
+  const unavailable={...correction,account_correction_profile:undefined}
+  api.listDSRRequests.mockResolvedValue({requests:[correction],page:1,per_page:20});api.getDSRRequest.mockResolvedValueOnce(correction).mockResolvedValue(unavailable)
+  renderPage();await openRequest()
+  fireEvent.change(screen.getByLabelText('Requested first name'),{target:{value:'New'}});fireEvent.change(screen.getByLabelText('Requested last name'),{target:{value:'Person'}});await userEvent.click(screen.getByLabelText('This case explicitly requests this Account name change.'))
+  await openRequest();await screen.findByText('Current Account profile is unavailable. Your draft is preserved; load the latest available case before applying a change.')
+  expect(screen.getByLabelText('Requested first name')).toHaveValue('New');expect(screen.getByRole('button',{name:'Apply Account name correction'})).toBeDisabled()
+  await userEvent.click(screen.getByRole('button',{name:'Discard draft and load latest case'}));await waitFor(()=>expect(api.getDSRRequest).toHaveBeenCalledTimes(3))
+  expect(screen.getByLabelText('Requested first name')).toHaveValue('New')
+  api.getDSRRequest.mockResolvedValue(correction);await openRequest();await waitFor(()=>expect(screen.getByRole('button',{name:'Apply Account name correction'})).toBeEnabled())
+  expect(screen.getByLabelText('Requested first name')).toHaveValue('New');expect(api.correctDSRAccountProfile).not.toHaveBeenCalled()
+ })
+
+ it('applies a confirmed current Account name change without resolving manual execution', async () => {
+  const correction={...request,status:'processing' as const,account_correction_profile:{first_name:'Old',last_name:'Person',updated_at:'2026-09-01T00:00:00Z'},executions:[{owner:'account',action:'correct',status:'manual' as const,attempt_count:0,result_summary:{}}]}
+  api.listDSRRequests.mockResolvedValue({requests:[correction],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(correction);api.correctDSRAccountProfile.mockResolvedValue(correction)
+  renderPage();await openRequest()
+  fireEvent.change(screen.getByLabelText('Requested first name'),{target:{value:'New'}});fireEvent.change(screen.getByLabelText('Requested last name'),{target:{value:'Person'}})
+  await userEvent.click(screen.getByLabelText('This case explicitly requests this Account name change.'))
+  await userEvent.click(screen.getByRole('button',{name:'Apply Account name correction'}));await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Apply name change'}))
+  expect(api.correctDSRAccountProfile).toHaveBeenCalledWith(request.id,{version:7,expected_first_name:'Old',expected_last_name:'Person',expected_updated_at:'2026-09-01T00:00:00Z',first_name:'New',last_name:'Person',purpose_confirmed:true})
+  expect(api.resolveDSRExecution).not.toHaveBeenCalled();expect(api.approveDSRRequest).not.toHaveBeenCalled()
+ })
+
+  it.each(['retained','out_of_scope'])('requires a decision reference for external %s results',async(outcome)=>{
+    const external={...request,requester:null,executions:[],external_intake:{requester_kind:'self',requester_label:'Synthetic verified self',evidence_ref:'Restricted source',identity_state:'verified',authority_state:'not_required',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(external)
+    renderPage();await openRequest();await fillExternalManual(outcome)
+    expect(screen.getByRole('button',{name:'Record manual fulfilment'})).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Decision or retention evidence reference'),{target:{value:'reviewed decision source'}})
+    expect(screen.getByRole('button',{name:'Record manual fulfilment'})).toBeEnabled()
+  })
+  it('keeps manual completion blocked when conflict refresh and explicit reload fail',async()=>{
+    const external={...request,requester:null,executions:[],external_intake:{requester_kind:'self',requester_label:'Synthetic verified self',evidence_ref:'Restricted source',identity_state:'verified',authority_state:'not_required',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValueOnce(external).mockRejectedValue(new Error('unavailable'));api.fulfilExternalDSRRequest.mockRejectedValue(new ApiError(409,'changed','ACC_DSR_CONFLICT'))
+    renderPage();await openRequest();await fillExternalManual('fulfilled')
+    await userEvent.click(screen.getByRole('button',{name:'Record manual fulfilment'}));await userEvent.click(within(await screen.findByRole('alertdialog',{name:'Record completed manual work and delivery?'})).getByRole('button',{name:'Record completion'}))
+    await screen.findByRole('alert');expect(screen.getByRole('button',{name:'Record manual fulfilment'})).toBeDisabled()
+    await userEvent.click(screen.getByRole('button',{name:'Discard draft and load latest case'}))
+    expect(screen.getByLabelText('Action evidence reference')).toHaveValue('action proof')
+    expect(screen.getByRole('button',{name:'Record manual fulfilment'})).toBeDisabled()
+    expect(api.fulfilExternalDSRRequest).toHaveBeenCalledTimes(1)
+  })
+  it('keeps external cases with outstanding information out of manual completion',async()=>{
+    const external={...request,requester:null,information_requested:'Clarify the exact source',executions:[],external_intake:{requester_kind:'self',requester_label:'Synthetic verified self',evidence_ref:'Restricted source',identity_state:'verified',authority_state:'not_required',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(external)
+    renderPage();await openRequest()
+    expect(screen.queryByRole('button',{name:'Record manual fulfilment'})).not.toBeInTheDocument()
+    expect(screen.getAllByText('Waiting for the requester to supply information.').length).toBeGreaterThan(0)
+  })
+
+  it('requires checked scope and actual safe manual delivery before external completion',async()=>{
+    const external={...request,requester:null,executions:[],external_intake:{requester_kind:'self',requester_label:'Synthetic verified self',evidence_ref:'Restricted source',identity_state:'verified',authority_state:'not_required',created_by:'staff-1',verification:{identity_evidence_ref:'identity proof',subject_evidence_ref:'subject proof',verified_by:'staff-1',verified_at:request.identity_verified_at}}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(external);api.fulfilExternalDSRRequest.mockResolvedValue(external)
+    renderPage();await openRequest()
+    const trigger=screen.getByRole('button',{name:'Record manual fulfilment'})
+    expect(trigger).toBeDisabled()
+    await userEvent.selectOptions(screen.getByLabelText('Manual review result'),'fulfilled')
+    fireEvent.change(screen.getByLabelText('Checked external scope'),{target:{value:'exact synthetic source'}})
+    fireEvent.change(screen.getByLabelText('Action evidence reference'),{target:{value:'action proof'}})
+    fireEvent.change(screen.getByLabelText('Delivered public reply'),{target:{value:'Requested correction was applied.'}})
+    fireEvent.change(screen.getByLabelText('Safe delivery receipt reference'),{target:{value:'verified correspondence receipt'}})
+    expect(trigger).toBeDisabled()
+    await userEvent.click(screen.getByLabelText('I fully checked the declared scope.'))
+    await userEvent.click(screen.getByLabelText('I already completed safe delivery to the verified requester or authorized proxy.'))
+    await userEvent.click(trigger)
+    expect(api.fulfilExternalDSRRequest).not.toHaveBeenCalled()
+    await userEvent.click(within(await screen.findByRole('alertdialog',{name:'Record completed manual work and delivery?'})).getByRole('button',{name:'Record completion'}))
+    expect(api.fulfilExternalDSRRequest).toHaveBeenCalledWith(request.id,{version:7,coverage_state:'complete',outcome:'fulfilled',review_scope:'exact synthetic source',action_evidence_ref:'action proof',public_response:'Requested correction was applied.',delivery_evidence_ref:'verified correspondence receipt',safe_delivery_confirmed:true})
+    expect(api.approveDSRRequest).not.toHaveBeenCalled()
+  })
+
+  it('blocks verification after conflict when refresh fails until a successful explicit reload',async()=>{
+    const external={...request,requester:null,identity_verified_at:undefined,executions:[],external_intake:{requester_kind:'self',requester_label:'Synthetic external self',evidence_ref:'Restricted source',identity_state:'pending',authority_state:'not_required',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValueOnce(external).mockRejectedValue(new Error('unavailable'))
+    api.verifyExternalDSRRequest.mockRejectedValue(new ApiError(409,'changed','ACC_DSR_CONFLICT'))
+    renderPage();await openRequest()
+    fireEvent.change(screen.getByLabelText('Identity evidence reference'),{target:{value:'identity proof'}});fireEvent.change(screen.getByLabelText('Data subject evidence reference'),{target:{value:'subject proof'}})
+    await userEvent.click(screen.getByRole('button',{name:'Record identity verification'}));await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Record verification'}))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('button',{name:'Record identity verification'})).toBeDisabled()
+    await userEvent.click(screen.getByRole('button',{name:'Discard draft and load latest case'}))
+    expect(screen.getByLabelText('Identity evidence reference')).toHaveValue('identity proof')
+    expect(screen.getByRole('button',{name:'Record identity verification'})).toBeDisabled()
+    api.getDSRRequest.mockResolvedValue(external)
+    await userEvent.click(screen.getByRole('button',{name:'Discard draft and load latest case'}))
+    await waitFor(()=>expect(screen.getByLabelText('Identity evidence reference')).toHaveValue(''))
+    expect(api.verifyExternalDSRRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves external verification evidence after a version conflict',async()=>{
+    const external={...request,requester:null,identity_verified_at:undefined,executions:[],external_intake:{requester_kind:'self',requester_label:'Synthetic external self',evidence_ref:'Restricted source',identity_state:'pending',authority_state:'not_required',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValueOnce(external).mockResolvedValue({...external,version:8})
+    api.verifyExternalDSRRequest.mockRejectedValue(new ApiError(409,'changed','ACC_DSR_CONFLICT'))
+    renderPage();await openRequest()
+    fireEvent.change(screen.getByLabelText('Identity evidence reference'),{target:{value:'private identity proof'}})
+    fireEvent.change(screen.getByLabelText('Data subject evidence reference'),{target:{value:'private subject proof'}})
+    expect(screen.queryByLabelText('Proxy mandate evidence reference')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'Record identity verification'}))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Record verification'}))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This request changed.')
+    expect(screen.getByLabelText('Identity evidence reference')).toHaveValue('private identity proof')
+    expect(screen.getByLabelText('Data subject evidence reference')).toHaveValue('private subject proof')
+    expect(screen.getByRole('button',{name:'Record identity verification'})).toBeDisabled()
+    expect(api.verifyExternalDSRRequest).toHaveBeenCalledTimes(1)
+  })
+  it('keeps external verification read-only without manage permission',async()=>{
+    permissions=['dsr:read']
+    const external={...request,requester:null,identity_verified_at:undefined,executions:[],external_intake:{requester_kind:'self',requester_label:'Synthetic external self',evidence_ref:'Restricted source',identity_state:'pending',authority_state:'not_required',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(external)
+    renderPage();await openRequest()
+    expect(screen.queryByRole('button',{name:'Record identity verification'})).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Identity evidence reference')).not.toBeInTheDocument()
+    expect(screen.getByText('Identity verification pending')).toBeInTheDocument()
+  })
+
+  it('records separate external identity, subject and proxy proof only after confirmation',async()=>{
+    const external={...request,requester:null,identity_verified_at:undefined,executions:[],external_intake:{requester_kind:'proxy',requester_label:'Synthetic external proxy',evidence_ref:'Restricted source',identity_state:'pending',authority_state:'pending',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20});api.getDSRRequest.mockResolvedValue(external)
+    api.verifyExternalDSRRequest.mockResolvedValue(external)
+    renderPage();await openRequest()
+    const trigger=screen.getByRole('button',{name:'Record identity verification'})
+    expect(trigger).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Identity evidence reference'),'identity proof')
+    await userEvent.type(screen.getByLabelText('Data subject evidence reference'),'subject proof')
+    expect(trigger).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Proxy mandate evidence reference'),'mandate proof')
+    await userEvent.click(trigger)
+    expect(api.verifyExternalDSRRequest).not.toHaveBeenCalled()
+    const dialog=await screen.findByRole('alertdialog',{name:'Record external identity verification?'})
+    await userEvent.click(within(dialog).getByRole('button',{name:'Record verification'}))
+    expect(api.verifyExternalDSRRequest).toHaveBeenCalledWith(request.id,{version:7,identity_evidence_ref:'identity proof',subject_evidence_ref:'subject proof',authority_evidence_ref:'mandate proof'})
+    expect(api.approveDSRRequest).not.toHaveBeenCalled()
+  })
+
+  it('shows unbound external requester and manual contact without false verification or approval',async()=>{
+    const external={...request,requester:null,identity_verified_at:undefined,executions:[],external_intake:{requester_kind:'proxy',requester_label:'Synthetic external proxy',evidence_ref:'Shared mailbox reference 123',identity_state:'pending',authority_state:'pending',created_by:'staff-1'}}
+    api.listDSRRequests.mockResolvedValue({requests:[external],page:1,per_page:20})
+    api.getDSRRequest.mockResolvedValue(external)
+    renderPage();await openRequest()
+    expect(screen.getAllByText('Synthetic external proxy').length).toBeGreaterThan(0)
+    expect(screen.getByText('Shared mailbox reference 123')).toBeInTheDocument()
+    expect(screen.getByText('Identity verification pending')).toBeInTheDocument()
+    expect(screen.getByText('Proxy authority verification pending')).toBeInTheDocument()
+    expect(screen.getByText('Contact and deliver replies manually through the restricted source reference. This case does not send automatic mail.')).toBeInTheDocument()
+    expect(screen.queryByText('Invalid Date')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Approve'})).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Reject'})).toBeInTheDocument()
+  })
   it('builds a saved-outcome draft while preserving operator edits',async()=>{
     api.getDSRRequest.mockResolvedValue(resolvableRequest)
     renderPage();await openRequest();await userEvent.click(screen.getByRole('button',{name:'Resolve'}))
@@ -579,3 +749,10 @@ it('loads archived notifications only on demand and preserves pages on retry', a
  await userEvent.click(screen.getByRole('button', {name:'Retry'}))
  await waitFor(() => expect(api.listDSRNotificationHistory).toHaveBeenLastCalledWith(request.id, 'old-1'))
 })
+
+async function fillExternalManual(outcome:string){
+ await userEvent.selectOptions(screen.getByLabelText('Manual review result'),outcome)
+ for(const [label,value] of [['Checked external scope','exact synthetic source'],['Action evidence reference','action proof'],['Delivered public reply','Reviewed public result'],['Safe delivery receipt reference','verified receipt']])fireEvent.change(screen.getByLabelText(label),{target:{value}})
+ await userEvent.click(screen.getByLabelText('I fully checked the declared scope.'))
+ await userEvent.click(screen.getByLabelText('I already completed safe delivery to the verified requester or authorized proxy.'))
+}

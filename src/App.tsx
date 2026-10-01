@@ -24,6 +24,7 @@ const CmsPage = lazy(() => import('./pages/CmsPage').then((module) => ({ default
 const ContentEditorPage = lazy(() => import('./pages/content/ContentEditorPage').then((module) => ({ default: module.ContentEditorPage })))
 const ContentModulePage = lazy(() => import('./pages/content/ContentModulePage').then((module) => ({ default: module.ContentModulePage })))
 const PageEditorPage = lazy(() => import('./pages/pages/PageEditorPage').then((module) => ({ default: module.PageEditorPage })))
+const LegalPublicationPage = lazy(() => import('./pages/pages/LegalPublicationPage').then(module => ({default:module.LegalPublicationPage})))
 const PageListPage = lazy(() => import('./pages/pages/PageListPage').then((module) => ({ default: module.PageListPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
 const MediaSyncPage = lazy(() => import('./pages/MediaSyncPage').then((module) => ({ default: module.MediaSyncPage })))
@@ -135,6 +136,7 @@ function AppRoutes() {
                 <Route path="/content/news/:contentId" element={<Deferred><ContentEditorPage module="news" /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/pages']} />}>
+                <Route path="/content/legal/:scope" element={<Deferred><LegalPublicationPage /></Deferred>} />
                 <Route path="/content/pages" element={<Deferred><PageListPage /></Deferred>} />
                 <Route path="/content/pages/:pageId" element={<Deferred><PageEditorPage /></Deferred>} />
                 <Route path="/content/pages/:pageId/history/new" element={<Deferred><ContentEditorPage module="history" /></Deferred>} />

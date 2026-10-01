@@ -78,3 +78,14 @@ member download access. The Memberships workspace manages the initial
 Traditional Chinese, Simplified Chinese, and English bulletin entitlements.
 CMS staff roles never need direct Asset Library permission: `hhc-web-api`
 performs the allowlisted file operations as its service identity.
+
+## Legal publication
+
+`/content/legal/common` captures all five published public privacy/terms
+translations into a versioned immutable publication. Edit common copy through
+the existing CMS pages first, then capture and save the reviewed pair.
+`/content/legal/verified-member` reuses the legal editor for private supplements;
+its drafts and publications never enter public projections. Permissions remain
+`cms:pages:read`, `cms:pages:write`, and `cms:pages:publish`. Publication requires a
+saved exact draft version and matching common version references. Activation is
+a separate backend rollout step. This console does not load Google Analytics.

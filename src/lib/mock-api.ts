@@ -228,7 +228,7 @@ export class MockAdminApi {
     users.splice(index, 1)
   }
 
-  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information' | 'notification'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
+  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
     const page = params.page ?? 1
     const perPage = params.perPage ?? 20
     const filtered = this.dsrRequests.filter(request => {
@@ -236,7 +236,7 @@ export class MockAdminApi {
       return (!params.requestType || request.request_type === params.requestType) && (!params.status || request.status === params.status)
         && (!params.assignee || (params.assignee === 'me' ? request.assigned_to === users[0].id : !request.assigned_to))
         && (!params.search || [request.id, request.requester?.name, request.requester?.email].some(value => value?.toLowerCase().includes(params.search!.toLowerCase())))
-        && (!params.workState || params.workState === 'all' || (params.workState === 'notification' ? request.notifications?.some(n => n.can_resend) : params.workState === 'active' ? active : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
+        && (!params.workState || params.workState === 'all' || (params.workState === 'follow_up' ? Boolean(request.follow_up_required) && active : params.workState === 'notification' ? request.notifications?.some(n => n.can_resend) : params.workState === 'active' ? active : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
     })
     const start = (page - 1) * perPage
     return { requests: structuredClone(filtered.slice(start, start + perPage)), page, per_page: perPage }
@@ -244,11 +244,19 @@ export class MockAdminApi {
 
   async listDSRAssignees() { return [{ id: users[0].id, name: `${users[0].first_name} ${users[0].last_name}` }] }
 
+  async fulfilExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
+  async correctDSRAccountProfile(): Promise<DSRRequest> { throw dsrConflict() }
+
+  async createExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
+
+  async verifyExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
+
   async assignDSRRequest(requestID: string, version: number, assignedTo: string | null) {
     const request = this.findDSRRequest(requestID)
     if (request.version !== version || ['completed', 'rejected', 'cancelled'].includes(request.status)) throw dsrConflict()
     if (assignedTo && assignedTo !== users[0].id) throw dsrInvalid()
     const from = request.assigned_to
+    if (assignedTo && assignedTo !== from) request.follow_up_required = true
     request.assigned_to = assignedTo ?? undefined
     request.assignee = assignedTo ? { id: assignedTo, name: `${users[0].first_name} ${users[0].last_name}` } : null
     request.version++
@@ -343,9 +351,16 @@ export class MockAdminApi {
     return request
   }
 
-  async reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean }) {
+  async reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean; acknowledge_follow_up?: boolean }) {
     const request = this.findDSRRequest(requestID)
     if (request.version !== input.version) throw dsrConflict()
+    if (input.acknowledge_follow_up) {
+      if (!request.follow_up_required || input.claim || input.internal_note || input.information_requested || ['completed', 'cancelled', 'rejected'].includes(request.status)) throw dsrConflict()
+      request.follow_up_required = false
+      request.version++
+      request.events?.push({ actor_type: 'administrator', action: 'follow_up_acknowledged', created_at: new Date().toISOString() })
+      return structuredClone(request)
+    }
     if (input.claim) request.assigned_to = users[0].id
     request.internal_note = input.internal_note
     request.information_requested = input.information_requested

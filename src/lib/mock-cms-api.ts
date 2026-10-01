@@ -1,3 +1,4 @@
+import type {CmsApi} from './cms-api'
 import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
 import { mockRecordings } from './mock-recordings'
 import { CmsApiError, type TranslationPreview } from './cms-api'
@@ -123,6 +124,7 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
+  readonly legal: CmsApi['legal'] | undefined = undefined
   listRecordings = mockRecordings.listRecordings
   getRecording = mockRecordings.getRecording
   listRecordingFiles = mockRecordings.listRecordingFiles

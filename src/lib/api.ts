@@ -137,6 +137,7 @@ export type DSRChecklistItemInput = {
 export type DSRReviewItem = DSRChecklistItemInput & { execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; recorded_at: string; reviewed_by: string; recorded_version: number }
 
 export type DSRRequest = {
+  follow_up_required?: boolean
   review_source_observations?: DSRReviewSourceObservation[]
   review_requirements?: DSRReviewRequirement[]
   review_items?: DSRReviewItem[]
@@ -162,7 +163,9 @@ export type DSRRequest = {
   id: string
   request_type: DSRRequestType
   status: DSRRequestStatus
-  identity_verified_at: string
+  identity_verified_at?: string
+  account_correction_profile?: { first_name: string; last_name: string; updated_at: string }
+  external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending' | 'verified'; authority_state: 'not_required' | 'pending' | 'verified'; created_by: string; fulfilment?: Omit<DSRExternalFulfilmentInput, 'version'> & { recorded_by: string; recorded_at: string }; verification?: { identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string; verified_by: string; verified_at: string } }
   approved_at?: string
   decision_public_response?: string
   rejected_reason_code?: string
@@ -174,6 +177,14 @@ export type DSRRequest = {
   executions?: DSRExecution[]
   events?: DSREvent[]
 }
+
+export type DSRExternalFulfilmentInput = { version: number; coverage_state: 'complete'; outcome: 'no_records' | 'fulfilled' | 'retained' | 'out_of_scope'; review_scope: string; action_evidence_ref: string; reason_ref?: string; public_response: string; delivery_evidence_ref: string; safe_delivery_confirmed: true }
+
+export type DSRExternalVerificationInput = { version: number; identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string }
+
+export type DSRExternalIntakeInput = { creation_key: string; request_type: DSRRequestType; source: 'email' | 'offline'; received_at: string; requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; description?: string; current_value?: string; requested_value?: string }
+
+export type DSRAccountProfileCorrectionInput = { version: number; expected_first_name: string; expected_last_name: string; expected_updated_at: string; first_name: string; last_name: string; purpose_confirmed: true }
 
 export type DSRAdminRequestList = {
   requests: DSRRequest[]
@@ -367,7 +378,7 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
-    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification'
+    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up'
     assignee?: 'me' | 'unassigned'
     search?: string
     requestType?: DSRRequestType
@@ -395,6 +406,21 @@ export class AdminApi {
     const result = await this.request<{ assignees: DSRAssignee[] }>('/admin/dsr/assignees', { signal })
     return result.assignees
   }
+
+  fulfilExternalDSRRequest(requestID: string, input: DSRExternalFulfilmentInput) {
+ return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-fulfilment`, { method: 'POST', body: input })
+ }
+  correctDSRAccountProfile(requestID: string, input: DSRAccountProfileCorrectionInput) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/account-profile-correction`, { method: 'POST', body: input })
+  }
+
+  createExternalDSRRequest(input: DSRExternalIntakeInput) {
+    return this.request<DSRRequest>('/admin/dsr/requests', { method: 'POST', body: input })
+  }
+
+  verifyExternalDSRRequest(requestID: string, input: DSRExternalVerificationInput) {
+ return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-verification`, { method: 'POST', body: input })
+ }
 
   assignDSRRequest(requestID: string, version: number, assignedTo: string | null) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/assign`, { method: 'POST', body: { version, assigned_to: assignedTo } })
@@ -434,7 +460,7 @@ export class AdminApi {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/checklist`, { method: 'POST', body: { owner, version, items } })
   }
 
-  reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean }) {
+  reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean; acknowledge_follow_up?: boolean }) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/review`, { method: 'POST', body: input })
   }
 
