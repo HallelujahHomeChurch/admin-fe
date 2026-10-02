@@ -2,6 +2,8 @@ import type { DSRRequest } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ datasetConfirmed: 'Confirmed', datasetPending: 'Not confirmed', readerCoverageRequired: 'Reader dataset coverage needs verification',
+ datasets: { bulletin_watermark_receipt: 'PDF receipts', bulletin_watermark_investigation: 'Watermark investigations', online_reader_receipt: 'Reader receipts', online_reader_validation: 'Offline validations', bulletin_reader_highlight: 'Sentence highlights', bulletin_reader_note: 'Private notes', bulletin_reader_progress: 'Reading progress', bulletin_reader_migration_state: 'Revision migration and conflicts', bulletin_reader_processed_mutation: 'Processed offline operations' },
  received: 'Received at', receiptPending: 'Receipt time needs verification', decision: 'Decision recorded at', decisionPending: 'Decision record needs verification', due: 'Decision deadline', duePending: 'Decision deadline needs verification', finished: 'Processing completed at', notificationSeparate: 'A recorded decision does not confirm notification delivery.',
  confirmedScope: 'Confirmed restriction purposes', legacyScope: 'Legacy restriction: scope was not confirmed. Ask the requester to confirm purposes before any action. Started steps require individual review; do not retry them or replace the plan automatically.',
  restrictionTargets: { subscriptions: 'Newsletter subscriptions only; Web Push remains active', membership: 'Revoke verified and unit membership, roles and responsibilities', personalized_bulletins: 'Stop personalized bulletin access', website_content: 'Manual website content review' },
@@ -43,6 +45,8 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ datasetConfirmed: '已確認', datasetPending: '尚未確認', readerCoverageRequired: '週報閱讀器資料涵蓋範圍尚待核對',
+ datasets: { bulletin_watermark_receipt: 'PDF 領取紀錄', bulletin_watermark_investigation: '浮水印調查', online_reader_receipt: '線上閱讀領取紀錄', online_reader_validation: '離線授權驗證', bulletin_reader_highlight: '句子標註', bulletin_reader_note: '私人筆記', bulletin_reader_progress: '閱讀進度', bulletin_reader_migration_state: '版本移轉與衝突', bulletin_reader_processed_mutation: '已處理離線操作' },
  received: '實際收件時間', receiptPending: '收件時間待核對', decision: '准駁紀錄時間', decisionPending: '准駁紀錄待核對', due: '准駁期限', duePending: '准駁期限待核對', finished: '執行完成時間', notificationSeparate: '准駁紀錄不代表通知已送達，請另核對通知狀態。',
  confirmedScope: '已確認的限制用途', legacyScope: '舊限制案件尚未確認範圍。先請本人確認用途；已開始的步驟須逐案核對，不可自動重試或改寫原計劃。',
  restrictionTargets: { subscriptions: '只停止電子報訂閱，Web Push 保持啟用', membership: '撤銷認證會員、單位成員身分、角色及職責', personalized_bulletins: '停止個人化週報存取', website_content: '人工查核指定的網站內容' },
