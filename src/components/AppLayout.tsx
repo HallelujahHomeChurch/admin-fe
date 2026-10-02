@@ -27,6 +27,7 @@ const navGroups = [
   { label: 'accountAccess', collapsible: true, items: [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
+    { to: '/service-principals', label: 'servicePrincipals', icon: ShieldCheck, capability: routeCapabilities['/service-principals'] },
     { to: '/data-requests', label: 'dataRequests', icon: ClipboardList, capability: routeCapabilities['/data-requests'], feature: 'dsr' },
     { to: '/audit', label: 'auditLog', icon: ScrollText, capability: routeCapabilities['/audit'] },
   ] },

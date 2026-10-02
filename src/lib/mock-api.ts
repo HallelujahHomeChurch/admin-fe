@@ -1,4 +1,5 @@
 import type { AccountSession } from '@hallelujahhomechurch/account-client'
+import type { ServicePrincipal, ServicePrincipalInput, ServiceCredential } from './api'
 import {
   ApiError,
   type AdminUserDetail,
@@ -129,6 +130,42 @@ function createDSRRequests(): DSRRequest[] {
 }
 
 export class MockAdminApi {
+  private servicePrincipals: ServicePrincipal[] = []
+  private serviceCredentials = new Map<string, ServiceCredential[]>()
+
+  async listServicePrincipals(page = 1, _signal?: AbortSignal) {
+    return { principals: this.servicePrincipals.slice((page - 1) * 20, page * 20), page, per_page: 20, has_more: this.servicePrincipals.length > page * 20 }
+  }
+  async getServicePrincipal(id: string, _signal?: AbortSignal) {
+    const value = this.servicePrincipals.find(item => item.id === id)
+    if (!value) throw new ApiError(404, 'Not found')
+    return value
+  }
+  async createServicePrincipal(input: ServicePrincipalInput) {
+    const id = crypto.randomUUID()
+    const value: ServicePrincipal = { ...input, id, client_id: `sp_${id.replaceAll('-', '')}`, oauth_client_id: crypto.randomUUID(), active: true, created_by: 'mock-admin', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+    this.servicePrincipals.push(value)
+    return value
+  }
+  async updateServicePrincipal(id: string, input: ServicePrincipalInput & { active: boolean }) {
+    const value = await this.getServicePrincipal(id)
+    Object.assign(value, input, { updated_at: new Date().toISOString() })
+  }
+  async listServiceCredentials(id: string, page = 1, _signal?: AbortSignal) {
+    const values = this.serviceCredentials.get(id) ?? []
+    return { credentials: values.slice((page - 1) * 20, page * 20), page, per_page: 20, has_more: values.length > page * 20 }
+  }
+  async createServiceCredential(id: string) {
+    const values = this.serviceCredentials.get(id) ?? []
+    if (values.filter(item => !item.revoked_at && Date.parse(item.expires_at) > Date.now()).length >= 2) throw new ApiError(409, 'At most two active credentials')
+    const credential: ServiceCredential = { id: crypto.randomUUID(), created_by: 'mock-admin', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 90 * 86400000).toISOString() }
+    this.serviceCredentials.set(id, [credential, ...values])
+    return { credential, client_secret: 'mock-only-not-a-real-credential' }
+  }
+  async revokeServiceCredential(id: string, credentialId: string) {
+    const value = this.serviceCredentials.get(id)?.find(item => item.id === credentialId)
+    if (value) value.revoked_at = new Date().toISOString()
+  }
   private readonly dsrRequests = createDSRRequests()
   private readonly dsrAttachments: DSRAttachment[] = []
 
