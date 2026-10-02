@@ -81,6 +81,9 @@ performs the allowlisted file operations as its service identity.
 
 ## Legal publication
 
+Service account provisioning, delegated administrator permissions and credential
+rotation are documented in [Service account operations](docs/service-accounts.md).
+
 `/content/legal/common` captures all five published public privacy/terms
 translations into a versioned immutable publication. Edit common copy through
 the existing CMS pages first, then capture and save the reviewed pair.

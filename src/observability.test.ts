@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { recordRequestId, sanitizeSentryEvent } from './observability'
 
 describe('observability privacy boundary', () => {
+  it('redacts credential fields and assignments recursively', () => {
+    const event = sanitizeSentryEvent({ extra: { client_secret: 'sensitive-value', nested: [{ secret: 'sensitive-value', token: 'sensitive-value' }] }, message: 'client_secret=sensitive-value' })
+    expect(JSON.stringify(event)).not.toContain('sensitive-value')
+  })
   it('removes user data and sensitive URL values before sending', () => {
     const event = sanitizeSentryEvent({
       request: {

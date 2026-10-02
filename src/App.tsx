@@ -12,6 +12,8 @@ import { LocaleProvider, useLocale } from './preferences/locale-context'
 import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasGlobalConsoleAccess, routeCapabilities, type AdminCapability } from './lib/access-control'
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
+const ServicePrincipalsPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalsPage })))
+const ServicePrincipalDetailPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalDetailPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
 const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
 const RecordingDetailPage = lazy(() => import('./pages/recordings/RecordingDetailPage').then((module) => ({ default: module.RecordingDetailPage })))
@@ -90,6 +92,10 @@ function AppRoutes() {
               </Route>
               <Route element={<RequireDSR />}>
                 <Route path="/data-requests" element={<Deferred><DataRequestsPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/service-principals']} />}>
+                <Route path="/service-principals" element={<Deferred><ServicePrincipalsPage /></Deferred>} />
+                <Route path="/service-principals/:principalId" element={<Deferred><ServicePrincipalDetailPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/audit']} />}>
                 <Route path="/audit" element={<Deferred><AuditLogPage /></Deferred>} />
