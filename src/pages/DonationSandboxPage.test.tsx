@@ -37,6 +37,7 @@ it('persists only the owned order id and never interprets bank return as payment
   expect(await screen.findByText('尚未驗證付款結果')).toBeInTheDocument()
   expect(screen.getByRole('link', {name: '前往銀行測試付款'})).toHaveAttribute('href', order.checkout_url)
   expect(sessionStorage.getItem(key)).toBe(order.id)
+  expect(sessionStorage.getItem('hhc:donation:sandbox:intent:tester-1')).toBeNull()
   expect(Object.values(sessionStorage).join()).not.toContain('funbiz')
   expect(screen.getByText('正式收據與報稅尚未啟用。')).toBeInTheDocument()
 })
@@ -73,14 +74,17 @@ it('rejects an unsafe bank URL and separates verified authorization from capture
 
 it('recovers only the opaque stored order through the authenticated own-order route', async () => {
   sessionStorage.setItem(key, order.id)
+  sessionStorage.setItem('hhc:donation:sandbox:intent:tester-1', JSON.stringify({idempotencyKey: 'stable-intent-0001', amountMinor: 10000, createdAt: Date.now()}))
   const urls: string[] = []
   vi.stubGlobal('fetch', async (input: Request) => {urls.push(new URL(input.url).pathname); return Response.json(order)})
   mount()
   await screen.findByText('尚未驗證付款結果')
   expect(urls).toEqual(['/api/admin/donations/sandbox/orders/' + order.id])
+  expect(JSON.parse(sessionStorage.getItem('hhc:donation:sandbox:intent:tester-1')!)).toEqual({blocked: true})
 })
 
 it('shows pending without financial details, then resolves an owned return reference', async () => {
+  sessionStorage.setItem('hhc:donation:sandbox:intent:tester-1', JSON.stringify({idempotencyKey: 'stable-intent-0001', amountMinor: 10000, createdAt: Date.now()}))
   let calls = 0
   vi.stubGlobal('fetch', async () => {calls++; return calls === 1 ? Response.json({state: 'pending'}, {status: 202}) : Response.json({...order, outcomes: [{kind: 'capture', success: true, provider_date: '202610021200'}]})})
   mount('/donations/sandbox/result?ref=' + 'a'.repeat(64))
@@ -88,6 +92,7 @@ it('shows pending without financial details, then resolves an owned return refer
   expect(screen.queryByText(order.id)).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', {name: '重新查詢'}))
   expect(await screen.findByText('請款：已驗證成功')).toBeInTheDocument()
+  expect(JSON.parse(sessionStorage.getItem('hhc:donation:sandbox:intent:tester-1')!)).toEqual({blocked: true})
 })
 
 it('handles expired references and permission rejection without disclosing bank payloads', async () => {

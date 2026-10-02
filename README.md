@@ -102,9 +102,14 @@ capture and settlement are separate facts; receipts and tax reporting remain ope
 
 Session storage contains only actor-keyed recovery metadata: an opaque order
 UUID, or a pending intent's idempotency key, amount in minor units and creation
-time. The pending intent is written before POST, survives reload for 15 minutes,
-and is cleared after a known order arrives. Expired/malformed unresolved intents
-block a new payment and require operator recovery. No bank URL, token, card data
+time. The pending intent is written before POST and survives reload for 15 minutes.
+A successful correlated create/retry response clears it. Owner GET/return results
+cannot prove correlation to a pending create, so existing pending metadata becomes
+only `{blocked:true}`; a lookup of an unrelated owned order never enables a new
+intent. Expired/malformed metadata also becomes this minimal blocked sentinel and
+requires operator recovery. A mounted expiration timer removes retry fields;
+startup/submit revalidation remains necessary because suspended tabs can delay
+timers. No bank URL, token, card data
 or person-identifying fields are stored. Return-reference polling stops after
 60 attempts at five-second intervals; server references expire after 15 minutes.
 

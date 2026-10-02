@@ -62,6 +62,7 @@ function SandboxWorkspace({userId, labels, formLabels}: {userId: string; labels:
   const isReturn = location.pathname.endsWith('/result')
   const reference = params.get('ref') ?? ''
   const storageKey = `hhc:donation:sandbox:order:${userId}`
+  const intentStorageKey = `hhc:donation:sandbox:intent:${userId}`
   const [order, setOrder] = useState<DonationOrder>()
   const [orderId, setOrderId] = useState(() => {try {return sessionStorage.getItem(storageKey) ?? ''} catch {return ''}})
   const [recoveryId, setRecoveryId] = useState(orderId)
@@ -71,14 +72,18 @@ function SandboxWorkspace({userId, labels, formLabels}: {userId: string; labels:
   const [queryRevision, setQueryRevision] = useState(0)
   const [recoverOriginal, setRecoverOriginal] = useState(false)
   const client = useMemo(() => createSandboxDonationClient({getAccessToken: async () => getAccessToken(), refreshAfterUnauthorized: refreshAccessToken}), [getAccessToken, refreshAccessToken])
-  const acceptOrder = useCallback((value: DonationOrder) => {
+  const acceptOrder = useCallback((value: DonationOrder, correlatedCreate = false) => {
     if (value.environment !== 'sandbox' || value.currency !== 'TWD') throw new DonationApiError(502, 'invalid_response')
     setOrder(value)
     setOrderId(value.id)
     setRecoveryId(value.id)
     setPending(false)
-    try {sessionStorage.setItem(storageKey, value.id)} catch { /* Recovery remains available by ID when browser storage is disabled. */ }
-  }, [storageKey])
+    try {
+      if (correlatedCreate) sessionStorage.removeItem(intentStorageKey)
+      else if (sessionStorage.getItem(intentStorageKey) !== null) sessionStorage.setItem(intentStorageKey, JSON.stringify({blocked: true}))
+      sessionStorage.setItem(storageKey, value.id)
+    } catch { /* Recovery remains available by ID when browser storage is disabled. */ }
+  }, [intentStorageKey, storageKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -114,7 +119,7 @@ function SandboxWorkspace({userId, labels, formLabels}: {userId: string; labels:
     {error ? <p role="alert">{error}</p> : null}
     {pending ? <p role="status">{labels.pending}</p> : null}
     {stopped ? <p role="status">{labels.stopped}</p> : null}
-    {!isReturn && !orderId ? <DonationForm transport={client} onOrder={acceptOrder} labels={formLabels} intentStorageKey={`hhc:donation:sandbox:intent:${userId}`} /> : null}
+    {!isReturn && !orderId ? <DonationForm transport={client} onOrder={(value) => acceptOrder(value, true)} labels={formLabels} intentStorageKey={intentStorageKey} /> : null}
     {order ? <div className="panel page-stack">
       <p>{order.id}</p><p>{labels.amount}: {new Intl.NumberFormat(undefined, {style: 'currency', currency: 'TWD', minimumFractionDigits: 2}).format(order.amount_minor / 100)}</p>
       <p>{labels.state}: {order.creation_state}</p>
