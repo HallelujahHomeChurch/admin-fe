@@ -37,6 +37,7 @@ The Vite dev server proxies `/api/account/*` to `http://127.0.0.1:8080`.
 | `VITE_ADMIN_REDIRECT_URI` | `${window.location.origin}/oauth/callback` | OAuth callback URI. |
 | `VITE_ADMIN_OAUTH_SCOPE` | `openid profile email` | OIDC identity scopes only. Admin capabilities come from the authenticated session's opaque permission list and remain enforced by the API. |
 | `VITE_ACCOUNT_API_MOCK` | `false` | Enables in-memory mock account/admin data. |
+| `VITE_DONATION_SANDBOX_ENABLED` | `false` | Enables the local Sandbox workspace; requires `donations:sandbox:test` and an independently enabled backend/gateway. Does not select a bank environment. |
 
 ## Verification
 
@@ -89,3 +90,28 @@ its drafts and publications never enter public projections. Permissions remain
 `cms:pages:read`, `cms:pages:write`, and `cms:pages:publish`. Publication requires a
 saved exact draft version and matching common version references. Activation is
 a separate backend rollout step. This console does not load Google Analytics.
+
+## Donation Sandbox development gate
+
+`/donations/sandbox` and `/donations/sandbox/result` use the shared Donation
+client/form and the existing Account session runtime. Checkout stays disabled by
+default. Hosted redirects accept only `https://funbiz.sinopac.com`; no card-entry
+form or bank environment selector is provided. Bank return is pending until an
+authenticated own-order response contains verified outcomes. Authorization,
+capture and settlement are separate facts; receipts and tax reporting remain open.
+
+Session storage contains only actor-keyed recovery metadata: an opaque order
+UUID, or a pending intent's idempotency key, amount in minor units and creation
+time. The pending intent is written before POST, survives reload for 15 minutes,
+and is cleared after a known order arrives. Expired/malformed unresolved intents
+block a new payment and require operator recovery. No bank URL, token, card data
+or person-identifying fields are stored. Return-reference polling stops after
+60 attempts at five-second intervals; server references expire after 15 minutes.
+
+The Donation packages are local source under the donation-sandbox
+frontend-platform worktree and have not been published. Local tarball dependency
+overrides and the consumer lockfile are intentionally uncommitted. Before Admin
+CI/release, release the canonical backend contract and publish a coordinated
+frontend-platform version through its normal workflow, then replace the local
+overrides with actual exact registry versions (including the Account Admin
+destination catalog). No branch here is ready to deploy with local file paths.

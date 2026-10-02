@@ -12,6 +12,7 @@ import { LocaleProvider, useLocale } from './preferences/locale-context'
 import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasGlobalConsoleAccess, routeCapabilities, type AdminCapability } from './lib/access-control'
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
+const DonationSandboxPage = lazy(() => import('./pages/DonationSandboxPage').then((module) => ({default: module.DonationSandboxPage})))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
 const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
 const RecordingDetailPage = lazy(() => import('./pages/recordings/RecordingDetailPage').then((module) => ({ default: module.RecordingDetailPage })))
@@ -56,7 +57,7 @@ function App({ config, navigateExternal }: AppProps) {
       <LocaleProvider>
         <Notifications>
           <AuthProvider config={{ ...readRuntimeConfig(), ...config }} navigateExternal={navigateExternal}>
-            <AppRoutes />
+            <AppRoutes donationSandboxEnabled={config?.donationSandboxEnabled ?? readRuntimeConfig().donationSandboxEnabled === true} />
           </AuthProvider>
         </Notifications>
       </LocaleProvider>
@@ -71,14 +72,18 @@ function Notifications({ children }: { children: ReactNode }) {
   return <ToastProvider dismissLabel={messages.close}>{children}</ToastProvider>
 }
 
-function AppRoutes() {
+function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) {
   return (
     <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
           <Route element={<RequireAdmin />}>
-            <Route element={<AppLayout />}>
-              <Route index element={<AdminIndex />} />
+            <Route element={<AppLayout donationSandboxEnabled={donationSandboxEnabled} />}>
+              <Route index element={<AdminIndex donationSandboxEnabled={donationSandboxEnabled} />} />
+              <Route element={<RequireCapability capability={routeCapabilities['/donations/sandbox']} />}>
+                <Route path="/donations/sandbox" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
+                <Route path="/donations/sandbox/result" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
+              </Route>
               <Route path="/forbidden" element={<ForbiddenPage />} />
               <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
@@ -202,9 +207,9 @@ function RequireAdmin() {
   return <Outlet />
 }
 
-function AdminIndex() {
+function AdminIndex({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) {
   const { capabilities, operationsAccess, profile } = useAuth()
-  const route = firstAuthorizedAdminRoute(profile, operationsAccess, capabilities.dsr.enabled)
+  const route = firstAuthorizedAdminRoute(profile, operationsAccess, capabilities.dsr.enabled, donationSandboxEnabled)
   if (route === '/') return <Deferred><DashboardPage /></Deferred>
   return <Navigate to={route ?? '/forbidden'} replace />
 }

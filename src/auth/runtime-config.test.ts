@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { accountAuthorizeBaseUrl, readRuntimeConfig } from './runtime-config'
 
 describe('readRuntimeConfig', () => {
+  it('keeps donation Sandbox disabled unless explicitly enabled', () => {
+    expect(readRuntimeConfig({}, new URL('https://admin.alive.org.tw')).donationSandboxEnabled).toBe(false)
+    expect(readRuntimeConfig({VITE_DONATION_SANDBOX_ENABLED: 'true'}, new URL('https://admin.alive.org.tw')).donationSandboxEnabled).toBe(true)
+  })
   it('uses account origin for authorization by default on production admin host', () => {
     const config = readRuntimeConfig(
       {},
