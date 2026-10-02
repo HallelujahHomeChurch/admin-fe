@@ -17,6 +17,25 @@ function mount(entry = '/donations/sandbox', enabled = true) {
 }
 function LoginProbe() {const location = useLocation(); return <output>{location.state?.from?.search}</output>}
 
+it('queues an audited original-order query without creating another payment', async () => {
+  sessionStorage.setItem(key, order.id)
+  const posts: Request[]=[]
+  vi.stubGlobal('fetch',async(request: Request)=>{
+    if(request.method==='POST') {posts.push(request.clone());return Response.json({status:'queued'},{status:202})}
+    if(request.url.endsWith('/reconciliation')) return Response.json({state:'review',reason:'provider_unavailable',retry_version:3,can_retry:true})
+    return Response.json(order)
+  })
+  mount()
+  await screen.findByText(order.id)
+  await userEvent.click(screen.getByRole('button',{name:'檢查背景查詢'}))
+  await userEvent.click(await screen.findByRole('button',{name:'重新排入銀行查詢'}))
+  expect(await screen.findByText('已排入原訂單查詢；尚未確認付款。')).toBeInTheDocument()
+  expect(posts).toHaveLength(1)
+  expect(new URL(posts[0].url).pathname).toBe(`/api/admin/donations/sandbox/orders/${order.id}/reconciliation/retry`)
+  expect(await posts[0].json()).toEqual({expected_retry_version:3})
+  expect(screen.queryByText('信用卡授權：已驗證成功')).not.toBeInTheDocument()
+})
+
 it('makes no requests when disabled or when a staff user lacks the test permission', () => {
   const fetcher = vi.fn()
   vi.stubGlobal('fetch', fetcher)

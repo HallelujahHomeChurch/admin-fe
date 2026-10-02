@@ -1,7 +1,7 @@
-import {createSandboxDonationClient, DonationApiError, safeHostedCheckoutUrl, type DonationOrder} from '@hallelujahhomechurch/donation-client'
+import {createSandboxDonationClient, DonationApiError, safeHostedCheckoutUrl, type DonationOrder, type DonationRequeryStatus} from '@hallelujahhomechurch/donation-client'
 import {DonationForm, type DonationFormLabels} from '@hallelujahhomechurch/donation-ui'
 import {Button, Input, Label, TextField} from '@hallelujahhomechurch/ui'
-import {useCallback, useEffect, useMemo, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {Navigate, useLocation, useSearchParams} from 'react-router-dom'
 import {useAuth} from '../auth/auth-context'
 import {readRuntimeConfig} from '../auth/runtime-config'
@@ -20,6 +20,7 @@ const copy = {
     receipt: '正式收據與報稅尚未啟用。', authorization: '信用卡授權', capture: '請款', settlement: '銀行入帳',
     success: '已驗證成功', failed: '已驗證失敗', unverified: '尚未確認', state: '付款建立狀態',
     unsafe: '銀行付款連結無法使用。請查詢原付款。', amount: '金額',
+    queryCheck: '檢查背景查詢', queryRetry: '重新排入銀行查詢', queryQueued: '已排入原訂單查詢；尚未確認付款。', queryClosed: '目前不可人工重排查詢；仍在處理、已完成，或需要維護者確認。',
   },
   en: {
     title: 'Donation payment Sandbox', banner: 'Bank Sandbox testing only. Do not use a real credit card. No official receipt is issued.',
@@ -30,6 +31,7 @@ const copy = {
     receipt: 'Official receipts and tax reporting are not enabled.', authorization: 'Card authorization', capture: 'Capture', settlement: 'Bank settlement',
     success: 'Verified success', failed: 'Verified failure', unverified: 'Not confirmed', state: 'Checkout creation state',
     unsafe: 'Bank checkout link is unavailable. Query the original order.', amount: 'Amount',
+    queryCheck: 'Check background query', queryRetry: 'Queue another bank query', queryQueued: 'Original-order query queued; payment is not confirmed.', queryClosed: 'Manual retry is unavailable: processing, completed, or requires maintainer review.',
   },
 }
 type Copy = typeof copy.en
@@ -130,6 +132,7 @@ function SandboxWorkspace({userId, labels, formLabels}: {userId: string; labels:
       })}
       {checkout && order.outcomes.length === 0 ? <a className="text-link" href={checkout} rel="noreferrer">{labels.bank}</a> : null}
       {order.checkout_url && !checkout ? <p role="alert">{labels.unsafe}</p> : null}
+      <RequeryControl key={order.id} client={client} orderId={order.id} labels={labels} />
     </div> : null}
     {isReturn || orderId ? <Button onPress={() => setQueryRevision((value) => value + 1)}>{labels.refresh}</Button> : null}
     <form className="page-stack" onSubmit={(event) => {event.preventDefault(); setOrder(undefined); setPending(false); setRecoverOriginal(true); setOrderId(recoveryId.trim()); setQueryRevision((value) => value + 1)}}>
@@ -138,4 +141,34 @@ function SandboxWorkspace({userId, labels, formLabels}: {userId: string; labels:
     </form>
     <p>{labels.receipt}</p>
   </section>
+}
+
+function RequeryControl({client,orderId,labels}:{client:ReturnType<typeof createSandboxDonationClient>;orderId:string;labels:Copy}) {
+  const [status,setStatus]=useState<DonationRequeryStatus>()
+  const [busy,setBusy]=useState(false)
+  const [message,setMessage]=useState('')
+  const running=useRef(false)
+  const controller=useRef<AbortController | null>(null)
+  useEffect(()=>()=>controller.current?.abort(),[])
+  async function run(retry:boolean) {
+    if(running.current) return
+    running.current=true;setBusy(true);setMessage('')
+    const active=new AbortController();controller.current=active
+    try {
+      if(retry && status?.can_retry) {
+        await client.retryReconciliation(orderId,status.retry_version,active.signal)
+        if(!active.signal.aborted) {setStatus(undefined);setMessage(labels.queryQueued)}
+      } else {
+        const result=await client.getReconciliation(orderId,active.signal)
+        if(!active.signal.aborted) {setStatus(result);if(!result.can_retry)setMessage(labels.queryClosed)}
+      }
+    } catch {
+      if(!active.signal.aborted) {setStatus(undefined);setMessage(labels.generic)}
+    } finally {running.current=false;if(!active.signal.aborted)setBusy(false)}
+  }
+  return <div>
+    <Button variant="secondary" isDisabled={busy} onPress={()=>void run(false)}>{labels.queryCheck}</Button>
+    {status?.can_retry ? <Button isDisabled={busy} onPress={()=>void run(true)}>{labels.queryRetry}</Button> : null}
+    {message ? <p role="status">{message}</p> : null}
+  </div>
 }
