@@ -1,6 +1,7 @@
 import type { Breadcrumb } from '@sentry/react'
 
-const sensitiveValue = /\b(code|token|access_token|refresh_token|id_token|verification_token|reset_token|sig|signature)=([^\s&#]+)/gi
+const sensitiveValue = /\b(code|token|access_token|refresh_token|id_token|verification_token|reset_token|client_secret|secret|sig|signature)=([^\s&#]+)/gi
+const sensitiveKey = /^(?:client_secret|secret|password|token|access_token|refresh_token|id_token|authorization|cookie)$/i
 const email = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
 const absoluteUrl = /https?:\/\/[^\s"'<>]+/gi
 const requestId = /^[A-Za-z0-9._:-]{1,128}$/
@@ -27,7 +28,7 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
   if (!value || typeof value !== 'object') return value
 
   return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [key, sanitizeValue(item, depth + 1)]),
+    Object.entries(value).map(([key, item]) => [key, sensitiveKey.test(key) ? '[redacted]' : sanitizeValue(item, depth + 1)]),
   )
 }
 

@@ -46,6 +46,12 @@ beforeEach(() => {
 
 const mount = (entry = '/') => render(<MemoryRouter initialEntries={[entry]}><AuditLogPage /><LocationProbe /></MemoryRouter>)
 
+it('identifies a service principal by its UUID instead of an unknown system service', async () => {
+  auditApi.listEvents.mockResolvedValue({ events: [{ ...event, actorType: 'service', actorId: '018f47d2-e5d1-4f3f-8f18-6c8e32621f72', actorDisplayName: undefined }] })
+  mount()
+  expect(await screen.findByText('Service account · 018f47d2-e5d1-4f3f-8f18-6c8e32621f72')).toBeInTheDocument()
+})
+
 function LocationProbe() {
   const location = useLocation()
   return <output data-testid="location">{location.search}</output>

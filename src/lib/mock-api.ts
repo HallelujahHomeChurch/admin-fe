@@ -1,4 +1,5 @@
 import type { AccountSession } from '@hallelujahhomechurch/account-client'
+import type { ServicePrincipal, ServicePrincipalInput, ServiceCredential } from './api'
 import {
   ApiError,
   type AdminUserDetail,
@@ -7,6 +8,13 @@ import {
   type AdminCapabilities,
   type MembershipDirectoryUserList,
   type DSRAction,
+  type DSRDeadlineSummary,
+  type DSRDeadlinePreview,
+ type DSRWithdrawalPreview,
+ type DSRWithdrawalInput,
+ type DSRWithdrawalOwner,
+  type DSRChecklistItemInput,
+  type DSRReviewRequirement,
   type DSRAttachment,
   type DSRAdminRequestList,
   type DSRRequest,
@@ -122,6 +130,42 @@ function createDSRRequests(): DSRRequest[] {
 }
 
 export class MockAdminApi {
+  private servicePrincipals: ServicePrincipal[] = []
+  private serviceCredentials = new Map<string, ServiceCredential[]>()
+
+  async listServicePrincipals(page = 1, _signal?: AbortSignal) {
+    return { principals: this.servicePrincipals.slice((page - 1) * 20, page * 20), page, per_page: 20, has_more: this.servicePrincipals.length > page * 20 }
+  }
+  async getServicePrincipal(id: string, _signal?: AbortSignal) {
+    const value = this.servicePrincipals.find(item => item.id === id)
+    if (!value) throw new ApiError(404, 'Not found')
+    return value
+  }
+  async createServicePrincipal(input: ServicePrincipalInput) {
+    const id = crypto.randomUUID()
+    const value: ServicePrincipal = { ...input, id, client_id: `sp_${id.replaceAll('-', '')}`, oauth_client_id: crypto.randomUUID(), active: true, created_by: 'mock-admin', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+    this.servicePrincipals.push(value)
+    return value
+  }
+  async updateServicePrincipal(id: string, input: ServicePrincipalInput & { active: boolean }) {
+    const value = await this.getServicePrincipal(id)
+    Object.assign(value, input, { updated_at: new Date().toISOString() })
+  }
+  async listServiceCredentials(id: string, page = 1, _signal?: AbortSignal) {
+    const values = this.serviceCredentials.get(id) ?? []
+    return { credentials: values.slice((page - 1) * 20, page * 20), page, per_page: 20, has_more: values.length > page * 20 }
+  }
+  async createServiceCredential(id: string) {
+    const values = this.serviceCredentials.get(id) ?? []
+    if (values.filter(item => !item.revoked_at && Date.parse(item.expires_at) > Date.now()).length >= 2) throw new ApiError(409, 'At most two active credentials')
+    const credential: ServiceCredential = { id: crypto.randomUUID(), created_by: 'mock-admin', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 90 * 86400000).toISOString() }
+    this.serviceCredentials.set(id, [credential, ...values])
+    return { credential, client_secret: 'mock-only-not-a-real-credential' }
+  }
+  async revokeServiceCredential(id: string, credentialId: string) {
+    const value = this.serviceCredentials.get(id)?.find(item => item.id === credentialId)
+    if (value) value.revoked_at = new Date().toISOString()
+  }
   private readonly dsrRequests = createDSRRequests()
   private readonly dsrAttachments: DSRAttachment[] = []
 
@@ -226,7 +270,7 @@ export class MockAdminApi {
     users.splice(index, 1)
   }
 
-  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
+  async listDSRRequests(params: { workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up' | 'withdrawal' | 'due' | 'overdue' | 'deadline_review'; assignee?: 'me' | 'unassigned'; search?: string; requestType?: DSRRequest['request_type']; status?: DSRRequest['status']; page?: number; perPage?: number; signal?: AbortSignal } = {}): Promise<DSRAdminRequestList> {
     const page = params.page ?? 1
     const perPage = params.perPage ?? 20
     const filtered = this.dsrRequests.filter(request => {
@@ -234,19 +278,36 @@ export class MockAdminApi {
       return (!params.requestType || request.request_type === params.requestType) && (!params.status || request.status === params.status)
         && (!params.assignee || (params.assignee === 'me' ? request.assigned_to === users[0].id : !request.assigned_to))
         && (!params.search || [request.id, request.requester?.name, request.requester?.email].some(value => value?.toLowerCase().includes(params.search!.toLowerCase())))
-        && (!params.workState || params.workState === 'all' || (params.workState === 'active' ? active : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
+        && (!params.workState || params.workState === 'all' || (params.workState === 'due' || params.workState === 'overdue' ? false : params.workState === 'deadline_review' ? active && !request.decision_at && request.deadline_state !== 'confirmed' : params.workState === 'withdrawal' ? request.executions?.some(e=>e.action==='withdraw_restriction'&&['pending','running','failed'].includes(e.status)) : params.workState === 'follow_up' ? Boolean(request.follow_up_required) && active : params.workState === 'notification' ? request.notifications?.some(n => n.can_resend) : params.workState === 'active' ? active || request.executions?.some(e=>e.action==='withdraw_restriction'&&['pending','running','failed'].includes(e.status)) : params.workState === 'information' ? Boolean(request.information_requested) && active : request.status === 'processing' && !request.information_requested && request.executions?.some(execution => execution.status === 'manual')))
     })
     const start = (page - 1) * perPage
     return { requests: structuredClone(filtered.slice(start, start + perPage)), page, per_page: perPage }
   }
 
+  async getDSRDeadlineSummary():Promise<DSRDeadlineSummary>{return {policy_enabled:false,observed_at:new Date().toISOString(),needs_review:this.dsrRequests.filter(r=>!r.decision_at&&!['completed','rejected','cancelled'].includes(r.status)&&r.deadline_state!=='confirmed').length,due_soon:0,due_tomorrow:0,overdue:0}}
+  async previewDSRDeadline():Promise<DSRDeadlinePreview>{throw new ApiError(409,'Policy not configured','ACC_DSR_DEADLINE_POLICY_REQUIRED')}
+  async confirmDSRDeadline():Promise<DSRRequest>{throw dsrConflict()}
+  async extendDSRDeadline():Promise<DSRRequest>{throw dsrConflict()}
   async listDSRAssignees() { return [{ id: users[0].id, name: `${users[0].first_name} ${users[0].last_name}` }] }
+
+  async fulfilExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
+  async previewDSRRestrictionWithdrawal(requestID:string,owner:DSRWithdrawalOwner,version:number):Promise<DSRWithdrawalPreview>{
+ const r=this.dsrRequests.find(r=>r.id===requestID);if(!r||r.version!==version||r.status!=='completed'||r.plan_version!==1||r.request_type!=='restrict_processing')throw dsrConflict()
+ return {version,owner,can_submit:false,retry_original:false,state:{canWithdraw:false,activeRestrictions:0,fencePresent:true,stateToken:'a'.repeat(64),reasonCodes:['restriction_origin_unverified']}}
+ }
+ async queueDSRRestrictionWithdrawal(_requestID:string,_input:DSRWithdrawalInput):Promise<DSRRequest>{throw dsrConflict()}
+  async correctDSRAccountProfile(): Promise<DSRRequest> { throw dsrConflict() }
+
+  async createExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
+
+  async verifyExternalDSRRequest(): Promise<DSRRequest> { throw dsrConflict() }
 
   async assignDSRRequest(requestID: string, version: number, assignedTo: string | null) {
     const request = this.findDSRRequest(requestID)
     if (request.version !== version || ['completed', 'rejected', 'cancelled'].includes(request.status)) throw dsrConflict()
     if (assignedTo && assignedTo !== users[0].id) throw dsrInvalid()
     const from = request.assigned_to
+    if (assignedTo && assignedTo !== from) request.follow_up_required = true
     request.assigned_to = assignedTo ?? undefined
     request.assignee = assignedTo ? { id: assignedTo, name: `${users[0].first_name} ${users[0].last_name}` } : null
     request.version++
@@ -255,7 +316,50 @@ export class MockAdminApi {
   }
 
   async getDSRRequest(requestID: string) {
-    return structuredClone(this.findDSRRequest(requestID))
+    const request = structuredClone(this.findDSRRequest(requestID))
+    request.review_requirements = (request.executions ?? []).flatMap<DSRReviewRequirement>(execution => {
+      if (execution.owner === 'account' && execution.action === 'correct') return [{ key: 'account-correction', execution_owner: 'account' as const }]
+      if (execution.owner !== 'website_manual') return []
+      const keys = execution.action === 'export' ? ['website-content', 'provider-profile', 'session-history', 'case-audit-history', 'avatar-bytes'] : ['website-content']
+      return keys.map(key => ({ key, execution_owner: 'website_manual' as const }))
+    })
+    return request
+  }
+
+  async saveDSRChecklist(requestID: string, owner: 'account' | 'website_manual', version: number, items: DSRChecklistItemInput[]) {
+    const request = this.findDSRRequest(requestID)
+    if (request.version !== version || request.status !== 'processing' || !request.executions?.some(e => e.owner === owner && e.status === 'manual')) throw dsrConflict()
+    const allowed = (await this.getDSRRequest(requestID)).review_requirements?.filter(r => r.execution_owner === owner) ?? []
+    const keys = new Set<string>()
+    if (items.length > 32) throw dsrInvalid()
+    for (const item of items) {
+      if (!allowed.some(r => r.key === item.key) || keys.has(item.key) || !item.evidence_ref.trim() || !['complete','partial','unavailable'].includes(item.coverage_state) || !['no_records','fulfilled','retained','out_of_scope','unresolved'].includes(item.outcome)
+        || (['no_records','fulfilled'].includes(item.outcome) && item.coverage_state !== 'complete') || (['retained','out_of_scope'].includes(item.outcome) && (!item.reason?.trim() || !item.public_response?.trim()))) throw dsrInvalid()
+      keys.add(item.key)
+    }
+    const now = new Date().toISOString()
+    request.review_items = [...(request.review_items ?? []).filter(i => i.execution_owner !== owner), ...items.map(item => ({ ...item, execution_owner: owner, observed_at: item.observed_at ?? now, reviewed_by: users[0].id, recorded_at: now, recorded_version: version }))]
+    request.reviewers = [{ id: users[0].id, name: `${users[0].first_name} ${users[0].last_name}` }]
+    request.version++
+    request.events?.push({ actor_type: 'administrator', actor_id: users[0].id, action: 'review_checklist_updated', created_at: now })
+    return this.getDSRRequest(requestID)
+  }
+
+  async resendDSRNotification(requestID: string, event: string, version: number) {
+    const request = this.findDSRRequest(requestID)
+    if (request.version !== version) throw dsrConflict()
+    const notice = request.notifications?.find(n => n.event === event && n.can_resend)
+    if (!notice) throw dsrConflict()
+    notice.can_resend = false
+    notice.state = 'pending'
+    notice.delivery_state = undefined
+    request.version++
+    return this.getDSRRequest(requestID)
+  }
+
+  async listDSRNotificationHistory(requestID: string) {
+    this.findDSRRequest(requestID)
+    return { notifications: [] }
   }
 
   async listDSRAttachments(requestID: string) {
@@ -298,9 +402,16 @@ export class MockAdminApi {
     return request
   }
 
-  async reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean }) {
+  async reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean; acknowledge_follow_up?: boolean }) {
     const request = this.findDSRRequest(requestID)
     if (request.version !== input.version) throw dsrConflict()
+    if (input.acknowledge_follow_up) {
+      if (!request.follow_up_required || input.claim || input.internal_note || input.information_requested || ['completed', 'cancelled', 'rejected'].includes(request.status)) throw dsrConflict()
+      request.follow_up_required = false
+      request.version++
+      request.events?.push({ actor_type: 'administrator', action: 'follow_up_acknowledged', created_at: new Date().toISOString() })
+      return structuredClone(request)
+    }
     if (input.claim) request.assigned_to = users[0].id
     request.internal_note = input.internal_note
     request.information_requested = input.information_requested
@@ -320,12 +431,15 @@ export class MockAdminApi {
     return structuredClone(request)
   }
 
-  async rejectDSRRequest(requestID: string, version: number, reasonCode: string) {
+  async rejectDSRRequest(requestID: string, version: number, reasonCode: string, publicResponse: string) {
     if (!['DSR_IDENTITY_UNVERIFIED', 'DSR_REQUEST_OUT_OF_SCOPE', 'DSR_REQUEST_DUPLICATE', 'DSR_REQUEST_INVALID'].includes(reasonCode)) throw dsrInvalid()
+    if (!publicResponse.trim() || [...publicResponse].length > 4000 || publicResponse.includes('\0')) throw dsrInvalid()
     const request = this.findDSRRequest(requestID)
     if (request.version !== version || !['submitted', 'in_review'].includes(request.status)) throw dsrConflict()
+    request.decision_at = new Date().toISOString()
     request.status = 'rejected'
     request.version++
+    request.decision_public_response = publicResponse.trim()
     request.rejected_reason_code = reasonCode
     request.events?.push({ actor_type: 'administrator', action: 'rejected', reason_code: reasonCode, created_at: now })
     return structuredClone(request)
@@ -351,6 +465,10 @@ export class MockAdminApi {
     if (request.version !== input.version || request.status !== 'processing') throw dsrConflict()
     const execution = request.executions?.find((candidate) => candidate.owner === owner && candidate.action === input.action && candidate.attempt_count === input.expectedAttempt && candidate.status === 'manual')
     if (!execution) throw dsrConflict()
+    if (input.status !== 'failed') {
+      const required = (await this.getDSRRequest(requestID)).review_requirements?.filter(r => r.execution_owner === owner) ?? []
+      if (!required.length || required.some(r => !request.review_items?.some(item => item.execution_owner === owner && item.key === r.key && item.coverage_state === 'complete' && item.outcome !== 'unresolved' && item.evidence_ref.trim() && item.reviewed_by))) throw dsrInvalid()
+    }
     execution.status = input.status
     execution.result_summary = { reason_codes: [...input.reasonCodes], review_scope: input.reviewScope, public_response: input.publicResponse, supplement: input.supplement }
     execution.last_error_code = input.errorCode

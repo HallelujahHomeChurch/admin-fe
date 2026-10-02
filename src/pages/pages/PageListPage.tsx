@@ -31,6 +31,7 @@ export function PageListPage() {
 
   return <section className="page-stack cms-list-page">
     <h1 className="sr-only">{messages.siteSettings}</h1>
+    <div className="page-actions"><Link to="/content/legal/common">{messages.fixedPagePrivacy} / {messages.fixedPageTerms}</Link><Link to="/content/legal/verified-member">{messages.fixedPagePrivacy} / {messages.fixedPageTerms} — verified-member</Link></div>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
     <DataTableFrame className="cms-list-frame">
       <table className="data-table" aria-busy={loading}>

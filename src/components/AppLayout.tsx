@@ -27,6 +27,7 @@ const navGroups = [
   { label: 'accountAccess', collapsible: true, items: [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
+    { to: '/service-principals', label: 'servicePrincipals', icon: ShieldCheck, capability: routeCapabilities['/service-principals'] },
     { to: '/data-requests', label: 'dataRequests', icon: ClipboardList, capability: routeCapabilities['/data-requests'], feature: 'dsr' },
     { to: '/audit', label: 'auditLog', icon: ScrollText, capability: routeCapabilities['/audit'] },
   ] },
@@ -46,7 +47,7 @@ export function AppLayout() {
 	const { capabilities, profile, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
-  const displayName = displayAccountName(profile, 'Admin')
+  const displayName = displayAccountName(profile, messages.memberFallback)
   const runtimeConfig = readRuntimeConfig()
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
   const mobileTitle = mobileTitleKey ? messages[mobileTitleKey] : null

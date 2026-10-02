@@ -439,7 +439,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }))
     const mobileFooter = document.querySelector('.mobile-navigation-footer')!
     expect(mobileFooter).toBeTruthy()
-    expect(within(mobileFooter as HTMLElement).getByRole('link', { name: 'Terms' })).toBeInTheDocument()
+    expect(within(mobileFooter as HTMLElement).getByRole('link', { name: 'Terms of Use' })).toBeInTheDocument()
     expect(mobileFooter.querySelector('.admin-locale-select')).toBeTruthy()
   })
 
@@ -757,7 +757,7 @@ describe('App', () => {
       'href',
       'https://www.alive.org.tw/zh-Hant/privacy-policy',
     )
-    expect(screen.getByRole('link', { name: '條款' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '使用條款' })).toHaveAttribute(
       'href',
       'https://www.alive.org.tw/zh-Hant/terms-of-use',
     )

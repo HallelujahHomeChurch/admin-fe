@@ -12,6 +12,8 @@ import { LocaleProvider, useLocale } from './preferences/locale-context'
 import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasGlobalConsoleAccess, routeCapabilities, type AdminCapability } from './lib/access-control'
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((module) => ({ default: module.AccessPage })))
+const ServicePrincipalsPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalsPage })))
+const ServicePrincipalDetailPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalDetailPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
 const OnlineBulletinEditorPage = lazy(() => import('./pages/bulletins/OnlineBulletinEditorPage').then(module=>({default:module.OnlineBulletinEditorPage})))
 const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
@@ -25,6 +27,7 @@ const CmsPage = lazy(() => import('./pages/CmsPage').then((module) => ({ default
 const ContentEditorPage = lazy(() => import('./pages/content/ContentEditorPage').then((module) => ({ default: module.ContentEditorPage })))
 const ContentModulePage = lazy(() => import('./pages/content/ContentModulePage').then((module) => ({ default: module.ContentModulePage })))
 const PageEditorPage = lazy(() => import('./pages/pages/PageEditorPage').then((module) => ({ default: module.PageEditorPage })))
+const LegalPublicationPage = lazy(() => import('./pages/pages/LegalPublicationPage').then(module => ({default:module.LegalPublicationPage})))
 const PageListPage = lazy(() => import('./pages/pages/PageListPage').then((module) => ({ default: module.PageListPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
 const MediaSyncPage = lazy(() => import('./pages/MediaSyncPage').then((module) => ({ default: module.MediaSyncPage })))
@@ -91,6 +94,10 @@ function AppRoutes() {
               <Route element={<RequireDSR />}>
                 <Route path="/data-requests" element={<Deferred><DataRequestsPage /></Deferred>} />
               </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/service-principals']} />}>
+                <Route path="/service-principals" element={<Deferred><ServicePrincipalsPage /></Deferred>} />
+                <Route path="/service-principals/:principalId" element={<Deferred><ServicePrincipalDetailPage /></Deferred>} />
+              </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/audit']} />}>
                 <Route path="/audit" element={<Deferred><AuditLogPage /></Deferred>} />
               </Route>
@@ -137,6 +144,7 @@ function AppRoutes() {
                 <Route path="/content/news/:contentId" element={<Deferred><ContentEditorPage module="news" /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/pages']} />}>
+                <Route path="/content/legal/:scope" element={<Deferred><LegalPublicationPage /></Deferred>} />
                 <Route path="/content/pages" element={<Deferred><PageListPage /></Deferred>} />
                 <Route path="/content/pages/:pageId" element={<Deferred><PageEditorPage /></Deferred>} />
                 <Route path="/content/pages/:pageId/history/new" element={<Deferred><ContentEditorPage module="history" /></Deferred>} />

@@ -2,6 +2,35 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { AdminApi } from './api'
 
+describe('service principal administration', () => {
+  it('invalidates rejected CSRF without replaying issuance', async () => {
+    let csrfCalls = 0
+    let issues = 0
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: `csrf-${++csrfCalls}` }))
+      issues++
+      return issues === 1 ? new Response(JSON.stringify({ error_code: 'ACC_CSRF_TOKEN_INVALID' }), { status: 403 }) : new Response(JSON.stringify({ client_secret: 'test-only' }))
+    })
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+    await expect(api.createServiceCredential('principal-1')).rejects.toMatchObject({ status: 403 })
+    expect(issues).toBe(1)
+    await api.createServiceCredential('principal-1')
+    expect({ csrfCalls, issues }).toEqual({ csrfCalls: 2, issues: 2 })
+  })
+  it('uses paged owner endpoints and issues a credential once without retrying an uncertain response', async () => {
+    const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
+      if (String(url).endsWith('/credentials')) throw new TypeError('connection lost')
+      return new Response(JSON.stringify({ principals: [], page: 2, per_page: 20, has_more: false }))
+    })
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+    await api.listServicePrincipals(2)
+    expect(fetcher).toHaveBeenCalledWith('https://account.example.test/admin/service-principals?page=2&per_page=20', expect.anything())
+    await expect(api.createServiceCredential('principal-1')).rejects.toThrow('connection lost')
+    expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/credentials'))).toHaveLength(1)
+  })
+})
+
 describe('AdminApi request cancellation', () => {
   it('passes the caller signal to user directory requests', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ users: [], total: 0, page: 1, per_page: 20 })))
@@ -302,6 +331,20 @@ describe('AdminApi DSR contract', () => {
     expect(fetcher).toHaveBeenCalledWith('https://account.example.test/admin/dsr/requests/request%2F1', expect.objectContaining({ method: 'GET' }))
   })
 
+  it('saves private checklist inputs with the captured version and no claim side effect', async () => {
+    const requests: Request[] = []
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
+      requests.push(new Request(input, init))
+      return new Response(JSON.stringify({ id: 'request/1', version: 8 }))
+    })
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+    const items = [{ key: 'website-content', coverage_state: 'complete' as const, outcome: 'no_records' as const, evidence_ref: 'Restricted synthetic evidence' }]
+    await api.saveDSRChecklist('request/1', 'website_manual', 7, items)
+    expect(requests[0].url).toBe('https://account.example.test/admin/dsr/requests/request%2F1/checklist')
+    expect(await requests[0].json()).toEqual({ owner: 'website_manual', version: 7, items })
+  })
+
   it('sends exact optimistic DSR mutation bodies', async () => {
     const requests: Request[] = []
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -312,7 +355,7 @@ describe('AdminApi DSR contract', () => {
     const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
 
     await api.approveDSRRequest('request/1', 7)
-    await api.rejectDSRRequest('request/1', 7, 'DSR_REQUEST_INVALID')
+    await api.rejectDSRRequest('request/1', 7, 'DSR_REQUEST_INVALID', 'Specific public refusal reason and next steps')
     await api.retryDSRExecution('request/1', 'website_manual', 7)
     await api.resolveDSRExecution('request/1', 'website_manual', {
       version: 7,
@@ -330,7 +373,7 @@ describe('AdminApi DSR contract', () => {
     ])
     await expect(Promise.all(requests.map((request) => request.clone().json()))).resolves.toEqual([
       { version: 7 },
-      { version: 7, reason_code: 'DSR_REQUEST_INVALID' },
+      { version: 7, reason_code: 'DSR_REQUEST_INVALID', public_response: 'Specific public refusal reason and next steps' },
       { version: 7 },
       { version: 7, action: 'correct', expected_attempt: 2, status: 'not_applicable', reason_codes: ['DSR_REQUEST_OUT_OF_SCOPE'] },
     ])
@@ -360,4 +403,32 @@ describe('DSR supplemental uploads', () => {
   expect(headers.get('X-CSRF-Token')).toBe('csrf-value')
   expect(headers.get('Authorization')).toBe('Bearer access-value')
  })
+})
+
+describe('DSR notification resend',()=>{
+  it('posts only event and version with CSRF',async()=>{
+    const requests:Request[]=[]
+    const fetcher=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      if(String(input).endsWith('/csrf-token'))return new Response(JSON.stringify({csrf_token:'synthetic-csrf'}))
+      requests.push(new Request(input,init));return new Response(JSON.stringify({id:'request-1',version:8}))
+    })
+    const api=new AdminApi({baseUrl:'https://account.example.test',fetcher})
+    await api.resendDSRNotification('request/1','completed',7)
+    expect(requests[0].url).toBe('https://account.example.test/admin/dsr/requests/request%2F1/notifications/resend')
+    expect(requests[0].method).toBe('POST')
+    expect(requests[0].headers.get('X-CSRF-Token')).toBe('synthetic-csrf')
+    expect(await requests[0].json()).toEqual({event:'completed',version:7})
+  })
+})
+
+it('sends deadline preview as a JSON object with CSRF and an encoded case id',async()=>{
+ const fetcher=vi.fn(async(url:RequestInfo|URL,init?:RequestInit)=>{
+ if(String(url).endsWith('/csrf-token'))return new Response(JSON.stringify({csrf_token:'csrf'}))
+ expect(JSON.parse(String(init?.body))).toEqual({version:2,received_at:'2026-10-01T00:00:00Z'})
+ expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('csrf')
+ return new Response(JSON.stringify({version:2}))
+ })
+ const api=new AdminApi({baseUrl:'https://example.test',fetcher})
+ await api.previewDSRDeadline('case/1',2,'2026-10-01T00:00:00Z')
+ expect(fetcher).toHaveBeenLastCalledWith('https://example.test/admin/dsr/requests/case%2F1/deadline/preview',expect.objectContaining({method:'POST'}))
 })

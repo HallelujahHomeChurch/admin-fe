@@ -1,3 +1,4 @@
+import type {CmsApi} from './cms-api'
 import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
 import { mockRecordings } from './mock-recordings'
 import { createMockOnlineBulletins } from './mock-online-bulletins'
@@ -125,19 +126,20 @@ export function resetMockCmsApi() {
 
 export class MockCmsApi {
   readonly onlineBulletins = createMockOnlineBulletins(id => structuredClone(bulletins.find(issue=>issue.id===id)!))
+  readonly legal: CmsApi['legal'] | undefined = undefined
   listRecordings = mockRecordings.listRecordings
   getRecording = mockRecordings.getRecording
-  listRecordingFiles = mockRecordings.listRecordingFiles
   createRecording = mockRecordings.createRecording
   updateRecordingTitle = mockRecordings.updateRecordingTitle
   setRecordingExposure = mockRecordings.setRecordingExposure
   publishRecording = mockRecordings.publishRecording
   unpublishRecording = mockRecordings.unpublishRecording
-  createRecordingUpload = mockRecordings.createRecordingUpload
-  signRecordingPart = mockRecordings.signRecordingPart
-  completeRecordingUpload = mockRecordings.completeRecordingUpload
-  getRecordingUpload = mockRecordings.getRecordingUpload
-  listRecordingUploadedParts = mockRecordings.listRecordingUploadedParts
+  createRecordingSource = mockRecordings.createRecordingSource
+  getRecordingSource = mockRecordings.getRecordingSource
+  signRecordingSource = mockRecordings.signRecordingSource
+  completeRecordingSource = mockRecordings.completeRecordingSource
+  retryRecordingSource = mockRecordings.retryRecordingSource
+  getRecordingPackage = mockRecordings.getRecordingPackage
   async listPublicMeetings(): Promise<PublicMeeting[]> {
     return meetings.filter((item) => item.status === 'active' && item.visibility === 'public').map((item) => ({
       key: item.key, name: item.name, description: item.description, timezone: item.timezone, schedule: structuredClone(item.schedule), durationMinutes: item.durationMinutes,

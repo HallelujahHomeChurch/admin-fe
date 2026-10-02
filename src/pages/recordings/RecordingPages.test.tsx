@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
 import { uploadRecording } from '../../lib/recording-upload'
+import { CmsApiError, type RecordingSource } from '../../lib/cms-api'
 import { LocaleProvider } from '../../preferences/locale-context'
 import { RecordingDetailPage } from './RecordingDetailPage'
 import { RecordingListPage } from './RecordingListPage'
@@ -13,7 +14,7 @@ import { rememberRecordingFile } from './pending-file'
 vi.mock('../../auth/auth-context', () => ({useAuth: vi.fn()}))
 vi.mock('../../lib/recording-upload', () => ({uploadRecording: vi.fn()}))
 const draft = {id: 'r1', title: 'service', uploadedAt: null, expiresAt: null, featured: false, hidden: false, status: 'draft', version: 1}
-const api = {listRecordings: vi.fn(), getRecordingUpload:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
+const api = {listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function show(path = '/content/recordings/r1') {
   const wrap = (element: React.ReactNode) => <LocaleProvider><ToastProvider dismissLabel="Close">{element}</ToastProvider></LocaleProvider>
   const router = createMemoryRouter([{path:'/content/recordings',element:wrap(<RecordingListPage />)}, {path:'/content/recordings/:recordingId',element:wrap(<RecordingDetailPage />)}], {initialEntries:[path]})
@@ -22,6 +23,7 @@ function show(path = '/content/recordings/r1') {
 }
 beforeEach(() => {
   vi.clearAllMocks(); sessionStorage.clear(); localStorage.clear()
+  api.getRecordingSource.mockReset(); api.getRecordingPackage.mockReset(); api.retryRecordingSource.mockReset()
   api.getRecording.mockResolvedValue({...draft}); api.listRecordings.mockResolvedValue([]); api.listRecordingFiles.mockResolvedValue([])
   api.createRecording.mockResolvedValue({...draft}); api.updateRecordingTitle.mockImplementation(async (_id, _v, title) => ({...draft, title, version:2}))
   vi.mocked(useAuth).mockReturnValue({cmsApi:api, profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
@@ -67,57 +69,96 @@ it('marks an empty title invalid and does not autosave it', async () => {
   expect(api.updateRecordingTitle).not.toHaveBeenCalled()
   expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
 })
-it('does not offer a resume picker without a known local upload session', async () => {
-  api.listRecordingFiles.mockResolvedValue([{assetVersionId:'v1',fileName:'service.mp4',sizeBytes:10,status:'created'}])
+
+const source = {sourceId:'a'.repeat(32),recordingId:'r1',fileName:'service.mp4',sizeBytes:5,checksumSHA256:'b'.repeat(64),blockCount:1,state:'uploading' as const,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString(),confirmedBlocks:[],nextCursor:0}
+it.each([true,false])('offers resume from the server reference only while its session is valid (%s)', async valid => {
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+  api.getRecordingSource.mockResolvedValue({...source,expiresAt:new Date(Date.now()+(valid?60000:-60000)).toISOString()})
   show()
   await screen.findByRole('textbox',{name:'Recording title'})
-  expect(screen.queryByLabelText('Select original file to resume')).not.toBeInTheDocument()
-})
-it.each([true,false])('offers resume only while its known session is valid (%s)', async valid => {
-  localStorage.setItem('hhc-recording-upload:r1:service.mp4:10:100:session','s1')
-  localStorage.setItem('hhc-recording-upload:r1:service.mp4:10:100','original-key')
-  api.listRecordingFiles.mockResolvedValue([{assetVersionId:'v1',fileName:'service.mp4',sizeBytes:10,status:'created'}])
-  api.getRecordingUpload.mockResolvedValue({id:'s1',assetVersionId:'v1',status:'created',expiresAt:new Date(Date.now()+(valid?60000:-60000)).toISOString()})
-  show()
-  await waitFor(()=>expect(api.getRecordingUpload).toHaveBeenCalledWith('r1','s1',expect.any(AbortSignal)))
   if(valid) expect(await screen.findByLabelText('Select original file to resume')).toBeInTheDocument()
   else expect(screen.queryByLabelText('Select original file to resume')).not.toBeInTheDocument()
 })
-it('resumes identical bytes using the original key despite changed file metadata', async () => {
-  const storageKey='hhc-recording-upload:r1:old-name.mp4:5:100'
-  localStorage.setItem(storageKey,'original-key');localStorage.setItem(`${storageKey}:session`,'s1')
-  api.listRecordingFiles.mockResolvedValue([{assetVersionId:'v1',fileName:'old-name.mp4',sizeBytes:5,status:'created'}])
-  api.getRecordingUpload.mockResolvedValue({id:'s1',assetVersionId:'v1',status:'created',expiresAt:new Date(Date.now()+60000).toISOString()})
+it('resumes with the existing source instead of offering replacement', async () => {
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+  api.getRecordingSource.mockResolvedValue(source)
   show()
-  const input=await screen.findByLabelText('Select original file to resume')
-  await userEvent.upload(input,new File(['video'],'copied-name.mp4',{type:'video/mp4',lastModified:200}))
+  await userEvent.upload(await screen.findByLabelText('Select original file to resume'),new File(['video'],'copy.mp4',{type:'video/mp4'}))
   await waitFor(()=>expect(uploadRecording).toHaveBeenCalled())
-  expect(vi.mocked(uploadRecording).mock.calls[0][6]).toBe('original-key')
+  expect(vi.mocked(uploadRecording).mock.calls[0][8]).toBe(source.sourceId)
 })
-it('retains the first draft file after upload and allows leaving during server validation', async () => {
-  const file={assetVersionId:'v1',fileName:'service.mp4',sizeBytes:10,status:'validating',durationSeconds:0}
-  api.getRecording.mockResolvedValueOnce({...draft}).mockResolvedValue({...draft,primaryAssetVersionId:'v1'})
-  api.listRecordingFiles.mockResolvedValueOnce([]).mockResolvedValue([file])
-  vi.mocked(uploadRecording).mockResolvedValueOnce({id:'s1',assetVersionId:'v1',recordingId:'r1',fileName:'service.mp4',status:'validating',sizeBytes:10,expiresAt:new Date(Date.now()+86400000).toISOString(),uploadedAt:new Date().toISOString()})
+it('releases the upload warning only after durable finalization, without publishing', async () => {
+  const accepted={...source,state:'finalizing' as const,completedAt:new Date().toISOString(),retryUntil:new Date(Date.now()+7*86400000).toISOString()}
+  api.getRecording.mockResolvedValueOnce({...draft}).mockResolvedValue({...draft,sourceId:source.sourceId})
+  api.getRecordingSource.mockResolvedValue(accepted)
+  vi.mocked(uploadRecording).mockResolvedValueOnce(accepted)
   rememberRecordingFile('r1',new File(['video'],'service.mp4',{type:'video/mp4'}))
   const router=show()
-  expect(await screen.findByText('Draft video')).toBeInTheDocument()
-  expect(screen.queryByRole('button',{name:'Remove file'})).not.toBeInTheDocument()
+  expect(await screen.findByText('Verifying source')).toBeInTheDocument()
+  expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
+  expect(api.publishRecording).not.toHaveBeenCalled()
   const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);expect(event.defaultPrevented).toBe(false)
   await userEvent.click(screen.getByRole('button',{name:'Back to list'}))
   await waitFor(()=>expect(router.state.location.pathname).toBe('/content/recordings'))
 })
-it('publishes the single ready file only on explicit action', async () => {
-  const bound={...draft,uploadedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+30*86400000).toISOString(),primaryAssetVersionId:'v1'}
+it('restores server processing after reopening, and retries without uploading again', async () => {
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+  api.getRecordingSource.mockResolvedValue({...source,state:'failed',failureCode:'retry',retryUntil:new Date(Date.now()+86400000).toISOString()})
+  api.retryRecordingSource.mockResolvedValue({...source,state:'queued'})
+  show()
+  await userEvent.click(await screen.findByRole('button',{name:'Retry processing'}))
+  await waitFor(()=>expect(api.retryRecordingSource).toHaveBeenCalledWith('r1',source.sourceId))
+  expect(await screen.findByText('Waiting to process')).toBeInTheDocument()
+  expect(uploadRecording).not.toHaveBeenCalled()
+  const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);expect(event.defaultPrevented).toBe(false)
+})
+it('does not retry after the source deadline', async () => {
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+  api.getRecordingSource.mockResolvedValue({...source,state:'failed',failureCode:'retry',retryUntil:new Date(Date.now()-1).toISOString()})
+  show()
+  await screen.findByText('Source retry deadline:',{exact:false})
+  expect(screen.queryByRole('button',{name:'Retry processing'})).not.toBeInTheDocument()
+})
+it('publishes only a ready HLS package on explicit action, without replacement controls', async () => {
+  const bound={...draft,uploadedAt:new Date().toISOString(),readyAt:new Date().toISOString(),expiresAt:new Date(Date.now()+30*86400000).toISOString(),packageId:'c'.repeat(32)}
   api.getRecording.mockResolvedValue(bound)
-  api.listRecordingFiles.mockResolvedValue([{assetVersionId:'v1',fileName:'service.mp4',sizeBytes:10,status:'ready',durationSeconds:10}])
+  api.getRecordingPackage.mockResolvedValue({packageId:bound.packageId,state:'ready',sizeBytes:100})
   api.publishRecording.mockResolvedValue({...bound,status:'published',version:2})
   show()
   const publish=await screen.findByRole('button',{name:'Publish'})
   expect(publish).toBeEnabled();expect(api.publishRecording).not.toHaveBeenCalled()
+  expect(screen.queryByLabelText('Select video')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button',{name:'Remove file'})).not.toBeInTheDocument()
+  expect(screen.queryByText(/To upload a video, return to the list/)).not.toBeInTheDocument()
   await userEvent.click(publish)
   await waitFor(()=>expect(api.publishRecording).toHaveBeenCalledWith('r1',1))
   expect(await screen.findByText('Published')).toBeInTheDocument()
+})
+it('shows the CLI recommendation without blocking the browser picker', async () => {
+  show('/content/recordings')
+  await userEvent.click(await screen.findByRole('button',{name:/Add recording/}))
+  expect(screen.getByText(/We recommend HHC CLI/)).toBeInTheDocument()
+  expect(screen.getByRole('link',{name:'Download CLI'})).toHaveAttribute('href','https://github.com/HallelujahHomeChurch/hhc-cli/releases')
+  expect(screen.getByLabelText('Select video')).toBeEnabled()
+})
+it('lets another admin manage ready CLI media without uploader-owned status access', async () => {
+  const bound={...draft,sourceId:source.sourceId,packageId:'c'.repeat(32),readyAt:new Date().toISOString(),uploadedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()}
+  api.getRecording.mockResolvedValue(bound)
+  api.getRecordingSource.mockRejectedValue(new CmsApiError(404,'not_found','Not found'))
+  api.getRecordingPackage.mockRejectedValue(new CmsApiError(404,'not_found','Not found'))
+  show()
+  expect(await screen.findByRole('textbox',{name:'Recording title'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'Publish'})).toBeEnabled()
+  expect(api.getRecordingSource).not.toHaveBeenCalled()
+  expect(api.getRecordingPackage).not.toHaveBeenCalled()
+})
+it('keeps metadata editable but publication disabled when another actor owns pending media', async () => {
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+  api.getRecordingSource.mockRejectedValue(new CmsApiError(404,'not_found','Not found'))
+  show()
+  expect(await screen.findByRole('textbox',{name:'Recording title'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
+  expect(screen.queryByLabelText('Select original file to resume')).not.toBeInTheDocument()
 })
 it('does not let a write-only editor change published metadata', async () => {
   api.getRecording.mockResolvedValue({...draft,status:'published'})
@@ -126,15 +167,22 @@ it('does not let a write-only editor change published metadata', async () => {
   expect(await screen.findByRole('textbox',{name:'Recording title'})).toBeDisabled()
   expect(screen.queryByRole('button',{name:'Publish'})).not.toBeInTheDocument()
 })
-it('does not offer replacement, deletion or another upload after a file is ready', async () => {
-  const bound={...draft,uploadedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+30*86400000).toISOString(),primaryAssetVersionId:'v1'}
-  const first={assetVersionId:'v1',fileName:'original.mp4',sizeBytes:10,status:'ready',durationSeconds:10}
-  api.getRecording.mockResolvedValue(bound)
-  api.listRecordingFiles.mockResolvedValue([first])
-  api.publishRecording.mockResolvedValue({...bound,status:'published',version:2})
+it('preserves ready projection when a delayed metadata save returns its older media state', async () => {
+  let finishUpload!: (value: RecordingSource) => void
+  let finishSave!: (value: typeof draft) => void
+  vi.mocked(uploadRecording).mockImplementation(() => new Promise(resolve => {finishUpload=resolve as typeof finishUpload}))
+  api.updateRecordingTitle.mockImplementation(() => new Promise(resolve => {finishSave=resolve}))
+  rememberRecordingFile('r1',new File(['video'],'service.mp4',{type:'video/mp4'}))
   show()
-  await screen.findByText('original.mp4')
-  expect(screen.queryByLabelText('Select video')).not.toBeInTheDocument()
-  expect(screen.queryByRole('button',{name:'Remove file'})).not.toBeInTheDocument()
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  const title=await screen.findByRole('textbox',{name:'Recording title'})
+  fireEvent.change(title,{target:{value:'Updated title'}})
+  await waitFor(()=>expect(api.updateRecordingTitle).toHaveBeenCalled(),{timeout:2500})
+  const readyAt=new Date().toISOString()
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId,packageId:'c'.repeat(32),readyAt,uploadedAt:readyAt,expiresAt:new Date(Date.now()+86400000).toISOString()})
+  api.getRecordingSource.mockResolvedValue({...source,state:'ready'})
+  api.getRecordingPackage.mockResolvedValue({state:'ready',sizeBytes:100})
+  finishUpload({...source,state:'ready'})
+  await screen.findByText('Checks passed')
+  finishSave({...draft,title:'Updated title',version:2})
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Publish'})).toBeEnabled())
 })

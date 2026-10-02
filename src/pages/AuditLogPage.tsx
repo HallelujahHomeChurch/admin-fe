@@ -141,6 +141,13 @@ function auditSortKey(value: string | null): NonNullable<AuditEventQuery['sort']
 
 function inputDate(value: Date) { return value.toISOString().slice(0, 10) }
 function formatDate(locale: string, value: string) { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
-function actorLabel(event: AuditEvent, locale: string, labels: typeof copy[keyof typeof copy]) { return event.actorType === 'user' ? event.actorAvailable === false ? labels.unavailableActor : event.actorDisplayName || labels.unresolvedActor : `${labels.serviceActor} · ${sourceLabel(event.actorId, locale, labels.unknownSource)}` }
+function actorLabel(event: AuditEvent, locale: string, labels: typeof copy[keyof typeof copy]) {
+  if (event.actorType === 'user') return event.actorAvailable === false ? labels.unavailableActor : event.actorDisplayName || labels.unresolvedActor
+  if (event.actorType === 'service' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(event.actorId)) {
+    const label = ({ 'zh-Hant': '服務帳號', 'zh-Hans': '服务帐号', ja: 'サービスアカウント', ko: '서비스 계정' } as Record<string, string>)[locale] ?? 'Service account'
+    return `${label} · ${event.actorId}`
+  }
+  return `${labels.serviceActor} · ${sourceLabel(event.actorId, locale, event.actorId)}`
+}
 function resourceLabel(value: string, locale: string, fallback: string) { return ({ user: ['使用者', 'User'], role: ['角色', 'Role'], permission: ['權限', 'Permission'], campaign: ['通知', 'Notification'], bulletin: ['週報', 'Bulletin'], org_unit: ['組織單位', 'Organization unit'], membership: ['會員資格', 'Membership'], audit_query: ['稽核查詢', 'Audit query'] } as Record<string, [string, string]>)[value]?.[locale.startsWith('zh') ? 0 : 1] ?? fallback }
 function sourceLabel(value: string, locale: string, fallback: string) { return ({ 'account-api': ['帳號服務', 'Account'], 'operations-api': ['教會營運', 'Operations'], 'hhc-web-api': ['網站管理', 'Website'], 'engagement-api': ['通知管理', 'Notifications'], 'asset-api': ['檔案服務', 'Assets'], 'api-gateway': ['API 閘道', 'API gateway'], 'audit-log': ['稽核服務', 'Audit'] } as Record<string, [string, string]>)[value]?.[locale.startsWith('zh') ? 0 : 1] ?? fallback }

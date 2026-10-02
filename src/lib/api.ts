@@ -10,11 +10,19 @@ import { recordRequestId } from '../observability'
 
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
+export type RecordingServicePermission = 'cms:recordings:read' | 'cms:recordings:write' | 'cms:recordings:publish'
+export type ServicePrincipal = { id: string; name: string; active: boolean; client_id: string; oauth_client_id: string; permissions: RecordingServicePermission[]; created_by: string; created_at: string; updated_at: string }
+export type ServiceCredential = { id: string; created_by: string; created_at: string; expires_at: string; revoked_at?: string; last_used_at?: string }
+export type ServicePrincipalInput = { name: string; permissions: RecordingServicePermission[] }
+export type ServicePrincipalPage = { principals: ServicePrincipal[]; page: number; per_page: number; has_more: boolean }
+export type ServiceCredentialPage = { credentials: ServiceCredential[]; page: number; per_page: number; has_more: boolean }
+
 const refreshCoordinator = createRefreshCoordinator()
 
 export type Profile = {
   id: string
   email: string
+  nickname?: string
   first_name?: string
   last_name?: string
   avatar_url?: string
@@ -35,6 +43,7 @@ export type AdminCapabilities = { dsr: { enabled: boolean } }
 export type AdminUserSummary = {
   id: string
   email: string
+  nickname?: string
   first_name?: string
   last_name?: string
   avatar_url?: string
@@ -71,7 +80,7 @@ export type AdminUserListResponse = {
   per_page: number
 }
 
-export type MembershipDirectoryUser = Pick<AdminUserSummary, 'id' | 'email' | 'first_name' | 'last_name'>
+export type MembershipDirectoryUser = Pick<AdminUserSummary, 'id' | 'email' | 'nickname' | 'first_name' | 'last_name'>
 export type MembershipDirectoryUserList = {
   users: MembershipDirectoryUser[]
   total: number
@@ -83,7 +92,11 @@ export type DSRRequestType = 'access_export' | 'correction' | 'restrict_processi
 export type DSRRequestStatus = 'submitted' | 'in_review' | 'processing' | 'action_required' | 'completed' | 'rejected' | 'cancelled'
 export type DSRExecutionStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'manual' | 'not_applicable'
 export type DSROwner = 'account' | 'engagement' | 'notification' | 'asset' | 'website_manual' | 'operations' | 'website_watermark'
-export type DSRAction = 'export' | 'correct' | 'restrict_processing' | 'erase'
+export type DSRAction = 'export' | 'correct' | 'restrict_processing' | 'erase' | 'withdraw_restriction'
+
+export type DSRWithdrawalOwner = 'operations' | 'website_watermark'
+export type DSRWithdrawalPreview = {version:number;owner:DSRWithdrawalOwner;can_submit:boolean;retry_original:boolean;state:{canWithdraw:boolean;activeRestrictions:number;fencePresent:boolean;stateToken:string;reasonCodes:string[]}}
+export type DSRWithdrawalInput = {version:number;owner:DSRWithdrawalOwner;expected_state:string;evidence_ref:string;confirmed:boolean}
 
 export type DSRExecution = {
   owner: DSROwner
@@ -97,7 +110,14 @@ export type DSRExecution = {
   updated_at?: string
 }
 
+export type DSRPublicSupplement = { description: string; current_value: string; requested_value: string }
+export type DSRNotificationHistory = { id: string; event: string; case_version?: number; created_at: string; accepted_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed: boolean; archived_at: string }
+export type DSRNotificationHistoryPage = { notifications: DSRNotificationHistory[]; next_cursor?: string }
+
 export type DSREvent = {
+  case_version?: number
+  public_message?: string
+  public_supplement?: DSRPublicSupplement
   actor_type: 'administrator' | 'subject' | 'system'
   actor_id?: string
   assignee_from?: string
@@ -114,7 +134,76 @@ export type DSRAttachment = {
 
 export type DSRAssignee = { id: string; name: string }
 
+export type DSRReviewSourceObservation = { key: 'provider-profile'; state: 'checked' | 'unavailable'; case_version: number; observed_at?: string; profile_count?: number; additional_payload_count?: number; source_boundary: string }
+export type DSRReviewRequirement = { key: string; execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; source_boundary?: string }
+export type DSRChecklistItemInput = {
+  key: string
+  coverage_state: 'complete' | 'partial' | 'unavailable'
+  outcome: 'no_records' | 'fulfilled' | 'retained' | 'out_of_scope' | 'unresolved'
+  evidence_ref: string
+  reason?: string
+  public_response?: string
+  observed_at?: string
+}
+export type DSRReviewItem = DSRChecklistItemInput & { execution_owner: 'account' | 'website_manual'; dataset_keys?: string[]; recorded_at: string; reviewed_by: string; recorded_version: number }
+
+export type DSRWithdrawalEvidence = { command_id: string; actor_id: string; recorded_at: string; evidence_ref: string }
+export type DSRDeadlinePreview = {
+  request_id: string
+  version: number
+  received_at: string
+  policy_version: string
+  policy_hash: string
+  original_due_at: string
+  maximum_due_at: string
+}
+export type DSRDeadlineConfirmation = {
+  preview: DSRDeadlinePreview
+  received_source: NonNullable<DSRRequest['received_source']>
+  receipt_evidence_ref: string
+  confirmed: true
+}
+export type DSRDeadlineExtensionInput = {
+  version: number
+  new_due_at: string
+  public_reason: string
+  external_notice_ref?: string
+  confirmed: true
+}
+export type DSRDeadlineRecord = {
+  policy_hash: string
+  original_due_at: string
+  maximum_due_at: string
+  confirmed_at: string
+  confirmed_by?: string
+  receipt_evidence_ref?: string
+  extension?: {
+    from_due_at: string
+    new_due_at: string
+    public_reason?: string
+    recorded_at: string
+    recorded_by: string
+    notice_id?: string
+    external_notice_ref?: string
+  }
+}
+export type DSRDeadlineSummary = {
+  policy_enabled: boolean
+  observed_at: string
+  needs_review: number
+  due_soon: number
+  due_tomorrow: number
+  overdue: number
+}
 export type DSRRequest = {
+  deadline_policy_enabled?: boolean
+  deadline?: DSRDeadlineRecord
+  withdrawal_evidence?: { owner: DSRWithdrawalOwner; current: DSRWithdrawalEvidence; previous: DSRWithdrawalEvidence[] }[]
+  follow_up_required?: boolean
+  review_source_observations?: DSRReviewSourceObservation[]
+  review_requirements?: DSRReviewRequirement[]
+  review_items?: DSRReviewItem[]
+  reviewers?: DSRAssignee[]
   received_at?: string
   received_source?: 'unknown' | 'portal' | 'email' | 'offline'
   decision_at?: string
@@ -124,7 +213,7 @@ export type DSRRequest = {
   scope_targets?: string[]
   plan_version?: number
   assignee?: DSRAssignee | null
-  notifications?: { event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string }[]
+  notifications?: { can_resend?: boolean; event: string; state: 'queued' | 'pending' | 'retrying' | 'expired' | 'superseded'; retry_at?: string; delivery_state?: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; last_checked_at?: string; check_failed?: boolean }[]
   requester?: { id: string; name: string; email: string } | null
   assigned_to?: string
   internal_note?: string
@@ -136,8 +225,11 @@ export type DSRRequest = {
   id: string
   request_type: DSRRequestType
   status: DSRRequestStatus
-  identity_verified_at: string
+  identity_verified_at?: string
+  account_correction_profile?: { first_name: string; last_name: string; nickname?: string | null; nickname_write_enabled?: boolean; updated_at: string }
+  external_intake?: { requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; identity_state: 'pending' | 'verified'; authority_state: 'not_required' | 'pending' | 'verified'; created_by: string; fulfilment?: Omit<DSRExternalFulfilmentInput, 'version'> & { recorded_by: string; recorded_at: string }; verification?: { identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string; verified_by: string; verified_at: string } }
   approved_at?: string
+  decision_public_response?: string
   rejected_reason_code?: string
   export_expires_at?: string
   submitted_at: string
@@ -147,6 +239,14 @@ export type DSRRequest = {
   executions?: DSRExecution[]
   events?: DSREvent[]
 }
+
+export type DSRExternalFulfilmentInput = { version: number; coverage_state: 'complete'; outcome: 'no_records' | 'fulfilled' | 'retained' | 'out_of_scope'; review_scope: string; action_evidence_ref: string; reason_ref?: string; public_response: string; delivery_evidence_ref: string; safe_delivery_confirmed: true }
+
+export type DSRExternalVerificationInput = { version: number; identity_evidence_ref: string; subject_evidence_ref: string; authority_evidence_ref?: string }
+
+export type DSRExternalIntakeInput = { creation_key: string; request_type: DSRRequestType; source: 'email' | 'offline'; received_at: string; requester_kind: 'self' | 'proxy'; requester_label: string; evidence_ref: string; description?: string; current_value?: string; requested_value?: string }
+
+export type DSRAccountProfileCorrectionInput = { version: number; expected_updated_at: string; purpose_confirmed: true } & ({ expected_first_name: string; expected_last_name: string; first_name: string; last_name: string } | { expected_nickname: string; nickname: string })
 
 export type DSRAdminRequestList = {
   requests: DSRRequest[]
@@ -340,14 +440,14 @@ export class AdminApi {
   }
 
   listDSRRequests(params: {
-    workState?: 'active' | 'all' | 'manual' | 'information'
+    workState?: 'active' | 'all' | 'manual' | 'information' | 'notification' | 'follow_up' | 'withdrawal' | 'due' | 'overdue' | 'deadline_review'
     assignee?: 'me' | 'unassigned'
     search?: string
     requestType?: DSRRequestType
     status?: DSRRequestStatus
     page?: number
     perPage?: number
-    sort?: 'type' | 'status' | 'submitted'
+    sort?: 'type' | 'status' | 'submitted' | 'due'
     direction?: 'asc' | 'desc'
     signal?: AbortSignal
   } = {}) {
@@ -364,10 +464,49 @@ export class AdminApi {
     return this.request<DSRAdminRequestList>(`/admin/dsr/requests${query.size ? `?${query}` : ''}`, { signal: params.signal })
   }
 
+  getDSRDeadlineSummary(signal?: AbortSignal) {
+    return this.request<DSRDeadlineSummary>('/admin/dsr/deadline-summary', { signal })
+  }
+
+  previewDSRDeadline(id: string, version: number, received_at?: string) {
+    return this.request<DSRDeadlinePreview>(`/admin/dsr/requests/${encodeURIComponent(id)}/deadline/preview`, {
+      method: 'POST', body: { version, received_at },
+    })
+  }
+
+  confirmDSRDeadline(id: string, input: DSRDeadlineConfirmation) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(id)}/deadline/confirm`, {
+      method: 'POST', body: input,
+    })
+  }
+
+  extendDSRDeadline(id: string, input: DSRDeadlineExtensionInput) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(id)}/deadline/extend`, {
+      method: 'POST', body: input,
+    })
+  }
+
   async listDSRAssignees(signal?: AbortSignal) {
     const result = await this.request<{ assignees: DSRAssignee[] }>('/admin/dsr/assignees', { signal })
     return result.assignees
   }
+
+  fulfilExternalDSRRequest(requestID: string, input: DSRExternalFulfilmentInput) {
+ return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-fulfilment`, { method: 'POST', body: input })
+ }
+  previewDSRRestrictionWithdrawal(requestID:string,owner:DSRWithdrawalOwner,version:number){return this.request<DSRWithdrawalPreview>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/restriction-withdrawal/preview`,{method:'POST',body:{owner,version}})}
+  queueDSRRestrictionWithdrawal(requestID:string,input:DSRWithdrawalInput){return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/restriction-withdrawal`,{method:'POST',body:input})}
+  correctDSRAccountProfile(requestID: string, input: DSRAccountProfileCorrectionInput) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/account-profile-correction`, { method: 'POST', body: input })
+  }
+
+  createExternalDSRRequest(input: DSRExternalIntakeInput) {
+    return this.request<DSRRequest>('/admin/dsr/requests', { method: 'POST', body: input })
+  }
+
+  verifyExternalDSRRequest(requestID: string, input: DSRExternalVerificationInput) {
+ return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/external-verification`, { method: 'POST', body: input })
+ }
 
   assignDSRRequest(requestID: string, version: number, assignedTo: string | null) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/assign`, { method: 'POST', body: { version, assigned_to: assignedTo } })
@@ -375,6 +514,16 @@ export class AdminApi {
 
   getDSRRequest(requestID: string, signal?: AbortSignal) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}`, { signal })
+  }
+
+  resendDSRNotification(requestID: string, event: string, version: number) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/notifications/resend`, { method: 'POST', body: { event, version } })
+  }
+
+  listDSRNotificationHistory(requestID: string, cursor?: string) {
+    const query = new URLSearchParams()
+    if (cursor) query.set('cursor', cursor)
+    return this.request<DSRNotificationHistoryPage>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/notifications/history${query.size ? `?${query}` : ''}`)
   }
 
   listDSRAttachments(requestID: string, signal?: AbortSignal) {
@@ -393,7 +542,11 @@ export class AdminApi {
     return this.request<{ discarded: boolean }>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/attachments/${encodeURIComponent(attachmentID)}/discard`, { method: 'POST', body: { version } })
   }
 
-  reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean }) {
+  saveDSRChecklist(requestID: string, owner: 'account' | 'website_manual', version: number, items: DSRChecklistItemInput[]) {
+    return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/checklist`, { method: 'POST', body: { owner, version, items } })
+  }
+
+  reviewDSRRequest(requestID: string, input: { version: number; internal_note: string; information_requested: string; claim: boolean; acknowledge_follow_up?: boolean }) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/review`, { method: 'POST', body: input })
   }
 
@@ -401,8 +554,8 @@ export class AdminApi {
     return this.dsrMutation(requestID, 'approve', { version })
   }
 
-  rejectDSRRequest(requestID: string, version: number, reasonCode: string) {
-    return this.dsrMutation(requestID, 'reject', { version, reason_code: reasonCode })
+  rejectDSRRequest(requestID: string, version: number, reasonCode: string, publicResponse: string) {
+    return this.dsrMutation(requestID, 'reject', { version, reason_code: reasonCode, public_response: publicResponse })
   }
 
   retryDSRExecution(requestID: string, owner: DSROwner, version: number) {
@@ -488,6 +641,34 @@ export class AdminApi {
     return this.request<Role[]>('/admin/rbac/roles', { signal })
   }
 
+  listServicePrincipals(page = 1, signal?: AbortSignal) {
+    return this.request<ServicePrincipalPage>(`/admin/service-principals?page=${page}&per_page=20`, { signal })
+  }
+
+  getServicePrincipal(id: string, signal?: AbortSignal) {
+    return this.request<ServicePrincipal>(`/admin/service-principals/${encodeURIComponent(id)}`, { signal })
+  }
+
+  createServicePrincipal(input: ServicePrincipalInput) {
+    return this.request<ServicePrincipal>('/admin/service-principals', { method: 'POST', body: input, retry: false })
+  }
+
+  updateServicePrincipal(id: string, input: ServicePrincipalInput & { active: boolean }) {
+    return this.request<void>(`/admin/service-principals/${encodeURIComponent(id)}`, { method: 'PUT', body: input })
+  }
+
+  listServiceCredentials(id: string, page = 1, signal?: AbortSignal) {
+    return this.request<ServiceCredentialPage>(`/admin/service-principals/${encodeURIComponent(id)}/credentials?page=${page}&per_page=20`, { signal })
+  }
+
+  createServiceCredential(id: string) {
+    return this.request<{ credential: ServiceCredential; client_secret: string }>(`/admin/service-principals/${encodeURIComponent(id)}/credentials`, { method: 'POST', body: {}, retry: false, csrfRetry: false })
+  }
+
+  revokeServiceCredential(id: string, credentialId: string) {
+    return this.request<void>(`/admin/service-principals/${encodeURIComponent(id)}/credentials/${encodeURIComponent(credentialId)}`, { method: 'DELETE' })
+  }
+
   createRole(input: { name: string; description?: string }) {
     return this.request<Role>('/admin/rbac/roles', { method: 'POST', body: input })
   }
@@ -514,7 +695,7 @@ export class AdminApi {
     })
   }
 
-  private dsrMutation(requestID: string, action: 'approve' | 'reject', body: { version: number; reason_code?: string }) {
+  private dsrMutation(requestID: string, action: 'approve' | 'reject', body: { version: number; reason_code?: string; public_response?: string }) {
     return this.request<DSRRequest>(`/admin/dsr/requests/${encodeURIComponent(requestID)}/${action}`, { method: 'POST', body })
   }
 
@@ -552,11 +733,11 @@ export class AdminApi {
     })
     recordRequestId(response)
 
-    if (response.status === 403 && options.csrfRetry !== false && method !== 'GET' && !options.form) {
+    if (response.status === 403 && method !== 'GET' && !options.form) {
       const data = await response.clone().json().catch(() => undefined) as { error_code?: string } | undefined
       if (['ACC_AUTH_CSRF_INVALID', 'ACC_CSRF_TOKEN_INVALID', 'ACC_CSRF_TOKEN_MISSING'].includes(data?.error_code ?? '')) {
         this.csrfToken = null
-        return this.request<T>(path, { ...options, csrfRetry: false })
+        if (options.csrfRetry !== false) return this.request<T>(path, { ...options, csrfRetry: false })
       }
     }
 

@@ -44,6 +44,8 @@ const roleDescriptionMessageKeys = {
 } as const
 
 const permissionMessageKeys = {
+  'cms:recordings:read': 'permissionRecordingsRead', 'cms:recordings:write': 'permissionRecordingsWrite', 'cms:recordings:publish': 'permissionRecordingsPublish',
+  'iam:service-principals:read': 'permissionServicePrincipalsRead', 'iam:service-principals:write': 'permissionServicePrincipalsWrite', 'iam:service-principals:credentials': 'permissionServiceCredentials',
   '*': 'permissionWildcard',
   'cms:pages:read': 'permissionPageSettingsRead', 'cms:pages:write': 'permissionPageSettingsWrite', 'cms:pages:publish': 'permissionPageSettingsPublish',
   'cms:news:read': 'permissionNewsRead', 'cms:news:write': 'permissionNewsWrite', 'cms:news:publish': 'permissionNewsPublish',
@@ -70,6 +72,8 @@ const permissionMessageKeys = {
 } as const
 
 export const capabilityLevels = {
+  recordings: { none: [], view: ['cms:recordings:read'], edit: ['cms:recordings:read', 'cms:recordings:write'], publish: ['cms:recordings:read', 'cms:recordings:write', 'cms:recordings:publish'] },
+  servicePrincipals: { none: [], view: ['iam:service-principals:read'], edit: ['iam:service-principals:read', 'iam:service-principals:write'], credentials: ['iam:service-principals:read', 'iam:service-principals:credentials'], manage: ['iam:service-principals:read', 'iam:service-principals:write', 'iam:service-principals:credentials'] },
   pageSettings: { none: [], view: ['cms:pages:read'], edit: ['cms:pages:read', 'cms:pages:write'], publish: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'] },
   news: { none: [], view: ['cms:news:read'], edit: ['cms:news:read', 'cms:news:write'], publish: ['cms:news:read', 'cms:news:write', 'cms:news:publish'] },
   bulletins: { none: [], view: ['cms:bulletins:read'], edit: ['cms:bulletins:read', 'cms:bulletins:write'], publish: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:publish'] },
@@ -127,7 +131,7 @@ export function permissionMessageKey(code: string) {
 export function permissionGroup(code: string): PermissionGroup {
   if (code.startsWith('cms:')) return 'website'
   if (code.startsWith('campaigns:')) return 'notifications'
-  if (code.startsWith('users:') || code.startsWith('rbac:') || code.startsWith('oauth:')) return 'iam'
+  if (code.startsWith('users:') || code.startsWith('rbac:') || code.startsWith('oauth:') || code.startsWith('iam:service-principals:')) return 'iam'
   if (code.startsWith('assets:')) return 'assets'
   if (code.startsWith('presenter:')) return 'presenter'
   if (code.startsWith('audit:')) return 'audit'
