@@ -47,7 +47,7 @@ export function ServicePrincipalsPage() {
   }
   if (!canRead) return <p role="alert">{t.noAccess}</p>
   return <section className="page-stack cms-list-page">
-    <header className="editor-page-header"><div className="editor-title-group"><h1>{t.title}</h1><p>{t.intro}</p></div>{canWrite ? <Button onPress={() => { setName(''); setGrants([]); setOpen(true) }}>{t.create}</Button> : null}</header>
+    <header className="page-header"><div><h1>{t.title}</h1><p>{t.intro}</p></div>{canWrite ? <Button onPress={() => { setName(''); setGrants([]); setOpen(true) }}>{t.create}</Button> : null}</header>
     {error && !open ? <div className="error-notice" role="alert">{t.error}<Button onPress={() => setReload(value => value + 1)}>{t.retry}</Button></div> : null}
     <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel="" page={page} totalPages={page + (data?.has_more ? 1 : 0)} onPageChange={setPage} labels={{ previous: t.previous, next: t.next }} />}>
       <table className="data-table" aria-busy={!data && !error}><thead><tr><th data-sort-excluded="configuration-matrix">{t.name}</th><th data-sort-excluded="configuration-matrix">{t.status}</th><th data-sort-excluded="configuration-matrix">{t.permissions}</th><th data-sort-excluded="action">{t.edit}</th></tr></thead><tbody>
