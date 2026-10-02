@@ -10,6 +10,13 @@ import { recordRequestId } from '../observability'
 
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
+export type RecordingServicePermission = 'cms:recordings:read' | 'cms:recordings:write' | 'cms:recordings:publish'
+export type ServicePrincipal = { id: string; name: string; active: boolean; client_id: string; oauth_client_id: string; permissions: RecordingServicePermission[]; created_by: string; created_at: string; updated_at: string }
+export type ServiceCredential = { id: string; created_by: string; created_at: string; expires_at: string; revoked_at?: string; last_used_at?: string }
+export type ServicePrincipalInput = { name: string; permissions: RecordingServicePermission[] }
+export type ServicePrincipalPage = { principals: ServicePrincipal[]; page: number; per_page: number; has_more: boolean }
+export type ServiceCredentialPage = { credentials: ServiceCredential[]; page: number; per_page: number; has_more: boolean }
+
 const refreshCoordinator = createRefreshCoordinator()
 
 export type Profile = {
@@ -634,6 +641,34 @@ export class AdminApi {
     return this.request<Role[]>('/admin/rbac/roles', { signal })
   }
 
+  listServicePrincipals(page = 1, signal?: AbortSignal) {
+    return this.request<ServicePrincipalPage>(`/admin/service-principals?page=${page}&per_page=20`, { signal })
+  }
+
+  getServicePrincipal(id: string, signal?: AbortSignal) {
+    return this.request<ServicePrincipal>(`/admin/service-principals/${encodeURIComponent(id)}`, { signal })
+  }
+
+  createServicePrincipal(input: ServicePrincipalInput) {
+    return this.request<ServicePrincipal>('/admin/service-principals', { method: 'POST', body: input, retry: false })
+  }
+
+  updateServicePrincipal(id: string, input: ServicePrincipalInput & { active: boolean }) {
+    return this.request<void>(`/admin/service-principals/${encodeURIComponent(id)}`, { method: 'PUT', body: input })
+  }
+
+  listServiceCredentials(id: string, page = 1, signal?: AbortSignal) {
+    return this.request<ServiceCredentialPage>(`/admin/service-principals/${encodeURIComponent(id)}/credentials?page=${page}&per_page=20`, { signal })
+  }
+
+  createServiceCredential(id: string) {
+    return this.request<{ credential: ServiceCredential; client_secret: string }>(`/admin/service-principals/${encodeURIComponent(id)}/credentials`, { method: 'POST', body: {}, retry: false, csrfRetry: false })
+  }
+
+  revokeServiceCredential(id: string, credentialId: string) {
+    return this.request<void>(`/admin/service-principals/${encodeURIComponent(id)}/credentials/${encodeURIComponent(credentialId)}`, { method: 'DELETE' })
+  }
+
   createRole(input: { name: string; description?: string }) {
     return this.request<Role>('/admin/rbac/roles', { method: 'POST', body: input })
   }
@@ -698,11 +733,11 @@ export class AdminApi {
     })
     recordRequestId(response)
 
-    if (response.status === 403 && options.csrfRetry !== false && method !== 'GET' && !options.form) {
+    if (response.status === 403 && method !== 'GET' && !options.form) {
       const data = await response.clone().json().catch(() => undefined) as { error_code?: string } | undefined
       if (['ACC_AUTH_CSRF_INVALID', 'ACC_CSRF_TOKEN_INVALID', 'ACC_CSRF_TOKEN_MISSING'].includes(data?.error_code ?? '')) {
         this.csrfToken = null
-        return this.request<T>(path, { ...options, csrfRetry: false })
+        if (options.csrfRetry !== false) return this.request<T>(path, { ...options, csrfRetry: false })
       }
     }
 

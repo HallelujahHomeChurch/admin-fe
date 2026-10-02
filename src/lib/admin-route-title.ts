@@ -10,6 +10,7 @@ export type MobileEditorTitleKey =
   | 'siteSettings'
   | 'users'
   | 'rolesPermissions'
+  | 'servicePrincipals'
   | 'mediaSync'
   | 'meetings'
 
@@ -24,6 +25,7 @@ export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | n
   if (/^\/content\/recordings\/[^/]+$/.test(pathname)) return 'memberVideos'
   if (/^\/content\/pages\/[^/]+(?:\/(?:history|videos)\/(?:new|[^/]+))?$/.test(pathname)) return 'siteSettings'
   if (/^\/users\/[^/]+$/.test(pathname)) return 'users'
+  if (/^\/service-principals\/[^/]+$/.test(pathname)) return 'servicePrincipals'
   if (/^\/access\/roles\/[^/]+$/.test(pathname)) return 'rolesPermissions'
   if (/^\/operations\/media-sync\/[^/]+$/.test(pathname)) return 'mediaSync'
   if (/^\/operations\/meetings\/(?:new|[^/]+)$/.test(pathname)) return 'meetings'

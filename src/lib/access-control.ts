@@ -21,6 +21,7 @@ export const routeCapabilities = {
   '/campaign-schedules': 'campaigns:read',
   '/users': 'users:read',
   '/access': 'rbac:read',
+  '/service-principals': 'iam:service-principals:read',
   '/oauth-clients': 'oauth:read',
   '/assets': 'assets:read',
   '/presenter/cloud': 'presenter:cloud:manage',
@@ -84,7 +85,7 @@ export function firstAuthorizedAdminRoute(
   const routes = [
     '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', '/content/bulletins/investigations', '/campaigns',
     '/operations/meetings', '/operations/resources', '/operations/reservations',
-    '/memberships', '/users', '/access', '/audit', '/operations/media-sync',
+    '/memberships', '/users', '/access', '/service-principals', '/audit', '/operations/media-sync',
     ...(dsrEnabled ? ['/data-requests'] : []),
   ] as Array<keyof typeof routeCapabilities>
   return routes.find((path) => hasCapability(profile, routeCapabilities[path], operations))

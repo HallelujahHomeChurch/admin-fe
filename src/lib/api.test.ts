@@ -2,6 +2,35 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { AdminApi } from './api'
 
+describe('service principal administration', () => {
+  it('invalidates rejected CSRF without replaying issuance', async () => {
+    let csrfCalls = 0
+    let issues = 0
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: `csrf-${++csrfCalls}` }))
+      issues++
+      return issues === 1 ? new Response(JSON.stringify({ error_code: 'ACC_CSRF_TOKEN_INVALID' }), { status: 403 }) : new Response(JSON.stringify({ client_secret: 'test-only' }))
+    })
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+    await expect(api.createServiceCredential('principal-1')).rejects.toMatchObject({ status: 403 })
+    expect(issues).toBe(1)
+    await api.createServiceCredential('principal-1')
+    expect({ csrfCalls, issues }).toEqual({ csrfCalls: 2, issues: 2 })
+  })
+  it('uses paged owner endpoints and issues a credential once without retrying an uncertain response', async () => {
+    const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('/csrf-token')) return new Response(JSON.stringify({ csrf_token: 'csrf' }))
+      if (String(url).endsWith('/credentials')) throw new TypeError('connection lost')
+      return new Response(JSON.stringify({ principals: [], page: 2, per_page: 20, has_more: false }))
+    })
+    const api = new AdminApi({ baseUrl: 'https://account.example.test', fetcher })
+    await api.listServicePrincipals(2)
+    expect(fetcher).toHaveBeenCalledWith('https://account.example.test/admin/service-principals?page=2&per_page=20', expect.anything())
+    await expect(api.createServiceCredential('principal-1')).rejects.toThrow('connection lost')
+    expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/credentials'))).toHaveLength(1)
+  })
+})
+
 describe('AdminApi request cancellation', () => {
   it('passes the caller signal to user directory requests', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ users: [], total: 0, page: 1, per_page: 20 })))

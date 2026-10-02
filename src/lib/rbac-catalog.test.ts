@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { allCapabilityCodes, capabilityCodes, canonicalRoleCodes, isCapabilitySelectionValid, permissionMessageKey, roleDescription, roleMessageKey, selectedCapabilityLevel } from './rbac-catalog'
 
 describe('RBAC catalog presentation', () => {
+  it('keeps service-account credential administration distinct from metadata editing', () => {
+    expect(capabilityCodes('servicePrincipals', 'credentials')).toEqual(['iam:service-principals:read', 'iam:service-principals:credentials'])
+    expect(capabilityCodes('servicePrincipals', 'edit')).toEqual(['iam:service-principals:read', 'iam:service-principals:write'])
+    expect(capabilityCodes('recordings', 'publish')).toEqual(['cms:recordings:read', 'cms:recordings:write', 'cms:recordings:publish'])
+    expect(isCapabilitySelectionValid('servicePrincipals', new Set(['iam:service-principals:read', 'iam:service-principals:credentials']))).toBe(true)
+  })
   it('contains the canonical granular system roles and no retired website roles', () => {
     expect(canonicalRoleCodes).toContain('page_settings_editor')
     expect(canonicalRoleCodes).toContain('news_editor')

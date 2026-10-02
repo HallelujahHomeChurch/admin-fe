@@ -31,6 +31,12 @@ const responsible = (): OperationsAccessState => ({
 })
 
 describe('canonical Admin access control', () => {
+  it('admits and routes a service-account reader without unrelated IAM privileges', () => {
+    const user = profile(['iam:service-principals:read'])
+    expect(hasConsoleAccess(user, { status: 'unavailable' })).toBe(true)
+    expect(firstAuthorizedAdminRoute(user, { status: 'unavailable' })).toBe('/service-principals')
+    expect(hasCapability(user, routeCapabilities['/users'])).toBe(false)
+  })
 	it('recognizes canonical and legacy Presenter cloud grants', () => {
 		expect(hasPresenterCloudAccess([])).toBe(false)
 		expect(hasPresenterCloudAccess(['presenter:cloud:manage'])).toBe(true)
