@@ -209,10 +209,11 @@ function Navigation({ className = '', dsrEnabled, donationSandboxEnabled, label 
       ...group,
       items: group.items.filter((item) => (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess)) && (!('feature' in item) || (item.feature === 'dsr' ? dsrEnabled : donationSandboxEnabled))),
     }))
-    .filter((group) => group.items.length > 0)
+    .filter((group) => group.items.length > 0 || group.label === 'operationsManagement' && import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' && operationsAccess.status === 'available' && operationsAccess.snapshot.responsibilities.some(r=>r.orgUnit.kind==='fellowship'))
 
   const links = (group: (typeof groups)[number]) => (
     <div className="sidebar-nav-links">
+      {group.label === 'operationsManagement' && import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' ? <NavLink to="/operations/service" onClick={onNavigate}><CalendarCheck size={18} aria-hidden="true"/><span>服事班表</span></NavLink> : null}
       {group.items.map((item) => {
         const Icon = item.icon
         return (
