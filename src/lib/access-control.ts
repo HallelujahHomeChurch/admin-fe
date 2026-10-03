@@ -33,6 +33,7 @@ export const routeCapabilities = {
   '/memberships': { global: 'memberships:read', grantRoles: membershipGrantRoles, responsibilities: true },
   '/audit': 'audit:read',
   '/data-requests': 'dsr:read',
+  '/donations/sandbox': 'donations:sandbox:test',
 } as const satisfies Record<string, AdminCapability>
 
 export function hasPermission(profile: Profile | null, permission: string) {
@@ -80,6 +81,7 @@ export function firstAuthorizedAdminRoute(
   profile: Profile | null,
   operations: OperationsAccessState,
   dsrEnabled = false,
+  donationSandboxEnabled = false,
 ) {
   if (hasPermission(profile, '*')) return '/'
   const routes = [
@@ -87,6 +89,7 @@ export function firstAuthorizedAdminRoute(
     '/operations/meetings', '/operations/resources', '/operations/reservations',
     '/memberships', '/users', '/access', '/service-principals', '/audit', '/operations/media-sync',
     ...(dsrEnabled ? ['/data-requests'] : []),
+    ...(donationSandboxEnabled ? ['/donations/sandbox'] : []),
   ] as Array<keyof typeof routeCapabilities>
   return routes.find((path) => hasCapability(profile, routeCapabilities[path], operations))
     ?? firstScopedOperationsRoute(operations)

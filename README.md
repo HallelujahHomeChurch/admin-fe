@@ -37,6 +37,7 @@ The Vite dev server proxies `/api/account/*` to `http://127.0.0.1:8080`.
 | `VITE_ADMIN_REDIRECT_URI` | `${window.location.origin}/oauth/callback` | OAuth callback URI. |
 | `VITE_ADMIN_OAUTH_SCOPE` | `openid profile email` | OIDC identity scopes only. Admin capabilities come from the authenticated session's opaque permission list and remain enforced by the API. |
 | `VITE_ACCOUNT_API_MOCK` | `false` | Enables in-memory mock account/admin data. |
+| `VITE_DONATION_SANDBOX_ENABLED` | `false` | Enables the local Sandbox workspace; requires `donations:sandbox:test` and an independently enabled backend/gateway. Does not select a bank environment. |
 
 ## Verification
 
@@ -92,3 +93,32 @@ its drafts and publications never enter public projections. Permissions remain
 `cms:pages:read`, `cms:pages:write`, and `cms:pages:publish`. Publication requires a
 saved exact draft version and matching common version references. Activation is
 a separate backend rollout step. This console does not load Google Analytics.
+
+## Donation Sandbox development gate
+
+`/donations/sandbox` and `/donations/sandbox/result` use the shared Donation
+client/form and the existing Account session runtime. Checkout stays disabled by
+default. Hosted redirects accept only `https://funbiz.sinopac.com`; no card-entry
+form or bank environment selector is provided. Bank return is pending until an
+authenticated own-order response contains verified outcomes. Authorization,
+capture and settlement are separate facts; receipts and tax reporting remain open.
+
+Session storage contains only actor-keyed recovery metadata: an opaque order
+UUID, or a pending intent's idempotency key, amount in minor units and creation
+time. The pending intent is written before POST and survives reload for 15 minutes.
+A successful correlated create/retry response clears it. Owner GET/return results
+cannot prove correlation to a pending create, so existing pending metadata becomes
+only `{blocked:true}`; a lookup of an unrelated owned order never enables a new
+intent. Expired/malformed metadata also becomes this minimal blocked sentinel and
+requires operator recovery. A mounted expiration timer removes retry fields;
+startup/submit revalidation remains necessary because suspended tabs can delay
+timers. No bank URL, token, card data
+or person-identifying fields are stored. Return-reference polling stops after
+60 attempts at five-second intervals; server references expire after 15 minutes.
+
+The Donation packages and Account Admin destination catalog use the published
+frontend-platform version `1.0.32`; no local tarball override is needed.
+Production builds enable the Sandbox workspace only when repository variable
+`DONATION_SANDBOX_ENABLED` is exactly `true`. Set it only after backend/gateway,
+permissions and runtime configuration are verified. This flag enables only the
+Admin testing UI, never production bank credentials or Website giving.

@@ -40,10 +40,11 @@ const navGroups = [
     { to: '/operations/resources', label: 'resources', icon: Warehouse, capability: routeCapabilities['/operations/resources'] },
     { to: '/operations/reservations', label: 'reservations', icon: CalendarCheck, capability: routeCapabilities['/operations/reservations'] },
     { to: '/operations/media-sync', label: 'mediaSync', icon: FolderCog, capability: routeCapabilities['/operations/media-sync'] },
+    { to: '/donations/sandbox', label: 'donationSandbox', icon: ShieldCheck, capability: routeCapabilities['/donations/sandbox'], feature: 'donationSandbox' },
   ] },
 ] as const
 
-export function AppLayout() {
+export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donationSandboxEnabled === true}: {donationSandboxEnabled?: boolean}) {
 	const { capabilities, profile, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
@@ -60,7 +61,7 @@ export function AppLayout() {
           <strong>{messages.brand}</strong>
         </a>
 
-        <Navigation dsrEnabled={capabilities?.dsr.enabled === true} />
+        <Navigation dsrEnabled={capabilities?.dsr.enabled === true} donationSandboxEnabled={donationSandboxEnabled} />
         <SidebarFooter />
       </aside>
 
@@ -84,7 +85,7 @@ export function AppLayout() {
           >
             {(close) => (
               <div className="mobile-navigation-body">
-                <Navigation className="mobile-navigation-links" dsrEnabled={capabilities?.dsr.enabled === true} label={messages.adminNavigation} onNavigate={close} />
+                <Navigation className="mobile-navigation-links" dsrEnabled={capabilities?.dsr.enabled === true} donationSandboxEnabled={donationSandboxEnabled} label={messages.adminNavigation} onNavigate={close} />
                 <SidebarFooter className="mobile-navigation-footer" />
               </div>
             )}
@@ -199,14 +200,14 @@ function HeaderSearch() {
   )
 }
 
-function Navigation({ className = '', dsrEnabled, label = 'Admin', onNavigate }: { className?: string; dsrEnabled: boolean; label?: string; onNavigate?: () => void }) {
+function Navigation({ className = '', dsrEnabled, donationSandboxEnabled, label = 'Admin', onNavigate }: { className?: string; dsrEnabled: boolean; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
   const { operationsAccess, profile } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
   const groups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess)) && (!('feature' in item) || item.feature !== 'dsr' || dsrEnabled)),
+      items: group.items.filter((item) => (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess)) && (!('feature' in item) || (item.feature === 'dsr' ? dsrEnabled : donationSandboxEnabled))),
     }))
     .filter((group) => group.items.length > 0)
 
