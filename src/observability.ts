@@ -1,3 +1,4 @@
+import type { ErrorInfo } from 'react'
 import type { Breadcrumb } from '@sentry/react'
 
 const sensitiveValue = /\b(code|token|access_token|refresh_token|id_token|verification_token|reset_token|client_secret|secret|sig|signature)=([^\s&#]+)/gi
@@ -6,6 +7,7 @@ const email = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
 const absoluteUrl = /https?:\/\/[^\s"'<>]+/gi
 const requestId = /^[A-Za-z0-9._:-]{1,128}$/
 let addSentryBreadcrumb = (_breadcrumb: Breadcrumb) => {}
+let sentryReady: Promise<typeof import('@sentry/react') | undefined> | undefined
 
 function sanitizeText(value: string) {
   return value
@@ -61,10 +63,11 @@ export function recordRequestId(
 }
 
 export function initObservability() {
+  if (sentryReady) return sentryReady
   const dsn = import.meta.env.VITE_SENTRY_DSN?.trim()
   if (!dsn) return
 
-  void import('@sentry/react').then((Sentry) => {
+  sentryReady = import('@sentry/react').then((Sentry) => {
     addSentryBreadcrumb = Sentry.addBreadcrumb
     Sentry.init({
       dsn,
@@ -78,5 +81,16 @@ export function initObservability() {
       beforeSendTransaction: (event) => sanitizeSentryEvent(event as unknown as Record<string, unknown>) as unknown as typeof event,
       beforeBreadcrumb: (breadcrumb) => sanitizeValue(breadcrumb) as Breadcrumb,
     })
-  })
+    return Sentry
+  }).catch(() => undefined)
+  return sentryReady
+}
+
+export function reportReactError(error: unknown, errorInfo: ErrorInfo) {
+  void initObservability()?.then((Sentry) => {
+    Sentry?.captureReactException(error, errorInfo, {
+      mechanism: { handled: true, type: 'auto.function.react.error_handler' },
+      captureContext: { contexts: { react: { componentStack: errorInfo.componentStack } } },
+    })
+  }).catch(() => {})
 }
