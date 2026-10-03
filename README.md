@@ -98,7 +98,7 @@ a separate backend rollout step. This console does not load Google Analytics.
 
 `/donations/sandbox` and `/donations/sandbox/result` use the shared Donation
 client/form and the existing Account session runtime. Checkout stays disabled by
-default. Hosted redirects accept only `https://funbiz.sinopac.com`; no card-entry
+default. Hosted redirects accept only `https://sandbox.sinopac.com`; no card-entry
 form or bank environment selector is provided. Bank return is pending until an
 authenticated own-order response contains verified outcomes. Authorization,
 capture and settlement are separate facts; receipts and tax reporting remain open.

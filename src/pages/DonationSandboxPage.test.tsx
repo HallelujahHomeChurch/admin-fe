@@ -7,7 +7,7 @@ import {DonationSandboxPage} from './DonationSandboxPage'
 const auth: {profile: {id: string; permissions: string[]} | null; getAccessToken: () => string; refreshAccessToken: () => Promise<null>} = {profile: {id: 'tester-1', permissions: ['donations:sandbox:test']}, getAccessToken: () => 'access', refreshAccessToken: async () => null}
 vi.mock('../auth/auth-context', () => ({useAuth: () => auth}))
 vi.mock('../preferences/locale-context', () => ({useLocale: () => ({locale: 'zh-Hant', messages: {accessDenied: 'Access denied', accessDeniedDescription: 'Denied', backToOverview: 'Home'}})}))
-const order = {id: '00000000-0000-4000-8000-000000000001', environment: 'sandbox', currency: 'TWD', amount_minor: 10000, creation_state: 'checkout_ready', checkout_url: 'https://funbiz.sinopac.com/pay?opaque=one', outcomes: []}
+const order = {id: '00000000-0000-4000-8000-000000000001', environment: 'sandbox', currency: 'TWD', amount_minor: 10000, creation_state: 'checkout_ready', checkout_url: 'https://sandbox.sinopac.com/pay?opaque=one', outcomes: []}
 const key = 'hhc:donation:sandbox:order:tester-1'
 
 beforeEach(() => {auth.profile = {id: 'tester-1', permissions: ['donations:sandbox:test']}; sessionStorage.clear()})
@@ -57,8 +57,23 @@ it('persists only the owned order id and never interprets bank return as payment
   expect(screen.getByRole('link', {name: '前往銀行測試付款'})).toHaveAttribute('href', order.checkout_url)
   expect(sessionStorage.getItem(key)).toBe(order.id)
   expect(sessionStorage.getItem('hhc:donation:sandbox:intent:tester-1')).toBeNull()
-  expect(Object.values(sessionStorage).join()).not.toContain('funbiz')
+  expect(Object.values(sessionStorage).join()).not.toContain('sinopac')
   expect(screen.getByText('正式收據與報稅尚未啟用。')).toBeInTheDocument()
+})
+
+it.each([
+  'https://funbiz.sinopac.com/pay',
+  'http://sandbox.sinopac.com/pay',
+  'https://sandbox.sinopac.com.evil.test/pay',
+  'https://evil@sandbox.sinopac.com/pay',
+  'https://sandbox.sinopac.com:444/pay',
+  'https://sandbox.sinopac.com/pay#token',
+])('does not render a payment link outside the exact Sandbox origin: %s', async (url) => {
+  sessionStorage.setItem(key, order.id)
+  vi.stubGlobal('fetch', async () => Response.json({...order, checkout_url: url}))
+  mount()
+  expect(await screen.findByRole('alert')).toHaveTextContent('銀行付款連結無法使用')
+  expect(screen.queryByRole('link', {name: '前往銀行測試付款'})).not.toBeInTheDocument()
 })
 
 it('hands the opaque return reference through the existing login route without fetching financial details', () => {
