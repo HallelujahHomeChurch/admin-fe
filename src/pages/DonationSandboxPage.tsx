@@ -9,7 +9,7 @@ import {hasPermission} from '../lib/access-control'
 import {useLocale} from '../preferences/locale-context'
 import {ForbiddenPage} from './ForbiddenPage'
 
-const bankOrigin = 'https://funbiz.sinopac.com'
+const bankOrigin = 'https://sandbox.sinopac.com'
 const copy = {
   'zh-Hant': {
     title: '奉獻付款 Sandbox', banner: '僅供銀行 Sandbox 測試。請勿使用真實信用卡；不會開立正式收據。',
