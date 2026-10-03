@@ -108,6 +108,7 @@ jobs:
             --only-show-errors --output none
       - name: Build production site
         env:
+          VITE_DONATION_SANDBOX_ENABLED: ${{ vars.DONATION_SANDBOX_ENABLED == 'true' && 'true' || 'false' }}
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}

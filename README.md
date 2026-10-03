@@ -116,10 +116,9 @@ timers. No bank URL, token, card data
 or person-identifying fields are stored. Return-reference polling stops after
 60 attempts at five-second intervals; server references expire after 15 minutes.
 
-The Donation packages are local source under the donation-sandbox
-frontend-platform worktree and have not been published. Local tarball dependency
-overrides and the consumer lockfile are intentionally uncommitted. Before Admin
-CI/release, release the canonical backend contract and publish a coordinated
-frontend-platform version through its normal workflow, then replace the local
-overrides with actual exact registry versions (including the Account Admin
-destination catalog). No branch here is ready to deploy with local file paths.
+The Donation packages and Account Admin destination catalog use the published
+frontend-platform version `1.0.32`; no local tarball override is needed.
+Production builds enable the Sandbox workspace only when repository variable
+`DONATION_SANDBOX_ENABLED` is exactly `true`. Set it only after backend/gateway,
+permissions and runtime configuration are verified. This flag enables only the
+Admin testing UI, never production bank credentials or Website giving.
