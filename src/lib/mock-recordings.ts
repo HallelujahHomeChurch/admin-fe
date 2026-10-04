@@ -27,6 +27,7 @@ function getSource(id:string,sourceID:string) {
 }
 
 export const mockRecordings={
+  async deleteRecording(id:string,version:number){const value=get(id);if(value.version!==version)throw new Error('Version changed');records.delete(id);if(value.sourceId)sources.delete(value.sourceId);if(value.packageId)packages.delete(value.packageId)},
   async listRecordings(){return [...records.values()].map(value=>structuredClone(value))},
   async getRecording(id:string){return get(id)},
   async createRecording(title:string,key:string){return create(title,key)},
@@ -44,6 +45,7 @@ export const mockRecordings={
     sources.set(sourceId,source);keys.set(key,sourceId);records.set(id,{...record,sourceId})
     // Demo mode never sends selected media to an external upload service.
     setTimeout(()=>{
+      if(!records.has(id))return
       const readyAt=new Date().toISOString(), expiresAt=new Date(Date.now()+30*day).toISOString(), packageId=crypto.randomUUID().replaceAll('-','')
       source.state='ready';source.packageId=packageId
       records.set(id,{...get(id),packageId,readyAt,uploadedAt:readyAt,expiresAt})

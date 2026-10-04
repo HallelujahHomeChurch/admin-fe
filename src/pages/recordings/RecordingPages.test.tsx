@@ -14,7 +14,7 @@ import { rememberRecordingFile } from './pending-file'
 vi.mock('../../auth/auth-context', () => ({useAuth: vi.fn()}))
 vi.mock('../../lib/recording-upload', () => ({uploadRecording: vi.fn()}))
 const draft = {id: 'r1', title: 'service', uploadedAt: null, expiresAt: null, featured: false, hidden: false, status: 'draft', version: 1}
-const api = {listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
+const api = {deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function show(path = '/content/recordings/r1') {
   const wrap = (element: React.ReactNode) => <LocaleProvider><ToastProvider dismissLabel="Close">{element}</ToastProvider></LocaleProvider>
   const router = createMemoryRouter([{path:'/content/recordings',element:wrap(<RecordingListPage />)}, {path:'/content/recordings/:recordingId',element:wrap(<RecordingDetailPage />)}], {initialEntries:[path]})
@@ -28,6 +28,29 @@ beforeEach(() => {
   api.createRecording.mockResolvedValue({...draft}); api.updateRecordingTitle.mockImplementation(async (_id, _v, title) => ({...draft, title, version:2}))
   vi.mocked(useAuth).mockReturnValue({cmsApi:api, profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
   vi.mocked(uploadRecording).mockImplementation(async (_api, _id, _file, progress, signal) => {progress('uploading',0.4); return new Promise((_resolve,reject) => signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError'))))})
+})
+it('confirms irreversible deletion in the page header and returns to the list', async()=>{
+ const router=show()
+ const button=await screen.findByRole('button',{name:'Delete'})
+ expect(button.closest('header')).not.toBeNull()
+ expect(screen.queryByRole('checkbox',{name:'Featured'})).not.toBeInTheDocument()
+ expect(screen.queryByRole('checkbox',{name:'Hidden'})).not.toBeInTheDocument()
+ await userEvent.click(button)
+ const dialog=await screen.findByRole('alertdialog',{name:'Delete recording?'})
+ expect(dialog).toHaveTextContent('service')
+ expect(api.deleteRecording).not.toHaveBeenCalled()
+ await userEvent.click(screen.getByRole('button',{name:'Cancel'}))
+ expect(router.state.location.pathname).toBe('/content/recordings/r1')
+ await userEvent.click(button)
+ await userEvent.click(screen.getAllByRole('button',{name:'Delete'}).at(-1)!)
+ await waitFor(()=>expect(router.state.location.pathname).toBe('/content/recordings'))
+ expect(api.deleteRecording).toHaveBeenCalledWith('r1',1)
+})
+it('requires publish permission to expose deletion of an already published recording',async()=>{
+ api.getRecording.mockResolvedValue({...draft,status:'published'})
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)
+ show();await screen.findByRole('textbox',{name:'Recording title'})
+ expect(screen.queryByRole('button',{name:'Delete'})).not.toBeInTheDocument()
 })
 it('starts with file selection and navigates to the same editor without asking for a gathering first', async () => {
   const router=show('/content/recordings')

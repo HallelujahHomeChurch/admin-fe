@@ -1,6 +1,6 @@
 import { AlertDialog, Button, FieldError, Input, Label, StatusBadge, TextField } from '@hallelujahhomechurch/ui'
 import { HhcWebApiError } from '@hallelujahhomechurch/hhc-web-client'
-import { ArrowLeft, Check, CloudUpload, FileVideo, RotateCcw, Send } from 'lucide-react'
+import { ArrowLeft, Check, CloudUpload, FileVideo, RotateCcw, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
@@ -34,8 +34,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const [source, setSource] = useState<RecordingSource | null>(null)
   const [mediaPackage, setMediaPackage] = useState<RecordingPackageStatus | null>(null)
   const [title, setTitle] = useState('')
-  const [featured, setFeatured] = useState(false)
-  const [hidden, setHidden] = useState(false)
+  const [deleted, setDeleted] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [error, setError] = useState('')
   const [saveFailed, setSaveFailed] = useState(false)
@@ -53,9 +52,10 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const editable = canWrite && !expired && (record?.status !== 'published' || canPublish)
   const fieldsDisabled = !editable || Boolean(busy && busy !== 'save')
   const validTitle = title.trim().length > 0 && [...title.trim()].length <= 180
-  const dirty = Boolean(record && (title.trim() !== record.title || featured !== record.featured || hidden !== record.hidden))
+  const dirty = Boolean(record && title.trim() !== record.title)
   const canResume = source?.state === 'uploading' && Date.parse(source.expiresAt) > now
-  const blocker = useBlocker(({currentLocation,nextLocation}) => (uploadActive || dirty || Boolean(busy)) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  const blocker = useBlocker(({currentLocation,nextLocation}) => !deleted && (uploadActive || dirty || Boolean(busy)) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  useEffect(() => {if (deleted) navigate('/content/recordings', {replace:true})}, [deleted,navigate])
 
   const readMedia = useCallback(async (value: MemberRecording, signal: AbortSignal) => {
     if (hasReadyMedia(value)) return {source: null, mediaPackage: null}
@@ -84,11 +84,11 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
     return () => window.clearInterval(timer)
   }, [])
   useEffect(() => {
-    if (!uploadActive && !dirty && !busy) return
+    if (deleted || (!uploadActive && !dirty && !busy)) return
     const guard = (event: BeforeUnloadEvent) => {event.preventDefault(); event.returnValue = ''}
     window.addEventListener('beforeunload',guard)
     return () => window.removeEventListener('beforeunload',guard)
-  }, [uploadActive,dirty,busy])
+  }, [uploadActive,dirty,busy,deleted])
   useEffect(() => () => uploadAbort.current?.abort(), [])
   useEffect(() => {
     const controller = new AbortController()
@@ -97,7 +97,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         const {source:nextSource,mediaPackage:nextPackage} = await readMedia(value,controller.signal)
         if (nextSource?.state === 'ready' || nextPackage?.state === 'ready') value = await cmsApi.getRecording(recordingId,controller.signal)
         if (controller.signal.aborted) return
-        setRecord(value); setTitle(value.title); setFeatured(value.featured); setHidden(value.hidden); setSource(nextSource); setMediaPackage(nextPackage); setLoadError(false); setSaveFailed(false); setError('')
+        setRecord(value); setTitle(value.title); setSource(nextSource); setMediaPackage(nextPackage); setLoadError(false); setSaveFailed(false); setError('')
       }).catch(() => {if (!controller.signal.aborted) setLoadError(true)})
     return () => controller.abort()
   }, [cmsApi,recordingId,reload,canWrite,labels.loadError,readMedia])
@@ -112,15 +112,11 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         value = await cmsApi.updateRecordingTitle(recordingId,value.version,title.trim())
         value = applyMetadata(value)
       }
-      if (featured !== value.featured || hidden !== value.hidden) {
-        value = await cmsApi.setRecordingExposure(recordingId,value.version,featured,hidden)
-        value = applyMetadata(value)
-      }
     } catch (failure) {
       setSaveFailed(true)
       setError(failure instanceof HhcWebApiError && failure.status === 412 ? t.conflict : t.saveFailed)
     } finally {mutationPending.current = false; setBusy('')}
-  }, [cmsApi,editable,validTitle,recordingId,title,featured,hidden,t.conflict,t.saveFailed,applyMetadata])
+  }, [cmsApi,editable,validTitle,recordingId,title,t.conflict,t.saveFailed,applyMetadata])
   useEffect(() => {
     if (record?.status !== 'draft' || !dirty || !editable || !validTitle || busy || saveFailed) return
     const timer = window.setTimeout(() => void saveDetails(), 800)
@@ -184,11 +180,23 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
     mutationPending.current=true; setBusy(name); setError('')
     try {
       const value=await action(recordRef.current)
-      applyMetadata(value); setFeatured(value.featured); setHidden(value.hidden)
+      applyMetadata(value)
     } catch (failure) {setError(failure instanceof HhcWebApiError && failure.status===412 ? t.conflict : labels.saveError)}
     finally {mutationPending.current=false; setBusy('')}
   }
   const ready = hasReadyMedia(record)
+  const remove = async () => {
+    if (!recordRef.current || mutationPending.current || uploadActive) return
+    mutationPending.current=true;setBusy('delete');setError('')
+    try {
+      await cmsApi.deleteRecording(recordingId,recordRef.current.version)
+      const storageKey=`hhc-recording-source:${recordingId}`
+      localStorage.removeItem(storageKey);localStorage.removeItem(`${storageKey}:source`)
+      setDeleted(true)
+    } catch(failure) {
+      setError(failure instanceof HhcWebApiError && failure.status===412 ? t.conflict : labels.saveError)
+    } finally {mutationPending.current=false;setBusy('')}
+  }
   const retryProcessing = async () => {
     if (!source || mutationPending.current) return
     mutationPending.current = true; setBusy('retry'); setError('')
@@ -209,6 +217,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         <span className="recording-save-status" role="status">{busy==='save' ? t.saving : saveFailed ? t.saveFailed : dirty ? t.unsaved : t.saved}</span>
         {editable && (record.status==='published'||saveFailed) ? <Button variant="outline" isDisabled={!dirty||!validTitle||Boolean(busy)} onPress={()=>void saveDetails()}>{t.save}</Button>:null}
         {canPublish && record.status!=='published' ? <Button isPending={busy==='publish'} isDisabled={Boolean(reason)||Boolean(busy)} onPress={()=>void mutate('publish',value=>cmsApi.publishRecording(recordingId,value.version))}><Send size={16}/>{labels.publish}</Button>:null}
+        {canWrite && (record.status!=='published'||canPublish) ? <AlertDialog trigger={<Button variant="danger" isPending={busy==='delete'} isDisabled={uploadActive||Boolean(busy)}><Trash2 size={16}/>{labels.delete}</Button>} title={t.deleteTitle} description={t.deleteHint.replace('{title}',record.title)} confirmLabel={labels.delete} cancelLabel={labels.cancel} confirmVariant="danger" onConfirm={remove}/>:null}
       </div>
     </header>
     {import.meta.env.VITE_ACCOUNT_API_MOCK==='true' ? <p className="form-hint">{t.mock}</p>:null}
@@ -222,10 +231,6 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         <section className="bulletin-editor-section" aria-labelledby="recording-basics"><h2 id="recording-basics">{t.basics}</h2>
           <TextField value={title} onChange={value=>{setTitle(value);setSaveFailed(false)}} isDisabled={fieldsDisabled} isRequired isInvalid={!validTitle}><Label>{t.title}</Label><Input placeholder={t.titleHint}/><FieldError>{t.titleHint}</FieldError></TextField>
           <p className="form-hint">{t.titleHint}</p>
-        </section>
-        <section className="bulletin-editor-section" aria-labelledby="recording-display"><h2 id="recording-display">{t.display}</h2>
-          <label className="recording-toggle"><input type="checkbox" checked={featured} disabled={fieldsDisabled||!canPublish} onChange={event=>{setFeatured(event.currentTarget.checked);setSaveFailed(false)}}/><span>{labels.featured}</span></label>
-          {record.status==='published' ? <label className="recording-toggle"><input type="checkbox" checked={hidden} disabled={fieldsDisabled||!canPublish} onChange={event=>{setHidden(event.currentTarget.checked);setSaveFailed(false)}}/><span>{labels.hidden}<small>{t.hiddenHint}</small></span></label>:null}
           <p className="form-hint">{t.audience}</p>
           {record.status==='published' && canPublish ? <AlertDialog trigger={<Button variant="outline" isDisabled={Boolean(busy)||dirty||expired}>{labels.unpublish}</Button>} title={labels.unpublish} description={t.draft} confirmLabel={labels.unpublish} cancelLabel={labels.cancel} onConfirm={()=>mutate('unpublish',value=>cmsApi.unpublishRecording(recordingId,value.version))}/>:null}
         </section>

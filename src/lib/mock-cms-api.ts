@@ -132,6 +132,7 @@ export class MockCmsApi {
   setRecordingExposure = mockRecordings.setRecordingExposure
   publishRecording = mockRecordings.publishRecording
   unpublishRecording = mockRecordings.unpublishRecording
+  deleteRecording = mockRecordings.deleteRecording
   createRecordingSource = mockRecordings.createRecordingSource
   getRecordingSource = mockRecordings.getRecordingSource
   signRecordingSource = mockRecordings.signRecordingSource
