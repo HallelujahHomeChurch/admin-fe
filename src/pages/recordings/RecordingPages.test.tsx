@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -6,7 +6,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
 import { uploadRecording } from '../../lib/recording-upload'
 import { CmsApiError, type RecordingSource } from '../../lib/cms-api'
-import { LocaleProvider } from '../../preferences/locale-context'
+import { LocaleProvider, useLocale } from '../../preferences/locale-context'
+import { getAdminLocaleCookie } from '../../preferences/preferences'
 import { RecordingDetailPage } from './RecordingDetailPage'
 import { RecordingListPage } from './RecordingListPage'
 import { rememberRecordingFile } from './pending-file'
@@ -15,15 +16,21 @@ vi.mock('../../auth/auth-context', () => ({useAuth: vi.fn()}))
 vi.mock('../../lib/recording-upload', () => ({uploadRecording: vi.fn()}))
 const draft = {id: 'r1', title: 'service', uploadedAt: null, expiresAt: null, featured: false, hidden: false, status: 'draft', version: 1}
 const api = {deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
+function ChangeLocale() {
+  const {setLocale} = useLocale()
+  return <button onClick={()=>setLocale('zh-Hant')}>Change language</button>
+}
 function show(path = '/content/recordings/r1') {
-  const wrap = (element: React.ReactNode) => <LocaleProvider><ToastProvider dismissLabel="Close">{element}</ToastProvider></LocaleProvider>
+  const wrap = (element: React.ReactNode) => <LocaleProvider><ToastProvider dismissLabel="Close"><ChangeLocale />{element}</ToastProvider></LocaleProvider>
   const router = createMemoryRouter([{path:'/content/recordings',element:wrap(<RecordingListPage />)}, {path:'/content/recordings/:recordingId',element:wrap(<RecordingDetailPage />)}], {initialEntries:[path]})
   render(<RouterProvider router={router} />)
   return router
 }
 beforeEach(() => {
   vi.clearAllMocks(); sessionStorage.clear(); localStorage.clear()
+  document.cookie = getAdminLocaleCookie('en')
   api.getRecordingSource.mockReset(); api.getRecordingPackage.mockReset(); api.retryRecordingSource.mockReset()
+  api.getRecording.mockReset()
   api.getRecording.mockResolvedValue({...draft}); api.listRecordings.mockResolvedValue([]); api.listRecordingFiles.mockResolvedValue([])
   api.createRecording.mockResolvedValue({...draft}); api.updateRecordingTitle.mockImplementation(async (_id, _v, title) => ({...draft, title, version:2}))
   vi.mocked(useAuth).mockReturnValue({cmsApi:api, profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
@@ -109,6 +116,47 @@ it('resumes with the existing source instead of offering replacement', async () 
   await userEvent.upload(await screen.findByLabelText('Select original file to resume'),new File(['video'],'copy.mp4',{type:'video/mp4'}))
   await waitFor(()=>expect(uploadRecording).toHaveBeenCalled())
   expect(vi.mocked(uploadRecording).mock.calls[0][8]).toBe(source.sourceId)
+})
+it.each([undefined,'a'.repeat(32)])('continues an unbound draft with persisted upload recovery metadata (%s)', async sourceId => {
+  localStorage.setItem('hhc-recording-source:r1','original-key')
+  if(sourceId) localStorage.setItem('hhc-recording-source:r1:source',sourceId)
+  show()
+  await userEvent.upload(await screen.findByLabelText('Select original file to resume'),new File(['video'],'service.mp4',{type:'video/mp4'}))
+  await waitFor(()=>expect(uploadRecording).toHaveBeenCalled())
+  const call=vi.mocked(uploadRecording).mock.calls[0]
+  expect(call[1]).toBe('r1')
+  expect(call[6]).toBe('original-key')
+  expect(call[8]).toBe(sourceId)
+  expect(api.createRecording).not.toHaveBeenCalled()
+})
+it('preserves unsaved published metadata when the interface language changes', async () => {
+  api.getRecording.mockResolvedValue({...draft,status:'published'})
+  show()
+  fireEvent.change(await screen.findByRole('textbox',{name:'Recording title'}),{target:{value:'Unsaved title'}})
+  await userEvent.click(screen.getByRole('button',{name:'Change language'}))
+  await waitFor(()=>expect(document.documentElement.lang).toBe('zh-Hant'))
+  expect(screen.getByRole('textbox')).toHaveValue('Unsaved title')
+  const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(true)
+  expect(api.getRecording).toHaveBeenCalledTimes(1)
+})
+it('restarts processing polling after an error and explicit reload', async () => {
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+  api.getRecordingSource.mockResolvedValue({...source,state:'processing'})
+  vi.useFakeTimers()
+  try {
+    await act(async()=>{show()})
+    api.getRecording.mockRejectedValueOnce(new Error('temporary network failure'))
+    await act(()=>vi.advanceTimersByTimeAsync(5000))
+    fireEvent.click(screen.getByRole('button',{name:'Reload'}))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Reload'}))
+    await act(()=>vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
+    const readyAt=new Date().toISOString()
+    api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId,packageId:'c'.repeat(32),readyAt,uploadedAt:readyAt,expiresAt:new Date(Date.now()+86400000).toISOString()})
+    await act(()=>vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByRole('button',{name:'Publish'})).toBeEnabled()
+  } finally {vi.useRealTimers()}
 })
 it('releases the upload warning only after durable finalization, without publishing', async () => {
   const accepted={...source,state:'finalizing' as const,completedAt:new Date().toISOString(),retryUntil:new Date(Date.now()+7*86400000).toISOString()}

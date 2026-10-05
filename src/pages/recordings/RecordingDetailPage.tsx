@@ -53,7 +53,8 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const fieldsDisabled = !editable || Boolean(busy && busy !== 'save')
   const validTitle = title.trim().length > 0 && [...title.trim()].length <= 180
   const dirty = Boolean(record && title.trim() !== record.title)
-  const canResume = source?.state === 'uploading' && Date.parse(source.expiresAt) > now
+  const canResume = (source?.state === 'uploading' && Date.parse(source.expiresAt) > now)
+    || (record?.status === 'draft' && !record.sourceId && !record.packageId && !source && !mediaPackage)
   const blocker = useBlocker(({currentLocation,nextLocation}) => !deleted && (uploadActive || dirty || Boolean(busy)) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
   useEffect(() => {if (deleted) navigate('/content/recordings', {replace:true})}, [deleted,navigate])
 
@@ -100,7 +101,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         setRecord(value); setTitle(value.title); setSource(nextSource); setMediaPackage(nextPackage); setLoadError(false); setSaveFailed(false); setError('')
       }).catch(() => {if (!controller.signal.aborted) setLoadError(true)})
     return () => controller.abort()
-  }, [cmsApi,recordingId,reload,canWrite,labels.loadError,readMedia])
+  }, [cmsApi,recordingId,reload,canWrite,readMedia])
 
   const saveDetails = useCallback(async () => {
     const current = recordRef.current
@@ -173,7 +174,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         .catch(() => {if (!controller.signal.aborted) {setError(labels.loadError); window.clearInterval(timer)}}).finally(() => {inFlight=false})
     }, 5000)
     return () => {controller.abort(); window.clearInterval(timer)}
-  }, [checking,refreshMedia,labels.loadError])
+  }, [checking,refreshMedia,labels.loadError,reload])
 
   const mutate = async (name: string, action: (value: MemberRecording) => Promise<MemberRecording>) => {
     if (!recordRef.current || mutationPending.current) return
@@ -244,7 +245,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         {canWrite && !expired && !uploadActive && canResume ? <div className="recording-file-picker"><RecordingFilePicker resumeOnly onFile={file=>void upload(file)} disabled={Boolean(busy)}/></div>:null}
         {source?.state==='failed' && source.retryUntil ? <p className="form-hint">{t.retryUntil} {formatDate(source.retryUntil)}</p>:null}
         {canWrite && source?.state==='failed' && source.failureCode==='retry' && Date.parse(source.retryUntil??'')>now ? <Button variant="outline" isPending={busy==='retry'} isDisabled={Boolean(busy)} onPress={()=>void retryProcessing()}><RotateCcw size={15}/>{t.retryProcessing}</Button>:null}
-        {!uploadActive && ((!source && !mediaPackage && !record.sourceId && !record.packageId) || mediaState==='expired' || (mediaState==='failed' && !(source?.failureCode==='retry' && Date.parse(source.retryUntil??'')>now))) ? <p className="form-hint">{t.newRecordingHint}</p>:null}
+        {!uploadActive && !canResume && ((!source && !mediaPackage && !record.sourceId && !record.packageId) || mediaState==='expired' || (mediaState==='failed' && !(source?.failureCode==='retry' && Date.parse(source.retryUntil??'')>now))) ? <p className="form-hint">{t.newRecordingHint}</p>:null}
         <dl className="recording-summary"><div><dt>{labels.uploadedAt}</dt><dd>{record.uploadedAt?formatDate(record.uploadedAt):t.pendingCompletion}</dd></div><div><dt>{labels.expires}</dt><dd>{record.expiresAt?formatDate(record.expiresAt):t.pendingCompletion}</dd></div></dl>
         <p className="form-hint">{t.retentionHint}</p>
         {record.status!=='published' ? <p className="recording-publish-hint">{reason || <><Check size={16}/>{t.ready} · {t.draft}</>}</p>:null}
