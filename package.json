@@ -21,7 +21,7 @@
     "@hallelujahhomechurch/donation-ui": "1.0.32",
     "@hallelujahhomechurch/account-client": "1.0.32",
     "@hallelujahhomechurch/hhc-web-client": "1.0.34",
-    "@hallelujahhomechurch/operations-client": "1.0.33",
+    "@hallelujahhomechurch/operations-client": "1.0.35",
     "@hallelujahhomechurch/preferences": "1.0.26",
     "@hallelujahhomechurch/ui": "1.0.27",
     "@internationalized/date": "3.12.3",
