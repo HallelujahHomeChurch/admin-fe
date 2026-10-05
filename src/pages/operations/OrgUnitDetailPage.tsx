@@ -29,11 +29,11 @@ const copy = {
 
 const grantCodes: ChurchUnit['grantableEntitlementCodes'] = ['bulletin.general.zh-Hant.access', 'bulletin.general.zh-Hans.access', 'bulletin.general.en.access', 'video.meeting-recordings.access']
 const policyCopy = {
- 'zh-Hant': {title:'可授予項目',help:'上級限制會套用至下級；既有成員授權不會自動撤銷。',effective:'有效授予項目',empty:'目前沒有可授予項目。',items:['繁體週報下載','簡體週報下載','英語週報下載','影音專區觀看']},
- 'zh-Hans': {title:'可授予项目',help:'上级限制会应用至下级；现有成员授权不会自动撤销。',effective:'有效授予项目',empty:'目前没有可授予项目。',items:['繁体周报下载','简体周报下载','英语周报下载','影音专区观看']},
- en: {title:'Grantable access',help:'Parent limits apply to descendants; existing member access is not automatically revoked.',effective:'Effective grantable access',empty:'No access can currently be granted.',items:['Traditional Chinese bulletin','Simplified Chinese bulletin','English bulletin','Member videos']},
- ja: {title:'付与できるアクセス',help:'上位の制限は下位にも適用されます。既存のアクセスは自動解除されません。',effective:'有効な付与範囲',empty:'現在付与できるアクセスはありません。',items:['繁体字週報','簡体字週報','英語週報','会員向け動画']},
- ko: {title:'부여 가능한 접근 권한',help:'상위 제한은 하위에도 적용됩니다. 기존 접근 권한은 자동 해제되지 않습니다.',effective:'유효한 부여 범위',empty:'현재 부여 가능한 권한이 없습니다.',items:['번체 중국어 주보','간체 중국어 주보','영어 주보','회원 영상']},
+ 'zh-Hant': {title:'可授予項目',help:'未自訂的下級沿用上級；既有成員授權不會自動撤銷。', inheritPolicy: '沿用上級設定',effective:'有效授予項目',empty:'目前沒有可授予項目。',items:['繁體週報下載','簡體週報下載','英語週報下載','影音專區觀看']},
+ 'zh-Hans': {title:'可授予项目',help:'未自定义的下级沿用上级；现有成员授权不会自动撤销。', inheritPolicy: '沿用上级设置',effective:'有效授予项目',empty:'目前没有可授予项目。',items:['繁体周报下载','简体周报下载','英语周报下载','影音专区观看']},
+ en: {title:'Grantable access',help:'Unconfigured children inherit their parent; existing member access is not automatically revoked.', inheritPolicy: 'Inherit from parent',effective:'Effective grantable access',empty:'No access can currently be granted.',items:['Traditional Chinese bulletin','Simplified Chinese bulletin','English bulletin','Member videos']},
+ ja: {title:'付与できるアクセス',help:'未設定の下位組織は上位から継承します。既存のアクセスは自動解除されません。', inheritPolicy: '上位組織から継承',effective:'有効な付与範囲',empty:'現在付与できるアクセスはありません。',items:['繁体字週報','簡体字週報','英語週報','会員向け動画']},
+ ko: {title:'부여 가능한 접근 권한',help:'설정하지 않은 하위 조직은 상위를 상속합니다. 기존 접근 권한은 자동 해제되지 않습니다.', inheritPolicy: '상위 설정 상속',effective:'유효한 부여 범위',empty:'현재 부여 가능한 권한이 없습니다.',items:['번체 중국어 주보','간체 중국어 주보','영어 주보','회원 영상']},
 } as const
 
 export function OrgUnitDetailPage() {
@@ -63,6 +63,7 @@ export function OrgUnitDetailPage() {
   const [draftEmail, setDraftEmail] = useState('')
   const [draftParentId, setDraftParentId] = useState('')
   const [draftCodes,setDraftCodes] = useState<ChurchUnit['grantableEntitlementCodes']>([])
+  const [draftInherits,setDraftInherits] = useState(false)
   const [saving,setSaving] = useState(false)
   const [error, setError] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -98,7 +99,7 @@ export function OrgUnitDetailPage() {
       const extraNames = await Promise.allSettled(extraResponsibleMembers.map((id) => operationsApi.getMember(id)))
       if (sequence !== loadSequence.current) return
       setResponsibleMemberNames(new Map(extraNames.flatMap((result, index) => result.status === 'fulfilled' ? [[extraResponsibleMembers[index], result.value.account?.displayName || result.value.account?.email || extraResponsibleMembers[index]] as const] : [])))
-      setRoot(nextRoot); setUnits(nextUnits); setMembers(memberPage.items); setNextPage(memberPage.nextPage ?? 0); setResponsibilities(nextResponsibilities); setDraftName(nextRoot.name); setDraftEmail(nextRoot.email ?? ''); setDraftParentId(nextRoot.parentId ?? ''); setDraftCodes(nextRoot.grantableEntitlementCodes ?? []); setSearchError(nextSearchError)
+      setRoot(nextRoot); setUnits(nextUnits); setMembers(memberPage.items); setNextPage(memberPage.nextPage ?? 0); setResponsibilities(nextResponsibilities); setDraftName(nextRoot.name); setDraftEmail(nextRoot.email ?? ''); setDraftParentId(nextRoot.parentId ?? ''); setDraftCodes(nextRoot.inheritsGrantableEntitlements ? nextRoot.effectiveGrantableEntitlementCodes ?? [] : nextRoot.grantableEntitlementCodes ?? []); setDraftInherits(nextRoot.inheritsGrantableEntitlements ?? false); setSearchError(nextSearchError)
     } catch { if (sequence === loadSequence.current) setError(true) } finally { if (sequence === loadSequence.current) setLoading(false) }
   }, [operationsApi, orgUnitId, page, q, tableLabels.searchBroad, typeFilter])
   useEffect(() => { void load() }, [load])
@@ -124,9 +125,10 @@ export function OrgUnitDetailPage() {
   const unitRows = directUnits.filter((unit) => typeFilter !== 'member' && matches(unit.name, q, locale))
   const memberRows = members
   const canEdit = root ? canManageStructure(administrator, globalManage, scoped, root, units) : false
-  const canEditPolicy = Boolean(root && Array.isArray(root.grantableEntitlementCodes) && (administrator || globalManage || scoped.responsibilities.some(({orgUnit}) => isDescendant(root.id,orgUnit.id,units))))
-  const parentPolicy = root?.parentId ? units.find(unit=>unit.id===draftParentId)?.effectiveGrantableEntitlementCodes ?? [] : grantCodes
-  const policyChanged = Boolean(root && canEditPolicy && JSON.stringify(draftCodes) !== JSON.stringify(root.grantableEntitlementCodes))
+  const canEditPolicy = Boolean(root && typeof root.inheritsGrantableEntitlements === 'boolean' && Array.isArray(root.grantableEntitlementCodes) && (administrator || globalManage || scoped.responsibilities.some(({orgUnit}) => isDescendant(root.id,orgUnit.id,units))))
+  const parentPolicy = units.find(unit=>unit.id===draftParentId)?.effectiveGrantableEntitlementCodes ?? (root?.inheritsGrantableEntitlements && draftParentId === root.parentId ? root.effectiveGrantableEntitlementCodes : [])
+  const previewPolicy = draftInherits ? parentPolicy : draftCodes
+  const policyChanged = Boolean(root && canEditPolicy && (draftInherits !== root.inheritsGrantableEntitlements || (!draftInherits && JSON.stringify(draftCodes) !== JSON.stringify(root.grantableEntitlementCodes))))
   const canAddMember = root?.status === 'active' && (globalManage || administrator || canManageRoster(scoped, root.id, units))
   const canAddUnit = root?.status === 'active' && (root.kind === 'church' || root.kind === 'family') && (administrator || globalManage || scoped.grants.some((item) => item.role === 'church_membership_manager' && (item.orgUnit.id === root.id || isDescendant(root.id, item.orgUnit.id, units))))
   const churchId = root ? churchFor(root.id, units) : ''
@@ -140,7 +142,7 @@ export function OrgUnitDetailPage() {
     setSaveError('')
     let stage: 'name' | 'responsibility' = 'name'
     try {
-      if (policyChanged || draftName.trim() !== root.name || draftEmail.trim() !== (root.email ?? '') || draftParentId !== (root.parentId ?? '')) await operationsApi.updateChurchUnit(root.id, root.version, { kind: root.kind, name: draftName.trim(), ...(policyChanged ? {grantableEntitlementCodes:draftCodes.filter(code=>parentPolicy.includes(code))} : {}), ...(draftEmail.trim() ? { email: draftEmail.trim() } : {}), ...(root.description ? { description: root.description } : {}), ...(draftParentId ? { parentId: draftParentId } : {}) })
+      if (policyChanged || draftName.trim() !== root.name || draftEmail.trim() !== (root.email ?? '') || draftParentId !== (root.parentId ?? '')) await operationsApi.updateChurchUnit(root.id, root.version, { kind: root.kind, name: draftName.trim(), ...(policyChanged ? {inheritsGrantableEntitlements:draftInherits,...(!draftInherits ? {grantableEntitlementCodes:draftCodes} : {})} : {}), ...(draftEmail.trim() ? { email: draftEmail.trim() } : {}), ...(root.description ? { description: root.description } : {}), ...(draftParentId ? { parentId: draftParentId } : {}) })
       stage = 'responsibility'
       for (const item of activeResponsibilities.filter((item) => removedResponsibilityIds.includes(item.id))) await operationsApi.revokeUnitResponsibility(item.id, item.version)
       if (candidateId) await operationsApi.createUnitResponsibility({ memberId: candidateId, orgUnitId: root.id }, crypto.randomUUID())
@@ -196,7 +198,7 @@ export function OrgUnitDetailPage() {
       <div className="organization-folder-title"><nav aria-label={labels.parent} className="organization-breadcrumb">{visibleBreadcrumbs.map((crumb, index) => <span className={visibleBreadcrumbs.length === 3 && index === 0 ? 'breadcrumb-desktop-only' : undefined} key={crumb.id || 'root'}>{index ? <span aria-hidden="true" className="breadcrumb-separator">›</span> : null}{index === visibleBreadcrumbs.length - 1 ? <span aria-current="page">{crumb.name}</span> : <Link to={crumb.id ? `/memberships/organization-units/${crumb.id}` : '/memberships/organization-units'}>{crumb.name}</Link>}</span>)}</nav>{activeResponsibilities.length ? <p className="organization-leaders">{labels.people}：{activeResponsibilities.map((item) => memberNames.get(item.memberId) ?? item.memberId).join('、')}</p> : null}</div>
       <div className="organization-folder-actions">
         <Select hideLabel label={labels.type} items={folderTypes.map((value) => ({ id: value, label: value === 'unit' ? tableLabels.unit : labels[value] }))} selectedKey={folderTypes.includes(typeFilter) ? typeFilter : 'all'} onSelectionChange={(key) => selectType(String(key) as FolderType)} />
-        {canEdit || canEditPolicy || responsibilityTargets.length ? <Button aria-label={labels.manage} variant="outline" onPress={() => { setDraftName(root?.name ?? ''); setDraftEmail(root?.email ?? ''); setDraftParentId(root?.parentId ?? ''); setDraftCodes(root?.grantableEntitlementCodes ?? []); setSaveError(''); setEditing(true) }}><Pencil size={16} aria-hidden="true" /></Button> : null}
+        {canEdit || canEditPolicy || responsibilityTargets.length ? <Button aria-label={labels.manage} variant="outline" onPress={() => { setDraftName(root?.name ?? ''); setDraftEmail(root?.email ?? ''); setDraftParentId(root?.parentId ?? ''); setDraftCodes(root?.inheritsGrantableEntitlements ? root.effectiveGrantableEntitlementCodes ?? [] : root?.grantableEntitlementCodes ?? []); setDraftInherits(root?.inheritsGrantableEntitlements ?? false); setSaveError(''); setEditing(true) }}><Pencil size={16} aria-hidden="true" /></Button> : null}
         {canAddMember ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/${orgUnitId}/members/new`}><Plus size={16} aria-hidden="true" />{labels.addMember}</Link> : null}
         {canAddUnit ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/new?parentId=${root?.id}`}><Plus size={16} aria-hidden="true" />{labels.addUnit}</Link> : null}
       </div>
@@ -214,8 +216,9 @@ export function OrgUnitDetailPage() {
     <Dialog isOpen={editing} onOpenChange={open=>{if (!saving) setEditing(open)}} title={labels.manage} closeLabel={labels.cancel}><div className="organization-settings-dialog">
       {canEdit ? <><Field isRequired label={labels.name} value={draftName} onChange={setDraftName} /><Field label={tableLabels.email} type="email" value={draftEmail} onChange={setDraftEmail} />{root?.kind === 'small_group' ? <Select label={labels.parent} items={parentOptions.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={draftParentId} onSelectionChange={(key) => setDraftParentId(String(key))} /> : null}</> : null}
       {Array.isArray(root?.grantableEntitlementCodes) ? <fieldset disabled={saving} className="organization-responsibility-editor"><legend>{policyLabels.title}</legend><p className="muted-copy">{policyLabels.help}</p>
-        {grantCodes.map((code,index)=><label key={code}><input type="checkbox" checked={draftCodes.includes(code)} disabled={!canEditPolicy || (!parentPolicy.includes(code) && !draftCodes.includes(code))} onChange={event=>setDraftCodes(current=>event.target.checked?[...current,code]:current.filter(value=>value!==code))} />{policyLabels.items[index]}</label>)}
-        <p className="muted-copy">{policyLabels.effective}: {root.effectiveGrantableEntitlementCodes?.length ? root.effectiveGrantableEntitlementCodes.map(code=>policyLabels.items[grantCodes.indexOf(code)]).join(' · ') : policyLabels.empty}</p>
+        {root.parentId ? <label><input type="checkbox" checked={draftInherits} disabled={!canEditPolicy} onChange={event=>setDraftInherits(event.target.checked)} />{policyLabels.inheritPolicy}</label> : null}
+        {grantCodes.map((code,index)=><label key={code}><input type="checkbox" checked={previewPolicy.includes(code)} disabled={!canEditPolicy || draftInherits} onChange={event=>setDraftCodes(current=>event.target.checked?[...current,code]:current.filter(value=>value!==code))} />{policyLabels.items[index]}</label>)}
+        <p className="muted-copy">{policyLabels.effective}: {previewPolicy.length ? previewPolicy.map(code=>policyLabels.items[grantCodes.indexOf(code)]).join(' · ') : policyLabels.empty}</p>
       </fieldset> : null}
       {responsibilityTargets.length ? <div className="organization-responsibility-editor"><SearchableSelect label={labels.member} placeholder={candidateId ? selectedCandidate?.account?.displayName || selectedCandidate?.account?.email || candidateId : labels.assign} inputValue={candidateQuery} onInputChange={setCandidateQuery} emptyText={candidateQuery.trim().length === 1 ? tableLabels.searchHint : candidateError || '—'} loadingText="…" isLoading={candidatesLoading} items={candidates.filter((member) => !activeResponsibilities.some((item) => item.memberId === member.id)).map((member) => ({ id: member.id, label: member.account?.displayName || member.account?.email || member.id, description: member.account?.email, section: 'user' as const }))} onSelectionChange={setCandidateId} /></div> : null}
       <div className="responsibility-chips">{activeResponsibilities.map((item) => <label key={item.id}><input type="checkbox" checked={!removedResponsibilityIds.includes(item.id)} onChange={() => setRemovedResponsibilityIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])} />{memberNames.get(item.memberId) ?? item.memberId}</label>)}</div>
