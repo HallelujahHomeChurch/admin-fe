@@ -228,6 +228,7 @@ export class CmsApi {
   setRecordingExposure(id: string, version: number, featured: boolean, hidden: boolean) { return this.client.setAdminRecordingExposure(id, version, featured, hidden) }
   publishRecording(id: string, version: number) { return this.client.publishAdminRecording(id, version) }
   unpublishRecording(id: string, version: number) { return this.client.unpublishAdminRecording(id, version) }
+  deleteRecording(id: string, version: number) { return this.request<void>(`/admin/recordings/${encodeURIComponent(id)}`, {method:'DELETE',headers:{'If-Match':`"${version}"`}}) }
   createRecordingSource(id: string, input: RecordingSourceInput, key: string, signal?: AbortSignal) { return this.client.createAdminRecordingSource(id, input, key, signal) }
   getRecordingSource(id: string, sourceID: string, options: {cursor?: number; limit?: number; signal?: AbortSignal} = {}) { return this.client.getAdminRecordingSource(id, sourceID, options) }
   signRecordingSource(id: string, sourceID: string, numbers: number[], signal?: AbortSignal) { return this.client.signAdminRecordingSource(id, sourceID, numbers, signal) }
@@ -419,7 +420,10 @@ export class CmsApi {
     const token = this.getAccessToken()
     if (token) headers.set('Authorization', `Bearer ${token}`)
     const response = await this.fetcher(new Request(`${this.baseUrl}${path}`, { ...init, headers }))
-    if (!response.ok) throw new Error(`Request failed with status ${response.status}`)
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as {error?: {code?:string;message?:string}} | null
+      throw new HhcWebApiError(response.status, payload?.error?.code ?? 'request_failed', payload?.error?.message ?? `Request failed with status ${response.status}`)
+    }
     if (response.status === 204) return undefined as T
     const payload = await response.json() as { data: T }
     return payload.data
