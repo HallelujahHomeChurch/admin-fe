@@ -9,7 +9,7 @@ vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
 
 const operationsApi = { getChurchUnitDependencies: vi.fn(), deleteChurchUnit: vi.fn() }
-const unit = { id: 'unit-1', name: 'North Family', kind: 'family', status: 'active', version: 3, updatedAt: '2026-09-25T00:00:00Z' } as const
+const unit = { grantableEntitlementCodes: [] as [], effectiveGrantableEntitlementCodes: [] as [], id: 'unit-1', name: 'North Family', kind: 'family', status: 'active', version: 3, updatedAt: '2026-09-25T00:00:00Z' } as const
 
 beforeEach(() => {
   vi.resetAllMocks()

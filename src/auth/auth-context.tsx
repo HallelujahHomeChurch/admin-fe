@@ -148,7 +148,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const operationsApi = useMemo<OperationsApiClient>(() => config.mockApi ? new MockCmsApi() : new OperationsApi(operationsClient), [config.mockApi, operationsClient])
 
   const loadOperationsAccess = useCallback(async (): Promise<OperationsAccessState> => {
-    if (config.mockApi) return { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: 'mock' } }
+    if (config.mockApi) return { status: 'available', snapshot: { memberDetailsEligible: false, memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: 'mock' } }
     try { return { status: 'available', snapshot: await operationsClient.getMyAccess() } }
     catch { return { status: 'unavailable' } }
   }, [config.mockApi, operationsClient])
