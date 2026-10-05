@@ -126,6 +126,10 @@ export function resetMockCmsApi() {
 export class MockCmsApi {
   readonly legal: CmsApi['legal'] | undefined = undefined
   listRecordings = mockRecordings.listRecordings
+  listRecordingCovers = mockRecordings.listRecordingCovers
+  uploadRecordingCover = mockRecordings.uploadRecordingCover
+  setRecordingCover = mockRecordings.setRecordingCover
+  getRecordingCoverContent = mockRecordings.getRecordingCoverContent
   getRecording = mockRecordings.getRecording
   createRecording = mockRecordings.createRecording
   updateRecordingTitle = mockRecordings.updateRecordingTitle

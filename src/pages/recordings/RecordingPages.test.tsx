@@ -15,7 +15,7 @@ import { rememberRecordingFile } from './pending-file'
 vi.mock('../../auth/auth-context', () => ({useAuth: vi.fn()}))
 vi.mock('../../lib/recording-upload', () => ({uploadRecording: vi.fn()}))
 const draft = {id: 'r1', title: 'service', uploadedAt: null, expiresAt: null, featured: false, hidden: false, status: 'draft', version: 1}
-const api = {deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
+const api = {listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function ChangeLocale() {
   const {setLocale} = useLocale()
   return <button onClick={()=>setLocale('zh-Hant')}>Change language</button>
@@ -31,6 +31,8 @@ beforeEach(() => {
   document.cookie = getAdminLocaleCookie('en')
   api.getRecordingSource.mockReset(); api.getRecordingPackage.mockReset(); api.retryRecordingSource.mockReset()
   api.getRecording.mockReset()
+  api.listRecordingCovers.mockResolvedValue({items:[],recordingVersion:1})
+  api.getRecordingCoverContent.mockRejectedValue(new Error('No cover'))
   api.getRecording.mockResolvedValue({...draft}); api.listRecordings.mockResolvedValue([]); api.listRecordingFiles.mockResolvedValue([])
   api.createRecording.mockResolvedValue({...draft}); api.updateRecordingTitle.mockImplementation(async (_id, _v, title) => ({...draft, title, version:2}))
   vi.mocked(useAuth).mockReturnValue({cmsApi:api, profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
@@ -52,6 +54,25 @@ it('confirms irreversible deletion in the page header and returns to the list', 
  await userEvent.click(screen.getAllByRole('button',{name:'Delete'}).at(-1)!)
  await waitFor(()=>expect(router.state.location.pathname).toBe('/content/recordings'))
  expect(api.deleteRecording).toHaveBeenCalledWith('r1',1)
+})
+it('requires explicit save for cover selection without publishing or changing the title',async()=>{
+ const ready={...draft,packageId:'a'.repeat(32),readyAt:new Date().toISOString(),uploadedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()}
+ api.getRecording.mockResolvedValue(ready)
+ api.listRecordingCovers.mockResolvedValue({items:[1,2,3].map(n=>({id:`auto-${n}`,uploadId:'auto',kind:'auto',state:'ready'})),selectedCoverId:'auto-1',recordingVersion:1})
+ api.setRecordingCover.mockResolvedValue({recording:{...ready,selectedCoverId:'auto-2',version:2},coverId:'auto-2',outcome:'selected',receipt:{coverId:'auto-2',recordingVersion:2}})
+ api.setRecordingCover.mockRejectedValueOnce(new TypeError('Response lost'))
+ show()
+ await userEvent.click(await screen.findByRole('radio',{name:'Automatic cover 2'}))
+ expect(api.setRecordingCover).not.toHaveBeenCalled()
+ expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
+ await userEvent.click(screen.getByRole('button',{name:'Save changes'}))
+ await waitFor(()=>expect(api.setRecordingCover).toHaveBeenCalledWith('r1',1,{mode:'auto',candidateId:'auto-2'},expect.any(String)))
+ await waitFor(()=>expect(screen.getAllByRole('button',{name:'Save changes'})[0]).toBeEnabled())
+ await userEvent.click(screen.getAllByRole('button',{name:'Save changes'})[0])
+ await waitFor(()=>expect(api.setRecordingCover).toHaveBeenCalledTimes(2))
+ expect(api.setRecordingCover.mock.calls[1]).toEqual(api.setRecordingCover.mock.calls[0])
+ expect(api.publishRecording).not.toHaveBeenCalled()
+ expect(api.updateRecordingTitle).not.toHaveBeenCalled()
 })
 it('requires publish permission to expose deletion of an already published recording',async()=>{
  api.getRecording.mockResolvedValue({...draft,status:'published'})

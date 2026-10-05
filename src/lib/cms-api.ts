@@ -33,6 +33,9 @@ import {
   type CreatedBulletinUpload,
   type HhcWebClient,
   type MemberRecording,
+  type RecordingCoverList,
+  type RecordingCoverSelection,
+  type RecordingCoverSelectionResult,
   type RecordingSourceInput,
   type RecordingSource,
   type RecordingSourceStatus,
@@ -94,6 +97,9 @@ export type {
   HomeBannerUploadInput,
   HomeBannerCompleteInput,
   MemberRecording,
+  RecordingCoverList,
+  RecordingCoverSelection,
+  RecordingCoverSelectionResult,
   RecordingSource,
   RecordingSourceInput,
   RecordingSourceStatus,
@@ -222,6 +228,10 @@ export class CmsApi {
 
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   listRecordings(signal?: AbortSignal) { return this.client.listAdminRecordings(signal) }
+  listRecordingCovers(id:string,signal?:AbortSignal) {return this.client.listRecordingCovers(id,signal)}
+  uploadRecordingCover(id:string,blob:Blob,key:string,signal?:AbortSignal) {return this.client.uploadRecordingCover(id,blob,key,signal)}
+  setRecordingCover(id:string,version:number,selection:RecordingCoverSelection,key:string,signal?:AbortSignal) {return this.client.setRecordingCover(id,version,selection,key,signal)}
+  getRecordingCoverContent(id:string,coverId:string,signal?:AbortSignal) {return this.client.getRecordingCoverContent(id,coverId,signal)}
   getRecording(id: string, signal?: AbortSignal) { return this.client.getAdminRecording(id, signal) }
   createRecording(title: string, key: string) { return this.client.createAdminRecording(title, key) }
   updateRecordingTitle(id: string, version: number, title: string) { return this.client.updateAdminRecordingTitle(id, version, title) }
