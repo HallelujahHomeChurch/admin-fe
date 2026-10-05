@@ -3,7 +3,7 @@ import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, u
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 
 import { AuthProvider, useAuth } from './auth/auth-context'
-import { readRuntimeConfig, type RuntimeConfig } from './auth/runtime-config'
+import { readRuntimeConfig, recordingTraceEnabled, type RuntimeConfig } from './auth/runtime-config'
 import { AppLayout } from './components/AppLayout'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
@@ -143,7 +143,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/content/bulletins/investigations" element={<Deferred><BulletinWatermarkLookup /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/recordings/investigations']} />}>
-                <Route path="/content/recordings/investigations" element={<Deferred><RecordingWatermarkLookup /></Deferred>} />
+                <Route path="/content/recordings/investigations" element={recordingTraceEnabled ? <Deferred><RecordingWatermarkLookup /></Deferred> : <Navigate to="/forbidden" replace />} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />

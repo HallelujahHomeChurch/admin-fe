@@ -3,6 +3,7 @@ import { canAccessAdmin } from '@hallelujahhomechurch/account-client/admin-acces
 import type { OperationsAccessState } from '@hallelujahhomechurch/operations-client'
 
 import type { Profile } from './api'
+import { recordingTraceEnabled } from '../auth/runtime-config'
 
 const membershipGrantRoles = ['church_membership_manager'] as const
 const operationsScopedRoles = ['meeting_manager', 'resource_manager', 'reservation_approver'] as const
@@ -86,7 +87,7 @@ export function firstAuthorizedAdminRoute(
 ) {
   if (hasPermission(profile, '*')) return '/'
   const routes = [
-    '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', '/content/recordings/investigations', '/content/bulletins/investigations', '/campaigns',
+    '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', ...(recordingTraceEnabled ? ['/content/recordings/investigations'] : []), '/content/bulletins/investigations', '/campaigns',
     '/operations/meetings', '/operations/resources', '/operations/reservations',
     '/memberships', '/users', '/access', '/service-principals', '/audit', '/operations/media-sync',
     ...(dsrEnabled ? ['/data-requests'] : []),
