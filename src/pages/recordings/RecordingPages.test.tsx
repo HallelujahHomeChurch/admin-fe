@@ -11,9 +11,17 @@ import { getAdminLocaleCookie } from '../../preferences/preferences'
 import { RecordingDetailPage } from './RecordingDetailPage'
 import { RecordingListPage } from './RecordingListPage'
 import { rememberRecordingFile } from './pending-file'
+import {useEffect} from 'react'
 
 vi.mock('../../auth/auth-context', () => ({useAuth: vi.fn()}))
 vi.mock('../../lib/recording-upload', () => ({uploadRecording: vi.fn()}))
+vi.mock('../../lib/recording-cover-image',()=>({validateRecordingCoverSource:async()=>true}))
+vi.mock('../../lib/banner-crop',()=>({createCroppedImageBlob:async()=>new Blob(['jpeg'],{type:'image/jpeg'})}))
+vi.mock('react-easy-crop',()=>({default:function MockCropper({onCropComplete}:{onCropComplete:(a:object,b:object)=>void}){
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ useEffect(()=>{onCropComplete({},{x:0,y:0,width:1280,height:720})},[])
+ return <span>Crop preview</span>
+}}))
 const draft = {id: 'r1', title: 'service', uploadedAt: null, expiresAt: null, featured: false, hidden: false, status: 'draft', version: 1}
 const api = {listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function ChangeLocale() {
@@ -79,6 +87,23 @@ it('requires publish permission to expose deletion of an already published recor
  vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)
  show();await screen.findByRole('textbox',{name:'Recording title'})
  expect(screen.queryByRole('button',{name:'Delete'})).not.toBeInTheDocument()
+})
+it('saves a ready custom upload in the full editor without publishing',async()=>{
+ const ready={...draft,status:'published',packageId:'a'.repeat(32),readyAt:new Date().toISOString(),uploadedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()}
+ api.getRecording.mockResolvedValue(ready)
+ api.uploadRecordingCover.mockImplementation(async()=>{
+  api.listRecordingCovers.mockResolvedValue({items:[{id:'custom-0',uploadId:'custom',kind:'custom',state:'ready'}],recordingVersion:1})
+  return {uploadId:'custom',state:'ready'}
+ })
+ api.setRecordingCover.mockResolvedValue({recording:{...ready,selectedCoverId:'custom-0',version:2},coverId:'custom-0',outcome:'selected',receipt:{coverId:'custom-0',recordingVersion:2}})
+ show()
+ await screen.findByRole('button',{name:'Upload cover'})
+ fireEvent.change(document.querySelector('input[type=file]')!,{target:{files:[new File(['png'],'cover.png',{type:'image/png'})]}})
+ await userEvent.click(await screen.findByRole('button',{name:'Use this crop'}))
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Save changes'})).toBeEnabled())
+ await userEvent.click(screen.getByRole('button',{name:'Save changes'}))
+ await waitFor(()=>expect(api.setRecordingCover).toHaveBeenCalledWith('r1',1,{mode:'custom',uploadId:'custom'},expect.any(String)))
+ expect(api.publishRecording).not.toHaveBeenCalled()
 })
 it('starts with file selection and navigates to the same editor without asking for a gathering first', async () => {
   const router=show('/content/recordings')
