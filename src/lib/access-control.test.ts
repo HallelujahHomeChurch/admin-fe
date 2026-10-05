@@ -7,6 +7,7 @@ const profile = (permissions: string[] = []) => ({ id: '1', email: 'a@example.te
 const scoped = (role: 'church_membership_manager' | 'meeting_manager' | 'resource_manager' | 'reservation_approver'): OperationsAccessState => ({
   status: 'available',
   snapshot: {
+    memberDetailsEligible: false,
     memberships: [],
     entitlements: [],
     responsibilities: [],
@@ -22,6 +23,7 @@ const scoped = (role: 'church_membership_manager' | 'meeting_manager' | 'resourc
 const responsible = (): OperationsAccessState => ({
   status: 'available',
   snapshot: {
+    memberDetailsEligible: false,
     memberships: [],
     entitlements: [],
     orgRoles: [],

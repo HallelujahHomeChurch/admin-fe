@@ -99,7 +99,7 @@ const initialCampaignSchedules: CampaignSchedule[] = [{
 }]
 let campaigns = structuredClone(initialCampaigns)
 let campaignSchedules = structuredClone(initialCampaignSchedules)
-const initialChurchUnits: ChurchUnit[] = [{ id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
+const initialChurchUnits: ChurchUnit[] = [{ grantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
 const initialOperationsResources: OperationsResource[] = [{ id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }]
 const initialMeetings: MeetingDetail[] = [{
   id: 'meeting-sunday', key: 'sunday-service', name: '主日聚會', description: '每週主日聚會', churchUnitId: 'unit-main', venueResourceId: 'venue-sanctuary', timezone: 'Asia/Taipei',
@@ -149,13 +149,13 @@ export class MockCmsApi {
   async getChurchUnit(id: string) { return structuredClone(findChurchUnit(id)) }
   async getChurchUnitDependencies(): Promise<OrgUnitDependencies> { return { children: { active: 0, total: 0 }, churchMemberships: { active: 0, total: 0 }, affiliations: { active: 0, total: 0 }, responsibilities: { active: 0, total: 0 }, scopedGrants: { active: 0, total: 0 }, meetings: { active: 0, total: 0 }, resources: { active: 0, total: 0 }, transfers: { active: 0, total: 0 }, canArchive: true, canDelete: true } }
   async getOperationOptions(_domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived')) } }
-  async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1, updatedAt: new Date().toISOString() }; churchUnits.push(item); return structuredClone(item) }
+  async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), grantableEntitlementCodes: input.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: input.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: crypto.randomUUID(), status: 'active', version: 1, updatedAt: new Date().toISOString() }; churchUnits.push(item); return structuredClone(item) }
   async updateChurchUnit(id: string, version: number, input: ChurchUnitInput) { const item = findChurchUnit(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { version: item.version + 1, updatedAt: new Date().toISOString() }); return structuredClone(item) }
   async deleteChurchUnit(id: string, version: number) { const item = findChurchUnit(id); requireVersion(item, version); churchUnits = churchUnits.filter((unit) => unit.id !== id) }
   async createChurchUnitBatch(input: OrgUnitBatchInput) {
     const created: ChurchUnit[] = []
     for (const row of input.items) {
-      const item: ChurchUnit = { id: crypto.randomUUID(), kind: row.kind, name: row.name, email: row.email, description: row.description, parentId: row.parentId ?? (row.parentIndex === undefined ? undefined : created[row.parentIndex]?.id), status: 'active', version: 1, updatedAt: new Date().toISOString() }
+      const item: ChurchUnit = { grantableEntitlementCodes: row.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: row.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: crypto.randomUUID(), kind: row.kind, name: row.name, email: row.email, description: row.description, parentId: row.parentId ?? (row.parentIndex === undefined ? undefined : created[row.parentIndex]?.id), status: 'active', version: 1, updatedAt: new Date().toISOString() }
       created.push(item)
     }
     churchUnits.push(...created)

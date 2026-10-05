@@ -199,3 +199,15 @@ it('keeps editing open and names a partial responsibility failure', async () => 
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save responsible people')
   expect(within(settings).getByRole('textbox', { name: 'Name' })).toBeInTheDocument()
 })
+
+it('saves a Traditional bulletin and video-only delegated unit policy', async () => {
+ operationsApi.getChurchUnit.mockResolvedValue({id:'church',kind:'church',name:'Taipei Church',status:'active',version:1,grantableEntitlementCodes:['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'],effectiveGrantableEntitlementCodes:['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access']})
+ mount()
+ await userEvent.click(await screen.findByRole('button',{name:'Unit settings'}))
+ const policy = screen.getByRole('group',{name:'Grantable access'})
+ await userEvent.click(within(policy).getByRole('checkbox',{name:'Simplified Chinese bulletin'}))
+ await userEvent.click(within(policy).getByRole('checkbox',{name:'English bulletin'}))
+ await userEvent.click(within(policy).getByRole('checkbox',{name:'Member videos'}))
+ await userEvent.click(screen.getByRole('button',{name:'Save'}))
+ await waitFor(()=>expect(operationsApi.updateChurchUnit).toHaveBeenCalledWith('church',1,expect.objectContaining({grantableEntitlementCodes:['bulletin.general.zh-Hant.access','video.meeting-recordings.access']})))
+})
