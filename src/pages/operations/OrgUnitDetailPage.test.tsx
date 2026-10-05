@@ -201,7 +201,7 @@ it('keeps editing open and names a partial responsibility failure', async () => 
 })
 
 it('saves a Traditional bulletin and video-only delegated unit policy', async () => {
- operationsApi.getChurchUnit.mockResolvedValue({id:'church',kind:'church',name:'Taipei Church',status:'active',version:1,grantableEntitlementCodes:['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'],effectiveGrantableEntitlementCodes:['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access']})
+ operationsApi.getChurchUnit.mockResolvedValue({id:'church',kind:'church',name:'Taipei Church',status:'active',version:1,inheritsGrantableEntitlements:false,grantableEntitlementCodes:['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'],effectiveGrantableEntitlementCodes:['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access']})
  mount()
  await userEvent.click(await screen.findByRole('button',{name:'Unit settings'}))
  const policy = screen.getByRole('group',{name:'Grantable access'})
@@ -210,4 +210,15 @@ it('saves a Traditional bulletin and video-only delegated unit policy', async ()
  await userEvent.click(within(policy).getByRole('checkbox',{name:'Member videos'}))
  await userEvent.click(screen.getByRole('button',{name:'Save'}))
  await waitFor(()=>expect(operationsApi.updateChurchUnit).toHaveBeenCalledWith('church',1,expect.objectContaining({grantableEntitlementCodes:['bulletin.general.zh-Hant.access','video.meeting-recordings.access']})))
+})
+
+it('restores inherited defaults without sending custom codes', async () => {
+ operationsApi.listChurchUnits.mockResolvedValue([{id:'parent',kind:'church',name:'Parent',status:'active',version:1,inheritsGrantableEntitlements:false,grantableEntitlementCodes:['video.meeting-recordings.access'],effectiveGrantableEntitlementCodes:['video.meeting-recordings.access']}])
+ operationsApi.getChurchUnit.mockResolvedValue({id:'church',parentId:'parent',kind:'family',name:'Family',status:'active',version:1,inheritsGrantableEntitlements:false,grantableEntitlementCodes:[],effectiveGrantableEntitlementCodes:[]})
+ mount()
+ await userEvent.click(await screen.findByRole('button',{name:'Unit settings'}))
+ await userEvent.click(screen.getByRole('checkbox',{name:'Inherit from parent'}))
+ expect(screen.getByRole('checkbox',{name:'Member videos'})).toBeChecked()
+ await userEvent.click(screen.getByRole('button',{name:'Save'}))
+ await waitFor(()=>expect(operationsApi.updateChurchUnit).toHaveBeenCalledWith('church',1,{kind:'family',name:'Family',parentId:'parent',inheritsGrantableEntitlements:true}))
 })
