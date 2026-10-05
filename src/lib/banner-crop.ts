@@ -8,19 +8,23 @@ export function validateBannerSource(file: File) {
 }
 
 export async function createCroppedBannerBlob(imageSource: string, crop: Area) {
+  return createCroppedImageBlob(imageSource,crop,1900,700,0.9)
+}
+
+export async function createCroppedImageBlob(imageSource:string,crop:Area,width:number,height:number,quality:number) {
   const image = await loadImage(imageSource)
   const canvas = document.createElement('canvas')
-  canvas.width = 1900
-  canvas.height = 700
+  canvas.width = width
+  canvas.height = height
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Image editor is not available in this browser.')
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, canvas.width, canvas.height)
-  context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, 1900, 700)
+  context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height)
   return new Promise<Blob>((resolve, reject) => canvas.toBlob(
     (blob) => blob ? resolve(blob) : reject(new Error('Could not prepare the Banner image.')),
     'image/jpeg',
-    0.9,
+    quality,
   ))
 }
 

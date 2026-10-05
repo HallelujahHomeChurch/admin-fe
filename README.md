@@ -1,5 +1,17 @@
 # HHC Admin Console
 
+## Recording covers
+
+The existing recording editor offers three automatic candidates and a shared
+16:9 JPEG/PNG crop/upload flow (5 MiB source limit). Uploading is not selection:
+the operator explicitly saves the ready cover; this never publishes a recording
+or extends its expiry. Pending processing and unsaved selections participate in
+the existing navigation guard. Selection retries preserve the operation key and
+version. Published recordings additionally require publication permission.
+
+Cover previews use authenticated API reads and temporary object URLs, never
+public image URLs or the generic Blob/scan upload path. Demo mode is local only.
+
 React/Vite admin console for `admin.alive.org.tw`.
 
 ## Local Development

@@ -986,6 +986,18 @@ textarea:focus-visible {
 .recording-editor { max-width: 1280px; margin-inline: auto; width: 100%; }
 .recording-editor-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); align-items: start; gap: 24px; }
 .recording-editor-main { display: grid; gap: 20px; min-width: 0; }
+.recording-cover-editor { display: grid; gap: 16px; border-top: 1px solid var(--color-line); padding-top: 20px; }
+.recording-cover-editor > h3 { font-size: 1rem; font-weight: 600; }
+.recording-cover-image { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: var(--color-neutral-soft); color: var(--color-muted); }
+.recording-cover-image img { width: 100%; height: 100%; object-fit: contain; }
+.recording-cover-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 0; padding: 0; border: 0; }
+.recording-cover-option { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.recording-cover-option .recording-cover-image { grid-column: 1 / -1; grid-row: 1; }
+.recording-cover-option:has(input:checked) .recording-cover-image { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.recording-cover-option:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 8px; }
+.recording-cover-option:has(input:disabled) { cursor: default; opacity: .6; }
+.recording-cover-option span { font-size: .875rem; }
+@media (max-width: 480px) { .recording-cover-options { grid-template-columns: 1fr; } .recording-cover-option { grid-template-columns: auto 1fr; } }
 .recording-editor .bulletin-editor-section { padding: 24px; gap: 20px; }
 .recording-editor .form-hint { margin: 0; color: var(--color-muted); line-height: 1.65; }
 .recording-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

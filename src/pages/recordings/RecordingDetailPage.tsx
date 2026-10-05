@@ -5,13 +5,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
-import type { MemberRecording, RecordingSource, RecordingPackageStatus } from '../../lib/cms-api'
+import type { MemberRecording, RecordingSource, RecordingPackageStatus, RecordingCoverSelection } from '../../lib/cms-api'
 import { uploadRecording } from '../../lib/recording-upload'
 import { useLocale } from '../../preferences/locale-context'
 import { RecordingFilePicker } from './RecordingFilePicker'
 import { takeRecordingFile } from './pending-file'
 import { editorLabels } from './editor-labels'
 import { recordingLabels } from './labels'
+import {RecordingCoverEditor} from './RecordingCoverEditor'
 
 type Progress = { stage: 'hashing' | 'uploading' | 'validating'; fraction: number }
 function hasReadyMedia(record: MemberRecording | null) {
@@ -34,6 +35,9 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const [source, setSource] = useState<RecordingSource | null>(null)
   const [mediaPackage, setMediaPackage] = useState<RecordingPackageStatus | null>(null)
   const [title, setTitle] = useState('')
+  const [coverChoice,setCoverChoice]=useState<RecordingCoverSelection|null>(null)
+  const [coverBusy,setCoverBusy]=useState(false)
+  const coverSave=useRef<{choice:RecordingCoverSelection;version:number;key:string}|null>(null)
   const [deleted, setDeleted] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [error, setError] = useState('')
@@ -52,10 +56,11 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const editable = canWrite && !expired && (record?.status !== 'published' || canPublish)
   const fieldsDisabled = !editable || Boolean(busy && busy !== 'save')
   const validTitle = title.trim().length > 0 && [...title.trim()].length <= 180
-  const dirty = Boolean(record && title.trim() !== record.title)
+  const titleDirty = Boolean(record && title.trim() !== record.title)
+  const dirty = titleDirty || coverChoice!==null
   const canResume = (source?.state === 'uploading' && Date.parse(source.expiresAt) > now)
     || (record?.status === 'draft' && !record.sourceId && !record.packageId && !source && !mediaPackage)
-  const blocker = useBlocker(({currentLocation,nextLocation}) => !deleted && (uploadActive || dirty || Boolean(busy)) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  const blocker = useBlocker(({currentLocation,nextLocation}) => !deleted && (uploadActive || coverBusy || dirty || Boolean(busy)) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
   useEffect(() => {if (deleted) navigate('/content/recordings', {replace:true})}, [deleted,navigate])
 
   const readMedia = useCallback(async (value: MemberRecording, signal: AbortSignal) => {
@@ -85,11 +90,11 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
     return () => window.clearInterval(timer)
   }, [])
   useEffect(() => {
-    if (deleted || (!uploadActive && !dirty && !busy)) return
+    if (deleted || (!uploadActive && !coverBusy && !dirty && !busy)) return
     const guard = (event: BeforeUnloadEvent) => {event.preventDefault(); event.returnValue = ''}
     window.addEventListener('beforeunload',guard)
     return () => window.removeEventListener('beforeunload',guard)
-  }, [uploadActive,dirty,busy,deleted])
+  }, [uploadActive,coverBusy,dirty,busy,deleted])
   useEffect(() => () => uploadAbort.current?.abort(), [])
   useEffect(() => {
     const controller = new AbortController()
@@ -98,12 +103,12 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         const {source:nextSource,mediaPackage:nextPackage} = await readMedia(value,controller.signal)
         if (nextSource?.state === 'ready' || nextPackage?.state === 'ready') value = await cmsApi.getRecording(recordingId,controller.signal)
         if (controller.signal.aborted) return
-        setRecord(value); setTitle(value.title); setSource(nextSource); setMediaPackage(nextPackage); setLoadError(false); setSaveFailed(false); setError('')
+        setRecord(value); setTitle(value.title); setCoverChoice(null); setSource(nextSource); setMediaPackage(nextPackage); setLoadError(false); setSaveFailed(false); setError('')
       }).catch(() => {if (!controller.signal.aborted) setLoadError(true)})
     return () => controller.abort()
   }, [cmsApi,recordingId,reload,canWrite,readMedia])
 
-  const saveDetails = useCallback(async () => {
+  const saveDetails = useCallback(async (includeCover=true) => {
     const current = recordRef.current
     if (!current || !editable || !validTitle || mutationPending.current) return
     mutationPending.current = true; setBusy('save'); setSaveFailed(false); setError('')
@@ -113,16 +118,25 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         value = await cmsApi.updateRecordingTitle(recordingId,value.version,title.trim())
         value = applyMetadata(value)
       }
+      if(includeCover&&coverChoice) {
+        if(coverSave.current?.choice!==coverChoice)coverSave.current={choice:coverChoice,version:value.version,key:crypto.randomUUID()}
+        const intent=coverSave.current
+        const result=await cmsApi.setRecordingCover(recordingId,intent.version,intent.choice,intent.key)
+        applyMetadata(result.recording)
+        if(result.outcome!=='selected')throw new HhcWebApiError(412,'cover_changed',t.conflict)
+        coverSave.current=null
+        setCoverChoice(current=>current===coverChoice?null:current)
+      }
     } catch (failure) {
       setSaveFailed(true)
       setError(failure instanceof HhcWebApiError && failure.status === 412 ? t.conflict : t.saveFailed)
     } finally {mutationPending.current = false; setBusy('')}
-  }, [cmsApi,editable,validTitle,recordingId,title,t.conflict,t.saveFailed,applyMetadata])
+  }, [cmsApi,editable,validTitle,recordingId,title,coverChoice,t.conflict,t.saveFailed,applyMetadata])
   useEffect(() => {
-    if (record?.status !== 'draft' || !dirty || !editable || !validTitle || busy || saveFailed) return
-    const timer = window.setTimeout(() => void saveDetails(), 800)
+    if (record?.status !== 'draft' || !titleDirty || !editable || !validTitle || busy || saveFailed) return
+    const timer = window.setTimeout(() => void saveDetails(false), 800)
     return () => window.clearTimeout(timer)
-  }, [record?.status,dirty,editable,validTitle,busy,saveFailed,saveDetails])
+  }, [record?.status,titleDirty,editable,validTitle,busy,saveFailed,saveDetails])
 
   const refreshMedia = useCallback(async (signal: AbortSignal) => {
     let value = await cmsApi.getRecording(recordingId,signal)
@@ -177,7 +191,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   }, [checking,refreshMedia,labels.loadError,reload])
 
   const mutate = async (name: string, action: (value: MemberRecording) => Promise<MemberRecording>) => {
-    if (!recordRef.current || mutationPending.current) return
+    if (!recordRef.current || mutationPending.current || coverBusy) return
     mutationPending.current=true; setBusy(name); setError('')
     try {
       const value=await action(recordRef.current)
@@ -187,7 +201,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   }
   const ready = hasReadyMedia(record)
   const remove = async () => {
-    if (!recordRef.current || mutationPending.current || uploadActive) return
+    if (!recordRef.current || mutationPending.current || uploadActive || coverBusy) return
     mutationPending.current=true;setBusy('delete');setError('')
     try {
       await cmsApi.deleteRecording(recordingId,recordRef.current.version)
@@ -205,7 +219,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
     catch { setError(labels.saveError) }
     finally { mutationPending.current = false; setBusy('') }
   }
-  const reason=expired ? t.expiredHint : !validTitle ? t.titleHint : dirty || saveFailed ? t.needSave : uploadActive || !ready ? t.needFile : ''
+  const reason=expired ? t.expiredHint : !validTitle ? t.titleHint : dirty || saveFailed || coverBusy ? t.needSave : uploadActive || !ready ? t.needFile : ''
   const formatDate=(value:string)=>new Date(value).toLocaleString(locale,{timeZone:'Asia/Taipei',dateStyle:'medium',timeStyle:'short'})
   const formatBytes=(value:number)=>value>=1e9 ? `${(value/1e9).toFixed(2)} GB` : `${(value/1e6).toFixed(1)} MB`
   if (loadError) return <section className="page-stack"><div className="error-notice" role="alert">{labels.loadError}<Button onPress={()=>setReload(value=>value+1)}>{labels.reload}</Button></div></section>
@@ -216,9 +230,9 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
       <div className="editor-title-group"><h1>{record.title}</h1><StatusBadge tone={record.status==='published'&&!expired ? 'success':'neutral'}>{expired ? t.expired : labels[record.status]}</StatusBadge></div>
       <div className="editor-header-actions recording-header-actions">
         <span className="recording-save-status" role="status">{busy==='save' ? t.saving : saveFailed ? t.saveFailed : dirty ? t.unsaved : t.saved}</span>
-        {editable && (record.status==='published'||saveFailed) ? <Button variant="outline" isDisabled={!dirty||!validTitle||Boolean(busy)} onPress={()=>void saveDetails()}>{t.save}</Button>:null}
+        {editable && (record.status==='published'||saveFailed||coverChoice) ? <Button variant="outline" isDisabled={!dirty||!validTitle||Boolean(busy)||coverBusy} onPress={()=>void saveDetails()}>{t.save}</Button>:null}
         {canPublish && record.status!=='published' ? <Button isPending={busy==='publish'} isDisabled={Boolean(reason)||Boolean(busy)} onPress={()=>void mutate('publish',value=>cmsApi.publishRecording(recordingId,value.version))}><Send size={16}/>{labels.publish}</Button>:null}
-        {canWrite && (record.status!=='published'||canPublish) ? <AlertDialog trigger={<Button variant="danger" isPending={busy==='delete'} isDisabled={uploadActive||Boolean(busy)}><Trash2 size={16}/>{labels.delete}</Button>} title={t.deleteTitle} description={t.deleteHint.replace('{title}',record.title)} confirmLabel={labels.delete} cancelLabel={labels.cancel} confirmVariant="danger" onConfirm={remove}/>:null}
+        {canWrite && (record.status!=='published'||canPublish) ? <AlertDialog trigger={<Button variant="danger" isPending={busy==='delete'} isDisabled={uploadActive||coverBusy||Boolean(busy)}><Trash2 size={16}/>{labels.delete}</Button>} title={t.deleteTitle} description={t.deleteHint.replace('{title}',record.title)} confirmLabel={labels.delete} cancelLabel={labels.cancel} confirmVariant="danger" onConfirm={remove}/>:null}
       </div>
     </header>
     {import.meta.env.VITE_ACCOUNT_API_MOCK==='true' ? <p className="form-hint">{t.mock}</p>:null}
@@ -233,6 +247,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
           <TextField value={title} onChange={value=>{setTitle(value);setSaveFailed(false)}} isDisabled={fieldsDisabled} isRequired isInvalid={!validTitle}><Label>{t.title}</Label><Input placeholder={t.titleHint}/><FieldError>{t.titleHint}</FieldError></TextField>
           <p className="form-hint">{t.titleHint}</p>
           <p className="form-hint">{t.audience}</p>
+          <RecordingCoverEditor api={cmsApi} id={recordingId} ready={ready} disabled={!editable||Boolean(busy)} value={coverChoice} onChange={setCoverChoice} onBusyChange={setCoverBusy} refreshKey={reload+record.version}/>
           {record.status==='published' && canPublish ? <AlertDialog trigger={<Button variant="outline" isDisabled={Boolean(busy)||dirty||expired}>{labels.unpublish}</Button>} title={labels.unpublish} description={t.draft} confirmLabel={labels.unpublish} cancelLabel={labels.cancel} onConfirm={()=>mutate('unpublish',value=>cmsApi.unpublishRecording(recordingId,value.version))}/>:null}
         </section>
       </div>
