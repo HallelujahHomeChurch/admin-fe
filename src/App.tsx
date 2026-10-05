@@ -87,7 +87,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/donations/sandbox" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
                 <Route path="/donations/sandbox/result" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
               </Route>
-              {import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' ? <Route path="/operations/service" element={<Deferred><ServiceRosterPage /></Deferred>} /> : null}
+              {import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' ? <Route element={<RequireCapability capability={routeCapabilities['/operations/service']} />}><Route path="/operations/service" element={<Deferred><ServiceRosterPage /></Deferred>} /></Route> : null}
               <Route path="/forbidden" element={<ForbiddenPage />} />
               <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
@@ -217,7 +217,7 @@ function RequireAdmin() {
 
 function AdminIndex({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) {
   const { capabilities, operationsAccess, profile } = useAuth()
-  const route = firstAuthorizedAdminRoute(profile, operationsAccess, capabilities.dsr.enabled, donationSandboxEnabled)
+  const route = firstAuthorizedAdminRoute(profile, operationsAccess, capabilities.dsr.enabled, donationSandboxEnabled, import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true')
   if (route === '/') return <Deferred><DashboardPage /></Deferred>
   return <Navigate to={route ?? '/forbidden'} replace />
 }

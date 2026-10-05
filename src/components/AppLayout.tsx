@@ -202,18 +202,18 @@ function HeaderSearch() {
 
 function Navigation({ className = '', dsrEnabled, donationSandboxEnabled, label = 'Admin', onNavigate }: { className?: string; dsrEnabled: boolean; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
   const { operationsAccess, profile } = useAuth()
-  const { messages } = useLocale()
+  const { messages, locale } = useLocale()
   const location = useLocation()
   const groups = navGroups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess)) && (!('feature' in item) || (item.feature === 'dsr' ? dsrEnabled : donationSandboxEnabled))),
     }))
-    .filter((group) => group.items.length > 0 || group.label === 'operationsManagement' && import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' && operationsAccess.status === 'available' && operationsAccess.snapshot.responsibilities.some(r=>r.orgUnit.kind==='fellowship'))
+    .filter((group) => group.items.length > 0 || group.label === 'operationsManagement' && import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' && hasCapability(profile, routeCapabilities['/operations/service'], operationsAccess))
 
   const links = (group: (typeof groups)[number]) => (
     <div className="sidebar-nav-links">
-      {group.label === 'operationsManagement' && import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' ? <NavLink to="/operations/service" onClick={onNavigate}><CalendarCheck size={18} aria-hidden="true"/><span>服事班表</span></NavLink> : null}
+      {group.label === 'operationsManagement' && import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' && hasCapability(profile, routeCapabilities['/operations/service'], operationsAccess) ? <NavLink to="/operations/service" onClick={onNavigate}><CalendarCheck size={18} aria-hidden="true"/><span>{locale === 'en' ? 'Service roster' : '服事班表'}</span></NavLink> : null}
       {group.items.map((item) => {
         const Icon = item.icon
         return (

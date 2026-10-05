@@ -9,9 +9,10 @@ const operationsScopedRoles = ['meeting_manager', 'resource_manager', 'reservati
 const scopedRoles = [...membershipGrantRoles, ...operationsScopedRoles] as const
 type ScopedRole = typeof scopedRoles[number]
 type ScopedCapability = { global: string; grantRoles?: readonly ScopedRole[]; responsibilities?: boolean }
-export type AdminCapability = string | ScopedCapability
+export type AdminCapability = string | ScopedCapability | { fellowshipResponsibility: true }
 
 export const routeCapabilities = {
+ '/operations/service': { fellowshipResponsibility: true },
   '/content/bulletins': 'cms:bulletins:read',
   '/content/recordings': 'cms:recordings:read',
   '/content/bulletins/investigations': 'cms:bulletins:investigate',
@@ -50,6 +51,7 @@ export function hasCapability(
   operations: OperationsAccessState = { status: 'unavailable' },
 ) {
   if (typeof capability === 'string') return hasPermission(profile, capability)
+  if ('fellowshipResponsibility' in capability) return profile !== null && operations.status === 'available' && operations.snapshot.responsibilities.some(r=>r.orgUnit.kind==='fellowship')
   if (hasPermission(profile, capability.global)) return true
   return operations.status === 'available'
     && (Boolean(capability.responsibilities && operations.snapshot.responsibilities.length)
@@ -82,9 +84,11 @@ export function firstAuthorizedAdminRoute(
   operations: OperationsAccessState,
   dsrEnabled = false,
   donationSandboxEnabled = false,
+  serviceDutiesEnabled = false,
 ) {
   if (hasPermission(profile, '*')) return '/'
   const routes = [
+    ...(serviceDutiesEnabled ? ['/operations/service'] : []),
     '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', '/content/bulletins/investigations', '/campaigns',
     '/operations/meetings', '/operations/resources', '/operations/reservations',
     '/memberships', '/users', '/access', '/service-principals', '/audit', '/operations/media-sync',

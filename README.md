@@ -122,3 +122,18 @@ Production builds enable the Sandbox workspace only when repository variable
 `DONATION_SANDBOX_ENABLED` is exactly `true`. Set it only after backend/gateway,
 permissions and runtime configuration are verified. This flag enables only the
 Admin testing UI, never production bank credentials or Website giving.
+
+## Service roster workflow (feature branch)
+
+`VITE_SERVICE_DUTIES_ENABLED=true` exposes `/operations/service` to current
+fellowship responsible members. The workflow uses a display-time-zone calendar
+month, grouped occurrences, shared Drawer/SearchableSelect controls, draft-only
+creation, atomic publication and an explicit previous-month template preview.
+Copies never overwrite occupied occurrences. Published changes take effect
+immediately. Missing-person counts cover created duties only; overlap warnings
+cover the loaded fellowship month, not all church schedules.
+
+Requires Operations migrations 016/017 and its enabled service feature, the
+matching canonical client and Gateway routes. This branch still uses the local
+preview tarball; replace it with the released package before production rollout.
+See [design and validation](docs/design/service-roster-workflow-20261005.md).

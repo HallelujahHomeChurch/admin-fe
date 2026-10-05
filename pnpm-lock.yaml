@@ -24,8 +24,8 @@ importers:
         specifier: 1.0.30
         version: 1.0.30
       '@hallelujahhomechurch/operations-client':
-        specifier: file:vendor/operations-client-service-preview.tgz
-        version: file:vendor/operations-client-service-preview.tgz
+        specifier: file:vendor/operations-client-workflow-preview.tgz
+        version: file:vendor/operations-client-workflow-preview.tgz
       '@hallelujahhomechurch/preferences':
         specifier: 1.0.26
         version: 1.0.26
@@ -301,8 +301,8 @@ packages:
   '@hallelujahhomechurch/hhc-web-client@1.0.30':
     resolution: {integrity: sha512-SLEfQQfu0jxxEULXOj1OH9DsQ/wxYnxv8AlxBlkrx+kRBBoNLZt7J8/ToB5AbjSEQ/lE3x3tiA1h/dHZtxmtNA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.30/80ae13409c009726f15a631ea212c904b3a9c72d}
 
-  '@hallelujahhomechurch/operations-client@file:vendor/operations-client-service-preview.tgz':
-    resolution: {integrity: sha512-nZfduOPcKJ9KVn/q/CBjjSvv1tSghIwydHyUq/9YpQVo/h84zFCZFUoqfaSBehAIpI+ngNarY+4+waJVyOd5mg==, tarball: file:vendor/operations-client-service-preview.tgz}
+  '@hallelujahhomechurch/operations-client@file:vendor/operations-client-workflow-preview.tgz':
+    resolution: {integrity: sha512-vCIKN0g4qLzj3LiUlFoVfugYOdQIIWfIwl4/JMMA8GGC5+MnnYztfJvgdhdl9wGHuaCkdKtwNAzaGwZOrXilTw==, tarball: file:vendor/operations-client-workflow-preview.tgz}
     version: 1.0.32
 
   '@hallelujahhomechurch/preferences@1.0.26':
@@ -2087,7 +2087,7 @@ snapshots:
     dependencies:
       openapi-fetch: 0.15.2
 
-  '@hallelujahhomechurch/operations-client@file:vendor/operations-client-service-preview.tgz':
+  '@hallelujahhomechurch/operations-client@file:vendor/operations-client-workflow-preview.tgz':
     dependencies:
       '@hallelujahhomechurch/account-client': file:vendor/account-client-service-preview.tgz
       openapi-fetch: 0.15.2

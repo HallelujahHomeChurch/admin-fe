@@ -1,6 +1,6 @@
 # 服事表管理：三顧問審查與實作基準
 
-日期：2026-10-05。狀態：設計審查完成；下列新增功能尚未實作。
+日期：2026-10-05。狀態：API／client／Admin／Gateway 本機實作完成；PR／CI 與視覺驗收另列。
 
 ## 目標與邊界
 
@@ -109,6 +109,15 @@ teamId、month、displayTimeZone。切換立即清除舊 editor；所有非同�
 新 migration 包含治理／DSR 範圍與回復考量；Gateway 三個 host 補 exact path、POST whitelist
 及 protected route smoke。feature flags 保持預設關閉，local tarball 不當作已發布套件。
 
+## 沿用上月與場次範本（使用者追加同意）
+
+月份工具列可載入上月班表。預設依同一 meeting 的場次順序對應，使用整個目標月份
+決定序號，再排除已過期或已有安排的場次；額外場次沿用最後一場。
+也可選上月某一場作為同聚會其他空白場次的範本。確認前逐項預覽日期、任務與人選。
+預設只複製任務、人選留空；可勾選保留仍在有效候選名單的人員。
+使用原子 drafts endpoint（上限 100），網路重試沿用 key，伺服器再檢查目標未被其他管理者排班。
+這是既有班表當作範本，未新增獨立命名範本庫或自動排班演算法。
+
 ## 手機管理可行性
 
 架構上適合擴充：Team 已有 canManage，API 已有管理命令與同團契 candidates，
@@ -142,3 +151,15 @@ Web 與 SecureStore 登入儲存層各自保留；native command 改用 canonica
 DB integration 只用新建 disposable DB，執行 race suite。Admin 執行 test:run、lint、build，
 共用套件執行相關 build/lint/tests/contract checks，Gateway 執行路由與 runtime smoke。
 PR／CI／merge／release／正式 migration／實機與推播驗收各自報告，不以設計審查代替。
+
+## 本機驗證記錄與未完成界線
+
+- Operations 完整 PostgreSQL Go race suite、migration／DSR／治理及 OpenAPI contract 通過。
+- 已補 publish vs edit/cancel/publish 真實 DB 並發、同 key 並发建立、100/101 上限與草稿 push eligibility。
+- Admin 完整測試 834 項通過（--maxWorkers=2）；lint、build 通過。預設併行執行曾有既有 App 測試逾時並影響下一例，降低 worker 後完整通過，未放寬 timeout。
+- operations-client build/lint 與 16 tests 通過；Gateway Go tests 與三 host runtime smoke 通過。
+- 瀏覽器預覽的文字／DOM載入已觀察，但 screenshot/CDP 互動未成功完成；
+  後續 browser security 明確回報使用者拒絕 localhost:5215 存取，已停止所有頁面操作，未繞過。
+  因此桌機／iPad／窄螢幕的實際視覺與鍵盤操作驗收仍未完成。
+- 本機 preview 使用合成資料；不作真實登入、API部署或通知送達證據。
+- 無 merge、release、正式 migration 或手機管理實作；原有 worktrees 均保留。
