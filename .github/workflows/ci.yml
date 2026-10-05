@@ -7,6 +7,11 @@ permissions:
   contents: read
   packages: read
 
+# Only newer commits in the same PR supersede verification. Manual runs are unique.
+concurrency:
+  group: admin-fe-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -41,6 +46,7 @@ jobs:
       - run: corepack pnpm test:run
       - run: corepack pnpm lint
       - run: corepack pnpm build
+      - run: ./scripts/test-ci-concurrency.sh
       - run: ./scripts/test-pnpm-cache-policy.sh
       - run: ./scripts/test-release-policy.sh
       - run: az bicep build --file infra/main.bicep --stdout >/dev/null
