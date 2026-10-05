@@ -135,6 +135,14 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
+  private retentionPolicy = {retentionDays:30,revision:1,activatedAt:null as string|null}
+  getRecordingRetentionPolicy: CmsApi['getRecordingRetentionPolicy'] = async () => ({...this.retentionPolicy})
+  previewRecordingRetentionPolicy: CmsApi['previewRecordingRetentionPolicy'] = async (retentionDays) => ({previewId:crypto.randomUUID(),retentionDays,revision:this.retentionPolicy.revision,evaluatedAt:new Date().toISOString(),affectedCount:0,affectedBytes:0})
+  updateRecordingRetentionPolicy: CmsApi['updateRecordingRetentionPolicy'] = async (input) => {
+    if(input.expectedRevision!==this.retentionPolicy.revision)throw new CmsApiError(409,'conflict','Preview again')
+    this.retentionPolicy={retentionDays:input.retentionDays,revision:input.expectedRevision+1,activatedAt:new Date().toISOString()}
+    return {...this.retentionPolicy}
+  }
   readonly legal: CmsApi['legal'] | undefined = undefined
   listRecordings = mockRecordings.listRecordings
   listRecordingCovers = mockRecordings.listRecordingCovers

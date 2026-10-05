@@ -11,6 +11,7 @@ import { recordingLabels } from './labels'
 import { editorLabels } from './editor-labels'
 import { RecordingFilePicker } from './RecordingFilePicker'
 import { rememberRecordingFile } from './pending-file'
+import { RecordingRetentionSettings } from './RecordingRetentionSettings'
 
 export function RecordingListPage() {
   const { cmsApi, profile } = useAuth()
@@ -61,7 +62,11 @@ export function RecordingListPage() {
 
   return <section className="page-stack cms-list-page">
     <h1 className="sr-only">{labels.title}</h1>
-    <div className="list-toolbar"><div className="toolbar-left" /><div className="toolbar-actions">{hasPermission(profile,'cms:recordings:investigate') ? <Button variant="secondary" onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}{canWrite ? <Button onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" />{labels.create}</Button> : null}</div></div>
+    <div className="list-toolbar"><div className="toolbar-left" /><div className="toolbar-actions">
+      {canWrite ? <RecordingRetentionSettings onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
+      {hasPermission(profile,'cms:recordings:investigate') ? <Button variant="secondary" onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}
+      {canWrite ? <Button onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" />{labels.create}</Button> : null}
+    </div></div>
     {error ? <div className="error-notice" role="alert">{labels.loadError} <Button size="sm" variant="outline" onPress={() => {setLoading(true); setRetry((value) => value + 1)}}>{labels.reload}</Button></div> : null}
     <DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('date', labels.uploadedAt)}{header('name', labels.name)}{header('status', labels.status)}{header('expires', labels.expires)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
       {sorted.map((record) => <tr key={record.id}><td>{record.uploadedAt ? new Date(record.uploadedAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}) : t.pendingCompletion}</td><td data-column-kind="primary"><strong>{record.title}</strong></td><td><StatusBadge tone={record.status === 'published' ? 'success' : 'neutral'}>{record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now() ? t.expired : labels[record.status]}</StatusBadge></td><td>{record.expiresAt?new Date(record.expiresAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}):t.pendingCompletion}</td><td><Link className="table-row-action" to={`/content/recordings/${record.id}`}>{labels.open}</Link>{hasPermission(profile,'cms:recordings:investigate') ? <Link className="table-row-action" to={`/content/recordings/investigations?recordingId=${encodeURIComponent(record.id)}`}>{messages.investigate}</Link> : null}</td></tr>)}
