@@ -1,5 +1,5 @@
 import { Button, DataTableFrame, Modal, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
-import { Plus } from 'lucide-react'
+import { Plus, ScanSearch } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
@@ -61,10 +61,10 @@ export function RecordingListPage() {
 
   return <section className="page-stack cms-list-page">
     <h1 className="sr-only">{labels.title}</h1>
-    <div className="list-toolbar"><div className="toolbar-left" /><div className="toolbar-actions">{canWrite ? <Button onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" />{labels.create}</Button> : null}</div></div>
+    <div className="list-toolbar"><div className="toolbar-left" /><div className="toolbar-actions">{hasPermission(profile,'cms:recordings:investigate') ? <Button variant="secondary" onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}{canWrite ? <Button onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" />{labels.create}</Button> : null}</div></div>
     {error ? <div className="error-notice" role="alert">{labels.loadError} <Button size="sm" variant="outline" onPress={() => {setLoading(true); setRetry((value) => value + 1)}}>{labels.reload}</Button></div> : null}
     <DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('date', labels.uploadedAt)}{header('name', labels.name)}{header('status', labels.status)}{header('expires', labels.expires)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
-      {sorted.map((record) => <tr key={record.id}><td>{record.uploadedAt ? new Date(record.uploadedAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}) : t.pendingCompletion}</td><td data-column-kind="primary"><strong>{record.title}</strong></td><td><StatusBadge tone={record.status === 'published' ? 'success' : 'neutral'}>{record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now() ? t.expired : labels[record.status]}</StatusBadge></td><td>{record.expiresAt?new Date(record.expiresAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}):t.pendingCompletion}</td><td><Link className="table-row-action" to={`/content/recordings/${record.id}`}>{labels.open}</Link></td></tr>)}
+      {sorted.map((record) => <tr key={record.id}><td>{record.uploadedAt ? new Date(record.uploadedAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}) : t.pendingCompletion}</td><td data-column-kind="primary"><strong>{record.title}</strong></td><td><StatusBadge tone={record.status === 'published' ? 'success' : 'neutral'}>{record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now() ? t.expired : labels[record.status]}</StatusBadge></td><td>{record.expiresAt?new Date(record.expiresAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}):t.pendingCompletion}</td><td><Link className="table-row-action" to={`/content/recordings/${record.id}`}>{labels.open}</Link>{hasPermission(profile,'cms:recordings:investigate') ? <Link className="table-row-action" to={`/content/recordings/investigations?recordingId=${encodeURIComponent(record.id)}`}>{messages.investigate}</Link> : null}</td></tr>)}
       {!loading && !error && !records.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.noRecords}</td></tr> : null}
     </tbody></table></DataTableFrame>
     <Modal isOpen={creating} onOpenChange={(open) => { if (!busy) { setCreating(open); if (!open) createKey.current = crypto.randomUUID() } }}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{labels.create}</Modal.Heading></Modal.Header><Modal.Body className="modal-form-grid">

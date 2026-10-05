@@ -278,6 +278,7 @@ export class MockCmsApi {
   }
   async getBulletinWatermarkInvestigation(_id: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkInvestigation> { throw new CmsApiError(404, 'not_found', 'No synthetic investigation') }
   async lookupBulletinWatermark(_code: string, _signal?: AbortSignal): Promise<import('./cms-api').BulletinWatermarkLookup> { throw new CmsApiError(404, 'watermark_not_found', 'No synthetic issuance record') }
+  async lookupRecordingWatermark(_input: import('./cms-api').RecordingWatermarkLookupInput, _signal?: AbortSignal): Promise<import('./cms-api').RecordingWatermarkLookup> { throw new CmsApiError(404, 'watermark_not_found', 'No synthetic issuance record') }
   async listBulletins(params: { page?: number; pageSize?: number; status?: BulletinStatus; query?: string; signal?: AbortSignal } = {}) {
     const query = params.query?.toLocaleLowerCase()
     const filtered = bulletins.filter((item) => (!params.status || item.status === params.status) && (!query || String(item.issueNumber).includes(query) || item.versions.some((version) => `${version.title} ${version.subtitle}`.toLocaleLowerCase().includes(query))))

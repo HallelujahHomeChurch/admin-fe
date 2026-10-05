@@ -51,6 +51,7 @@ describe('canonical Admin access control', () => {
       '/content/news': 'cms:news:read',
       '/content/bulletins': 'cms:bulletins:read',
       '/content/bulletins/investigations': 'cms:bulletins:investigate',
+      '/content/recordings/investigations': 'cms:recordings:investigate',
       '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
       '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
       '/operations/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
