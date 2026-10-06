@@ -1,3 +1,6 @@
+// Enabled only after the recording privacy notice and CMS trace rollout.
+export const recordingTraceEnabled = import.meta.env.VITE_RECORDING_WATERMARK_TRACE_ENABLED === 'true'
+
 export type RuntimeConfig = {
   accountApiBaseUrl: string
 	accountSiteUrl: string

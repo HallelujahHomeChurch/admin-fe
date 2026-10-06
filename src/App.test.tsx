@@ -57,6 +57,12 @@ afterEach(() => {
 })
 
 describe('App', () => {
+  it('keeps recording investigations unavailable until the privacy rollout is enabled', async () => {
+    window.history.pushState({}, '', '/content/recordings/investigations')
+    render(<App config={{mockApi: true}} />)
+    expect(await screen.findByRole('heading', {name: 'Access denied'})).toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: 'Look up'})).not.toBeInTheDocument()
+  })
   it('keeps Sandbox navigation and checkout disabled by default', async () => {
     window.history.pushState({}, '', '/donations/sandbox')
     render(<App config={{mockApi: true}} />)
