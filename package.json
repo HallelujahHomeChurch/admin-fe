@@ -42,6 +42,11 @@
     "react-easy-crop": "^6.2.3",
     "react-router-dom": "^7.18.1"
   },
+  "pnpm": {
+    "overrides": {
+      "source-map-js": "1.2.2"
+    }
+  },
   "devDependencies": {
     "@sentry/vite-plugin": "5.4.0",
     "@tailwindcss/vite": "^4.3.2",
