@@ -140,14 +140,14 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   }, [record?.status,titleDirty,editable,validTitle,busy,saveFailed,saveDetails])
 
   const refreshMedia = useCallback(async (signal: AbortSignal) => {
-    let value = await cmsApi.getRecording(recordingId,signal)
+    let value: AdminRecording = await cmsApi.getRecording(recordingId,signal)
     const {source:nextSource,mediaPackage:nextPackage} = await readMedia(value,signal)
     if (nextSource?.state === 'ready' || nextPackage?.state === 'ready') value = await cmsApi.getRecording(recordingId,signal)
     if (signal.aborted) return
     setSource(nextSource); setMediaPackage(nextPackage)
     // Media projection does not change the metadata version; preserve in-flight edits.
     const current = recordRef.current
-    if (current) applyMetadata({...current,sourceId:value.sourceId,packageId:value.packageId,readyAt:value.readyAt,uploadedAt:value.uploadedAt,expiresAt:value.expiresAt})
+    if (current) applyMetadata({...current,sourceId:value.sourceId,packageId:value.packageId,readyAt:value.readyAt,uploadedAt:value.uploadedAt,expiresAt:value.expiresAt,processingProgress:value.processingProgress})
   }, [cmsApi,recordingId,readMedia,applyMetadata])
 
   const upload = useCallback(async (file: File) => {
