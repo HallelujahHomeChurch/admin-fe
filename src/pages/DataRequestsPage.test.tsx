@@ -531,6 +531,15 @@ it('shows queue next step, waiting time and assignee fallback', async () => {
   expect(within(row).getByText(/Waiting:/)).toBeInTheDocument()
 })
 
+it('shows required reader datasets and distinguishes unconfirmed coverage', async () => {
+  api.getDSRRequest.mockResolvedValue({ ...request, status: 'action_required', executions: [{ owner: 'website_watermark', action: 'erase', status: 'failed', attempt_count: 1, last_error_code: 'DSR_READER_COVERAGE_REQUIRED', result_summary: { required_datasets: ['bulletin_reader_note', 'bulletin_reader_progress'], covered_datasets: ['bulletin_reader_note'] } }] })
+  renderPage()
+  await openRequest()
+  expect(screen.getByText('Private notes: Confirmed')).toBeInTheDocument()
+  expect(screen.getByText('Reading progress: Not confirmed')).toBeInTheDocument()
+  expect(screen.getByText('Reader dataset coverage needs verification')).toBeInTheDocument()
+})
+
 it('shows checked scope, public reply and exceptions while keeping raw codes in diagnostics', async () => {
   api.getDSRRequest.mockResolvedValue({ ...request, status: 'completed', executions: [{ owner: 'website_manual', action: 'erase', status: 'not_applicable', attempt_count: 1, result_summary: { review_scope: 'Archived website records', public_response: 'Legal retention applies to the listed records.', reason_codes: ['DSR_REQUEST_OUT_OF_SCOPE'] } }], events: [{ actor_type: 'administrator', action: 'execution_resolved', reason_code: 'DSR_WEBSITE_ERASURE_APPLIED', created_at: request.submitted_at }] })
   renderPage()

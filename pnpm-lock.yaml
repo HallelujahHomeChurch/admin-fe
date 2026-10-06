@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  source-map-js: 1.2.2
+
 importers:
 
   .:
@@ -12,23 +15,23 @@ importers:
         specifier: 1.0.38
         version: 1.0.38
       '@hallelujahhomechurch/donation-client':
-        specifier: 1.0.32
-        version: 1.0.32
+        specifier: 1.0.37
+        version: 1.0.37
       '@hallelujahhomechurch/donation-ui':
-        specifier: 1.0.32
-        version: 1.0.32(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 1.0.37
+        version: 1.0.37(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@hallelujahhomechurch/hhc-web-client':
-        specifier: 1.0.36
-        version: 1.0.36
+        specifier: 1.0.37
+        version: 1.0.37
       '@hallelujahhomechurch/operations-client':
-        specifier: 1.0.35
-        version: 1.0.35
+        specifier: 1.0.37
+        version: 1.0.37
       '@hallelujahhomechurch/preferences':
-        specifier: 1.0.26
-        version: 1.0.26
+        specifier: 1.0.37
+        version: 1.0.37
       '@hallelujahhomechurch/ui':
-        specifier: 1.0.27
-        version: 1.0.27(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 1.0.37
+        version: 1.0.37(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@internationalized/date':
         specifier: 3.12.3
         version: 3.12.3
@@ -65,6 +68,9 @@ importers:
       opencc-js:
         specifier: 1.4.1
         version: 1.4.1
+      pdfjs-dist:
+        specifier: 6.3.289
+        version: 6.3.289
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -282,38 +288,32 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@hallelujahhomechurch/account-client@1.0.35':
-    resolution: {integrity: sha512-s6bbY8n2t/hByYSUYwI+HKrine0lxacHnHurgMWnu8v/cuEYZT90blMblllogP5zRTs1QH95a5W9j6k/CTHg9w==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.35/4761ddbd3eaa2fe48c12a3268fa386f0e048ef73}
+  '@hallelujahhomechurch/account-client@1.0.37':
+    resolution: {integrity: sha512-jPaMVW4HQ7TrFL0GAFmyTxRPhqn6b6mP7GLpmNnG8vQONmISRs1yI89M9NlhbJjfPXb3M7V7hp+piXzhGCuecg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.37/fc47d0893d00b8d7260c7c25839a2e4e7f8c60be}
 
   '@hallelujahhomechurch/account-client@1.0.38':
     resolution: {integrity: sha512-jpzHovC8TPE2V6E+D1LPRxxp9kAK1F1PzyXymy/GeUeLXE6MGPMbmS2iyXmbQdnGS+oKRnzGAz986rJiOBf2Ig==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.38/d44d4bd20475e5a4a0b5b58b764834bbd1617165}
 
-  '@hallelujahhomechurch/donation-client@1.0.32':
-    resolution: {integrity: sha512-L/Ll9wTM3L8dNUsjlpH51y7bGJPEjCUkYA5uZ2nso9ZmFlkAtKEsTckVyyOsaSAvmnhSkGLeqe7wZnKBngk5YQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/donation-client/1.0.32/5ddeb4345842c3486189faa41e623dbe547902ed}
+  '@hallelujahhomechurch/donation-client@1.0.37':
+    resolution: {integrity: sha512-7IbfouX0ca1Ac4GgBB55YO3NH1/Xy4KT6TcigUzWs9SeTJ3juTOy3RU/VR3xB3eD0/o99oij20SLEJHxgJXNYw==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/donation-client/1.0.37/79deb09e81e528579cf0f086d9a7c139a2562e08}
 
-  '@hallelujahhomechurch/donation-ui@1.0.32':
-    resolution: {integrity: sha512-5r8oZvpQ7M7nkS1whlMGFyaE6ehAUXwrIznTL1ZW9tu+o+xKBWM2gff9BqiQoosHaVLk6EfmRcij3ogdIs+DgA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/donation-ui/1.0.32/5cafe9c8a743321f2c777dc0d741d79d1dc8af20}
+  '@hallelujahhomechurch/donation-ui@1.0.37':
+    resolution: {integrity: sha512-AcEVq9XfcUb0iqk+Nwjp0UkJqYJ5fNg2+tVqOqkE1MkH0VE/4GQbgBLfvFD5vWbsitqEJ42GAluu4rhnWl7xvg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/donation-ui/1.0.37/ed27bf6dde86c425752f5fe44e18914b03144b24}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@hallelujahhomechurch/hhc-web-client@1.0.36':
-    resolution: {integrity: sha512-pCxarsCrSUyJvDFEEYJkZKe++adfGHZOXDmD2+p19HRteJB6dNLYHsf+KCDkPIni3dsPhKepis+1BS+ElpJ8Wg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.36/0d871e0b13eb01251ad0ee2e41eb7efbb5337b68}
+  '@hallelujahhomechurch/hhc-web-client@1.0.37':
+    resolution: {integrity: sha512-RAxG+zPEqMgtDgkN5g5KzTVsPBD5NHnepBAtW9kDy7GQGvmGLhMYvb/JWxtMOkG7EykUBcmylwSjSS2bGwqF6w==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.37/0dba7c2edbe7f6abd95c384edfc5128f8939829e}
 
-  '@hallelujahhomechurch/operations-client@1.0.35':
-    resolution: {integrity: sha512-Xb8262ecWdzcgcJKXHFYgyGR3fN0ICtS54VzeS3xUUOek5E9TwA4PDWGkclzT2INTbwQ3Hea9adOYBGM8aLRyA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/operations-client/1.0.35/e88f93bc725c86f5856ecfbcb220ab252a2f85fb}
+  '@hallelujahhomechurch/operations-client@1.0.37':
+    resolution: {integrity: sha512-TBW7tzdjTm3jlWao+vwVqiAaiwTzdjyrVs6ZH7Lm9WHItK1pdqWP4XQeVne7+5Y2UE3EDNC8xNbhnSjRdciJZg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/operations-client/1.0.37/447748ad7bc64f5a84638c0ceee2532e8ca67191}
 
-  '@hallelujahhomechurch/preferences@1.0.26':
-    resolution: {integrity: sha512-p88X4qRQyG9S0l/GSu08wKnFvJY1bsQGD/kjIZS6miEoUW5rBvdN2UncaTud1X0iJ7sf+L0Ony6Tt81xbzE8Qg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/preferences/1.0.26/204f91150622a2369e94fff9c61861aa504ba2c9}
+  '@hallelujahhomechurch/preferences@1.0.37':
+    resolution: {integrity: sha512-6mpj//pjgxNJFPrDC1gnmkT5U4YHj6vjVOR9l5KdUuFq05RkAtif2PZ3s9idgDqFtRO4TNEsMGWXwebsOpKruA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/preferences/1.0.37/e695773f61f8b3b7a4e03be9f7f4199a99be0ba4}
 
-  '@hallelujahhomechurch/ui@1.0.27':
-    resolution: {integrity: sha512-mlVsOIYpjOmuoleEx8l+YZfK0Wh2Vx9bSEU5ztbsGGeOJLB/IbYJ68npYbMxwbDAMqo8TmDCKlxaI1Dt4/uftg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.0.27/f5d55a66dbe9402ff4d65b838d6bf09bec9fcb1d}
-    peerDependencies:
-      react: ^19.0.0
-      react-dom: ^19.0.0
-
-  '@hallelujahhomechurch/ui@1.0.32':
-    resolution: {integrity: sha512-K9GXYtX6vMybTqPIKa1GNtyCibb0bHWoIlRPU+ZNHaUeNoo3GvldJXRqfgjjRT1vPu1UeYYICkexSgkihbGFAA==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.0.32/f383274e6e91522564c4bf62ebc55425cfd7e755}
+  '@hallelujahhomechurch/ui@1.0.37':
+    resolution: {integrity: sha512-8Zhg4124TZepfcyruGfaLEugDxtVK5miWmcSlxh6AXVvMsn6PfsCAP0qQ6yiP8+L1ctbV1ZiielUdla1v9ENJg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.0.37/6b5bf5d9f3ec2eb6a4171942d98d53dcc4afa30b}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -345,6 +345,76 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@napi-rs/canvas-android-arm64@1.0.10':
+    resolution: {integrity: sha512-0sDMvme+7fj6bHERUaBs5SvEyWaORc91VUkaB4RrtG7p6dBrBNGy1of8cyEKDxygd1FlHtW+Thunj8lSixzY7A==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [android]
+
+  '@napi-rs/canvas-darwin-arm64@1.0.10':
+    resolution: {integrity: sha512-pdHL1TEfFMrnchRYqmPWXKN7hR4XtOYmzJqnh4XhpfWD4/eeSokOGVzrdFP/iQ3sfr2rf0939gOGq9uCp8BGmg==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@napi-rs/canvas-darwin-x64@1.0.10':
+    resolution: {integrity: sha512-iuuk5plGxAcxurxv2ycF2yR20y5zvaBZ4heQdhPpg3EMFD21PhlY1V+YwSRmYRWzbvKL474UYdw3WIg2qfafyw==}
+    engines: {node: '>= 10'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@napi-rs/canvas-linux-arm-gnueabihf@1.0.10':
+    resolution: {integrity: sha512-kH7GFR5Unpm77pKSEsmkqvzeQCRD7/MQ7upmeLLjg4XpQ62dX/R6THFsp6vkF1Pkco2aKUq9KhoLM4W5twdk7g==}
+    engines: {node: '>= 10'}
+    cpu: [arm]
+    os: [linux]
+
+  '@napi-rs/canvas-linux-arm64-gnu@1.0.10':
+    resolution: {integrity: sha512-0/Hj7IwM9pmzdwxiqkp4YLJ8dKqASBrWQ3Y7dWUSU/4dgvCL9O6YNvX7xVUJjonQvdD3IE9ESS/nXa5srQqoVw==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [linux]
+
+  '@napi-rs/canvas-linux-arm64-musl@1.0.10':
+    resolution: {integrity: sha512-fmjKM0P2MLF9O6XzCQsRjhB+jlLzaf6tFQU36hMPMsYup+VThYvpjjhqNLOc/Ee3tHUE3r13H2BSJx/yXz4pFA==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [linux]
+
+  '@napi-rs/canvas-linux-riscv64-gnu@1.0.10':
+    resolution: {integrity: sha512-O/BUrGwrs3pVP9PpD/3++ZiOpjHMJlmiB7aBgswP8rbe4egPfiFkFxmcCczoLvZa72TaQX5lJ8Udedb6rc/Hvg==}
+    engines: {node: '>= 10'}
+    cpu: [riscv64]
+    os: [linux]
+
+  '@napi-rs/canvas-linux-x64-gnu@1.0.10':
+    resolution: {integrity: sha512-48HkZPQeAN/R+9NPpY64tceoyCUW5xYYtHKZnC+BG11qiihXJCbH+xfbgGU+OdYp1Q4s84HDl9ILU0KBK6SBOQ==}
+    engines: {node: '>= 10'}
+    cpu: [x64]
+    os: [linux]
+
+  '@napi-rs/canvas-linux-x64-musl@1.0.10':
+    resolution: {integrity: sha512-QYHVi7WZ9v+Wm9OQyHLMTnJ8QiBPVX94BgbCHFJC/4bCFMfvX7fRzo4FJPgkRP0ISz3ulYNow/FCbQOPjzhYjg==}
+    engines: {node: '>= 10'}
+    cpu: [x64]
+    os: [linux]
+
+  '@napi-rs/canvas-win32-arm64-msvc@1.0.10':
+    resolution: {integrity: sha512-bWK+YajM/8sL0mMgLtug2s063FVBPzFV4QAn987CQomMKlmzrBY6Trz43KY+24hq7IOa3qNhUAgP/XMEF50ZEQ==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@napi-rs/canvas-win32-x64-msvc@1.0.10':
+    resolution: {integrity: sha512-9WtzW85PaIhtB27iXaR/9RrLCqHLbqD3Z8Q+kh17NjFxwQXFXU5vWbYH4vEH+drM307TTyK3hidZgpt09G5T3g==}
+    engines: {node: '>= 10'}
+    cpu: [x64]
+    os: [win32]
+
+  '@napi-rs/canvas@1.0.10':
+    resolution: {integrity: sha512-V+qptzsGnPMFxEbhwc6eDNMe5eDrfiBIp8qGpuRjAVIX4Kn2zxvwQ1Xco6Fwe+3tYIe3iLW8LM9D+SvjyJhqbQ==}
+    engines: {node: '>= 10'}
 
   '@napi-rs/wasm-runtime@1.2.0':
     resolution: {integrity: sha512-kDoONqMa+VnZ4vvvu/ZUurpJ4gkZU57e7g69qpNgWhYcZFPUHZM2CEMKm+cG6ufDVALbjMvfmMjFVqaK7uEMnA==}
@@ -1511,6 +1581,10 @@ packages:
   pathe@2.0.3:
     resolution: {integrity: sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w==}
 
+  pdfjs-dist@6.3.289:
+    resolution: {integrity: sha512-ZHjSVpDa3D6izMq8/04lvkhkATUmL9px6ChPaXc1k6nU2Mrhlg1/7F0bdUqCwUjw3NsPTfPZsMDUU6ZIcRaeQw==}
+    engines: {node: '>=22.13.0 || >=24'}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -1661,8 +1735,8 @@ packages:
   siginfo@2.0.0:
     resolution: {integrity: sha512-ybx0WO1/8bSBLEWXZvEd7gMW3Sn3JFlW3TvX1nREbDLRNQNaeNN8WK0meBwPdAaOI7TtRRRJn/Es1zhrrCHu7g==}
 
-  source-map-js@1.2.1:
-    resolution: {integrity: sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==}
+  source-map-js@1.2.2:
+    resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
 
   stackback@0.0.2:
@@ -2068,42 +2142,33 @@ snapshots:
   '@floating-ui/utils@0.2.12':
     optional: true
 
-  '@hallelujahhomechurch/account-client@1.0.35': {}
+  '@hallelujahhomechurch/account-client@1.0.37': {}
 
   '@hallelujahhomechurch/account-client@1.0.38': {}
 
-  '@hallelujahhomechurch/donation-client@1.0.32':
+  '@hallelujahhomechurch/donation-client@1.0.37':
     dependencies:
       openapi-fetch: 0.15.2
 
-  '@hallelujahhomechurch/donation-ui@1.0.32(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@hallelujahhomechurch/donation-ui@1.0.37(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
-      '@hallelujahhomechurch/donation-client': 1.0.32
-      '@hallelujahhomechurch/ui': 1.0.32(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@hallelujahhomechurch/donation-client': 1.0.37
+      '@hallelujahhomechurch/ui': 1.0.37(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
 
-  '@hallelujahhomechurch/hhc-web-client@1.0.36':
+  '@hallelujahhomechurch/hhc-web-client@1.0.37':
     dependencies:
       openapi-fetch: 0.15.2
 
-  '@hallelujahhomechurch/operations-client@1.0.35':
+  '@hallelujahhomechurch/operations-client@1.0.37':
     dependencies:
-      '@hallelujahhomechurch/account-client': 1.0.35
+      '@hallelujahhomechurch/account-client': 1.0.37
       openapi-fetch: 0.15.2
 
-  '@hallelujahhomechurch/preferences@1.0.26': {}
+  '@hallelujahhomechurch/preferences@1.0.37': {}
 
-  '@hallelujahhomechurch/ui@1.0.27(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
-    dependencies:
-      '@internationalized/date': 3.12.3
-      input-otp: 1.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      lucide-react: 1.47.0(react@19.2.7)
-      react: 19.2.7
-      react-aria-components: 1.21.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      react-dom: 19.2.7(react@19.2.7)
-
-  '@hallelujahhomechurch/ui@1.0.32(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@hallelujahhomechurch/ui@1.0.37(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@internationalized/date': 3.12.3
       input-otp: 1.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -2146,6 +2211,54 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
+
+  '@napi-rs/canvas-android-arm64@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-darwin-arm64@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-darwin-x64@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-linux-arm-gnueabihf@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-linux-arm64-gnu@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-linux-arm64-musl@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-linux-riscv64-gnu@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-linux-x64-gnu@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-linux-x64-musl@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-win32-arm64-msvc@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas-win32-x64-msvc@1.0.10':
+    optional: true
+
+  '@napi-rs/canvas@1.0.10':
+    optionalDependencies:
+      '@napi-rs/canvas-android-arm64': 1.0.10
+      '@napi-rs/canvas-darwin-arm64': 1.0.10
+      '@napi-rs/canvas-darwin-x64': 1.0.10
+      '@napi-rs/canvas-linux-arm-gnueabihf': 1.0.10
+      '@napi-rs/canvas-linux-arm64-gnu': 1.0.10
+      '@napi-rs/canvas-linux-arm64-musl': 1.0.10
+      '@napi-rs/canvas-linux-riscv64-gnu': 1.0.10
+      '@napi-rs/canvas-linux-x64-gnu': 1.0.10
+      '@napi-rs/canvas-linux-x64-musl': 1.0.10
+      '@napi-rs/canvas-win32-arm64-msvc': 1.0.10
+      '@napi-rs/canvas-win32-x64-msvc': 1.0.10
+    optional: true
 
   '@napi-rs/wasm-runtime@1.2.0(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)':
     dependencies:
@@ -2390,7 +2503,7 @@ snapshots:
       jiti: 2.7.0
       lightningcss: 1.32.0
       magic-string: 0.30.21
-      source-map-js: 1.2.1
+      source-map-js: 1.2.2
       tailwindcss: 4.3.3
 
   '@tailwindcss/oxide-android-arm64@4.3.3':
@@ -2799,7 +2912,7 @@ snapshots:
   css-tree@3.2.1:
     dependencies:
       mdn-data: 2.27.1
-      source-map-js: 1.2.1
+      source-map-js: 1.2.2
 
   css.escape@1.5.1: {}
 
@@ -3130,6 +3243,10 @@ snapshots:
 
   pathe@2.0.3: {}
 
+  pdfjs-dist@6.3.289:
+    optionalDependencies:
+      '@napi-rs/canvas': 1.0.10
+
   picocolors@1.1.1: {}
 
   picomatch@4.0.5: {}
@@ -3138,7 +3255,7 @@ snapshots:
     dependencies:
       nanoid: 3.3.18
       picocolors: 1.1.1
-      source-map-js: 1.2.1
+      source-map-js: 1.2.2
 
   pretty-format@27.5.1:
     dependencies:
@@ -3333,7 +3450,7 @@ snapshots:
 
   siginfo@2.0.0: {}
 
-  source-map-js@1.2.1: {}
+  source-map-js@1.2.2: {}
 
   stackback@0.0.2: {}
 

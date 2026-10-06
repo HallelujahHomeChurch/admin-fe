@@ -1,6 +1,7 @@
 import type {CmsApi} from './cms-api'
 import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
 import { mockRecordings } from './mock-recordings'
+import { createMockOnlineBulletins } from './mock-online-bulletins'
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
   BulletinIssue,
@@ -135,6 +136,7 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
+  readonly onlineBulletins = createMockOnlineBulletins(id => structuredClone(bulletins.find(issue=>issue.id===id)!))
   private retentionPolicy = {retentionDays:30,revision:1,activatedAt:null as string|null}
   getRecordingRetentionPolicy: CmsApi['getRecordingRetentionPolicy'] = async () => ({...this.retentionPolicy})
   previewRecordingRetentionPolicy: CmsApi['previewRecordingRetentionPolicy'] = async (retentionDays) => ({previewId:crypto.randomUUID(),retentionDays,revision:this.retentionPolicy.revision,evaluatedAt:new Date().toISOString(),affectedCount:0,affectedBytes:0})
@@ -379,9 +381,10 @@ export class MockCmsApi {
     localized.workflowStatus = 'waiting_asset_scan'
     return { id: `workflow-${id}-${edition.series}-${edition.locale}`, status: 'waiting_asset_scan' }
   }
-  async unpublishBulletin(id: string, version: number, edition: BulletinEdition) {
+  async unpublishBulletin(id: string, version: number, edition: BulletinEdition, options?:{unpublishOnline:true;onlineVersion:number}) {
     const issue = findBulletin(id)
     if (issue.version !== version) throw new Error('version_conflict')
+    if(options?.unpublishOnline) await this.onlineBulletins.unpublishOnlineBulletin({issueId:id,series:'general',contentLocale:'zh-Hant'},options.onlineVersion,{canonicalVersion:version})
     const localized = issue.versions.find((item) => item.series === edition.series && item.locale === edition.locale)
     if (!localized) throw new Error('not_publishable')
     localized.status = 'unpublishing'
