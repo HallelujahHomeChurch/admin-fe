@@ -23,6 +23,52 @@ vi.mock('react-easy-crop',()=>({default:function MockCropper({onCropComplete}:{o
  return <span>Crop preview</span>
 }}))
 const draft = {id: 'r1', title: 'service', uploadedAt: null, expiresAt: null, featured: false, hidden: false, status: 'draft', version: 1}
+
+it('shows CMS owner-bound progress without requesting uploader capabilities', async () => {
+  const at = new Date(Date.now()-6*60_000).toISOString()
+  api.getRecording.mockResolvedValue({...draft,sourceId:'source-1',processingProgress:{attempt:2,phase:'package_validation',objectsVerified:0,objectsTotal:100,attemptStartedAt:at,phaseStartedAt:at,lastProgressAt:at,heartbeatAt:new Date().toISOString()}})
+  show()
+  expect(await screen.findByText(/0 \/ 100/)).toBeInTheDocument()
+  expect(screen.getByText(/No progress for five minutes/)).toBeInTheDocument()
+  expect(api.getRecordingSource).not.toHaveBeenCalled()
+  expect(api.getRecordingPackage).not.toHaveBeenCalled()
+  expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
+})
+it('updates processing summaries on each poll without overwriting edited metadata',async()=>{
+  const at=new Date().toISOString()
+  const summary={attempt:1,phase:'package_validation' as const,objectsVerified:0,objectsTotal:100,attemptStartedAt:at,phaseStartedAt:at,lastProgressAt:at,heartbeatAt:at}
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId,processingProgress:summary})
+  vi.useFakeTimers()
+  try{
+    await act(async()=>{show()})
+    expect(screen.getByText(/0 \/ 100/)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox'),{target:{value:'Unsaved title'}})
+    api.getRecording.mockResolvedValue({...draft,title:'Server title',sourceId:source.sourceId,processingProgress:{...summary,attempt:2,objectsVerified:10}})
+    await act(()=>vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByText(/10 \/ 100/)).toBeInTheDocument()
+    expect(screen.getByRole('textbox')).toHaveValue('Unsaved title')
+    expect(api.getRecordingSource).not.toHaveBeenCalled()
+    api.getRecording.mockRejectedValueOnce(new Error('temporary network failure'))
+    await act(()=>vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByText(/10 \/ 100/)).toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
+  }finally{vi.useRealTimers()}
+})
+it('restores uploader retry controls when processing becomes failed',async()=>{
+  const at=new Date().toISOString()
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId,processingProgress:{attempt:1,phase:'encoding',attemptStartedAt:at,phaseStartedAt:at,lastProgressAt:at,heartbeatAt:at}})
+  vi.useFakeTimers()
+  try{
+    await act(async()=>{show()})
+    expect(screen.getByText('Encoding')).toBeInTheDocument()
+    api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+    api.getRecordingSource.mockResolvedValue({...source,state:'failed',failureCode:'retry',retryUntil:new Date(Date.now()+86400000).toISOString()})
+    await act(()=>vi.advanceTimersByTimeAsync(5000))
+    expect(screen.getByRole('button',{name:'Retry processing'})).toBeEnabled()
+    expect(screen.queryByText('Encoding')).not.toBeInTheDocument()
+    expect(uploadRecording).not.toHaveBeenCalled()
+  }finally{vi.useRealTimers()}
+})
 const api = {listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function ChangeLocale() {
   const {setLocale} = useLocale()
