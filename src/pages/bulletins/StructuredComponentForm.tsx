@@ -1,13 +1,20 @@
-import {Button,Input,Label,TextField} from '@hallelujahhomechurch/ui'
-import {useState,type ReactNode} from 'react'
+import {AlertDialog,Button,Input,Label,TextField} from '@hallelujahhomechurch/ui'
+import {useRef,useState,type ReactNode} from 'react'
 import {useOnlineCopy} from './online-copy'
 import {newBlock,splitSentence,mergeSentence,type Block,type Component,type Item} from './online-content'
 
+function RemoveButton({label,onRemove}:{label:string;onRemove:()=>void}) {
+  const c=useOnlineCopy(),[open,setOpen]=useState(false)
+  return <><Button size="sm" variant="ghost" onPress={()=>setOpen(true)}>{label}</Button>{open&&<AlertDialog isOpen title={c.remove} description={c.deleteConfirm} confirmLabel={c.remove} cancelLabel={c.stay} onOpenChange={setOpen} onConfirm={()=>{setOpen(false);onRemove()}}/>}</>
+}
+
 function Rows<T>({label,items,onChange,create,identity,children}:{label:string;items:T[];onChange:(items:T[])=>void;create:()=>T;identity:(item:T)=>string;children:(item:T,update:(item:T)=>void,index:number)=>ReactNode}) {
   const c=useOnlineCopy()
+  const root=useRef<HTMLElement>(null)
+  function remove(index:number){onChange(items.filter((_,i)=>i!==index));requestAnimationFrame(()=>{const rows=root.current?.querySelectorAll<HTMLElement>(':scope > .online-array-row');const next=rows?.[Math.min(index,(rows?.length??0)-1)];(next?.querySelector<HTMLElement>('textarea,input,button')??root.current?.querySelector<HTMLElement>(':scope > button'))?.focus()})}
   function move(index:number,delta:number) { const copy=[...items]; [copy[index],copy[index+delta]]=[copy[index+delta]!,copy[index]!];onChange(copy) }
-  return <section className="online-array"><h3>{label}</h3>{items.map((item,index)=><div className="online-array-row" key={identity(item)}>
-    <div className="online-row-actions"><span>{label} {index+1}</span><Button size="sm" variant="ghost" aria-label={`${c.up} ${label} ${index+1}`} isDisabled={index===0} onPress={()=>move(index,-1)}>↑</Button><Button size="sm" variant="ghost" aria-label={`${c.down} ${label} ${index+1}`} isDisabled={index===items.length-1} onPress={()=>move(index,1)}>↓</Button><Button size="sm" variant="ghost" aria-label={`${c.remove} ${label} ${index+1}`} onPress={()=>onChange(items.filter((_,i)=>i!==index))}>{c.remove}</Button></div>
+  return <section ref={root} className="online-array"><h3>{label}</h3>{items.map((item,index)=><div className="online-array-row" key={identity(item)}>
+    <div className="online-row-actions"><span>{label} {index+1}</span><Button size="sm" variant="ghost" aria-label={`${c.up} ${label} ${index+1}`} isDisabled={index===0} onPress={()=>move(index,-1)}>↑</Button><Button size="sm" variant="ghost" aria-label={`${c.down} ${label} ${index+1}`} isDisabled={index===items.length-1} onPress={()=>move(index,1)}>↓</Button><RemoveButton label={`${c.remove} ${label} ${index+1}`} onRemove={()=>remove(index)}/></div>
     {children(item,next=>onChange(items.map((value,i)=>i===index?next:value)),index)}
   </div>)}<Button size="sm" variant="outline" onPress={()=>onChange([...items,create()])}>{c.add} {label}</Button></section>
 }
@@ -16,22 +23,22 @@ export function BlockForm({block,onChange,label}:{block:Block;onChange:(block:Bl
   const c=useOnlineCopy()
   const [offsets,setOffsets]=useState<Record<string,string>>({})
   return <fieldset className="online-block"><legend>{label}</legend>
-    {block.sentences.map((sentence,index)=><div className="online-sentence" key={sentence.id}>
+    {block.sentences.map((sentence,index)=><div className="online-sentence" key={sentence.id} data-edit-sentence={sentence.id}>
       <span className="online-field-hint">{c.sentence} {index+1}</span>
       {sentence.spans.map((span,spanIndex)=><div className="online-span" key={spanIndex}>
         <label className="content-field"><span>{c.span} {spanIndex+1}</span><textarea rows={Math.min(8,Math.max(2,Math.ceil(span.text.length/35)))} value={span.text} maxLength={100000} onChange={e=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.map((p,j)=>j===spanIndex?{...p,text:e.target.value}:p)}:s)})}/></label>
-        <label className="content-field"><span>{c.font}</span><select value={span.fontRole} onChange={e=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.map((p,j)=>j===spanIndex?{...p,fontRole:e.target.value as typeof span.fontRole}:p)}:s)})}>{(['body','scripture','emphasis','reference','foreignText','symbol'] as const).map(role=><option key={role} value={role}>{c[role]}</option>)}</select></label>
-        {sentence.spans.length>1 && <Button size="sm" variant="ghost" onPress={()=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.filter((_,j)=>j!==spanIndex)}:s)})}>{c.remove} {c.span}</Button>}
+        <details><summary>{c.font}</summary><label className="content-field"><span>{c.font}</span><select value={span.fontRole} onChange={e=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.map((p,j)=>j===spanIndex?{...p,fontRole:e.target.value as typeof span.fontRole}:p)}:s)})}>{(['body','scripture','emphasis','reference','foreignText','symbol'] as const).map(role=><option key={role} value={role}>{c[role]}</option>)}</select></label></details>
+        {sentence.spans.length>1 && <RemoveButton label={`${c.remove} ${c.span}`} onRemove={()=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.filter((_,j)=>j!==spanIndex)}:s)})}/>}
       </div>)}
-      <div className="online-row-actions"><Button size="sm" variant="outline" onPress={()=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:[...s.spans,{text:'',fontRole:'body'}]}:s)})}>{c.add} {c.span}</Button>
+      <details><summary>{c.advanced}</summary><div className="online-row-actions"><Button size="sm" variant="outline" onPress={()=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:[...s.spans,{text:'',fontRole:'body'}]}:s)})}>{c.add} {c.span}</Button>
         <TextField value={offsets[sentence.id]??''} onChange={value=>setOffsets({...offsets,[sentence.id]:value})}><Label>{c.splitAt}</Label><Input type="number" min={1} max={Array.from(sentence.spans.map(s=>s.text).join('')).length-1}/></TextField>
         <Button size="sm" variant="outline" isDisabled={!Number.isInteger(Number(offsets[sentence.id])) || Number(offsets[sentence.id])<1 || Number(offsets[sentence.id])>=Array.from(sentence.spans.map(s=>s.text).join('')).length} onPress={()=>onChange(splitSentence(block,index,Number(offsets[sentence.id])))}>{c.split}</Button>
         {index<block.sentences.length-1 && <Button size="sm" variant="outline" onPress={()=>onChange(mergeSentence(block,index))}>{c.merge}</Button>}
-      </div>
+      </div></details>
     </div>)}
     <details><summary>{c.align} / {c.indent}</summary><div className="online-style-fields">
       <label className="content-field"><span>{c.align}</span><select value={block.style.align??'left'} onChange={e=>onChange({...block,style:{...block.style,align:e.target.value as Block['style']['align']}})}>{(['left','center','right','justify'] as const).map(align=><option key={align} value={align}>{c[align]}</option>)}</select></label>
-      {([['indent',c.indent],['firstLineIndent',c.firstIndent],['spaceAfter',c.spacing]] as const).map(([key,title])=><label className="content-field" key={key}><span>{title}</span><input type="number" step="0.1" min={key==='firstLineIndent'?-10:0} max={20} value={block.style[key]} onChange={e=>{if(Number.isFinite(e.target.valueAsNumber))onChange({...block,style:{...block.style,[key]:e.target.valueAsNumber}})}}/></label>)}
+      {([['indent',c.indent],['firstLineIndent',c.firstIndent],['spaceAfter',c.spacing]] as const).map(([key,title])=><label className="content-field" key={key}><span>{title}</span><input type="number" step="any" min={key==='firstLineIndent'?-10:0} max={20} aria-invalid={!Number.isFinite(block.style[key])||block.style[key]<(key==='firstLineIndent'?-10:0)||block.style[key]>20} value={block.style[key]} onChange={e=>{if(Number.isFinite(e.target.valueAsNumber))onChange({...block,style:{...block.style,[key]:e.target.valueAsNumber}})}}/><small className="online-field-hint">{key==='firstLineIndent'?-10:0}–20 em</small>{(block.style[key]<(key==='firstLineIndent'?-10:0)||block.style[key]>20)&&<span role="alert">{c.rangeError}</span>}</label>)}
     </div></details>
   </fieldset>
 }
@@ -42,7 +49,7 @@ function Blocks({blocks,onChange,label}:{blocks:Block[];onChange:(blocks:Block[]
 function Items({items,onChange,label}:{items:Item[];onChange:(items:Item[])=>void;label:string}) {
   const c=useOnlineCopy()
   return <Rows label={label} items={items} onChange={onChange} create={()=>({id:crypto.randomUUID(),blocks:[newBlock(items.at(-1)?.blocks.at(-1))]})} identity={item=>item.id}>{(item,update)=><>
-    {item.title ? <><BlockForm label={c.heading} block={item.title} onChange={title=>update({...item,title})}/><Button size="sm" variant="ghost" onPress={()=>{const {title:_,...rest}=item;update(rest)}}>{c.remove} {c.heading}</Button></> : <Button size="sm" variant="outline" onPress={()=>update({...item,title:newBlock()})}>{c.add} {c.heading}</Button>}
+    {item.title ? <><BlockForm label={c.heading} block={item.title} onChange={title=>update({...item,title})}/><RemoveButton label={`${c.remove} ${c.heading}`} onRemove={()=>{const {title:_,...rest}=item;update(rest)}}/></> : <Button size="sm" variant="outline" onPress={()=>update({...item,title:newBlock()})}>{c.add} {c.heading}</Button>}
     <Blocks label={c.paragraph} blocks={item.blocks} onChange={blocks=>update({...item,blocks})}/>
   </>}</Rows>
 }
@@ -64,9 +71,9 @@ export function StructuredComponentForm({component,onChange,disabled=false}:{com
         {body.subtitle ? <BlockForm label={c.subtitle} block={body.subtitle} onChange={subtitle=>update({...body,subtitle})}/> : <Button variant="outline" size="sm" onPress={()=>update({...body,subtitle:newBlock(body.title)})}>{c.add} {c.subtitle}</Button>}
         {body.header && <>
           <BlockForm label={c.lectureDate} block={body.header.lectureDate} onChange={lectureDate=>update({...body,header:{...body.header!,lectureDate}})}/>
-          <Rows label={c.contributors} items={body.header.contributors} identity={item=>item.name.id} create={()=>({role:'speaker' as const,name:newBlock()})} onChange={contributors=>update({...body,header:{...body.header!,contributors}})}>{(person,change)=><><label className="content-field"><span>{c.kind}</span><select value={person.role} onChange={e=>change({...person,role:e.target.value as typeof person.role})}>{(['speaker','transcriber','editor'] as const).map(role=><option key={role} value={role}>{c[role]}</option>)}</select></label><BlockForm label={c[person.role]} block={person.name} onChange={name=>change({...person,name})}/></>}</Rows>
+          <Rows label={c.headerContributors} items={body.header.contributors} identity={item=>item.name.id} create={()=>({role:'speaker' as const,name:newBlock()})} onChange={contributors=>update({...body,header:{...body.header!,contributors}})}>{(person,change)=><><label className="content-field"><span>{c.kind}</span><select value={person.role} onChange={e=>change({...person,role:e.target.value as typeof person.role})}>{(['speaker','transcriber','editor'] as const).map(role=><option key={role} value={role}>{c[role]}</option>)}</select></label><BlockForm label={c[person.role]} block={person.name} onChange={name=>change({...person,name})}/></>}</Rows>
         </>}
-        <Rows label={c.contributors} items={body.contributors??[]} identity={item=>item.name.id} create={()=>({role:'speaker' as const,name:newBlock()})} onChange={contributors=>update({...body,contributors})}>{(person,change)=><><label className="content-field"><span>{c.kind}</span><select value={person.role} onChange={e=>change({...person,role:e.target.value as typeof person.role})}>{(['speaker','transcriber','editor','author'] as const).map(role=><option key={role} value={role}>{c[role]}</option>)}</select></label><BlockForm label={c[person.role]} block={person.name} onChange={name=>change({...person,name})}/></>}</Rows>
+        <Rows label={c.sectionContributors} items={body.contributors??[]} identity={item=>item.name.id} create={()=>({role:'speaker' as const,name:newBlock()})} onChange={contributors=>update({...body,contributors})}>{(person,change)=><><label className="content-field"><span>{c.kind}</span><select value={person.role} onChange={e=>change({...person,role:e.target.value as typeof person.role})}>{(['speaker','transcriber','editor','author'] as const).map(role=><option key={role} value={role}>{c[role]}</option>)}</select></label><BlockForm label={c[person.role]} block={person.name} onChange={name=>change({...person,name})}/></>}</Rows>
         <Blocks label={c.paragraph} blocks={body.blocks} onChange={blocks=>update({...body,blocks})}/>
       </>
       break

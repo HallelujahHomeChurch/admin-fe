@@ -12,7 +12,8 @@ export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disa
     const evidence=blocks.filter(entry=>!issue.componentId||entry.componentId===issue.componentId)
     const pages=[...new Set(evidence.flatMap(entry=>entry.block.sentences.flatMap(s=>s.source?[s.source.page]:[])))]
     return <section key={key} className="online-review-issue" tabIndex={-1} data-review-index={index}>
-      <h3>{issue.code.replaceAll('_',' ')}</h3><p>{c.sourcePages}: {pages.join(', ')||'—'}</p>
+      <h3>{c[`issue_${issue.code}` as keyof typeof c]??c.reviewRequired}</h3><p>{c.sourcePages}: {pages.join(', ')||'—'}</p>
+      <details><summary>{c.kind}</summary><code>{issue.code}</code></details>
       <details><summary>{c.source}</summary>{evidence.map(entry=><p key={entry.block.id}>{blockText(entry.block)}</p>)}</details>
       {issue.componentId&&<Button size="sm" variant="outline" onPress={()=>onSelect(issue.componentId!)}>{c.edit}</Button>}
       {waivable?<label className="online-review-choice"><input type="checkbox" disabled={disabled} checked={accepted.has(key)} onChange={event=>{

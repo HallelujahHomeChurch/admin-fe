@@ -1,5 +1,7 @@
 import {createHhcWebClient,type BulletinIssue,type OnlineBulletinState,type OnlineBulletinDocument,type components} from '@hallelujahhomechurch/hhc-web-client'
-import {BULLETIN_RENDERER_V1_DIGEST,bulletinBlocks} from '@hallelujahhomechurch/ui'
+import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V2_DIGEST,bulletinBlocks} from '@hallelujahhomechurch/ui'
+
+import {tw2s} from './zh-hans'
 
 // Synthetic UI demo only. Production layout authority lives exclusively in the worker.
 export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
@@ -7,32 +9,51 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
   const revisions=new Map<string,Map<number,components['schemas']['OnlineBulletinHistoricalRevision']>>()
   const response=(data:unknown,status=200)=>new Response(JSON.stringify({data,meta:{},error:status>=400?{code:status===409?'version_conflict':'not_found',message:'Mock operation unavailable'}:null}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
   function save(state:OnlineBulletinState,document:OnlineBulletinDocument) {
-    const history=revisions.get(state.issueId)??new Map();revisions.set(state.issueId,history)
+    const history=revisions.get(state.documentId)??new Map();revisions.set(state.documentId,history)
     const revision=Math.max(0,...history.keys())+1
     const snapshot={documentId:state.documentId,revision,document:structuredClone(document),reviewIssues:[],canonicalMetadata:state.canonicalMetadata,createdBy:'mock-admin',createdAt:new Date().toISOString()}
     history.set(revision,snapshot)
     return snapshot
   }
   return createHhcWebClient({baseUrl:'/api',getAccessToken:()=>null,fetcher:async input=>{
-    const request=input as Request,match=new URL(request.url).pathname.match(/^\/api\/admin\/bulletins\/([^/]+)\/online\/general\/zh-Hant(.*)$/)
+    const request=input as Request,match=new URL(request.url).pathname.match(/^\/api\/admin\/bulletins\/([^/]+)\/online\/general\/(zh-Hant|zh-Hans)(.*)$/)
     if(!match)return response(null,404)
-    const [,issueId,suffix]=match,issue=getIssue(issueId!),edition=issue.versions.find(value=>value.series==='general'&&value.locale==='zh-Hant')
-    if(!edition)return response(null,404)
-    const metadata={title:edition.title,subtitle:edition.subtitle,issueNumber:issue.issueNumber!,date:issue.issueDate}
-    let state=states.get(issueId!)
-    if(!state){state={issueId:issueId!,series:'general',contentLocale:'zh-Hant',canonicalVersion:issue.version,canonicalMetadata:metadata,pdfStatus:edition.status,documentId:'',version:0,draftStatus:'notStarted',baseRevision:null,incomingRevision:null,publishedRevision:null,metadataSyncPending:false,confirmed:false,publishedMetadata:null,local:null,extraction:null,layout:null};states.set(issueId!,state)}
-    state.canonicalVersion=issue.version;state.canonicalMetadata=metadata;state.pdfStatus=edition.status
+    const [,issueId,locale,suffix]=match,issue=getIssue(issueId!),edition=issue.versions.find(value=>value.series==='general'&&value.locale===locale)
+    const key=`${issueId}:${locale}`
+    if(!edition&&!states.has(key)&&suffix!=='/conversions')return response(null,404)
+    const sourceEdition=edition??issue.versions.find(value=>value.series==='general'&&value.locale==='zh-Hant')
+    if(!sourceEdition)return response(null,404)
+    const metadata={title:sourceEdition.title,subtitle:sourceEdition.subtitle,issueNumber:issue.issueNumber!,date:issue.issueDate}
+    let state=states.get(key)
+    if(!state){state={issueId:issueId!,series:'general',contentLocale:locale as 'zh-Hant'|'zh-Hans',canonicalVersion:issue.version,canonicalMetadata:metadata,pdfStatus:edition?.status??'draft',documentId:'',version:0,draftStatus:'notStarted',baseRevision:null,incomingRevision:null,publishedRevision:null,metadataSyncPending:false,confirmed:false,publishedMetadata:null,local:null,extraction:null,layout:null};states.set(key,state)}
+    state.canonicalVersion=issue.version;if(edition)state.canonicalMetadata=metadata;state.pdfStatus=edition?.status??'draft'
     if(request.method==='GET') {
       if(!suffix)return response(state)
       if(suffix==='/source-pdf')return response(null,404)
-      if(suffix==='/revisions'){const before=Number(new URL(request.url).searchParams.get('before'))||Infinity;const items=[...(revisions.get(issueId!)?.values()??[])].filter(row=>row.revision<before).sort((a,b)=>b.revision-a.revision).slice(0,20);return response({documentId:state.documentId,items:items.map(row=>({revision:row.revision,createdBy:row.createdBy,createdAt:row.createdAt,sourceAssetChecksum:row.document.sourceAssetChecksum,layoutValidated:true})),nextBefore:items.length===20?items.at(-1)!.revision:null})}
-      if(/^\/revisions\/\d+$/.test(suffix!)){const value=revisions.get(issueId!)?.get(Number(suffix!.split('/')[2]));return response(value??null,value?200:404)}
-      if(suffix==='/comparison'&&state.local&&state.incomingRevision){const incoming=revisions.get(issueId!)!.get(state.incomingRevision)!,base=revisions.get(issueId!)!.get(state.baseRevision!)!;return response({documentId:state.documentId,version:state.version,canonicalVersion:state.canonicalVersion,baseRevision:state.baseRevision,localRevision:state.local.revision,incomingRevision:state.incomingRevision,units:state.local.document.components.map(local=>({componentId:local.id,blockId:'',base:base.document.components.find(c=>c.id===local.id)??null,local,incoming:incoming.document.components.find(c=>c.id===local.id)??null,suggestion:'conflict'}))})}
+      if(suffix==='/revisions'){const before=Number(new URL(request.url).searchParams.get('before'))||Infinity;const items=[...(revisions.get(state.documentId)?.values()??[])].filter(row=>row.revision<before).sort((a,b)=>b.revision-a.revision).slice(0,20);return response({documentId:state.documentId,items:items.map(row=>({revision:row.revision,createdBy:row.createdBy,createdAt:row.createdAt,sourceAssetChecksum:row.document.sourceAssetChecksum,layoutValidated:true})),nextBefore:items.length===20?items.at(-1)!.revision:null})}
+      if(/^\/revisions\/\d+$/.test(suffix!)){const value=revisions.get(state.documentId)?.get(Number(suffix!.split('/')[2]));return response(value??null,value?200:404)}
+      if(suffix==='/comparison'&&state.local&&state.incomingRevision){const incoming=revisions.get(state.documentId)!.get(state.incomingRevision)!,base=revisions.get(state.documentId)!.get(state.baseRevision!)!;return response({documentId:state.documentId,version:state.version,canonicalVersion:state.canonicalVersion,baseRevision:state.baseRevision,localRevision:state.local.revision,incomingRevision:state.incomingRevision,units:state.local.document.components.map(local=>({componentId:local.id,blockId:'',base:base.document.components.find(c=>c.id===local.id)??null,local,incoming:incoming.document.components.find(c=>c.id===local.id)??null,suggestion:'conflict'}))})}
       return response(null,404)
     }
     const body=await request.json()
     if(request.headers.get('If-Match')!==`"${state.version}"`||body.canonicalVersion!==state.canonicalVersion)return response(null,409)
-    if(suffix==='/extractions') {
+    if(suffix==='/conversions'&&locale==='zh-Hans') {
+      const source=states.get(`${issueId}:zh-Hant`)
+      if(!source?.confirmed||!source.local||source.version!==body.sourceOnlineVersion||source.local.revision!==body.sourceRevision)return response(null,409)
+      if(state.derivation?.sourceRevision===source.local.revision)return response({documentId:state.documentId,version:state.version,job:state.conversion})
+      const document=structuredClone(source.local.document)
+      for(const {block} of bulletinBlocks(document))for(const sentence of block.sentences)for(const span of sentence.spans)span.text=tw2s(span.text)
+      document.contentLocale='zh-Hans';document.templateVersion='v2';document.layoutManifest.templateVersion='v2';document.layoutManifest.rendererVersion='v2';document.layoutManifest.rendererArtifactSha256=BULLETIN_RENDERER_V2_DIGEST
+      const convertedMetadata={...source.canonicalMetadata,title:tw2s(source.canonicalMetadata.title),subtitle:tw2s(source.canonicalMetadata.subtitle)}
+      if(!state.local&&!edition)state.canonicalMetadata=convertedMetadata
+      state.documentId=`mock-${issueId}-zh-Hans`;composeMock(document)
+      const revision=save(state,document)
+      if(!state.local){state.local=revision;state.baseRevision=revision.revision}else state.incomingRevision=revision.revision
+      state.derivation={sourceDocumentId:source.documentId,sourceRevision:source.local.revision,sourceContentHash:'a'.repeat(64),sourceMetadataVersion:source.canonicalVersion,converterVersion:'mock-only',resultRevision:revision.revision,convertedMetadata,stale:false}
+      state.version++;state.confirmed=false;state.draftStatus='reviewRequired';state.conversion={id:'mock-conversion',status:'ready',attempts:1,errorCode:''};state.layout={id:'mock-layout',status:'ready',attempts:1,errorCode:''}
+      return response({documentId:state.documentId,version:state.version,job:state.conversion},202)
+    }
+    if(suffix==='/extractions'&&locale==='zh-Hant') {
       state.documentId=`mock-${issueId}`
       const document=mockDocument(issueId!)
       const revision=save(state,document)
@@ -45,15 +66,15 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
       let document=structuredClone(state.local.document)
       if(suffix==='/draft')document.components=body.components
       else if(suffix==='/compare') {
-        const incoming=revisions.get(issueId!)!.get(state.incomingRevision!)!
+        const incoming=revisions.get(state.documentId)!.get(state.incomingRevision!)!
         for(const choice of body.choices??[]) {const selected=choice.choice==='manual'?choice.value:choice.choice==='incoming'?incoming.document.components.find(c=>c.id===choice.componentId):document.components.find(c=>c.id===choice.componentId);document.components=document.components.filter(c=>c.id!==choice.componentId);if(selected)document.components.push(selected)}
         state.baseRevision=state.incomingRevision;state.incomingRevision=null
-      }else {const snapshot=revisions.get(issueId!)?.get(Number(suffix!.split('/')[2]));if(!snapshot)return response(null,404);document=structuredClone(snapshot.document)}
+      }else {const snapshot=revisions.get(state.documentId)?.get(Number(suffix!.split('/')[2]));if(!snapshot)return response(null,404);document=structuredClone(snapshot.document)}
       composeMock(document);state.local=save(state,document);state.version++;state.confirmed=false;state.draftStatus='reviewRequired';state.layout={id:'mock-layout',status:'ready',attempts:1,errorCode:''}
       return response({documentId:state.documentId,version:state.version,revision:state.local.revision,layoutJobId:'mock-layout'})
     }
     if(suffix==='/confirm'){state.confirmed=true;state.version++;return response({documentId:state.documentId,version:state.version,revision:state.local.revision})}
-    if(suffix==='/publish'){if(!state.confirmed||state.pdfStatus!=='published')return response(null,409);state.publishedRevision=state.local.revision;state.publishedMetadata=state.canonicalMetadata;state.draftStatus='published';state.version++;return response({documentId:state.documentId,version:state.version,revision:state.local.revision})}
+    if(suffix==='/publish'){if(!state.confirmed||(locale==='zh-Hant'&&state.pdfStatus!=='published'))return response(null,409);state.publishedRevision=state.local.revision;state.publishedMetadata=state.canonicalMetadata;state.draftStatus='published';state.version++;return response({documentId:state.documentId,version:state.version,revision:state.local.revision})}
     if(suffix==='/unpublish'){state.publishedRevision=null;state.publishedMetadata=null;state.version++;return response({documentId:state.documentId,version:state.version})}
     return response(null,404)
   }})

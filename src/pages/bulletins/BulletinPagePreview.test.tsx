@@ -5,15 +5,48 @@ import {BulletinPagePreview} from './BulletinPagePreview'
 import {BULLETIN_RENDERER_V1_DIGEST} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist'
+import {newBlock} from './online-content'
 
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it('labels provisional content as mobile reflow instead of selected desktop',()=>{
+    render(<LocaleProvider><BulletinPagePreview dirty document={document} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
+    expect(screen.getByRole('button',{name:'Desktop'})).toBeDisabled()
+    expect(screen.getByRole('button',{name:'Desktop'})).toHaveAttribute('aria-pressed','false')
+    expect(screen.getByRole('button',{name:'Mobile'})).toHaveAttribute('aria-pressed','true')
+  })
+  it('locates the selected component on its layout page',()=>{
+    const content=structuredClone(document)
+    const block=newBlock();block.sentences[0]!.spans[0]!.text='Text'
+    content.components.push({id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}})
+    content.pages.push({id:'p2',width:600,height:800})
+    content.layoutManifest.pages.push({pageId:'p2',slots:[{id:'slot',componentId:'body',blockId:block.id,box:{x:.1,y:.1,width:.8,height:.1},fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:4}]}]})
+    render(<LocaleProvider><BulletinPagePreview selectedComponent="body" document={content} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
+    expect(screen.getByText('Page 2 / 2')).toBeVisible()
+  })
   it('shows the shared synthetic watermark without adding selectable trace text',()=>{
     const {container}=render(<LocaleProvider><BulletinPagePreview document={document} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
     expect(screen.getByText('Watermark preview · DEMO')).toBeVisible()
     expect(container.querySelector('[data-reader-watermark]')).toHaveAttribute('aria-hidden','true')
     expect(container.textContent).not.toContain('DEMO-0000-0000-0000')
+  })
+  it('follows the selected component when a saved layout moves it to another page',()=>{
+    const content=structuredClone(document)
+    content.pages.push({id:'p2',width:600,height:800})
+    const block=newBlock();block.sentences[0]!.spans[0]!.text='Text'
+    content.components.push({id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}})
+    const slot={id:'slot',componentId:'body',blockId:block.id,box:{x:.1,y:.1,width:.8,height:.1},fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:4}]}
+    content.layoutManifest.pages[0]!.slots.push(slot)
+    content.layoutManifest.pages.push({pageId:'p2',slots:[]})
+    const props={selectedComponent:'body',canonicalMetadata:{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'},loadSource:vi.fn()}
+    const {rerender}=render(<LocaleProvider><BulletinPagePreview {...props} document={content}/></LocaleProvider>)
+    expect(screen.getByText('Page 1 / 2')).toBeVisible()
+    const updated=structuredClone(content)
+    updated.layoutManifest.pages[0]!.slots=[]
+    updated.layoutManifest.pages[1]!.slots.push(slot)
+    rerender(<LocaleProvider><BulletinPagePreview {...props} document={updated}/></LocaleProvider>)
+    expect(screen.getByText('Page 2 / 2')).toBeVisible()
   })
   it('disables source overlay on checksum mismatch and aborts the PDF task when leaving',async()=>{
     const destroy=vi.fn().mockResolvedValue(undefined)
@@ -44,5 +77,25 @@ describe('bulletin preview',()=>{
     await screen.findByText('Current PDF is unavailable. Online content remains available.')
     fireEvent.click(screen.getByRole('button',{name:'Online'}))
     await waitFor(()=>expect(screen.getByRole('region',{name:'Preview'}).querySelector('[data-bulletin-page]')).not.toBeNull())
+  })
+  it('retries a failed source request and selects the matching source sentence in overlay',async()=>{
+    const content=structuredClone(document),block=newBlock()
+    block.sentences[0]!.spans[0]!.text='Text'
+    block.sentences[0]={...block.sentences[0]!,source:{page:1,box:{x:.1,y:.2,width:.7,height:.04}}}
+    content.components.push({id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}})
+    const renderPage=vi.fn().mockReturnValue({promise:Promise.resolve(),cancel:vi.fn()})
+    vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:1,getPage:async()=>({getViewport:()=>({width:600,height:800}),render:renderPage})}),destroy:vi.fn().mockResolvedValue(undefined)} as never)
+    const load=vi.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:2})
+    const select=vi.fn()
+    render(<LocaleProvider><BulletinPagePreview document={content} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={load} onSelect={select}/></LocaleProvider>)
+    fireEvent.click(screen.getByRole('button',{name:'Overlay'}))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button',{name:'Retry'}))
+    const source=await screen.findByRole('button',{name:`Source ${block.sentences[0]!.id}`})
+    fireEvent.click(source)
+    expect(select).toHaveBeenCalledWith('body',block.sentences[0]!.id)
+    expect(load).toHaveBeenCalledTimes(2)
+    await waitFor(()=>expect(renderPage).toHaveBeenCalled())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
