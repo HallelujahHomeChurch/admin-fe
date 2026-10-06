@@ -19,7 +19,7 @@
   "dependencies": {
     "@hallelujahhomechurch/donation-client": "1.0.37",
     "@hallelujahhomechurch/donation-ui": "1.0.37",
-    "@hallelujahhomechurch/account-client": "1.0.37",
+    "@hallelujahhomechurch/account-client": "1.0.38",
     "@hallelujahhomechurch/hhc-web-client": "1.0.37",
     "@hallelujahhomechurch/operations-client": "1.0.37",
     "@hallelujahhomechurch/preferences": "1.0.37",

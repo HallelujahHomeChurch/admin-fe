@@ -44,7 +44,7 @@ const navGroups = [
   ] },
 ] as const
 
-export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donationSandboxEnabled === true}: {donationSandboxEnabled?: boolean}) {
+export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donationSandboxEnabled === true, children}: {donationSandboxEnabled?: boolean; children?: ReactNode}) {
 	const { capabilities, profile, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
@@ -115,14 +115,14 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
             user={{
               name: displayName,
               email: profile?.email ?? '',
-              avatarUrl: profile?.avatar_url,
+              avatarUrl: profile ? profile.avatar_url : '/assets/brand/account-placeholder.svg',
             }}
           />
 					{logoutError ? <div className="auth-error-toast"><Toast tone="danger">{logoutError}</Toast></div> : null}
         </header>
         <LineBrowserNotice />
         <main className="workspace">
-          <Outlet />
+          {children ?? <Outlet />}
         </main>
       </div>
     </div>
@@ -201,13 +201,13 @@ function HeaderSearch() {
 }
 
 function Navigation({ className = '', dsrEnabled, donationSandboxEnabled, label = 'Admin', onNavigate }: { className?: string; dsrEnabled: boolean; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
-  const { operationsAccess, profile } = useAuth()
+  const { operationsAccess, profile, navigation } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
   const groups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess)) && (!('feature' in item) || (item.feature === 'dsr' ? dsrEnabled : donationSandboxEnabled))),
+      items: group.items.filter((item) => (navigation ? Object.values(navigation.sources).some(source => source.ids.includes(item.to)) : (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess))) && (!('feature' in item) || (item.feature === 'dsr' ? dsrEnabled : donationSandboxEnabled))),
     }))
     .filter((group) => group.items.length > 0)
 

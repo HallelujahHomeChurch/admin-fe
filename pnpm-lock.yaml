@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@hallelujahhomechurch/account-client':
-        specifier: 1.0.37
-        version: 1.0.37
+        specifier: 1.0.38
+        version: 1.0.38
       '@hallelujahhomechurch/donation-client':
         specifier: 1.0.37
         version: 1.0.37
@@ -290,6 +290,9 @@ packages:
 
   '@hallelujahhomechurch/account-client@1.0.37':
     resolution: {integrity: sha512-jPaMVW4HQ7TrFL0GAFmyTxRPhqn6b6mP7GLpmNnG8vQONmISRs1yI89M9NlhbJjfPXb3M7V7hp+piXzhGCuecg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.37/fc47d0893d00b8d7260c7c25839a2e4e7f8c60be}
+
+  '@hallelujahhomechurch/account-client@1.0.38':
+    resolution: {integrity: sha512-jpzHovC8TPE2V6E+D1LPRxxp9kAK1F1PzyXymy/GeUeLXE6MGPMbmS2iyXmbQdnGS+oKRnzGAz986rJiOBf2Ig==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.38/d44d4bd20475e5a4a0b5b58b764834bbd1617165}
 
   '@hallelujahhomechurch/donation-client@1.0.37':
     resolution: {integrity: sha512-7IbfouX0ca1Ac4GgBB55YO3NH1/Xy4KT6TcigUzWs9SeTJ3juTOy3RU/VR3xB3eD0/o99oij20SLEJHxgJXNYw==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/donation-client/1.0.37/79deb09e81e528579cf0f086d9a7c139a2562e08}
@@ -2140,6 +2143,8 @@ snapshots:
     optional: true
 
   '@hallelujahhomechurch/account-client@1.0.37': {}
+
+  '@hallelujahhomechurch/account-client@1.0.38': {}
 
   '@hallelujahhomechurch/donation-client@1.0.37':
     dependencies:

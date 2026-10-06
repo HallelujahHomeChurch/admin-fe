@@ -5,10 +5,12 @@ import {
   createBrowserAccountAuthRuntime,
   safeReturnTo,
   type AccountAuthState,
+  type NavigationPresentation,
 } from '@hallelujahhomechurch/account-client'
 import { createOperationsClient, type OperationsAccessState } from '@hallelujahhomechurch/operations-client'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
+import { createAdminNavigationPresentation, accountNavigation, operationsNavigation } from '../lib/navigation-presentation'
 import { AdminApi, type AdminCapabilities, type Profile } from '../lib/api'
 import { AuditApi, MockAuditApi } from '../lib/audit-api'
 import { CmsApi } from '../lib/cms-api'
@@ -24,6 +26,7 @@ export type OperationsApiClient = OperationsApi | MockCmsApi
 export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'unavailable'
 
 type AuthContextValue = {
+  navigation: NavigationPresentation
   api: AdminApiClient
   auditApi: AuditApi | MockAuditApi
   cmsApi: CmsApiClient
@@ -78,6 +81,8 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   config?: RuntimeConfig
   navigateExternal?: (url: string, replace?: boolean) => void
 }) {
+  const presentation = useMemo(createAdminNavigationPresentation, [])
+  const navigation = useSyncExternalStore(presentation.subscribe, presentation.getSnapshot)
   const tokenRef = useRef<string | null>(null)
   const stateRef = useRef<AuthState>(emptyState)
   const revisionRef = useRef(0)
@@ -99,6 +104,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const sessionClient = useMemo(() => createAccountSessionClient({ baseUrl: config.accountApiBaseUrl }), [config.accountApiBaseUrl])
   const authRuntime = useMemo(() => createBrowserAccountAuthRuntime({
     client: sessionClient,
+    presentation,
     oauth: {
       authorizeBaseUrl: accountAuthorizeBaseUrl(config.accountSiteUrl),
       tokenBaseUrl: config.accountApiBaseUrl,
@@ -106,7 +112,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
       redirectUri: config.redirectUri,
       scope: config.oauthScope,
     },
-  }), [config.accountApiBaseUrl, config.accountSiteUrl, config.adminClientId, config.oauthScope, config.redirectUri, sessionClient])
+  }), [config.accountApiBaseUrl, config.accountSiteUrl, config.adminClientId, config.oauthScope, config.redirectUri, presentation, sessionClient])
 
   const runtimeRefresh = useCallback(async (rejectedToken: string) => {
     const token = await authRuntime.refreshAfterUnauthorized(rejectedToken)
@@ -152,16 +158,30 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
 
   const loadOperationsAccess = useCallback(async (): Promise<OperationsAccessState> => {
     if (config.mockApi) return { status: 'available', snapshot: { memberDetailsEligible: false, memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: 'mock' } }
-    try { return { status: 'available', snapshot: await operationsClient.getMyAccess() } }
+    try {
+      const snapshot = await operationsClient.getMyAccess()
+      if (!Array.isArray(snapshot.orgRoles) || !Array.isArray(snapshot.responsibilities)) return { status: 'unavailable' }
+      return { status: 'available', snapshot }
+    }
     catch { return { status: 'unavailable' } }
   }, [config.mockApi, operationsClient])
 
   const hydrate = useCallback((snapshot: AccountAuthState = authRuntime.getSnapshot()) => {
+    if (snapshot.status === 'anonymous') {
+      revisionRef.current += 1
+      hydrationRef.current = null
+      commitState({ ...emptyState, status: 'anonymous' })
+      return Promise.resolve()
+    }
+    if (snapshot.status === 'authenticated' && stateRef.current.profile && stateRef.current.profile.id !== snapshot.session.user.id) {
+      revisionRef.current += 1
+      hydrationRef.current = null
+      commitState({ ...emptyState })
+    }
     if (hydrationRef.current) return hydrationRef.current
     const revision = revisionRef.current
     const pending = (async () => {
       if (snapshot.status === 'checking') { patchState({ status: 'loading' }); return }
-      if (snapshot.status === 'anonymous') { commitState({ ...emptyState, status: 'anonymous' }); return }
       if (snapshot.status === 'unavailable') {
         commitState({ ...stateRef.current, status: 'unavailable', accessToken: null, authError: authMessage(snapshot.error) })
         return
@@ -180,11 +200,16 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
         const token = await authRuntime.getAccessToken()
         if (!token) throw new AccountSessionError(401, 'ACCESS_TOKEN_REQUIRED')
         tokenRef.current = token
+        const commitNavigation = presentation.capture(snapshot.session.user.id)
         const [profile, capabilities] = await Promise.all([api.me(), discoverCapabilities()])
         if (revision !== revisionRef.current) return
+        if (profile.id !== snapshot.session.user.id) { authRuntime.clear(); return }
+        commitNavigation('account', accountNavigation(profile))
         commitState({ ...emptyState, status: 'authenticated', accessToken: tokenRef.current, profile, capabilities })
         void loadOperationsAccess().then((operationsAccess) => {
-          if (revision === revisionRef.current) patchState({ operationsAccess })
+          if (revision !== revisionRef.current) return
+          if (operationsAccess.status === 'available') commitNavigation('operations', operationsNavigation(operationsAccess))
+          patchState({ operationsAccess })
         })
       } catch (error) {
         if (revision !== revisionRef.current) return
@@ -198,20 +223,26 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     })().finally(() => { if (hydrationRef.current === pending) hydrationRef.current = null })
     hydrationRef.current = pending
     return pending
-  }, [api, authRuntime, commitState, discoverCapabilities, loadOperationsAccess, patchState])
+  }, [api, authRuntime, commitState, discoverCapabilities, loadOperationsAccess, patchState, presentation])
 
   const bootstrapMock = useCallback(async () => {
     const token = await api.issueAccessToken()
     if (!token) { commitState({ ...emptyState, status: 'anonymous' }); return }
     tokenRef.current = token
     const [profile, capabilities, operationsAccess] = await Promise.all([api.me(), discoverCapabilities(), loadOperationsAccess()])
+    presentation.identify(profile.id)
+    presentation.capture(profile.id)('account', accountNavigation(profile))
+    if (operationsAccess.status === 'available') presentation.capture(profile.id)('operations', operationsNavigation(operationsAccess))
     commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile, capabilities, operationsAccess })
-  }, [api, commitState, discoverCapabilities, loadOperationsAccess])
+  }, [api, commitState, discoverCapabilities, loadOperationsAccess, presentation])
 
   const revalidateMock = useCallback(async () => {
     const [profile, operationsAccess] = await Promise.all([api.me(), loadOperationsAccess()])
+    presentation.identify(profile.id)
+    presentation.capture(profile.id)('account', accountNavigation(profile))
+    if (operationsAccess.status === 'available') presentation.capture(profile.id)('operations', operationsNavigation(operationsAccess))
     patchState({ status: 'authenticated', profile, operationsAccess, authError: null })
-  }, [api, loadOperationsAccess, patchState])
+  }, [api, loadOperationsAccess, patchState, presentation])
 
   useEffect(() => {
     if (config.mockApi) {
@@ -271,10 +302,14 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   }, [authRuntime, bootstrapMock, config.adminClientId, config.mockApi, hydrate])
 
   const refreshProfile = useCallback(async () => {
+    const revision = revisionRef.current
     const profile = await api.me()
+    if (revision !== revisionRef.current) return profile
+    presentation.identify(profile.id)
+    presentation.capture(profile.id)('account', accountNavigation(profile))
     patchState({ status: 'authenticated', profile, authError: null })
     return profile
-  }, [api, patchState])
+  }, [api, patchState, presentation])
 
   const retrySession = useCallback(async () => {
     if (config.mockApi) return bootstrapMock()
@@ -286,21 +321,22 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     patchState({ logoutError: null })
     try {
       if (config.mockApi) await api.logoutAll()
-      else await sessionClient.logoutAll()
+      else await authRuntime.signOut()
       authRuntime.clear()
+      presentation.clear()
       commitState({ ...emptyState, status: 'anonymous' })
       navigateExternal('/login?signed_out=1', true)
     } catch { patchState({ logoutError: 'Unable to sign out. Try again.' }) }
-  }, [api, authRuntime, commitState, config.mockApi, navigateExternal, patchState, sessionClient])
+  }, [api, authRuntime, commitState, config.mockApi, navigateExternal, patchState, presentation])
 
   const redirectToPublicSite = useCallback(() => navigateExternal(config.publicSiteUrl, true), [config.publicSiteUrl, navigateExternal])
   const value = useMemo<AuthContextValue>(() => ({
-    api, auditApi, cmsApi, operationsApi, getAccessToken, refreshAccessToken,
+    navigation, api, auditApi, cmsApi, operationsApi, getAccessToken, refreshAccessToken,
     profile: state.profile, capabilities: state.capabilities, operationsAccess: state.operationsAccess, authorizationStatus: state.authorizationStatus,
     status: state.status, authError: state.authError, logoutError: state.logoutError,
     isBootstrapping: state.status === 'loading', signIn, completeOAuthCallback, logout,
     refreshProfile, retrySession, redirectToPublicSite,
-  }), [api, auditApi, cmsApi, completeOAuthCallback, getAccessToken, logout, operationsApi, redirectToPublicSite, refreshAccessToken, refreshProfile, retrySession, signIn, state])
+  }), [navigation, api, auditApi, cmsApi, completeOAuthCallback, getAccessToken, logout, operationsApi, redirectToPublicSite, refreshAccessToken, refreshProfile, retrySession, signIn, state])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
