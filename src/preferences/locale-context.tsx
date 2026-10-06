@@ -110,6 +110,7 @@ const dsrMessages = {
 
 const messages = {
   'zh-Hant': {
+    donationSandbox: '奉獻付款 Sandbox',
     ...statementMessages['zh-Hant'],
     ...operationsMessages['zh-Hant'],
     ...dsrMessages['zh-Hant'],
@@ -801,6 +802,7 @@ const messages = {
   },
   'zh-Hans': {
     ...statementMessages['zh-Hans'],
+    donationSandbox: '奉献付款 Sandbox',
     ...operationsMessages['zh-Hans'],
     ...dsrMessages['zh-Hans'],
     brand: 'HHC 管理中心',
@@ -1491,6 +1493,7 @@ const messages = {
   },
   en: {
     ...statementMessages['en'],
+    donationSandbox: 'Donation payment Sandbox',
     ...operationsMessages.en,
     ...dsrMessages.en,
     brand: 'HHC Admin',

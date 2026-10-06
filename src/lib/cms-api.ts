@@ -33,6 +33,9 @@ import {
   type CreatedBulletinUpload,
   type HhcWebClient,
   type MemberRecording,
+  type RecordingCoverList,
+  type RecordingCoverSelection,
+  type RecordingCoverSelectionResult,
   type RecordingSourceInput,
   type RecordingSource,
   type RecordingSourceStatus,
@@ -94,6 +97,9 @@ export type {
   HomeBannerUploadInput,
   HomeBannerCompleteInput,
   MemberRecording,
+  RecordingCoverList,
+  RecordingCoverSelection,
+  RecordingCoverSelectionResult,
   RecordingSource,
   RecordingSourceInput,
   RecordingSourceStatus,
@@ -224,12 +230,17 @@ export class CmsApi {
 
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   listRecordings(signal?: AbortSignal) { return this.client.listAdminRecordings(signal) }
+  listRecordingCovers(id:string,signal?:AbortSignal) {return this.client.listRecordingCovers(id,signal)}
+  uploadRecordingCover(id:string,blob:Blob,key:string,signal?:AbortSignal) {return this.client.uploadRecordingCover(id,blob,key,signal)}
+  setRecordingCover(id:string,version:number,selection:RecordingCoverSelection,key:string,signal?:AbortSignal) {return this.client.setRecordingCover(id,version,selection,key,signal)}
+  getRecordingCoverContent(id:string,coverId:string,signal?:AbortSignal) {return this.client.getRecordingCoverContent(id,coverId,signal)}
   getRecording(id: string, signal?: AbortSignal) { return this.client.getAdminRecording(id, signal) }
   createRecording(title: string, key: string) { return this.client.createAdminRecording(title, key) }
   updateRecordingTitle(id: string, version: number, title: string) { return this.client.updateAdminRecordingTitle(id, version, title) }
   setRecordingExposure(id: string, version: number, featured: boolean, hidden: boolean) { return this.client.setAdminRecordingExposure(id, version, featured, hidden) }
   publishRecording(id: string, version: number) { return this.client.publishAdminRecording(id, version) }
   unpublishRecording(id: string, version: number) { return this.client.unpublishAdminRecording(id, version) }
+  deleteRecording(id: string, version: number) { return this.request<void>(`/admin/recordings/${encodeURIComponent(id)}`, {method:'DELETE',headers:{'If-Match':`"${version}"`}}) }
   createRecordingSource(id: string, input: RecordingSourceInput, key: string, signal?: AbortSignal) { return this.client.createAdminRecordingSource(id, input, key, signal) }
   getRecordingSource(id: string, sourceID: string, options: {cursor?: number; limit?: number; signal?: AbortSignal} = {}) { return this.client.getAdminRecordingSource(id, sourceID, options) }
   signRecordingSource(id: string, sourceID: string, numbers: number[], signal?: AbortSignal) { return this.client.signAdminRecordingSource(id, sourceID, numbers, signal) }
@@ -421,7 +432,10 @@ export class CmsApi {
     const token = this.getAccessToken()
     if (token) headers.set('Authorization', `Bearer ${token}`)
     const response = await this.fetcher(new Request(`${this.baseUrl}${path}`, { ...init, headers }))
-    if (!response.ok) throw new Error(`Request failed with status ${response.status}`)
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as {error?: {code?:string;message?:string}} | null
+      throw new HhcWebApiError(response.status, payload?.error?.code ?? 'request_failed', payload?.error?.message ?? `Request failed with status ${response.status}`)
+    }
     if (response.status === 204) return undefined as T
     const payload = await response.json() as { data: T }
     return payload.data

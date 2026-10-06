@@ -57,6 +57,22 @@ afterEach(() => {
 })
 
 describe('App', () => {
+  it('keeps Sandbox navigation and checkout disabled by default', async () => {
+    window.history.pushState({}, '', '/donations/sandbox')
+    render(<App config={{mockApi: true}} />)
+    expect(await screen.findByText('Sandbox is not enabled.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', {name: 'Donation payment Sandbox'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: 'Create payment'})).not.toBeInTheDocument()
+  })
+
+  it('allows only the dedicated test permission into the enabled Sandbox destination', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({id: 'tester', email: 'tester@example.test', permissions: ['donations:sandbox:test']})
+    window.history.pushState({}, '', '/')
+    render(<App config={{mockApi: true, donationSandboxEnabled: true}} />)
+    expect(await screen.findByRole('heading', {name: 'Donation payment Sandbox'})).toBeInTheDocument()
+    expect(screen.getByRole('link', {name: 'Donation payment Sandbox'})).toBeInTheDocument()
+    expect(screen.queryByRole('link', {name: 'Users'})).not.toBeInTheDocument()
+  })
 	it('hides DSR navigation and rejects its direct route when capability is false', async () => {
 		vi.spyOn(MockAdminApi.prototype, 'getCapabilities').mockResolvedValue({ dsr: { enabled: false } })
 		window.history.pushState({}, '', '/data-requests')

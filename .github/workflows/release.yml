@@ -29,6 +29,13 @@ jobs:
           registry-url: https://npm.pkg.github.com
           package-manager-cache: false
       - run: corepack enable
+      - name: Configure pnpm store
+        run: corepack pnpm config set store-dir "$RUNNER_TEMP/pnpm-store"
+      - name: Cache pnpm store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/pnpm-store
+          key: pnpm-store-v1-${{ runner.os }}-${{ runner.arch }}-node22-${{ github.event_name == 'pull_request' && 'pr' || 'production' }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
       - run: corepack pnpm install --frozen-lockfile
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -46,6 +53,7 @@ jobs:
           corepack pnpm test:run
           corepack pnpm lint
           corepack pnpm build
+          ./scripts/test-pnpm-cache-policy.sh
           ./scripts/test-release-policy.sh
           az bicep build --file infra/main.bicep --stdout >/dev/null
 
@@ -73,6 +81,13 @@ jobs:
           registry-url: https://npm.pkg.github.com
           package-manager-cache: false
       - run: corepack enable
+      - name: Configure pnpm store
+        run: corepack pnpm config set store-dir "$RUNNER_TEMP/pnpm-store"
+      - name: Cache pnpm store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/pnpm-store
+          key: pnpm-store-v1-${{ runner.os }}-${{ runner.arch }}-node22-${{ github.event_name == 'pull_request' && 'pr' || 'production' }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
       - run: corepack pnpm install --frozen-lockfile
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -108,6 +123,7 @@ jobs:
             --only-show-errors --output none
       - name: Build production site
         env:
+          VITE_DONATION_SANDBOX_ENABLED: ${{ vars.DONATION_SANDBOX_ENABLED == 'true' && 'true' || 'false' }}
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}

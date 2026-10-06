@@ -8,6 +8,7 @@ export type RuntimeConfig = {
   oauthScope: string
   mockApi: boolean
   publicSiteUrl: string
+  donationSandboxEnabled?: boolean
 }
 
 export function accountAuthorizeBaseUrl(accountSiteUrl: string) {
@@ -32,6 +33,7 @@ export function readRuntimeConfig(
     oauthScope: stringEnv(env.VITE_ADMIN_OAUTH_SCOPE, 'openid profile email'),
     mockApi: env.VITE_ACCOUNT_API_MOCK === 'true' || env.VITE_ACCOUNT_API_MOCK === true,
     publicSiteUrl: stringEnv(env.VITE_PUBLIC_SITE_URL, 'https://www.alive.org.tw').replace(/\/$/, ''),
+    donationSandboxEnabled: env.VITE_DONATION_SANDBOX_ENABLED === 'true',
   }
 }
 

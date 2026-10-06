@@ -1,10 +1,12 @@
-import type { MemberRecording, RecordingSourceInput, RecordingSource, RecordingPackageStatus } from './cms-api'
+import type { CmsApi, MemberRecording, RecordingSourceInput, RecordingSource, RecordingPackageStatus } from './cms-api'
 
 const now=Date.now(), day=86400000
 const records=new Map<string,MemberRecording>()
 const sources=new Map<string,RecordingSource>()
 const packages=new Map<string,RecordingPackageStatus>()
 const keys=new Map<string,string>()
+const covers=new Map<string,Awaited<ReturnType<CmsApi['listRecordingCovers']>>['items']>()
+const coverBytes=new Map<string,Blob>()
 function get(id:string) {const value=records.get(id);if(!value) throw new Error('Recording not found');return structuredClone(value)}
 function update(id:string,version:number,patch:Partial<MemberRecording>) {const value=get(id);if(value.version!==version)throw new Error('Version conflict');const next={...value,...patch,version:version+1};records.set(id,next);return structuredClone(next)}
 function create(title:string,key:string) {
@@ -27,6 +29,40 @@ function getSource(id:string,sourceID:string) {
 }
 
 export const mockRecordings={
+  async listRecordingCovers(id:string) {
+    const record=get(id)
+    if(record.readyAt&&!covers.has(id))covers.set(id,[1,2,3].map(n=>({id:`${record.packageId}-${n}`,uploadId:record.packageId!,kind:'auto',state:'ready'})))
+    return {items:structuredClone(covers.get(id)??[]),selectedCoverId:record.selectedCoverId??covers.get(id)?.[0]?.id,recordingVersion:record.version}
+  },
+  async uploadRecordingCover(id:string,blob:Blob,key:string) {
+    get(id)
+    const items=covers.get(id)??[],previous=items.find(item=>item.operationKey===key)
+    if(previous)return {uploadId:previous.uploadId,state:previous.state}
+    const uploadId=crypto.randomUUID().replaceAll('-',''),coverId=`${uploadId}-0`
+    items.unshift({id:coverId,uploadId,kind:'custom',state:'ready',operationKey:key})
+    covers.set(id,items);coverBytes.set(coverId,blob)
+    return {uploadId,state:'ready' as const}
+  },
+  async setRecordingCover(id:string,version:number,selection:Parameters<CmsApi['setRecordingCover']>[2]) {
+    const item=covers.get(id)?.find(item=>selection.mode==='auto'?item.id===selection.candidateId:item.uploadId===selection.uploadId)
+    if(!item||item.state!=='ready')throw new Error('Cover not ready')
+    const recording=update(id,version,{selectedCoverId:item.id})
+    return {recording,coverId:item.id,outcome:'selected' as const,receipt:{coverId:item.id,recordingVersion:recording.version}}
+  },
+  async getRecordingCoverContent(id:string,coverId:string) {
+    get(id)
+    if(covers.get(id)?.some(item=>item.id===coverId&&item.kind==='auto')&&!coverBytes.has(coverId)) {
+      const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=720
+      const context=canvas.getContext('2d')!
+      context.fillStyle=['#334155','#475569','#64748b'][Number(coverId.at(-1))-1];context.fillRect(0,0,1280,720)
+      context.fillStyle='#fff';context.font='48px sans-serif';context.fillText(`HHC · Demo ${coverId.at(-1)}`,80,380)
+      coverBytes.set(coverId,await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Image unavailable')),'image/jpeg')))
+    }
+    const blob=covers.get(id)?.some(item=>item.id===coverId)?coverBytes.get(coverId):undefined
+    if(!blob)throw new Error('Cover not found')
+    return blob
+  },
+  async deleteRecording(id:string,version:number){const value=get(id);if(value.version!==version)throw new Error('Version changed');records.delete(id);if(value.sourceId)sources.delete(value.sourceId);if(value.packageId)packages.delete(value.packageId)},
   async listRecordings(){return [...records.values()].map(value=>structuredClone(value))},
   async getRecording(id:string){return get(id)},
   async createRecording(title:string,key:string){return create(title,key)},
@@ -44,6 +80,7 @@ export const mockRecordings={
     sources.set(sourceId,source);keys.set(key,sourceId);records.set(id,{...record,sourceId})
     // Demo mode never sends selected media to an external upload service.
     setTimeout(()=>{
+      if(!records.has(id))return
       const readyAt=new Date().toISOString(), expiresAt=new Date(Date.now()+30*day).toISOString(), packageId=crypto.randomUUID().replaceAll('-','')
       source.state='ready';source.packageId=packageId
       records.set(id,{...get(id),packageId,readyAt,uploadedAt:readyAt,expiresAt})

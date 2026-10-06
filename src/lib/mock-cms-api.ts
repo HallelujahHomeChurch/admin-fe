@@ -100,7 +100,18 @@ const initialCampaignSchedules: CampaignSchedule[] = [{
 }]
 let campaigns = structuredClone(initialCampaigns)
 let campaignSchedules = structuredClone(initialCampaignSchedules)
-const initialChurchUnits: ChurchUnit[] = [{ id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
+function projectUnitPolicy(unit: ChurchUnit): ChurchUnit {
+ let configured = unit
+ let active = unit.status === 'active'
+ let parent = unit.parentId ? churchUnits.find(value => value.id === unit.parentId) : undefined
+ while (parent) {
+  active &&= parent.status === 'active'
+  if (configured.inheritsGrantableEntitlements) configured = parent
+  parent = parent.parentId ? churchUnits.find(value => value.id === parent!.parentId) : undefined
+ }
+ return structuredClone({...unit,effectiveGrantableEntitlementCodes:active ? configured.grantableEntitlementCodes : []})
+}
+const initialChurchUnits: ChurchUnit[] = [{ inheritsGrantableEntitlements: false, grantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
 const initialOperationsResources: OperationsResource[] = [{ id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }]
 const initialMeetings: MeetingDetail[] = [{
   id: 'meeting-sunday', key: 'sunday-service', name: '主日聚會', description: '每週主日聚會', churchUnitId: 'unit-main', venueResourceId: 'venue-sanctuary', timezone: 'Asia/Taipei',
@@ -128,12 +139,17 @@ export class MockCmsApi {
   readonly onlineBulletins = createMockOnlineBulletins(id => structuredClone(bulletins.find(issue=>issue.id===id)!))
   readonly legal: CmsApi['legal'] | undefined = undefined
   listRecordings = mockRecordings.listRecordings
+  listRecordingCovers = mockRecordings.listRecordingCovers
+  uploadRecordingCover = mockRecordings.uploadRecordingCover
+  setRecordingCover = mockRecordings.setRecordingCover
+  getRecordingCoverContent = mockRecordings.getRecordingCoverContent
   getRecording = mockRecordings.getRecording
   createRecording = mockRecordings.createRecording
   updateRecordingTitle = mockRecordings.updateRecordingTitle
   setRecordingExposure = mockRecordings.setRecordingExposure
   publishRecording = mockRecordings.publishRecording
   unpublishRecording = mockRecordings.unpublishRecording
+  deleteRecording = mockRecordings.deleteRecording
   createRecordingSource = mockRecordings.createRecordingSource
   getRecordingSource = mockRecordings.getRecordingSource
   signRecordingSource = mockRecordings.signRecordingSource
@@ -146,21 +162,21 @@ export class MockCmsApi {
       nextOccurrence: { occurrenceId: `mock-${item.id}`, meetingKey: item.key, startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T03:30:00Z', status: 'scheduled' },
     }))
   }
-  async listChurchUnits(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return structuredClone(churchUnits.filter((item) => params.includeArchived || item.status !== 'archived')) }
-  async getChurchUnit(id: string) { return structuredClone(findChurchUnit(id)) }
+  async listChurchUnits(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return churchUnits.filter((item) => params.includeArchived || item.status !== 'archived').map(projectUnitPolicy) }
+  async getChurchUnit(id: string) { return projectUnitPolicy(findChurchUnit(id)) }
   async getChurchUnitDependencies(): Promise<OrgUnitDependencies> { return { children: { active: 0, total: 0 }, churchMemberships: { active: 0, total: 0 }, affiliations: { active: 0, total: 0 }, responsibilities: { active: 0, total: 0 }, scopedGrants: { active: 0, total: 0 }, meetings: { active: 0, total: 0 }, resources: { active: 0, total: 0 }, transfers: { active: 0, total: 0 }, canArchive: true, canDelete: true } }
   async getOperationOptions(_domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived')) } }
-  async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1, updatedAt: new Date().toISOString() }; churchUnits.push(item); return structuredClone(item) }
-  async updateChurchUnit(id: string, version: number, input: ChurchUnitInput) { const item = findChurchUnit(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { version: item.version + 1, updatedAt: new Date().toISOString() }); return structuredClone(item) }
+  async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), inheritsGrantableEntitlements: Boolean(input.parentId && !input.grantableEntitlementCodes), grantableEntitlementCodes: input.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: input.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: crypto.randomUUID(), status: 'active', version: 1, updatedAt: new Date().toISOString() }; churchUnits.push(item); return projectUnitPolicy(item) }
+  async updateChurchUnit(id: string, version: number, input: ChurchUnitInput) { const item = findChurchUnit(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { ...(input.grantableEntitlementCodes ? {inheritsGrantableEntitlements:false} : {}), version: item.version + 1, updatedAt: new Date().toISOString() }); return projectUnitPolicy(item) }
   async deleteChurchUnit(id: string, version: number) { const item = findChurchUnit(id); requireVersion(item, version); churchUnits = churchUnits.filter((unit) => unit.id !== id) }
   async createChurchUnitBatch(input: OrgUnitBatchInput) {
     const created: ChurchUnit[] = []
     for (const row of input.items) {
-      const item: ChurchUnit = { id: crypto.randomUUID(), kind: row.kind, name: row.name, email: row.email, description: row.description, parentId: row.parentId ?? (row.parentIndex === undefined ? undefined : created[row.parentIndex]?.id), status: 'active', version: 1, updatedAt: new Date().toISOString() }
+      const item: ChurchUnit = { inheritsGrantableEntitlements: Boolean((row.parentId || row.parentIndex !== undefined) && !row.grantableEntitlementCodes), grantableEntitlementCodes: row.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: row.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: crypto.randomUUID(), kind: row.kind, name: row.name, email: row.email, description: row.description, parentId: row.parentId ?? (row.parentIndex === undefined ? undefined : created[row.parentIndex]?.id), status: 'active', version: 1, updatedAt: new Date().toISOString() }
       created.push(item)
     }
     churchUnits.push(...created)
-    return structuredClone(created)
+    return created.map(projectUnitPolicy)
   }
   async listChurchUnitMemberCandidates(): Promise<MemberView[]> { return [] }
   async listChurchUnitAccountCandidates(_id: string, _q: string, page = 1): Promise<JoinCandidatePage> { return { items: [], page } }
