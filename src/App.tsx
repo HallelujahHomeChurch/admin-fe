@@ -180,10 +180,19 @@ export function Deferred({ children }: { children: ReactNode }) {
 }
 
 function RequireAdmin() {
-  const { profile, status, isBootstrapping, authError, authorizationStatus, operationsAccess, redirectToPublicSite, retrySession } = useAuth()
+  const { profile, status, isBootstrapping, authError, authorizationStatus, operationsAccess, navigation, redirectToPublicSite, retrySession } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
 
+  const cachedShell = Object.values(navigation?.sources ?? {}).some(source => source.ids.includes('shell'))
+  const shellPending = isBootstrapping || status === 'unavailable' || authorizationStatus === 'unavailable'
+    || (profile && !hasGlobalConsoleAccess(profile) && operationsAccess.status !== 'available')
+  if (cachedShell && shellPending) {
+    return <AppLayout><Skeleton className="route-loading-skeleton" label={messages.checkingSession} />
+      {status === 'unavailable' || authorizationStatus === 'unavailable' || operationsAccess.status === 'unavailable'
+        ? <div role="alert"><p>{authError ?? messages.authUnavailable}</p><Button onPress={() => void retrySession()}>{messages.tryAgain}</Button></div> : null}
+    </AppLayout>
+  }
   if (isBootstrapping) {
     return <BrandLoadingScreen label={messages.checkingSession} />
   }
