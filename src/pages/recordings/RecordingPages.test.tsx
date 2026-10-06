@@ -23,6 +23,17 @@ vi.mock('react-easy-crop',()=>({default:function MockCropper({onCropComplete}:{o
  return <span>Crop preview</span>
 }}))
 const draft = {id: 'r1', title: 'service', uploadedAt: null, expiresAt: null, featured: false, hidden: false, status: 'draft', version: 1}
+
+it('shows CMS owner-bound progress without requesting uploader capabilities', async () => {
+  const at = new Date(Date.now()-6*60_000).toISOString()
+  api.getRecording.mockResolvedValue({...draft,sourceId:'source-1',processingProgress:{attempt:2,phase:'package_validation',objectsVerified:0,objectsTotal:100,attemptStartedAt:at,phaseStartedAt:at,lastProgressAt:at,heartbeatAt:new Date().toISOString()}})
+  show()
+  expect(await screen.findByText(/0 \/ 100/)).toBeInTheDocument()
+  expect(screen.getByText(/No progress for five minutes/)).toBeInTheDocument()
+  expect(api.getRecordingSource).not.toHaveBeenCalled()
+  expect(api.getRecordingPackage).not.toHaveBeenCalled()
+  expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
+})
 const api = {listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function ChangeLocale() {
   const {setLocale} = useLocale()

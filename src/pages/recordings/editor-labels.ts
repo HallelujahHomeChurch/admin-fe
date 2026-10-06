@@ -2,6 +2,9 @@ import type { AdminUiLocale } from '../../preferences/preferences'
 
 export const editorLabels = {
   'zh-Hant': {
+    source_finalization:'確認原始檔', encoding:'轉檔中', package_validation:'驗證影片', package_finalization:'完成套件',
+    attempt:'第 {attempt} 次處理', elapsed:'已耗 {minutes} 分鐘', lastProgress:'最後進展：', heartbeat:'工作回報：',
+    stalled:'已五分鐘沒有新的進展；工作回報不代表有進展，請勿重複上傳。', progressUnknown:'目前進度未知，仍在等待影片檢查通過。',
     deleteTitle: '刪除錄影？', deleteHint: '「{title}」將從影音專區與管理清單移除，影片檔案也會刪除。此操作無法復原。',
     finalizing: '驗證原始檔', queued: '等待處理', processing: '影片處理中', retryProcessing: '重試處理', retryUntil: '原始檔可重試至',
     cliHint: '建議使用 HHC CLI 上傳：先在電腦完成影片處理，可減少雲端轉檔費用。也可以直接在此上傳，系統會自動處理。', cliDownload: '下載 CLI', cliDocs: '使用說明',
@@ -20,6 +23,9 @@ export const editorLabels = {
     hiddenHint: '隱藏後會員不會在影音專區看到這部影片。', remove: '移除檔案', conflict: '資料已被更新，請重新載入後再編輯。',
   },
   'zh-Hans': {
+    source_finalization:'确认原始文件', encoding:'转码中', package_validation:'验证视频', package_finalization:'完成套件',
+    attempt:'第 {attempt} 次处理', elapsed:'已耗 {minutes} 分钟', lastProgress:'最后进展：', heartbeat:'工作回报：',
+    stalled:'已五分钟没有新的进展；工作回报不代表有进展，请勿重复上传。', progressUnknown:'目前进度未知，仍在等待视频检查通过。',
     deleteTitle: '删除录像？', deleteHint: '「{title}」将从影音专区与管理列表移除，视频文件也会删除。此操作无法恢复。',
     finalizing: '验证原始文件', queued: '等待处理', processing: '视频处理中', retryProcessing: '重试处理', retryUntil: '原始文件可重试至',
     cliHint: '建议使用 HHC CLI 上传：先在电脑完成视频处理，可减少云端转码费用。也可以直接在此上传，系统会自动处理。', cliDownload: '下载 CLI', cliDocs: '使用说明',
@@ -35,6 +41,9 @@ export const editorLabels = {
     needFile: '视频检查通过后即可发布。', needSave: '请先完成资料保存。', draft: '草稿，会员不可见', expired: '已到下架时间', expiredHint: '保留期限已到，无法再编辑或发布。', mock: '演示模式：资料与上传均为本机模拟。', hiddenHint: '隐藏后会员不会在影音专区看到这部视频。', remove: '移除文件', conflict: '资料已被更新，请重新载入后再编辑。',
   },
   en: {
+    source_finalization:'Verifying source', encoding:'Encoding', package_validation:'Validating video', package_finalization:'Finalizing package',
+    attempt:'Attempt {attempt}', elapsed:'Elapsed {minutes} minutes', lastProgress:'Last progress:', heartbeat:'Heartbeat:',
+    stalled:'No progress for five minutes. A heartbeat does not imply progress. Do not upload again.', progressUnknown:'Progress is unknown. Waiting for video checks to pass.',
     deleteTitle: 'Delete recording?', deleteHint: '“{title}” will be removed from member videos and the management list. Its video files will also be deleted. This cannot be undone.',
     finalizing: 'Verifying source', queued: 'Waiting to process', processing: 'Processing video', retryProcessing: 'Retry processing', retryUntil: 'Source retry deadline:',
     cliHint: 'We recommend HHC CLI: processing on your computer reduces cloud encoding costs. You can also upload here for automatic processing.', cliDownload: 'Download CLI', cliDocs: 'Instructions',
