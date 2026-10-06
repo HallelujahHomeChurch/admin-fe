@@ -3,7 +3,7 @@ import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, u
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 
 import { AuthProvider, useAuth } from './auth/auth-context'
-import { readRuntimeConfig, type RuntimeConfig } from './auth/runtime-config'
+import { readRuntimeConfig, recordingTraceEnabled, type RuntimeConfig } from './auth/runtime-config'
 import { AppLayout } from './components/AppLayout'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
@@ -19,6 +19,7 @@ const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then(
 const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
 const RecordingDetailPage = lazy(() => import('./pages/recordings/RecordingDetailPage').then((module) => ({ default: module.RecordingDetailPage })))
 const BulletinWatermarkLookup = lazy(() => import('./pages/BulletinWatermarkLookup').then((module) => ({ default: module.BulletinWatermarkLookup })))
+const RecordingWatermarkLookup = lazy(() => import('./pages/RecordingWatermarkLookup').then((module) => ({ default: module.RecordingWatermarkLookup })))
 const CampaignEditorPage = lazy(() => import('./pages/CampaignPages').then((module) => ({ default: module.CampaignEditorPage })))
 const CampaignsPage = lazy(() => import('./pages/CampaignPages').then((module) => ({ default: module.CampaignsPage })))
 const CampaignScheduleEditorPage = lazy(() => import('./pages/CampaignSchedulePages').then((module) => ({ default: module.CampaignScheduleEditorPage })))
@@ -140,6 +141,9 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/bulletins/investigations']} />}>
                 <Route path="/content/bulletins/investigations" element={<Deferred><BulletinWatermarkLookup /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/content/recordings/investigations']} />}>
+                <Route path="/content/recordings/investigations" element={recordingTraceEnabled ? <Deferred><RecordingWatermarkLookup /></Deferred> : <Navigate to="/forbidden" replace />} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />

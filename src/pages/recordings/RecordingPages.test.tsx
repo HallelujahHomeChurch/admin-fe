@@ -82,6 +82,16 @@ it('requires explicit save for cover selection without publishing or changing th
  expect(api.publishRecording).not.toHaveBeenCalled()
  expect(api.updateRecordingTitle).not.toHaveBeenCalled()
 })
+it('places unpublish beside video details and keeps its confirmation',async()=>{
+ api.getRecording.mockResolvedValue({...draft,status:'published'})
+ show()
+ const heading=await screen.findByRole('heading',{name:'Video details'})
+ const button=screen.getByRole('button',{name:'Unpublish'})
+ expect(heading.nextElementSibling).toBe(button)
+ await userEvent.click(button)
+ expect(await screen.findByRole('alertdialog',{name:'Unpublish'})).toBeInTheDocument()
+ expect(api.unpublishRecording).not.toHaveBeenCalled()
+})
 it('requires publish permission to expose deletion of an already published recording',async()=>{
  api.getRecording.mockResolvedValue({...draft,status:'published'})
  vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)
