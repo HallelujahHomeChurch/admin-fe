@@ -2,6 +2,7 @@ import {
   createHhcWebClient,
   HhcWebApiError,
   type BulletinWatermarkLookup,
+  type RecordingWatermarkLookupInput,
   type BulletinWatermarkVersion,
   type BulletinWatermarkInvestigationInput,
   type BulletinWatermarkInvestigation,
@@ -49,6 +50,8 @@ import {
   type HomeBannerUploadInput,
   type HomeBannerCompleteInput,
 } from '@hallelujahhomechurch/hhc-web-client'
+
+export type {RecordingWatermarkLookup, RecordingWatermarkLookupInput, RecordingRetentionPolicy, RecordingRetentionPreview, UpdateRecordingRetentionInput} from '@hallelujahhomechurch/hhc-web-client'
 import { recordRequestId } from '../observability'
 
 import type { Fetcher } from './api'
@@ -230,6 +233,10 @@ export class CmsApi {
 
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   listRecordings(signal?: AbortSignal) { return this.client.listAdminRecordings(signal) }
+  getRecordingRetentionPolicy(signal?:AbortSignal) {return this.client.getRecordingRetentionPolicy(signal)}
+  previewRecordingRetentionPolicy(days:number,signal?:AbortSignal) {return this.client.previewRecordingRetentionPolicy(days,signal)}
+  updateRecordingRetentionPolicy(input:import('@hallelujahhomechurch/hhc-web-client').UpdateRecordingRetentionInput,key:string,signal?:AbortSignal) {return this.client.updateRecordingRetentionPolicy(input,key,signal)}
+  lookupRecordingWatermark(input: RecordingWatermarkLookupInput, signal?: AbortSignal) { return this.client.lookupRecordingWatermark(input, signal) }
   listRecordingCovers(id:string,signal?:AbortSignal) {return this.client.listRecordingCovers(id,signal)}
   uploadRecordingCover(id:string,blob:Blob,key:string,signal?:AbortSignal) {return this.client.uploadRecordingCover(id,blob,key,signal)}
   setRecordingCover(id:string,version:number,selection:RecordingCoverSelection,key:string,signal?:AbortSignal) {return this.client.setRecordingCover(id,version,selection,key,signal)}

@@ -1,4 +1,4 @@
-import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {beforeEach,expect,it,vi} from 'vitest'
 import {useEffect} from 'react'
 import {RecordingCoverEditor} from './RecordingCoverEditor'
@@ -46,4 +46,36 @@ it('offers newest custom upload when automatic cover is selected',async()=>{
  render(<LocaleProvider><RecordingCoverEditor api={api} id="r1" ready disabled={false} value={{mode:'auto',candidateId:'auto'}} onChange={onChange} onBusyChange={()=>{}} refreshKey={1}/></LocaleProvider>)
  fireEvent.click(await screen.findByRole('radio',{name:'Custom cover'}))
  expect(onChange).toHaveBeenCalledWith({mode:'custom',uploadId:'new'})
+})
+it('shows a custom cover tile during upload and processing without replacing the saved cover',async()=>{
+ let accept!:(value:{uploadId:string;state:'pending'})=>void
+ const api={listRecordingCovers:vi.fn().mockResolvedValue({items:[],recordingVersion:1}),uploadRecordingCover:vi.fn(()=>new Promise<{uploadId:string;state:'pending'}>(resolve=>{accept=resolve})),getRecordingCoverContent:vi.fn().mockRejectedValue(new Error('pending'))}
+ const onChange=vi.fn()
+ const view=render(<LocaleProvider><RecordingCoverEditor api={api} id="r1" ready disabled={false} value={null} onChange={onChange} onBusyChange={()=>{}} refreshKey={1}/></LocaleProvider>)
+ fireEvent.change(view.container.querySelector('input[type=file]')!,{target:{files:[new File(['png'],'cover.png',{type:'image/png'})]}})
+ fireEvent.click(await screen.findByRole('button',{name:'Use this crop'}))
+ const tile=await screen.findByRole('status',{name:'Custom cover'})
+ expect(tile).toHaveAttribute('aria-busy','true')
+ expect(tile.querySelector('img')).toHaveAttribute('src','blob:test')
+ expect(tile).toHaveTextContent('Uploading cover')
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+ await act(async()=>{accept({uploadId:'new',state:'pending'})})
+ expect(screen.getByRole('status',{name:'Custom cover'})).toBeInTheDocument()
+ expect(screen.getByRole('status',{name:'Custom cover'})).toHaveTextContent('Processing cover')
+ expect(onChange).not.toHaveBeenCalled()
+ view.unmount()
+ expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test')
+})
+it('keeps the saved selection on failure and allows a new upload',async()=>{
+ const api={listRecordingCovers:vi.fn().mockResolvedValue({items:[],recordingVersion:1}),uploadRecordingCover:vi.fn().mockRejectedValue(new Error('offline')),getRecordingCoverContent:vi.fn().mockRejectedValue(new Error('no preview'))}
+ const onChange=vi.fn(),busy=vi.fn()
+ const view=render(<LocaleProvider><RecordingCoverEditor api={api} id="r1" ready disabled={false} value={{mode:'auto',candidateId:'saved'}} onChange={onChange} onBusyChange={busy} refreshKey={1}/></LocaleProvider>)
+ fireEvent.change(view.container.querySelector('input[type=file]')!,{target:{files:[new File(['png'],'cover.png',{type:'image/png'})]}})
+ fireEvent.click(await screen.findByRole('button',{name:'Use this crop'}))
+ expect(await screen.findByRole('alert')).toHaveTextContent('Could not load covers')
+ await waitFor(()=>expect(busy).toHaveBeenLastCalledWith(false))
+ expect(screen.queryByRole('status',{name:'Custom cover'})).not.toBeInTheDocument()
+ expect(onChange).not.toHaveBeenCalled()
+ expect(view.container.querySelector('input[type=file]')).not.toBeDisabled()
+ expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test')
 })
