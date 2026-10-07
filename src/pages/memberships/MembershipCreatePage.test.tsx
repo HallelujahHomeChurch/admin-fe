@@ -143,3 +143,48 @@ it('shows a fixed title and keeps save in the right header action cell', async (
   expect(header?.lastElementChild).toHaveClass('editor-header-actions')
   expect(header?.lastElementChild).toContainElement(screen.getByRole('button', { name: 'Save' }))
 })
+
+it('adds the selected access with the batch and keeps a stable key after an unknown outcome', async () => {
+ operationsApi.listChurchUnitAccountCandidates.mockResolvedValue({items:[{account:{accountUserId:'account-1',displayName:'Alice',email:'alice@example.test'},state:'available'}],page:1,grantableEntitlementCodes:['bulletin.general.zh-Hant.access']})
+ operationsApi.admitChurchUnitMembers.mockRejectedValueOnce(new Error('connection lost')).mockResolvedValueOnce([{index:0,status:'completed'}])
+ mountContextual()
+ await selectAccount('alice','Alice')
+ const control=await screen.findByRole('switch',{name:'Traditional Chinese bulletin'})
+ expect(control).not.toBeChecked()
+ await userEvent.click(control)
+ await userEvent.click(screen.getByRole('button',{name:'Save'}))
+ await screen.findByRole('alert')
+ const first=operationsApi.admitChurchUnitMembers.mock.calls[0]
+ expect(first).toEqual(['church',['account-1'],expect.any(String),['bulletin.general.zh-Hant.access']])
+ await userEvent.click(screen.getByRole('button',{name:'Save'}))
+ await waitFor(()=>expect(operationsApi.admitChurchUnitMembers).toHaveBeenCalledTimes(2))
+ expect(operationsApi.admitChurchUnitMembers.mock.calls[1]).toEqual(first)
+})
+
+it('keeps failed people selected when admission with access partially succeeds', async () => {
+ operationsApi.listChurchUnitAccountCandidates.mockResolvedValue({items:[{account:{accountUserId:'account-1',displayName:'Alice',email:'alice@example.test'},state:'available'},{account:{accountUserId:'account-2',displayName:'Bob',email:'bob@example.test'},state:'available'}],page:1,grantableEntitlementCodes:['bulletin.general.zh-Hant.access']})
+ operationsApi.admitChurchUnitMembers.mockResolvedValue([{index:0,status:'completed'},{index:1,status:'failed',error:'restricted'}])
+ mountContextual()
+ await userEvent.click(await screen.findByRole('button',{name:'Browse account list'}))
+ const dialog=await screen.findByRole('dialog')
+ await userEvent.click(await within(dialog).findByRole('checkbox',{name:'Alice'}))
+ await userEvent.click(within(dialog).getByRole('checkbox',{name:'Bob'}))
+ await userEvent.click(within(dialog).getByRole('button',{name:'Done'}))
+ await userEvent.click(await screen.findByRole('switch',{name:'Traditional Chinese bulletin'}))
+ await userEvent.click(screen.getByRole('button',{name:'Save'}))
+ await waitFor(()=>expect(screen.queryByRole('button',{name:'Remove Alice'})).not.toBeInTheDocument())
+ expect(screen.getByRole('button',{name:'Remove Bob'})).toBeInTheDocument()
+})
+
+it('clears selected grants that disappear from a refreshed target policy', async () => {
+ const items=[{account:{accountUserId:'account-1',displayName:'Alice',email:'alice@example.test'},state:'available'}]
+ operationsApi.listChurchUnitAccountCandidates.mockResolvedValueOnce({items,page:1,grantableEntitlementCodes:['bulletin.general.zh-Hant.access']}).mockResolvedValue({items:[],page:1,grantableEntitlementCodes:[]})
+ mountContextual()
+ await selectAccount('alice','Alice')
+ await userEvent.click(await screen.findByRole('switch',{name:'Traditional Chinese bulletin'}))
+ await userEvent.click(screen.getByRole('button',{name:'Browse account list'}))
+ await waitFor(()=>expect(screen.queryByRole('switch',{name:'Traditional Chinese bulletin'})).not.toBeInTheDocument())
+ await userEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Done'}))
+ await userEvent.click(screen.getByRole('button',{name:'Save'}))
+ await waitFor(()=>expect(operationsApi.admitChurchUnitMembers).toHaveBeenCalledWith('church',['account-1'],expect.any(String)))
+})

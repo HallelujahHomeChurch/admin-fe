@@ -3973,3 +3973,7 @@ textarea:focus-visible {
 .data-request-detail label:has(> input[type="checkbox"]), .data-request-dialog label:has(> input[type="checkbox"]) { display: flex; align-items: start; gap: 8px; }
 .data-request-detail input[type="checkbox"], .data-request-dialog input[type="checkbox"] { flex: none; width: auto; margin-top: .3em; }
 .data-request-detail .form-stack > section { overflow-wrap: anywhere; }
+
+.membership-admission-options { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.membership-admission-options legend { margin-bottom: 8px; font-weight: 650; }
+.membership-admission-options p { margin: 0; }
