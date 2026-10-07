@@ -65,6 +65,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const descriptionDirty=Boolean(record&&description!==(record.description??''))
   const metadataDirty=titleDirty||descriptionDirty
   const dirty = metadataDirty || coverChoice!==null
+  const dirtyRef = useRef(dirty); dirtyRef.current = dirty
   const canResume = (source?.state === 'uploading' && Date.parse(source.expiresAt) > now)
     || (record?.status === 'draft' && !record.sourceId && !record.packageId && !source && !mediaPackage)
   const blocker = useBlocker(({currentLocation,nextLocation}) => !deleted && (uploadActive || coverBusy || dirty || Boolean(busy)) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
@@ -152,18 +153,19 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
     const {source:nextSource,mediaPackage:nextPackage} = await readMedia(value,signal)
     if (nextSource?.state === 'ready' || nextPackage?.state === 'ready') value = await cmsApi.getRecording(recordingId,signal)
     if (signal.aborted) return
+    const current = recordRef.current
+    if (current && value.version < current.version) return
     setSource(nextSource); setMediaPackage(nextPackage)
     // Media projection does not change the metadata version; preserve in-flight edits.
-    const current = recordRef.current
     if(current){
-      if(value.version!==current.version&&!dirty&&!mutationPending.current){
+      if(value.version!==current.version&&!dirtyRef.current&&!mutationPending.current){
         applyMetadata(value);setTitle(value.title);setDescription(value.description??'')
       }else{
         applyMetadata({...current,sourceId:value.sourceId,packageId:value.packageId,readyAt:value.readyAt,uploadedAt:value.uploadedAt,expiresAt:value.expiresAt,processingProgress:value.processingProgress,capture:value.capture})
         if(value.version!==current.version)setError(t.conflict)
       }
     }
-  }, [cmsApi,recordingId,readMedia,applyMetadata,dirty,t.conflict])
+  }, [cmsApi,recordingId,readMedia,applyMetadata,t.conflict])
 
   const upload = useCallback(async (file: File) => {
     if (!canWrite || uploadAbort.current || expired) return

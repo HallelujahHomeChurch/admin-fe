@@ -38,6 +38,7 @@ it('updates processing summaries on each poll without overwriting edited metadat
   const at=new Date().toISOString()
   const summary={attempt:1,phase:'package_validation' as const,objectsVerified:0,objectsTotal:100,attemptStartedAt:at,phaseStartedAt:at,lastProgressAt:at,heartbeatAt:at}
   api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId,processingProgress:summary})
+  api.updateRecordingTitle.mockImplementationOnce(()=>new Promise(()=>{}))
   vi.useFakeTimers()
   try{
     await act(async()=>{show()})
@@ -430,5 +431,52 @@ it('reflects automatic publication on a clean editor without requiring a reload'
   api.getRecording.mockResolvedValue({...draft,status:'published',version:2,capture:{...capture,autoPublish:'published'}});
   await act(()=>vi.advanceTimersByTimeAsync(5000));
   expect(screen.queryByRole('button',{name:'Publish'})).not.toBeInTheDocument();expect(screen.queryByRole('button',{name:'Cancel automatic publication'})).not.toBeInTheDocument();
+ }finally{vi.useRealTimers()}
+});
+
+it.each(['publish','unpublish'] as const)('ignores a delayed poll older than a successful %s mutation',async(kind)=>{
+ const capture={captureId:'a'.repeat(32),liveEnabled:true,liveState:'live',autoPublish:'cancelled'};
+ const initial={...draft,status:kind==='publish'?'draft':'published',capture,packageId:'b'.repeat(32),readyAt:new Date().toISOString(),uploadedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()};
+ let finishPoll!:(value:typeof initial)=>void;
+ api.getRecording.mockResolvedValueOnce(initial).mockImplementationOnce(()=>new Promise(resolve=>{finishPoll=resolve}));
+ const next={...initial,status:kind==='publish'?'published':'draft',version:2};
+ api.publishRecording.mockResolvedValue(next);api.unpublishRecording.mockResolvedValue(next);
+ vi.useFakeTimers();
+ try{
+  await act(async()=>{show()});await act(()=>vi.advanceTimersByTimeAsync(5000));
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:kind==='publish'?'Publish':'Unpublish'}));});
+  if(kind==='unpublish')await act(async()=>{fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Unpublish'}));});
+  expect(screen.getByRole('button',{name:kind==='publish'?'Unpublish':'Publish'})).toBeEnabled();
+  await act(async()=>{finishPoll(initial)});
+  expect(screen.getByRole('button',{name:kind==='publish'?'Unpublish':'Publish'})).toBeEnabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox',{name:'Recording title'}),{target:{value:'After mutation'}});
+  if(kind==='publish')await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Save changes'}));});
+  else await act(()=>vi.advanceTimersByTimeAsync(800));
+  expect(api.updateRecordingTitle).toHaveBeenCalledWith('r1',2,'After mutation');
+ }finally{vi.useRealTimers()}
+});
+
+it('preserves current dirty fields, version and conflict when a clean-start upload completes',async()=>{
+ let finishUpload!:(value:RecordingSource)=>void;
+ vi.mocked(uploadRecording).mockImplementation(()=>new Promise(resolve=>{finishUpload=resolve}));
+ api.updateRecordingTitle.mockRejectedValue(new CmsApiError(412,'version_conflict','Changed'));
+ rememberRecordingFile('r1',new File(['video'],'service.mp4',{type:'video/mp4'}));
+ vi.useFakeTimers();
+ try{
+  await act(async()=>{show()});expect(uploadRecording).toHaveBeenCalled();
+  fireEvent.change(screen.getByRole('textbox',{name:'Recording title'}),{target:{value:'My title'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Video description'}),{target:{value:'My description'}});
+  await act(()=>vi.advanceTimersByTimeAsync(800));
+  expect(screen.getByRole('alert')).toHaveTextContent('This recording changed');
+  const readyAt=new Date().toISOString();
+  api.getRecording.mockResolvedValue({...draft,title:'Foreign title',description:'Foreign description',version:2,packageId:'c'.repeat(32),readyAt,uploadedAt:readyAt,expiresAt:new Date(Date.now()+86400000).toISOString()});
+  await act(async()=>{finishUpload({...source,state:'ready'})});
+  expect(screen.getByText('Checks passed')).toBeInTheDocument();
+  expect(screen.getByRole('textbox',{name:'Recording title'})).toHaveValue('My title');
+  expect(screen.getByRole('textbox',{name:'Video description'})).toHaveValue('My description');
+  expect(screen.getByRole('alert')).toHaveTextContent('This recording changed');
+  await act(async()=>{fireEvent.click(within(screen.getByRole('alert')).getByRole('button',{name:'Save changes'}))});
+  expect(api.updateRecordingTitle).toHaveBeenLastCalledWith('r1',1,'My title','My description');
  }finally{vi.useRealTimers()}
 });
