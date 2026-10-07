@@ -2,6 +2,7 @@
 .online-editor-chrome { position:sticky; top:var(--online-shell-top); z-index:5; isolation:isolate; background:var(--color-canvas); padding-bottom:12px; }
 .online-editor-chrome::before { content:""; position:absolute; inset:-24px -1px 0; z-index:-1; background:var(--color-canvas); pointer-events:none; }
 .online-editor-header { background:var(--color-canvas); padding-block:16px; }
+.online-editor-header.editor-page-header { display:grid; position:static; }
 .online-editor > .hhc-tabs > .hhc-tabs__list { position:sticky; top:calc(var(--online-shell-top) + var(--online-header-height,150px)); z-index:4; background:var(--color-canvas); margin:0; padding-block:8px 12px; }
 .online-editor-title { min-width:0; }
 .online-back-link { display:grid; place-items:center; width:40px; height:40px; border-radius:8px; color:var(--color-ink); }
