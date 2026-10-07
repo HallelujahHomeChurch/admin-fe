@@ -32,10 +32,10 @@ export function SimplifiedDraftControls({state,disabled,onQueue}:{state:OnlineBu
   }
   const failed=target?.conversion?.status==='failed'&&!target.derivation?.stale
   return <section className="online-conversion" aria-label={c.simplified}>
-    <strong>{c.simplified}</strong>
+    <div className="online-conversion-summary"><h2>{c.simplified}</h2><p>{c.derivedHint}</p></div>
     {error?<div role="alert">{c.conversionLoadError}<Button size="sm" variant="outline" onPress={()=>setRetry(value=>value+1)}>{c.retry}</Button></div>:<>
-      <p className="online-field-hint">{!loaded?c.loading:pending(target)?c.converting:failed?c.conversionFailed:target?.derivation?.stale?c.sourceStale:c.conversionHint}</p>
-      <Button variant="outline" isDisabled={!loaded||disabled||working||pending(target)||!state.confirmed||!state.local||state.layout?.status!=='ready'} onPress={()=>void queue()}>{failed?c.retryConversion:target?.local?c.updateSimplified:c.generateSimplified}</Button>
+      {(!loaded||pending(target)||failed||target?.derivation?.stale)&&<span role="status">{!loaded?c.loading:pending(target)?c.converting:failed?c.conversionFailed:c.sourceStale}</span>}
+      <Button size="sm" variant="outline" isDisabled={!loaded||disabled||working||pending(target)||!state.confirmed||!state.local||state.layout?.status!=='ready'||Boolean(target?.local&&!target.derivation?.stale&&!target.incomingRevision&&!failed)} onPress={()=>void queue()}>{failed?c.retryConversion:target?.local?c.updateSimplified:c.generateSimplified}</Button>
     </>}
     {target?.documentId&&<Link to={`/content/bulletins/${state.issueId}/online/general/zh-Hans`}>{c.openSimplified}</Link>}
   </section>

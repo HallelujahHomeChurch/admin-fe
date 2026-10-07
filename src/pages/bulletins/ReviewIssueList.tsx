@@ -4,7 +4,7 @@ import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {blockText,canConfirm,reviewKey,type ReviewIssue} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
-export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disabled}:{issues:ReviewIssue[];document:OnlineBulletinDocument;accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect:(id:string)=>void;disabled:boolean}) {
+export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disabled}:{issues:ReviewIssue[];document:OnlineBulletinDocument;accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string)=>void;disabled:boolean}) {
   const c=useOnlineCopy(),root=useRef<HTMLDivElement>(null)
   const blocks=bulletinBlocks(document)
   return <div ref={root} className="online-review-list">{issues.length===0?<p>{c.noIssues}</p>:issues.map((issue,index)=>{
@@ -15,7 +15,7 @@ export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disa
       <h3>{c[`issue_${issue.code}` as keyof typeof c]??c.reviewRequired}</h3><p>{c.sourcePages}: {pages.join(', ')||'—'}</p>
       <details><summary>{c.kind}</summary><code>{issue.code}</code></details>
       <details><summary>{c.source}</summary>{evidence.map(entry=><p key={entry.block.id}>{blockText(entry.block)}</p>)}</details>
-      {issue.componentId&&<Button size="sm" variant="outline" onPress={()=>onSelect(issue.componentId!)}>{c.edit}</Button>}
+      {issue.componentId&&onSelect&&<Button size="sm" variant="outline" onPress={()=>onSelect(issue.componentId!)}>{c.edit}</Button>}
       {waivable?<label className="online-review-choice"><input type="checkbox" disabled={disabled} checked={accepted.has(key)} onChange={event=>{
         const next=new Set(accepted);if(event.target.checked)next.add(key);else next.delete(key);onAccept(next)
         if(event.target.checked)root.current?.querySelector<HTMLElement>(`[data-review-index="${index+1}"]`)?.focus()

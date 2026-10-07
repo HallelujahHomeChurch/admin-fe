@@ -1,7 +1,7 @@
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, Send, FileText, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import type {OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
 import {useOnlineCopy} from './bulletins/online-copy'
 
@@ -345,7 +345,7 @@ export function BulletinDetailPage() {
                       {assetStatus && isAssetActive(assetStatus) ? <span className="cms-file-status-hint">{messages.scanUsuallyCompletesSoon}</span> : null}
                     </div>
                     <div className="cms-locale-actions">
-                      {version&&edition.series==='general'&&['zh-Hant','zh-Hans'].includes(edition.locale)&&<Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/content/bulletins/${issue.id}/online/general/${edition.locale}`}>{onlineCopy.title}</Link>}
+                      {version&&edition.series==='general'&&edition.locale==='zh-Hant'&&<Button size="sm" variant="outline" onPress={()=>navigate(`/content/bulletins/${issue.id}/online/general/zh-Hant`)}><FileText size={15} aria-hidden="true" />{onlineCopy.title}</Button>}
                       {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(edition)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
                       {canWrite && version && version.status !== 'published' && !isPublicationPending(version.status) ? <AlertDialog trigger={<Button size="sm" variant="danger" isDisabled={Boolean(online?.documentId)&&edition.series==='general'&&edition.locale==='zh-Hant'}><X size={15} aria-hidden="true" />{messages.remove}</Button>} title={messages.removePdfTitle} description={messages.removePdfDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteVersion(edition)} /> : null}
                       {canUpload && version?.pdfAssetId && assetStatus?.retryable ? <Button size="sm" variant="outline" onPress={() => void retryAssetScan(version.pdfAssetId!)}>{messages.retry}</Button> : null}
