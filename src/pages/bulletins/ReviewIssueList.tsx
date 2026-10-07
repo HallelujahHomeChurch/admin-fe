@@ -1,7 +1,7 @@
 import {useRef} from 'react'
 import {Button,bulletinBlocks} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
-import {blockText,canConfirm,reviewKey,uniqueIssues,type ReviewIssue} from './online-content'
+import {blockText,canConfirm,componentSourcePages,reviewKey,uniqueIssues,type ReviewIssue} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
 export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disabled}:{issues:ReviewIssue[];document:OnlineBulletinDocument;accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string,sentenceId?:string)=>void;disabled:boolean}) {
@@ -10,7 +10,7 @@ export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disa
   return <div ref={root} className="online-review-list">{issues.length===0?<p>{c.noIssues}</p>:uniqueIssues(issues).map((issue,index)=>{
     const key=reviewKey(issue),waivable=canConfirm([issue],true,true)
     const evidence=blocks.filter(entry=>!issue.componentId||entry.componentId===issue.componentId)
-    const pages=[...new Set(evidence.flatMap(entry=>entry.block.sentences.flatMap(s=>s.source?[s.source.page]:[])))]
+    const pages=componentSourcePages(document,issue.componentId)
     const component=document.components.find(component=>component.id===issue.componentId)
     const title=component?.type==='bodySection'?blockText(component.bodySection.title):component?c[component.type]:c.systemIssue
     return <section key={key} className="online-review-issue" tabIndex={-1} data-review-index={index} data-reviewed={accepted.has(key)||undefined}>
