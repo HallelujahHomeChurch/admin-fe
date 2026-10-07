@@ -1,10 +1,8 @@
-import { Button, IconButton, SearchableSelect, Select, StatusBadge } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, Plus, Save, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Button, Select, StatusBadge } from '@hallelujahhomechurch/ui'
+import { ArrowLeft, Plus, Save } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
-import { MediaSyncApi, type MediaSyncManagedCollection } from '../../lib/media-sync-api'
-import { readRuntimeConfig } from '../../auth/runtime-config'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { ChurchUnit, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsStatusAction } from '../../lib/operations-api'
@@ -13,10 +11,10 @@ import { useLocale } from '../../preferences/locale-context'
 type MeetingDraft = {
   key: string; name: string; description: string; churchUnitId: string; venueResourceId: string; timezone: string
   scheduleType: 'weekly' | 'once'; daysOfWeek: number[]; startTime: string; startsAt: string
-  durationMinutes: string; visibility: 'public' | 'internal'; collectionIds: string[]
+  durationMinutes: string; visibility: 'public' | 'internal'
 }
 
-const emptyDraft: MeetingDraft = { key: '', name: '', description: '', churchUnitId: '', venueResourceId: '', timezone: 'Asia/Taipei', scheduleType: 'weekly', daysOfWeek: [], startTime: '10:00', startsAt: '', durationMinutes: '90', visibility: 'public', collectionIds: [] }
+const emptyDraft: MeetingDraft = { key: '', name: '', description: '', churchUnitId: '', venueResourceId: '', timezone: 'Asia/Taipei', scheduleType: 'weekly', daysOfWeek: [], startTime: '10:00', startsAt: '', durationMinutes: '90', visibility: 'public' }
 const weekdayKeys = ['weekdaySunday', 'weekdayMonday', 'weekdayTuesday', 'weekdayWednesday', 'weekdayThursday', 'weekdayFriday', 'weekdaySaturday'] as const
 
 export function MeetingEditorPage() {
@@ -71,8 +69,6 @@ export function MeetingEditorPage() {
     try {
       const input = meetingInput(draft)
       const saved = isNew ? await operationsApi.createMeeting(input, crypto.randomUUID()) : await operationsApi.updateMeeting(meeting!.id, meeting!.version, input)
-      const collectionIds = draft.collectionIds
-      if (collectionIds.length || !isNew) await operationsApi.replaceMeetingCollectionBindings(saved.id, saved.version, collectionIds)
       if (isNew) navigate(`/operations/meetings/${encodeURIComponent(saved.id)}`, { replace: true })
       else await load()
     } catch (cause) {
@@ -134,7 +130,6 @@ export function MeetingEditorPage() {
           <Select label={messages.meetingScheduleType} items={[{ id: 'weekly', label: messages.weeklySchedule }, { id: 'once', label: messages.oneTimeSchedule }]} selectedKey={draft.scheduleType} onSelectionChange={(scheduleType) => setDraft({ ...draft, scheduleType: scheduleType as MeetingDraft['scheduleType'] })} />
           {draft.scheduleType === 'weekly' ? <><fieldset className="weekday-picker"><legend>{messages.meetingWeekdays}</legend>{weekdayKeys.map((key, day) => <label key={key}><input aria-label={messages[key]} checked={draft.daysOfWeek.includes(day)} type="checkbox" onChange={(event) => setDraft({ ...draft, daysOfWeek: event.currentTarget.checked ? [...draft.daysOfWeek, day].sort() : draft.daysOfWeek.filter((value) => value !== day) })} /> {messages[key]}</label>)}</fieldset><Field label={messages.meetingStartTime}><input aria-label={messages.meetingStartTime} required type="time" value={draft.startTime} onChange={(event) => setDraft({ ...draft, startTime: event.currentTarget.value })} /></Field></> : <Field label={messages.meetingStartsAt}><input aria-label={messages.meetingStartsAt} required type="datetime-local" value={draft.startsAt} onChange={(event) => setDraft({ ...draft, startsAt: event.currentTarget.value })} /></Field>}
         </div></section>
-        <section className="operations-editor-card"><h2>{messages.lineMediaCollections}</h2><MeetingCollections value={draft.collectionIds} onChange={(collectionIds) => setDraft({ ...draft, collectionIds })} /><p><strong>{messages.nextQuickSyncWindow}</strong> {formatDateTime(meeting?.nextOccurrence?.startsAt)}</p></section>
         <details className="operations-editor-card" open={isNew}><summary>{messages.advancedSettings}</summary><div className="operations-form-grid">
           <Field label={messages.meetingKey}><input aria-label={messages.meetingKey} readOnly={!isNew} required value={draft.key} onChange={(event) => setDraft({ ...draft, key: event.currentTarget.value })} /></Field>
           <Field label={messages.meetingTimezone}><input aria-label={messages.meetingTimezone} required value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.currentTarget.value })} /></Field>
@@ -151,46 +146,11 @@ export function MeetingEditorPage() {
 }
 
 function Field({ children, label }: { children: ReactNode; label: string }) { return <label className="operations-field"><span>{label}</span>{children}</label> }
-function meetingDraft(item: MeetingDetail): MeetingDraft { return { key: item.key, name: item.name, description: item.description ?? '', churchUnitId: item.churchUnitId, venueResourceId: item.venueResourceId, timezone: item.timezone, scheduleType: item.schedule.type, daysOfWeek: item.schedule.daysOfWeek ?? [], startTime: item.schedule.startTime ?? '', startsAt: toLocalDateTime(item.schedule.startsAt), durationMinutes: String(item.durationMinutes), visibility: item.visibility, collectionIds: [...item.collectionIds] } }
+function meetingDraft(item: MeetingDetail): MeetingDraft { return { key: item.key, name: item.name, description: item.description ?? '', churchUnitId: item.churchUnitId, venueResourceId: item.venueResourceId, timezone: item.timezone, scheduleType: item.schedule.type, daysOfWeek: item.schedule.daysOfWeek ?? [], startTime: item.schedule.startTime ?? '', startsAt: toLocalDateTime(item.schedule.startsAt), durationMinutes: String(item.durationMinutes), visibility: item.visibility } }
 function meetingInput(draft: MeetingDraft): MeetingInput { return { key: draft.key.trim(), name: draft.name.trim(), ...(draft.description.trim() ? { description: draft.description.trim() } : {}), churchUnitId: draft.churchUnitId, venueResourceId: draft.venueResourceId, timezone: draft.timezone.trim(), schedule: draft.scheduleType === 'weekly' ? { type: 'weekly', daysOfWeek: draft.daysOfWeek, startTime: draft.startTime } : { type: 'once', startsAt: new Date(draft.startsAt).toISOString() }, durationMinutes: Number(draft.durationMinutes), visibility: draft.visibility } }
 function toLocalDateTime(value?: string) { if (!value) return ''; const date = new Date(value); const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000); return local.toISOString().slice(0, 16) }
-function formatDateTime(value?: string) { return value ? new Date(value).toLocaleString() : '—' }
 function statusActions(status: MeetingDetail['status']): OperationsStatusAction[] { return status === 'active' ? ['pause', 'archive'] : status === 'paused' ? ['resume', 'archive'] : ['restore'] }
 function isVersionConflict(cause: unknown) { return typeof cause === 'object' && cause !== null && 'status' in cause && cause.status === 412 }
 
 function CreateUnitDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string) => Promise<void> }) { const { messages } = useLocale(); const [name, setName] = useState(''); return <dialog aria-labelledby="unit-dialog-title" onKeyDown={(event) => { if (event.key === 'Escape') onClose() }} open><h2 id="unit-dialog-title">{messages.createChurchUnit}</h2><form onSubmit={(event) => { event.preventDefault(); void onCreate(name.trim()) }}><Field label={messages.name}><input autoFocus required value={name} onChange={(event) => setName(event.currentTarget.value)} /></Field><div className="modal-actions"><Button variant="ghost" onPress={onClose}>{messages.cancel}</Button><Button type="submit">{messages.create}</Button></div></form></dialog> }
 function CreateVenueDialog({ defaultUnitId, onClose, onCreate, units }: { defaultUnitId: string; onClose: () => void; onCreate: (input: { key: string; name: string; kind: 'venue'; churchUnitId: string; timezone: string; visibility: 'public' }) => Promise<void>; units: ChurchUnit[] }) { const { messages } = useLocale(); const [key, setKey] = useState(''); const [name, setName] = useState(''); const [unitId, setUnitId] = useState(defaultUnitId); const [timezone, setTimezone] = useState('Asia/Taipei'); return <dialog aria-labelledby="venue-dialog-title" onKeyDown={(event) => { if (event.key === 'Escape') onClose() }} open><h2 id="venue-dialog-title">{messages.createVenue}</h2><form onSubmit={(event) => { event.preventDefault(); void onCreate({ key: key.trim(), name: name.trim(), kind: 'venue', churchUnitId: unitId, timezone, visibility: 'public' }) }}><Field label={messages.stableKey}><input autoFocus required value={key} onChange={(event) => setKey(event.currentTarget.value)} /></Field><Field label={messages.name}><input required value={name} onChange={(event) => setName(event.currentTarget.value)} /></Field><Select label={messages.churchUnit} items={units.map((item) => ({ id: item.id, label: item.name }))} selectedKey={unitId} onSelectionChange={(id) => setUnitId(String(id))} /><Field label={messages.meetingTimezone}><input required value={timezone} onChange={(event) => setTimezone(event.currentTarget.value)} /></Field><div className="modal-actions"><Button variant="ghost" onPress={onClose}>{messages.cancel}</Button><Button type="submit">{messages.create}</Button></div></form></dialog> }
-
-
-function MeetingCollections({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
-  const { getAccessToken, refreshAccessToken } = useAuth()
-  const { messages } = useLocale()
-  const api = useMemo(() => new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: readRuntimeConfig().accountApiBaseUrl, getAccessToken, refreshAccessToken }), [getAccessToken, refreshAccessToken])
-  const [collections, setCollections] = useState<MediaSyncManagedCollection[]>([])
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [retry, setRetry] = useState(0)
-  const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState('')
-  useEffect(() => {
-    let active = true
-    setStatus('loading')
-    void api.listAllCollections().then((items) => {
-      if (active) { setCollections(items); setStatus('ready') }
-    }).catch(() => { if (active) setStatus('error') })
-    return () => { active = false }
-  }, [api, retry])
-  const options = collections.filter(({ collection, binding }) => !value.includes(collection.id) && `${collection.name} ${binding?.groupDisplayName ?? ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
-  return <fieldset aria-label={messages.linkedCollections}>
-    {status === 'loading' ? <p role="status">{messages.loading}</p> : null}
-    {status === 'error' ? <div role="alert">{messages.loadMediaSyncError} <Button type="button" variant="ghost" onPress={() => setRetry((count) => count + 1)}>{messages.retry}</Button></div> : null}
-    {status === 'ready' ? <>
-      {collections.length === 0 ? <p>{messages.noMediaCollections}</p> : null}
-      <div className="meeting-collection-picker"><SearchableSelect label={messages.searchMediaCollections} placeholder={collections.find(({ collection }) => collection.id === selected)?.collection.name ?? messages.searchMediaCollections} inputValue={query} emptyText={messages.noMediaCollections} loadingText={messages.loading} sectionLabels={{ selected: messages.lineMediaCollections }} items={options.map(({ collection, binding }) => ({ id: collection.id, label: collection.name, description: binding?.groupDisplayName ?? messages.meetingCollectionUnbound, section: 'selected' }))} onInputChange={setQuery} onSelectionChange={(id) => { setSelected(id); setQuery(collections.find(({ collection }) => collection.id === id)?.collection.name ?? '') }} /><Button type="button" isDisabled={!selected || value.includes(selected)} onPress={() => { if (selected && !value.includes(selected)) onChange([...value, selected]); setSelected(''); setQuery('') }}>{messages.bindCollection}</Button></div>
-    </> : null}
-    <ul className="media-sync-acl-chips">{value.map((id) => {
-      const name = collections.find(({ collection }) => collection.id === id)?.collection.name ?? (status === 'ready' ? messages.meetingCollectionUnavailable : messages.loading)
-      return <li key={id}><span className="media-sync-acl-chip-name">{name}</span><IconButton aria-label={`${messages.remove} ${name}`} icon={<X size={14} aria-hidden="true" />} size="sm" variant="ghost" onPress={() => onChange(value.filter((item) => item !== id))} /></li>
-    })}</ul>
-    <Link to="/operations/media-sync">{messages.lineMediaCollections}</Link>
-  </fieldset>
-}

@@ -374,12 +374,22 @@ describe('typed content routes', () => {
     expect(cmsApi.publishContent.mock.calls[0]).toEqual(cmsApi.publishContent.mock.calls[1])
   })
 
-  it('shows a preview link without notification history or polling', async () => {
-    const content = {...item, kind:'statement' as const, status:'published' as const, isPublished:true}
-    render(<Providers><MemoryRouter><StatementPublicationPanel item={content} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
-    expect(screen.getByRole('link',{name:'Public page'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/statements/summer-gathering')
-    expect(screen.queryByText('Notification batches')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', {name:'End popup now'})).not.toBeInTheDocument()
+  it.each(['general', 'statement'] as const)('opens the published %s public page from the header', async (kind) => {
+    cmsApi.getContent.mockResolvedValue({...item, kind, status:'published', isPublished:true})
+    const router=createMemoryRouter([{path:'/content/news/:contentId',element:<Providers><ContentEditorPage module="news" /></Providers>}],{initialEntries:['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    const link = await screen.findByRole('link', {name:'Public page'})
+    expect(link).toHaveAttribute('href',`https://www.alive.org.tw/zh-Hant/${kind === 'statement' ? 'statements' : 'news'}/summer-gathering`)
+    expect(link).toHaveAttribute('target','_blank')
+    expect(link).toHaveClass('hhc-button--ghost')
+    expect(screen.getByRole('button', { name: 'Unpublish' }).compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('hides the public page link for unpublished content', async () => {
+    const router=createMemoryRouter([{path:'/content/news/:contentId',element:<Providers><ContentEditorPage module="news" /></Providers>}],{initialEntries:['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await screen.findByDisplayValue('Summer gathering')
+    expect(screen.queryByRole('link', {name:'Public page'})).not.toBeInTheDocument()
   })
 
   it('publishes a statement through one confirmation with both channels', async () => {
