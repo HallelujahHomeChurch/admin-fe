@@ -151,6 +151,8 @@ export class MockCmsApi {
   uploadRecordingCover = mockRecordings.uploadRecordingCover
   setRecordingCover = mockRecordings.setRecordingCover
   getRecordingCoverContent = mockRecordings.getRecordingCoverContent
+  closeRecordingLive = mockRecordings.closeRecordingLive
+  cancelRecordingAutoPublish = mockRecordings.cancelRecordingAutoPublish
   getRecording = mockRecordings.getRecording
   createRecording = mockRecordings.createRecording
   updateRecordingTitle = mockRecordings.updateRecordingTitle
