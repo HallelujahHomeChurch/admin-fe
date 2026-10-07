@@ -1,5 +1,6 @@
 import {AlertDialog,Button,Input,Label,TextField} from '@hallelujahhomechurch/ui'
 import {useRef,useState,type ReactNode} from 'react'
+import {ArrowUp,ArrowDown} from 'lucide-react'
 import {useOnlineCopy} from './online-copy'
 import {newBlock,splitSentence,mergeSentence,type Block,type Component,type Item} from './online-content'
 
@@ -14,7 +15,7 @@ function Rows<T>({label,items,onChange,create,identity,children}:{label:string;i
   function remove(index:number){onChange(items.filter((_,i)=>i!==index));requestAnimationFrame(()=>{const rows=root.current?.querySelectorAll<HTMLElement>(':scope > .online-array-row');const next=rows?.[Math.min(index,(rows?.length??0)-1)];(next?.querySelector<HTMLElement>('textarea,input,button')??root.current?.querySelector<HTMLElement>(':scope > button'))?.focus()})}
   function move(index:number,delta:number) { const copy=[...items]; [copy[index],copy[index+delta]]=[copy[index+delta]!,copy[index]!];onChange(copy) }
   return <section ref={root} className="online-array"><h3>{label}</h3>{items.map((item,index)=><div className="online-array-row" key={identity(item)}>
-    <div className="online-row-actions"><span>{label} {index+1}</span><Button size="sm" variant="ghost" aria-label={`${c.up} ${label} ${index+1}`} isDisabled={index===0} onPress={()=>move(index,-1)}>↑</Button><Button size="sm" variant="ghost" aria-label={`${c.down} ${label} ${index+1}`} isDisabled={index===items.length-1} onPress={()=>move(index,1)}>↓</Button><RemoveButton label={`${c.remove} ${label} ${index+1}`} onRemove={()=>remove(index)}/></div>
+    <div className="online-row-actions"><span>{label} {index+1}</span><Button size="sm" variant="ghost" aria-label={`${c.up} ${label} ${index+1}`} isDisabled={index===0} onPress={()=>move(index,-1)}><ArrowUp size={15} aria-hidden="true"/></Button><Button size="sm" variant="ghost" aria-label={`${c.down} ${label} ${index+1}`} isDisabled={index===items.length-1} onPress={()=>move(index,1)}><ArrowDown size={15} aria-hidden="true"/></Button><RemoveButton label={`${c.remove} ${label} ${index+1}`} onRemove={()=>remove(index)}/></div>
     {children(item,next=>onChange(items.map((value,i)=>i===index?next:value)),index)}
   </div>)}<Button size="sm" variant="outline" onPress={()=>onChange([...items,create()])}>{c.add} {label}</Button></section>
 }
@@ -24,9 +25,9 @@ export function BlockForm({block,onChange,label}:{block:Block;onChange:(block:Bl
   const [offsets,setOffsets]=useState<Record<string,string>>({})
   return <fieldset className="online-block"><legend>{label}</legend>
     {block.sentences.map((sentence,index)=><div className="online-sentence" key={sentence.id} data-edit-sentence={sentence.id}>
-      <span className="online-field-hint">{c.sentence} {index+1}</span>
+      {block.sentences.length>1&&<span className="online-field-hint">{c.sentence} {index+1}</span>}
       {sentence.spans.map((span,spanIndex)=><div className="online-span" key={spanIndex}>
-        <label className="content-field"><span>{c.span} {spanIndex+1}</span><textarea rows={Math.min(8,Math.max(2,Math.ceil(span.text.length/35)))} value={span.text} maxLength={100000} onChange={e=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.map((p,j)=>j===spanIndex?{...p,text:e.target.value}:p)}:s)})}/></label>
+        <label className="content-field"><span className={sentence.spans.length===1?'sr-only':undefined}>{c.span} {spanIndex+1}</span><textarea rows={Math.min(8,Math.max(2,Math.ceil(span.text.length/35)))} value={span.text} maxLength={100000} onChange={e=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.map((p,j)=>j===spanIndex?{...p,text:e.target.value}:p)}:s)})}/></label>
         <details><summary>{c.font}</summary><label className="content-field"><span>{c.font}</span><select value={span.fontRole} onChange={e=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.map((p,j)=>j===spanIndex?{...p,fontRole:e.target.value as typeof span.fontRole}:p)}:s)})}>{(['body','scripture','emphasis','reference','foreignText','symbol'] as const).map(role=><option key={role} value={role}>{c[role]}</option>)}</select></label></details>
         {sentence.spans.length>1 && <RemoveButton label={`${c.remove} ${c.span}`} onRemove={()=>onChange({...block,sentences:block.sentences.map((s,i)=>i===index?{...s,spans:s.spans.filter((_,j)=>j!==spanIndex)}:s)})}/>}
       </div>)}
@@ -60,7 +61,7 @@ export function StructuredComponentForm({component,onChange,disabled=false}:{com
   switch(component.type) {
     case 'cover': {
       const cover=component.cover
-      fields=<>{(['welcome','weeklyVerses'] as const).map(key=><Blocks key={key} label={c[key]} blocks={cover[key]} onChange={blocks=>onChange({...component,cover:{...cover,[key]:blocks}})}/>)}{(['worship','work','wordQuestions'] as const).map(key=><Items key={key} label={c[key]} items={cover[key]} onChange={items=>onChange({...component,cover:{...cover,[key]:items}})}/>)}</>
+      fields=<>{(['welcome','worship','work','wordQuestions','weeklyVerses'] as const).map(key=><details className="online-cover-section" key={key} open={key==='welcome'}><summary>{c[key]}</summary>{key==='welcome'||key==='weeklyVerses'?<Blocks label={c[key]} blocks={cover[key]} onChange={blocks=>onChange({...component,cover:{...cover,[key]:blocks}})}/>:<Items label={c[key]} items={cover[key]} onChange={items=>onChange({...component,cover:{...cover,[key]:items}})}/>}</details>)}</>
       break
     }
     case 'bodySection': {

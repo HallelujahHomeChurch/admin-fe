@@ -28,6 +28,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
     if(!state){state={issueId:issueId!,series:'general',contentLocale:locale as 'zh-Hant'|'zh-Hans',canonicalVersion:issue.version,canonicalMetadata:metadata,pdfStatus:edition?.status??'draft',documentId:'',version:0,draftStatus:'notStarted',baseRevision:null,incomingRevision:null,publishedRevision:null,metadataSyncPending:false,confirmed:false,publishedMetadata:null,local:null,extraction:null,layout:null};states.set(key,state)}
     state.canonicalVersion=issue.version;if(edition)state.canonicalMetadata=metadata;state.pdfStatus=edition?.status??'draft'
     if(request.method==='GET') {
+      if(state.derivation)state.derivation.stale=state.derivation.sourceRevision!==states.get(`${issueId}:zh-Hant`)?.local?.revision
       if(!suffix)return response(state)
       if(suffix==='/source-pdf')return response(null,404)
       if(suffix==='/revisions'){const before=Number(new URL(request.url).searchParams.get('before'))||Infinity;const items=[...(revisions.get(state.documentId)?.values()??[])].filter(row=>row.revision<before).sort((a,b)=>b.revision-a.revision).slice(0,20);return response({documentId:state.documentId,items:items.map(row=>({revision:row.revision,createdBy:row.createdBy,createdAt:row.createdAt,sourceAssetChecksum:row.document.sourceAssetChecksum,layoutValidated:true})),nextBefore:items.length===20?items.at(-1)!.revision:null})}
@@ -48,7 +49,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
       if(!state.local&&!edition)state.canonicalMetadata=convertedMetadata
       state.documentId=`mock-${issueId}-zh-Hans`;composeMock(document)
       const revision=save(state,document)
-      if(!state.local){state.local=revision;state.baseRevision=revision.revision}else state.incomingRevision=revision.revision
+      state.local=revision;state.baseRevision=revision.revision;state.incomingRevision=null
       state.derivation={sourceDocumentId:source.documentId,sourceRevision:source.local.revision,sourceContentHash:'a'.repeat(64),sourceMetadataVersion:source.canonicalVersion,converterVersion:'mock-only',resultRevision:revision.revision,convertedMetadata,stale:false}
       state.version++;state.confirmed=false;state.draftStatus='reviewRequired';state.conversion={id:'mock-conversion',status:'ready',attempts:1,errorCode:''};state.layout={id:'mock-layout',status:'ready',attempts:1,errorCode:''}
       return response({documentId:state.documentId,version:state.version,job:state.conversion},202)
@@ -63,6 +64,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
     }
     if(!state.local)return response(null,409)
     if(suffix==='/draft'||suffix==='/compare'||/^\/revisions\/\d+\/restore$/.test(suffix!)) {
+      if(locale==='zh-Hans')return response(null,409)
       let document=structuredClone(state.local.document)
       if(suffix==='/draft')document.components=body.components
       else if(suffix==='/compare') {

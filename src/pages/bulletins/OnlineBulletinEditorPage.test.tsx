@@ -12,15 +12,44 @@ vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BulletinPagePreview',()=>({BulletinPagePreview:()=> <div>Shared preview</div>}))
 const block=newBlock();block.sentences[0]!.spans[0]!.text='Original paragraph'
 const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1740,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
-const api={getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
+const api={startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('opens a collapsed cover section when review navigates back to editing',async()=>{
+    const next=structuredClone(state)
+    next.local!.document.components=[{id:'cover',type:'cover',cover:{welcome:[block],worship:[],work:[],wordQuestions:[],weeklyVerses:[]}}]
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'cover',blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    renderPage()
+    const input=await screen.findByDisplayValue('Original paragraph')
+    input.closest('details')!.open=false
+    fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
+    fireEvent.click(await screen.findByRole('button',{name:'Content editing'}))
+    await waitFor(()=>expect(screen.getByDisplayValue('Original paragraph')).toHaveFocus())
+    expect(screen.getByDisplayValue('Original paragraph').closest('details')).toHaveAttribute('open')
+  })
+  it('shows a single extraction entry then visible queue feedback without resubmitting',async()=>{
+    const empty={...structuredClone(state),draftStatus:'notStarted',local:null,layout:null,incomingRevision:null}
+    api.getOnlineBulletinState.mockResolvedValue(empty)
+    renderPage()
+    const extract=await screen.findByRole('button',{name:'Extract current PDF'})
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Save draft'})).not.toBeInTheDocument()
+    api.getOnlineBulletinState.mockResolvedValue({...empty,draftStatus:'extracting',extraction:{id:'job',status:'queued',attempts:0,errorCode:''}})
+    fireEvent.click(extract)
+    await screen.findByText('Request received. Waiting for the processing service.')
+    expect(api.startOnlineBulletinExtraction).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
+  })
   it('supports independently publishable Simplified drafts without a PDF',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',pdfStatus:'draft',confirmed:true})
     const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})
     render(<RouterProvider router={router}/>)
-    await screen.findByDisplayValue('Original paragraph')
+    await screen.findByText('Shared preview')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Save draft'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab',{name:'Compare new version'})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Publish online'})).toBeEnabled()
     expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
   })

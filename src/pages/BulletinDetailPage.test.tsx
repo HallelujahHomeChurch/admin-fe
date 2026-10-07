@@ -116,7 +116,7 @@ describe('weekly bulletin routes', () => {
   it('links to the independent Online editor and preserves metadata editing with Online history',async()=>{
     cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:3,documentId:'online-1',publishedRevision:1,local:{revision:2},metadataSyncPending:true})
     renderDetail()
-    expect(await screen.findByRole('link',{name:'Online reading'})).toHaveAttribute('href','/content/bulletins/issue-1/online/general/zh-Hant')
+    expect((await screen.findByRole('button',{name:'Online reading'})).className).toBe(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}).className)
     await waitFor(()=>expect(screen.getByRole('button',{name:'Remove'})).toBeDisabled())
     expect(screen.getByRole('textbox',{name:'Issue number'})).toBeEnabled()
     expect(screen.getByRole('button',{name:'Delete'})).toBeDisabled()

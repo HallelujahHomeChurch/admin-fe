@@ -13,7 +13,7 @@ beforeEach(()=>{vi.resetAllMocks();getState.mockRejectedValue({status:404});vi.m
 function show(disabled=false){return render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={source} disabled={disabled} onQueue={queue}/></LocaleProvider></MemoryRouter>)}
 it('requires a saved reviewed source and queues an absent target only once',async()=>{
   const view=show(true)
-  const button=await screen.findByRole('button',{name:'Generate Simplified draft'})
+  const button=await screen.findByRole('button',{name:'Convert to Simplified'})
   expect(button).toBeDisabled()
   view.rerender(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={source} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
   await waitFor(()=>expect(button).toBeEnabled())
@@ -25,15 +25,15 @@ it('requires a saved reviewed source and queues an absent target only once',asyn
 it('does not mistake a failed target lookup for an absent edition',async()=>{
   getState.mockRejectedValue({status:503});show()
   await screen.findByRole('alert')
-  expect(screen.queryByRole('button',{name:'Generate Simplified draft'})).not.toBeInTheDocument()
+  expect(screen.queryByRole('button',{name:'Convert to Simplified'})).not.toBeInTheDocument()
 })
 it('rejects conversion while the source review is incomplete',async()=>{
   render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={{...source,confirmed:false}} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
-  expect(await screen.findByRole('button',{name:'Generate Simplified draft'})).toBeDisabled()
+  expect(await screen.findByRole('button',{name:'Convert to Simplified'})).toBeDisabled()
 })
 it('offers retry after conversion failure while retaining the existing target link',async()=>{
   getState.mockResolvedValue({...source,contentLocale:'zh-Hans',documentId:'hans',conversion:{status:'failed'},derivation:{stale:false}})
   show()
   await screen.findByRole('button',{name:'Retry conversion'})
-  expect(screen.getByRole('link',{name:'Open Simplified draft'})).toHaveAttribute('href','/content/bulletins/i/online/general/zh-Hans')
+  expect(screen.getByRole('link',{name:'Preview Simplified'})).toHaveAttribute('href','/content/bulletins/i/online/general/zh-Hans')
 })
