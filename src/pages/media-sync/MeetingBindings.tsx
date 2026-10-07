@@ -1,0 +1,80 @@
+import { Button, Card } from '@hallelujahhomechurch/ui'
+import { X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../../auth/auth-context'
+import { hasPermission } from '../../lib/access-control'
+import type { ChurchUnit, MeetingDetail } from '../../lib/operations-api'
+import { useLocale } from '../../preferences/locale-context'
+
+export function MeetingBindings({ collectionId }: { collectionId: string }) {
+  const { operationsApi, profile, operationsAccess } = useAuth()
+  const { messages } = useLocale()
+  const [meetings, setMeetings] = useState<MeetingDetail[]>([])
+  const [units, setUnits] = useState<ChurchUnit[]>([])
+  const [query, setQuery] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const saving = useRef(false)
+  const [error, setError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
+  const globalWrite = hasPermission(profile, 'operations:meetings:write')
+  const roles = operationsAccess.status === 'available' ? operationsAccess.snapshot.orgRoles.filter(({ role }) => role === 'meeting_manager') : []
+  const scopedUnitIds = roles.map(({ orgUnit }) => orgUnit.id).sort().join('\0')
+  function canWrite(meeting: MeetingDetail) {
+    if (globalWrite) return true
+    const visited = new Set<string>()
+    let id: string | undefined = meeting.churchUnitId
+    while (id && !visited.has(id)) {
+      if (roles.some(({ orgUnit }) => orgUnit.id === id)) return true
+      visited.add(id)
+      id = units.find((unit) => unit.id === id)?.parentId
+    }
+    return false
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    void operationsApi.listMeetings({ includeArchived: true, signal: controller.signal }).then(async (items) => {
+      const [details, options] = await Promise.all([Promise.all(items.map(({ id }) => operationsApi.getMeeting(id, controller.signal))), globalWrite || !scopedUnitIds ? Promise.resolve(null) : operationsApi.getOperationOptions('meetings', controller.signal)])
+      if (!controller.signal.aborted) setUnits(options?.orgUnits ?? [])
+      if (!controller.signal.aborted) { setMeetings(details); setError(null) }
+    }).catch(() => {
+      if (!controller.signal.aborted) setError(messages.loadMeetingsError)
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false)
+    })
+    return () => controller.abort()
+  }, [operationsApi, messages.loadMeetingsError, retry, globalWrite, scopedUnitIds])
+
+  async function change(meeting: MeetingDetail, selected: boolean) {
+    if (!canWrite(meeting) || saving.current) return
+    saving.current = true; setBusy(true); setError(null)
+    try {
+      const fresh = await operationsApi.getMeeting(meeting.id)
+      const collectionIds = fresh.collectionIds.filter((id) => id !== collectionId)
+      if (selected) collectionIds.push(collectionId)
+      const updated = await operationsApi.replaceMeetingCollectionBindings(fresh.id, fresh.version, collectionIds)
+      setMeetings((items) => items.map((item) => item.id === updated.id ? { ...fresh, ...updated, collectionIds } : item))
+    } catch (cause) {
+      setError(typeof cause === 'object' && cause !== null && 'status' in cause && cause.status === 412 ? messages.meetingVersionConflict : messages.saveMeetingError)
+    } finally { saving.current = false; setBusy(false) }
+  }
+  const linked = meetings.filter((meeting) => meeting.collectionIds.includes(collectionId))
+  return <Card className="media-sync-card media-sync-meetings-card">
+    <Card.Header><Card.Title>{messages.linkedMeetings}</Card.Title></Card.Header>
+    <Card.Content className="media-sync-card-content">
+      {error ? <div role="alert"><p>{error}</p><Button variant="ghost" isDisabled={busy} onPress={() => { setLoading(true); setRetry((value) => value + 1) }}>{messages.reloadMeeting}</Button></div> : null}
+      {loading ? <p>{messages.loading}</p> : <>
+        <label className="operations-field"><span>{messages.meetings}</span><input type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} /></label>
+        <fieldset className="media-sync-meeting-options" disabled={busy} aria-label={messages.meetings}>
+          {meetings.filter((meeting) => meeting.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map((meeting) => <label key={meeting.id}><input type="checkbox" disabled={!canWrite(meeting)} checked={meeting.collectionIds.includes(collectionId)} onChange={(event) => void change(meeting, event.currentTarget.checked)} />{meeting.name}</label>)}
+        </fieldset>
+        {linked.length ? <ul className="media-sync-acl-chips media-sync-meeting-chips">{linked.map((meeting) => <li key={meeting.id}>
+          <Link to={`/operations/meetings/${encodeURIComponent(meeting.id)}`}>{meeting.name}</Link>
+          <Button size="sm" variant="ghost" aria-label={`${messages.remove} ${meeting.name}`} isDisabled={busy || !canWrite(meeting)} onPress={() => void change(meeting, false)}><X size={14} aria-hidden="true" /></Button>
+          <span>{messages.mediaSyncQuickWindow}: {meeting.nextOccurrence?.startsAt ? new Date(meeting.nextOccurrence.startsAt).toLocaleString() : '—'}</span>
+        </li>)}</ul> : <p>{messages.noLinkedMeetings}</p>}
+      </>}
+    </Card.Content>
+  </Card>
+}

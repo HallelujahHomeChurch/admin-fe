@@ -3977,3 +3977,8 @@ textarea:focus-visible {
 .membership-admission-options { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .membership-admission-options legend { margin-bottom: 8px; font-weight: 650; }
 .membership-admission-options p { margin: 0; }
+
+.media-sync-meeting-options { display: grid; gap: 8px; max-height: 240px; overflow: auto; border: 0; padding: 0; margin: 0; }
+.media-sync-meeting-options label { display: flex; align-items: center; gap: 8px; }
+.media-sync-meeting-chips li { flex-wrap: wrap; border-radius: 12px; }
+.media-sync-meeting-chips li > span { flex-basis: 100%; color: var(--color-muted); font-size: 13px; padding-bottom: 4px; }

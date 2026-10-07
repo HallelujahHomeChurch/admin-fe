@@ -48,7 +48,7 @@ describe('MeetingEditorPage', () => {
     vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write'] } } as never)
   })
 
-  it('edits the approved meeting fields and collection bindings with shared controls', async () => {
+  it('edits meeting fields without reading or replacing media bindings', async () => {
     renderEditor()
 
     expect(await screen.findByRole('heading', { name: 'Sunday Service' })).toBeInTheDocument()
@@ -58,8 +58,7 @@ describe('MeetingEditorPage', () => {
     expect(screen.getByLabelText('meetingStartTime')).toHaveAttribute('type', 'time')
     expect(screen.getByLabelText('meetingTimezone')).toHaveValue('Asia/Taipei')
     expect(screen.getByLabelText('weekdaySunday')).toBeChecked()
-    expect(await screen.findByRole('button', { name: 'remove Video Team' })).toBeInTheDocument()
-    expect(screen.getByText('nextQuickSyncWindow')).toBeInTheDocument()
+    expect(screen.queryByText('lineMediaCollections')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'createChurchUnit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'createVenue' })).not.toBeInTheDocument()
     expect(api.listPublicMeetings).not.toHaveBeenCalled()
@@ -69,29 +68,20 @@ describe('MeetingEditorPage', () => {
 
     await userEvent.clear(screen.getByLabelText('meetingName'))
     await userEvent.type(screen.getByLabelText('meetingName'), 'Updated Service')
-    await userEvent.click(screen.getByRole('button', { name: 'searchMediaCollections: searchMediaCollections' }))
-    await userEvent.click(await screen.findByRole('option', { name: /Worship Team/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'bindCollection' }))
     await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
 
     await waitFor(() => expect(api.updateMeeting).toHaveBeenCalledWith('meeting-1', 3, expect.objectContaining({ name: 'Updated Service' })))
-    expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, ['collection-1', 'collection-2'])
+    expect(api.replaceMeetingCollectionBindings).not.toHaveBeenCalled()
   })
 
   it('preserves existing bindings when collection lookup fails', async () => {
     vi.mocked(MediaSyncApi.prototype.listCollections).mockRejectedValue(new Error('unavailable'))
     renderEditor()
-    await screen.findByText('loadMediaSyncError')
+    await screen.findByRole('heading', { name: 'Sunday Service' })
     await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
-    await waitFor(() => expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, ['collection-1']))
+    await waitFor(() => expect(api.replaceMeetingCollectionBindings).not.toHaveBeenCalled())
   })
 
-  it('can remove every binding without deleting a collection', async () => {
-    renderEditor()
-    await userEvent.click(await screen.findByRole('button', { name: 'remove Video Team' }))
-    await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
-    await waitFor(() => expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, []))
-  })
 
   it('changes, cancels, and restores one occurrence', async () => {
     renderEditor()
