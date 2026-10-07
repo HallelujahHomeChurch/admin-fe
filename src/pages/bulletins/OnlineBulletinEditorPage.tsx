@@ -61,9 +61,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   },[])
   useEffect(()=>{
     const controller=new AbortController()
-    void api.getOnlineBulletinState(edition,controller.signal).then(next=>{if(controller.signal.aborted)return;replace(next);setRecovery(readOnlineRecovery({accountId,issueId,series:'general',contentLocale,documentId:next.documentId}))}).catch(()=>{if(!controller.signal.aborted)setError('load')})
+    void api.getOnlineBulletinState(edition,controller.signal).then(next=>{if(controller.signal.aborted)return;replace(next);if(!derived)setRecovery(readOnlineRecovery({accountId,issueId,series:'general',contentLocale,documentId:next.documentId}))}).catch(()=>{if(!controller.signal.aborted)setError('load')})
     return()=>{controller.abort();operation.current?.abort()}
-  },[api,edition,replace,accountId,issueId,contentLocale])
+  },[api,edition,replace,accountId,issueId,contentLocale,derived])
   useEffect(()=>{
     if(!root.current||typeof ResizeObserver==='undefined')return
     const element=root.current,header=element.querySelector('header')
@@ -173,7 +173,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
         {id:'compare',label:c.compare,content:localComparison?<ThreeWayCompare choices={compareChoices} onChoicesChange={changeCompareChoices} key={`local-${localComparison.version}`} comparison={localComparison} disabled={!canWrite||busy} onApply={applyLocal}/>:comparison?<ThreeWayCompare choices={compareChoices} onChoicesChange={changeCompareChoices} key={`${comparison.version}`} comparison={comparison} disabled={!canWrite||busy||dirty} onApply={choices=>void run(signal=>api.applyOnlineBulletinComparison(edition,comparison.version,{canonicalVersion:comparison.canonicalVersion,baseRevision:comparison.baseRevision,localRevision:comparison.localRevision,incomingRevision:comparison.incomingRevision,choices},signal))}/>:<p>{dirty?c.unsavedHint:state.incomingRevision?c.loading:c.noIssues}</p>},
       ].filter(item=>item.id!=='compare'||Boolean(state.incomingRevision)||Boolean(localComparison)||comparisonDirty)}/>}
       {derived&&<div className="online-derived-review"><ReviewIssueList issues={issues} document={local.document} accepted={accepted} onAccept={setAccepted} disabled={!canWrite||busy||Boolean(state.derivation?.stale)}/><Button variant="outline" isDisabled={!canWrite||!reviewReady||state.confirmed||Boolean(state.derivation?.stale)} onPress={()=>void run(signal=>api.confirmOnlineBulletin(edition,state.version,{canonicalVersion:state.canonicalVersion,revision:local.revision,layoutValidationHash:local.document.layoutManifest.layoutValidationHash!,pageCount:local.document.pages.length,acceptedIssues:issues},signal))}>{c.confirm}</Button></div>}
-      {!derived&&canWrite&&<SimplifiedDraftControls state={state} disabled={dirty||busy||needsPolling||Boolean(recovery)||Boolean(localComparison)||Boolean(historical)||comparisonDirty} onQueue={target=>run(signal=>api.startOnlineBulletinConversion({issueId,series:'general',contentLocale:'zh-Hans'},target?.version??0,{canonicalVersion:state.canonicalVersion,sourceOnlineVersion:state.version,sourceRevision:state.local!.revision,retry:target?.conversion?.status==='failed'&&!target.derivation?.stale},signal))}/>}
+      {!derived&&<SimplifiedDraftControls state={state} disabled={!canWrite||dirty||busy||needsPolling||Boolean(recovery)||Boolean(localComparison)||Boolean(historical)||comparisonDirty} onQueue={target=>run(signal=>api.startOnlineBulletinConversion({issueId,series:'general',contentLocale:'zh-Hans'},target?.version??0,{canonicalVersion:state.canonicalVersion,sourceOnlineVersion:state.version,sourceRevision:state.local!.revision,retry:target?.conversion?.status==='failed'&&!target.derivation?.stale},signal))}/>}
       </>}
     </>}
     {blocker.state==='blocked'&&<AlertDialog isOpen title={c.unsaved} description={c.unsavedHint} confirmLabel={c.leave} cancelLabel={c.stay} onOpenChange={open=>{if(!open)blocker.reset()}} onConfirm={()=>blocker.proceed()}/>}

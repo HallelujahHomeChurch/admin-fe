@@ -7,6 +7,7 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {OnlineBulletinEditorPage} from './OnlineBulletinEditorPage'
 import {newBlock} from './online-content'
+import {writeOnlineRecovery} from '../../lib/online-bulletin-recovery'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BulletinPagePreview',()=>({BulletinPagePreview:()=> <div>Shared preview</div>}))
@@ -43,6 +44,7 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
   })
   it('supports independently publishable Simplified drafts without a PDF',async()=>{
+    writeOnlineRecovery({accountId:'admin',issueId:'issue',series:'general',contentLocale:'zh-Hans',documentId:'hans',revision:1,canonicalVersion:5,components:state.local!.document.components,baseComponents:state.local!.document.components})
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',pdfStatus:'draft',confirmed:true})
     const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})
     render(<RouterProvider router={router}/>)
@@ -52,6 +54,15 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByRole('tab',{name:'Compare new version'})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Publish online'})).toBeEnabled()
     expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Recover draft'})).not.toBeInTheDocument()
+    expect(Object.keys(localStorage).some(key=>key.includes('zh-Hans'))).toBe(true)
+  })
+  it('keeps Simplified preview available without write permission',async()=>{
+    vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read']},cmsApi:{onlineBulletins:api}} as never)
+    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve({...structuredClone(state),contentLocale:edition.contentLocale,confirmed:true}))
+    renderPage()
+    expect(await screen.findByRole('link',{name:'Preview Simplified'})).toHaveAttribute('href','/content/bulletins/issue/online/general/zh-Hans')
+    expect(screen.getByRole('button',{name:'Sync from Traditional'})).toBeDisabled()
   })
   it('preserves comparison decisions across tabs and protects navigation',async()=>{
     api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[{componentId:'body',blockId:'',base:null,local:state.local!.document.components[0],incoming:null,suggestion:'conflict'}]})

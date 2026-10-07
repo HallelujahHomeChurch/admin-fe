@@ -41,7 +41,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
     if(suffix==='/conversions'&&locale==='zh-Hans') {
       const source=states.get(`${issueId}:zh-Hant`)
       if(!source?.confirmed||!source.local||source.version!==body.sourceOnlineVersion||source.local.revision!==body.sourceRevision)return response(null,409)
-      if(state.derivation?.sourceRevision===source.local.revision)return response({documentId:state.documentId,version:state.version,job:state.conversion})
+      if(state.derivation?.sourceRevision===source.local.revision&&!state.incomingRevision)return response({documentId:state.documentId,version:state.version,job:state.conversion})
       const document=structuredClone(source.local.document)
       for(const {block} of bulletinBlocks(document))for(const sentence of block.sentences)for(const span of sentence.spans)span.text=tw2s(span.text)
       document.contentLocale='zh-Hans';document.templateVersion='v2';document.layoutManifest.templateVersion='v2';document.layoutManifest.rendererVersion='v2';document.layoutManifest.rendererArtifactSha256=BULLETIN_RENDERER_V2_DIGEST

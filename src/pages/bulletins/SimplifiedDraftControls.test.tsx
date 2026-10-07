@@ -37,3 +37,8 @@ it('offers retry after conversion failure while retaining the existing target li
   await screen.findByRole('button',{name:'Retry conversion'})
   expect(screen.getByRole('link',{name:'Preview Simplified'})).toHaveAttribute('href','/content/bulletins/i/online/general/zh-Hans')
 })
+it('allows synchronizing legacy Incoming content instead of stranding it',async()=>{
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',documentId:'hans',incomingRevision:3,conversion:{status:'review_ready'},derivation:{stale:false}})
+  show()
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Sync from Traditional'})).toBeEnabled())
+})
