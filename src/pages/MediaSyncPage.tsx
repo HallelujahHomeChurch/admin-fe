@@ -28,6 +28,7 @@ import {
   type MediaSyncManagedCollection,
   type ManagedMediaCollection,
 } from '../lib/media-sync-api'
+import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { roleLabel } from '../lib/rbac-catalog'
 import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
@@ -66,6 +67,10 @@ export function MediaSyncPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [name, setName] = useState('')
+  const [nestedDirty, setNestedDirty] = useState<Record<string, boolean>>({})
+  const reportDirty = useCallback((key: string, dirty: boolean) => setNestedDirty(current => current[key] === dirty ? current : {...current, [key]: dirty}), [])
+  const dialogDirty = Boolean(dialog && dialog.kind !== 'binding' && name !== (dialog.kind === 'rename' ? dialog.item.collection.name : ''))
+  const unsaved = useUnsavedChanges(dialogDirty || Object.values(nestedDirty).some(Boolean))
   const [subjectQuery, setSubjectQuery] = useState('')
   const [subjectSuggestions, setSubjectSuggestions] = useState<MediaSyncAclSubjectPage['subjects']>([])
   const [subjectLabels, setSubjectLabels] = useState<Record<string, { displayName: string; email?: string }>>({})
@@ -74,6 +79,7 @@ export function MediaSyncPage() {
   const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
   const [issuingCode, setIssuingCode] = useState(false)
+  useEffect(() => { setNestedDirty({}); setDialog(null); setName('') }, [collectionId])
   const active = useRef(true)
 
   useLayoutEffect(() => {
@@ -278,6 +284,8 @@ export function MediaSyncPage() {
 
   const content = collectionId ? (
     <MediaSyncDetail
+      onDirtyChange={reportDirty}
+      confirmDiscard={unsaved.confirmDiscard}
       actionError={actionError}
       error={error}
       item={selected}
@@ -346,6 +354,7 @@ export function MediaSyncPage() {
 
   return (
     <>
+      {unsaved.dialog}
       {content}
       <MediaSyncDialog
         actionError={actionError}
@@ -354,7 +363,7 @@ export function MediaSyncPage() {
         issuingCode={issuingCode}
         messages={messages}
         name={name}
-        onClose={closeDialog}
+        onClose={() => unsaved.confirmDiscard(closeDialog, dialogDirty)}
         onCopy={(value) =>
           void navigator.clipboard
             ?.writeText(value)
@@ -500,6 +509,8 @@ function MediaSyncList({
 }
 
 type MediaSyncDetailProps = {
+  onDirtyChange: (key: string, dirty: boolean) => void
+  confirmDiscard: (action: () => void, dirty?: boolean) => void
   actionError: string | null
   error: string | null
   item: MediaSyncManagedCollection | null
@@ -524,6 +535,8 @@ type MediaSyncDetailProps = {
 }
 
 function MediaSyncDetail({
+  onDirtyChange,
+  confirmDiscard,
   actionError,
   error,
   item,
@@ -656,6 +669,7 @@ function MediaSyncDetail({
               collection={item.collection}
               mediaApi={mediaApi}
               messages={messages}
+              onDirtyChange={dirty => onDirtyChange('retention', dirty)}
               onChange={onRetentionChange}
             />
             <p className="media-sync-retention-notice">{messages.retentionCleanupInactive}</p>
@@ -747,6 +761,8 @@ function MediaSyncDetail({
         <MeetingBindings key={item.collection.id} collectionId={item.collection.id} />
         </div>
         <MediaLibrarySection
+          onDirtyChange={dirty => onDirtyChange('rename', dirty)}
+          confirmDiscard={confirmDiscard}
           api={mediaApi}
           collectionId={item.collection.id}
           query={query}
@@ -774,21 +790,31 @@ function CollectionRetention({
   mediaApi,
   messages,
   onChange,
+  onDirtyChange,
 }: {
   collection: MediaSyncManagedCollection['collection']
   mediaApi: MediaSyncApi
   messages: AdminMessages
+  onDirtyChange: (dirty: boolean) => void
   onChange: (collection: ManagedMediaCollection) => void
 }) {
   const toast = useToast()
   const [value, setValue] = useState(String(collection.retentionDays))
+  const baseline = useRef(String(collection.retentionDays))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
+  const dirty = value !== String(collection.retentionDays)
+  useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
   const days = Number(value)
   const valid = Number.isSafeInteger(days) && days >= 1 && days <= 365
   const isReduction = valid && days < collection.retentionDays
 
-  useEffect(() => setValue(String(collection.retentionDays)), [collection.retentionDays])
+  useEffect(() => {
+    const previous = baseline.current
+    const latest = String(collection.retentionDays)
+    baseline.current = latest
+    setValue(current => current === previous ? latest : current)
+  }, [collection.retentionDays])
 
   async function save() {
     if (!valid || saving) return
@@ -796,6 +822,7 @@ function CollectionRetention({
     setError(false)
     try {
       const saved = await mediaApi.updateCollectionRetention(collection.id, days, crypto.randomUUID())
+      setValue(String(saved.retentionDays))
       onChange(saved)
       toast.add({ message: messages.retentionSaved, tone: 'success' })
     } catch {
@@ -810,7 +837,7 @@ function CollectionRetention({
       event.preventDefault()
       void save()
     }}>
-      <TextField value={value} onChange={setValue}>
+      <TextField isDisabled={saving} value={value} onChange={setValue}>
         <Label>{messages.retentionDays}</Label>
         <Input inputMode="numeric" max={365} min={1} type="number" />
       </TextField>

@@ -99,6 +99,8 @@ function CampaignDraftEditorPage() {
   const [deliveryDirection, setDeliveryDirection] = useState<'asc' | 'desc'>('asc')
   const [siblings, setSiblings] = useState<Campaign[] | null>(null)
   const [siblingReload, setSiblingReload] = useState(0)
+  const loadErrorRef = useRef(messages.loadNewslettersError)
+  useEffect(() => { loadErrorRef.current = messages.loadNewslettersError }, [messages.loadNewslettersError])
   const allowNavigation = useRef(false)
   const isDirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(baseline), [baseline, draft])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
@@ -126,9 +128,9 @@ function CampaignDraftEditorPage() {
       setItem(value)
       const input = inputFromCampaign(value)
       setDraft(input); setBaseline(input)
-    }).catch(() => { if (active) setError(messages.loadNewslettersError) }).finally(() => { if (active) setLoading(false) })
+    }).catch(() => { if (active) setError(loadErrorRef.current) }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [campaignId, cmsApi, isCreating, messages.loadNewslettersError])
+  }, [campaignId, cmsApi, isCreating])
 
   const bulletinIssueId = item?.source?.kind === 'bulletin' ? item.source.issueId : undefined
   const bulletinGeneration = item?.source?.kind === 'bulletin' ? item.source.notificationGeneration : undefined

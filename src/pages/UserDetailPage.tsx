@@ -1,14 +1,15 @@
 import { displayAccountName } from '../lib/account-display'
 import { AlertDialog, Button, Dialog, Field, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, Save } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, ExternalLink, Save } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission, hasPresenterCloudAccess } from '../lib/access-control'
-import { ApiError, type AdminUserDetail, type Role } from '../lib/api'
+import { ApiError, type AdminUserDetail, type Permission, type Role } from '../lib/api'
 import { permissionLabel, roleDescription, roleLabel } from '../lib/rbac-catalog'
 import { PresenterCloudApi, type PresenterCloudQuota } from '../lib/presenter-cloud-api'
+import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
 
 function isAbortError(error: unknown) {
@@ -26,8 +27,14 @@ export function UserDetailPage() {
   const { userId } = useParams()
   const { api, operationsApi, profile, getAccessToken, refreshAccessToken } = useAuth()
   const { messages } = useLocale()
+  const errorMessages = useRef(messages)
+  errorMessages.current = messages
   const toast = useToast()
   const [detail, setDetail] = useState<AdminUserDetail | null>(null)
+  const [accessSaveUncertain, setAccessSaveUncertain] = useState(false)
+  const [accessTab, setAccessTab] = useState<'roles' | 'permissions'>('roles')
+  const [permissions, setPermissions] = useState<Permission[]>([])
+  const [selectedPermissions, setSelectedPermissions] = useState<Set<string>>(new Set())
   const [roles, setRoles] = useState<Role[]>([])
   const [selectedRoleIDs, setSelectedRoleIDs] = useState<Set<string>>(new Set())
   const [isLoading, setLoading] = useState(true)
@@ -42,11 +49,12 @@ export function UserDetailPage() {
   const [memberCertification, setMemberCertification] = useState<'checking' | 'verified' | 'not-certified' | 'unavailable'>('checking')
   const cloudApi = useMemo(() => new PresenterCloudApi({ baseUrl: window.location.origin, getAccessToken, refreshAccessToken }), [getAccessToken, refreshAccessToken])
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
+  const refresh = useCallback(async (signal?: AbortSignal, preserveQuotaDraft = false, preserveAccessDraft = false) => {
     if (!userId) return
-    const [nextDetail, nextRoles] = await Promise.all([
+    const [nextDetail, nextRoles, nextPermissions] = await Promise.all([
       api.getUser(userId, signal),
-      api.listRoles(),
+      api.listRoles(signal),
+      api.listPermissions(),
     ])
     signal?.throwIfAborted()
     const cloudEnabled = hasPresenterCloudAccess(nextDetail.effective_permissions ?? [])
@@ -57,11 +65,16 @@ export function UserDetailPage() {
     signal?.throwIfAborted()
     setDetail(nextDetail)
     setRoles(nextRoles)
-    setSelectedRoleIDs(new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id)))
+    setPermissions(nextPermissions)
+    if (!preserveAccessDraft) {
+      setSelectedPermissions(new Set(nextDetail.direct_permissions ?? []))
+      setSelectedRoleIDs(new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id)))
+    }
+    setAccessSaveUncertain(false)
     setCloudQuota(nextQuota)
-    setQuotaGiB(nextQuota ? String((nextQuota.overrideBytes ?? nextQuota.quotaBytes) / 1024 ** 3) : '')
-    setQuotaError(cloudEnabled && !nextQuota ? messages.loadCloudQuotaError : null)
-  }, [api, cloudApi, messages.loadCloudQuotaError, userId])
+    if (!preserveQuotaDraft) setQuotaGiB(nextQuota ? String((nextQuota.overrideBytes ?? nextQuota.quotaBytes) / 1024 ** 3) : '')
+    setQuotaError(cloudEnabled && !nextQuota ? errorMessages.current.loadCloudQuotaError : null)
+  }, [api, cloudApi, userId])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -69,13 +82,13 @@ export function UserDetailPage() {
     setError(null)
     void refresh(controller.signal)
       .catch((nextError) => {
-        if (!isAbortError(nextError)) setError(messages.loadUserDetailsError)
+        if (!isAbortError(nextError)) setError(errorMessages.current.loadUserDetailsError)
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [messages.loadUserDetailsError, refresh])
+  }, [refresh])
 
   useEffect(() => {
     setMemberId(null)
@@ -100,6 +113,14 @@ export function UserDetailPage() {
   const addedRoleIDs = [...selectedRoleIDs].filter((id) => !originalRoleIDs.has(id))
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
+  const originalPermissions = new Set(detail?.direct_permissions ?? [])
+  const inheritedPermissions = new Set(roles.filter((role) => detail?.roles.includes(role.name)).flatMap((role) => role.permissions?.map(({ code }) => code) ?? []))
+  const addedPermissions = [...selectedPermissions].filter((code) => !originalPermissions.has(code))
+  const removedPermissions = [...originalPermissions].filter((code) => !selectedPermissions.has(code))
+  const accessChanged = rolesChanged || addedPermissions.length > 0 || removedPermissions.length > 0
+  const quotaChanged = cloudQuota !== null && quotaGiB !== String((cloudQuota.overrideBytes ?? cloudQuota.quotaBytes) / 1024 ** 3)
+  const { dialog, confirmDiscard } = useUnsavedChanges(accessChanged || quotaChanged || accessSaveUncertain)
+  const canGrantRole = (role: Role) => hasPermission(profile, '*') || (role.permissions !== undefined && role.permissions.every(({ code }) => hasPermission(profile, code)))
   const displayName = displayAccountName(detail, messages.memberFallback)
   const canManageUsers = hasPermission(profile, 'users:manage')
   const deletionReserved = Boolean(detail?.deletionStatus)
@@ -111,26 +132,33 @@ export function UserDetailPage() {
     ? formatMessage(messages.deletionProcessingHelp, { date: formatDateTime(detail?.finalizeAfter) })
     : detail?.is_active ? messages.activeAccountHelp : messages.inactiveAccountHelp
 
-  async function mutate(action: () => Promise<unknown>, successMessage: string, failureMessage: string) {
+  async function mutate(action: () => Promise<unknown>, successMessage: string, failureMessage: string, preserveQuotaDraft = false, reconcileAccessOnFailure = false) {
     setMutating(true)
     setError(null)
     try {
       await action()
-      await refresh()
+      await refresh(undefined, preserveQuotaDraft)
       setMessage(successMessage)
     } catch {
+      if (reconcileAccessOnFailure) {
+        setAccessSaveUncertain(true)
+        try { await refresh(undefined, true, true) } catch { /* Keep the guard until persisted access can be verified. */ }
+      }
       setError(failureMessage)
     } finally {
       setMutating(false)
     }
   }
 
-  async function saveRoles() {
-    if (!detail || !rolesChanged || !canManageUsers || deletionReserved) return
+  async function saveAccess() {
+    if (!detail || !accessChanged || accessSaveUncertain || !canManageUsers || deletionReserved) return
     await mutate(async () => {
+      if (addedRoleIDs.some((id) => !roles.some((role) => role.id === id && canGrantRole(role))) || addedPermissions.some((code) => !hasPermission(profile, code))) throw new Error('permission-denied')
       if (addedRoleIDs.length) await api.assignRolesToUser(detail.id, addedRoleIDs)
       if (removedRoleIDs.length) await api.removeRolesFromUser(detail.id, removedRoleIDs)
-    }, messages.userRolesUpdated, messages.updateUserRoleError)
+      if (addedPermissions.length) await api.addDirectPermissionsToUser(detail.id, addedPermissions)
+      if (removedPermissions.length) await api.removeDirectPermissionsFromUser(detail.id, removedPermissions)
+    }, messages.userAccessUpdated, messages.updateUserAccessError, quotaChanged, true)
   }
 
   async function saveCloudQuota(value: number | null) {
@@ -149,8 +177,18 @@ export function UserDetailPage() {
     }
   }
 
+  function togglePermission(code: string) {
+    if (!canManageUsers || deletionReserved || isMutating || (!originalPermissions.has(code) && !hasPermission(profile, code))) return
+    setSelectedPermissions((current) => {
+      const next = new Set(current)
+      if (next.has(code)) next.delete(code)
+      else next.add(code)
+      return next
+    })
+  }
+
   function toggleRole(roleID: string) {
-    if (!canManageUsers || deletionReserved) return
+    if (!canManageUsers || deletionReserved || isMutating || (!originalRoleIDs.has(roleID) && !roles.some((role) => role.id === roleID && canGrantRole(role)))) return
     setSelectedRoleIDs((current) => {
       const next = new Set(current)
       if (next.has(roleID)) next.delete(roleID)
@@ -186,14 +224,15 @@ export function UserDetailPage() {
 
   return (
     <section className="page-stack user-settings-page">
+      {dialog}
       <header className="editor-page-header user-settings-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/users"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{displayName}</h1></div>
-        {canManageUsers ? <div className="editor-header-actions"><Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={isMutating || deletionReserved || !rolesChanged} onPress={() => void saveRoles()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button></div> : null}
+        {canManageUsers ? <div className="editor-header-actions"><Button aria-label={messages.save} className="mobile-icon-action" isDisabled={isMutating || deletionReserved || accessSaveUncertain || !accessChanged} onPress={() => void saveAccess()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button></div> : null}
       </header>
 
       {message ? <p className="notice">{message}</p> : null}
-      {error ? <p className="error-notice" role="alert">{error}</p> : null}
+      {error ? <div className="error-notice" role="alert">{error}{accessSaveUncertain ? <Button variant="outline" isDisabled={isMutating} onPress={() => void refresh(undefined, true, true).catch(() => setError(messages.updateUserAccessError))}>{messages.retry}</Button> : null}</div> : null}
       {detail?.deletionStatus === 'retrying' ? <p className="error-notice" role="alert">{formatMessage(messages.deletionRetrying, { code: detail.lastErrorCode ?? messages.unknownErrorCode })}</p> : null}
       {deletionFailed ? <p className="error-notice" role="alert">{formatMessage(messages.deletionFailed, { code: detail.lastErrorCode ?? messages.unknownErrorCode })}</p> : null}
       {isLoading ? <p className="muted-copy">{messages.loadingUserDetails}</p> : null}
@@ -206,7 +245,7 @@ export function UserDetailPage() {
               <div><dt>{messages.email}</dt><dd>{detail.email}</dd></div>
               <div><dt>{messages.name}</dt><dd>{displayAccountName(detail, messages.memberFallback)}</dd></div>
               <div><dt>{messages.emailVerification}</dt><dd><StatusBadge tone={detail.is_email_verified ? 'success' : 'warning'}>{detail.is_email_verified ? messages.verified : messages.notVerified}</StatusBadge></dd></div>
-              <div><dt>{messages.membershipCertification}</dt><dd className="membership-certification"><StatusBadge tone={memberCertification === 'verified' ? 'success' : memberCertification === 'unavailable' ? 'warning' : 'neutral'}>{memberCertification === 'verified' ? messages.verifiedMember : memberCertification === 'not-certified' ? messages.notCertifiedMember : memberCertification === 'unavailable' ? messages.memberVerificationUnavailable : messages.loading}</StatusBadge>{memberId ? <Link className="hhc-button hhc-button--outline hhc-button--sm" to={`/memberships/${encodeURIComponent(memberId)}?returnTo=${encodeURIComponent(`/users/${detail.id}`)}`}>{messages.manageMembership}</Link> : null}</dd></div>
+              <div><dt>{messages.membershipCertification}</dt><dd className="membership-certification"><StatusBadge tone={memberCertification === 'verified' ? 'success' : memberCertification === 'unavailable' ? 'warning' : 'neutral'}>{memberCertification === 'verified' ? messages.verifiedMember : memberCertification === 'not-certified' ? messages.notCertifiedMember : memberCertification === 'unavailable' ? messages.memberVerificationUnavailable : messages.loading}</StatusBadge>{memberId ? <Link aria-label={messages.manageMembership} title={messages.manageMembership} className="hhc-button hhc-button--outline hhc-button--sm membership-icon-action" to={`/memberships/${encodeURIComponent(memberId)}?returnTo=${encodeURIComponent(`/users/${detail.id}`)}`}><ExternalLink size={16} aria-hidden="true" /></Link> : null}</dd></div>
             </dl>
           </section>
 
@@ -219,24 +258,47 @@ export function UserDetailPage() {
             </dl>
           </section>
 
-          <section className="user-settings-section user-settings-section--wide" aria-labelledby="roles-title">
+          <section className="user-settings-section user-settings-section--wide" aria-label={messages.roles + ' / ' + messages.directPermissions}>
             <header>
-              <div><h2 id="roles-title">{messages.roles}</h2><p>{messages.roleAssignmentHelp}</p></div>
+              <div className="user-access-tabs" role="tablist" aria-label={messages.roles + ' / ' + messages.directPermissions}>
+                {(['roles', 'permissions'] as const).map((tab) => <button
+                  key={tab} type="button" role="tab" id={`user-access-${tab}`} aria-selected={accessTab === tab}
+                  aria-controls={`user-access-${tab}-panel`} tabIndex={accessTab === tab ? 0 : -1}
+                  onClick={() => setAccessTab(tab)}
+                  onKeyDown={(event) => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+                    event.preventDefault()
+                    const next = event.key === 'Home' ? 'roles' : event.key === 'End' ? 'permissions' : tab === 'roles' ? 'permissions' : 'roles'
+                    setAccessTab(next)
+                    document.getElementById(`user-access-${next}`)?.focus()
+                  }}
+                >{tab === 'roles' ? messages.roles : messages.directPermissions}</button>)}
+              </div>
             </header>
-            <div className="role-options">
-              {roles.map((role) => {
-                const description = roleDescription(messages, role.name, role.description)
-                return <label key={role.id} className="role-option">
-                  <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers || deletionReserved} onChange={() => toggleRole(role.id)} />
-                  <span><strong>{roleLabel(messages, role.name)}</strong>{description ? <small>{description}</small> : null}</span>
-                </label>
-              })}
+            <div role="tabpanel" id="user-access-roles-panel" aria-labelledby="user-access-roles" hidden={accessTab !== 'roles'}>
+              <div className="role-options">
+                {roles.map((role) => {
+                  const description = roleDescription(messages, role.name, role.description)
+                  return <label key={role.id} className="role-option">
+                    <input type="checkbox" checked={selectedRoleIDs.has(role.id)} disabled={isMutating || !canManageUsers || deletionReserved || (!originalRoleIDs.has(role.id) && !canGrantRole(role))} onChange={() => toggleRole(role.id)} />
+                    <span><strong>{roleLabel(messages, role.name)}</strong>{description ? <small>{description}</small> : null}</span>
+                  </label>
+                })}
+              </div>
+            </div>
+            <div role="tabpanel" id="user-access-permissions-panel" aria-labelledby="user-access-permissions" hidden={accessTab !== 'permissions'}>
+              <div className="role-options">
+                {[...new Set([...permissions.map(({ code }) => code), ...originalPermissions])].map((code) => <label key={code} className="role-option">
+                  <input type="checkbox" checked={selectedPermissions.has(code)} disabled={isMutating || !canManageUsers || deletionReserved || (!originalPermissions.has(code) && !hasPermission(profile, code))} onChange={() => togglePermission(code)} />
+                  <span><strong>{permissionLabel(messages, code)}</strong></span>
+                </label>)}
+              </div>
             </div>
           </section>
 
           <section className="user-settings-section user-settings-section--wide" aria-labelledby="effective-permissions-title">
-            <header><div><h2 id="effective-permissions-title">{messages.effectivePermissions}</h2><p>{messages.inheritedPermissionsHelp}</p></div></header>
-            <div className="permission-list">{detail.effective_permissions?.length ? detail.effective_permissions.map((code) => <span key={code}>{permissionLabel(messages, code)}</span>) : <span>{messages.none}</span>}</div>
+            <header><div><h2 id="effective-permissions-title">{messages.effectivePermissions}</h2></div></header>
+            <div className="permission-list">{detail.effective_permissions?.length ? detail.effective_permissions.map((code) => <span key={code}>{permissionLabel(messages, code)} <small>({originalPermissions.has(code) ? inheritedPermissions.has(code) || inheritedPermissions.has('*') ? `${messages.roles} + ${messages.directPermissions}` : messages.directPermissions : messages.roles})</small></span>) : <span>{messages.none}</span>}</div>
           </section>
 
           {hasPresenterCloudAccess(detail.effective_permissions ?? []) ? <section className="user-settings-section user-settings-section--wide" aria-labelledby="presenter-cloud-title">
@@ -249,7 +311,7 @@ export function UserDetailPage() {
               {canManageUsers ? <div className="operations-form-grid">
                 <Field label={messages.cloudQuotaOverrideGiB} type="number" value={quotaGiB} onChange={setQuotaGiB} />
                 <div className="modal-actions">
-                  <Button variant="secondary" isDisabled={isMutating || deletionReserved || cloudQuota.overrideBytes === null} onPress={() => void saveCloudQuota(null)}>{messages.useDefaultCloudQuota}</Button>
+                  <Button variant="secondary" isDisabled={isMutating || deletionReserved || cloudQuota.overrideBytes === null} onPress={() => confirmDiscard(() => void saveCloudQuota(null), quotaChanged)}>{messages.useDefaultCloudQuota}</Button>
                   <Button isDisabled={isMutating || deletionReserved || !validGiB(quotaGiB)} onPress={() => void saveCloudQuota(Number(quotaGiB) * 1024 ** 3)}>{messages.saveCloudQuota}</Button>
                 </div>
               </div> : null}
@@ -259,7 +321,7 @@ export function UserDetailPage() {
 
           <section className="user-settings-danger" aria-labelledby="account-state-title">
             <div><h2 id="account-state-title">{messages.accountState}</h2><p>{accountStateNote}</p></div>
-            {canManageUsers ? <div className="user-settings-danger-actions"><AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating || deletionReserved}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError)} />
+            {canManageUsers ? <div className="user-settings-danger-actions"><AlertDialog trigger={<Button variant={detail.is_active ? 'danger' : 'outline'} isDisabled={isMutating || deletionReserved}>{detail.is_active ? messages.disable : messages.enable}</Button>} title={detail.is_active ? messages.disableUser : messages.enableUser} description={formatMessage(detail.is_active ? messages.disableUserBody : messages.enableUserBody, { email: detail.email })} confirmLabel={detail.is_active ? messages.disableUser : messages.enableUser} cancelLabel={messages.cancel} confirmVariant={detail.is_active ? 'danger' : 'primary'} onConfirm={() => confirmDiscard(() => void mutate(() => api.setUserStatus(detail.id, !detail.is_active), detail.is_active ? messages.userDisabled : messages.userEnabled, messages.changeUserStatusError))} />
             {canDeleteUser ? <Dialog
               trigger={<Button variant="danger" isDisabled={isMutating}>{deletionFailed ? messages.retryForceDeletion : messages.permanentlyDeleteAccount}</Button>}
               title={deletionFailed ? messages.retryForceDeletion : messages.permanentlyDeleteAccount}
@@ -271,7 +333,7 @@ export function UserDetailPage() {
                 <Field label={formatMessage(messages.typeEmailToConfirm, { email: detail.email })} value={confirmationEmail} onChange={setConfirmationEmail} autoComplete="off" />
                 <div className="hhc-dialog__actions">
                   <Button variant="secondary" isDisabled={isMutating} onPress={close}>{messages.cancel}</Button>
-                  <Button variant="danger" isDisabled={isMutating || confirmationEmail !== detail.email} onPress={() => void deleteAccount(close)}>{messages.permanentlyDelete}</Button>
+                  <Button variant="danger" isDisabled={isMutating || confirmationEmail !== detail.email} onPress={() => confirmDiscard(() => void deleteAccount(close))}>{messages.permanentlyDelete}</Button>
                 </div>
               </div>}
             </Dialog> : null}</div> : null}

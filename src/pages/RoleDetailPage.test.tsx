@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ describe('RoleDetailPage', () => {
   })
 
   it('renders a business capability table instead of API permission switches', async () => {
-    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
+    render(<RouterProvider router={createMemoryRouter([{path:"/access/roles/:roleId",element:<RoleDetailPage/>},{path:"/access",element:<h1>Role directory</h1>}],{initialEntries:["/access/roles/role-editor"]})}/>)
 
     expect(await screen.findByRole('heading', { name: 'Custom Editor' })).toBeInTheDocument()
     expect(screen.getByText(/System roles apply church-wide/)).toBeInTheDocument()
@@ -46,7 +46,7 @@ describe('RoleDetailPage', () => {
   })
 
   it('compiles Publish to the cumulative page permission bundle', async () => {
-    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
+    render(<RouterProvider router={createMemoryRouter([{path:"/access/roles/:roleId",element:<RoleDetailPage/>},{path:"/access",element:<h1>Role directory</h1>}],{initialEntries:["/access/roles/role-editor"]})}/>)
 
     const level = await screen.findByLabelText('Page settings Access level')
     await userEvent.click(level)
@@ -59,7 +59,7 @@ describe('RoleDetailPage', () => {
 
   it('presents canonical roles without internal role or permission codes', async () => {
     api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'meeting_editor', description: 'Edit meeting administration data.', permissions: permissions.slice(-2) }])
-    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
+    render(<RouterProvider router={createMemoryRouter([{path:"/access/roles/:roleId",element:<RoleDetailPage/>},{path:"/access",element:<h1>Role directory</h1>}],{initialEntries:["/access/roles/role-editor"]})}/>)
 
     expect(await screen.findByRole('heading', { name: 'Meeting editor' })).toBeInTheDocument()
     expect(screen.getByText('Create and edit meeting information.')).toBeInTheDocument()
@@ -71,14 +71,14 @@ describe('RoleDetailPage', () => {
 
   it('blocks incomplete cumulative permission combinations', async () => {
     api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'custom_editor', permissions: [permissions[0], permissions[2]] }])
-    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
+    render(<RouterProvider router={createMemoryRouter([{path:"/access/roles/:roleId",element:<RoleDetailPage/>},{path:"/access",element:<h1>Role directory</h1>}],{initialEntries:["/access/roles/role-editor"]})}/>)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('incomplete permission combination')
     expect(screen.getByRole('button', { name: 'Save role changes' })).toBeDisabled()
   })
 
   it('warns before unloading unsaved role changes', async () => {
-    render(<MemoryRouter initialEntries={['/access/roles/role-editor']}><Routes><Route path="/access/roles/:roleId" element={<RoleDetailPage />} /></Routes></MemoryRouter>)
+    render(<RouterProvider router={createMemoryRouter([{path:"/access/roles/:roleId",element:<RoleDetailPage/>},{path:"/access",element:<h1>Role directory</h1>}],{initialEntries:["/access/roles/role-editor"]})}/>)
     await userEvent.click(await screen.findByLabelText('Page settings Access level'))
     await userEvent.click(await screen.findByRole('option', { name: 'Publish' }))
 
@@ -88,10 +88,31 @@ describe('RoleDetailPage', () => {
   })
 
   it('lists a human-readable custom role without exposing its stable code', async () => {
-    render(<MemoryRouter initialEntries={['/access']}><Routes><Route path="/access" element={<ToastProvider dismissLabel="Close"><AccessPage /></ToastProvider>} /></Routes></MemoryRouter>)
+    render(<RouterProvider router={createMemoryRouter([{path:"/access",element:<ToastProvider dismissLabel="Close"><AccessPage /></ToastProvider>}],{initialEntries:["/access"]})}/>)
 
     expect(await screen.findByRole('button', { name: 'Create role' })).toBeInTheDocument()
     expect(screen.getByText('Custom Editor')).toBeInTheDocument()
     expect(screen.queryByText('custom_editor')).not.toBeInTheDocument()
   })
+
+it('keeps unsaved role changes when Back is cancelled',async()=>{
+ render(<RouterProvider router={createMemoryRouter([{path:"/access/roles/:roleId",element:<RoleDetailPage/>},{path:"/access",element:<h1>Role directory</h1>}],{initialEntries:["/access/roles/role-editor"]})}/>)
+ await userEvent.click(await screen.findByLabelText('Page settings Access level'));await userEvent.click(await screen.findByRole('option',{name:'Publish'}));await userEvent.click(screen.getByRole('link',{name:'Back'}))
+ expect(await screen.findByRole('alertdialog',{name:'Discard unsaved changes?'})).toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button',{name:'Keep editing'}));expect(screen.getByLabelText('Page settings Access level')).toHaveTextContent('Publish')
+ await userEvent.click(screen.getByRole('link',{name:'Back'}));await userEvent.click(screen.getByRole('button',{name:'Discard changes'}));expect(await screen.findByRole('heading',{name:'Role directory'})).toBeInTheDocument()
+})
+
+it('confirms discarding an unfinished new role on dialog close',async()=>{
+ render(<RouterProvider router={createMemoryRouter([{path:"/access",element:<ToastProvider dismissLabel="Close"><AccessPage /></ToastProvider>}],{initialEntries:["/access"]})}/>);
+ await userEvent.click(await screen.findByRole('button',{name:'Create role'}));await userEvent.type(screen.getByLabelText('Role name'),'Draft role');await userEvent.click(screen.getByRole('button',{name:'Cancel'}));
+ expect(await screen.findByRole('alertdialog',{name:'Discard unsaved changes?'})).toBeInTheDocument();await userEvent.click(screen.getByRole('button',{name:'Keep editing'}));expect(screen.getByLabelText('Role name')).toHaveValue('Draft role')
+})
+
+it('preserves requested role permissions and shows a failed save',async()=>{
+ render(<RouterProvider router={createMemoryRouter([{path:'/access/roles/:roleId',element:<RoleDetailPage/>}],{initialEntries:['/access/roles/role-editor']})}/>);
+ await userEvent.click(await screen.findByLabelText('Page settings Access level'));await userEvent.click(await screen.findByRole('option',{name:'Publish'}));api.assignPermissionsToRole.mockRejectedValueOnce(new Error('failed'));
+ await userEvent.click(screen.getByRole('button',{name:'Save role changes'}));expect(await screen.findByRole('alert')).toHaveTextContent('Unable to update role permissions.');expect(screen.getByLabelText('Page settings Access level')).toHaveTextContent('Publish')
+})
+
 })

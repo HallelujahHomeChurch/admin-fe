@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 
@@ -8,7 +8,7 @@ import { useAuth } from '../../auth/auth-context'
 import { MembershipDetailPage } from './MembershipDetailPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: { discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } }) }))
 const operationsApi = { getMember: vi.fn(), listChurchMemberships: vi.fn(), transitionChurchMembership: vi.fn(), listMembershipTransfers: vi.fn(), createMembershipTransfer: vi.fn(), transitionMembershipTransfer: vi.fn(), listOrgMemberships: vi.fn(), createOrgMembership: vi.fn(), removeOrgMembership: vi.fn(), listEntitlementAssignments: vi.fn(), listOrgRoleAssignments: vi.fn(), createEntitlementAssignment: vi.fn(), revokeEntitlementAssignment: vi.fn(), listChurchUnits: vi.fn(), createOrgRoleAssignment: vi.fn(), revokeOrgRoleAssignment: vi.fn() }
 
 beforeEach(() => {
@@ -27,7 +27,7 @@ beforeEach(() => {
 
 it('returns to the originating account for an allowlisted return path', async () => {
   const userId = '018f47d2-e5d1-7f3f-8f18-6c8e32621f71'
-  render(<MemoryRouter initialEntries={[`/memberships/member-1?returnTo=${encodeURIComponent(`/users/${userId}`)}`]}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: [`/memberships/member-1?returnTo=${encodeURIComponent(`/users/${userId}`)}`] })} />)
 
   expect(await screen.findByRole('link', { name: 'Back' })).toHaveAttribute('href', `/users/${userId}`)
 })
@@ -35,7 +35,7 @@ it('returns to the originating account for an allowlisted return path', async ()
 it('removes a non-final direct binding without confirmation', async () => {
   operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', orgUnitId: 'group', memberId: 'member-1', version: 2 }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }, { id: 'group', kind: 'small_group', parentId: 'church', name: 'Group', status: 'active' }])
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Remove affiliation Group' }))
   await waitFor(() => expect(operationsApi.removeOrgMembership).toHaveBeenCalledWith('binding-1', 2, false))
   expect(screen.queryByRole('dialog', { name: 'Remove affiliation' })).not.toBeInTheDocument()
@@ -46,7 +46,7 @@ it('ends membership through the final-binding conflict and exposes no direct end
   operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', orgUnitId: 'church', memberId: 'member-1', version: 2 }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }])
   operationsApi.removeOrgMembership.mockRejectedValueOnce(new OperationsApiError(409, 'last_binding_requires_membership_end')).mockResolvedValueOnce({})
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Remove affiliation Church' }))
   const dialog = await screen.findByRole('dialog', { name: 'Remove affiliation' })
   expect(dialog).toHaveTextContent('End this person’s Church membership?')
@@ -61,7 +61,7 @@ it('reports a final-binding removal failure as a removal error', async () => {
   operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', orgUnitId: 'church', memberId: 'member-1', version: 2 }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }])
   operationsApi.removeOrgMembership.mockRejectedValueOnce(new OperationsApiError(409, 'last_binding_requires_membership_end')).mockRejectedValueOnce(new OperationsApiError(500, 'internal_error'))
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Remove affiliation Church' }))
   const dialog = await screen.findByRole('dialog', { name: 'Remove affiliation' })
   await userEvent.click(within(dialog).getByRole('button', { name: 'Remove affiliation' }))
@@ -69,7 +69,7 @@ it('reports a final-binding removal failure as a removal error', async () => {
 })
 
 it('grants one explicit bulletin edition entitlement without a staff permission', async () => {
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   expect(await screen.findByRole('heading', { name: /Ada Lin/ })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Grant Traditional Chinese bulletin' }))
   await waitFor(() => expect(operationsApi.createEntitlementAssignment).toHaveBeenCalledWith(expect.objectContaining({ memberId: 'member-1', entitlementCode: 'bulletin.general.zh-Hant.access', source: 'manual_assignment' }), expect.any(String)))
@@ -78,14 +78,14 @@ it('grants one explicit bulletin edition entitlement without a staff permission'
 
 it('grants video access only through the active member entitlement', async () => {
   operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'church-membership', memberId: 'member-1', churchOrgUnitId: 'church', status: 'active', version: 1 }])
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Grant Member videos' }))
   await waitFor(() => expect(operationsApi.createEntitlementAssignment).toHaveBeenCalledWith(expect.objectContaining({ memberId: 'member-1', entitlementCode: 'video.meeting-recordings.access', source: 'manual_assignment' }), expect.any(String)))
 })
 
 it('does not offer video access for a pending church member', async () => {
   operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'church-membership', memberId: 'member-1', churchOrgUnitId: 'church', status: 'pending', version: 1 }])
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   expect(await screen.findByRole('heading', { name: /Ada Lin/ })).toBeInTheDocument()
   expect(screen.queryByText('Member videos')).not.toBeInTheDocument()
 })
@@ -93,13 +93,13 @@ it('does not offer video access for a pending church member', async () => {
 it('shows only extra permissions in the member profile', async () => {
   operationsApi.listOrgRoleAssignments.mockResolvedValue([{ id: 'role-1', memberId: 'member-1', orgUnitId: 'unit-1', role: 'meeting_manager', status: 'active', assignedBy: 'admin-1', assignedAt: '2026-09-01T00:00:00Z', version: 1 }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'family', name: 'North Family', status: 'active', version: 1 }])
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   const section = (await screen.findByRole('heading', { name: 'Extra permissions' })).closest('section')!
   expect(within(section).getAllByText('Meeting manager').length).toBeGreaterThan(0)
 })
 
 it('places entitlements and affiliations side by side with extra permissions below', async () => {
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   const entitlements = (await screen.findByRole('heading', { name: 'Member access' })).closest('section')!
   const affiliations = screen.getByRole('heading', { name: 'Organization affiliations' }).closest('section')!
   const extraPermissions = screen.getByRole('heading', { name: 'Extra permissions' }).closest('section')!
@@ -115,7 +115,7 @@ it('approves the source side of a pending church transfer', async () => {
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church-a', kind: 'church', name: 'Church A', status: 'active', version: 1 }, { id: 'church-b', kind: 'church', name: 'Church B', status: 'active', version: 1 }])
   operationsApi.listMembershipTransfers.mockResolvedValue([{ id: 'transfer-1', memberId: 'member-1', sourceChurchOrgUnitId: 'church-a', targetChurchOrgUnitId: 'church-b', status: 'pending_source_approval', initiatedBy: 'admin-1', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.transitionMembershipTransfer.mockResolvedValue({})
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Church' }))
   expect(await screen.findByText('Awaiting source approval')).toBeInTheDocument()
   expect(screen.queryByRole('textbox', { name: 'Reason' })).not.toBeInTheDocument()
@@ -136,10 +136,26 @@ it('shows only leaf affiliations and a one-line desktop title', async () => {
     { id: 'group', kind: 'small_group', name: 'Group', parentId: 'family', status: 'active' },
     { id: 'fellowship', kind: 'fellowship', name: 'Fellowship', parentId: 'church', status: 'active' },
   ])
-  render(<MemoryRouter initialEntries={['/memberships/member-1']}><Routes><Route path="/memberships/:memberId" element={<MembershipDetailPage />} /></Routes></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/:memberId", element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
   expect((await screen.findByRole('heading', { name: /Ada Lin/ })).textContent).toBe('Ada Lin (member@example.test)')
   const affiliationSection = screen.getByRole('heading', { name: 'Organization affiliations' }).closest('section')!
   expect(affiliationSection).toHaveTextContent('Group')
   expect(affiliationSection).toHaveTextContent('Fellowship')
   expect(affiliationSection.querySelector('tbody')).not.toHaveTextContent('Family')
+})
+
+it('protects an unfinished church transfer when closing its dialog', async () => {
+  operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'membership-1', memberId: 'member-1', churchOrgUnitId: 'church', status: 'active', version: 1 }])
+  operationsApi.listChurchUnits.mockResolvedValue([{ id: 'church', kind: 'church', name: 'Church', status: 'active' }, { id: 'target', kind: 'church', name: 'Target Church', status: 'active' }])
+  render(<RouterProvider router={createMemoryRouter([{ path: '/memberships/:memberId', element: <MembershipDetailPage /> }], { initialEntries: ['/memberships/member-1'] })} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Church' }))
+  await userEvent.click(screen.getByRole('button', { name: /Target church/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Target Church' }))
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  await userEvent.keyboard('{Escape}')
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+  expect(screen.getByRole('dialog', { name: 'Church' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
 })

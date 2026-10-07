@@ -944,7 +944,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
-    expect(screen.getByText('Full platform administration')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Effective permissions' })).toHaveTextContent('Full platform administration (Roles)')
     expect(screen.queryByText('*')).not.toBeInTheDocument()
   })
 
@@ -955,7 +955,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     await userEvent.click(await screen.findByRole('checkbox', { name: /Administrator/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(removeRole).toHaveBeenCalled()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Disable' }))

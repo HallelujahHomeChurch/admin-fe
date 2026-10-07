@@ -7,11 +7,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../../auth/auth-context'
 import { CmsApiError, type ContentWriteInput } from '../../lib/cms-api'
-import { LocaleProvider } from '../../preferences/locale-context'
+import { LocaleProvider, useLocale } from '../../preferences/locale-context'
 import { ContentEditorPage } from './ContentEditorPage'
 import { StatementPublicationPanel } from './StatementPublicationPanel'
 import { ContentModulePage } from './ContentModulePage'
 import type { StatementDocument } from './statement-document'
+
+function LocaleSwitch() { const { setLocale } = useLocale(); return <button onClick={() => setLocale('zh-Hant')}>Change UI language</button> }
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 
@@ -52,7 +54,7 @@ const cmsApi = {
 }
 
 function Providers({ children }: { children: ReactNode }) {
-  return <LocaleProvider><ToastProvider dismissLabel="Close">{children}</ToastProvider></LocaleProvider>
+  return <LocaleProvider><LocaleSwitch /><ToastProvider dismissLabel="Close">{children}</ToastProvider></LocaleProvider>
 }
 
 describe('typed content routes', () => {
@@ -67,6 +69,17 @@ describe('typed content routes', () => {
       cmsApi,
       profile: { permissions: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish', 'cms:news:read', 'cms:news:write', 'cms:news:publish'] },
     } as never)
+  })
+
+  it('preserves an edited news draft when the UI language changes', async () => {
+    const router = createMemoryRouter([{ path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers> }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+    await screen.findByDisplayValue('Summer gathering')
+    await userEvent.type(screen.getByLabelText('Title'), ' draft')
+    await userEvent.click(screen.getByRole('button', { name: 'Change UI language' }))
+    expect(await screen.findByDisplayValue('Summer gathering draft')).toBeInTheDocument()
+    expect(cmsApi.getContent).toHaveBeenCalledTimes(1)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   })
 
   it('shows invalid dates only as a save error toast without retry or API writes', async () => {

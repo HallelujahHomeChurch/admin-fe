@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ServicePrincipalDetailPage, ServicePrincipalsPage } from './ServicePrincipalsPage'
 import { ApiError } from '../lib/api'
@@ -8,7 +8,7 @@ import { ApiError } from '../lib/api'
 const api = { listServicePrincipals: vi.fn(), getServicePrincipal: vi.fn(), createServicePrincipal: vi.fn(), updateServicePrincipal: vi.fn(), listServiceCredentials: vi.fn(), createServiceCredential: vi.fn(), revokeServiceCredential: vi.fn() }
 const profile = { permissions: ['*'] }
 vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ api, profile }) }))
-vi.mock('../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
+vi.mock('../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: {discardChangesTitle:'Discard unsaved changes?',unsavedChangesDescription:'Your changes have not been saved.',discardChanges:'Discard changes',keepEditing:'Keep editing'} }) }))
 const principal = { id: 'principal-1', name: 'Church uploader', active: true, client_id: 'sp_example', permissions: ['cms:recordings:read'], created_by: 'admin', created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', oauth_client_id: 'client-1' }
 const credential = { id: 'credential-1', created_by: 'admin', created_at: '2026-10-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z' }
 beforeEach(() => {
@@ -19,7 +19,7 @@ beforeEach(() => {
   api.listServiceCredentials.mockResolvedValue({ credentials: [], page: 1, per_page: 20, has_more: false })
   api.createServiceCredential.mockResolvedValue({ credential, client_secret: 'one-time-secret' })
 })
-const mount = (path = '/service-principals') => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/service-principals" element={<ServicePrincipalsPage />} /><Route path="/service-principals/:principalId" element={<ServicePrincipalDetailPage />} /></Routes></MemoryRouter>)
+const mount = (path = '/service-principals') => render(<RouterProvider router={createMemoryRouter([{path:"/service-principals",element:<ServicePrincipalsPage/>},{path:"/service-principals/:principalId",element:<ServicePrincipalDetailPage/>}],{initialEntries:[path]})}/>)
 
 it('creates a principal with only the selected recording permissions', async () => {
   mount(); await screen.findByText('Church uploader')
@@ -122,6 +122,19 @@ it('reconciles principal metadata after an uncertain save', async () => {
   await screen.findByRole('alert')
   api.getServicePrincipal.mockResolvedValue({ ...principal, name: 'Server value' })
   await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await userEvent.click(await screen.findByRole('button',{name:'Discard changes'}))
   expect(await screen.findByDisplayValue('Server value')).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('warns on unsaved principal Back and preserves cancelled edits',async()=>{
+ mount('/service-principals/principal-1');await screen.findByText('sp_example');await userEvent.type(screen.getByLabelText('Name'),' changed');await userEvent.click(screen.getByRole('link',{name:'Back'}))
+ expect(await screen.findByRole('alertdialog',{name:'Discard unsaved changes?'})).toBeInTheDocument();await userEvent.click(screen.getByRole('button',{name:'Keep editing'}));expect(screen.getByLabelText('Name')).toHaveValue('Church uploader changed')
+})
+it('protects unfinished principal creation when closing its dialog',async()=>{
+ mount();await screen.findByText('Church uploader');await userEvent.click(screen.getByRole('button',{name:'Create service account'}));await userEvent.type(screen.getByLabelText('Name'),'Draft uploader');await userEvent.click(screen.getAllByRole('button',{name:'Cancel'}).at(-1)!);expect(await screen.findByRole('alertdialog',{name:'Discard unsaved changes?'})).toBeInTheDocument();await userEvent.click(screen.getByRole('button',{name:'Keep editing'}));expect(screen.getByLabelText('Name')).toHaveValue('Draft uploader')
+})
+
+it('clears an explicitly discarded principal creation draft',async()=>{
+ mount();await screen.findByText('Church uploader');await userEvent.click(screen.getByRole('button',{name:'Create service account'}));await userEvent.type(screen.getByLabelText('Name'),'Discard me');await userEvent.click(screen.getAllByRole('button',{name:'Cancel'}).at(-1)!);await userEvent.click(await screen.findByRole('button',{name:'Discard changes'}));await userEvent.click(screen.getByRole('button',{name:'Create service account'}));expect(screen.getByLabelText('Name')).toHaveValue('')
 })

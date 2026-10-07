@@ -1,5 +1,5 @@
 import { AlertDialog, Button } from '@hallelujahhomechurch/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DSRAccountProfileCorrectionInput, DSRRequest } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 import { dsrText } from './dsr-guidance'
@@ -7,7 +7,10 @@ import { dsrText } from './dsr-guidance'
 const english = { title: 'Apply Account name correction', help: 'Apply only the Account name explicitly requested in this case. This does not change email, credentials, roles or provider profiles. Other Account review work stays open; record fresh actual evidence before completing it.', original: 'Captured Account name', first: 'Requested first name', last: 'Requested last name', purpose: 'This case explicitly requests this Account name change.', confirm: 'Apply this name change?', apply: 'Apply name change' }
 const traditional = { title: '套用帳號姓名更正', help: '只套用此案明確要求的帳號姓名；不變更電子郵件、憑證、角色或外部平台資料。其他帳號查核仍保持待處理，請保存更新後的實際證據再完成。', original: '已讀取的帳號姓名', first: '希望更正的名字', last: '希望更正的姓氏', purpose: '此案件明確要求這項帳號姓名更正。', confirm: '套用這項姓名更正？', apply: '套用姓名變更' }
 
-export function DSRAccountProfileCorrection({ request, locale, onCorrect, onReload }: { request: DSRRequest; locale: string; onCorrect: (input: DSRAccountProfileCorrectionInput) => Promise<boolean>; onReload: () => Promise<boolean> }) {
+export function DSRAccountProfileCorrection({ request, locale, onCorrect, onReload, onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void; request: DSRRequest; locale: string; onCorrect: (input: DSRAccountProfileCorrectionInput) => Promise<boolean>; onReload: () => Promise<boolean> }) {
+ const listener = useRef(onDirtyChange)
+ useEffect(() => { listener.current = onDirtyChange }, [onDirtyChange])
+ useEffect(() => () => listener.current?.(false), [])
  const profile = request.account_correction_profile
  const nicknameMode = profile?.nickname_write_enabled === true
  const base = locale === 'en' ? english : traditional
@@ -18,6 +21,7 @@ export function DSRAccountProfileCorrection({ request, locale, onCorrect, onRelo
  const [draft, setDraft] = useState(empty)
  const [saving, setSaving] = useState(false), [blocked, setBlocked] = useState(false)
  const dirty = Boolean(draft.nickname || draft.first_name || draft.last_name || draft.purpose)
+ useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
  useEffect(() => { if (!dirty) setDraft(previous => ({ ...previous, nickname_mode: nicknameMode, expected_nickname: profile?.nickname ?? '', version: request.version, expected_first_name: profile?.first_name ?? '', expected_last_name: profile?.last_name ?? '', expected_updated_at: profile?.updated_at ?? '' })) }, [dirty, nicknameMode, request.version, profile?.nickname, profile?.first_name, profile?.last_name, profile?.updated_at])
  const changed = blocked || draft.nickname_mode !== nicknameMode || draft.expected_nickname !== (profile?.nickname ?? '') || (nicknameMode && profile?.nickname == null) || draft.version !== request.version || draft.expected_updated_at !== profile?.updated_at || draft.expected_first_name !== profile?.first_name || draft.expected_last_name !== profile?.last_name
  const valid = draft.purpose && (draft.nickname_mode ? Boolean(draft.nickname.trim()) && draft.nickname.trim() !== draft.expected_nickname : draft.first_name.trim() && draft.last_name.trim() && (draft.first_name.trim() !== draft.expected_first_name || draft.last_name.trim() !== draft.expected_last_name))

@@ -1,10 +1,11 @@
 import { AlertDialog, Button, DataTableFrame, Dialog, Form, Input, Label, PaginationBar, StatusBadge, TextField } from '@hallelujahhomechurch/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { Profile, RecordingServicePermission, ServiceCredentialPage, ServicePrincipal, ServicePrincipalPage } from '../lib/api'
 import { ApiError } from '../lib/api'
+import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
 import { servicePrincipalCopy } from './service-principal-copy'
 
@@ -28,6 +29,8 @@ export function ServicePrincipalsPage() {
   const [name, setName] = useState('')
   const [grants, setGrants] = useState<RecordingServicePermission[]>([])
   const [busy, setBusy] = useState(false)
+  const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(open && (name !== '' || grants.length > 0))
+  const closeCreation = () => { if (!busy) confirmDiscard(() => { setOpen(false); setName(''); setGrants([]) }) }
   const canRead = hasPermission(profile, 'iam:service-principals:read')
   const canWrite = hasPermission(profile, 'iam:service-principals:write')
   useEffect(() => {
@@ -41,7 +44,7 @@ export function ServicePrincipalsPage() {
     event.preventDefault()
     if (!canWrite || busy || !name.trim()) return
     setBusy(true); setError(false)
-    try { const result = await api.createServicePrincipal({ name: name.trim(), permissions: grants }); navigate(`/service-principals/${encodeURIComponent(result.id)}`) }
+    try { const result = await api.createServicePrincipal({ name: name.trim(), permissions: grants }); setOpen(false); setName(''); setGrants([]); allowNavigation(() => navigate(`/service-principals/${encodeURIComponent(result.id)}`)) }
     catch { setError(true) }
     finally { setBusy(false) }
   }
@@ -55,9 +58,10 @@ export function ServicePrincipalsPage() {
         {!data?.principals.length ? <tr><td colSpan={4}>{data ? t.empty : error ? t.error : t.loading}</td></tr> : null}
       </tbody></table>
     </DataTableFrame>
-    <Dialog isOpen={open} onOpenChange={value => { if (!busy) setOpen(value) }} title={t.create} closeLabel={t.cancel}>
-      <Form className="modal-form-grid" onSubmit={event => void create(event)}>{error ? <p className="error-notice" role="alert">{t.error}</p> : null}<TextField isRequired maxLength={120} value={name} onChange={setName}><Label>{t.name}</Label><Input autoFocus /></TextField><PermissionFields value={grants} onChange={setGrants} profile={profile} disabled={busy} labels={t} /><div className="modal-actions"><Button variant="ghost" isDisabled={busy} onPress={() => setOpen(false)}>{t.cancel}</Button><Button type="submit" isDisabled={busy || !name.trim()}>{t.created}</Button></div></Form>
+    <Dialog isOpen={open} onOpenChange={value => { if (!value) closeCreation() }} title={t.create} closeLabel={t.cancel}>
+      <Form className="modal-form-grid" onSubmit={event => void create(event)}>{error ? <p className="error-notice" role="alert">{t.error}</p> : null}<TextField isRequired maxLength={120} value={name} onChange={setName}><Label>{t.name}</Label><Input autoFocus /></TextField><PermissionFields value={grants} onChange={setGrants} profile={profile} disabled={busy} labels={t} /><div className="modal-actions"><Button variant="ghost" isDisabled={busy} onPress={closeCreation}>{t.cancel}</Button><Button type="submit" isDisabled={busy || !name.trim()}>{t.created}</Button></div></Form>
     </Dialog>
+    {dialog}
   </section>
 }
 
@@ -70,6 +74,8 @@ function ServicePrincipalEditor({ id }: { id: string }) {
   const { api, profile } = useAuth()
   const { locale } = useLocale()
   const t = servicePrincipalCopy[locale]
+  const errorText = useRef(t.error)
+  errorText.current = t.error
   const [record, setRecord] = useState<ServicePrincipal | null>(null)
   const [name, setName] = useState('')
   const [active, setActive] = useState(true)
@@ -90,23 +96,19 @@ function ServicePrincipalEditor({ id }: { id: string }) {
     if (!canRead) return
     const controller = new AbortController()
     setRecord(null); setError(null)
-    void api.getServicePrincipal(id, controller.signal).then(value => { if (!controller.signal.aborted) { setRecord(value); setName(value.name); setActive(value.active); setGrants(value.permissions) } }).catch(() => { if (!controller.signal.aborted) setError(t.error) })
+    void api.getServicePrincipal(id, controller.signal).then(value => { if (!controller.signal.aborted) { setRecord(value); setName(value.name); setActive(value.active); setGrants(value.permissions) } }).catch(() => { if (!controller.signal.aborted) setError(errorText.current) })
     return () => controller.abort()
-  }, [api, id, canRead, reload, t.error])
+  }, [api, id, canRead, reload])
   useEffect(() => {
     if (!canRead) return
     const controller = new AbortController()
     setCredentials(null)
-    void api.listServiceCredentials(id, page, controller.signal).then(value => { if (!controller.signal.aborted) setCredentials(value) }).catch(() => { if (!controller.signal.aborted) setError(t.error) })
+    void api.listServiceCredentials(id, page, controller.signal).then(value => { if (!controller.signal.aborted) setCredentials(value) }).catch(() => { if (!controller.signal.aborted) setError(errorText.current) })
     return () => controller.abort()
-  }, [api, id, canRead, page, credentialReload, t.error])
+  }, [api, id, canRead, page, credentialReload])
   const dirty = record && (name.trim() !== record.name || active !== record.active || [...grants].sort().join() !== [...record.permissions].sort().join())
-  useEffect(() => {
-    if (!secret && !dirty) return
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [secret, dirty])
+  const { dialog, confirmDiscard } = useUnsavedChanges(Boolean(secret || dirty))
+
   async function save() {
     if (!canWrite || !record || busy || !name.trim()) return
     setBusy(true); setError(null); setMessage(null)
@@ -135,7 +137,7 @@ function ServicePrincipalEditor({ id }: { id: string }) {
   if (!canRead) return <p role="alert">{t.noAccess}</p>
   return <section className="page-stack service-principal-page">
     <header className="editor-page-header"><Link className="hhc-button hhc-button--ghost hhc-button--md" to="/service-principals">{t.back}</Link><div className="editor-title-group"><h1>{record?.name ?? t.title}</h1></div>{canWrite ? <AlertDialog trigger={<Button isDisabled={busy || !dirty || !name.trim()}>{t.save}</Button>} title={t.confirmSave} description={t.saveHint} confirmLabel={t.save} cancelLabel={t.cancel} onConfirm={save} /> : null}</header>
-    {error ? <div className="error-notice" role="alert">{error}<Button variant="outline" onPress={() => { setError(null); setCredentialReload(value => value + 1); setReload(value => value + 1) }}>{t.retry}</Button></div> : null}
+    {error ? <div className="error-notice" role="alert">{error}<Button variant="outline" onPress={() => confirmDiscard(() => { setError(null); setCredentialReload(value => value + 1); setReload(value => value + 1) })}>{t.retry}</Button></div> : null}
     {message ? <p className="notice" role="status">{message}</p> : null}
     {!record ? <p>{error ? t.error : t.loading}</p> : <>
       <section className="permission-group-card"><h2>{t.title}</h2><TextField isRequired maxLength={120} isDisabled={!canWrite || busy} value={name} onChange={setName}><Label>{t.name}</Label><Input /></TextField><label className="member-checkbox"><input type="checkbox" checked={active} disabled={!canWrite || busy} onChange={event => setActive(event.target.checked)} />{t.active}</label><p className="field-help">{t.disableHint}</p><dl className="data-request-facts"><div><dt>Client ID</dt><dd className="audit-identifier">{record.client_id}</dd></div><div><dt>ID</dt><dd className="audit-identifier">{record.id}</dd></div></dl></section>
@@ -145,6 +147,7 @@ function ServicePrincipalEditor({ id }: { id: string }) {
       </section>
       <section className="permission-group-card"><h2>{t.login}</h2><p>{t.loginHint}</p><pre className="audit-identifier">{`hhc auth login --service-principal --client-id ${record.client_id} --profile church-uploader`}</pre><pre className="audit-identifier">hhc auth status --profile church-uploader --json --no-input</pre></section>
     </>}
+    {dialog}
     <Dialog isOpen={secret !== null} onOpenChange={open => { if (!open) setSecret(null) }} title={t.secret} closeLabel={t.cancel}><div className="modal-form-grid"><p>{t.secretHint}</p><TextField isReadOnly value={secret ?? ''}><Label>{t.secret}</Label><Input autoComplete="off" spellCheck={false} data-sentry-mask /></TextField><Button onPress={() => setSecret(null)}>{t.saved}</Button></div></Dialog>
   </section>
 }

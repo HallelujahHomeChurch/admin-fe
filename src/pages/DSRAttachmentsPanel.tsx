@@ -6,10 +6,11 @@ import { dsrText, dsrChecklistText } from './dsr-guidance'
 type AttachmentApi = Pick<AdminApi, 'listDSRAttachments' | 'uploadDSRAttachment' | 'approveDSRAttachment' | 'discardDSRAttachment'>
 type Mutate = (action: () => Promise<unknown>) => Promise<boolean>
 
-export function DSRAttachmentsPanel({ api, request, locale, canManage, mutate, onApprovedChange }: { onApprovedChange?: (approved: boolean) => void; api: AttachmentApi; request: DSRRequest; locale: string; canManage: boolean; mutate: Mutate }) {
+export function DSRAttachmentsPanel({ api, request, locale, canManage, mutate, onApprovedChange, onDirtyChange }: { onDirtyChange?: (key: string, dirty: boolean) => void; onApprovedChange?: (approved: boolean) => void; api: AttachmentApi; request: DSRRequest; locale: string; canManage: boolean; mutate: Mutate }) {
   const t = dsrText(locale)
   const [attachments, setAttachments] = useState<DSRAttachment[]>([])
   const [file, setFile] = useState<File | null>(null)
+  useEffect(() => { onDirtyChange?.('upload', file !== null) }, [file, onDirtyChange])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
@@ -51,14 +52,19 @@ export function DSRAttachmentsPanel({ api, request, locale, canManage, mutate, o
       {attachments.length >= 4 ? <p>{t.attachmentLimit}</p> : null}
       <Button type="submit" isPending={busy} isDisabled={!file || attachments.length >= 4}>{t.uploadZip}</Button>
     </form> : null}
-    {!attachments.length ? <p>{t.noAttachments}</p> : <ul>{attachments.map(attachment => <AttachmentReview key={attachment.id} attachment={attachment} request={request} locale={locale} canEdit={Boolean(canEdit)} busy={busy} approve={scope => update(() => api.approveDSRAttachment(request.id, attachment.id, request.version, scope))} discard={() => update(() => api.discardDSRAttachment(request.id, attachment.id, request.version))} />)}</ul>}
+    {!attachments.length ? <p>{t.noAttachments}</p> : <ul>{attachments.map(attachment => <AttachmentReview onDirtyChange={dirty => onDirtyChange?.(attachment.id, dirty)} key={attachment.id} attachment={attachment} request={request} locale={locale} canEdit={Boolean(canEdit)} busy={busy} approve={scope => update(() => api.approveDSRAttachment(request.id, attachment.id, request.version, scope))} discard={() => update(() => api.discardDSRAttachment(request.id, attachment.id, request.version))} />)}</ul>}
   </section>
 }
 
-function AttachmentReview({ attachment, locale, canEdit, busy, approve, discard }: { attachment: DSRAttachment; request: DSRRequest; locale: string; canEdit: boolean; busy: boolean; approve: (scope: string) => Promise<void>; discard: () => Promise<void> }) {
+function AttachmentReview({ attachment, locale, canEdit, busy, approve, discard, onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void; attachment: DSRAttachment; request: DSRRequest; locale: string; canEdit: boolean; busy: boolean; approve: (scope: string) => Promise<void>; discard: () => Promise<void> }) {
+  const listener = useRef(onDirtyChange)
+  useEffect(() => { listener.current = onDirtyChange }, [onDirtyChange])
+  useEffect(() => () => listener.current?.(false), [])
   const t = dsrText(locale)
   const [scope, setScope] = useState(attachment.review_scope ?? '')
   const [reviewed, setReviewed] = useState(false)
+  const dirty = attachment.status === 'uploaded' && (scope !== (attachment.review_scope ?? '') || reviewed)
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   const expired = Date.parse(attachment.expires_at) <= Date.now()
   const clean = attachment.scan_status === 'clean'
   const scanLabel = clean ? t.scanClean : !attachment.scan_status ? t.scanUnknown : ['pending', 'queued', 'scanning'].includes(attachment.scan_status) ? t.scanPending : t.scanBlocked

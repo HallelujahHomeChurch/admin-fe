@@ -8,6 +8,7 @@ import { hasPermission } from '../lib/access-control'
 import type { Role } from '../lib/api'
 import { permissionLabel, roleLabel } from '../lib/rbac-catalog'
 import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
+import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
 
 export function AccessPage() {
@@ -18,6 +19,8 @@ export function AccessPage() {
   const [roles, setRoles] = useState<Role[]>([])
   const [roleName, setRoleName] = useState('')
   const [isRoleDialogOpen, setRoleDialogOpen] = useState(false)
+  const { dialog, confirmDiscard } = useUnsavedChanges(isRoleDialogOpen && roleName !== '')
+  const closeRole = () => confirmDiscard(() => { setRoleDialogOpen(false); setRoleName('') })
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [sort, setSort] = useState<{ key: 'name' | 'permissions'; direction: SortDirection } | null>(null)
@@ -130,7 +133,7 @@ export function AccessPage() {
           </tbody>
         </table>
       </DataTableFrame>
-      <Modal isOpen={isRoleDialogOpen} onOpenChange={setRoleDialogOpen}>
+      <Modal isOpen={isRoleDialogOpen} onOpenChange={(open) => { if (!open) closeRole() }}>
         <Modal.Backdrop className="modal-backdrop">
           <Modal.Container className="modal-container" placement="center">
             <Modal.Dialog className="modal-dialog">
@@ -145,7 +148,7 @@ export function AccessPage() {
                   </TextField>
                 </Modal.Body>
                 <Modal.Footer className="modal-actions">
-                  <Button variant="ghost" onPress={() => setRoleDialogOpen(false)}>
+                  <Button variant="ghost" onPress={closeRole}>
                     {messages.cancel}
                   </Button>
                   <Button type="submit">{messages.create}</Button>
@@ -155,6 +158,7 @@ export function AccessPage() {
           </Modal.Container>
         </Modal.Backdrop>
       </Modal>
+      {dialog}
     </section>
   )
 }

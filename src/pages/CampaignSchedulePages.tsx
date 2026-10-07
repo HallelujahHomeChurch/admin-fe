@@ -188,6 +188,8 @@ export function CampaignScheduleEditorPage() {
   const [loading, setLoading] = useState(!isCreating)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const loadErrorRef = useRef(messages.loadSchedulesError)
+  useEffect(() => { loadErrorRef.current = messages.loadSchedulesError }, [messages.loadSchedulesError])
   const allowNavigation = useRef(false)
   const isDirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(baseline), [baseline, draft])
   const sourceDirty = JSON.stringify(draft.translations['zh-Hant'] ?? {}) !== JSON.stringify(baseline.translations['zh-Hant'] ?? {})
@@ -209,7 +211,7 @@ export function CampaignScheduleEditorPage() {
         setBaseline(input)
       })
       .catch(() => {
-        if (active) setError(messages.loadSchedulesError)
+        if (active) setError(loadErrorRef.current)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -217,7 +219,7 @@ export function CampaignScheduleEditorPage() {
     return () => {
       active = false
     }
-  }, [cmsApi, isCreating, messages.loadSchedulesError, scheduleId])
+  }, [cmsApi, isCreating, scheduleId])
   useEffect(() => {
     if (!isDirty) return
     const guard = (event: BeforeUnloadEvent) => event.preventDefault()

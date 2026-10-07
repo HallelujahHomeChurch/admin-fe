@@ -7,6 +7,7 @@ import { recordingTraceEnabled } from '../../auth/runtime-config'
 import { hasPermission } from '../../lib/access-control'
 import type { MemberRecording } from '../../lib/cms-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
+import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 import { recordingLabels } from './labels'
 import { editorLabels } from './editor-labels'
@@ -23,6 +24,8 @@ export function RecordingListPage() {
   const toast = useToast()
   const canWrite = hasPermission(profile, 'cms:recordings:write')
   const canInvestigate = recordingTraceEnabled && hasPermission(profile, 'cms:recordings:investigate')
+  const [retentionDirty, setRetentionDirty] = useState(false)
+  const unsaved = useUnsavedChanges(retentionDirty)
   const [records, setRecords] = useState<MemberRecording[]>([])
   const createKey = useRef(crypto.randomUUID())
   const createPending = useRef(false)
@@ -63,9 +66,10 @@ export function RecordingListPage() {
   }
 
   return <section className="page-stack cms-list-page">
+    {unsaved.dialog}
     <h1 className="sr-only">{labels.title}</h1>
     <div className="list-toolbar"><div className="toolbar-left" /><div className="toolbar-actions">
-      {canWrite ? <RecordingRetentionSettings onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
+      {canWrite ? <RecordingRetentionSettings onDirtyChange={setRetentionDirty} confirmDiscard={unsaved.confirmDiscard} onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
       {canInvestigate ? <Button variant="secondary" onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}
       {canWrite ? <Button onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" />{labels.create}</Button> : null}
     </div></div>

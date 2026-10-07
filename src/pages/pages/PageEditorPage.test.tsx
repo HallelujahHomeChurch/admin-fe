@@ -8,8 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
 import { CmsApiError, type AssetStatus, type ContentItem } from '../../lib/cms-api'
 import { createCroppedBannerBlob } from '../../lib/banner-crop'
-import { LocaleProvider } from '../../preferences/locale-context'
+import { LocaleProvider, useLocale } from '../../preferences/locale-context'
 import { PageEditorPage } from './PageEditorPage'
+
+function LocaleSwitch() { const { setLocale } = useLocale(); return <button onClick={() => setLocale('zh-Hant')}>Change UI language</button> }
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../lib/banner-crop', async (importActual) => ({
@@ -113,7 +115,7 @@ function renderEditor(item: ContentItem, permissions = ['cms:pages:read', 'cms:p
   api.getHomeBannerStatus.mockResolvedValue(bannerStatus)
   vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions } } as never)
   const router = createMemoryRouter([
-    { path: '/content/pages/:pageId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
+    { path: '/content/pages/:pageId', element: <LocaleProvider><LocaleSwitch /><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
     { path: '/content/pages', element: <h1>Page list</h1> },
   ], { initialEntries: [`/content/pages/${item.id}`] })
   render(<RouterProvider router={router} />)
@@ -126,6 +128,16 @@ describe('PageEditorPage', () => {
     vi.mocked(createCroppedBannerBlob).mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }))
     Object.defineProperties(URL, { createObjectURL: { configurable: true, value: vi.fn(() => 'blob:banner') }, revokeObjectURL: { configurable: true, value: vi.fn() } })
     document.cookie = 'hhc_admin_locale=en; Path=/'
+  })
+
+  it('preserves an edited page draft when the UI language changes', async () => {
+    renderEditor(pageItem('home'))
+    const title = (await screen.findAllByDisplayValue('Hero'))[0]
+    await userEvent.type(title, ' draft')
+    await userEvent.click(screen.getByRole('button', { name: 'Change UI language' }))
+    expect(await screen.findByDisplayValue('Hero draft')).toBeInTheDocument()
+    expect(api.getContent).toHaveBeenCalledTimes(1)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   })
 
   it('edits Traditional Chinese beside one selected translation without duplicating shared Home settings', async () => {
@@ -398,7 +410,7 @@ describe('PageEditorPage', () => {
     api.getContent.mockImplementation((_module, id) => id === 'page-home' ? home.promise : about.promise)
     vi.mocked(useAuth).mockReturnValue({ cmsApi: api, profile: { permissions: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'] } } as never)
     const router = createMemoryRouter([
-      { path: '/content/pages/:pageId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
+      { path: '/content/pages/:pageId', element: <LocaleProvider><LocaleSwitch /><ToastProvider dismissLabel="Close"><PageEditorPage /></ToastProvider></LocaleProvider> },
     ], { initialEntries: ['/content/pages/page-home'] })
     render(<RouterProvider router={router} />)
     await waitFor(() => expect(api.getContent).toHaveBeenCalledWith('pages', 'page-home', expect.any(AbortSignal)))

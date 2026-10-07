@@ -1,10 +1,10 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { LocaleProvider } from '../preferences/locale-context'
+import { LocaleProvider, useLocale } from '../preferences/locale-context'
 import { UserDetailPage } from './UserDetailPage'
 
 const api = vi.hoisted(() => ({
@@ -26,6 +26,8 @@ const cloudApi = vi.hoisted(() => ({
   setUserQuota: vi.fn(),
 }))
 
+const actor = vi.hoisted(() => ({ permissions: ['*'] }))
+
 const operationsApi = vi.hoisted(() => ({ listMembers: vi.fn() }))
 
 vi.mock('../lib/presenter-cloud-api', () => ({
@@ -36,7 +38,7 @@ vi.mock('../lib/presenter-cloud-api', () => ({
 }))
 
 vi.mock('../auth/auth-context', () => ({
-  useAuth: () => ({ api, operationsApi, profile: { id: 'admin-1', permissions: ['users:read', 'users:manage'] }, getAccessToken: api.getAccessToken, refreshAccessToken: api.refreshAccessToken }),
+  useAuth: () => ({ api, operationsApi, profile: { id: 'admin-1', permissions: actor.permissions }, getAccessToken: api.getAccessToken, refreshAccessToken: api.refreshAccessToken }),
 }))
 
 const detail = {
@@ -56,21 +58,22 @@ const detail = {
   mfa: { enabled: true, methods: [{ type: 'totp' }] },
 }
 
+function ChangeLanguage() { const {setLocale}=useLocale(); return <button onClick={()=>setLocale('zh-Hant')}>Change language</button> }
+
 function renderPage() {
   return render(
-    <LocaleProvider><ToastProvider dismissLabel="Close">
-      <MemoryRouter initialEntries={['/users/user-42']}>
-        <Routes>
-          <Route path="/users/:userId" element={<UserDetailPage />} />
-          <Route path="/users" element={<h1>User directory</h1>} />
-        </Routes>
-      </MemoryRouter>
+    <LocaleProvider><ChangeLanguage/><ToastProvider dismissLabel="Close">
+      <RouterProvider router={createMemoryRouter([
+        { path: '/users/:userId', element: <UserDetailPage /> },
+        { path: '/users', element: <h1>User directory</h1> },
+      ], { initialEntries: ['/users/user-42'] })} />
     </ToastProvider></LocaleProvider>,
   )
 }
 
 describe('UserDetailPage', () => {
   beforeEach(() => {
+    actor.permissions = ['*']
     document.cookie = 'hhc_admin_locale=en; Path=/'
     api.getUser.mockReset().mockResolvedValue(structuredClone(detail))
     api.listRoles.mockReset().mockResolvedValue([
@@ -99,6 +102,8 @@ describe('UserDetailPage', () => {
     const certification = screen.getByText('Membership certification').closest('div')!
     expect(certification).toHaveTextContent('Verified member')
     const link = within(certification).getByRole('link', { name: 'Manage membership' })
+    expect(link).toHaveAttribute('title', 'Manage membership')
+    expect(link).not.toHaveTextContent('Manage membership')
     expect(link).toHaveAttribute('href', '/memberships/member-7?returnTo=%2Fusers%2Fuser-42')
     expect(operationsApi.listMembers).toHaveBeenCalledWith({ accountUserId: 'user-42', status: 'active', signal: expect.any(AbortSignal) })
   })
@@ -129,7 +134,7 @@ describe('UserDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Ada Lin' })).toBeInTheDocument()
     expect(screen.getByText('editor@alive.org.tw')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Sign-in methods' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Roles' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Roles' })).toBeInTheDocument()
     expect(api.getUser).toHaveBeenCalledWith('user-42', expect.any(AbortSignal))
 
     expect(screen.getByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
@@ -138,12 +143,113 @@ describe('UserDetailPage', () => {
     expect(document.querySelector('code')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
 
     await userEvent.click(screen.getByRole('button', { name: 'Disable' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Disable user' }))
     expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
+  })
+
+  it('saves role and direct-permission differences together across tabs', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Direct permissions' }))
+    expect(screen.getByRole('tab', { name: 'Roles' })).toHaveAttribute('aria-selected', 'false')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'View page settings' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Edit page-setting drafts' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
+    expect(api.addDirectPermissionsToUser).toHaveBeenCalledWith('user-42', ['cms:pages:read'])
+    expect(api.removeDirectPermissionsFromUser).toHaveBeenCalledWith('user-42', ['cms:pages:write'])
+  })
+
+  it('preserves both drafts when an access mutation fails', async () => {
+    api.addDirectPermissionsToUser.mockRejectedValue(new Error('unavailable'))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Direct permissions' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'View page settings' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('checkbox', { name: 'View page settings' })).toBeChecked()
+    await userEvent.click(screen.getByRole('tab', { name: 'Roles' }))
+    expect(screen.getByRole('checkbox', { name: /Administrator/ })).toBeChecked()
+    expect(api.getUser).toHaveBeenCalledTimes(2)
+  })
+
+  it('disables new grants the actor does not hold while allowing existing grant removal', async () => {
+    actor.permissions = ['users:read', 'users:manage', 'cms:pages:read']
+    renderPage()
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    expect(screen.getByRole('checkbox', { name: /Administrator/ })).toBeDisabled()
+    await userEvent.click(screen.getByRole('tab', { name: 'Direct permissions' }))
+    expect(screen.getByRole('checkbox', { name: 'View page settings' })).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: 'Edit page-setting drafts' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Edit page-setting drafts' }))
+    expect(screen.getByRole('checkbox', { name: 'Edit page-setting drafts' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Edit page-setting drafts' }))
+    expect(screen.getByRole('checkbox', { name: 'Edit page-setting drafts' })).toBeChecked()
+  })
+
+  it.each(['roles', 'permissions', 'quota'])('guards navigation for an unsaved %s draft', async (draft) => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    if (draft === 'roles') await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
+    else if (draft === 'permissions') {
+      await userEvent.click(screen.getByRole('tab', { name: 'Direct permissions' }))
+      await userEvent.click(screen.getByRole('checkbox', { name: 'View page settings' }))
+    } else {
+      const input = screen.getByRole('spinbutton', { name: 'Quota override (GiB)' })
+      await userEvent.clear(input)
+      await userEvent.type(input, '120')
+    }
+    const unload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+    await userEvent.click(screen.getByRole('link', { name: 'Back' }))
+    await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.getByRole('heading', { name: 'Ada Lin' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'Back' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard changes' }))
+    expect(await screen.findByRole('heading', { name: 'User directory' })).toBeInTheDocument()
+  })
+
+  it('keeps an unsaved quota while saving access and clears guards after both saves', async () => {
+    api.getUser.mockResolvedValueOnce(structuredClone(detail)).mockResolvedValue({ ...structuredClone(detail), roles: ['page_settings_editor', 'admin'] })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
+    const quota = screen.getByRole('spinbutton', { name: 'Quota override (GiB)' })
+    await userEvent.clear(quota)
+    await userEvent.type(quota, '120')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('User roles and direct permissions updated.')
+    expect(quota).toHaveValue(120)
+    const unsaved = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unsaved)
+    expect(unsaved.defaultPrevented).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Save cloud quota' }))
+    await screen.findByText('Cloud quota updated.')
+    const saved = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(saved)
+    expect(saved.defaultPrevented).toBe(false)
+    await userEvent.click(screen.getByRole('link', { name: 'Back' }))
+    expect(await screen.findByRole('heading', { name: 'User directory' })).toBeInTheDocument()
+  })
+
+  it('distinguishes saved role, direct, and combined effective permission sources', async () => {
+    api.getUser.mockResolvedValue({ ...structuredClone(detail), direct_permissions: ['cms:pages:write', 'presenter:cloud:manage'] })
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'page_settings_editor', permissions: [{ code: 'cms:pages:read' }, { code: 'cms:pages:write' }] }])
+    renderPage()
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    const effective = screen.getByRole('region', { name: 'Effective permissions' })
+    expect(effective).toHaveTextContent('View page settings (Roles)')
+    expect(effective).toHaveTextContent('Edit page-setting drafts (Roles + Direct permissions)')
+    expect(effective).toHaveTextContent('Use cloud folders (Direct permissions)')
   })
 
   it('shows and updates the Presenter cloud quota in whole GiB', async () => {
@@ -198,10 +304,10 @@ describe('UserDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Ada Lin' })
     expect(screen.getByText('Full platform administration across all services.')).toBeInTheDocument()
-    expect(screen.getAllByText('Edit page-setting drafts')).toHaveLength(2)
+    expect(within(screen.getByRole('tabpanel', { name: 'Roles' })).getByText('Edit page-setting drafts')).toBeInTheDocument()
     expect(screen.queryByText('page_settings_editor')).not.toBeInTheDocument()
     expect(document.querySelector('code')).not.toBeInTheDocument()
-    const save = screen.getByRole('button', { name: 'Save role changes' })
+    const save = screen.getByRole('button', { name: 'Save' })
     expect(save.closest('.editor-page-header')).toBeInTheDocument()
   })
 
@@ -222,7 +328,7 @@ describe('UserDetailPage', () => {
     await screen.findByRole('heading', { name: 'Ada Lin' })
     await userEvent.click(screen.getByRole('checkbox', { name: /Administrator/ }))
     await userEvent.click(screen.getByRole('checkbox', { name: /Page settings editor/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
     expect(api.removeRolesFromUser).toHaveBeenCalledWith('user-42', ['role-editor'])
@@ -270,4 +376,23 @@ describe('UserDetailPage', () => {
 	await userEvent.click(screen.getByRole('button', { name: 'Confirm force deletion' }))
 	expect(api.deleteUser).toHaveBeenCalledWith('user-42', 'editor@alive.org.tw')
   })
+  it('preserves role, direct permission and quota drafts when interface language changes',async()=>{
+    renderPage();await screen.findByRole('heading',{name:'Ada Lin'});
+    await userEvent.click(screen.getByRole('checkbox',{name:/Administrator/}));await userEvent.click(screen.getByRole('tab',{name:'Direct permissions'}));await userEvent.click(screen.getByRole('checkbox',{name:'View page settings'}));
+    const quota=screen.getByRole('spinbutton');await userEvent.clear(quota);await userEvent.type(quota,'125');
+    await userEvent.click(screen.getByText('Change language'));
+    expect(screen.getByRole('checkbox',{name:'檢視頁面設定'})).toBeChecked();expect(screen.getByRole('spinbutton')).toHaveValue(125);
+    await userEvent.click(screen.getByRole('tab',{name:'角色'}));expect(screen.getByRole('checkbox',{name:/管理員/})).toBeChecked();
+  })
+  it('reconciles partial access saves without losing the desired selections',async()=>{
+    renderPage();await screen.findByRole('heading',{name:'Ada Lin'});
+    await userEvent.click(screen.getByRole('checkbox',{name:/Administrator/}));await userEvent.click(screen.getByRole('checkbox',{name:/Page settings editor/}));
+    api.getUser.mockResolvedValue({...structuredClone(detail),roles:['page_settings_editor','admin']});api.removeRolesFromUser.mockRejectedValue(new Error('failed'));
+    await userEvent.click(screen.getByRole('button',{name:'Save'}));await screen.findByRole('alert');
+    await waitFor(()=>expect(api.getUser).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('checkbox',{name:/Administrator/})).toBeChecked();expect(screen.getByRole('checkbox',{name:/Page settings editor/})).not.toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox',{name:/Administrator/}));await userEvent.click(screen.getByRole('checkbox',{name:/Page settings editor/}));
+    expect(screen.getByRole('button',{name:'Save'})).toBeEnabled();
+  })
+
 })

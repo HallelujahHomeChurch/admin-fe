@@ -1,12 +1,12 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, type DSRRequest } from '../lib/api'
 import { MockAdminApi } from '../lib/mock-api'
-import { LocaleProvider } from '../preferences/locale-context'
+import { LocaleProvider, useLocale } from '../preferences/locale-context'
 import { DataRequestsPage } from './DataRequestsPage'
 
 const api = {
@@ -489,8 +489,12 @@ describe('DataRequestsPage', () => {
   })
 })
 
+let setTestLocale: ReturnType<typeof useLocale>['setLocale']
+function LocaleProbe() { setTestLocale = useLocale().setLocale; return null }
+
 function renderPage(entry = '/data-requests') {
-  return render(<MemoryRouter initialEntries={[entry]}><LocaleProvider><ToastProvider dismissLabel="Close"><DataRequestsPage /><LocationProbe /></ToastProvider></LocaleProvider></MemoryRouter>)
+  const router = createMemoryRouter([{path:'/data-requests', element:<LocaleProvider><ToastProvider dismissLabel="Close"><DataRequestsPage /><LocationProbe /><LocaleProbe /></ToastProvider></LocaleProvider>}], {initialEntries:[entry]})
+  return render(<RouterProvider router={router} />)
 }
 
 function LocationProbe() { const location = useLocation(); return <span data-testid="location">{location.pathname}{location.search}</span> }
@@ -780,4 +784,45 @@ it('never commits an aborted old queue while its deadline summary is pending',as
  await act(async()=>{releaseSummary({policy_enabled:false,observed_at:new Date().toISOString(),needs_review:1,due_soon:0,due_tomorrow:0,overdue:0})})
  expect(screen.queryByRole('button',{name:/019c-request-1/})).not.toBeInTheDocument()
  expect(screen.getByRole('button',{name:/019c-request-retry/})).toBeInTheDocument()
+})
+
+it('keeps unsaved case notes when queue navigation is cancelled and clears them only after discard', async()=>{
+ renderPage('/data-requests?case='+request.id)
+ const note=await screen.findByLabelText('Internal note (not shared with requester)')
+ await userEvent.type(note,'Draft retained')
+ await userEvent.type(screen.getByLabelText('Name, email or case reference'),'next')
+ await userEvent.click(screen.getByRole('button',{name:'Search'}))
+ const warning=await screen.findByRole('alertdialog')
+ await userEvent.click(within(warning).getByRole('button',{name:'Keep editing'}))
+ expect(note).toHaveValue('Draft retained')
+ await userEvent.click(screen.getByRole('button',{name:'Search'}))
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Discard changes'}))
+ await waitFor(()=>expect(screen.queryByLabelText('Internal note (not shared with requester)')).not.toBeInTheDocument())
+})
+
+it('retains rejection response on cancelled Escape dismissal, then discards it explicitly', async()=>{
+ renderPage('/data-requests?case='+request.id)
+ await userEvent.click(await screen.findByRole('button',{name:'Reject'}))
+ const modal=await screen.findByRole('dialog',{name:'Reject request'})
+ const response=within(modal).getByLabelText('Result for requester')
+ await userEvent.type(response,'Reviewed draft response')
+ await userEvent.keyboard('{Escape}')
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Keep editing'}))
+ expect(response).toHaveValue('Reviewed draft response')
+ await userEvent.click(within(modal).getByRole('button',{name:'Cancel'}))
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Discard changes'}))
+ expect(screen.queryByRole('dialog',{name:'Reject request'})).not.toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button',{name:'Reject'}))
+ expect(within(await screen.findByRole('dialog',{name:'Reject request'})).getByLabelText('Result for requester')).toHaveValue('')
+})
+
+it('preserves an unsaved case draft through a locale change', async()=>{
+ renderPage('/data-requests?case='+request.id)
+ const note=await screen.findByLabelText('Internal note (not shared with requester)')
+ await userEvent.type(note,'Locale-safe note')
+ const loads=api.getDSRRequest.mock.calls.length
+ act(()=>setTestLocale('zh-Hant'))
+ expect(screen.getByLabelText('內部備註（不向申請人公開）')).toHaveValue('Locale-safe note')
+ expect(api.getDSRRequest).toHaveBeenCalledTimes(loads)
+ act(()=>setTestLocale('en'))
 })

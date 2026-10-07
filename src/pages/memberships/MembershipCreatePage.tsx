@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { canManageRoster, isDescendant } from '../../lib/membership-access'
 import type { ChurchUnit, EntitlementCode, JoinCandidatePage } from '../../lib/operations-api'
+import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 
 const MAX_SELECTED_ACCOUNTS = 50
@@ -54,7 +55,11 @@ export function MembershipCreatePage() {
   const affiliations = units.filter((unit) => unit.kind !== 'church' && unit.status === 'active' && belongsToChurch(unit, churchId, units) && (globalManage || canManageRoster(scoped, unit.id, units)) && unit.name.toLocaleLowerCase(locale).includes(affiliationQuery.toLocaleLowerCase(locale)))
   const contextualTarget = orgUnitId ? units.find((unit) => unit.id === orgUnitId && unit.status === 'active') : undefined
   const canManageContextualTarget = Boolean(contextualTarget && (globalManage || canManageRoster(scoped, contextualTarget.id, units)))
+  const [savedTarget, setSavedTarget] = useState<string | null>(null)
   const targetId = orgUnitId ? canManageContextualTarget ? orgUnitId : '' : affiliationId || (globalManage || canManageRoster(scoped, churchId, units) ? churchId : '')
+  const initialTarget = orgUnitId ?? (churches.length === 1 ? churches[0].id : '')
+  const draftDirty = selected.length > 0 || admissionCodes.length > 0 || Boolean(targetId && targetId !== (savedTarget ?? initialTarget))
+  const unsaved = useUnsavedChanges(draftDirty)
   useEffect(() => {
     setAdmissionCodes([]); setGrantableCodes([]); setCandidates(null); setBrowseCandidates(null); setSelected([])
   }, [targetId])
@@ -97,15 +102,18 @@ export function MembershipCreatePage() {
       attemptKeys.current.delete(signature)
       setResults(response.map((item) => `${accounts[item.index]?.displayName || accounts[item.index]?.email || accounts[item.index]?.accountUserId}: ${item.status === 'completed' ? labels.done : item.error || labels.failed}`))
       setSelected(response.filter((item) => item.status !== 'completed').map((item) => accounts[item.index]))
-      if (orgUnitId && response.every((item) => item.status === 'completed')) navigate(`/memberships/organization-units/${orgUnitId}`, { replace: true })
+      if (response.every((item) => item.status === 'completed')) {
+        setAdmissionCodes([]); setSavedTarget(targetId)
+        if (orgUnitId) unsaved.allowNavigation(() => navigate(`/memberships/organization-units/${orgUnitId}`, { replace: true }))
+      }
     } catch { setError(true) } finally { setSaving(false) }
   }
   if (orgUnitId && unitsLoaded && !canManageContextualTarget) return <Navigate replace to="/memberships/organization-units" />
   return <section className="page-stack member-create-page">
     <header className="editor-page-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md" to={orgUnitId ? `/memberships/organization-units/${orgUnitId}` : '/memberships'}><ArrowLeft size={17} aria-hidden="true" />{labels.back}</Link><h1 className="editor-page-title">{labels.title}</h1><div className="editor-header-actions"><Button aria-label={labels.save} isDisabled={!selected.length || saving} onPress={() => void submit()}><Save size={16} aria-hidden="true" />{labels.save}</Button></div></header>
     {error ? <p className="error-notice" role="alert">{labels.error}</p> : null}
-    <fieldset className="operations-editor-card" disabled={saving}>{orgUnitId ? contextualTarget ? <p className="member-create-target">{labels.target}：<strong>{contextualTarget.name}</strong></p> : null : <><Select isDisabled={saving} label={labels.church} items={churches.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={churchId} onSelectionChange={(key) => { setChurchId(String(key)); setAffiliationId(''); setSelected([]); setBrowsePage(1) }} />
-      <SearchableSelect label={labels.affiliation} placeholder={units.find((unit) => unit.id === affiliationId)?.name ?? labels.none} inputValue={affiliationQuery} onInputChange={setAffiliationQuery} emptyText="—" loadingText="…" items={[...(globalManage || canManageRoster(scoped, churchId, units) ? [{ id: 'church-only', label: labels.none, section: 'selected' as const }] : []), ...affiliations.map((unit) => ({ id: unit.id, label: unit.name, section: 'selected' as const }))]} onSelectionChange={(id) => { if (saving) return; setAffiliationId(id === 'church-only' ? '' : id); setSelected([]); setBrowsePage(1) }} />
+    <fieldset className="operations-editor-card" disabled={saving}>{orgUnitId ? contextualTarget ? <p className="member-create-target">{labels.target}：<strong>{contextualTarget.name}</strong></p> : null : <><Select isDisabled={saving} label={labels.church} items={churches.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={churchId} onSelectionChange={(key) => { if (String(key) !== churchId) unsaved.confirmDiscard(() => { setChurchId(String(key)); setAffiliationId(''); setSelected([]); setBrowsePage(1) }, selected.length > 0 || admissionCodes.length > 0) }} />
+      <SearchableSelect label={labels.affiliation} placeholder={units.find((unit) => unit.id === affiliationId)?.name ?? labels.none} inputValue={affiliationQuery} onInputChange={setAffiliationQuery} emptyText="—" loadingText="…" items={[...(globalManage || canManageRoster(scoped, churchId, units) ? [{ id: 'church-only', label: labels.none, section: 'selected' as const }] : []), ...affiliations.map((unit) => ({ id: unit.id, label: unit.name, section: 'selected' as const }))]} onSelectionChange={(id) => { if (saving) return; const next = id === 'church-only' ? '' : id; if (next !== affiliationId) unsaved.confirmDiscard(() => { setAffiliationId(next); setSelected([]); setBrowsePage(1) }, selected.length > 0 || admissionCodes.length > 0) }} />
       {!targetId && churchId ? <p className="muted-copy">{labels.chooseAffiliation}</p> : null}</>}
       <div className="organization-account-selector"><SearchableSelect label={labels.account} placeholder={labels.search} inputValue={query} onInputChange={setQuery} emptyText={query.trim().length === 1 ? labels.searchHint : labels.empty} loadingText={labels.loading} isLoading={Boolean(targetId) && query.trim().length >= 2 && !candidates} items={selected.length >= MAX_SELECTED_ACCOUNTS ? [] : (candidates?.items ?? []).filter((item) => !selected.some((account) => account.accountUserId === item.account.accountUserId)).map((item) => ({ id: item.account.accountUserId, label: item.account.displayName || item.account.email, description: `${item.account.email}${item.state === 'already_joined' ? ` · ${labels.already}` : ''}`, section: 'user' as const, isDisabled: item.state !== 'available' }))} sectionLabels={{ user: labels.account }} onSelectionChange={(id) => { if (saving) return; const candidate = candidates?.items.find((item) => item.account.accountUserId === id); if (candidate) toggleAccount(candidate); setQuery(''); setCandidates(null) }} /><Button className="account-list-button" isDisabled={saving || !targetId} variant="outline" onPress={() => { setBrowseQuery(''); setBrowsePage(1); setBrowseOpen(true) }}>{labels.browse}</Button></div>
       {selected.length ? <ul aria-label={labels.selected} className="member-selected-accounts">{selected.map((account) => <li key={account.accountUserId}><span><strong>{account.displayName || account.email}</strong><small>{account.email}</small></span><Button aria-label={`${labels.remove} ${account.displayName || account.email}`} size="sm" isDisabled={saving} type="button" variant="ghost" onPress={() => setSelected((current) => current.filter((item) => item.accountUserId !== account.accountUserId))}><X size={16} aria-hidden="true" /></Button></li>)}</ul> : null}
@@ -129,6 +137,7 @@ export function MembershipCreatePage() {
       </div>
     </Dialog>
     {results.length ? <ul role="status">{results.map((item) => <li key={item}>{item}</li>)}</ul> : null}
+    {unsaved.dialog}
   </section>
 }
 

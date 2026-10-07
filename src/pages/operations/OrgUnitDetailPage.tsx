@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { canAssignResponsibility, canManageRoster, canManageStructure, isDescendant } from '../../lib/membership-access'
 import type { ChurchUnit, MemberView, UnitResponsibility } from '../../lib/operations-api'
+import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 import { OrgUnitDeleteAction } from './OrgUnitDeleteAction'
 
@@ -42,6 +43,8 @@ export function OrgUnitDetailPage() {
   const { locale } = useLocale()
   const labels = copy[locale]
   const tableLabels = tableCopy[locale]
+  const searchErrorRef = useRef(tableLabels.searchBroad)
+  useEffect(() => { searchErrorRef.current = tableLabels.searchBroad }, [tableLabels.searchBroad])
   const policyLabels = policyCopy[locale]
   const [searchParams, setSearchParams] = useSearchParams()
   const [root, setRoot] = useState<ChurchUnit | null>(null)
@@ -80,7 +83,7 @@ export function OrgUnitDetailPage() {
   const scopedOnly = !hasPermission(profile, 'memberships:read')
   const scoped = useMemo(() => operationsAccess.status === 'available' ? { responsibilities: operationsAccess.snapshot.responsibilities, grants: operationsAccess.snapshot.orgRoles } : { responsibilities: [], grants: [] }, [operationsAccess])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preserveDraft = false) => {
     const sequence = ++loadSequence.current
     setError(false); setLoading(true)
     try {
@@ -89,7 +92,7 @@ export function OrgUnitDetailPage() {
       let nextSearchError = ''
       const [memberPage, nextResponsibilities] = await Promise.all([
         Array.from(q).length === 1 || typeFilter === 'unit' ? Promise.resolve({ items: [] as MemberView[], nextPage: 0 }) : operationsApi.listCurrentUnitMembers(nextRoot.id, page, q || undefined, undefined, undefined).catch((error: unknown) => {
-          if (error instanceof OperationsApiError && error.code === 'search_too_broad') { nextSearchError = tableLabels.searchBroad; return { items: [] as MemberView[], nextPage: 0 } }
+          if (error instanceof OperationsApiError && error.code === 'search_too_broad') { nextSearchError = searchErrorRef.current; return { items: [] as MemberView[], nextPage: 0 } }
           throw error
         }),
         operationsApi.listUnitResponsibilities({ orgUnitId: nextRoot.id, status: 'active', limit: 100 }),
@@ -99,9 +102,11 @@ export function OrgUnitDetailPage() {
       const extraNames = await Promise.allSettled(extraResponsibleMembers.map((id) => operationsApi.getMember(id)))
       if (sequence !== loadSequence.current) return
       setResponsibleMemberNames(new Map(extraNames.flatMap((result, index) => result.status === 'fulfilled' ? [[extraResponsibleMembers[index], result.value.account?.displayName || result.value.account?.email || extraResponsibleMembers[index]] as const] : [])))
-      setRoot(nextRoot); setUnits(nextUnits); setMembers(memberPage.items); setNextPage(memberPage.nextPage ?? 0); setResponsibilities(nextResponsibilities); setDraftName(nextRoot.name); setDraftEmail(nextRoot.email ?? ''); setDraftParentId(nextRoot.parentId ?? ''); setDraftCodes(nextRoot.inheritsGrantableEntitlements ? nextRoot.effectiveGrantableEntitlementCodes ?? [] : nextRoot.grantableEntitlementCodes ?? []); setDraftInherits(nextRoot.inheritsGrantableEntitlements ?? false); setSearchError(nextSearchError)
+      setRoot(nextRoot); setUnits(nextUnits); setMembers(memberPage.items); setNextPage(memberPage.nextPage ?? 0); setResponsibilities(nextResponsibilities);
+      if (!preserveDraft) { setDraftName(nextRoot.name); setDraftEmail(nextRoot.email ?? ''); setDraftParentId(nextRoot.parentId ?? ''); setDraftCodes(nextRoot.inheritsGrantableEntitlements ? nextRoot.effectiveGrantableEntitlementCodes ?? [] : nextRoot.grantableEntitlementCodes ?? []); setDraftInherits(nextRoot.inheritsGrantableEntitlements ?? false) }
+      setSearchError(nextSearchError)
     } catch { if (sequence === loadSequence.current) setError(true) } finally { if (sequence === loadSequence.current) setLoading(false) }
-  }, [operationsApi, orgUnitId, page, q, tableLabels.searchBroad, typeFilter])
+  }, [operationsApi, orgUnitId, page, q, typeFilter])
   useEffect(() => { void load() }, [load])
 
   const directUnits = root ? units.filter((unit) => unit.parentId === root.id) : []
@@ -134,6 +139,10 @@ export function OrgUnitDetailPage() {
   const churchId = root ? churchFor(root.id, units) : ''
   const parentOptions = root?.kind === 'small_group' ? units.filter((unit) => unit.id !== root.id && unit.status === 'active' && (unit.kind === 'church' || unit.kind === 'family') && churchFor(unit.id, units) === churchId) : []
 
+  const draftDirty = Boolean(editing && root && (draftName !== root.name || draftEmail !== (root.email ?? '') || draftParentId !== (root.parentId ?? '') || policyChanged || candidateId || removedResponsibilityIds.length))
+  const unsaved = useUnsavedChanges(draftDirty)
+  function closeEditor() { unsaved.confirmDiscard(() => { setEditing(false); setCandidateId(''); setCandidateQuery(''); setRemovedResponsibilityIds([]) }, draftDirty) }
+
   async function saveUnit() {
     if (!root || !draftName.trim()) return
     if (draftEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draftEmail.trim())) { setSaveError(labels.invalidEmail); return }
@@ -147,11 +156,11 @@ export function OrgUnitDetailPage() {
       for (const item of activeResponsibilities.filter((item) => removedResponsibilityIds.includes(item.id))) await operationsApi.revokeUnitResponsibility(item.id, item.version)
       if (candidateId) await operationsApi.createUnitResponsibility({ memberId: candidateId, orgUnitId: root.id }, crypto.randomUUID())
       await load(); setEditing(false); setRemovedResponsibilityIds([]); setCandidateId(''); setCandidateQuery('')
-    } catch { setSaveError(stage === 'name' ? labels.nameSaveFailed : labels.responsibilitySaveFailed); await load() } finally {setSaving(false)}
+    } catch { setSaveError(stage === 'name' ? labels.nameSaveFailed : labels.responsibilitySaveFailed); await load(true) } finally {setSaving(false)}
   }
   async function changeStatus(action: 'archive' | 'restore') {
     if (!root) return
-    try { await operationsApi.setChurchUnitStatus(root.id, root.version, action); await load() }
+    try { await operationsApi.setChurchUnitStatus(root.id, root.version, action); await load(true) }
     catch { setError(true) }
   }
   async function removeMemberBinding(member: MemberView) {
@@ -198,12 +207,12 @@ export function OrgUnitDetailPage() {
       <div className="organization-folder-title"><nav aria-label={labels.parent} className="organization-breadcrumb">{visibleBreadcrumbs.map((crumb, index) => <span className={visibleBreadcrumbs.length === 3 && index === 0 ? 'breadcrumb-desktop-only' : undefined} key={crumb.id || 'root'}>{index ? <span aria-hidden="true" className="breadcrumb-separator">›</span> : null}{index === visibleBreadcrumbs.length - 1 ? <span aria-current="page">{crumb.name}</span> : <Link to={crumb.id ? `/memberships/organization-units/${crumb.id}` : '/memberships/organization-units'}>{crumb.name}</Link>}</span>)}</nav>{activeResponsibilities.length ? <p className="organization-leaders">{labels.people}：{activeResponsibilities.map((item) => memberNames.get(item.memberId) ?? item.memberId).join('、')}</p> : null}</div>
       <div className="organization-folder-actions">
         <Select hideLabel label={labels.type} items={folderTypes.map((value) => ({ id: value, label: value === 'unit' ? tableLabels.unit : labels[value] }))} selectedKey={folderTypes.includes(typeFilter) ? typeFilter : 'all'} onSelectionChange={(key) => selectType(String(key) as FolderType)} />
-        {canEdit || canEditPolicy || responsibilityTargets.length ? <Button aria-label={labels.manage} variant="outline" onPress={() => { setDraftName(root?.name ?? ''); setDraftEmail(root?.email ?? ''); setDraftParentId(root?.parentId ?? ''); setDraftCodes(root?.inheritsGrantableEntitlements ? root.effectiveGrantableEntitlementCodes ?? [] : root?.grantableEntitlementCodes ?? []); setDraftInherits(root?.inheritsGrantableEntitlements ?? false); setSaveError(''); setEditing(true) }}><Pencil size={16} aria-hidden="true" /></Button> : null}
+        {canEdit || canEditPolicy || responsibilityTargets.length ? <Button aria-label={labels.manage} variant="outline" onPress={() => unsaved.confirmDiscard(() => { setDraftName(root?.name ?? ''); setDraftEmail(root?.email ?? ''); setDraftParentId(root?.parentId ?? ''); setDraftCodes(root?.inheritsGrantableEntitlements ? root.effectiveGrantableEntitlementCodes ?? [] : root?.grantableEntitlementCodes ?? []); setDraftInherits(root?.inheritsGrantableEntitlements ?? false); setSaveError(''); setEditing(true) })}><Pencil size={16} aria-hidden="true" /></Button> : null}
         {canAddMember ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/${orgUnitId}/members/new`}><Plus size={16} aria-hidden="true" />{labels.addMember}</Link> : null}
         {canAddUnit ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/new?parentId=${root?.id}`}><Plus size={16} aria-hidden="true" />{labels.addUnit}</Link> : null}
       </div>
     </header>
-    {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
+    {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => unsaved.confirmDiscard(() => void load())}>{labels.retry}</Button></div> : null}
     {searchError ? <p className="error-notice" role="alert">{searchError}</p> : null}
     {q && Array.from(q).length === 1 && memberVisible ? <p className="notice" role="status">{tableLabels.searchHint}</p> : null}
     <DataTableFrame className="cms-list-frame" footer={tableFooter}>
@@ -213,7 +222,7 @@ export function OrgUnitDetailPage() {
       {!loading && !(typeFilter !== 'member' && unitRows.length) && !(memberVisible && memberRows.length) ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
     </tbody></table>
     </DataTableFrame>
-    <Dialog isOpen={editing} onOpenChange={open=>{if (!saving) setEditing(open)}} title={labels.manage} closeLabel={labels.cancel}><div className="organization-settings-dialog">
+    <Dialog isOpen={editing} onOpenChange={open=>{if (!saving) { if (open) setEditing(true); else closeEditor() }}} title={labels.manage} closeLabel={labels.cancel}><div className="organization-settings-dialog">
       {canEdit ? <><Field isRequired label={labels.name} value={draftName} onChange={setDraftName} /><Field label={tableLabels.email} type="email" value={draftEmail} onChange={setDraftEmail} />{root?.kind === 'small_group' ? <Select label={labels.parent} items={parentOptions.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={draftParentId} onSelectionChange={(key) => setDraftParentId(String(key))} /> : null}</> : null}
       {Array.isArray(root?.grantableEntitlementCodes) ? <fieldset disabled={saving} className="organization-responsibility-editor"><legend>{policyLabels.title}</legend><p className="muted-copy">{policyLabels.help}</p>
         {root.parentId ? <Switch label={policyLabels.inheritPolicy} isSelected={draftInherits} isDisabled={saving || !canEditPolicy} onChange={setDraftInherits} /> : null}
@@ -222,10 +231,11 @@ export function OrgUnitDetailPage() {
       {responsibilityTargets.length ? <div className="organization-responsibility-editor"><SearchableSelect label={labels.member} placeholder={candidateId ? selectedCandidate?.account?.displayName || selectedCandidate?.account?.email || candidateId : labels.assign} inputValue={candidateQuery} onInputChange={setCandidateQuery} emptyText={candidateQuery.trim().length === 1 ? tableLabels.searchHint : candidateError || '—'} loadingText="…" isLoading={candidatesLoading} items={candidates.filter((member) => !activeResponsibilities.some((item) => item.memberId === member.id)).map((member) => ({ id: member.id, label: member.account?.displayName || member.account?.email || member.id, description: member.account?.email, section: 'user' as const }))} onSelectionChange={setCandidateId} /></div> : null}
       <div className="responsibility-chips">{activeResponsibilities.map((item) => <label key={item.id}><input type="checkbox" checked={!removedResponsibilityIds.includes(item.id)} onChange={() => setRemovedResponsibilityIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])} />{memberNames.get(item.memberId) ?? item.memberId}</label>)}</div>
       {saveError ? <p className="error-notice" role="alert">{saveError}</p> : null}
-      <div className="modal-actions"><Button variant="outline" isDisabled={saving} onPress={() => setEditing(false)}>{labels.cancel}</Button><Button isDisabled={saving || !draftName.trim()} onPress={() => void saveUnit()}>{labels.save}</Button></div>
+      <div className="modal-actions"><Button variant="outline" isDisabled={saving} onPress={closeEditor}>{labels.cancel}</Button><Button isDisabled={saving || !draftName.trim()} onPress={() => void saveUnit()}>{labels.save}</Button></div>
       {canEdit && root ? <div className="organization-dialog-danger">{root.status === 'active' ? <AlertDialog trigger={<Button variant="secondary"><Archive size={16} aria-hidden="true" />{labels.archive}</Button>} title={labels.archive} description={root.name} confirmLabel={labels.archive} cancelLabel={labels.cancel} onConfirm={() => changeStatus('archive')} /> : <Button variant="secondary" onPress={() => void changeStatus('restore')}><ArchiveRestore size={16} aria-hidden="true" />{labels.restore}</Button>}</div> : null}
     </div></Dialog>
     <Dialog isOpen={Boolean(finalBinding)} onOpenChange={(open) => { if (!open) setFinalBinding(null) }} title={labels.revoke} closeLabel={labels.cancel}><div className="organization-delete-dialog"><p>{labels.endMembership.replace('{church}', units.find((unit) => unit.id === churchId)?.name ?? labels.church)}</p>{finalBindingError ? <p className="error-notice" role="alert">{labels.removeError}</p> : null}<div className="modal-actions"><Button variant="outline" onPress={() => setFinalBinding(null)}>{labels.cancel}</Button><Button variant="danger" onPress={() => void endMembership()}>{labels.revoke}</Button></div></div></Dialog>
+    {unsaved.dialog}
   </section>
 }
 
