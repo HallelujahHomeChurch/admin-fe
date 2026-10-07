@@ -126,7 +126,7 @@ describe('MediaSyncPage', () => {
     renderPage('/operations/media-sync/collection-1')
 
     const card = (await screen.findByRole('heading', { name: 'linkedMeetings' })).closest('.media-sync-card') as HTMLElement
-    expect(within(card).getByRole('link', { name: 'Sunday Service' })).toHaveAttribute('href', '/operations/meetings/meeting-1')
+    expect(await within(card).findByRole('link', { name: 'Sunday Service' })).toHaveAttribute('href', '/operations/meetings/meeting-1')
     expect(card).toHaveTextContent('mediaSyncQuickWindow')
     expect(operationsApi.listPublicMeetings).not.toHaveBeenCalled()
     expect(card).toHaveTextContent('2026')

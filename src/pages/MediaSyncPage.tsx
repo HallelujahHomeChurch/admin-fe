@@ -32,6 +32,7 @@ import { roleLabel } from '../lib/rbac-catalog'
 import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
 import { MediaLibrarySection } from './media-sync/MediaLibrarySection'
+import { MeetingBindings } from './media-sync/MeetingBindings'
 
 type DialogState =
   | { kind: 'create' }
@@ -43,7 +44,7 @@ function subjectKey(type: 'user' | 'role', id: string) {
 }
 
 export function MediaSyncPage() {
-  const { getAccessToken, operationsApi, refreshAccessToken } = useAuth()
+  const { getAccessToken, refreshAccessToken } = useAuth()
   const { locale, messages } = useLocale()
   const { collectionId } = useParams()
   const navigate = useNavigate()
@@ -73,7 +74,6 @@ export function MediaSyncPage() {
   const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
   const [issuingCode, setIssuingCode] = useState(false)
-  const [linkedMeetings, setLinkedMeetings] = useState<{ id: string; name: string; nextOccurrence?: string }[]>([])
   const active = useRef(true)
 
   useLayoutEffect(() => {
@@ -164,17 +164,6 @@ export function MediaSyncPage() {
     ? collections.find((item) => item.collection.id === collectionId) ?? null
     : null
 
-  useEffect(() => {
-    setLinkedMeetings([])
-    if (!collectionId) return
-    const controller = new AbortController()
-    void operationsApi.listMeetings({ signal: controller.signal }).then(async (meetingItems) => {
-      const details = await Promise.all(meetingItems.map((item) => operationsApi.getMeeting(item.id, controller.signal)))
-      if (controller.signal.aborted) return
-      setLinkedMeetings(details.filter((item) => item.collectionIds.includes(collectionId)).map((item) => ({ id: item.id, name: item.name, ...(item.nextOccurrence?.startsAt ? { nextOccurrence: item.nextOccurrence.startsAt } : {}) })))
-    }).catch(() => undefined)
-    return () => controller.abort()
-  }, [collectionId, operationsApi])
   const activeAcls = useMemo(
     () => selected?.acls.filter((acl) => !acl.revokedAt) ?? [],
     [selected],
@@ -293,7 +282,6 @@ export function MediaSyncPage() {
       error={error}
       item={selected}
       loading={loading}
-      linkedMeetings={linkedMeetings}
       messages={messages}
       subjectQuery={subjectQuery}
       subjectItems={subjectItems}
@@ -516,7 +504,6 @@ type MediaSyncDetailProps = {
   error: string | null
   item: MediaSyncManagedCollection | null
   loading: boolean
-  linkedMeetings: { id: string; name: string; nextOccurrence?: string }[]
   messages: AdminMessages
   mediaApi: MediaSyncApi
   subjectQuery: string
@@ -541,7 +528,6 @@ function MediaSyncDetail({
   error,
   item,
   loading,
-  linkedMeetings,
   messages,
   mediaApi,
   subjectQuery,
@@ -758,12 +744,7 @@ function MediaSyncDetail({
           )}
           </Card.Content>
         </Card>
-        <Card className="media-sync-card media-sync-meetings-card">
-          <Card.Header><Card.Title>{messages.linkedMeetings}</Card.Title></Card.Header>
-          <Card.Content className="media-sync-card-content">
-            {linkedMeetings.length ? <ul className="operations-linked-meetings">{linkedMeetings.map((meeting) => <li key={meeting.id}><Link to={`/operations/meetings/${encodeURIComponent(meeting.id)}`}>{meeting.name}</Link><span>{messages.mediaSyncQuickWindow}: {meeting.nextOccurrence ? new Date(meeting.nextOccurrence).toLocaleString() : '—'}</span></li>)}</ul> : <p>{messages.noLinkedMeetings}</p>}
-          </Card.Content>
-        </Card>
+        <MeetingBindings key={item.collection.id} collectionId={item.collection.id} />
         </div>
         <MediaLibrarySection
           api={mediaApi}
