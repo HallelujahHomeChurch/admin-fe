@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { BulletinIssue, BulletinStatus } from '../lib/cms-api'
+import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
 import { isBulletinEdition } from '../preferences/preferences'
 
@@ -39,6 +40,11 @@ export function CmsPage() {
   const [issueDate, setIssueDate] = useState<string | null>(null)
   const [issueNumber, setIssueNumber] = useState('')
   const [isSaving, setSaving] = useState(false)
+  const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(isCreateOpen && (issueDate !== null || issueNumber !== ''))
+  function closeCreate() {
+    if (isSaving) return
+    confirmDiscard(() => { setCreateOpen(false); setIssueDate(null); setIssueNumber('') })
+  }
   const requestSequence = useRef(0)
   const updateSearchParams = useCallback((updates: { page?: number; pageSize?: number; status?: string; sort?: BulletinSort; direction?: 'asc' | 'desc' }) => {
     const next = new URLSearchParams(searchParams)
@@ -80,7 +86,7 @@ export function CmsPage() {
       setCreateOpen(false)
       setIssueDate(null)
       setIssueNumber('')
-      navigate(`/content/bulletins/${created.id}`)
+      allowNavigation(() => navigate(`/content/bulletins/${created.id}`))
     } catch {
       toast.add({ message: messages.createIssueError, tone: 'danger' })
     } finally {
@@ -103,6 +109,7 @@ export function CmsPage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   return (
     <section className="page-stack cms-list-page bulletin-list-page">
+      {dialog}
       <h1 className="sr-only">{messages.weeklyBulletins}</h1>
       <div className="list-toolbar"><div className="toolbar-left">
         <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...bulletinStatuses.map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })} />
@@ -115,7 +122,7 @@ export function CmsPage() {
           {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.createFirstIssue}</td></tr> : null}
         </tbody></table>
       </DataTableFrame>
-      <Modal isOpen={isCreateOpen} onOpenChange={setCreateOpen}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header><Form onSubmit={(event) => void createIssue(event)}><Modal.Body className="modal-form-grid"><TextField isRequired value={issueNumber} onChange={setIssueNumber}><Label>{messages.issueNumber}</Label><Input inputMode="numeric" pattern="[0-9]*" /></TextField><DatePicker label={messages.issueDate} value={issueDate} onChange={setIssueDate} isRequired labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} /></Modal.Body><Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button type="submit" isPending={isSaving} isDisabled={!issueDate || !positiveInteger(issueNumber, 0)}>{messages.create}</Button></Modal.Footer></Form></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
+      <Modal isOpen={isCreateOpen} onOpenChange={(open) => { if (open) setCreateOpen(true); else closeCreate() }}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header><Form onSubmit={(event) => void createIssue(event)}><Modal.Body className="modal-form-grid"><TextField isRequired value={issueNumber} onChange={setIssueNumber}><Label>{messages.issueNumber}</Label><Input inputMode="numeric" pattern="[0-9]*" /></TextField><DatePicker label={messages.issueDate} value={issueDate} onChange={setIssueDate} isRequired labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} /></Modal.Body><Modal.Footer className="modal-actions"><Button variant="tertiary" isDisabled={isSaving} onPress={closeCreate}>{messages.cancel}</Button><Button type="submit" isPending={isSaving} isDisabled={!issueDate || !positiveInteger(issueNumber, 0)}>{messages.create}</Button></Modal.Footer></Form></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
     </section>
   )
 }

@@ -415,6 +415,11 @@ describe('MediaSyncPage', () => {
     await userEvent.type(input, '7')
 
     await act(async () => router.navigate('/operations/media-sync/collection-2'))
+    const warning = await screen.findByRole('alertdialog')
+    await userEvent.click(within(warning).getByRole('button', {name:'keepEditing'}))
+    expect(input).toHaveValue(7)
+    await act(async () => router.navigate('/operations/media-sync/collection-2'))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name:'discardChanges'}))
 
     expect(await screen.findByRole('heading', { name: 'Youth media', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
@@ -474,6 +479,7 @@ describe('MediaSyncPage', () => {
     await userEvent.type(input, '30')
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await userEvent.click(screen.getByRole('link', { name: 'back' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name:'discardChanges'}))
 
     backendRetentionDays = 30
     await act(async () => pending.resolve({
@@ -874,6 +880,20 @@ function managedCollection(acls: ReturnType<typeof acl>[]) {
     pendingBinding: null,
   }
 }
+
+it('keeps a collection name draft on cancelled modal dismissal', async()=>{
+ vi.spyOn(MediaSyncApi.prototype,'listAllCollections').mockResolvedValue([])
+ renderPage()
+ await userEvent.click(await screen.findByRole('button',{name:'createFirstMediaCollection'}))
+ const name=screen.getByRole('textbox',{name:'mediaCollectionName'})
+ await userEvent.type(name,'Unsaved collection')
+ await userEvent.keyboard('{Escape}')
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'keepEditing'}))
+ expect(name).toHaveValue('Unsaved collection')
+ await userEvent.click(screen.getByRole('button',{name:'cancel'}))
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'discardChanges'}))
+ expect(screen.queryByRole('textbox',{name:'mediaCollectionName'})).not.toBeInTheDocument()
+})
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })

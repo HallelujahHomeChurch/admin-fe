@@ -4,7 +4,7 @@ import type {
   LegalDocuments,
 } from '@hallelujahhomechurch/hhc-web-client'
 import { useEffect, useState } from 'react'
-import { useBlocker, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { CmsApiError } from '../../lib/cms-api'
@@ -13,6 +13,7 @@ import {
   type ContentLocale,
 } from '../../preferences/preferences'
 import { useLocale } from '../../preferences/locale-context'
+import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { LocaleTabs } from '../../components/LocaleTabs'
 import { LegalFields } from './LegalFields'
 
@@ -105,7 +106,7 @@ export function LegalPublicationPage() {
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
   const dirty = Boolean(draft && JSON.stringify(draft) !== baseline)
-  const blocker = useBlocker(() => dirty)
+  const { dialog } = useUnsavedChanges(dirty)
   const canWrite = hasPermission(profile, 'cms:pages:write')
   const canPublish = hasPermission(profile, 'cms:pages:publish')
   useEffect(() => {
@@ -325,19 +326,7 @@ export function LegalPublicationPage() {
           />
         </>
       ) : null}
-      {blocker.state === 'blocked' ? (
-        <AlertDialog
-          isOpen
-          title={messages.discardChangesTitle}
-          description={messages.unsavedChangesDescription}
-          confirmLabel={messages.discardChanges}
-          cancelLabel={messages.cancel}
-          onConfirm={() => blocker.proceed()}
-          onOpenChange={(open) => {
-            if (!open) blocker.reset()
-          }}
-        />
-      ) : null}
+      {dialog}
     </section>
   )
 }

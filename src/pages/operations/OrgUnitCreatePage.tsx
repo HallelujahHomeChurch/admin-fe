@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { ChurchUnit, OrgUnitBatchInput } from '../../lib/operations-api'
+import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 
 const kinds = ['church', 'family', 'small_group', 'fellowship'] as const
@@ -30,6 +31,8 @@ export function OrgUnitCreatePage() {
   const canCreateChurch = hasPermission(profile, '*')
   const allowedKinds = canCreateChurch ? kinds : kinds.filter((kind) => kind !== 'church')
   const [rows, setRows] = useState<Row[]>([newRow(canCreateChurch)])
+  const [initialRows, setInitialRows] = useState(rows)
+  const unsaved = useUnsavedChanges(JSON.stringify(rows.map(({ name, email, kind, parent }) => ({ name, email, kind, parent }))) !== JSON.stringify(initialRows.map(({ name, email, kind, parent }) => ({ name, email, kind, parent }))))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const canCreate = hasPermission(profile, 'memberships:manage') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some((item) => item.role === 'church_membership_manager')
@@ -37,7 +40,7 @@ export function OrgUnitCreatePage() {
   const contextualKinds: ChurchUnit['kind'][] = fixedParent?.kind === 'church' ? ['family', 'small_group', 'fellowship'] : fixedParent?.kind === 'family' ? ['small_group'] : []
   const createKinds = fixedParentId ? contextualKinds : allowedKinds
   useEffect(() => {
-    if (fixedParent) setRows([newRow(false, fixedParent.kind === 'family' ? 'small_group' : 'family', `unit:${fixedParent.id}`)])
+    if (fixedParent) { const initial = [newRow(false, fixedParent.kind === 'family' ? 'small_group' : 'family', `unit:${fixedParent.id}`)]; setRows(initial); setInitialRows(initial) }
   }, [fixedParent])
 
   useEffect(() => { operationsApi.listChurchUnits().then(setUnits).catch(() => setError(true)) }, [operationsApi])
@@ -61,7 +64,7 @@ export function OrgUnitCreatePage() {
       const parentId = row.parent.startsWith('unit:') ? row.parent.slice(5) : undefined
       return { name: row.name.trim(), ...(row.email.trim() ? { email: row.email.trim() } : {}), kind: row.kind, ...(parentId ? { parentId } : {}), ...(parentIndex !== undefined ? { parentIndex } : {}) }
     })
-    try { await operationsApi.createChurchUnitBatch({ items }, crypto.randomUUID()); navigate(fixedParentId ? `/memberships/organization-units/${fixedParentId}` : '/memberships/organization-units', { replace: true }) }
+    try { await operationsApi.createChurchUnitBatch({ items }, crypto.randomUUID()); unsaved.allowNavigation(() => navigate(fixedParentId ? `/memberships/organization-units/${fixedParentId}` : '/memberships/organization-units', { replace: true })) }
     catch { setError(true) } finally { setSaving(false) }
   }
 
@@ -73,6 +76,7 @@ export function OrgUnitCreatePage() {
       <div className="member-batch-rows">{rows.map((row, index) => <div className="member-batch-row organization-create-row" key={row.id}><Field autoFocus={index === 0} isRequired label={labels.name} value={row.name} onChange={(value) => update(row.id, { name: value })} /><Field label={emailLabel} type="email" value={row.email} onChange={(value) => update(row.id, { email: value })} /><Select label={labels.kind} items={createKinds.map((kind) => ({ id: kind, label: labels[kind] }))} selectedKey={row.kind} onSelectionChange={(key) => update(row.id, { kind: key as ChurchUnit['kind'], parent: fixedParentId ? `unit:${fixedParentId}` : '' })} /><Select isDisabled={Boolean(fixedParentId) || row.kind === 'church'} label={labels.parent} items={fixedParent ? [{ id: `unit:${fixedParent.id}`, label: fixedParent.name }] : parentItems(row, index)} selectedKey={row.parent} onSelectionChange={(key) => update(row.id, { parent: String(key) })} /><Button aria-label={labels.remove} isDisabled={rows.length === 1} type="button" variant="danger" onPress={() => setRows((current) => current.filter((item) => item.id !== row.id))}><X size={16} aria-hidden="true" />{labels.remove}</Button></div>)}</div>
       {(!fixedParentId || createKinds.length > 0) ? <Button type="button" variant="outline" onPress={addRow}><Plus size={16} aria-hidden="true" />{labels.add}</Button> : null}
     </form>
+    {unsaved.dialog}
   </section>
 }
 

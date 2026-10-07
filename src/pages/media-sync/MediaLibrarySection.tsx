@@ -23,13 +23,15 @@ type MediaLibrarySectionProps = {
   collectionId: string
   query?: string
   retentionDays?: number
+  onDirtyChange?: (dirty: boolean) => void
+  confirmDiscard?: (action: () => void, dirty?: boolean) => void
 }
 
 export function MediaLibrarySection(props: MediaLibrarySectionProps) {
   return <MediaLibraryCollection key={props.collectionId} {...props} />
 }
 
-function MediaLibraryCollection({ api, collectionId, query = '', retentionDays = 14 }: MediaLibrarySectionProps) {
+function MediaLibraryCollection({ api, collectionId, query = '', retentionDays = 14, onDirtyChange, confirmDiscard }: MediaLibrarySectionProps) {
   const { locale, messages } = useLocale()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -58,6 +60,9 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
   const [actionPending, setActionPending] = useState(false)
   const [renameItem, setRenameItem] = useState<ManagedMediaItem | null>(null)
   const [renameBase, setRenameBase] = useState('')
+  const renameDirty = Boolean(renameItem && renameBase !== splitName(renameItem.displayName)[0])
+  useEffect(() => { onDirtyChange?.(renameDirty) }, [renameDirty, onDirtyChange])
+  function closeRename() { const close = () => setRenameItem(null); if (confirmDiscard) confirmDiscard(close, renameDirty); else close() }
   const [renameError, setRenameError] = useState<string | null>(null)
   const [deleteItemIds, setDeleteItemIds] = useState<string[] | null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
@@ -679,7 +684,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
       />
       <MediaViewer api={api} collectionId={collectionId} item={viewerItem} onClose={() => setViewerItem(null)} />
       {renameItem ? (
-        <Modal isOpen onOpenChange={(open) => !open && setRenameItem(null)}>
+        <Modal isOpen onOpenChange={(open) => !open && closeRename()}>
           <Modal.Backdrop className="modal-backdrop">
             <Modal.Container className="modal-container" placement="center">
               <Modal.Dialog className="modal-dialog">
@@ -699,7 +704,7 @@ function MediaLibraryCollection({ api, collectionId, query = '', retentionDays =
                     <span>{splitName(renameItem.displayName)[1]}</span>
                   </Modal.Body>
                   <Modal.Footer className="modal-actions">
-                    <Button variant="ghost" onPress={() => setRenameItem(null)}>{messages.cancel}</Button>
+                    <Button variant="ghost" onPress={closeRename}>{messages.cancel}</Button>
                     <Button type="submit" isDisabled={!renameBase.trim()} isPending={actionPending}>{messages.rename}</Button>
                   </Modal.Footer>
                 </Form>

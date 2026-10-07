@@ -1,13 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../../auth/auth-context'
 import { OrgUnitCreatePage } from './OrgUnitCreatePage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: { discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } }) }))
 const operationsApi = { listChurchUnits: vi.fn(), createChurchUnitBatch: vi.fn() }
 beforeEach(() => {
   vi.resetAllMocks()
@@ -16,14 +16,14 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, operationsApi, profile: { permissions: ['*'] } } as never)
 })
 it('fixes the parent and child kind in contextual creation', async () => {
-  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=family']}><OrgUnitCreatePage /></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <OrgUnitCreatePage /> }], { initialEntries: ['/memberships/organization-units/new?parentId=family'] })} />)
   await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'New group')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(operationsApi.createChurchUnitBatch).toHaveBeenCalledWith({ items: [{ name: 'New group', kind: 'small_group', parentId: 'family' }] }, expect.any(String)))
 })
 
 it('submits an optional unit contact email with aligned creation fields', async () => {
-  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=family']}><OrgUnitCreatePage /></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <OrgUnitCreatePage /> }], { initialEntries: ['/memberships/organization-units/new?parentId=family'] })} />)
   await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'New group')
   await userEvent.type(screen.getByRole('textbox', { name: 'Email' }), 'group@example.org')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -32,7 +32,7 @@ it('submits an optional unit contact email with aligned creation fields', async 
 })
 
 it('creates multiple small groups under the fixed family', async () => {
-  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=family']}><OrgUnitCreatePage /></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <OrgUnitCreatePage /> }], { initialEntries: ['/memberships/organization-units/new?parentId=family'] })} />)
   await userEvent.type((await screen.findAllByRole('textbox', { name: 'Name' }))[0], 'Group one')
   await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
   await userEvent.type(screen.getAllByRole('textbox', { name: 'Name' })[1], 'Group two')
@@ -46,7 +46,7 @@ it('creates multiple small groups under the fixed family', async () => {
 })
 
 it('creates different allowed unit kinds under the fixed church', async () => {
-  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=church']}><OrgUnitCreatePage /></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <OrgUnitCreatePage /> }], { initialEntries: ['/memberships/organization-units/new?parentId=church'] })} />)
   await userEvent.type((await screen.findAllByRole('textbox', { name: 'Name' }))[0], 'New family')
   await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
   await userEvent.type(screen.getAllByRole('textbox', { name: 'Name' })[1], 'Worship')
@@ -61,11 +61,22 @@ it('creates different allowed unit kinds under the fixed church', async () => {
 })
 
 it('shows a fixed title and keeps save in the right header action cell', async () => {
-  render(<MemoryRouter initialEntries={['/memberships/organization-units/new?parentId=family']}><OrgUnitCreatePage /></MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <OrgUnitCreatePage /> }], { initialEntries: ['/memberships/organization-units/new?parentId=family'] })} />)
   const heading = await screen.findByRole('heading', { name: 'Create units' })
   const header = heading.closest('header')
   expect(heading).toHaveClass('editor-page-title')
   expect(heading).not.toHaveClass('sr-only')
   expect(header?.lastElementChild).toHaveClass('editor-header-actions')
   expect(header?.lastElementChild).toContainElement(screen.getByRole('button', { name: 'Save' }))
+})
+
+it('protects an edited unit draft and clears protection after restoring its name', async () => {
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <OrgUnitCreatePage /> }], { initialEntries: ['/memberships/organization-units/new?parentId=family'] })} />)
+  await screen.findByRole('textbox', { name: 'Name' })
+  await waitFor(() => expect(screen.getByRole('button', { name: /Kind/ })).toHaveTextContent('Small group'))
+  const name = screen.getByRole('textbox', { name: 'Name' })
+  await userEvent.type(name, 'Draft')
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  await userEvent.clear(name)
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
 })

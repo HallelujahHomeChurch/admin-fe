@@ -38,6 +38,8 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const { messages } = useLocale()
   const toast = useToast()
   const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
+  const loadErrorRef = useRef(formatMessage(messages.loadContentItemError, { module: moduleLabel }))
+  useEffect(() => { loadErrorRef.current = formatMessage(messages.loadContentItemError, { module: moduleLabel }) }, [messages.loadContentItemError, moduleLabel])
   const nested = Boolean(pageId)
   const basePath = nested ? `/content/pages/${pageId}/${module}` : `/content/${module}`
   const parentPath = pageId ? `/content/pages/${pageId}${module === 'videos' ? '#home-kingdom-joy' : '#about-history'}` : basePath
@@ -138,12 +140,12 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       setDraft(nextDraft)
       setBaselineDraft(nextDraft)
     }).catch(() => {
-      if (!controller.signal.aborted) setError(formatMessage(messages.loadContentItemError, { module: moduleLabel }))
+      if (!controller.signal.aborted) setError(loadErrorRef.current)
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, contentId, isCreating, messages.loadContentItemError, module, moduleLabel, reloadKey, newKind])
+  }, [cmsApi, contentId, isCreating, module, reloadKey, newKind])
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return

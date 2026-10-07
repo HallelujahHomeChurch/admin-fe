@@ -1,12 +1,13 @@
 import { Button, Select } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
 import type { Permission, Role } from '../lib/api'
 import { allCapabilityCodes, capabilityCodes, capabilityLevels, isCapabilitySelectionValid, selectedCapabilityLevel, roleDescription, roleLabel, type CapabilityKey } from '../lib/rbac-catalog'
+import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
 
 const copy = {
@@ -44,6 +45,8 @@ const sections: Array<{ label: keyof typeof copy.en.sections; capabilities: Capa
 export function RoleDetailPage() {
   const { api, profile } = useAuth()
   const { locale, messages } = useLocale()
+  const errorMessages = useRef(messages)
+  errorMessages.current = messages
   const labels = copy[locale]
   const capabilityLabels = { ...labels.capabilities, ...labels.extraCapabilities }
   const { roleId = '' } = useParams()
@@ -52,20 +55,23 @@ export function RoleDetailPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [isLoading, setIsLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [saveUncertain, setSaveUncertain] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const canManage = hasPermission(profile, 'rbac:manage')
 
-  const load = useCallback(async () => {
-    setIsLoading(true); setError(null)
+  const load = useCallback(async (preserveDraft = false) => {
+    setIsLoading(true); if (!preserveDraft) setError(null)
     try {
       const [roles, nextPermissions] = await Promise.all([api.listRoles(), api.listPermissions()])
       const nextRole = roles.find((item) => item.id === roleId)
       if (!nextRole) throw new Error('role-not-found')
-      setRole(nextRole); setPermissions(nextPermissions); setSelected(new Set(nextRole.permissions?.map((item) => item.id)))
-    } catch { setError(messages.loadAccessError) }
+      setRole(nextRole); setPermissions(nextPermissions); if (!preserveDraft) setSelected(new Set(nextRole.permissions?.map((item) => item.id)))
+      setSaveUncertain(false)
+      return true
+    } catch { if (!preserveDraft) setError(errorMessages.current.loadAccessError); return false }
     finally { setIsLoading(false) }
-  }, [api, messages.loadAccessError, roleId])
+  }, [api, roleId])
   useEffect(() => { void load() }, [load])
 
   const original = useMemo(() => new Set(role?.permissions?.map((item) => item.id)), [role])
@@ -76,12 +82,7 @@ export function RoleDetailPage() {
   const wildcard = selectedCodes.has('*')
   const invalid = sections.some((section) => section.capabilities.some((capability) => !isCapabilitySelectionValid(capability, selectedCodes)))
 
-  useEffect(() => {
-    if (!changed) return
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [changed])
+  const { dialog } = useUnsavedChanges(changed || saveUncertain)
 
   function changeLevel(capability: CapabilityKey, level: string) {
     const groupCodes = allCapabilityCodes(capability)
@@ -90,13 +91,14 @@ export function RoleDetailPage() {
   }
 
   async function save() {
-    if (!role || !canManage || !changed || invalid) return
+    if (!role || !canManage || !changed || saveUncertain || invalid) return
     setSaving(true); setError(null); setMessage(null)
     try {
       if (added.length) await api.assignPermissionsToRole(role.id, added)
       if (removed.length) await api.removePermissionsFromRole(role.id, removed)
-      await load(); setMessage(messages.roleUpdated)
-    } catch { setError(messages.updateRoleError); await load() }
+      if (await load()) setMessage(messages.roleUpdated)
+      else setSaveUncertain(true)
+    } catch { setError(messages.updateRoleError); setSaveUncertain(true); await load(true) }
     finally { setSaving(false) }
   }
 
@@ -105,10 +107,10 @@ export function RoleDetailPage() {
       <header className="editor-page-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/access"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1></div>
-        {canManage ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving || wildcard || invalid} onPress={() => void save()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
+        {canManage ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving || saveUncertain || wildcard || invalid} onPress={() => void save()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
       </header>
       {message ? <p className="notice">{message}</p> : null}
-      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load()}>{messages.retry}</Button></div> : null}
+      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load(Boolean(role))}>{messages.retry}</Button></div> : null}
       {!isLoading && role ? <div className="permission-groups">
         <section className="permission-summary-card"><p>{roleDescription(messages, role.name, role.description)}</p><p>{labels.intro}</p></section>
         {wildcard ? <p className="notice">{labels.full}</p> : null}
@@ -120,6 +122,7 @@ export function RoleDetailPage() {
           </tbody></table></div>
         </section>)}
       </div> : null}
+      {dialog}
     </section>
   )
 }

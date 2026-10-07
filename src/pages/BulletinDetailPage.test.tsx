@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import type { ReactNode } from 'react'
-import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/auth-context'
@@ -104,7 +104,7 @@ describe('weekly bulletin routes', () => {
   })
 
   it('renders a full-width list with a manage link', async () => {
-    render(<Providers><MemoryRouter initialEntries={['/content/bulletins?status=draft&page_size=50']}><CmsPage /></MemoryRouter></Providers>)
+    render(<RouterProvider router={createMemoryRouter([{ path: '/content/bulletins', element: <Providers><CmsPage /></Providers> }], { initialEntries: ['/content/bulletins?status=draft&page_size=50'] })} />)
 
     const link = await screen.findByRole('link', { name: /view bulletin 2026-07-13/i })
     expect(link).toHaveAttribute('href', '/content/bulletins/issue-1')
@@ -124,7 +124,7 @@ describe('weekly bulletin routes', () => {
 
   it('shows the investigate action immediately left of create only with investigate access', async () => {
     vi.mocked(useAuth).mockReturnValue({cmsApi, profile: {permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:investigate']}} as never)
-    render(<Providers><MemoryRouter initialEntries={['/content/bulletins']}><CmsPage /></MemoryRouter></Providers>)
+    render(<RouterProvider router={createMemoryRouter([{ path: '/content/bulletins', element: <Providers><CmsPage /></Providers> }], { initialEntries: ['/content/bulletins'] })} />)
 
     await screen.findByRole('link', {name: /view bulletin/i})
     const actions = screen.getByRole('button', {name: 'Investigate'}).parentElement!
@@ -145,7 +145,7 @@ describe('weekly bulletin routes', () => {
     const legacyVersion = { ...issue.versions[0], id: 'version-ja', locale: 'ja', title: 'Legacy Japanese' }
     cmsApi.listBulletins.mockResolvedValue({ data: [{ ...issue, versions: [...issue.versions, legacyVersion] }], meta: { page: 1, pageSize: 20, total: 1 } })
 
-    render(<Providers><MemoryRouter initialEntries={['/content/bulletins']}><CmsPage /></MemoryRouter></Providers>)
+    render(<RouterProvider router={createMemoryRouter([{ path: '/content/bulletins', element: <Providers><CmsPage /></Providers> }], { initialEntries: ['/content/bulletins'] })} />)
 
     expect(await screen.findByRole('link', { name: /view bulletin 2026-07-13/i })).toBeInTheDocument()
     expect(screen.getByText('Legacy edition data')).toBeInTheDocument()

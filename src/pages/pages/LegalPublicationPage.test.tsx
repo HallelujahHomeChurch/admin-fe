@@ -59,6 +59,7 @@ it("publishes only the saved revision after explicit confirmation", async () => 
   const field = await screen.findByRole("textbox", { name: "Terms version" });
   await user.clear(field);
   await user.type(field, "t2");
+  const unload = new Event("beforeunload", {cancelable:true}); window.dispatchEvent(unload); expect(unload.defaultPrevented).toBe(true);
   expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
   expect(legal.publishLegalDraft).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Save" }));

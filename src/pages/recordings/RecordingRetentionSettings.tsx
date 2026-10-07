@@ -10,7 +10,7 @@ const labels={
  en:{title:'Retention settings',days:'Retention days',preview:'Preview impact',confirm:'Confirm and apply',back:'Change days',rule:'1–365 days from upload completion, applied to all recordings not yet cleaned up. Deleted videos cannot be restored.',impact:'recordings will expire and be scheduled for deletion',warning:'Size is estimated; processing videos use source size. Deletion is irreversible. This preview is valid for 5 minutes; the setting revision is checked again on confirmation.',error:'The action did not finish. Please retry.',conflict:'The setting or preview has expired. Preview again.'},
 }
 
-export function RecordingRetentionSettings({onSaved}:{onSaved:()=>void}) {
+export function RecordingRetentionSettings({onSaved,onDirtyChange,confirmDiscard}:{onSaved:()=>void;onDirtyChange?:(dirty:boolean)=>void;confirmDiscard?:(action:()=>void,dirty?:boolean)=>void}) {
  const {cmsApi}=useAuth()
  const {locale,messages}=useLocale()
  const t=labels[locale]
@@ -20,6 +20,8 @@ export function RecordingRetentionSettings({onSaved}:{onSaved:()=>void}) {
  const [preview,setPreview]=useState<RecordingRetentionPreview|null>(null)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
+ const loadError=useRef(t.error)
+ useEffect(()=>{loadError.current=t.error},[t.error])
  const key=useRef('')
  useEffect(()=>{
   if(!open)return
@@ -27,9 +29,12 @@ export function RecordingRetentionSettings({onSaved}:{onSaved:()=>void}) {
   setPolicy(null);setPreview(null);setError('')
   cmsApi.getRecordingRetentionPolicy(controller.signal).then(value=>{
    if(!controller.signal.aborted){setPolicy(value);setDays(String(value.retentionDays))}
-  }).catch(()=>{if(!controller.signal.aborted)setError(t.error)})
+  }).catch(()=>{if(!controller.signal.aborted)setError(loadError.current)})
   return()=>controller.abort()
- },[open,cmsApi,t.error])
+ },[open,cmsApi])
+ const dirty=open&&policy!==null&&days!==String(policy.retentionDays)
+ useEffect(()=>{onDirtyChange?.(dirty)},[dirty,onDirtyChange])
+ function close(){const action=()=>setOpen(false);if(confirmDiscard)confirmDiscard(action,dirty);else action()}
  const valid=Number.isInteger(Number(days))&&Number(days)>=1&&Number(days)<=365
  const submit=async()=>{
   if(busy||!valid||!policy)return
@@ -49,7 +54,7 @@ export function RecordingRetentionSettings({onSaved}:{onSaved:()=>void}) {
  }
  return <>
   <Button variant="secondary" onPress={()=>setOpen(true)}>{t.title}</Button>
-  <Modal isOpen={open} onOpenChange={value=>{if(!busy)setOpen(value)}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
+  <Modal isOpen={open} onOpenChange={value=>{if(!busy){if(value)setOpen(true);else close()}}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
    <Modal.Header><Modal.Heading>{t.title}</Modal.Heading></Modal.Header>
    <Modal.Body className="modal-form-grid">
     <p>{t.rule}</p>
@@ -59,7 +64,7 @@ export function RecordingRetentionSettings({onSaved}:{onSaved:()=>void}) {
     {error?<p role="alert" className="error-notice">{error}</p>:null}
    </Modal.Body>
    <Modal.Footer className="modal-actions">
-    <Button slot="close" variant="tertiary" isDisabled={busy}>{messages.cancel}</Button>
+    <Button onPress={close} variant="tertiary" isDisabled={busy}>{messages.cancel}</Button>
     {preview?<Button variant="secondary" isDisabled={busy} onPress={()=>{setPreview(null);setError('')}}>{t.back}</Button>:null}
     <Button isDisabled={!policy||!valid||busy} onPress={()=>void submit()}>{preview?t.confirm:t.preview}</Button>
    </Modal.Footer>
