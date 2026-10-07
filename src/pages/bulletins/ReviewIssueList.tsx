@@ -7,22 +7,33 @@ import {useOnlineCopy} from './online-copy'
 export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disabled}:{issues:ReviewIssue[];document:OnlineBulletinDocument;accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string,sentenceId?:string)=>void;disabled:boolean}) {
   const c=useOnlineCopy(),root=useRef<HTMLDivElement>(null)
   const blocks=bulletinBlocks(document)
-  return <div ref={root} className="online-review-list">{issues.length===0?<p>{c.noIssues}</p>:uniqueIssues(issues).map((issue,index)=>{
+  const groups=new Map<string,ReviewIssue[]>()
+  for(const issue of uniqueIssues(issues))groups.set(issue.code,[...(groups.get(issue.code)??[]),issue])
+  let reviewIndex=0
+  return <div ref={root} className="online-review-list">{issues.length===0?<p>{c.noIssues}</p>:Array.from(groups,([code,group])=><details key={code} className="online-review-group" open>
+    <summary><span>{c[`issue_${code}` as keyof typeof c]??c.reviewRequired}</span><span>{canConfirm(group,true,true)?<>{group.filter(issue=>accepted.has(reviewKey(issue))).length} / {group.length} {c.accepted}</>:group.length}</span></summary>
+    {group.map(issue=>{
+    const index=reviewIndex++
     const key=reviewKey(issue),waivable=canConfirm([issue],true,true)
     const evidence=blocks.filter(entry=>!issue.componentId||entry.componentId===issue.componentId)
     const pages=componentSourcePages(document,issue.componentId)
     const component=document.components.find(component=>component.id===issue.componentId)
     const title=component?.type==='bodySection'?blockText(component.bodySection.title):component?c[component.type]:c.systemIssue
     return <section key={key} className="online-review-issue" tabIndex={-1} data-review-index={index} data-reviewed={accepted.has(key)||undefined}>
-      <h3>{c[`issue_${issue.code}` as keyof typeof c]??c.reviewRequired}</h3><p className="online-field-hint">{title}{pages.length>0&&<> · {c.page} {pages.join(', ')}</>}</p>
+      <h3>{title}{pages.length>0&&<> · {c.page} {pages.join(', ')}</>}</h3>
       {issue.code==='fixed_template_text_variant'&&<p>{c.fixedVariantHint}</p>}
       {evidence.length>0&&<details><summary>{c.content}</summary>{evidence.map(entry=><p key={entry.block.id}>{blockText(entry.block)}</p>)}</details>}
       {issue.componentId&&onSelect&&<Button size="sm" variant="outline" onPress={()=>onSelect(issue.componentId!,evidence[0]?.block.sentences[0]?.id)}>{c.goToIssue}</Button>}
       <details className="online-issue-details"><summary>{c.advanced}</summary><code>{issue.code}</code></details>
       {waivable?<label className="online-review-choice"><input type="checkbox" disabled={disabled} checked={accepted.has(key)} onChange={event=>{
         const next=new Set(accepted);if(event.target.checked)next.add(key);else next.delete(key);onAccept(next)
-        if(event.target.checked)root.current?.querySelector<HTMLElement>(`[data-review-index="${index+1}"]`)?.focus()
+        if(event.target.checked){
+          const target=root.current?.querySelector<HTMLElement>(`[data-review-index="${index+1}"]`)
+          const group=target?.closest<HTMLDetailsElement>('.online-review-group')
+          if(group)group.open=true
+          target?.focus()
+        }
       }}/>{c.accepted}</label>:<p role="alert">{c.repair}</p>}
     </section>
-  })}</div>
+  })}</details>)}</div>
 }

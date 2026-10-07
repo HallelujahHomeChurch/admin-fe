@@ -72,6 +72,12 @@
 .online-review-choice { display:flex; gap:8px; padding-block:12px; }
 .online-review-issue h3 { margin:0; font-size:1rem; }
 .online-review-issue[data-reviewed] { border-color:var(--color-primary); }
+.online-review-group { border-bottom:1px solid var(--color-line); }
+.online-review-group > summary { cursor:pointer; padding-block:16px; font-weight:600; overflow-wrap:anywhere; }
+.online-review-group > summary > span + span { display:block; margin-top:4px; font-size:.85rem; font-weight:400; color:var(--color-muted); }
+.online-review-group > .online-review-issue { border:0; border-top:1px solid var(--color-line); border-radius:0; margin:0; padding:16px 0; }
+.online-review-group > .online-review-issue h3 { font-size:.9rem; }
+.online-review-group > summary:focus-visible,.online-review-group > .online-review-issue:focus { outline:2px solid var(--color-primary); outline-offset:2px; }
 .online-issue-details { margin-top:12px; font-size:.8rem; color:var(--color-muted); }
 .online-compare-panes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .online-compare-panes p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25rem; overflow:auto; }

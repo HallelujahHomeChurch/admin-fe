@@ -2,7 +2,7 @@ import {render,screen,fireEvent,waitFor} from '@testing-library/react'
 import {describe,it,expect,vi} from 'vitest'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {BulletinPagePreview} from './BulletinPagePreview'
-import {BULLETIN_RENDERER_V1_DIGEST} from '@hallelujahhomechurch/ui'
+import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V4_DIGEST} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist'
 import {newBlock} from './online-content'
@@ -10,6 +10,35 @@ import {newBlock} from './online-content'
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it.each(['v1','v4'] as const)('uses the reader mobile presentation for %s without removing canonical metadata or article content',(rendererVersion)=>{
+    const content=structuredClone(document)
+    Object.assign(content.layoutManifest,{rendererVersion,rendererArtifactSha256:rendererVersion==='v4'?BULLETIN_RENDERER_V4_DIGEST:BULLETIN_RENDERER_V1_DIGEST})
+    const textBlock=(text:string)=>{const block=newBlock();block.sentences[0]!.spans[0]!.text=text;return block}
+    const style=newBlock().style
+    content.layoutManifest.pages[0]!.fixedSlots=(['title','subtitle','date','issueNumber','visionMission','pastor','masthead'] as const).map(element=>({id:element,element,style,box:{x:.1,y:.1,width:.8,height:.05}}))
+    content.components=[
+      {id:'cover',type:'cover',cover:{welcome:[textBlock('Welcome prose')],worship:[],work:[],wordQuestions:[],weeklyVerses:[textBlock('Weekly scripture')]}},
+      {id:'body',type:'bodySection',bodySection:{kind:'sermon',title:textBlock('Article heading'),contributors:[{role:'speaker',name:textBlock('Article speaker')}],header:{lectureDate:textBlock('Hidden lecture date'),contributors:[{role:'editor',name:textBlock('Hidden editor')}]},blocks:[textBlock('Article prose')]}},
+      {id:'songs',type:'hymnLyrics',hymnLyrics:{hymns:[{id:'song',title:textBlock('Song title'),sections:[{id:'verse',kind:'verse',lines:[textBlock('Song lyric')]}]}]}},
+      {id:'back',type:'backSummary',items:[{id:'summary',blocks:[textBlock('Summary prose')]}]},
+    ]
+    const original=JSON.stringify(content)
+    const {container}=render(<LocaleProvider><BulletinPagePreview document={content} canonicalMetadata={{title:'Cover title',subtitle:'Cover subtitle',issueNumber:1741,date:'2026-10-04'}} loadSource={vi.fn()}/></LocaleProvider>)
+    expect(container.querySelector('[data-bulletin-mode="paper"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:'Mobile'}))
+    expect(container.querySelector('[data-fixed-element="pastor"]')).toBeNull()
+    expect(container.querySelector('[data-fixed-element="masthead"]')).toBeNull()
+    for(const name of ['welcomeLabel','worshipLabel','workLabel','wordLabel'])expect(container.querySelector(`[data-fixed-element="${name}"]`)?.textContent).not.toMatch(/[：:]\s*$/)
+    expect(screen.queryByText('Hidden lecture date')).not.toBeInTheDocument()
+    expect(screen.queryByText('Hidden editor')).not.toBeInTheDocument()
+    expect(container.querySelector('.hhc-ebook-body-heading')).toHaveTextContent('Article heading～ Article speaker')
+    for(const text of ['Cover title','Cover subtitle','Welcome prose','Weekly scripture','Article prose','Song lyric','Summary prose'])expect(screen.getByText(text)).toBeInTheDocument()
+    expect(container.querySelectorAll('.hhc-bulletin-ebook')).toHaveLength(4)
+    expect(JSON.stringify(content)).toBe(original)
+    fireEvent.click(screen.getByRole('button',{name:'iPad'}))
+    expect(container.querySelector('[data-bulletin-mode="paper"]')).not.toBeNull()
+    expect(container.querySelector('.hhc-bulletin-ebook')).toBeNull()
+  })
   it('labels provisional content as mobile reflow instead of selected desktop',()=>{
     render(<LocaleProvider><BulletinPagePreview dirty document={document} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
     expect(screen.getByRole('button',{name:'Desktop'})).toBeDisabled()
