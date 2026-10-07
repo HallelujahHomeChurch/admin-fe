@@ -1,10 +1,11 @@
-import {render,screen,fireEvent,within} from '@testing-library/react'
+import {render,screen,fireEvent} from '@testing-library/react'
 import {describe,it,expect,vi} from 'vitest'
 import type {OnlineBulletinDocument,OnlineBulletinComparison} from '@hallelujahhomechurch/hhc-web-client'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {ReviewIssueList} from './ReviewIssueList'
 import {ThreeWayCompare} from './ThreeWayCompare'
 import {newBlock} from './online-content'
+import {textEditor,replaceEditorText} from './rich-text-test-utils'
 
 describe('review and comparison safety',()=>{
   it('never offers confirmation for hard or unknown issues',()=>{
@@ -28,7 +29,7 @@ describe('review and comparison safety',()=>{
     fireEvent.click(button)
     expect(apply).toHaveBeenLastCalledWith([{componentId:'body',blockId:local.id,choice:'incoming'}])
     fireEvent.click(screen.getByRole('radio',{name:'Manual Merge'}))
-    fireEvent.change(within(screen.getByRole('group',{name:'Manual Merge'})).getByDisplayValue('Local wording'),{target:{value:'Reviewed wording'}})
+    replaceEditorText(textEditor('Local wording'),'Reviewed wording')
     fireEvent.click(button)
     expect(apply.mock.lastCall?.[0][0].value.sentences[0].spans[0].text).toBe('Reviewed wording')
   })

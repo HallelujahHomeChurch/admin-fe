@@ -7,10 +7,12 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {OnlineBulletinEditorPage} from './OnlineBulletinEditorPage'
 import {newBlock} from './online-content'
+import {textEditor,findTextEditor,replaceEditorText} from './rich-text-test-utils'
 import {writeOnlineRecovery} from '../../lib/online-bulletin-recovery'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BulletinPagePreview',()=>({BulletinPagePreview:()=> <div>Shared preview</div>}))
+Element.prototype.scrollIntoView=vi.fn()
 const block=newBlock();block.sentences[0]!.spans[0]!.text='Original paragraph'
 const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1740,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
 const api={startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
@@ -23,12 +25,12 @@ describe('online bulletin editor',()=>{
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'cover',blocking:true}]
     api.getOnlineBulletinState.mockResolvedValue(next)
     renderPage()
-    const input=await screen.findByDisplayValue('Original paragraph')
+    const input=await findTextEditor('Original paragraph')
     input.closest('details')!.open=false
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
-    fireEvent.click(await screen.findByRole('button',{name:'Content editing'}))
-    await waitFor(()=>expect(screen.getByDisplayValue('Original paragraph')).toHaveFocus())
-    expect(screen.getByDisplayValue('Original paragraph').closest('details')).toHaveAttribute('open')
+    fireEvent.click(await screen.findByRole('button',{name:'Locate content'}))
+    await waitFor(()=>expect(textEditor('Original paragraph')).toHaveFocus())
+    expect(textEditor('Original paragraph').closest('details')).toHaveAttribute('open')
   })
   it('shows a single extraction entry then visible queue feedback without resubmitting',async()=>{
     const empty={...structuredClone(state),draftStatus:'notStarted',local:null,layout:null,incomingRevision:null}
@@ -66,7 +68,7 @@ describe('online bulletin editor',()=>{
   })
   it('preserves comparison decisions across tabs and protects navigation',async()=>{
     api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[{componentId:'body',blockId:'',base:null,local:state.local!.document.components[0],incoming:null,suggestion:'conflict'}]})
-    const router=renderPage();await screen.findByDisplayValue('Original paragraph')
+    const router=renderPage();await findTextEditor('Original paragraph')
     fireEvent.click(screen.getByRole('tab',{name:'Compare new version'}))
     fireEvent.click(await screen.findByRole('radio',{name:'Keep Local'}))
     expect(screen.getByRole('heading',{name:'1 · Body section'})).toBeVisible()
@@ -86,18 +88,18 @@ describe('online bulletin editor',()=>{
   })
   it('locks editing while fetching the conflict base',async()=>{
     api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
-    renderPage();await screen.findByDisplayValue('Original paragraph')
-    fireEvent.change(screen.getByDisplayValue('Original paragraph'),{target:{value:'My correction'}})
+    renderPage();await findTextEditor('Original paragraph')
+    replaceEditorText(textEditor('Original paragraph'),'My correction')
     fireEvent.click(screen.getByRole('button',{name:'Save draft'}))
     const alert=await screen.findByRole('alert')
     api.getOnlineBulletinState.mockReturnValue(new Promise(()=>{}))
     fireEvent.click(within(alert).getByRole('button',{name:'Compare new version'}))
-    expect(screen.getByDisplayValue('My correction')).toBeDisabled()
+    expect(textEditor('My correction')).toHaveAttribute('contenteditable','false')
   })
   it('does not confirm the current draft while showing historical content',async()=>{
     api.listOnlineBulletinRevisions.mockResolvedValue({items:[{revision:1,createdAt:'2026-10-01'}],nextBefore:null})
     api.getOnlineBulletinRevision.mockResolvedValue({document:state.local!.document,revision:1,canonicalMetadata:state.canonicalMetadata})
-    renderPage();await screen.findByDisplayValue('Original paragraph')
+    renderPage();await findTextEditor('Original paragraph')
     fireEvent.click(screen.getByRole('button',{name:'Revision history'}))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Preview'}))
     await screen.findByRole('button',{name:'Saved layout'})
@@ -107,7 +109,7 @@ describe('online bulletin editor',()=>{
   it('does not close revision history after a failed restore',async()=>{
     api.listOnlineBulletinRevisions.mockResolvedValue({items:[{revision:1,createdAt:'2026-10-01'}],nextBefore:null})
     api.restoreOnlineBulletinRevision.mockRejectedValue({status:503})
-    renderPage();await screen.findByDisplayValue('Original paragraph')
+    renderPage();await findTextEditor('Original paragraph')
     fireEvent.click(screen.getByRole('button',{name:'Revision history'}))
     const dialog=await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button',{name:'Restore as new draft'}))
@@ -124,7 +126,7 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockResolvedValue(next)
     api.getOnlineBulletinRevision.mockResolvedValue({document:old})
     api.publishOnlineBulletin.mockRejectedValue({status:503})
-    renderPage();await screen.findByDisplayValue('Original paragraph')
+    renderPage();await findTextEditor('Original paragraph')
     fireEvent.click(screen.getByRole('button',{name:'Publish online'}))
     const dialog=await screen.findByRole('alertdialog')
     const select=await within(dialog).findByRole('combobox')
@@ -136,22 +138,22 @@ describe('online bulletin editor',()=>{
   it('offers three modes, explicit save, and protects dirty navigation and conflict input',async()=>{
     api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
     const router=renderPage()
-    await screen.findByDisplayValue('Original paragraph')
+    await findTextEditor('Original paragraph')
     expect(screen.getByRole('tab',{name:'Content editing'})).toBeVisible()
     expect(screen.getByRole('tab',{name:'Issue review'})).toBeVisible()
     expect(screen.getByRole('tab',{name:'Compare new version'})).toBeVisible()
-    fireEvent.change(screen.getByDisplayValue('Original paragraph'),{target:{value:'My correction'}})
+    replaceEditorText(textEditor('Original paragraph'),'My correction')
     expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button',{name:'Save draft'}))
     await screen.findByText('Another change was saved. Your edits are retained. Compare with the latest version before saving.')
-    expect(screen.getByDisplayValue('My correction')).toBeVisible()
+    expect(textEditor('My correction')).toBeVisible()
     fireEvent.click(screen.getByRole('link',{name:'Other page'}))
     await screen.findByRole('alertdialog')
     expect(router.state.location.pathname).toContain('/online/')
   })
   it('requires exact saved validation and confirmation before publication',async()=>{
     renderPage()
-    await screen.findByDisplayValue('Original paragraph')
+    await findTextEditor('Original paragraph')
     expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
     fireEvent.click(screen.getByRole('button',{name:'Confirm reviewed version'}))
@@ -162,7 +164,7 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),confirmed:true})
     api.publishOnlineBulletin.mockRejectedValue({status:503})
     renderPage()
-    await screen.findByDisplayValue('Original paragraph')
+    await findTextEditor('Original paragraph')
     fireEvent.click(screen.getByRole('button',{name:'Publish online'}))
     const dialog=await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button',{name:'Publish online'}))
