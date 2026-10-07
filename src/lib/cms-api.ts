@@ -247,7 +247,7 @@ export class CmsApi {
   getRecordingCoverContent(id:string,coverId:string,signal?:AbortSignal) {return this.client.getRecordingCoverContent(id,coverId,signal)}
   getRecording(id: string, signal?: AbortSignal) { return this.client.getAdminRecording(id, signal) }
   createRecording(title: string, key: string) { return this.client.createAdminRecording(title, key) }
-  updateRecordingTitle(id: string, version: number, title: string) { return this.client.updateAdminRecordingTitle(id, version, title) }
+  updateRecordingTitle(id: string, version: number, title: string, description?:string) { return this.client.updateAdminRecordingTitle(id, version, title, description) }
   setRecordingExposure(id: string, version: number, featured: boolean, hidden: boolean) { return this.client.setAdminRecordingExposure(id, version, featured, hidden) }
   publishRecording(id: string, version: number) { return this.client.publishAdminRecording(id, version) }
   unpublishRecording(id: string, version: number) { return this.client.unpublishAdminRecording(id, version) }

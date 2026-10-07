@@ -2,6 +2,7 @@ import type { AdminUiLocale } from '../../preferences/preferences'
 
 export const editorLabels = {
   'zh-Hant': {
+    description:'影片說明', descriptionHint:'選填，純文字最多 5000 字',
     source_finalization:'確認原始檔', encoding:'轉檔中', package_validation:'驗證影片', package_finalization:'完成套件',
     attempt:'第 {attempt} 次處理', elapsed:'已耗 {minutes} 分鐘', lastProgress:'最後進展：', heartbeat:'工作回報：',
     stalled:'已五分鐘沒有新的進展；工作回報不代表有進展，請勿重複上傳。', progressUnknown:'目前進度未知，仍在等待影片檢查通過。',
@@ -23,6 +24,7 @@ export const editorLabels = {
     hiddenHint: '隱藏後會員不會在影音專區看到這部影片。', remove: '移除檔案', conflict: '資料已被更新，請重新載入後再編輯。',
   },
   'zh-Hans': {
+    description:'视频说明', descriptionHint:'选填，纯文字最多 5000 字',
     source_finalization:'确认原始文件', encoding:'转码中', package_validation:'验证视频', package_finalization:'完成套件',
     attempt:'第 {attempt} 次处理', elapsed:'已耗 {minutes} 分钟', lastProgress:'最后进展：', heartbeat:'工作回报：',
     stalled:'已五分钟没有新的进展；工作回报不代表有进展，请勿重复上传。', progressUnknown:'目前进度未知，仍在等待视频检查通过。',
@@ -41,6 +43,7 @@ export const editorLabels = {
     needFile: '视频检查通过后即可发布。', needSave: '请先完成资料保存。', draft: '草稿，会员不可见', expired: '已到下架时间', expiredHint: '保留期限已到，无法再编辑或发布。', mock: '演示模式：资料与上传均为本机模拟。', hiddenHint: '隐藏后会员不会在影音专区看到这部视频。', remove: '移除文件', conflict: '资料已被更新，请重新载入后再编辑。',
   },
   en: {
+    description:'Video description', descriptionHint:'Optional plain text, up to 5000 characters',
     source_finalization:'Verifying source', encoding:'Encoding', package_validation:'Validating video', package_finalization:'Finalizing package',
     attempt:'Attempt {attempt}', elapsed:'Elapsed {minutes} minutes', lastProgress:'Last progress:', heartbeat:'Heartbeat:',
     stalled:'No progress for five minutes. A heartbeat does not imply progress. Do not upload again.', progressUnknown:'Progress is unknown. Waiting for video checks to pass.',

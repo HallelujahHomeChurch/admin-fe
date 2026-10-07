@@ -42,11 +42,11 @@ it('updates processing summaries on each poll without overwriting edited metadat
   try{
     await act(async()=>{show()})
     expect(screen.getByText(/0 \/ 100/)).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('textbox'),{target:{value:'Unsaved title'}})
+    fireEvent.change(screen.getByRole('textbox',{name:'Recording title'}),{target:{value:'Unsaved title'}})
     api.getRecording.mockResolvedValue({...draft,title:'Server title',sourceId:source.sourceId,processingProgress:{...summary,attempt:2,objectsVerified:10}})
     await act(()=>vi.advanceTimersByTimeAsync(5000))
     expect(screen.getByText(/10 \/ 100/)).toBeInTheDocument()
-    expect(screen.getByRole('textbox')).toHaveValue('Unsaved title')
+    expect(screen.getByRole('textbox',{name:'Recording title'})).toHaveValue('Unsaved title')
     expect(api.getRecordingSource).not.toHaveBeenCalled()
     api.getRecording.mockRejectedValueOnce(new Error('temporary network failure'))
     await act(()=>vi.advanceTimersByTimeAsync(5000))
@@ -88,7 +88,7 @@ beforeEach(() => {
   api.listRecordingCovers.mockResolvedValue({items:[],recordingVersion:1})
   api.getRecordingCoverContent.mockRejectedValue(new Error('No cover'))
   api.getRecording.mockResolvedValue({...draft}); api.listRecordings.mockResolvedValue([]); api.listRecordingFiles.mockResolvedValue([])
-  api.createRecording.mockResolvedValue({...draft}); api.updateRecordingTitle.mockImplementation(async (_id, _v, title) => ({...draft, title, version:2}))
+  api.createRecording.mockResolvedValue({...draft}); api.updateRecordingTitle.mockImplementation(async (_id, _v, title, description) => ({...draft, title, description, version:2}))
   vi.mocked(useAuth).mockReturnValue({cmsApi:api, profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
   vi.mocked(uploadRecording).mockImplementation(async (_api, _id, _file, progress, signal) => {progress('uploading',0.4); return new Promise((_resolve,reject) => signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError'))))})
 })
@@ -237,7 +237,7 @@ it('preserves unsaved published metadata when the interface language changes', a
   fireEvent.change(await screen.findByRole('textbox',{name:'Recording title'}),{target:{value:'Unsaved title'}})
   await userEvent.click(screen.getByRole('button',{name:'Change language'}))
   await waitFor(()=>expect(document.documentElement.lang).toBe('zh-Hant'))
-  expect(screen.getByRole('textbox')).toHaveValue('Unsaved title')
+  expect(screen.getByRole('textbox',{name:'錄影標題'})).toHaveValue('Unsaved title')
   const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event)
   expect(event.defaultPrevented).toBe(true)
   expect(api.getRecording).toHaveBeenCalledTimes(1)
@@ -359,3 +359,20 @@ it('preserves ready projection when a delayed metadata save returns its older me
   finishSave({...draft,title:'Updated title',version:2})
   await waitFor(()=>expect(screen.getByRole('button',{name:'Publish'})).toBeEnabled())
 })
+
+it('autosaves optional plain recording description with the current title and version',async()=>{
+ show();const description=await screen.findByRole('textbox',{name:'Video description'});
+ expect(description).toHaveValue('');fireEvent.change(description,{target:{value:'Sunday gathering\n<script>plain text</script>'}});
+ await waitFor(()=>expect(api.updateRecordingTitle).toHaveBeenCalledWith('r1',1,draft.title,'Sunday gathering\n<script>plain text</script>'));
+});
+it('counts description Unicode code points and rejects more than 5000',async()=>{
+ show();const description=await screen.findByRole('textbox',{name:'Video description'});
+ fireEvent.change(description,{target:{value:'😀'.repeat(5000)}});expect(description).toHaveAttribute('aria-invalid','false');
+ fireEvent.change(description,{target:{value:'😀'.repeat(5001)}});expect(description).toHaveAttribute('aria-invalid','true');
+ await new Promise(resolve=>setTimeout(resolve,850));expect(api.updateRecordingTitle).not.toHaveBeenCalled();
+});
+it('applies the existing write and published-recording permission gate to descriptions',async()=>{
+ api.getRecording.mockResolvedValue({...draft,status:'published',description:'Existing text'});
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>);
+ show();expect(await screen.findByRole('textbox',{name:'Video description'})).toBeDisabled();
+});

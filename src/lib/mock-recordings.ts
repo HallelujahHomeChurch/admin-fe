@@ -66,7 +66,7 @@ export const mockRecordings={
   async listRecordings(){return [...records.values()].map(value=>structuredClone(value))},
   async getRecording(id:string){return get(id)},
   async createRecording(title:string,key:string){return create(title,key)},
-  async updateRecordingTitle(id:string,version:number,title:string){if(!title.trim())throw new Error('Title required');return update(id,version,{title})},
+  async updateRecordingTitle(id:string,version:number,title:string,description?:string){if(!title.trim()||[...title.trim()].length>180||description!==undefined&&[...description].length>5000)throw new Error('Invalid recording details');return update(id,version,{title,...(description!==undefined?{description}:{})})},
   async setRecordingExposure(id:string,version:number,featured:boolean,hidden:boolean){return update(id,version,{featured,hidden})},
   async publishRecording(id:string,version:number){const record=get(id);if(!record.uploadedAt||!record.packageId||packages.get(record.packageId)?.state!=='ready')throw new Error('Not ready');return update(id,version,{status:'published',hidden:false})},
   async unpublishRecording(id:string,version:number){return update(id,version,{status:'draft',hidden:false})},
