@@ -88,6 +88,16 @@ describe('OperationsApi', () => {
     expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members/batch', expect.objectContaining({ params: { path: { id: 'unit-1' }, header: { 'Idempotency-Key': 'retry-key' } }, body: { accountUserIds: ['account-1', 'account-2'] } }))
   })
 
+  it('sends optional admission grants through the existing batch route', async () => {
+    const raw = { POST: vi.fn().mockReturnValue(result([{ index: 0, status: 'completed' }])) }
+    const api = new OperationsApi({ raw } as never)
+    await api.admitChurchUnitMembers('unit-1', ['account-1'], 'retry-key', ['bulletin.general.zh-Hant.access'])
+    expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members/batch', expect.objectContaining({
+      params: { path: { id: 'unit-1' }, header: { 'Idempotency-Key': 'retry-key' } },
+      body: { accountUserIds: ['account-1'], entitlementCodes: ['bulletin.general.zh-Hant.access'] },
+    }))
+  })
+
   it('checks effective membership for only the supplied account page', async () => {
 	const raw = { POST: vi.fn().mockReturnValue(result({ accountUserIds: ['account-1'] })) }
 	const api = new OperationsApi({ raw } as never)
