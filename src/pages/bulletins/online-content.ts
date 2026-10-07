@@ -71,7 +71,11 @@ export function changedWords(base: string, value: string): {text:string;changed:
   return after.map((text,index)=>({text,changed:index>=start && index<after.length-end}))
 }
 
-const reviewable = new Set(['ambiguous_body_heading','ambiguous_inline_speaker','inferred_inline_speaker_geometry','inferred_body_art_geometry','inferred_body_header_geometry','non_uniform_source_tracking','unexpected_cover_item_count','unknown_font_role','unknown_source_image','unmapped_fixed_template','unmapped_back_decoration','unmapped_vertical_template','missing_source_page_number'])
+const reviewable = new Set(['ambiguous_body_heading','ambiguous_inline_speaker','inferred_inline_speaker_geometry','inferred_body_art_geometry','inferred_body_header_geometry','non_uniform_source_tracking','unexpected_cover_item_count','unknown_font_role','unknown_source_image','unmapped_fixed_template','unmapped_back_decoration','unmapped_vertical_template','missing_source_page_number','fixed_template_text_variant'])
+
+export function uniqueIssues(issues:ReviewIssue[]):ReviewIssue[] {
+  return [...new Map(issues.map(issue=>[reviewKey(issue),issue])).values()]
+}
 export function canConfirm(issues: ReviewIssue[], layoutReady: boolean, saved: boolean) {
   return layoutReady && saved && issues.every(issue=>reviewable.has(issue.code))
 }

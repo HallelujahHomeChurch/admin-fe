@@ -10,7 +10,7 @@ import {useOnlineCopy} from './online-copy'
 GlobalWorkerOptions.workerSrc=workerUrl
 type SourcePDF={bytes:ArrayBuffer;checksum:string;canonicalVersion:number}
 
-export function BulletinPagePreview({document:content,sourceDocument,canonicalMetadata,loadSource,dirty=false,onSelect,selectedComponent}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;onSelect?:(componentId:string,sentenceId?:string)=>void;selectedComponent?:string}) {
+export function BulletinPagePreview({document:content,sourceDocument,canonicalMetadata,loadSource,dirty=false,unsaved=dirty,onReview,onSelect,selectedComponent}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;unsaved?:boolean;onReview?:()=>void;onSelect?:(componentId:string,sentenceId?:string)=>void;selectedComponent?:string}) {
   const c=useOnlineCopy()
   const sourceLabel=content.contentLocale==='zh-Hans'?c.traditionalSource:c.currentPdf
   const [mode,setMode]=useState<'online'|'original'|'overlay'>('online')
@@ -87,7 +87,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
     <div className="online-page-controls">{!wantsPDF&&mobile?<span>{c.continuous}</span>:<><Button size="sm" variant="outline" isDisabled={page===0||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p-1)}>{c.previous}</Button><span>{c.page} {Math.min(page+1,count)} / {count}</span><Button size="sm" variant="outline" isDisabled={page>=count-1||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p+1)}>{c.next}</Button></>}</div>
     <p className="online-field-hint">{c.sourcePages}: {content.sourcePageCount} · {c.onlinePages}: {content.pages.length}</p>
     {mode==='online'&&<p className="online-field-hint">{c.watermarkDemo}</p>}
-    {dirty&&mode==='online'&&<p role="status">{c.provisional}</p>}
+    {dirty&&mode==='online'&&<div className="online-preview-notice" role="status"><p>{unsaved?c.provisional:c.layoutUnavailable}</p>{!unsaved&&onReview&&<Button size="sm" variant="outline" onPress={onReview}>{c.viewIssues}</Button>}</div>}
     {wantsPDF&&source&&<p className="online-checksum">{sourceLabel} · v{source.canonicalVersion} · SHA-256 {source.checksum}</p>}
     {wantsPDF&&source&&!matching&&<p role="status">{c.checksumMismatch}</p>}
     {mode==='overlay'&&matching&&<p>{c.overlayHint}</p>}

@@ -9,12 +9,13 @@ import {startBoundedPolling} from '../../lib/bounded-polling'
 import {readOnlineRecovery,writeOnlineRecovery,clearOnlineRecovery,readComparisonRecovery,writeComparisonRecovery,clearComparisonRecovery,type OnlineRecovery,type RecoveryIdentity} from '../../lib/online-bulletin-recovery'
 import {ComponentTree} from './ComponentTree'
 import {StructuredComponentForm} from './StructuredComponentForm'
+import {focusBulletinParagraph} from './bulletin-rich-text'
 import {BulletinPagePreview} from './BulletinPagePreview'
 import {ReviewIssueList} from './ReviewIssueList'
 import {ThreeWayCompare} from './ThreeWayCompare'
 import {PublicationDialog} from './PublicationDialog'
 import {SimplifiedDraftControls} from './SimplifiedDraftControls'
-import {editableComponents,canConfirm,reviewKey,compareRecoveredComponents,mergeRecoveredComponents,type Component} from './online-content'
+import {editableComponents,canConfirm,reviewKey,uniqueIssues,compareRecoveredComponents,mergeRecoveredComponents,type Component} from './online-content'
 import {useOnlineCopy} from './online-copy'
 import './online-editor.css'
 
@@ -66,7 +67,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   },[api,edition,replace,accountId,issueId,contentLocale,derived])
   useEffect(()=>{
     if(!root.current||typeof ResizeObserver==='undefined')return
-    const element=root.current,header=element.querySelector('header')
+    const element=root.current,header=element.querySelector('.online-editor-chrome')
     const observer=new ResizeObserver(entries=>{for(const entry of entries)if(entry.target===element)setCompact(entry.contentRect.width<1100);else element.style.setProperty('--online-header-height',`${entry.target.getBoundingClientRect().height}px`)})
     observer.observe(element);if(header)observer.observe(header);return()=>observer.disconnect()
   },[])
@@ -110,7 +111,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     }catch(nextError){if(operation.current===controller)setError(typeof nextError==='object'&&nextError!==null&&'status' in nextError&&nextError.status===409?'conflict':'operation');return false}
     finally{clearTimeout(timeout);if(operation.current===controller){operation.current=null;setBusy(false)}}
   }
-  function select(id:string,sentenceId?:string){setSelected(id);setPanel('content');setDrawer(false);setMode('edit');requestAnimationFrame(()=>{const row=Array.from(root.current?.querySelectorAll<HTMLElement>('[data-edit-sentence]')??[]).find(element=>element.dataset.editSentence===sentenceId);const target=row?.querySelector<HTMLElement>('textarea')??root.current?.querySelector<HTMLElement>('.online-component-form textarea');for(let parent=target?.parentElement;parent;parent=parent.parentElement)if(parent instanceof HTMLDetailsElement)parent.open=true;target?.focus()})}
+  function select(id:string,sentenceId?:string){setSelected(id);setPanel('content');setDrawer(false);setMode('edit');requestAnimationFrame(()=>{const block=bulletinBlocks({components:content}).find(entry=>entry.componentId===id&&entry.block.sentences.some(sentence=>sentence.id===sentenceId));const row=Array.from(root.current?.querySelectorAll<HTMLElement>('[data-edit-block]')??[]).find(element=>element.dataset.editBlock===block?.block.id)??root.current?.querySelector<HTMLElement>('.online-component-form [contenteditable]');if(row)focusBulletinParagraph(row,sentenceId)})}
   function discardRecovery(keepContent=false){if(!keepContent)setContent(saved);if(recovery)clearOnlineRecovery(recoveryIdentity,recovery.revision);setRecovery(null);setLocalComparison(null);setCompareChoices({});clearComparisonRecovery(recoveryIdentity)}
   function beginLocalCompare(record:OnlineRecovery,next:OnlineBulletinState){
     const nextComparison:OnlineBulletinComparison={documentId:next.documentId,version:next.version,canonicalVersion:next.canonicalVersion,baseRevision:record.revision,localRevision:record.revision,incomingRevision:next.local?.revision??0,units:compareRecoveredComponents(record.baseComponents,record.components,next.local?.document.components??[])}
@@ -138,7 +139,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     setContent(mergeRecoveredComponents(localComparison.units,choices));discardRecovery(true);setError(null);setMode('edit')
   }
   async function loadHistory(before?:number){setError(null);try{const next=await api.listOnlineBulletinRevisions(edition,{before});setHistory(current=>before&&current?{...next,items:[...current.items,...next.items]}:next)}catch{setError('operation')}}
-  const local=state?.local,issues=local?.reviewIssues??[]
+  const local=state?.local,issues=uniqueIssues(local?.reviewIssues??[])
   const layoutReady=state?.layout?.status==='ready'&&Boolean(local?.document.layoutManifest.layoutValidationHash)
   const reviewReady=Boolean(local)&&canConfirm(issues,layoutReady,!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty)&&issues.every(issue=>accepted.has(reviewKey(issue)))
   const publishReady=canPublish&&Boolean(local)&&Boolean(state?.confirmed)&&layoutReady&&(contentLocale==='zh-Hans'||state?.pdfStatus==='published')&&!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty
@@ -146,14 +147,17 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const processingJob=[state?.extraction,state?.conversion,state?.layout].find(job=>activeJob(job??null))
   const extractButton=state&&canWrite&&!derived?<Button variant={local?'outline':'primary'} isDisabled={busy||dirty||needsPolling||Boolean(localComparison)||Boolean(recovery)||comparisonDirty} onPress={()=>{setPollingExpired(false);void run(signal=>api.startOnlineBulletinExtraction({...edition,series:'general',contentLocale:'zh-Hant'},state.version,{canonicalVersion:state.canonicalVersion,retry:state.extraction?.status==='failed'},signal))}}><FileText size={16} aria-hidden="true"/>{state.extraction?.status==='failed'?c.retry:c.extract}</Button>:null
   const previewDocument=historical?.document??(local?{...local.document,components:content}:null)
-  const preview=previewDocument&&state?<BulletinPagePreview key={historical?.revision??'draft'} document={previewDocument} sourceDocument={historical?.document??local?.document} canonicalMetadata={historical?.canonicalMetadata??state.canonicalMetadata} loadSource={loadSource} dirty={!historical&&(dirty||!layoutReady)} onSelect={select} selectedComponent={selected}/>:null
+  const preview=previewDocument&&state?<BulletinPagePreview key={historical?.revision??'draft'} document={previewDocument} sourceDocument={historical?.document??local?.document} canonicalMetadata={historical?.canonicalMetadata??state.canonicalMetadata} loadSource={loadSource} dirty={!historical&&(dirty||!layoutReady)} unsaved={dirty} onReview={()=>setMode('review')} onSelect={select} selectedComponent={selected}/>:null
   const form=current&&!derived?<StructuredComponentForm key={current.id} component={current} disabled={!canWrite||busy||Boolean(localComparison)||comparisonDirty} onChange={next=>{setContent(all=>all.map(component=>component.id===next.id?next:component));setHistorical(null)}}/>:null
   return <section className="online-editor page-stack" ref={root}>
+    <div className="online-editor-chrome">
     <header className="online-editor-header editor-page-header"><Link className="online-back-link" aria-label={c.backToIssue} to={`/content/bulletins/${issueId}`}><ArrowLeft size={20} aria-hidden="true"/></Link><div className="online-editor-title"><h1>{state?.canonicalMetadata.title??c.title}</h1><p>{state?.canonicalMetadata.issueNumber} · {state?.canonicalMetadata.date} · {derived?c.simplified:c.title}</p></div><div className="online-header-actions">
       <span role="status">{!state?(error?c.loadError:c.loading):busy?c.working:dirty||comparisonDirty?c.dirty:state.layout?.status==='failed'?c.layoutFailed:processingJob?statusLabel(processingJob.status):!local?statusLabel(state.draftStatus):c.saved}</span>
-      {local&&!derived&&<Button variant="outline" isDisabled={!canWrite||!dirty||busy||Boolean(localComparison)||Boolean(recovery)||comparisonDirty||invalidStyles} onPress={()=>{const invalid=root.current?.querySelector<HTMLInputElement>('.online-style-fields :invalid');if(invalid){invalid.closest('details')?.setAttribute('open','');invalid.reportValidity();return}if(state&&local)void run(signal=>api.saveOnlineBulletinDraft(edition,state.version,{canonicalVersion:state.canonicalVersion,components:editableComponents(content)},signal),local.revision)}}><Save size={16} aria-hidden="true"/>{c.save}</Button>}
+      {local&&!derived&&<Button variant="outline" isDisabled={!canWrite||(!dirty&&layoutReady)||busy||needsPolling||Boolean(localComparison)||Boolean(recovery)||comparisonDirty||invalidStyles} onPress={()=>{const invalid=root.current?.querySelector<HTMLInputElement>('.online-style-fields :invalid');if(invalid){invalid.closest('details')?.setAttribute('open','');invalid.reportValidity();return}if(state&&local)void run(signal=>api.saveOnlineBulletinDraft(edition,state.version,{canonicalVersion:state.canonicalVersion,components:editableComponents(content)},signal),local.revision)}}><Save size={16} aria-hidden="true"/>{!dirty&&!layoutReady?c.retryLayout:c.save}</Button>}
       {local&&canPublish&&<Button isDisabled={!publishReady||Boolean(state?.derivation?.stale)} onPress={()=>setPublication('publish')}><Send size={16} aria-hidden="true"/>{c.publish}</Button>}
     </div></header>
+    {local&&state&&<div className="online-toolbar"><StatusBadge>{statusLabel(state.draftStatus)}</StatusBadge>{issues.length>0&&<Button size="sm" variant="ghost" onPress={()=>setMode('review')}>{c.reviewSummary} · {issues.length}</Button>}<div className="online-toolbar-actions">{extractButton}{!derived&&<Button size="sm" variant="ghost" onPress={()=>void loadHistory()}><History size={16} aria-hidden="true"/>{c.history}</Button>}{canPublish&&state.publishedRevision!==null&&<Button size="sm" variant="ghost" isDisabled={busy||dirty} onPress={()=>setPublication('unpublish')}>{c.unpublish}</Button>}</div></div>}
+    </div>
     {error&&!publication&&!history&&<div role="alert" className="error-notice">{error==='load'?c.loadError:error==='conflict'?c.conflict:c.error}<Button variant="outline" size="sm" isDisabled={busy||comparisonDirty} onPress={()=>dirty?void compareConflict():void run(async()=>{})}>{error==='conflict'?c.compare:c.retry}</Button></div>}
     {invalidStyles&&<p role="alert">{c.rangeError}</p>}
     {comparisonDirty&&<div role="status">{c.comparisonPending}<Button variant="outline" onPress={()=>setMode('compare')}>{c.compare}</Button><Button variant="ghost" isDisabled={busy} onPress={()=>setDiscardChoices(true)}>{c.discardChoices}</Button></div>}
@@ -165,7 +169,6 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     {state&&<>
       {needsPolling&&<div className="online-processing" role="status"><LoaderCircle className="online-spinner" size={20} aria-hidden="true"/><div><strong>{pollingExpired?c.processingDelayed:statusLabel(processingJob!.status)}</strong><p>{pollingExpired?c.processingDelayedHint:processingJob?.status==='queued'?c.queuedHint:c.processingHint}</p></div>{pollingExpired&&<Button size="sm" variant="outline" onPress={()=>{setPollingExpired(false);setPollRetry(value=>value+1)}}>{c.refreshStatus}</Button>}</div>}
       {!local?<div className="online-empty"><FileText size={32} aria-hidden="true"/><h2>{needsPolling?c.preparingContent:state.draftStatus==='extractionFailed'?c.extractionFailed:derived?c.simplified:c.startEditing}</h2><p>{needsPolling?c.processingHint:derived?c.derivedHint:c.extractHint}</p>{!needsPolling&&extractButton}</div>:<>
-      <div className="online-toolbar"><StatusBadge>{statusLabel(state.draftStatus)}</StatusBadge><div className="online-toolbar-actions">{extractButton}{!derived&&<Button size="sm" variant="ghost" onPress={()=>void loadHistory()}><History size={16} aria-hidden="true"/>{c.history}</Button>}{canPublish&&state.publishedRevision!==null&&<Button size="sm" variant="ghost" isDisabled={busy||dirty} onPress={()=>setPublication('unpublish')}>{c.unpublish}</Button>}</div></div>
       {state.layout?.status==='failed'&&<p role="alert">{c.layoutFailed} · {c.repair}</p>}
       {derived?preview:<Tabs label={c.title} selectedKey={mode} onSelectionChange={setMode} items={[
         {id:'edit',label:c.edit,content:<div className="online-workspace">{compact?<><Drawer title={c.tree} isOpen={drawer} onOpenChange={setDrawer} closeLabel={c.done}><ComponentTree components={content} sourceComponents={local?.document.components} selected={selected} onSelect={select}/></Drawer><Button className="online-tree-trigger" variant="outline" onPress={()=>setDrawer(true)}>{c.tree}</Button><Tabs label={c.edit} selectedKey={panel} onSelectionChange={setPanel} items={[{id:'content',label:c.content,content:form},{id:'preview',label:c.preview,content:preview}]}/></>:<><ComponentTree components={content} sourceComponents={local?.document.components} selected={selected} onSelect={select}/><div>{form}</div>{preview}</>}</div>},
