@@ -1,4 +1,5 @@
-import type {components,OnlineBulletinComparison,OnlineBulletinCompareInput} from '@hallelujahhomechurch/hhc-web-client'
+import type {components,OnlineBulletinComparison,OnlineBulletinCompareInput,OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
+import {bulletinBlocks} from '@hallelujahhomechurch/ui'
 
 export type Block = components['schemas']['OnlineBulletinBlock']
 export type Component = components['schemas']['OnlineBulletinComponent']
@@ -6,6 +7,13 @@ export type Sentence = components['schemas']['OnlineBulletinSentence']
 export type Item = components['schemas']['OnlineBulletinItem']
 export type ReviewIssue = components['schemas']['OnlineBulletinReviewIssue']
 export const reviewKey=(issue:ReviewIssue)=>`${issue.code}:${issue.componentId??''}`
+
+export function componentSourcePages(document:OnlineBulletinDocument|undefined,componentId?:string):number[] {
+  if(!document)return []
+  const source=bulletinBlocks(document).filter(entry=>!componentId||entry.componentId===componentId).flatMap(entry=>entry.block.sentences.flatMap(sentence=>sentence.source?[sentence.source.page]:[]))
+  const mapped=(document.layoutManifest?.pages??[]).filter(page=>page.slots.some(slot=>!componentId||slot.componentId===componentId)).map(page=>(document.pages??[]).findIndex(sourcePage=>sourcePage.id===page.pageId)+1).filter(page=>page>0)
+  return [...new Set([...source,...mapped])].sort((a,b)=>a-b)
+}
 
 export function editableComponents(value: Component[]): Component[] {
   return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' ? undefined : entry)) as Component[]

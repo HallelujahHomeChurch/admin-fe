@@ -4,10 +4,19 @@ import type {OnlineBulletinDocument,OnlineBulletinComparison} from '@hallelujahh
 import {LocaleProvider} from '../../preferences/locale-context'
 import {ReviewIssueList} from './ReviewIssueList'
 import {ThreeWayCompare} from './ThreeWayCompare'
+import {ComponentTree} from './ComponentTree'
 import {newBlock} from './online-content'
 import {textEditor,replaceEditorText} from './rich-text-test-utils'
 
 describe('review and comparison safety',()=>{
+  it('locates merged components using page slots when sentence coordinates are absent',()=>{
+    const body=newBlock();body.sentences[0]!.spans[0]!.text='Merged paragraph'
+    const component={id:'body',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title:body,blocks:[]}}
+    const document={components:[component],pages:[{id:'p1'},{id:'p2'}],layoutManifest:{pages:[{pageId:'p1',slots:[]},{pageId:'p2',slots:[{componentId:'body',blockId:body.id}]}]}} as unknown as OnlineBulletinDocument
+    render(<LocaleProvider><ComponentTree components={document.components} sourceDocument={document} selected="body" onSelect={()=>{}}/><ReviewIssueList document={document} issues={[{code:'unknown_font_role',componentId:'body',blocking:true}]} accepted={new Set()} onAccept={()=>{}} disabled={false}/></LocaleProvider>)
+    expect(screen.getByText('Source pages: 2')).toBeInTheDocument()
+    expect(screen.getByText(/Merged paragraph · Page 2/)).toBeInTheDocument()
+  })
   it('never offers confirmation for hard or unknown issues',()=>{
     const accept=vi.fn()
     render(<LocaleProvider><ReviewIssueList document={{components:[]} as unknown as OnlineBulletinDocument} issues={[{code:'unknown_font_role',componentId:'a',blocking:true},{code:'layout_overflow',componentId:'b',blocking:true},{code:'future_unknown_issue',componentId:'c',blocking:true}]} accepted={new Set()} onAccept={accept} onSelect={()=>{}} disabled={false}/></LocaleProvider>)
