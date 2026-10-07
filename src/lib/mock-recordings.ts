@@ -64,6 +64,8 @@ export const mockRecordings={
   },
   async deleteRecording(id:string,version:number){const value=get(id);if(value.version!==version)throw new Error('Version changed');records.delete(id);if(value.sourceId)sources.delete(value.sourceId);if(value.packageId)packages.delete(value.packageId)},
   async listRecordings(){return [...records.values()].map(value=>structuredClone(value))},
+  async closeRecordingLive(){throw new Error('OBS captures are not simulated in demo mode')} ,
+  async cancelRecordingAutoPublish(){throw new Error('OBS captures are not simulated in demo mode')} ,
   async getRecording(id:string){return get(id)},
   async createRecording(title:string,key:string){return create(title,key)},
   async updateRecordingTitle(id:string,version:number,title:string,description?:string){if(!title.trim()||[...title.trim()].length>180||description!==undefined&&[...description].length>5000)throw new Error('Invalid recording details');return update(id,version,{title,...(description!==undefined?{description}:{})})},

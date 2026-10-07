@@ -245,6 +245,8 @@ export class CmsApi {
   uploadRecordingCover(id:string,blob:Blob,key:string,signal?:AbortSignal) {return this.client.uploadRecordingCover(id,blob,key,signal)}
   setRecordingCover(id:string,version:number,selection:RecordingCoverSelection,key:string,signal?:AbortSignal) {return this.client.setRecordingCover(id,version,selection,key,signal)}
   getRecordingCoverContent(id:string,coverId:string,signal?:AbortSignal) {return this.client.getRecordingCoverContent(id,coverId,signal)}
+  closeRecordingLive(id:string,captureId:string,key:string,signal?:AbortSignal) {return this.client.closeRecordingLive(id,captureId,key,signal)}
+  cancelRecordingAutoPublish(id:string,captureId:string,key:string,signal?:AbortSignal) {return this.client.cancelRecordingAutoPublish(id,captureId,key,signal)}
   getRecording(id: string, signal?: AbortSignal) { return this.client.getAdminRecording(id, signal) }
   createRecording(title: string, key: string) { return this.client.createAdminRecording(title, key) }
   updateRecordingTitle(id: string, version: number, title: string, description?:string) { return this.client.updateAdminRecordingTitle(id, version, title, description) }

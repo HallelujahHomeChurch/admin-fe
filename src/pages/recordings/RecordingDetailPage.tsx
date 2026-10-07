@@ -46,6 +46,8 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const [saveFailed, setSaveFailed] = useState(false)
   const [busy, setBusy] = useState('')
   const mutationPending = useRef(false)
+  const captureKeys=useRef(new Map<string,string>())
+  const captureRequest=useRef<AbortController|null>(null)
   const [reload, setReload] = useState(0)
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
@@ -100,7 +102,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
     window.addEventListener('beforeunload',guard)
     return () => window.removeEventListener('beforeunload',guard)
   }, [uploadActive,coverBusy,dirty,busy,deleted])
-  useEffect(() => () => uploadAbort.current?.abort(), [])
+  useEffect(() => () => {uploadAbort.current?.abort();captureRequest.current?.abort()}, [])
   useEffect(() => {
     const controller = new AbortController()
     cmsApi.getRecording(recordingId,controller.signal)
@@ -153,8 +155,15 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
     setSource(nextSource); setMediaPackage(nextPackage)
     // Media projection does not change the metadata version; preserve in-flight edits.
     const current = recordRef.current
-    if (current) applyMetadata({...current,sourceId:value.sourceId,packageId:value.packageId,readyAt:value.readyAt,uploadedAt:value.uploadedAt,expiresAt:value.expiresAt,processingProgress:value.processingProgress})
-  }, [cmsApi,recordingId,readMedia,applyMetadata])
+    if(current){
+      if(value.version!==current.version&&!dirty&&!mutationPending.current){
+        applyMetadata(value);setTitle(value.title);setDescription(value.description??'')
+      }else{
+        applyMetadata({...current,sourceId:value.sourceId,packageId:value.packageId,readyAt:value.readyAt,uploadedAt:value.uploadedAt,expiresAt:value.expiresAt,processingProgress:value.processingProgress,capture:value.capture})
+        if(value.version!==current.version)setError(t.conflict)
+      }
+    }
+  }, [cmsApi,recordingId,readMedia,applyMetadata,dirty,t.conflict])
 
   const upload = useCallback(async (file: File) => {
     if (!canWrite || uploadAbort.current || expired) return
@@ -184,7 +193,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   }, [record,recordingId,canWrite,upload])
 
   const mediaState = hasReadyMedia(record) ? 'ready' : source?.state ?? mediaPackage?.state ?? (record?.sourceId || record?.packageId ? 'pending' : undefined)
-  const checking = Boolean(mediaState && ['pending','finalizing','queued','processing','freezing','validating'].includes(mediaState))
+  const checking = Boolean(record?.capture&&(record.capture.liveEnabled||record.capture.autoPublish==='pending') || mediaState && ['pending','finalizing','queued','processing','freezing','validating'].includes(mediaState))
   useEffect(() => {
     if (!checking) return
     const controller = new AbortController(); let inFlight = false
@@ -205,6 +214,24 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
       applyMetadata(value)
     } catch (failure) {setError(failure instanceof HhcWebApiError && failure.status===412 ? t.conflict : labels.saveError)}
     finally {mutationPending.current=false; setBusy('')}
+  }
+  const controlCapture=async(kind:'live'|'auto')=>{
+    const current=recordRef.current,capture=current?.capture
+    if(!current||!capture||!canPublish||mutationPending.current)return
+    const controller=new AbortController();captureRequest.current=controller
+    mutationPending.current=true;setBusy(kind);setError('')
+    const intent=`${capture.captureId}:${kind}`,key=captureKeys.current.get(intent)??crypto.randomUUID()
+    captureKeys.current.set(intent,key)
+    try{
+      const result=kind==='live'?await cmsApi.closeRecordingLive(recordingId,capture.captureId,key,controller.signal):await cmsApi.cancelRecordingAutoPublish(recordingId,capture.captureId,key,controller.signal)
+      if(controller.signal.aborted)return
+      captureKeys.current.delete(intent)
+      const state=result.capture
+      applyMetadata({...recordRef.current!,capture:{captureId:state.captureId,liveEnabled:state.liveEnabled,liveState:state.liveState,autoPublish:state.autoPublish}})
+      mutationPending.current=false
+      await refreshMedia(controller.signal)
+    }catch{if(!controller.signal.aborted)setError(labels.saveError)}
+    finally{mutationPending.current=false;captureRequest.current=null;if(!controller.signal.aborted)setBusy('')}
   }
   const ready = hasReadyMedia(record)
   const remove = async () => {
@@ -258,8 +285,16 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
           <p className="form-hint">{t.titleHint}</p>
           <label className="content-field" htmlFor="recording-description"><span>{t.description}</span><textarea id="recording-description" rows={5} value={description} disabled={fieldsDisabled} aria-invalid={!validDescription} aria-describedby="recording-description-hint" onChange={event=>{setDescription(event.target.value);setSaveFailed(false)}}/></label>
           <p id="recording-description-hint" className="form-hint" role={!validDescription?'alert':undefined}>{t.descriptionHint} · {[...description].length} / 5000</p>
+          {record.capture?.autoPublish==='pending'?<p className="form-hint">{t.captureEditHint}</p>:null}
           <RecordingCoverEditor key={recordingId} api={cmsApi} id={recordingId} ready={ready} disabled={!editable||Boolean(busy)} value={coverChoice} onChange={setCoverChoice} onBusyChange={setCoverBusy} refreshKey={reload+record.version}/>
         </section>
+        {record.capture?<section className="bulletin-editor-section" aria-labelledby="recording-capture"><h2 id="recording-capture">{t.capture}</h2>
+          <p role="status">{record.capture.liveEnabled?t[`live_${record.capture.liveState}`]:t.liveClosed} · {t[`auto_${record.capture.autoPublish}`]}</p>
+          <div className="recording-header-actions">
+            {canPublish&&record.capture.liveEnabled?<AlertDialog trigger={<Button variant="outline" isDisabled={Boolean(busy)}>{t.closeLive}</Button>} title={t.closeLive} description={t.closeLiveHint} confirmLabel={t.closeLive} cancelLabel={labels.cancel} onConfirm={()=>controlCapture('live')}/>:null}
+            {canPublish&&record.capture.autoPublish==='pending'?<AlertDialog trigger={<Button variant="outline" isDisabled={Boolean(busy)}>{t.cancelAuto}</Button>} title={t.cancelAuto} description={t.cancelAutoHint} confirmLabel={t.cancelAuto} cancelLabel={labels.cancel} onConfirm={()=>controlCapture('auto')}/>:null}
+          </div>
+        </section>:null}
       </div>
       <aside className="bulletin-editor-section recording-files" aria-labelledby="recording-files"><div className="recording-section-heading"><FileVideo size={20}/><h2 id="recording-files">{labels.files}</h2></div>
         {uploadActive && progress ? <div className="recording-upload-progress" role="status"><CloudUpload size={26}/><strong>{uploadFile?.name}</strong><div><span>{progress.stage==='hashing' ? t.preparing : progress.stage==='uploading' ? t.uploading : t.validating}</span><span>{progress.stage==='validating' ? '' : `${Math.round(progress.fraction*100)}%`}</span></div><progress aria-label={progress.stage==='hashing' ? t.preparing:t.uploading} max={1} value={progress.stage==='validating' ? undefined:progress.fraction}/><p>{t.uploadHint}</p><Button size="sm" variant="outline" onPress={()=>uploadAbort.current?.abort()}>{t.pause}</Button></div>:null}

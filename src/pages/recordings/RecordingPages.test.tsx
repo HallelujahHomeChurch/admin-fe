@@ -69,7 +69,7 @@ it('restores uploader retry controls when processing becomes failed',async()=>{
     expect(uploadRecording).not.toHaveBeenCalled()
   }finally{vi.useRealTimers()}
 })
-const api = {listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
+const api = {closeRecordingLive:vi.fn(),cancelRecordingAutoPublish:vi.fn(),listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function ChangeLocale() {
   const {setLocale} = useLocale()
   return <button onClick={()=>setLocale('zh-Hant')}>Change language</button>
@@ -82,6 +82,7 @@ function show(path = '/content/recordings/r1') {
 }
 beforeEach(() => {
   vi.clearAllMocks(); sessionStorage.clear(); localStorage.clear()
+  api.closeRecordingLive.mockReset();api.cancelRecordingAutoPublish.mockReset()
   document.cookie = getAdminLocaleCookie('en')
   api.getRecordingSource.mockReset(); api.getRecordingPackage.mockReset(); api.retryRecordingSource.mockReset()
   api.getRecording.mockReset()
@@ -375,4 +376,59 @@ it('applies the existing write and published-recording permission gate to descri
  api.getRecording.mockResolvedValue({...draft,status:'published',description:'Existing text'});
  vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>);
  show();expect(await screen.findByRole('textbox',{name:'Video description'})).toBeDisabled();
+});
+
+it('closes live viewing independently of automatic publication and recording',async()=>{
+ const capture={captureId:'a'.repeat(32),liveEnabled:true,liveState:'live',autoPublish:'pending'};
+ api.getRecording.mockResolvedValue({...draft,capture});
+ api.closeRecordingLive.mockImplementation(async()=>{const closed={...capture,liveEnabled:false};api.getRecording.mockResolvedValue({...draft,capture:closed});return {capture:closed};});
+ show();await userEvent.click(await screen.findByRole('button',{name:'Stop live viewing'}));
+ const dialog=screen.getByRole('alertdialog');expect(dialog).toHaveTextContent('Recording and automatic publication continue');
+ await userEvent.click(within(dialog).getByRole('button',{name:'Stop live viewing'}));
+ await waitFor(()=>expect(screen.queryByRole('button',{name:'Stop live viewing'})).not.toBeInTheDocument());
+ expect(api.closeRecordingLive).toHaveBeenCalledWith('r1',capture.captureId,expect.any(String),expect.any(AbortSignal));
+ expect(api.cancelRecordingAutoPublish).not.toHaveBeenCalled();expect(screen.getByRole('button',{name:'Cancel automatic publication'})).toBeEnabled();
+});
+it('retries a lost automatic-publication cancellation with the same operation key',async()=>{
+ const capture={captureId:'a'.repeat(32),liveEnabled:true,liveState:'live',autoPublish:'pending'};
+ api.getRecording.mockResolvedValue({...draft,capture});api.cancelRecordingAutoPublish.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValue({capture:{...capture,autoPublish:'cancelled'}});
+ show();
+ for(let attempt=0;attempt<2;attempt++){
+  await userEvent.click(await screen.findByRole('button',{name:'Cancel automatic publication'}));
+  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Cancel automatic publication'}));
+  await waitFor(()=>expect(api.cancelRecordingAutoPublish).toHaveBeenCalledTimes(attempt+1));
+ }
+ expect(api.cancelRecordingAutoPublish.mock.calls[0][2]).toBe(api.cancelRecordingAutoPublish.mock.calls[1][2]);expect(api.closeRecordingLive).not.toHaveBeenCalled();
+});
+it('does not expose live controls to read/write-only staff',async()=>{
+ api.getRecording.mockResolvedValue({...draft,capture:{captureId:'a'.repeat(32),liveEnabled:true,liveState:'live',autoPublish:'pending'}});
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>);
+ show();await screen.findByRole('textbox',{name:'Recording title'});
+ expect(screen.queryByRole('button',{name:'Stop live viewing'})).not.toBeInTheDocument();expect(screen.queryByRole('button',{name:'Cancel automatic publication'})).not.toBeInTheDocument();
+});
+
+it('reflects background publication without silently adopting a conflicting edited version',async()=>{
+ const capture={captureId:'a'.repeat(32),liveEnabled:true,liveState:'live',autoPublish:'cancelled'};
+ api.getRecording.mockResolvedValue({...draft,status:'published',capture});
+ vi.useFakeTimers();
+ try{
+  await act(async()=>{show()});fireEvent.change(screen.getByRole('textbox',{name:'Recording title'}),{target:{value:'My unsaved edit'}});
+  api.getRecording.mockResolvedValue({...draft,status:'published',title:'Another staff edit',version:2,capture});
+  await act(()=>vi.advanceTimersByTimeAsync(5000));
+  expect(screen.getByRole('textbox',{name:'Recording title'})).toHaveValue('My unsaved edit');
+  expect(screen.getByRole('alert')).toHaveTextContent('This recording changed');
+  fireEvent.click(screen.getByRole('button',{name:'Save changes'}));
+  expect(api.updateRecordingTitle).toHaveBeenCalledWith('r1',1,'My unsaved edit');
+ }finally{vi.useRealTimers()}
+});
+it('reflects automatic publication on a clean editor without requiring a reload',async()=>{
+ const capture={captureId:'a'.repeat(32),liveEnabled:false,liveState:'ended',autoPublish:'pending'};
+ api.getRecording.mockResolvedValue({...draft,capture});
+ vi.useFakeTimers();
+ try{
+  await act(async()=>{show()});expect(screen.getByRole('button',{name:'Publish'})).toBeInTheDocument();
+  api.getRecording.mockResolvedValue({...draft,status:'published',version:2,capture:{...capture,autoPublish:'published'}});
+  await act(()=>vi.advanceTimersByTimeAsync(5000));
+  expect(screen.queryByRole('button',{name:'Publish'})).not.toBeInTheDocument();expect(screen.queryByRole('button',{name:'Cancel automatic publication'})).not.toBeInTheDocument();
+ }finally{vi.useRealTimers()}
 });
