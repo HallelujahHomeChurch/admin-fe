@@ -21,7 +21,7 @@
     "@hallelujahhomechurch/donation-client": "1.0.37",
     "@hallelujahhomechurch/donation-ui": "1.0.37",
     "@hallelujahhomechurch/hhc-web-client": "1.0.46",
-    "@hallelujahhomechurch/operations-client": "1.0.37",
+    "@hallelujahhomechurch/operations-client": "file:vendor/operations-client-workflow-preview.tgz",
     "@hallelujahhomechurch/preferences": "1.0.37",
     "@hallelujahhomechurch/ui": "1.0.43",
     "@internationalized/date": "3.12.3",
@@ -41,11 +41,6 @@
     "react-dom": "19.2.7",
     "react-easy-crop": "^6.2.3",
     "react-router-dom": "^7.18.1"
-  },
-  "pnpm": {
-    "overrides": {
-      "source-map-js": "1.2.2"
-    }
   },
   "devDependencies": {
     "@sentry/vite-plugin": "5.4.0",

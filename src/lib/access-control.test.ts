@@ -114,3 +114,12 @@ describe('canonical Admin access control', () => {
     expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, true)).toBe('/data-requests')
   })
 })
+
+it('requires fellowship responsibility rather than global administration for scheduling',()=>{
+ const operations=responsible();
+ expect(hasCapability(profile(['*']),routeCapabilities['/operations/service'],{status:'unavailable'})).toBe(false);
+ expect(hasCapability(profile(),routeCapabilities['/operations/service'],operations)).toBe(false);
+ if(operations.status==='available')operations.snapshot.responsibilities[0].orgUnit.kind='fellowship';
+ expect(hasCapability(profile(),routeCapabilities['/operations/service'],operations)).toBe(true);
+ expect(firstAuthorizedAdminRoute(profile(),operations,false,false,true)).toBe('/operations/service');
+});

@@ -33,6 +33,7 @@ const LegalPublicationPage = lazy(() => import('./pages/pages/LegalPublicationPa
 const PageListPage = lazy(() => import('./pages/pages/PageListPage').then((module) => ({ default: module.PageListPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
 const MediaSyncPage = lazy(() => import('./pages/MediaSyncPage').then((module) => ({ default: module.MediaSyncPage })))
+const ServiceRosterPage = lazy(() => import('./pages/operations/ServiceRosterPage').then(m => ({default:m.ServiceRosterPage})))
 const MeetingListPage = lazy(() => import('./pages/operations/MeetingListPage').then((module) => ({ default: module.MeetingListPage })))
 const MeetingEditorPage = lazy(() => import('./pages/operations/MeetingEditorPage').then((module) => ({ default: module.MeetingEditorPage })))
 const ResourceListPage = lazy(() => import('./pages/operations/ResourceListPage').then((module) => ({ default: module.ResourceListPage })))
@@ -88,6 +89,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/donations/sandbox" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
                 <Route path="/donations/sandbox/result" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
               </Route>
+              {import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true' ? <Route element={<RequireCapability capability={routeCapabilities['/operations/service']} />}><Route path="/operations/service" element={<Deferred><ServiceRosterPage /></Deferred>} /></Route> : null}
               <Route path="/forbidden" element={<ForbiddenPage />} />
               <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
@@ -230,7 +232,7 @@ function RequireAdmin() {
 
 function AdminIndex({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) {
   const { capabilities, operationsAccess, profile } = useAuth()
-  const route = firstAuthorizedAdminRoute(profile, operationsAccess, capabilities.dsr.enabled, donationSandboxEnabled)
+  const route = firstAuthorizedAdminRoute(profile, operationsAccess, capabilities.dsr.enabled, donationSandboxEnabled, import.meta.env.VITE_SERVICE_DUTIES_ENABLED === 'true')
   if (route === '/') return <Deferred><DashboardPage /></Deferred>
   return <Navigate to={route ?? '/forbidden'} replace />
 }

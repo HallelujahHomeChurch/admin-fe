@@ -31,3 +31,6 @@ grep -q 'az bicep build --file infra/main.bicep' .github/workflows/ci.yml
 [ ! -e nginx.conf ]
 grep -q 'errorHandler: (error) => { throw error }' vite.config.ts
 grep -q '^Disallow: /$' public/robots.txt
+
+grep -Fq "VITE_SERVICE_DUTIES_ENABLED:" "$workflow"
+grep -Fq "vars.SERVICE_DUTIES_ENABLED == 'true' && 'true' || 'false'" "$workflow"
