@@ -79,7 +79,7 @@ export function MeetingBindings({ collectionId }: { collectionId: string }) {
         />
         {linked.length ? <ul className="media-sync-acl-chips media-sync-meeting-chips">{linked.map((meeting) => <li key={meeting.id}>
           <span className="media-sync-acl-chip-label media-sync-acl-chip-name" title={meeting.name}>{meeting.name}</span>
-          <Button size="sm" variant="ghost" className="media-sync-meeting-remove" aria-label={`${messages.remove} ${meeting.name}`} isDisabled={busy || !canWrite(meeting)} onPress={() => void change(meeting, false)}><X size={14} aria-hidden="true" /></Button>
+          <Button size="sm" variant="ghost" className="media-sync-chip-remove" aria-label={`${messages.remove} ${meeting.name}`} isDisabled={busy || !canWrite(meeting)} onPress={() => void change(meeting, false)}><X size={14} aria-hidden="true" /></Button>
         </li>)}</ul> : <p>{messages.noLinkedMeetings}</p>}
         <p className="media-sync-quick-window">{messages.mediaSyncQuickWindow}: {nextWindow ? `${new Date(nextWindow.startsAt).toLocaleString()} – ${new Date(nextWindow.endsAt).toLocaleString()}` : '—'}</p>
       </>}

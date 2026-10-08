@@ -563,6 +563,8 @@ describe('MediaSyncPage', () => {
 
     renderPage('/operations/media-sync/collection-1')
     const revokeButton = await screen.findByRole('button', { name: `revoke ${role.displayName}` })
+    expect(revokeButton).toHaveTextContent(/^$/)
+    expect(revokeButton).toHaveClass('media-sync-chip-remove')
     expect(screen.queryByText(role.id)).not.toBeInTheDocument()
     await userEvent.click(revokeButton)
     await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
