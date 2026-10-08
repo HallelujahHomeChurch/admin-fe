@@ -2,6 +2,9 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  duplicateChoice:'These choices include the same paragraph in multiple places. Adjust the source and destination choices to keep it only once.',
+  locationUnavailable:'This issue no longer matches the current content. Review the original PDF or refresh the conversion checks.',
+  fontSize:'Font size (pt)',lineHeight:'Line height (pt)',letterSpacing:'Character spacing (em)',spaceBefore:'Space before (em)',inherited:'Inherited',role:'Role',
   formatText:'Text style',undo:'Undo',redo:'Redo',reviewSummary:'Unresolved conversion checks',viewIssues:'Review issues',goToIssue:'Locate content',systemIssue:'Conversion service',contentIssue:'Content review',retryLayout:'Retry layout',layoutUnavailable:'Pagination is unavailable. Review conversion issues for the affected content.',fixedVariantHint:'The PDF says “遍地華人興起”; the standard church template says “華人遍地興起”. Compare the original and accept only if the standard wording is intended.',
   issue_fixed_template_text_variant:'Confirm the standard church wording',
   backToIssue:'Back to bulletin',startEditing:'Create online reading',extractHint:'Extract the uploaded PDF to start editing.',preparingContent:'Preparing content',processingHint:'Processing continues after you leave this page.',queuedHint:'Request received. Waiting for the processing service.',processingDelayed:'Processing is taking longer than expected',processingDelayedHint:'The request is still queued or running. Refresh its status; no need to submit it again.',refreshStatus:'Refresh status',derivedHint:'Converted from Traditional Chinese. Make content changes in the Traditional version.',
@@ -49,6 +52,8 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  duplicateChoice:'目前選擇讓同一段內容出現在多個位置。請調整原段落與移入段落的選擇，只保留一份。',
+  locationUnavailable:'此問題已無法對應目前內容。請對照原始 PDF，或更新轉換檢查結果。',
   formatText:'文字樣式',undo:'復原',redo:'重做',reviewSummary:'待處理的轉換問題',viewIssues:'查看問題',goToIssue:'前往修正',systemIssue:'系統轉換',contentIssue:'內容校對',retryLayout:'重試排版',layoutUnavailable:'分頁預覽尚未完成，請查看轉換問題與對應內容。',fixedVariantHint:'原稿為「遍地華人興起」，標準教會版型為「華人遍地興起」。請對照原稿，確認可使用標準文字後再接受。',
   issue_fixed_template_text_variant:'確認教會固定資訊的文字差異',
   backToIssue:'返回週報',startEditing:'建立線上閱讀',extractHint:'從已上傳的 PDF 擷取內容，開始編輯。',preparingContent:'正在準備內容',processingHint:'離開此頁後仍會繼續處理。',queuedHint:'已收到請求，等待處理服務。',processingDelayed:'處理時間較長',processingDelayedHint:'請求仍在排程或處理中。可重新確認狀態，不需重複送出。',refreshStatus:'更新狀態',derivedHint:'由繁中內容轉換；如需修改，請編輯繁中版本。',
@@ -88,6 +93,7 @@ const zhHant: typeof en = {
   cover:'封面',bodySection:'內文段落',hymnLyrics:'敬拜歌詞',backSummary:'摘要',announcements:'公布欄',victoriesAndPrayers:'得勝與代求',welcome:'歡迎',worship:'敬拜',work:'工作',wordQuestions:'話語問題',weeklyVerses:'金句',
   paragraph:'段落',sentence:'句子',span:'文字區段',font:'字型角色',body:'正文',scripture:'經文',emphasis:'重點',reference:'出處',foreignText:'外文',symbol:'符號',split:'拆分句子',splitAt:'於第幾字後拆分',merge:'與下一句合併',add:'新增',remove:'移除',up:'上移',down:'下移',
   heading:'標題',subtitle:'副標題',contributors:'撰稿資訊',speaker:'講員',transcriber:'謄稿',editor:'完稿',author:'作者',lectureDate:'講道日期',kind:'類型',sermon:'講道',testimony:'見證',teaching:'教導',reflection:'分享',unknown:'待分類',verse:'主歌',chorus:'副歌',bridge:'橋段',number:'編號',source:'來源',
+  fontSize:'字級（pt）',lineHeight:'行高（pt）',letterSpacing:'字距（em）',spaceBefore:'段前間距（em）',inherited:'繼承',role:'身分',
   indent:'縮排（em）',firstIndent:'首行縮排（em）',align:'對齊',left:'靠左',center:'置中',right:'靠右',justify:'左右對齊',spacing:'段落間距（em）',
   save:'儲存草稿',saving:'儲存中…',saved:'已儲存',dirty:'尚未儲存',pending:'等待版面驗證',provisional:'目前為重排預覽；儲存並通過版面驗證後，才能查看桌機／iPad 分頁。',extract:'擷取目前 PDF',retry:'重試',confirm:'確認已審閱版本',publish:'發布線上版',unpublish:'下架線上版',history:'版本紀錄',restore:'還原為新草稿',
   error:'操作未完成。編輯內容已保留，請確認目前狀態後再重試。',conflict:'已有其他變更。已保留你的編輯內容，請與最新版本比對後再儲存。',loadError:'無法載入線上閱讀。',unsupported:'目前僅支援一般週報繁中版本的線上編輯。',

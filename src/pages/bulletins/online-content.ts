@@ -6,13 +6,12 @@ export type Component = components['schemas']['OnlineBulletinComponent']
 export type Sentence = components['schemas']['OnlineBulletinSentence']
 export type Item = components['schemas']['OnlineBulletinItem']
 export type ReviewIssue = components['schemas']['OnlineBulletinReviewIssue']
-export const reviewKey=(issue:ReviewIssue)=>`${issue.code}:${issue.componentId??''}`
+export const reviewKey=(issue:ReviewIssue)=>JSON.stringify([issue.code,issue.componentId??'',issue.blockId??'',issue.sentenceId??'',issue.sourcePage??null])
 
 export function componentSourcePages(document:OnlineBulletinDocument|undefined,componentId?:string):number[] {
   if(!document)return []
   const source=bulletinBlocks(document).filter(entry=>!componentId||entry.componentId===componentId).flatMap(entry=>entry.block.sentences.flatMap(sentence=>sentence.source?[sentence.source.page]:[]))
-  const mapped=(document.layoutManifest?.pages??[]).filter(page=>page.slots.some(slot=>!componentId||slot.componentId===componentId)).map(page=>(document.pages??[]).findIndex(sourcePage=>sourcePage.id===page.pageId)+1).filter(page=>page>0)
-  return [...new Set([...source,...mapped])].sort((a,b)=>a-b)
+  return [...new Set(source)].sort((a,b)=>a-b)
 }
 
 export function editableComponents(value: Component[]): Component[] {

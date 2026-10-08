@@ -11,14 +11,66 @@ import {textEditor,findTextEditor,replaceEditorText} from './rich-text-test-util
 import {writeOnlineRecovery} from '../../lib/online-bulletin-recovery'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
-vi.mock('./BulletinPagePreview',()=>({BulletinPagePreview:()=> <div>Shared preview</div>}))
+vi.mock('./BulletinPagePreview',()=>({BulletinPagePreview:({selectedSentence,selectedBlock,sourcePageRequest}:{selectedSentence?:string;selectedBlock?:string;sourcePageRequest?:{page:number}})=> <div data-selected-sentence={selectedSentence} data-selected-block={selectedBlock} data-source-page={sourcePageRequest?.page}>Shared preview</div>}))
 Element.prototype.scrollIntoView=vi.fn()
 const block=newBlock();block.sentences[0]!.spans[0]!.text='Original paragraph'
 const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1740,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
-const api={startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
+const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('does not locate a paragraph deleted from the unsaved draft',async()=>{
+    const next=structuredClone(state)
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    renderPage();await findTextEditor('Original paragraph')
+    fireEvent.click(screen.getByRole('button',{name:'Remove Paragraph 1'}))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Remove'}))
+    fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
+    expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+    expect(screen.getByText(/no longer matches the current content/)).toBeVisible()
+    expect(screen.getByRole('button',{name:'Confirm reviewed version'})).toBeDisabled()
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+  })
+  it('reviews current unsaved text while retaining the original source-page reference',async()=>{
+    const next=structuredClone(state)
+    next.local!.document.sourcePageCount=8
+    const body=next.local!.document.components[0]!
+    if(body.type!=='bodySection')throw new Error('fixture')
+    body.bodySection.blocks[0]!.sentences[0]={...body.bodySection.blocks[0]!.sentences[0]!,source:{page:7,box:{x:.1,y:.1,width:.8,height:.1}}}
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    renderPage();await findTextEditor('Original paragraph')
+    replaceEditorText(textEditor('Original paragraph'),'Corrected paragraph')
+    fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
+    fireEvent.click(screen.getByText('Content',{selector:'summary'}))
+    expect(screen.getByText('Corrected paragraph',{selector:'p'})).toBeVisible()
+    expect(screen.queryByText('Original paragraph',{selector:'p'})).not.toBeInTheDocument()
+    expect(screen.getByText(/Source pages: 7/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'Locate content'}))
+    await waitFor(()=>expect(textEditor('Corrected paragraph')).toHaveFocus())
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('opens the source page from a global issue without marking it reviewed',async()=>{
+    const next=structuredClone(state)
+    next.local!.document.sourcePageCount=8
+    next.local!.reviewIssues=[{code:'unknown_source_image',sourcePage:7,blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    renderPage();await findTextEditor('Original paragraph')
+    fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
+    fireEvent.click(await screen.findByRole('button',{name:'Original PDF'}))
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','7')
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('retries Simplified layout against the saved source and target versions without editing content',async()=>{
+    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},derivation:{stale:false}}
+    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?{...structuredClone(state),confirmed:true}:target))
+    render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+    fireEvent.click(await screen.findByRole('button',{name:'Retry layout'}))
+    await waitFor(()=>expect(api.startOnlineBulletinConversion).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hans'},7,{canonicalVersion:5,sourceOnlineVersion:3,sourceRevision:1,retry:true},expect.any(AbortSignal)))
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+  })
   it('opens a collapsed cover section when review navigates back to editing',async()=>{
     const next=structuredClone(state)
     next.local!.document.components=[{id:'cover',type:'cover',cover:{welcome:[block],worship:[],work:[],wordQuestions:[],weeklyVerses:[]}}]
@@ -31,6 +83,18 @@ describe('online bulletin editor',()=>{
     fireEvent.click(await screen.findByRole('button',{name:'Locate content'}))
     await waitFor(()=>expect(textEditor('Original paragraph')).toHaveFocus())
     expect(textEditor('Original paragraph').closest('details')).toHaveAttribute('open')
+  })
+  it('passes the exact review location to the preview as well as the paragraph editor',async()=>{
+    const next=structuredClone(state)
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,sentenceId:block.sentences[0]!.id,blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    renderPage();await findTextEditor('Original paragraph')
+    fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
+    fireEvent.click(await screen.findByRole('button',{name:'Locate content'}))
+    await waitFor(()=>expect(textEditor('Original paragraph')).toHaveFocus())
+    fireEvent.click(screen.getByRole('tab',{name:'Preview'}))
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-selected-sentence',block.sentences[0]!.id)
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-selected-block',block.id)
   })
   it('shows a single extraction entry then visible queue feedback without resubmitting',async()=>{
     const empty={...structuredClone(state),draftStatus:'notStarted',local:null,layout:null,incomingRevision:null}
