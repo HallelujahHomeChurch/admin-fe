@@ -672,7 +672,7 @@ function MediaSyncDetail({
               onDirtyChange={dirty => onDirtyChange('retention', dirty)}
               onChange={onRetentionChange}
             />
-            <p className="media-sync-retention-notice">{messages.retentionCleanupInactive}</p>
+            <p className="media-sync-retention-notice">{messages.retentionCleanupPolicy}</p>
           </div>
           </Card.Content>
         </Card>

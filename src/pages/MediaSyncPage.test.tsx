@@ -297,7 +297,7 @@ describe('MediaSyncPage', () => {
       .getByRole('spinbutton', { name: 'retentionDays' })
       .closest('.media-sync-retention-section')
     expect(retentionSection).toHaveClass('media-sync-retention-section--bound')
-    expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
+    expect(within(bindingCard).getByText('retentionCleanupPolicy')).toBeInTheDocument()
     const aclList = within(aclCard).getByRole('list')
     expect(aclList.closest('.media-sync-acl-chips')).not.toBeNull()
     const userChip = await within(aclList).findByRole('listitem', {
@@ -400,7 +400,7 @@ describe('MediaSyncPage', () => {
     await userEvent.type(input, '7')
 
     expect(screen.getByText('retentionReductionWarning')).toBeInTheDocument()
-    expect(screen.getByText('retentionCleanupInactive')).toBeInTheDocument()
+    expect(screen.getByText('retentionCleanupPolicy')).toBeInTheDocument()
   })
 
   it('resets an unsaved retention value when directly switching to another same-retention collection', async () => {
