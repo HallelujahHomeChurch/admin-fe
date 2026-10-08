@@ -40,6 +40,26 @@ it('opens a known source page for issues without an editable component',()=>{
   expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
 })
 
+it('opens the first actual source page of a readonly paragraph finding',()=>{
+  const title=newBlock(),paragraph=newBlock()
+  title.sentences[0]!.spans[0]!.text='Affected section'
+  paragraph.sentences=[7,8].map(page=>({...newBlock().sentences[0]!,source:{page,box:{x:.1,y:.2,width:.7,height:.04}}}))
+  const document={components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title,blocks:[paragraph]}}],sourcePageCount:8} as OnlineBulletinDocument
+  const onSourcePage=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'non_uniform_source_tracking',componentId:'body',blockId:paragraph.id,blocking:true}]} document={document} accepted={new Set()} onAccept={vi.fn()} onSourcePage={onSourcePage} disabled/></LocaleProvider>)
+  expect(screen.getByRole('heading')).toHaveTextContent('Source pages: 7, 8')
+  fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+  expect(onSourcePage).toHaveBeenCalledWith(7)
+  expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+})
+
+it('does not invent a PDF destination when source provenance is missing',()=>{
+  const title=newBlock(),paragraph=newBlock()
+  const document={components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title,blocks:[paragraph]}}],sourcePageCount:8} as OnlineBulletinDocument
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'non_uniform_source_tracking',componentId:'body',blockId:paragraph.id,blocking:true}]} document={document} accepted={new Set()} onAccept={vi.fn()} onSourcePage={vi.fn()} disabled/></LocaleProvider>)
+  expect(screen.queryByRole('button',{name:'Original PDF'})).not.toBeInTheDocument()
+})
+
 it('shows the affected sentence and source page and keeps distinct paragraph findings separate',()=>{
   const first=newBlock(),second=newBlock();first.sentences[0]!.spans[0]!.text='Unrelated opening';second.sentences[0]!.spans[0]!.text='Affected text'
   const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:8,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:first,blocks:[second]}}],pages:[],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:'a'.repeat(64),assets:[],pages:[]}}

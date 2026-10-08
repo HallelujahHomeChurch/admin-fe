@@ -30,7 +30,7 @@ export function ReviewIssueList({issues,document,currentComponents,accepted,onAc
       {evidence.length>0&&<details><summary>{c.content}</summary>{evidence.map(entry=><p key={entry.block.id}>{blockText({...entry.block,sentences:entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId)})}</p>)}</details>}
       {(issue.componentId||issue.blockId||issue.sentenceId)&&!canLocate&&<p role="status">{c.locationUnavailable}</p>}
       {canLocate&&onSelect&&<Button size="sm" variant="outline" onPress={()=>onSelect(componentId!,issue.sentenceId,issue.blockId)}>{c.goToIssue}</Button>}
-      {issue.sourcePage&&onSourcePage&&<Button size="sm" variant="outline" onPress={()=>onSourcePage(issue.sourcePage!)}>{c.original}</Button>}
+      {pages.length>0&&onSourcePage&&<Button size="sm" variant="outline" onPress={()=>onSourcePage(pages[0]!)}>{c.original}</Button>}
       <details className="online-issue-details"><summary>{c.advanced}</summary><code>{issue.code}</code></details>
       {waivable?<label className="online-review-choice"><input type="checkbox" disabled={disabled} checked={accepted.has(key)} onChange={event=>{
         const next=new Set(accepted);if(event.target.checked)next.add(key);else next.delete(key);onAccept(next)
