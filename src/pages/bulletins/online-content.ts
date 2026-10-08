@@ -14,6 +14,20 @@ export function componentSourcePages(document:OnlineBulletinDocument|undefined,c
   return [...new Set(source)].sort((a,b)=>a-b)
 }
 
+// Display-only evidence; never restore coordinates to the editable payload.
+export function withSourceEvidence(document:OnlineBulletinDocument,evidence?:OnlineBulletinDocument):OnlineBulletinDocument {
+  if(!evidence||document.issueId!==evidence.issueId||document.series!==evidence.series||document.contentLocale!==evidence.contentLocale||document.sourceAssetChecksum!==evidence.sourceAssetChecksum||document.sourcePageCount!==evidence.sourcePageCount)return document
+  const original=bulletinBlocks(evidence)
+  const result=structuredClone(document)
+  for(const entry of bulletinBlocks(result))for(const sentence of entry.block.sentences){
+    if(sentence.source)continue
+    const matches=original.filter(item=>item.componentId===entry.componentId&&item.block.id===entry.block.id).flatMap(item=>item.block.sentences.filter(candidate=>candidate.id===sentence.id))
+    const source=matches.length===1?matches[0]:undefined
+    if(source?.source&&source.spans.map(span=>span.text).join('')===sentence.spans.map(span=>span.text).join(''))Object.assign(sentence,{source:{...source.source,box:{...source.source.box}}})
+  }
+  return result
+}
+
 export function editableComponents(value: Component[]): Component[] {
   return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' ? undefined : entry)) as Component[]
 }
