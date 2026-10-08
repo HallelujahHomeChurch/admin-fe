@@ -117,16 +117,19 @@ describe('MediaSyncPage', () => {
     ])
   })
 
-  it('cross-links linked meetings and their next quick sync window', async () => {
+  it('shows compact linked meetings and one collection quick sync window', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false })))
     operationsApi.listMeetings.mockResolvedValue([{ id: 'meeting-1', key: 'sunday', name: 'Sunday Service' }])
-    operationsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'], nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } })
+    operationsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'], status: 'active', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T04:00:00Z', status: 'scheduled' } })
     operationsApi.listPublicMeetings.mockResolvedValue([{ key: 'sunday', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } }])
 
     renderPage('/operations/media-sync/collection-1')
 
     const card = (await screen.findByRole('heading', { name: 'linkedMeetings' })).closest('.media-sync-card') as HTMLElement
-    expect(await within(card).findByRole('link', { name: 'Sunday Service' })).toHaveAttribute('href', '/operations/meetings/meeting-1')
+    expect(await within(card).findByRole('button', { name: 'remove Sunday Service' })).toBeInTheDocument()
+    expect(within(card).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(card).queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(within(card).queryByRole('checkbox')).not.toBeInTheDocument()
     expect(card).toHaveTextContent('mediaSyncQuickWindow')
     expect(operationsApi.listPublicMeetings).not.toHaveBeenCalled()
     expect(card).toHaveTextContent('2026')

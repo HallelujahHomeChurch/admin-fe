@@ -3978,10 +3978,8 @@ textarea:focus-visible {
 .membership-admission-options legend { margin-bottom: 8px; font-weight: 650; }
 .membership-admission-options p { margin: 0; }
 
-.media-sync-meeting-options { display: grid; gap: 8px; max-height: 240px; overflow: auto; border: 0; padding: 0; margin: 0; }
-.media-sync-meeting-options label { display: flex; align-items: center; gap: 8px; }
-.media-sync-meeting-chips li { flex-wrap: wrap; border-radius: 12px; }
-.media-sync-meeting-chips li > span { flex-basis: 100%; color: var(--color-muted); font-size: 13px; padding-bottom: 4px; }
+.media-sync-meeting-remove { width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; }
+.media-sync-quick-window { margin: 0; color: var(--color-muted); font-size: 13px; }
 
 .user-access-tabs { display: flex; gap: 1.25rem; }
 .user-access-tabs [role="tab"] { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--color-muted); cursor: pointer; font: inherit; font-weight: 600; padding: .5rem 0; }

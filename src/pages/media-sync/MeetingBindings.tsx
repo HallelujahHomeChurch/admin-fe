@@ -1,7 +1,6 @@
-import { Button, Card } from '@hallelujahhomechurch/ui'
+import { Button, Card, SearchableSelect } from '@hallelujahhomechurch/ui'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { ChurchUnit, MeetingDetail } from '../../lib/operations-api'
@@ -60,20 +59,29 @@ export function MeetingBindings({ collectionId }: { collectionId: string }) {
     } finally { saving.current = false; setBusy(false) }
   }
   const linked = meetings.filter((meeting) => meeting.collectionIds.includes(collectionId))
+  const nextWindow = linked.filter((meeting) => meeting.status === 'active' && meeting.nextOccurrence?.status === 'scheduled').map((meeting) => meeting.nextOccurrence!).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0]
   return <Card className="media-sync-card media-sync-meetings-card">
     <Card.Header><Card.Title>{messages.linkedMeetings}</Card.Title></Card.Header>
     <Card.Content className="media-sync-card-content">
       {error ? <div role="alert"><p>{error}</p><Button variant="ghost" isDisabled={busy} onPress={() => { setLoading(true); setRetry((value) => value + 1) }}>{messages.reloadMeeting}</Button></div> : null}
       {loading ? <p>{messages.loading}</p> : <>
-        <label className="operations-field"><span>{messages.meetings}</span><input type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} /></label>
-        <fieldset className="media-sync-meeting-options" disabled={busy} aria-label={messages.meetings}>
-          {meetings.filter((meeting) => meeting.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map((meeting) => <label key={meeting.id}><input type="checkbox" disabled={!canWrite(meeting)} checked={meeting.collectionIds.includes(collectionId)} onChange={(event) => void change(meeting, event.currentTarget.checked)} />{meeting.name}</label>)}
-        </fieldset>
+        <SearchableSelect
+          label={messages.meetings}
+          inputValue={query}
+          onInputChange={setQuery}
+          emptyText="—"
+          loadingText={messages.loading}
+          items={meetings.filter((meeting) => meeting.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map((meeting) => ({ id: meeting.id, label: meeting.name, isDisabled: busy || !canWrite(meeting) || meeting.collectionIds.includes(collectionId) }))}
+          onSelectionChange={(id) => {
+            const meeting = meetings.find((item) => item.id === id)
+            if (meeting && !meeting.collectionIds.includes(collectionId)) void change(meeting, true)
+          }}
+        />
         {linked.length ? <ul className="media-sync-acl-chips media-sync-meeting-chips">{linked.map((meeting) => <li key={meeting.id}>
-          <Link to={`/operations/meetings/${encodeURIComponent(meeting.id)}`}>{meeting.name}</Link>
-          <Button size="sm" variant="ghost" aria-label={`${messages.remove} ${meeting.name}`} isDisabled={busy || !canWrite(meeting)} onPress={() => void change(meeting, false)}><X size={14} aria-hidden="true" /></Button>
-          <span>{messages.mediaSyncQuickWindow}: {meeting.nextOccurrence?.startsAt ? new Date(meeting.nextOccurrence.startsAt).toLocaleString() : '—'}</span>
+          <span className="media-sync-acl-chip-label media-sync-acl-chip-name" title={meeting.name}>{meeting.name}</span>
+          <Button size="sm" variant="ghost" className="media-sync-meeting-remove" aria-label={`${messages.remove} ${meeting.name}`} isDisabled={busy || !canWrite(meeting)} onPress={() => void change(meeting, false)}><X size={14} aria-hidden="true" /></Button>
         </li>)}</ul> : <p>{messages.noLinkedMeetings}</p>}
+        <p className="media-sync-quick-window">{messages.mediaSyncQuickWindow}: {nextWindow ? `${new Date(nextWindow.startsAt).toLocaleString()} – ${new Date(nextWindow.endsAt).toLocaleString()}` : '—'}</p>
       </>}
     </Card.Content>
   </Card>
