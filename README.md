@@ -149,3 +149,8 @@ Requires Operations migrations 016/017 and its enabled service feature, the
 matching canonical client and Gateway routes. This branch still uses the local
 preview tarball; replace it with the released package before production rollout.
 See [design and validation](docs/design/service-roster-workflow-20261005.md).
+
+Production builds read the repository variable `SERVICE_DUTIES_ENABLED` and
+keep the roster UI disabled unless it equals `true`. Enable only after the
+reviewed Operations release, registry client, Gateway routes and end-to-end
+acceptance are ready. This change does not set the repository variable.
