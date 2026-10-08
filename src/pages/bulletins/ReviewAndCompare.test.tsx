@@ -9,6 +9,25 @@ import {newBlock,reviewKey} from './online-content'
 import {textEditor,replaceEditorText} from './rich-text-test-utils'
 
 describe('review and comparison safety',()=>{
+  it('blocks mixed section choices that duplicate a moved paragraph before submission',()=>{
+    const moved=newBlock();moved.sentences[0]!.spans[0]!.text='Moved paragraph'
+    const first={id:'first',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title:newBlock(),blocks:[moved]}}
+    const second={id:'second',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title:newBlock(),blocks:[newBlock()]}}
+    const nextFirst=structuredClone(first);nextFirst.bodySection.blocks=[newBlock()]
+    const nextSecond=structuredClone(second);nextSecond.bodySection.blocks.push(moved)
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:2,incomingRevision:3,units:[first,second].map((local,index)=>({componentId:local.id,blockId:'',base:local,local,incoming:index===0?nextFirst:nextSecond,suggestion:'conflict'}))}
+    const apply=vi.fn()
+    render(<LocaleProvider><ThreeWayCompare comparison={comparison} onApply={apply} disabled={false}/></LocaleProvider>)
+    fireEvent.click(screen.getAllByRole('radio',{name:'Keep Local'})[0]!)
+    fireEvent.click(screen.getAllByRole('radio',{name:'Use Incoming'})[1]!)
+    expect(screen.getByRole('alert')).toHaveTextContent('same paragraph')
+    expect(screen.getByRole('button',{name:'Apply choices as draft'})).toBeDisabled()
+    expect(apply).not.toHaveBeenCalled()
+    fireEvent.click(screen.getAllByRole('radio',{name:'Use Incoming'})[0]!)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'Apply choices as draft'}))
+    expect(apply).toHaveBeenCalledOnce()
+  })
   it('labels reordered components by title while preserving their IDs in the submitted order',()=>{
     const title=newBlock();title.sentences[0]!.spans[0]!.text='Recognizable article'
     const body={id:'opaque-component-id',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title,blocks:[]}}

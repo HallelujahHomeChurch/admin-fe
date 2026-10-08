@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react'
-import {Button} from '@hallelujahhomechurch/ui'
+import {Button,bulletinBlocks} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinComparison,OnlineBulletinCompareInput} from '@hallelujahhomechurch/hhc-web-client'
 import {BlockForm,StructuredComponentForm} from './StructuredComponentForm'
 import {changedWords} from './online-content'
@@ -49,6 +49,19 @@ export function ThreeWayCompare({comparison,onApply,disabled,choices:controlledC
   const changed=comparison.units.filter(unit=>unit.suggestion!=='same')
   const keyOf=(unit:typeof changed[number])=>`${unit.componentId}:${unit.blockId}`
   const choiceFor=(unit:typeof changed[number])=>choices[keyOf(unit)]??(unit.suggestion==='conflict'?undefined:{componentId:unit.componentId,blockId:unit.blockId,choice:unit.suggestion as 'local'|'incoming'})
+  const anchors=new Set<string>(),duplicates=new Set<string>()
+  for(const unit of comparison.units) {
+    const selected=choiceFor(unit)
+    if(!selected)continue
+    const value=selected.choice==='manual'?selected.value:selected.choice==='incoming'?unit.incoming:unit.local
+    if(!value||Array.isArray(value))continue
+    const blocks='type' in value?bulletinBlocks({components:[value]}).map(entry=>entry.block):[value]
+    for(const block of blocks) {
+      const ids=[`block:${block.id}`,...block.sentences.map(sentence=>`sentence:${sentence.id}`)]
+      if(ids.some(id=>anchors.has(id)))duplicates.add(plain(block).slice(0,120))
+      ids.forEach(id=>anchors.add(id))
+    }
+  }
   return <div ref={root} className="online-compare"><h2>{c.compare}</h2>{changed.map((unit,index)=>{
     const selected=choiceFor(unit),key=keyOf(unit)
     const update=(choice:Choice)=>setChoices({...choices,[key]:choice})
@@ -63,5 +76,5 @@ export function ThreeWayCompare({comparison,onApply,disabled,choices:controlledC
       {selected?.choice==='manual'&&Array.isArray(value)&&<ol>{value.map((id,i)=><li key={id}>{orderLabel(id)}<Button size="sm" variant="ghost" isDisabled={i===0} onPress={()=>{const order=[...value];[order[i-1],order[i]]=[order[i]!,order[i-1]!];update({...selected,value:order})}}>{c.up}</Button><Button size="sm" variant="ghost" isDisabled={i===value.length-1} onPress={()=>{const order=[...value];[order[i+1],order[i]]=[order[i]!,order[i+1]!];update({...selected,value:order})}}>{c.down}</Button></li>)}</ol>}
       </fieldset>
     </section>
-  })}<Button isDisabled={disabled||changed.some(unit=>!choiceFor(unit))} onPress={()=>{const invalid=root.current?.querySelector<HTMLInputElement>('.online-style-fields :invalid');if(invalid){invalid.closest('details')?.setAttribute('open','');invalid.reportValidity();return}onApply(changed.map(unit=>choiceFor(unit)!))}}>{c.apply}</Button></div>
+  })}{duplicates.size>0&&<div role="alert"><p>{c.duplicateChoice}</p><ul>{[...duplicates].map(text=><li key={text}>{text}</li>)}</ul></div>}<Button isDisabled={disabled||duplicates.size>0||changed.some(unit=>!choiceFor(unit))} onPress={()=>{const invalid=root.current?.querySelector<HTMLInputElement>('.online-style-fields :invalid');if(invalid){invalid.closest('details')?.setAttribute('open','');invalid.reportValidity();return}onApply(changed.map(unit=>choiceFor(unit)!))}}>{c.apply}</Button></div>
 }

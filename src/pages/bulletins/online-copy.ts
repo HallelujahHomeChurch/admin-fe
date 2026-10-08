@@ -2,6 +2,7 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  duplicateChoice:'These choices include the same paragraph in multiple places. Adjust the source and destination choices to keep it only once.',
   locationUnavailable:'This issue no longer matches the current content. Review the original PDF or refresh the conversion checks.',
   fontSize:'Font size (pt)',lineHeight:'Line height (pt)',letterSpacing:'Character spacing (em)',spaceBefore:'Space before (em)',inherited:'Inherited',role:'Role',
   formatText:'Text style',undo:'Undo',redo:'Redo',reviewSummary:'Unresolved conversion checks',viewIssues:'Review issues',goToIssue:'Locate content',systemIssue:'Conversion service',contentIssue:'Content review',retryLayout:'Retry layout',layoutUnavailable:'Pagination is unavailable. Review conversion issues for the affected content.',fixedVariantHint:'The PDF says “遍地華人興起”; the standard church template says “華人遍地興起”. Compare the original and accept only if the standard wording is intended.',
@@ -51,6 +52,7 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  duplicateChoice:'目前選擇讓同一段內容出現在多個位置。請調整原段落與移入段落的選擇，只保留一份。',
   locationUnavailable:'此問題已無法對應目前內容。請對照原始 PDF，或更新轉換檢查結果。',
   formatText:'文字樣式',undo:'復原',redo:'重做',reviewSummary:'待處理的轉換問題',viewIssues:'查看問題',goToIssue:'前往修正',systemIssue:'系統轉換',contentIssue:'內容校對',retryLayout:'重試排版',layoutUnavailable:'分頁預覽尚未完成，請查看轉換問題與對應內容。',fixedVariantHint:'原稿為「遍地華人興起」，標準教會版型為「華人遍地興起」。請對照原稿，確認可使用標準文字後再接受。',
   issue_fixed_template_text_variant:'確認教會固定資訊的文字差異',
