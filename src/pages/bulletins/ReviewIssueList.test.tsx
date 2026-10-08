@@ -1,0 +1,57 @@
+import {fireEvent,render,screen} from '@testing-library/react'
+import {expect,it,vi} from 'vitest'
+import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
+import {LocaleProvider} from '../../preferences/locale-context'
+import {newBlock,reviewKey,type ReviewIssue} from './online-content'
+import {ReviewIssueList} from './ReviewIssueList'
+
+it.each([
+  {componentId:'removed'},
+  {componentId:'body',blockId:'removed'},
+  {componentId:'body',sentenceId:'removed'},
+])('does not offer a dead editor link for $componentId/$blockId/$sentenceId',location=>{
+  const title=newBlock(),paragraph=newBlock()
+  const document={components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title,blocks:[paragraph]}}],sourcePageCount:8} as OnlineBulletinDocument
+  const onSelect=vi.fn(),onSourcePage=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'unknown_font_role',...location,sourcePage:7,blocking:true}]} document={document} accepted={new Set()} onAccept={vi.fn()} onSelect={onSelect} onSourcePage={onSourcePage} disabled={false}/></LocaleProvider>)
+  expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+  expect(screen.getByText(/no longer matches the current content/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+  expect(onSourcePage).toHaveBeenCalledWith(7)
+  expect(onSelect).not.toHaveBeenCalled()
+})
+
+it('resolves a block-only finding to its actual component without guessing',()=>{
+  const title=newBlock(),paragraph=newBlock();title.sentences[0]!.spans[0]!.text='Actual section'
+  const document={components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title,blocks:[paragraph]}}],sourcePageCount:8} as OnlineBulletinDocument
+  const onSelect=vi.fn()
+  const issue:ReviewIssue={code:'unknown_font_role',blockId:paragraph.id,blocking:true}
+  render(<LocaleProvider><ReviewIssueList issues={[issue]} document={document} accepted={new Set()} onAccept={vi.fn()} onSelect={onSelect} disabled={false}/></LocaleProvider>)
+  expect(screen.getByRole('heading')).toHaveTextContent('Actual section')
+  fireEvent.click(screen.getByRole('button',{name:'Locate content'}))
+  expect(onSelect).toHaveBeenCalledWith('body',undefined,paragraph.id)
+})
+
+it('opens a known source page for issues without an editable component',()=>{
+  const onSourcePage=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'unknown_source_image',sourcePage:7,blocking:true}]} document={{components:[]} as unknown as OnlineBulletinDocument} accepted={new Set()} onAccept={vi.fn()} onSourcePage={onSourcePage} disabled={false}/></LocaleProvider>)
+  fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+  expect(onSourcePage).toHaveBeenCalledWith(7)
+  expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+})
+
+it('shows the affected sentence and source page and keeps distinct paragraph findings separate',()=>{
+  const first=newBlock(),second=newBlock();first.sentences[0]!.spans[0]!.text='Unrelated opening';second.sentences[0]!.spans[0]!.text='Affected text'
+  const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:8,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:first,blocks:[second]}}],pages:[],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:'a'.repeat(64),assets:[],pages:[]}}
+  const issue={code:'unknown_font_role',componentId:'body',blockId:second.id,sentenceId:second.sentences[0]!.id,sourcePage:7,blocking:true}
+  const other={...issue,blockId:first.id,sentenceId:first.sentences[0]!.id,sourcePage:2}
+  expect(reviewKey(issue)).not.toBe(reviewKey(other))
+  const onSelect=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[issue]} document={document} accepted={new Set()} onAccept={vi.fn()} onSelect={onSelect} disabled={false}/></LocaleProvider>)
+  expect(screen.getByRole('heading')).toHaveTextContent('Source pages: 7')
+  fireEvent.click(screen.getByText('Content',{selector:'summary'}))
+  expect(screen.getByText('Affected text')).toBeInTheDocument()
+  expect(screen.queryByText('Unrelated opening',{selector:'p'})).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'Locate content'}))
+  expect(onSelect).toHaveBeenCalledWith('body',second.sentences[0]!.id,second.id)
+})

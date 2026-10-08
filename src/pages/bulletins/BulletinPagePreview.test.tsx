@@ -10,6 +10,40 @@ import {newBlock} from './online-content'
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it('opens an explicitly requested original page even without an editable component',async()=>{
+    const content={...structuredClone(document),sourcePageCount:8}
+    vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:8,getPage:()=>new Promise(()=>{})}),destroy:vi.fn().mockResolvedValue(undefined)} as never)
+    const props={document:content,canonicalMetadata:{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'},loadSource:vi.fn().mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:2})}
+    const {rerender}=render(<LocaleProvider><BulletinPagePreview {...props} sourcePageRequest={{page:7}}/></LocaleProvider>)
+    expect(await screen.findByLabelText('Current uploaded PDF 7')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'Previous'}))
+    expect(screen.getByLabelText('Current uploaded PDF 6')).toBeInTheDocument()
+    rerender(<LocaleProvider><BulletinPagePreview {...props} sourcePageRequest={{page:7}}/></LocaleProvider>)
+    expect(screen.getByLabelText('Current uploaded PDF 7')).toBeInTheDocument()
+  })
+  it('locates the exact sentence in a multi-page component in paper and source overlay',async()=>{
+    const content=structuredClone(document)
+    content.sourcePageCount=4
+    const first=newBlock(),last=newBlock()
+    for(const [block,page] of [[first,1],[last,4]] as const){block.sentences[0]={...block.sentences[0]!,spans:[{text:'Text',fontRole:'body'}],source:{page,box:{x:.1,y:.2,width:.7,height:.04}}}}
+    content.components=[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[first,last]}}]
+    content.pages.push({id:'p2',width:600,height:800})
+    content.layoutManifest.pages=[first,last].map((block,index)=>({pageId:content.pages[index]!.id,slots:[{id:`slot${index}`,componentId:'body',blockId:block.id,box:{x:.1,y:.1,width:.8,height:.1},fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:4}]}]}))
+    vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:4,getPage:async()=>({getViewport:()=>({width:600,height:800}),render:()=>({promise:Promise.resolve(),cancel:vi.fn()})})}),destroy:vi.fn().mockResolvedValue(undefined)} as never)
+    const props={document:content,selectedComponent:'body',canonicalMetadata:{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'},loadSource:vi.fn().mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:2})}
+    const {rerender}=render(<LocaleProvider><BulletinPagePreview {...props} selectedSentence={last.sentences[0]!.id} selectedBlock={last.id}/></LocaleProvider>)
+    expect(screen.getByText('Page 2 / 2')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Overlay'}))
+    expect(await screen.findByRole('button',{name:`Source ${last.sentences[0]!.id}`})).toHaveAttribute('aria-current','true')
+    expect(screen.getByText('Page 4 / 4')).toBeVisible()
+    rerender(<LocaleProvider><BulletinPagePreview {...props} selectedSentence={first.sentences[0]!.id} selectedBlock={first.id}/></LocaleProvider>)
+    expect(await screen.findByRole('button',{name:`Source ${first.sentences[0]!.id}`})).toHaveAttribute('aria-current','true')
+    expect(screen.getByText('Page 1 / 4')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Next'}))
+    rerender(<LocaleProvider><BulletinPagePreview {...props} selectedSentence="missing-sentence" selectedBlock={last.id}/></LocaleProvider>)
+    expect(screen.getByText('Page 2 / 4')).toBeVisible()
+    expect(window.document.querySelector('.online-source-evidence[aria-current="true"]')).toBeNull()
+  })
   it.each(['v1','v4','v5'] as const)('uses the reader mobile presentation for %s without removing canonical metadata or article content',(rendererVersion)=>{
     const content=structuredClone(document)
     Object.assign(content.layoutManifest,{rendererVersion,rendererArtifactSha256:rendererVersion==='v5'?BULLETIN_RENDERER_V5_DIGEST:rendererVersion==='v4'?BULLETIN_RENDERER_V4_DIGEST:BULLETIN_RENDERER_V1_DIGEST})

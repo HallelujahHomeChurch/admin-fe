@@ -272,7 +272,9 @@ it('releases the upload warning only after durable finalization, without publish
   expect(await screen.findByText('Verifying source')).toBeInTheDocument()
   expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
   expect(api.publishRecording).not.toHaveBeenCalled()
-  const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);expect(event.defaultPrevented).toBe(false)
+  await waitFor(() => {
+    const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);expect(event.defaultPrevented).toBe(false)
+  })
   await userEvent.click(screen.getByRole('button',{name:'Back to list'}))
   await waitFor(()=>expect(router.state.location.pathname).toBe('/content/recordings'))
 })

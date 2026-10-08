@@ -1,32 +1,47 @@
-import {render,screen,fireEvent} from '@testing-library/react'
+import {render,screen,fireEvent,within} from '@testing-library/react'
 import {describe,it,expect,vi} from 'vitest'
 import type {OnlineBulletinDocument,OnlineBulletinComparison} from '@hallelujahhomechurch/hhc-web-client'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {ReviewIssueList} from './ReviewIssueList'
 import {ThreeWayCompare} from './ThreeWayCompare'
 import {ComponentTree} from './ComponentTree'
-import {newBlock} from './online-content'
+import {newBlock,reviewKey} from './online-content'
 import {textEditor,replaceEditorText} from './rich-text-test-utils'
 
 describe('review and comparison safety',()=>{
+  it('labels reordered components by title while preserving their IDs in the submitted order',()=>{
+    const title=newBlock();title.sentences[0]!.spans[0]!.text='Recognizable article'
+    const body={id:'opaque-component-id',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title,blocks:[]}}
+    const cover={id:'opaque-cover-id',type:'cover' as const,cover:{welcome:[],worship:[],work:[],wordQuestions:[],weeklyVerses:[]}}
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:2,incomingRevision:3,units:[{componentId:'',blockId:'',base:[body.id,cover.id],local:[body.id,cover.id],incoming:[cover.id,body.id],suggestion:'conflict'},...[body,cover].map(value=>({componentId:value.id,blockId:'',base:value,local:value,incoming:value,suggestion:'same' as const}))]}
+    const apply=vi.fn()
+    const {container}=render(<LocaleProvider><ThreeWayCompare comparison={comparison} onApply={apply} disabled={false}/></LocaleProvider>)
+    expect(container).not.toHaveTextContent('opaque-component-id')
+    expect(container.querySelector('.online-compare-panes')).toHaveTextContent('Recognizable article')
+    fireEvent.click(screen.getByRole('radio',{name:'Manual Merge'}))
+    fireEvent.click(screen.getAllByRole('button',{name:'Move down'})[0]!)
+    fireEvent.click(screen.getByRole('button',{name:'Apply choices as draft'}))
+    expect(apply).toHaveBeenCalledWith([{componentId:'',blockId:'',choice:'manual',value:[cover.id,body.id]}])
+  })
+  const fontKey=(componentId:string)=>reviewKey({code:'unknown_font_role',componentId,blocking:true})
   it('groups repeated issue types without combining individual confirmations',()=>{
     const accept=vi.fn()
-    render(<LocaleProvider><ReviewIssueList document={{components:[]} as unknown as OnlineBulletinDocument} issues={[{code:'unknown_font_role',componentId:'a',blocking:true},{code:'ambiguous_body_heading',componentId:'b',blocking:true},{code:'unknown_font_role',componentId:'c',blocking:true},{code:'unknown_font_role',componentId:'a',blocking:true}]} accepted={new Set(['unknown_font_role:a'])} onAccept={accept} disabled={false}/></LocaleProvider>)
+    render(<LocaleProvider><ReviewIssueList document={{components:[]} as unknown as OnlineBulletinDocument} issues={[{code:'unknown_font_role',componentId:'a',blocking:true},{code:'ambiguous_body_heading',componentId:'b',blocking:true},{code:'unknown_font_role',componentId:'c',blocking:true},{code:'unknown_font_role',componentId:'a',blocking:true}]} accepted={new Set([fontKey('a')])} onAccept={accept} disabled={false}/></LocaleProvider>)
     const groups=document.querySelectorAll('.online-review-group')
     expect(groups).toHaveLength(2)
     expect(groups[0]?.querySelector('summary')).toHaveTextContent('1 / 2')
     expect(screen.getAllByRole('checkbox')).toHaveLength(3)
     fireEvent.click(screen.getAllByRole('checkbox')[1]!)
-    expect(accept).toHaveBeenCalledWith(new Set(['unknown_font_role:a','unknown_font_role:c']))
+    expect(accept).toHaveBeenCalledWith(new Set([fontKey('a'),fontKey('c')]))
     expect(document.activeElement).toHaveAttribute('data-review-index','2')
   })
-  it('locates merged components using page slots when sentence coordinates are absent',()=>{
+  it('does not mislabel output page slots as source pages when source coordinates are absent',()=>{
     const body=newBlock();body.sentences[0]!.spans[0]!.text='Merged paragraph'
     const component={id:'body',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title:body,blocks:[]}}
     const document={components:[component],pages:[{id:'p1'},{id:'p2'}],layoutManifest:{pages:[{pageId:'p1',slots:[]},{pageId:'p2',slots:[{componentId:'body',blockId:body.id}]}]}} as unknown as OnlineBulletinDocument
     render(<LocaleProvider><ComponentTree components={document.components} sourceDocument={document} selected="body" onSelect={()=>{}}/><ReviewIssueList document={document} issues={[{code:'unknown_font_role',componentId:'body',blocking:true}]} accepted={new Set()} onAccept={()=>{}} disabled={false}/></LocaleProvider>)
-    expect(screen.getByText('Source pages: 2')).toBeInTheDocument()
-    expect(screen.getByText(/Merged paragraph · Page 2/)).toBeInTheDocument()
+    expect(screen.getByText('Source pages: —')).toBeInTheDocument()
+    expect(screen.queryByText(/Merged paragraph · .*2/)).not.toBeInTheDocument()
   })
   it('never offers confirmation for hard or unknown issues',()=>{
     const accept=vi.fn()
@@ -35,7 +50,7 @@ describe('review and comparison safety',()=>{
     expect(screen.getAllByRole('alert')).toHaveLength(2)
     expect(document.querySelectorAll('.online-review-group')[1]?.querySelector('summary')).not.toHaveTextContent('Accepted')
     fireEvent.click(screen.getByRole('checkbox'))
-    expect(accept).toHaveBeenCalledWith(new Set(['unknown_font_role:a']))
+    expect(accept).toHaveBeenCalledWith(new Set([fontKey('a')]))
     expect(document.activeElement).toHaveAttribute('data-review-index','1')
   })
   it('requires each conflict decision and sends manual content without source geometry',()=>{
@@ -53,5 +68,43 @@ describe('review and comparison safety',()=>{
     replaceEditorText(textEditor('Local wording'),'Reviewed wording')
     fireEvent.click(button)
     expect(apply.mock.lastCall?.[0][0].value.sentences[0].spans[0].text).toBe('Reviewed wording')
+  })
+  it('shows changed typography even when all three versions have the same words',()=>{
+    const base=newBlock();base.sentences[0]!.spans[0]!.text='Same verse'
+    const local=structuredClone(base),incoming=structuredClone(base)
+    local.sentences[0]!.spans[0]!.fontRole='scripture'
+    incoming.style.firstLineIndent=2
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:2,incomingRevision:3,units:[{componentId:'body',blockId:base.id,base,local,incoming,suggestion:'conflict'}]}
+    render(<LocaleProvider><ThreeWayCompare comparison={comparison} onApply={()=>{}} disabled={false}/></LocaleProvider>)
+    const panes=document.querySelectorAll('.online-compare-panes > section')
+    expect(within(panes[1] as HTMLElement).getByText('Scripture')).toBeInTheDocument()
+    expect(within(panes[2] as HTMLElement).getByText('2')).toBeInTheDocument()
+    expect(within(panes[0] as HTMLElement).getByText(/First-line indent/)).toBeInTheDocument()
+    expect(within(panes[0] as HTMLElement).queryByText(/Line height/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Apply choices as draft'})).toBeDisabled()
+  })
+  it('shows classification and credit-role changes but excludes internal IDs and source geometry',()=>{
+    const title=newBlock();title.sentences[0]!.spans[0]!.text='Title'
+    const base={id:'body',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title,contributors:[{role:'speaker' as const,name:newBlock()}],blocks:[]}}
+    const incoming={...structuredClone(base),bodySection:{...structuredClone(base.bodySection),kind:'testimony' as const,contributors:[{role:'author' as const,name:newBlock()}]}}
+    incoming.bodySection.title.sentences[0]={...incoming.bodySection.title.sentences[0]!,source:{page:9,box:{x:10,y:20,width:30,height:40}}}
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:2,incomingRevision:3,units:[{componentId:'body',blockId:'',base,local:base,incoming,suggestion:'incoming'}]}
+    render(<LocaleProvider><ThreeWayCompare comparison={comparison} onApply={()=>{}} disabled={false}/></LocaleProvider>)
+    const pane=document.querySelectorAll('.online-compare-panes > section')[2] as HTMLElement
+    expect(within(pane).getByText('Testimony')).toBeInTheDocument()
+    expect(within(pane).getByText('Author')).toBeInTheDocument()
+    expect(pane).not.toHaveTextContent('width')
+    expect(pane).not.toHaveTextContent(title.id)
+  })
+  it('keeps a deleted side empty while showing the original formatting for review',()=>{
+    const base=newBlock();base.sentences[0]!.spans[0]!.text='Deleted verse'
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:2,incomingRevision:3,units:[{componentId:'body',blockId:base.id,base,local:base,incoming:null,suggestion:'incoming'}]}
+    const apply=vi.fn()
+    render(<LocaleProvider><ThreeWayCompare comparison={comparison} onApply={apply} disabled={false}/></LocaleProvider>)
+    const pane=document.querySelectorAll('.online-compare-panes > section')[2] as HTMLElement
+    expect(pane.querySelector('p')).toBeEmptyDOMElement()
+    expect(within(pane).getAllByText('—').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button',{name:'Apply choices as draft'}))
+    expect(apply).toHaveBeenCalledWith([{componentId:'body',blockId:base.id,choice:'incoming'}])
   })
 })

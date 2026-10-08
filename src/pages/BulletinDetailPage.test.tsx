@@ -350,6 +350,53 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.completeBulletinUpload.mock.calls[1][2]).toBe(3)
   })
 
+  it('requires confirmation before replacing a concurrently changed edition and reuses the uploaded asset', async () => {
+    cmsApi.completeBulletinUpload.mockRejectedValueOnce({ status: 409 })
+    cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3, versions: [{ ...issue.versions[0], version: 2, pdfAssetId: 'other-asset', pdfFileName: 'other-admin.pdf' }] })
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
+    await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+
+    expect(await screen.findByText('other-admin.pdf')).toBeInTheDocument()
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Replace latest PDF' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Upload weekly bulletin' })).not.toBeInTheDocument())
+    expect(cmsApi.createBulletinUpload).toHaveBeenCalledTimes(1)
+    expect(cmsApi.uploadFile).toHaveBeenCalledTimes(1)
+    expect(cmsApi.completeBulletinUpload.mock.calls[1].slice(0, 3)).toEqual(['issue-1', 'asset-2', 3])
+  })
+
+  it('requires a fresh confirmation when the edition changes again after confirmation', async () => {
+    cmsApi.completeBulletinUpload.mockRejectedValueOnce({ status: 409 }).mockRejectedValueOnce({ status: 409 })
+    cmsApi.getBulletin.mockResolvedValueOnce(issue)
+      .mockResolvedValueOnce({ ...issue, version: 3, versions: [{ ...issue.versions[0], version: 2, pdfFileName: 'second.pdf' }] })
+      .mockResolvedValueOnce({ ...issue, version: 4, versions: [{ ...issue.versions[0], version: 3, pdfFileName: 'third.pdf' }] })
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
+    await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+    expect(await screen.findByText('second.pdf')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Replace latest PDF' }))
+    expect(await screen.findByText('third.pdf')).toBeInTheDocument()
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(2)
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Upload weekly bulletin' })).not.toBeInTheDocument())
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(2)
+    expect(cmsApi.uploadFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not attach automatically when publication status changed during upload', async () => {
+    cmsApi.completeBulletinUpload.mockRejectedValueOnce({ status: 409 })
+    cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3, status: 'published' })
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
+    await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+    expect(await screen.findByRole('button', { name: 'Replace latest PDF' })).toBeInTheDocument()
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
+  })
+
   it('deletes the loaded issue with explicit confirmation', async () => {
     cmsApi.deleteBulletin.mockResolvedValue(undefined)
     renderDetail()

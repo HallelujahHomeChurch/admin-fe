@@ -65,6 +65,7 @@
 .online-source-canvas { position:relative; margin-inline:auto; max-width:100%; }
 .online-source-evidence { position:absolute; border:1px solid #2563eb; background:rgb(37 99 235 / 6%); cursor:pointer; min-height:2px; padding:0; }
 .online-source-evidence:focus-visible { outline:3px solid #2563eb; }
+.online-source-evidence[aria-current="true"] { border-width:2px; background:rgb(37 99 235 / 18%); }
 .online-checksum { overflow-wrap:anywhere; font-size:.75rem; }
 .online-review-workspace { display:grid; grid-template-columns:minmax(260px,1fr) minmax(320px,1.5fr); gap:24px; align-items:start; }
 .online-review-issue,.online-recovery,.online-compare-unit { border:1px solid var(--hhc-border,#ddd); border-radius:8px; padding:16px; margin-block:12px; min-width:0; }
@@ -82,6 +83,10 @@
 .online-compare-panes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .online-compare-panes p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25rem; overflow:auto; }
 .online-compare-panes mark { background:#ffedb0; color:#111; }
+.online-compare-panes dl { margin-block:12px; overflow-wrap:anywhere; }
+.online-compare-panes dl > div { border-top:1px solid var(--color-line); padding-block:8px; }
+.online-compare-panes dt { font-size:.875rem; color:var(--color-muted); }
+.online-compare-panes dd { margin:4px 0 0; }
 .online-publication-modal { width:min(800px,calc(100vw - 32px)); }
 .online-publication-modal select { width:100%; }
 @container (max-width:1099px) { .online-workspace { display:block; padding:20px; } .online-tree-trigger { margin-bottom:12px; } .online-compare-panes { grid-template-columns:1fr; } }
