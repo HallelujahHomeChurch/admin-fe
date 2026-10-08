@@ -2,7 +2,7 @@ import {render,screen,fireEvent,waitFor} from '@testing-library/react'
 import {describe,it,expect,vi} from 'vitest'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {BulletinPagePreview} from './BulletinPagePreview'
-import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V4_DIGEST} from '@hallelujahhomechurch/ui'
+import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V4_DIGEST,BULLETIN_RENDERER_V5_DIGEST} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist'
 import {newBlock} from './online-content'
@@ -10,9 +10,9 @@ import {newBlock} from './online-content'
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
-  it.each(['v1','v4'] as const)('uses the reader mobile presentation for %s without removing canonical metadata or article content',(rendererVersion)=>{
+  it.each(['v1','v4','v5'] as const)('uses the reader mobile presentation for %s without removing canonical metadata or article content',(rendererVersion)=>{
     const content=structuredClone(document)
-    Object.assign(content.layoutManifest,{rendererVersion,rendererArtifactSha256:rendererVersion==='v4'?BULLETIN_RENDERER_V4_DIGEST:BULLETIN_RENDERER_V1_DIGEST})
+    Object.assign(content.layoutManifest,{rendererVersion,rendererArtifactSha256:rendererVersion==='v5'?BULLETIN_RENDERER_V5_DIGEST:rendererVersion==='v4'?BULLETIN_RENDERER_V4_DIGEST:BULLETIN_RENDERER_V1_DIGEST})
     const textBlock=(text:string)=>{const block=newBlock();block.sentences[0]!.spans[0]!.text=text;return block}
     const style=newBlock().style
     content.layoutManifest.pages[0]!.fixedSlots=(['title','subtitle','date','issueNumber','visionMission','pastor','masthead'] as const).map(element=>({id:element,element,style,box:{x:.1,y:.1,width:.8,height:.05}}))
