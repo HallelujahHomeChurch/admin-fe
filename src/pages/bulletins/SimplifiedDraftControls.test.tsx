@@ -42,3 +42,14 @@ it('allows synchronizing legacy Incoming content instead of stranding it',async(
   show()
   await waitFor(()=>expect(screen.getByRole('button',{name:'Sync from Traditional'})).toBeEnabled())
 })
+it('offers layout-only retry for a current converted draft and disables it while queued',async()=>{
+  const target={...source,contentLocale:'zh-Hans',documentId:'hans',conversion:{status:'review_ready'},layout:{status:'failed'},derivation:{stale:false}}
+  getState.mockResolvedValue(target)
+  show()
+  const button=await screen.findByRole('button',{name:'Retry layout'})
+  expect(button).toBeEnabled()
+  getState.mockResolvedValue({...target,layout:{status:'queued'}})
+  fireEvent.click(button)
+  await waitFor(()=>expect(queue).toHaveBeenCalledWith(target))
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Sync from Traditional'})).toBeDisabled())
+})

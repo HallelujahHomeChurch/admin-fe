@@ -4,9 +4,10 @@ import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {blockText,canConfirm,componentSourcePages,reviewKey,uniqueIssues,type ReviewIssue} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
-export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disabled}:{issues:ReviewIssue[];document:OnlineBulletinDocument;accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string,sentenceId?:string)=>void;disabled:boolean}) {
+export function ReviewIssueList({issues,document,currentComponents,accepted,onAccept,onSelect,onSourcePage,disabled}:{issues:ReviewIssue[];document:OnlineBulletinDocument;currentComponents?:OnlineBulletinDocument['components'];accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string,sentenceId?:string,blockId?:string)=>void;onSourcePage?:(page:number)=>void;disabled:boolean}) {
   const c=useOnlineCopy(),root=useRef<HTMLDivElement>(null)
-  const blocks=bulletinBlocks(document)
+  const components=currentComponents??document.components
+  const blocks=bulletinBlocks({components}),sourceBlocks=bulletinBlocks(document)
   const groups=new Map<string,ReviewIssue[]>()
   for(const issue of uniqueIssues(issues))groups.set(issue.code,[...(groups.get(issue.code)??[]),issue])
   let reviewIndex=0
@@ -15,15 +16,21 @@ export function ReviewIssueList({issues,document,accepted,onAccept,onSelect,disa
     {group.map(issue=>{
     const index=reviewIndex++
     const key=reviewKey(issue),waivable=canConfirm([issue],true,true)
-    const evidence=blocks.filter(entry=>!issue.componentId||entry.componentId===issue.componentId)
-    const pages=componentSourcePages(document,issue.componentId)
-    const component=document.components.find(component=>component.id===issue.componentId)
-    const title=component?.type==='bodySection'?blockText(component.bodySection.title):component?c[component.type]:c.systemIssue
+    const matches=(entry:typeof blocks[number])=>(!issue.componentId||entry.componentId===issue.componentId)&&(!issue.blockId||entry.block.id===issue.blockId)&&(!issue.sentenceId||entry.block.sentences.some(sentence=>sentence.id===issue.sentenceId))
+    const evidence=issue.componentId||issue.blockId||issue.sentenceId?blocks.filter(matches):[]
+    const pages=issue.sourcePage?[issue.sourcePage]:issue.blockId||issue.sentenceId?[...new Set(sourceBlocks.filter(matches).flatMap(entry=>entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId).flatMap(sentence=>sentence.source?[sentence.source.page]:[])))]:issue.componentId?componentSourcePages(document,issue.componentId):[]
+    const evidenceComponent=evidence[0]?.componentId
+    const componentId=issue.componentId??(evidence.every(entry=>entry.componentId===evidenceComponent)?evidenceComponent:undefined)
+    const component=components.find(component=>component.id===componentId)
+    const canLocate=Boolean(component)&&(!(issue.blockId||issue.sentenceId)||evidence.length>0)
+    const title=component?.type==='bodySection'?blockText(component.bodySection.title):component?c[component.type]:issue.sourcePage?c.original:c.systemIssue
     return <section key={key} className="online-review-issue" tabIndex={-1} data-review-index={index} data-reviewed={accepted.has(key)||undefined}>
-      <h3>{title}{pages.length>0&&<> · {c.page} {pages.join(', ')}</>}</h3>
+      <h3>{title}{pages.length>0&&<> · {c.sourcePages}: {pages.join(', ')}</>}</h3>
       {issue.code==='fixed_template_text_variant'&&<p>{c.fixedVariantHint}</p>}
-      {evidence.length>0&&<details><summary>{c.content}</summary>{evidence.map(entry=><p key={entry.block.id}>{blockText(entry.block)}</p>)}</details>}
-      {issue.componentId&&onSelect&&<Button size="sm" variant="outline" onPress={()=>onSelect(issue.componentId!,evidence[0]?.block.sentences[0]?.id)}>{c.goToIssue}</Button>}
+      {evidence.length>0&&<details><summary>{c.content}</summary>{evidence.map(entry=><p key={entry.block.id}>{blockText({...entry.block,sentences:entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId)})}</p>)}</details>}
+      {(issue.componentId||issue.blockId||issue.sentenceId)&&!canLocate&&<p role="status">{c.locationUnavailable}</p>}
+      {canLocate&&onSelect&&<Button size="sm" variant="outline" onPress={()=>onSelect(componentId!,issue.sentenceId,issue.blockId)}>{c.goToIssue}</Button>}
+      {issue.sourcePage&&onSourcePage&&<Button size="sm" variant="outline" onPress={()=>onSourcePage(issue.sourcePage!)}>{c.original}</Button>}
       <details className="online-issue-details"><summary>{c.advanced}</summary><code>{issue.code}</code></details>
       {waivable?<label className="online-review-choice"><input type="checkbox" disabled={disabled} checked={accepted.has(key)} onChange={event=>{
         const next=new Set(accepted);if(event.target.checked)next.add(key);else next.delete(key);onAccept(next)

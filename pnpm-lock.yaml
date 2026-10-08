@@ -18,8 +18,8 @@ importers:
         specifier: 1.0.37
         version: 1.0.37(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@hallelujahhomechurch/hhc-web-client':
-        specifier: 1.0.43
-        version: 1.0.43
+        specifier: 1.0.46
+        version: 1.0.46
       '@hallelujahhomechurch/operations-client':
         specifier: file:vendor/operations-client-workflow-preview.tgz
         version: file:vendor/operations-client-workflow-preview.tgz
@@ -300,8 +300,8 @@ packages:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@hallelujahhomechurch/hhc-web-client@1.0.43':
-    resolution: {integrity: sha512-fzxkmdqKFY+i5cZpOxi/psb4n5tRij0OCLRwhqc8WWUAADOx7XFhBbkglowZGo356puyxIRogGY+Ycb2o83fQw==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.43/85600a0c880e12afeb467b0687df536d5b27f03d}
+  '@hallelujahhomechurch/hhc-web-client@1.0.46':
+    resolution: {integrity: sha512-cmBuLUex+D0w2XTclObR+mqhoTPYIZ/b8sL9jZL9pse20oRfJChpHi8gFYg1/davFYopohti5+/IuPEF1jgEbg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.46/3d653e691b0c84e49f0c733a5612bf7e7a8d3252}
 
   '@hallelujahhomechurch/operations-client@file:vendor/operations-client-workflow-preview.tgz':
     resolution: {integrity: sha512-iByqT/Z17vMyfzaCEytq9c2Dgg3KjSAtefEkzglJ0tyW39E4buu1YfXGHxc5LzhpE/X8anz1cYn3vrYN/xMulg==, tarball: file:vendor/operations-client-workflow-preview.tgz}
@@ -2161,7 +2161,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
 
-  '@hallelujahhomechurch/hhc-web-client@1.0.43':
+  '@hallelujahhomechurch/hhc-web-client@1.0.46':
     dependencies:
       openapi-fetch: 0.15.2
 

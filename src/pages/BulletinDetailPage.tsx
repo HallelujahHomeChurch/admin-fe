@@ -43,6 +43,9 @@ export function BulletinDetailPage() {
   const [uploadSubtitle, setUploadSubtitle] = useState('')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [uploadStage, setUploadStage] = useState<UploadStage>('idle')
+  const [uploadedAsset, setUploadedAsset] = useState<{ id: string; checksum: string; baseline: BulletinIssue } | null>(null)
+  const [uploadConflict, setUploadConflict] = useState<BulletinIssue | null>(null)
+  const uploadBusy = useRef(false)
   const [isSaving, setSaving] = useState(false)
   const [titles, setTitles] = useState<Record<string, string>>({})
   const [subtitles, setSubtitles] = useState<Record<string, string>>({})
@@ -57,6 +60,7 @@ export function BulletinDetailPage() {
   const pollingIssueID = issue?.id
   const pollingIssueStatus = issue?.status
   const assetPollingKey = issue?.versions.filter(isBulletinEdition).map((version) => version.pdfAssetId).filter(Boolean).sort().join(',') ?? ''
+  const conflictingEdition = uploadConflict?.versions.find(item => uploadDialog && matchesEdition(item, uploadDialog.edition))
   const metadataDirty = Boolean(issue && issueDate && (Number(issueNumber) !== issue.issueNumber || issueDate !== issue.issueDate))
   const versionsDirty = issue?.versions.some((version) => isBulletinEdition(version) && ((titles[editionKey(version)]?.trim() ?? '') !== version.title || (subtitles[editionKey(version)]?.trim() ?? '') !== version.subtitle)) ?? false
   const hasLegacyEditions = issue?.versions.some((version) => !isBulletinEdition(version)) ?? false
@@ -136,34 +140,49 @@ export function BulletinDetailPage() {
     setUploadTitle(metadata.title)
     setUploadSubtitle(metadata.subtitle)
     setUploadFile(null)
+    setUploadedAsset(null)
+    setUploadConflict(null)
     setUploadStage('idle')
   }
 
   async function attachUpload(event: React.FormEvent) {
     event.preventDefault()
-    if (!canUpload || !issue || !uploadDialog || !uploadFile || !uploadTitle.trim()) return
+    if (!canUpload || !issue || !uploadDialog || !uploadFile || !uploadTitle.trim() || uploadBusy.current) return
     if (uploadFile.type !== 'application/pdf' || uploadFile.size <= 0 || uploadFile.size > MAX_PDF_SIZE) { setError(messages.pdfValidationError); return }
+    uploadBusy.current = true
     setUploadStage('preparing')
     setError(null)
     try {
-      const checksumSha256 = await sha256(uploadFile)
+      const checksumSha256 = uploadedAsset?.checksum ?? await sha256(uploadFile)
       const sourceEdition = {series: uploadDialog.edition.series, locale: 'zh-Hant'} as const
       const sourceKey = editionKey(sourceEdition)
       const sourceVersion = issue.versions.find((item) => matchesEdition(item, sourceEdition))
       const source = { title: titles[sourceKey] ?? sourceVersion?.title ?? '', subtitle: subtitles[sourceKey] ?? sourceVersion?.subtitle ?? '' }
       const metadata = uploadDialog.edition.locale === 'zh-Hans' ? fillBlankZhHans(source, { title: uploadTitle, subtitle: uploadSubtitle }, ['title', 'subtitle']) : { title: uploadTitle, subtitle: uploadSubtitle }
       const input = { ...uploadDialog.edition, title: metadata.title.trim(), subtitle: metadata.subtitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf' as const, sizeBytes: uploadFile.size, checksumSha256 }
-      const created = await cmsApi.createBulletinUpload(issue.id, { ...uploadDialog.edition, fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size }, crypto.randomUUID(), AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
-      setUploadStage('uploading')
-      await cmsApi.uploadFile(created.uploadTarget, uploadFile, AbortSignal.timeout(FILE_UPLOAD_TIMEOUT_MS))
+      let assetId = uploadedAsset?.id
+      if (!assetId) {
+        const created = await cmsApi.createBulletinUpload(issue.id, { ...uploadDialog.edition, fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size }, crypto.randomUUID(), AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
+        setUploadStage('uploading')
+        await cmsApi.uploadFile(created.uploadTarget, uploadFile, AbortSignal.timeout(FILE_UPLOAD_TIMEOUT_MS))
+        assetId = created.asset.id
+        setUploadedAsset({ id: assetId, checksum: checksumSha256, baseline: issue })
+      }
       setUploadStage('attaching')
       let updated: BulletinIssue
+      const baseline = uploadConflict ?? uploadedAsset?.baseline ?? issue
       try {
-        updated = await cmsApi.completeBulletinUpload(issue.id, created.asset.id, issue.version, input, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
+        updated = await cmsApi.completeBulletinUpload(issue.id, assetId, baseline.version, input, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
       } catch (nextError) {
         if (!isVersionConflict(nextError)) throw nextError
         const latest = await cmsApi.getBulletin(issue.id, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
-        updated = await cmsApi.completeBulletinUpload(issue.id, created.asset.id, latest.version, input, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
+        const before = baseline.versions.find(item => matchesEdition(item, uploadDialog.edition))
+        const after = latest.versions.find(item => matchesEdition(item, uploadDialog.edition))
+        if (baseline.issueNumber !== latest.issueNumber || baseline.issueDate !== latest.issueDate || baseline.status !== latest.status || JSON.stringify(before) !== JSON.stringify(after)) {
+          setUploadConflict(latest)
+          return
+        }
+        updated = await cmsApi.completeBulletinUpload(issue.id, assetId, latest.version, input, AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
       }
       replaceIssue(updated, { preserveDraft: true, resetEdition: uploadDialog.edition })
       setUploadDialog(null)
@@ -171,6 +190,7 @@ export function BulletinDetailPage() {
     } catch (nextError) {
       setError(isTimeoutError(nextError) ? messages.uploadPdfTimeout : messages.uploadPdfError)
     } finally {
+      uploadBusy.current = false
       setUploadStage('idle')
     }
   }
@@ -361,17 +381,19 @@ export function BulletinDetailPage() {
           </div>
         </div>
       ) : null}
-      <Modal isOpen={Boolean(uploadDialog)} onOpenChange={(open) => !open && setUploadDialog(null)}>
+      <Modal isOpen={Boolean(uploadDialog)} onOpenChange={(open) => !open && !uploadBusy.current && setUploadDialog(null)}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
           <Modal.Header><Modal.Heading>{messages.uploadWeeklyTitle}</Modal.Heading></Modal.Header>
           <Form onSubmit={(event) => void attachUpload(event)}>
             <Modal.Body className="modal-form-grid">
-              <TextField isRequired value={uploadTitle} onChange={setUploadTitle}><Label>{messages.title}</Label><Input autoFocus /></TextField>
-              <TextField value={uploadSubtitle} onChange={setUploadSubtitle}><Label>{messages.subtitle}</Label><Input /></TextField>
-              <label className="cms-file-field"><span>{messages.pdfFile}</span><input aria-label={messages.pdfFile} accept="application/pdf,.pdf" type="file" onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)} /><span className="cms-file-picker"><FileText size={17} aria-hidden="true" />{uploadFile?.name ?? messages.choosePdf}</span></label>
+              <TextField isRequired isDisabled={uploadStage !== 'idle'} value={uploadTitle} onChange={setUploadTitle}><Label>{messages.title}</Label><Input autoFocus /></TextField>
+              <TextField isDisabled={uploadStage !== 'idle'} value={uploadSubtitle} onChange={setUploadSubtitle}><Label>{messages.subtitle}</Label><Input /></TextField>
+              <label className="cms-file-field"><span>{messages.pdfFile}</span><input disabled={uploadStage !== 'idle'} aria-label={messages.pdfFile} accept="application/pdf,.pdf" type="file" onChange={(event) => { setUploadFile(event.target.files?.[0] ?? null); setUploadedAsset(null); setUploadConflict(null) }} /><span className="cms-file-picker"><FileText size={17} aria-hidden="true" />{uploadFile?.name ?? messages.choosePdf}</span></label>
+              {uploadConflict && <div role="alert"><p>{messages.uploadPdfConflict}</p><strong>{conflictingEdition?.pdfFileName ?? messages.noPdfAttached}</strong><p>{conflictingEdition?.title} {conflictingEdition?.subtitle}</p><p>{uploadConflict.issueNumber} · {uploadConflict.issueDate}</p></div>}
+              {error && <p role="alert">{error}</p>}
               {uploadStage !== 'idle' ? <div className="upload-progress"><ProgressBar isIndeterminate aria-label={uploadStageLabel(uploadStage, messages)} size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar><span>{uploadStageLabel(uploadStage, messages)}</span></div> : null}
             </Modal.Body>
-            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary" isDisabled={uploadStage !== 'idle'}>{messages.cancel}</Button><Button type="submit" isPending={uploadStage !== 'idle'} isDisabled={!uploadFile || !uploadTitle.trim()}>{messages.uploadAndAttach}</Button></Modal.Footer>
+            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary" isDisabled={uploadStage !== 'idle'}>{messages.cancel}</Button><Button type="submit" isPending={uploadStage !== 'idle'} isDisabled={!uploadFile || !uploadTitle.trim()}>{uploadConflict ? messages.replaceLatestPdf : messages.uploadAndAttach}</Button></Modal.Footer>
           </Form>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
       </Modal>

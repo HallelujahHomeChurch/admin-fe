@@ -11,7 +11,7 @@ import {useOnlineCopy} from './online-copy'
 GlobalWorkerOptions.workerSrc=workerUrl
 type SourcePDF={bytes:ArrayBuffer;checksum:string;canonicalVersion:number}
 
-export function BulletinPagePreview({document:content,sourceDocument,canonicalMetadata,loadSource,dirty=false,unsaved=dirty,onReview,onSelect,selectedComponent}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;unsaved?:boolean;onReview?:()=>void;onSelect?:(componentId:string,sentenceId?:string)=>void;selectedComponent?:string}) {
+export function BulletinPagePreview({document:content,sourceDocument,canonicalMetadata,loadSource,dirty=false,unsaved=dirty,onReview,onSelect,selectedComponent,selectedSentence,selectedBlock,sourcePageRequest}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;unsaved?:boolean;onReview?:()=>void;onSelect?:(componentId:string,sentenceId?:string)=>void;selectedComponent?:string;selectedSentence?:string;selectedBlock?:string;sourcePageRequest?:{page:number}}) {
   const c=useOnlineCopy()
   const sourceLabel=content.contentLocale==='zh-Hans'?c.traditionalSource:c.currentPdf
   const [mode,setMode]=useState<'online'|'original'|'overlay'>('online')
@@ -26,19 +26,25 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
   const wantsPDF=mode!=='online'
   const selectionKey=useRef('')
   useEffect(()=>{
-    const layout=content.layoutManifest.pages.find(entry=>entry.slots.some(slot=>slot.componentId===selectedComponent))
-    const sourcePage=mode==='online'?undefined:bulletinBlocks(sourceDocument??content).find(entry=>entry.componentId===selectedComponent&&entry.block.sentences.some(sentence=>sentence.source))?.block.sentences.find(sentence=>sentence.source)?.source?.page
-    const key=`${mode}:${device}:${dirty}:${selectedComponent??''}:${mode==='online'?layout?.pageId:sourcePage}`
+    if(!sourcePageRequest||!Number.isInteger(sourcePageRequest.page)||sourcePageRequest.page<1||sourcePageRequest.page>content.sourcePageCount)return
+    setMode('original');setPage(sourcePageRequest.page-1)
+  },[sourcePageRequest,content.sourcePageCount])
+  useEffect(()=>{
+    if(sourcePageRequest)return
+    const layout=content.layoutManifest.pages.find(entry=>entry.slots.some(slot=>slot.componentId===selectedComponent&&(!selectedBlock||slot.blockId===selectedBlock)&&(!selectedSentence||slot.fragments.some(fragment=>fragment.sentenceId===selectedSentence))))
+    const sourcePage=mode==='online'?undefined:bulletinBlocks(sourceDocument??content).filter(entry=>entry.componentId===selectedComponent&&(!selectedBlock||entry.block.id===selectedBlock)).flatMap(entry=>entry.block.sentences).find(sentence=>(!selectedSentence||sentence.id===selectedSentence)&&sentence.source)?.source?.page
+    const key=JSON.stringify([mode,device,dirty,selectedComponent,selectedBlock,selectedSentence,mode==='online'?layout?.pageId:sourcePage])
     if(!selectedComponent||selectionKey.current===key)return
     selectionKey.current=key
     if(mode==='online'){
       const index=content.pages.findIndex(entry=>entry.id===layout?.pageId)
       if(index>=0)setPage(index)
-      requestAnimationFrame(()=>{const target=Array.from(container.current?.querySelectorAll<HTMLElement>('[data-component-id]')??[]).find(element=>element.dataset.componentId===selectedComponent);if(target&&container.current&&(dirty||device==='mobile'))container.current.scrollTop+=target.getBoundingClientRect().top-container.current.getBoundingClientRect().top})
+      const frame=requestAnimationFrame(()=>{const target=Array.from(container.current?.querySelectorAll<HTMLElement>('[data-sentence-id],[data-block-id],[data-component-id]')??[]).find(element=>selectedSentence?element.dataset.sentenceId===selectedSentence:selectedBlock?element.dataset.blockId===selectedBlock:element.dataset.componentId===selectedComponent);if(target&&container.current&&(dirty||device==='mobile'))container.current.scrollTop+=target.getBoundingClientRect().top-container.current.getBoundingClientRect().top})
+      return()=>cancelAnimationFrame(frame)
     }else{
       if(sourcePage)setPage(sourcePage-1)
     }
-  },[selectedComponent,mode,content,sourceDocument,dirty,device])
+  },[selectedComponent,selectedBlock,selectedSentence,sourcePageRequest,mode,content,sourceDocument,dirty,device])
   useEffect(()=>{if(container.current){container.current.scrollTop=0;container.current.scrollLeft=0}},[page,mode,device])
   useEffect(()=>{
     const element=container.current
@@ -82,7 +88,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
   const mobile=device==='mobile'||dirty
   const count=wantsPDF ? pdf?.numPages??content.sourcePageCount : content.pages.length
   const scale=currentPage?Math.min(1,displayedWidth/(currentPage.width*4/3)):1
-  const evidence=mode==='overlay'&&matching&&pdf&&!pdfError ? bulletinBlocks(sourceDocument??content).flatMap(({componentId,block})=>block.sentences.flatMap(sentence=>sentence.source?.page===page+1?[{componentId,id:sentence.id,box:sentence.source.box}]:[])) : []
+  const evidence=mode==='overlay'&&matching&&pdf&&!pdfError ? bulletinBlocks(sourceDocument??content).flatMap(({componentId,block})=>block.sentences.flatMap(sentence=>sentence.source?.page===page+1?[{componentId,blockId:block.id,id:sentence.id,box:sentence.source.box}]:[])) : []
   return <section className="online-preview" aria-label={c.preview}>
     <div className="online-preview-controls"><div role="group" aria-label={c.preview}>{(['online','original','overlay'] as const).map(value=><Button key={value} size="sm" variant={mode===value?'secondary':'ghost'} aria-pressed={mode===value} isDisabled={value==='overlay'&&Boolean(source)&&!matching} onPress={()=>{setMode(value);setPage(0)}}>{value==='original'&&content.contentLocale==='zh-Hans'?c.traditionalSource:c[value]}</Button>)}</div><div role="group" aria-label={c.desktop}>{(['desktop','ipad','mobile'] as const).map(value=><Button key={value} size="sm" isDisabled={dirty&&mode==='online'&&value!=='mobile'} variant={(dirty&&mode==='online'?'mobile':device)===value?'secondary':'ghost'} aria-pressed={(dirty&&mode==='online'?'mobile':device)===value} onPress={()=>setDevice(value)}>{c[value]}</Button>)}</div></div>
     <div className="online-page-controls">{!wantsPDF&&mobile?<span>{c.continuous}</span>:<><Button size="sm" variant="outline" isDisabled={page===0||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p-1)}>{c.previous}</Button><span>{c.page} {Math.min(page+1,count)} / {count}</span><Button size="sm" variant="outline" isDisabled={page>=count-1||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p+1)}>{c.next}</Button></>}</div>
@@ -97,7 +103,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
     <div className="online-preview-scroll" ref={container}>
       {mode==='online' ? mobile ? <div className="online-mobile-preview" style={{position:'relative',maxWidth:device==='mobile'?390:displayedWidth}}>{bulletinChapters(content).map(chapter=><BulletinEbook key={chapter.id} document={content} chapter={chapter.id} canonicalMetadata={canonicalMetadata}/>)}<ReaderWatermark traceCode="DEMO-0000-0000-0000"/></div> : currentPage && <div style={{width:currentPage.width*4/3*scale,height:currentPage.height*4/3*scale,margin:'0 auto'}}><div style={{position:'relative',width:currentPage.width*4/3,height:currentPage.height*4/3,transform:`scale(${scale})`,transformOrigin:'top left'}}><BulletinDocumentRenderer document={content} mode="paper" activePage={currentPage.id} canonicalMetadata={canonicalMetadata}/><ReaderWatermark traceCode="DEMO-0000-0000-0000"/></div></div> : <div className="online-source-canvas" style={{width:displayedWidth}}>
         <canvas ref={canvas} aria-label={`${sourceLabel} ${page+1}`} style={{width:'100%',height:'auto',display:pdf&&!pdfError?'block':'none'}}/>
-        {evidence.map(item=><button type="button" key={item.id} className="online-source-evidence" aria-label={`${c.source} ${item.id}`} style={{left:`${item.box.x*100}%`,top:`${item.box.y*100}%`,width:`${item.box.width*100}%`,height:`${item.box.height*100}%`}} onClick={()=>onSelect?.(item.componentId,item.id)}/>)}
+        {evidence.map(item=><button type="button" key={item.id} className="online-source-evidence" aria-current={item.componentId===selectedComponent&&(selectedSentence?item.id===selectedSentence:Boolean(selectedBlock)&&item.blockId===selectedBlock)?'true':undefined} aria-label={`${c.source} ${item.id}`} style={{left:`${item.box.x*100}%`,top:`${item.box.y*100}%`,width:`${item.box.width*100}%`,height:`${item.box.height*100}%`}} onClick={()=>onSelect?.(item.componentId,item.id)}/>)}
       </div>}
     </div>
   </section>
