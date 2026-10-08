@@ -183,3 +183,7 @@ PR／CI／merge／release／正式 migration／實機與推播驗收各自報告
 - Remaining gates: integrated full suites/CI, registry client release, browser
   acceptance, real authenticated API flow, reviewed deployment/config/migrations,
   and live smoke. No merge or release performed.
+
+Fresh local verification: Admin 996 tests / 101 files, lint and production build;
+Operations complete PostgreSQL race suite including migration/DSR; client 18 tests,
+build and lint; Gateway Go suite all passed. Updated PR CI pending on new heads.
