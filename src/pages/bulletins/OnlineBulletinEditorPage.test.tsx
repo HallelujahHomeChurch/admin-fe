@@ -19,6 +19,42 @@ const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:v
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('shows extraction blockers when no editable document could be generated',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...state,local:null,incomingRevision:null,draftStatus:'reviewRequired',layout:null,extraction:{id:'extraction',status:'review_ready',attempts:1,errorCode:'',reviewIssues:[{code:'unsupported_source_structure',blocking:true}]}})
+    renderPage()
+    expect(await screen.findByText('Source structure is unsupported; check the uploaded PDF')).toBeVisible()
+    expect(screen.queryByText('Extract the uploaded PDF to start editing.')).not.toBeInTheDocument()
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+  })
+  it('distinguishes incoming findings and reviews the candidate without accepting or saving it',async()=>{
+    const next=structuredClone(state)
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blocking:true}]
+    next.extraction={id:'extraction',status:'review_ready',attempts:1,errorCode:'',reviewIssues:[{code:'unknown_source_image',sourcePage:7,blocking:true}]}
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',revision:2,document:state.local!.document,reviewIssues:next.extraction.reviewIssues,canonicalMetadata:state.canonicalMetadata})
+    renderPage();await findTextEditor('Original paragraph')
+    expect(screen.getByText(/Current draft findings: 1/)).toHaveTextContent('New extraction findings: 1')
+    fireEvent.click(screen.getByRole('button',{name:'Review new extraction'}))
+    expect(await screen.findByText('Read-only revision · v2')).toBeVisible()
+    expect(screen.getByRole('checkbox')).toBeDisabled()
+    expect(screen.getByRole('button',{name:'Confirm reviewed version'})).toBeDisabled()
+    expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','7')
+    fireEvent.click(screen.getByRole('button',{name:'Saved layout'}))
+    expect(screen.queryByText(/Read-only revision/)).not.toBeInTheDocument()
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('reports candidate preview failures while retaining the saved draft',async()=>{
+    api.getOnlineBulletinRevision.mockRejectedValue(new Error('network'))
+    renderPage();await findTextEditor('Original paragraph')
+    fireEvent.click(screen.getByRole('button',{name:'Review new extraction'}))
+    expect(await screen.findByRole('alert')).toHaveTextContent('operation failed')
+    expect(screen.queryByText(/Read-only revision/)).not.toBeInTheDocument()
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+  })
   it('uses matching immutable base evidence for merged draft review without changing content',async()=>{
     const next=structuredClone(state)
     next.local!.revision=3;next.incomingRevision=null;next.local!.document.sourcePageCount=8
@@ -201,7 +237,7 @@ describe('online bulletin editor',()=>{
   })
   it('does not confirm the current draft while showing historical content',async()=>{
     api.listOnlineBulletinRevisions.mockResolvedValue({items:[{revision:1,createdAt:'2026-10-01'}],nextBefore:null})
-    api.getOnlineBulletinRevision.mockResolvedValue({document:state.local!.document,revision:1,canonicalMetadata:state.canonicalMetadata})
+    api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',document:state.local!.document,revision:1,canonicalMetadata:state.canonicalMetadata})
     renderPage();await findTextEditor('Original paragraph')
     fireEvent.click(screen.getByRole('button',{name:'Revision history'}))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Preview'}))

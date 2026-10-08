@@ -9,6 +9,19 @@ import {newBlock,reviewKey} from './online-content'
 import {textEditor,replaceEditorText} from './rich-text-test-utils'
 
 describe('review and comparison safety',()=>{
+  it('uses known section titles when the server compares only paragraph values',()=>{
+    const title=newBlock();title.sentences[0]!.spans[0]!.text='Known article title'
+    const paragraph=newBlock();paragraph.sentences[0]!.spans[0]!.text='Article words'
+    const component={id:'body',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title,blocks:[paragraph]}}
+    const incoming=structuredClone(paragraph);incoming.style.lineHeight=18.00000000000001
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:1,incomingRevision:2,units:[{componentId:'',blockId:'',base:['body'],local:['body'],incoming:['body'],suggestion:'incoming'},{componentId:'body',blockId:paragraph.id,base:paragraph,local:paragraph,incoming,suggestion:'incoming'}]}
+    render(<LocaleProvider><ThreeWayCompare components={[component]} comparison={comparison} onApply={()=>{}} disabled={false}/></LocaleProvider>)
+    expect(screen.getByRole('heading',{name:'2 · Known article title'})).toBeInTheDocument()
+    expect(screen.getByRole('heading',{name:'1 · Component order'})).toBeInTheDocument()
+    expect(document.querySelector('.online-compare-panes')).toHaveTextContent('Known article title')
+    expect(document.body).not.toHaveTextContent('18.00000000000001')
+    expect(document.querySelector('details')).not.toHaveAttribute('open')
+  })
   it('blocks mixed section choices that duplicate a moved paragraph before submission',()=>{
     const moved=newBlock();moved.sentences[0]!.spans[0]!.text='Moved paragraph'
     const first={id:'first',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title:newBlock(),blocks:[moved]}}
