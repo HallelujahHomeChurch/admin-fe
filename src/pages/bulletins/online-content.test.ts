@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {editableComponents, splitSentence, mergeSentence, changedWords, canConfirm, compareRecoveredComponents, mergeRecoveredComponents,componentSourcePages} from './online-content'
+import {editableComponents, splitSentence, mergeSentence, changedWords, canConfirm, compareRecoveredComponents, mergeRecoveredComponents,componentSourcePages,withSourceEvidence} from './online-content'
 import type {components} from '@hallelujahhomechurch/hhc-web-client'
 
 type Block = components['schemas']['OnlineBulletinBlock']
@@ -10,6 +10,21 @@ describe('structured bulletin edits',()=>{
     const document:components['schemas']['OnlineBulletinDocument']={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:8,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:{...block,sentences:block.sentences.map(sentence=>({...sentence,source:{...sentence.source!,page:7}}))},blocks:[]}}],pages:[{id:'output-1',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:'a'.repeat(64),assets:[],pages:[{pageId:'output-1',slots:[{id:'slot',componentId:'body',blockId:'b',box:{x:0,y:0,width:1,height:1},fragments:[]}]}]}}
     expect(componentSourcePages(document,'body')).toEqual([7]);
     expect(componentSourcePages({...document,components:editableComponents(document.components)},'body')).toEqual([]);
+    const merged={...document,components:editableComponents(document.components)}
+    expect(componentSourcePages(withSourceEvidence(merged,document),'body')).toEqual([7])
+    expect(componentSourcePages(merged,'body')).toEqual([])
+    expect(withSourceEvidence(merged,{...document,sourceAssetChecksum:'b'.repeat(64)})).toBe(merged)
+    const changed=structuredClone(merged)
+    const component=changed.components[0]!
+    if(component.type!=='bodySection')throw new Error('fixture')
+    const title=component.bodySection.title
+    title.sentences[0]!.spans[0]!.text='changed'
+    expect(componentSourcePages(withSourceEvidence(changed,document),'body')).toEqual([])
+    const moved=structuredClone(merged);moved.components[0]!.id='moved'
+    expect(componentSourcePages(withSourceEvidence(moved,document),'moved')).toEqual([])
+    for(const identity of [{issueId:'other'},{contentLocale:'zh-Hans' as const},{sourcePageCount:9}])expect(withSourceEvidence(merged,{...document,...identity})).toBe(merged)
+    const duplicate=structuredClone(document);duplicate.components.push(structuredClone(duplicate.components[0]!))
+    expect(componentSourcePages(withSourceEvidence(merged,duplicate),'body')).toEqual([])
   })
   it('preserves an explicit recovery order and incoming additions',()=>{
     const first:components['schemas']['OnlineBulletinComponent']={id:'a',type:'bodySection',bodySection:{kind:'sermon',title:block,blocks:[]}}

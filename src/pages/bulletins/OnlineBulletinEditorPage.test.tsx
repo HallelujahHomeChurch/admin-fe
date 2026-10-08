@@ -19,6 +19,45 @@ const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:v
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('uses matching immutable base evidence for merged draft review without changing content',async()=>{
+    const next=structuredClone(state)
+    next.local!.revision=3;next.incomingRevision=null;next.local!.document.sourcePageCount=8
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true}]
+    const original=structuredClone(next.local!.document)
+    const body=original.components[0]!
+    if(body.type!=='bodySection')throw new Error('fixture')
+    body.bodySection.blocks[0]!.sentences[0]={...body.bodySection.blocks[0]!.sentences[0]!,source:{page:7,box:{x:.1,y:.1,width:.8,height:.1}}}
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',revision:1,document:original})
+    renderPage();await findTextEditor('Original paragraph')
+    fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
+    expect(await screen.findByText(/Source pages: 7/)).toBeVisible()
+    expect(api.getOnlineBulletinRevision).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},1,expect.any(AbortSignal))
+    expect(JSON.stringify(next.local!.document)).not.toContain('"source"')
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('reports a source evidence read failure and retries through the existing state reload',async()=>{
+    const next=structuredClone(state);next.local!.revision=3;next.incomingRevision=null
+    api.getOnlineBulletinState.mockImplementation(async()=>structuredClone(next))
+    api.getOnlineBulletinRevision.mockRejectedValueOnce(new Error('network')).mockResolvedValue({documentId:'document',revision:1,document:next.local!.document})
+    renderPage();await findTextEditor('Original paragraph')
+    const alert=await screen.findByRole('alert')
+    fireEvent.click(within(alert).getByRole('button',{name:'Retry'}))
+    await waitFor(()=>expect(api.getOnlineBulletinRevision).toHaveBeenCalledTimes(2))
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+  })
+  it('aborts a source evidence request when leaving the edition',async()=>{
+    const next=structuredClone(state);next.local!.revision=3;next.incomingRevision=null
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    api.getOnlineBulletinRevision.mockImplementation(()=>new Promise(()=>{}))
+    renderPage();await findTextEditor('Original paragraph')
+    await waitFor(()=>expect(api.getOnlineBulletinRevision).toHaveBeenCalledOnce())
+    const signal=api.getOnlineBulletinRevision.mock.calls[0]![2] as AbortSignal
+    fireEvent.click(screen.getByText('Other page'))
+    await screen.findByRole('heading',{name:'Other'})
+    expect(signal.aborted).toBe(true)
+  })
   it('does not locate a paragraph deleted from the unsaved draft',async()=>{
     const next=structuredClone(state)
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true}]
