@@ -99,6 +99,10 @@
 @container (max-width:767px) { .online-review-workspace { grid-template-columns:1fr; } .online-header-actions { width:100%; } .online-header-actions > button { flex:1; } .online-editor-header h1 { font-size:1.1rem; } .online-style-fields { grid-template-columns:1fr; } }
 .online-toolbar { justify-content:space-between; }
 .online-toolbar-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.online-candidate-notice,.online-historical-notice { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 16px; border:1px solid var(--color-line); border-radius:8px; background:var(--color-paper); }
+.online-candidate-notice > div { flex:1; min-width:200px; }
+.online-candidate-notice span { display:block; margin-top:4px; color:var(--color-muted); font-size:.875rem; }
+.online-historical-notice { justify-content:space-between; }
 .online-conversion { display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding:20px 0; border-top:1px solid var(--color-line); }
 .online-conversion-summary { flex:1; min-width:200px; }
 .online-conversion-summary h2 { font-size:1rem; margin:0 0 6px; }

@@ -4,10 +4,10 @@ import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {blockText,canConfirm,componentSourcePages,reviewKey,uniqueIssues,type ReviewIssue} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
-export function ReviewIssueList({issues,document,currentComponents,accepted,onAccept,onSelect,onSourcePage,disabled}:{issues:ReviewIssue[];document:OnlineBulletinDocument;currentComponents?:OnlineBulletinDocument['components'];accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string,sentenceId?:string,blockId?:string)=>void;onSourcePage?:(page:number)=>void;disabled:boolean}) {
+export function ReviewIssueList({issues,document,currentComponents,accepted,onAccept,onSelect,onSourcePage,disabled}:{issues:ReviewIssue[];document?:OnlineBulletinDocument;currentComponents?:OnlineBulletinDocument['components'];accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string,sentenceId?:string,blockId?:string)=>void;onSourcePage?:(page:number)=>void;disabled:boolean}) {
   const c=useOnlineCopy(),root=useRef<HTMLDivElement>(null)
-  const components=currentComponents??document.components
-  const blocks=bulletinBlocks({components}),sourceBlocks=bulletinBlocks(document)
+  const components=currentComponents??document?.components??[]
+  const blocks=bulletinBlocks({components}),sourceBlocks=document?bulletinBlocks(document):[]
   const groups=new Map<string,ReviewIssue[]>()
   for(const issue of uniqueIssues(issues))groups.set(issue.code,[...(groups.get(issue.code)??[]),issue])
   let reviewIndex=0
@@ -18,7 +18,7 @@ export function ReviewIssueList({issues,document,currentComponents,accepted,onAc
     const key=reviewKey(issue),waivable=canConfirm([issue],true,true)
     const matches=(entry:typeof blocks[number])=>(!issue.componentId||entry.componentId===issue.componentId)&&(!issue.blockId||entry.block.id===issue.blockId)&&(!issue.sentenceId||entry.block.sentences.some(sentence=>sentence.id===issue.sentenceId))
     const evidence=issue.componentId||issue.blockId||issue.sentenceId?blocks.filter(matches):[]
-    const pages=issue.sourcePage?[issue.sourcePage]:issue.blockId||issue.sentenceId?[...new Set(sourceBlocks.filter(matches).flatMap(entry=>entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId).flatMap(sentence=>sentence.source?[sentence.source.page]:[])))]:issue.componentId?componentSourcePages(document,issue.componentId):[]
+    const pages=issue.sourcePage?[issue.sourcePage]:issue.blockId||issue.sentenceId?[...new Set(sourceBlocks.filter(matches).flatMap(entry=>entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId).flatMap(sentence=>sentence.source?[sentence.source.page]:[])))]:issue.componentId&&document?componentSourcePages(document,issue.componentId):[]
     const evidenceComponent=evidence[0]?.componentId
     const componentId=issue.componentId??(evidence.every(entry=>entry.componentId===evidenceComponent)?evidenceComponent:undefined)
     const component=components.find(component=>component.id===componentId)
