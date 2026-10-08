@@ -3978,7 +3978,7 @@ textarea:focus-visible {
 .membership-admission-options legend { margin-bottom: 8px; font-weight: 650; }
 .membership-admission-options p { margin: 0; }
 
-.media-sync-meeting-remove { width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; }
+.media-sync-chip-remove { width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; }
 .media-sync-quick-window { margin: 0; color: var(--color-muted); font-size: 13px; }
 
 .user-access-tabs { display: flex; gap: 1.25rem; }

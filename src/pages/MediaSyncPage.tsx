@@ -672,7 +672,7 @@ function MediaSyncDetail({
               onDirtyChange={dirty => onDirtyChange('retention', dirty)}
               onChange={onRetentionChange}
             />
-            <p className="media-sync-retention-notice">{messages.retentionCleanupInactive}</p>
+            <p className="media-sync-retention-notice">{messages.retentionCleanupPolicy}</p>
           </div>
           </Card.Content>
         </Card>
@@ -746,7 +746,7 @@ function MediaSyncDetail({
                       confirmVariant="danger"
                       description={subjectLabel}
                       title={messages.revoke}
-                      trigger={<Button aria-label={`${messages.revoke} ${subjectLabel}`} className="mobile-icon-action" size="sm" variant="ghost"><X size={14} aria-hidden="true" /><span className="mobile-action-label">{messages.revoke}</span></Button>}
+                      trigger={<Button aria-label={`${messages.revoke} ${subjectLabel}`} className="media-sync-chip-remove" size="sm" variant="ghost"><X size={14} aria-hidden="true" /></Button>}
                       onConfirm={() => onRevokeAcl(item, acl.id)}
                     />
                   </li>

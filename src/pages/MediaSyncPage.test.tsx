@@ -297,7 +297,7 @@ describe('MediaSyncPage', () => {
       .getByRole('spinbutton', { name: 'retentionDays' })
       .closest('.media-sync-retention-section')
     expect(retentionSection).toHaveClass('media-sync-retention-section--bound')
-    expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
+    expect(within(bindingCard).getByText('retentionCleanupPolicy')).toBeInTheDocument()
     const aclList = within(aclCard).getByRole('list')
     expect(aclList.closest('.media-sync-acl-chips')).not.toBeNull()
     const userChip = await within(aclList).findByRole('listitem', {
@@ -400,7 +400,7 @@ describe('MediaSyncPage', () => {
     await userEvent.type(input, '7')
 
     expect(screen.getByText('retentionReductionWarning')).toBeInTheDocument()
-    expect(screen.getByText('retentionCleanupInactive')).toBeInTheDocument()
+    expect(screen.getByText('retentionCleanupPolicy')).toBeInTheDocument()
   })
 
   it('resets an unsaved retention value when directly switching to another same-retention collection', async () => {
@@ -563,6 +563,8 @@ describe('MediaSyncPage', () => {
 
     renderPage('/operations/media-sync/collection-1')
     const revokeButton = await screen.findByRole('button', { name: `revoke ${role.displayName}` })
+    expect(revokeButton).toHaveTextContent(/^$/)
+    expect(revokeButton).toHaveClass('media-sync-chip-remove')
     expect(screen.queryByText(role.id)).not.toBeInTheDocument()
     await userEvent.click(revokeButton)
     await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
