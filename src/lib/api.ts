@@ -103,7 +103,7 @@ export type DSRExecution = {
   action: DSRAction
   status: DSRExecutionStatus
   attempt_count: number
-  result_summary: { coverage_state?: 'complete' | 'partial' | 'unavailable'; review_outcome?: 'no_records' | 'fulfilled' | 'retained' | 'out_of_scope' | 'unresolved'; record_count?: number; checksum?: string; reason_codes?: string[]; review_scope?: string; public_response?: string; supplement?: string }
+  result_summary: { required_datasets?: string[]; covered_datasets?: string[]; coverage_state?: 'complete' | 'partial' | 'unavailable'; review_outcome?: 'no_records' | 'fulfilled' | 'retained' | 'out_of_scope' | 'unresolved'; record_count?: number; checksum?: string; reason_codes?: string[]; review_scope?: string; public_response?: string; supplement?: string }
   last_error_code?: string
   started_at?: string
   completed_at?: string

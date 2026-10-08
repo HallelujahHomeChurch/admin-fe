@@ -117,16 +117,19 @@ describe('MediaSyncPage', () => {
     ])
   })
 
-  it('cross-links linked meetings and their next quick sync window', async () => {
+  it('shows compact linked meetings and one collection quick sync window', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false })))
     operationsApi.listMeetings.mockResolvedValue([{ id: 'meeting-1', key: 'sunday', name: 'Sunday Service' }])
-    operationsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'], nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } })
+    operationsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'], status: 'active', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T04:00:00Z', status: 'scheduled' } })
     operationsApi.listPublicMeetings.mockResolvedValue([{ key: 'sunday', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } }])
 
     renderPage('/operations/media-sync/collection-1')
 
     const card = (await screen.findByRole('heading', { name: 'linkedMeetings' })).closest('.media-sync-card') as HTMLElement
-    expect(within(card).getByRole('link', { name: 'Sunday Service' })).toHaveAttribute('href', '/operations/meetings/meeting-1')
+    expect(await within(card).findByRole('button', { name: 'remove Sunday Service' })).toBeInTheDocument()
+    expect(within(card).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(card).queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(within(card).queryByRole('checkbox')).not.toBeInTheDocument()
     expect(card).toHaveTextContent('mediaSyncQuickWindow')
     expect(operationsApi.listPublicMeetings).not.toHaveBeenCalled()
     expect(card).toHaveTextContent('2026')
@@ -294,7 +297,7 @@ describe('MediaSyncPage', () => {
       .getByRole('spinbutton', { name: 'retentionDays' })
       .closest('.media-sync-retention-section')
     expect(retentionSection).toHaveClass('media-sync-retention-section--bound')
-    expect(within(bindingCard).getByText('retentionCleanupInactive')).toBeInTheDocument()
+    expect(within(bindingCard).getByText('retentionCleanupPolicy')).toBeInTheDocument()
     const aclList = within(aclCard).getByRole('list')
     expect(aclList.closest('.media-sync-acl-chips')).not.toBeNull()
     const userChip = await within(aclList).findByRole('listitem', {
@@ -397,7 +400,7 @@ describe('MediaSyncPage', () => {
     await userEvent.type(input, '7')
 
     expect(screen.getByText('retentionReductionWarning')).toBeInTheDocument()
-    expect(screen.getByText('retentionCleanupInactive')).toBeInTheDocument()
+    expect(screen.getByText('retentionCleanupPolicy')).toBeInTheDocument()
   })
 
   it('resets an unsaved retention value when directly switching to another same-retention collection', async () => {
@@ -415,6 +418,11 @@ describe('MediaSyncPage', () => {
     await userEvent.type(input, '7')
 
     await act(async () => router.navigate('/operations/media-sync/collection-2'))
+    const warning = await screen.findByRole('alertdialog')
+    await userEvent.click(within(warning).getByRole('button', {name:'keepEditing'}))
+    expect(input).toHaveValue(7)
+    await act(async () => router.navigate('/operations/media-sync/collection-2'))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name:'discardChanges'}))
 
     expect(await screen.findByRole('heading', { name: 'Youth media', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('spinbutton', { name: 'retentionDays' })).toHaveValue(14)
@@ -474,6 +482,7 @@ describe('MediaSyncPage', () => {
     await userEvent.type(input, '30')
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await userEvent.click(screen.getByRole('link', { name: 'back' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name:'discardChanges'}))
 
     backendRetentionDays = 30
     await act(async () => pending.resolve({
@@ -554,6 +563,8 @@ describe('MediaSyncPage', () => {
 
     renderPage('/operations/media-sync/collection-1')
     const revokeButton = await screen.findByRole('button', { name: `revoke ${role.displayName}` })
+    expect(revokeButton).toHaveTextContent(/^$/)
+    expect(revokeButton).toHaveClass('media-sync-chip-remove')
     expect(screen.queryByText(role.id)).not.toBeInTheDocument()
     await userEvent.click(revokeButton)
     await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
@@ -874,6 +885,20 @@ function managedCollection(acls: ReturnType<typeof acl>[]) {
     pendingBinding: null,
   }
 }
+
+it('keeps a collection name draft on cancelled modal dismissal', async()=>{
+ vi.spyOn(MediaSyncApi.prototype,'listAllCollections').mockResolvedValue([])
+ renderPage()
+ await userEvent.click(await screen.findByRole('button',{name:'createFirstMediaCollection'}))
+ const name=screen.getByRole('textbox',{name:'mediaCollectionName'})
+ await userEvent.type(name,'Unsaved collection')
+ await userEvent.keyboard('{Escape}')
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'keepEditing'}))
+ expect(name).toHaveValue('Unsaved collection')
+ await userEvent.click(screen.getByRole('button',{name:'cancel'}))
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'discardChanges'}))
+ expect(screen.queryByRole('textbox',{name:'mediaCollectionName'})).not.toBeInTheDocument()
+})
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })

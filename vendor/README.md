@@ -1,14 +1,12 @@
-# Local service preview clients
+# Local service preview client
 
-These tarballs are generated from the isolated `frontend-platform` admin-service-20261005/frontend-platform
-worktree using `pnpm --filter @hallelujahhomechurch/account-client build`,
-`pnpm --filter @hallelujahhomechurch/operations-client generate` and `build`,
-then `pnpm pack` in each package. They allow a reproducible feature preview
-without publishing a shared package or affecting existing releases.
+`operations-client-workflow-preview.tgz` is generated from the integrated
+`admin-service-20261005/frontend-platform` worktree by running the Operations
+client generate, build, and pack scripts. It includes current main contracts
+alongside the service roster contract. Account uses the normal registry package;
+there is no global Account override.
 
-The Account package is the current 1.0.32 workspace dependency; its implementation
-is unchanged by this feature. Replace both local references with the reviewed
-registry release during the later deployment PR sequence, regenerate the lock,
-and rerun the full Admin tests before merging that deployment change.
-
-The Operations preview archive is `operations-client-workflow-preview.tgz`.
+Before production deployment, publish the reviewed frontend-platform release,
+replace the Operations tarball dependency with that registry version, regenerate
+the lockfile, and rerun Admin verification. The archive is a reproducible review
+artifact, not a published package.

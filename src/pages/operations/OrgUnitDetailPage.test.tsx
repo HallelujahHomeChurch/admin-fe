@@ -1,14 +1,15 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 
 import { useAuth } from '../../auth/auth-context'
+import { useLocale } from '../../preferences/locale-context'
 import { OrgUnitDetailPage } from './OrgUnitDetailPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: vi.fn(() => ({ locale: 'en', messages: { discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } })) }))
 
 const operationsApi = {
   getChurchUnit: vi.fn(), listChurchUnits: vi.fn(), listCurrentUnitMembers: vi.fn(), listUnitResponsibilities: vi.fn(),
@@ -18,7 +19,7 @@ const operationsApi = {
 }
 
 function mount(path = '/memberships/organization-units/church') {
-  return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/memberships/organization-units/:orgUnitId" element={<OrgUnitDetailPage />} /></Routes></MemoryRouter>)
+  return render(<RouterProvider router={createMemoryRouter([{ path: "/memberships/organization-units/:orgUnitId", element: <OrgUnitDetailPage /> }], { initialEntries: [path] })} />)
 }
 
 beforeEach(() => {
@@ -198,4 +199,63 @@ it('keeps editing open and names a partial responsibility failure', async () => 
   await userEvent.click(within(settings).getByRole('button', { name: 'Save' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save responsible people')
   expect(within(settings).getByRole('textbox', { name: 'Name' })).toBeInTheDocument()
+})
+
+it('saves a Traditional bulletin and video-only delegated unit policy', async () => {
+ operationsApi.getChurchUnit.mockResolvedValue({id:'church',kind:'church',name:'Taipei Church',status:'active',version:1,inheritsGrantableEntitlements:false,grantableEntitlementCodes:['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'],effectiveGrantableEntitlementCodes:['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access']})
+ mount()
+ await userEvent.click(await screen.findByRole('button',{name:'Unit settings'}))
+ const policy = screen.getByRole('group',{name:'Grantable access'})
+ await userEvent.click(within(policy).getByRole('switch',{name:'Simplified Chinese bulletin'}))
+ await userEvent.click(within(policy).getByRole('switch',{name:'English bulletin'}))
+ await userEvent.click(within(policy).getByRole('switch',{name:'Member videos'}))
+ await userEvent.click(screen.getByRole('button',{name:'Save'}))
+ await waitFor(()=>expect(operationsApi.updateChurchUnit).toHaveBeenCalledWith('church',1,expect.objectContaining({grantableEntitlementCodes:['bulletin.general.zh-Hant.access','video.meeting-recordings.access']})))
+})
+
+it('restores inherited defaults without sending custom codes', async () => {
+ operationsApi.listChurchUnits.mockResolvedValue([{id:'parent',kind:'church',name:'Parent',status:'active',version:1,inheritsGrantableEntitlements:false,grantableEntitlementCodes:['video.meeting-recordings.access'],effectiveGrantableEntitlementCodes:['video.meeting-recordings.access']}])
+ operationsApi.getChurchUnit.mockResolvedValue({id:'church',parentId:'parent',kind:'family',name:'Family',status:'active',version:1,inheritsGrantableEntitlements:false,grantableEntitlementCodes:[],effectiveGrantableEntitlementCodes:[]})
+ mount()
+ await userEvent.click(await screen.findByRole('button',{name:'Unit settings'}))
+ await userEvent.click(screen.getByRole('switch',{name:'Inherit from parent'}))
+ expect(screen.getByRole('switch',{name:'Member videos'})).toBeChecked()
+ await userEvent.click(screen.getByRole('button',{name:'Save'}))
+ await waitFor(()=>expect(operationsApi.updateChurchUnit).toHaveBeenCalledWith('church',1,{kind:'family',name:'Family',parentId:'parent',inheritsGrantableEntitlements:true}))
+})
+
+it('keeps unit settings when close is cancelled and releases protection after discarding', async () => {
+  mount()
+  await userEvent.click(await screen.findByRole('button', { name: 'Unit settings' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' draft')
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!)
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Taipei Church draft')
+  await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!)
+  await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+  expect(screen.queryByRole('dialog', { name: 'Unit settings' })).not.toBeInTheDocument()
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+})
+
+it('retains unsaved unit fields after a failed save reloads confirmed server data', async () => {
+  operationsApi.updateChurchUnit.mockRejectedValueOnce(new Error('unavailable'))
+  mount()
+  await userEvent.click(await screen.findByRole('button', { name: 'Unit settings' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' draft')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('alert')
+  await waitFor(() => expect(operationsApi.getChurchUnit).toHaveBeenCalledTimes(2))
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Taipei Church draft')
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+})
+
+it('keeps organization settings while the UI language changes', async () => {
+  mount()
+  await userEvent.click(await screen.findByRole('button', { name: 'Unit settings' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' draft')
+  vi.mocked(useLocale).mockReturnValue({ locale: 'zh-Hant', messages: { discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } } as never)
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), '!')
+  expect(screen.getByRole('textbox', { name: '名稱' })).toHaveValue('Taipei Church draft!')
+  expect(operationsApi.getChurchUnit).toHaveBeenCalledTimes(1)
 })

@@ -1,12 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../../auth/auth-context'
 import { ResourceListPage } from './ResourceListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: { discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } }) }))
 
 const operationsApi = {
   listOperationsResources: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), createOperationsResource: vi.fn(),
@@ -28,7 +29,7 @@ beforeEach(() => {
 })
 
 it('manages reservation settings and maintenance only for resource editors', async () => {
-  render(<ResourceListPage />)
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
   await waitFor(() => expect(operationsApi.getResourceReservationSettings).toHaveBeenCalledWith('resource-1'))
   expect(await screen.findByText('Floor repair')).toBeInTheDocument()
@@ -44,7 +45,7 @@ it('manages reservation settings and maintenance only for resource editors', asy
 })
 
 it('shows scoped resources and creates a venue through Operations', async () => {
-  render(<ResourceListPage />)
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
   expect(await screen.findByText('Sanctuary')).toBeInTheDocument()
   expect(operationsApi.listChurchUnits).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Add resource' }))
@@ -54,4 +55,27 @@ it('shows scoped resources and creates a venue through Operations', async () => 
   await userEvent.click(await screen.findByRole('option', { name: 'Main Church' }))
   await userEvent.click(screen.getByRole('button', { name: 'Create resource' }))
   await waitFor(() => expect(operationsApi.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ key: 'classroom', name: 'Classroom', churchUnitId: 'unit-1' }), expect.any(String)))
+})
+
+it('protects unfinished maintenance without guarding immediately persisted settings', async () => {
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
+  await screen.findByLabelText('Maintenance reason')
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Reservations enabled' }))
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  await userEvent.type(screen.getByLabelText('Maintenance reason'), 'Unfinished')
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+})
+
+it('confirms cancellation of a new resource and clears only its draft', async () => {
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Add resource' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Draft resource')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Draft resource')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+  expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
 })

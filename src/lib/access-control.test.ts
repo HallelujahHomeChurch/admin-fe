@@ -7,7 +7,7 @@ const profile = (permissions: string[] = []) => ({ id: '1', email: 'a@example.te
 const scoped = (role: 'church_membership_manager' | 'meeting_manager' | 'resource_manager' | 'reservation_approver'): OperationsAccessState => ({
   status: 'available',
   snapshot: {
-    memberDetailsEligible:false,
+    memberDetailsEligible: false,
     memberships: [],
     entitlements: [],
     responsibilities: [],
@@ -23,7 +23,7 @@ const scoped = (role: 'church_membership_manager' | 'meeting_manager' | 'resourc
 const responsible = (): OperationsAccessState => ({
   status: 'available',
   snapshot: {
-    memberDetailsEligible:false,
+    memberDetailsEligible: false,
     memberships: [],
     entitlements: [],
     orgRoles: [],
@@ -51,6 +51,7 @@ describe('canonical Admin access control', () => {
       '/content/news': 'cms:news:read',
       '/content/bulletins': 'cms:bulletins:read',
       '/content/bulletins/investigations': 'cms:bulletins:investigate',
+      '/content/recordings/investigations': 'cms:recordings:investigate',
       '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
       '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
       '/operations/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },

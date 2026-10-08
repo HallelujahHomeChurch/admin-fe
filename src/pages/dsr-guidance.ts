@@ -2,6 +2,8 @@ import type { DSRRequest, DSRChecklistItemInput } from '../lib/api'
 import { tw2s } from '../lib/zh-hans'
 
 const english = {
+ datasetConfirmed: 'Confirmed', datasetPending: 'Not confirmed', readerCoverageRequired: 'Reader dataset coverage needs verification',
+ datasets: { bulletin_watermark_receipt: 'PDF receipts', bulletin_watermark_investigation: 'Watermark investigations', online_reader_receipt: 'Reader receipts', online_reader_validation: 'Offline validations', bulletin_reader_highlight: 'Sentence highlights', bulletin_reader_note: 'Private notes', bulletin_reader_progress: 'Reading progress', bulletin_reader_migration_state: 'Revision migration and conflicts', bulletin_reader_processed_mutation: 'Processed offline operations' },
  followUpNext: 'Review the new handoff or applicant reply in the case history.',
  followUpFilter: 'New handoff or reply', acknowledgeFollowUp: 'Acknowledge handoff or reply', followUpHelp: 'Review the latest assignment or applicant reply in the case history, then acknowledge it. This only clears the follow-up reminder; it does not approve, finish, or notify anyone.',
  profileUnavailable: 'Current Account profile is unavailable. Your draft is preserved; load the latest available case before applying a change.',
@@ -59,6 +61,8 @@ const english = {
  owners: { account: 'Account', engagement: 'Subscriptions', notification: 'Message delivery', operations: 'Membership and organizations', asset: 'Files', website_watermark: 'Personalized bulletins', website_manual: 'Manual website review' },
 }
 const traditional = {
+ datasetConfirmed: '已確認', datasetPending: '尚未確認', readerCoverageRequired: '週報閱讀器資料涵蓋範圍尚待核對',
+ datasets: { bulletin_watermark_receipt: 'PDF 領取紀錄', bulletin_watermark_investigation: '浮水印調查', online_reader_receipt: '線上閱讀領取紀錄', online_reader_validation: '離線授權驗證', bulletin_reader_highlight: '句子標註', bulletin_reader_note: '私人筆記', bulletin_reader_progress: '閱讀進度', bulletin_reader_migration_state: '版本移轉與衝突', bulletin_reader_processed_mutation: '已處理離線操作' },
  followUpNext: '有新交接或補件回覆，請查看案件紀錄。',
  followUpFilter: '新交接或補件回覆', acknowledgeFollowUp: '確認已查看交接或回覆', followUpHelp: '請查看案件紀錄中的最新交接或申請人回覆，再確認已查看。這只清除待跟進提示，不會核准、結案或發送通知。',
  profileUnavailable: '目前無法取得帳號資料。草稿已保留，請先重新讀取可用的最新案件再套用變更。',

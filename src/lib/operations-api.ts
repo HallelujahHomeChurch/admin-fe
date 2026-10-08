@@ -19,7 +19,9 @@ export type Member = Schemas['Member']
 export type MemberView = Schemas['MemberView']
 export type MemberBatchInput = Schemas['MemberBatchInput']
 export type MemberBatchResult = Schemas['MemberBatchResult']
-export type JoinCandidatePage = Schemas['JoinCandidatePage']
+export type EntitlementCode = Schemas['ManagedEntitlementBatchInput']['entitlementCode']
+// Additive admission projection, compatible with the currently published SDK.
+export type JoinCandidatePage = Schemas['JoinCandidatePage'] & { grantableEntitlementCodes?: EntitlementCode[] }
 export type UnitMemberPage = Schemas['UnitMemberPage']
 export type ChurchMembership = Schemas['ChurchMembership']
 export type OrgMembership = Schemas['OrgMembership']
@@ -127,9 +129,10 @@ export class OperationsApi {
     }))
   }
 
-  admitChurchUnitMembers(id: string, accountUserIds: string[], key: string) {
+  admitChurchUnitMembers(id: string, accountUserIds: string[], key: string, entitlementCodes?: EntitlementCode[]) {
+    const body = { accountUserIds, ...(entitlementCodes?.length ? { entitlementCodes } : {}) }
     return unwrap<MemberBatchResult[]>(this.client.raw.POST('/api/admin/operations/org-units/{id}/members/batch', {
-      params: { path: { id }, header: { 'Idempotency-Key': key } }, body: { accountUserIds },
+      params: { path: { id }, header: { 'Idempotency-Key': key } }, body,
     }))
   }
 

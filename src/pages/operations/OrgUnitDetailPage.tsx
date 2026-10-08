@@ -1,4 +1,4 @@
-import { AlertDialog, Button, DataTableFrame, Dialog, Field, PaginationBar, SearchableSelect, Select } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DataTableFrame, Dialog, Field, PaginationBar, SearchableSelect, Select, Switch } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import { canAssignResponsibility, canManageRoster, canManageStructure, isDescendant } from '../../lib/membership-access'
 import type { ChurchUnit, MemberView, UnitResponsibility } from '../../lib/operations-api'
+import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 import { OrgUnitDeleteAction } from './OrgUnitDeleteAction'
 
@@ -27,12 +28,24 @@ const copy = {
   ko: { removeError: '이 소속을 해제하지 못했습니다. 다시 시도하세요.', endMembership: '이 사람의 {church} 회원 자격을 종료할까요?', invalidEmail: '올바른 Email 주소를 입력하세요.', nameSaveFailed: '이름을 저장하지 못했습니다. 현재 데이터를 다시 불러왔습니다.', responsibilitySaveFailed: '담당자를 저장하지 못했습니다. 확인된 데이터를 다시 불러왔습니다.', church: '교회', scope: '관리 범위', type: '유형', all: '전체', addMember: '회원', addUnit: '조직', edit: '편집', searchAccount: 'HHC 계정 검색', join: '회원 추가', completed: '추가됨', failed: '실패', searchFailed: '계정을 검색하지 못했습니다', previous: '이전', next: '다음', already: '이미 소속됨', transfer: '교회 이전 필요', back: '뒤로', family: '가족', small_group: '소그룹', fellowship: '교제 모임', member: '회원', responsibility: '담당자', name: '이름', parent: '상위 조직', people: '담당자', status: '상태', active: '사용 중', archived: '보관됨', empty: '데이터가 없습니다.', assign: '담당자 지정', target: '조직 단위', manage: '조직 설정', save: '저장', archive: '보관', restore: '복원', delete: '영구 삭제', deleteHelp: '사용 기록이나 관련 데이터가 없는 조직만 영구 삭제할 수 있습니다.', revoke: '해제', cancel: '취소', actions: '작업', loadError: '조직 단위를 불러올 수 없습니다.', retry: '다시 시도' },
 } as const
 
+const grantCodes: ChurchUnit['grantableEntitlementCodes'] = ['bulletin.general.zh-Hant.access', 'bulletin.general.zh-Hans.access', 'bulletin.general.en.access', 'video.meeting-recordings.access']
+const policyCopy = {
+ 'zh-Hant': {title:'可授予項目',help:'未自訂的下級沿用上級；既有成員授權不會自動撤銷。', inheritPolicy: '沿用上級設定',effective:'有效授予項目',empty:'目前沒有可授予項目。',items:['繁體週報下載','簡體週報下載','英語週報下載','影音專區觀看']},
+ 'zh-Hans': {title:'可授予项目',help:'未自定义的下级沿用上级；现有成员授权不会自动撤销。', inheritPolicy: '沿用上级设置',effective:'有效授予项目',empty:'目前没有可授予项目。',items:['繁体周报下载','简体周报下载','英语周报下载','影音专区观看']},
+ en: {title:'Grantable access',help:'Unconfigured children inherit their parent; existing member access is not automatically revoked.', inheritPolicy: 'Inherit from parent',effective:'Effective grantable access',empty:'No access can currently be granted.',items:['Traditional Chinese bulletin','Simplified Chinese bulletin','English bulletin','Member videos']},
+ ja: {title:'付与できるアクセス',help:'未設定の下位組織は上位から継承します。既存のアクセスは自動解除されません。', inheritPolicy: '上位組織から継承',effective:'有効な付与範囲',empty:'現在付与できるアクセスはありません。',items:['繁体字週報','簡体字週報','英語週報','会員向け動画']},
+ ko: {title:'부여 가능한 접근 권한',help:'설정하지 않은 하위 조직은 상위를 상속합니다. 기존 접근 권한은 자동 해제되지 않습니다.', inheritPolicy: '상위 설정 상속',effective:'유효한 부여 범위',empty:'현재 부여 가능한 권한이 없습니다.',items:['번체 중국어 주보','간체 중국어 주보','영어 주보','회원 영상']},
+} as const
+
 export function OrgUnitDetailPage() {
   const { orgUnitId = '' } = useParams()
   const { operationsAccess, operationsApi, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
   const tableLabels = tableCopy[locale]
+  const searchErrorRef = useRef(tableLabels.searchBroad)
+  useEffect(() => { searchErrorRef.current = tableLabels.searchBroad }, [tableLabels.searchBroad])
+  const policyLabels = policyCopy[locale]
   const [searchParams, setSearchParams] = useSearchParams()
   const [root, setRoot] = useState<ChurchUnit | null>(null)
   const [units, setUnits] = useState<ChurchUnit[]>([])
@@ -52,6 +65,9 @@ export function OrgUnitDetailPage() {
   const [draftName, setDraftName] = useState('')
   const [draftEmail, setDraftEmail] = useState('')
   const [draftParentId, setDraftParentId] = useState('')
+  const [draftCodes,setDraftCodes] = useState<ChurchUnit['grantableEntitlementCodes']>([])
+  const [draftInherits,setDraftInherits] = useState(false)
+  const [saving,setSaving] = useState(false)
   const [error, setError] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [finalBinding, setFinalBinding] = useState<{ id: string; version: number } | null>(null)
@@ -67,7 +83,7 @@ export function OrgUnitDetailPage() {
   const scopedOnly = !hasPermission(profile, 'memberships:read')
   const scoped = useMemo(() => operationsAccess.status === 'available' ? { responsibilities: operationsAccess.snapshot.responsibilities, grants: operationsAccess.snapshot.orgRoles } : { responsibilities: [], grants: [] }, [operationsAccess])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preserveDraft = false) => {
     const sequence = ++loadSequence.current
     setError(false); setLoading(true)
     try {
@@ -76,7 +92,7 @@ export function OrgUnitDetailPage() {
       let nextSearchError = ''
       const [memberPage, nextResponsibilities] = await Promise.all([
         Array.from(q).length === 1 || typeFilter === 'unit' ? Promise.resolve({ items: [] as MemberView[], nextPage: 0 }) : operationsApi.listCurrentUnitMembers(nextRoot.id, page, q || undefined, undefined, undefined).catch((error: unknown) => {
-          if (error instanceof OperationsApiError && error.code === 'search_too_broad') { nextSearchError = tableLabels.searchBroad; return { items: [] as MemberView[], nextPage: 0 } }
+          if (error instanceof OperationsApiError && error.code === 'search_too_broad') { nextSearchError = searchErrorRef.current; return { items: [] as MemberView[], nextPage: 0 } }
           throw error
         }),
         operationsApi.listUnitResponsibilities({ orgUnitId: nextRoot.id, status: 'active', limit: 100 }),
@@ -86,9 +102,11 @@ export function OrgUnitDetailPage() {
       const extraNames = await Promise.allSettled(extraResponsibleMembers.map((id) => operationsApi.getMember(id)))
       if (sequence !== loadSequence.current) return
       setResponsibleMemberNames(new Map(extraNames.flatMap((result, index) => result.status === 'fulfilled' ? [[extraResponsibleMembers[index], result.value.account?.displayName || result.value.account?.email || extraResponsibleMembers[index]] as const] : [])))
-      setRoot(nextRoot); setUnits(nextUnits); setMembers(memberPage.items); setNextPage(memberPage.nextPage ?? 0); setResponsibilities(nextResponsibilities); setDraftName(nextRoot.name); setDraftEmail(nextRoot.email ?? ''); setDraftParentId(nextRoot.parentId ?? ''); setSearchError(nextSearchError)
+      setRoot(nextRoot); setUnits(nextUnits); setMembers(memberPage.items); setNextPage(memberPage.nextPage ?? 0); setResponsibilities(nextResponsibilities);
+      if (!preserveDraft) { setDraftName(nextRoot.name); setDraftEmail(nextRoot.email ?? ''); setDraftParentId(nextRoot.parentId ?? ''); setDraftCodes(nextRoot.inheritsGrantableEntitlements ? nextRoot.effectiveGrantableEntitlementCodes ?? [] : nextRoot.grantableEntitlementCodes ?? []); setDraftInherits(nextRoot.inheritsGrantableEntitlements ?? false) }
+      setSearchError(nextSearchError)
     } catch { if (sequence === loadSequence.current) setError(true) } finally { if (sequence === loadSequence.current) setLoading(false) }
-  }, [operationsApi, orgUnitId, page, q, tableLabels.searchBroad, typeFilter])
+  }, [operationsApi, orgUnitId, page, q, typeFilter])
   useEffect(() => { void load() }, [load])
 
   const directUnits = root ? units.filter((unit) => unit.parentId === root.id) : []
@@ -112,27 +130,37 @@ export function OrgUnitDetailPage() {
   const unitRows = directUnits.filter((unit) => typeFilter !== 'member' && matches(unit.name, q, locale))
   const memberRows = members
   const canEdit = root ? canManageStructure(administrator, globalManage, scoped, root, units) : false
+  const canEditPolicy = Boolean(root && typeof root.inheritsGrantableEntitlements === 'boolean' && Array.isArray(root.grantableEntitlementCodes) && (administrator || globalManage || scoped.responsibilities.some(({orgUnit}) => isDescendant(root.id,orgUnit.id,units))))
+  const parentPolicy = units.find(unit=>unit.id===draftParentId)?.effectiveGrantableEntitlementCodes ?? (root?.inheritsGrantableEntitlements && draftParentId === root.parentId ? root.effectiveGrantableEntitlementCodes : [])
+  const previewPolicy = draftInherits ? parentPolicy : draftCodes
+  const policyChanged = Boolean(root && canEditPolicy && (draftInherits !== root.inheritsGrantableEntitlements || (!draftInherits && JSON.stringify(draftCodes) !== JSON.stringify(root.grantableEntitlementCodes))))
   const canAddMember = root?.status === 'active' && (globalManage || administrator || canManageRoster(scoped, root.id, units))
   const canAddUnit = root?.status === 'active' && (root.kind === 'church' || root.kind === 'family') && (administrator || globalManage || scoped.grants.some((item) => item.role === 'church_membership_manager' && (item.orgUnit.id === root.id || isDescendant(root.id, item.orgUnit.id, units))))
   const churchId = root ? churchFor(root.id, units) : ''
   const parentOptions = root?.kind === 'small_group' ? units.filter((unit) => unit.id !== root.id && unit.status === 'active' && (unit.kind === 'church' || unit.kind === 'family') && churchFor(unit.id, units) === churchId) : []
 
+  const draftDirty = Boolean(editing && root && (draftName !== root.name || draftEmail !== (root.email ?? '') || draftParentId !== (root.parentId ?? '') || policyChanged || candidateId || removedResponsibilityIds.length))
+  const unsaved = useUnsavedChanges(draftDirty)
+  function closeEditor() { unsaved.confirmDiscard(() => { setEditing(false); setCandidateId(''); setCandidateQuery(''); setRemovedResponsibilityIds([]) }, draftDirty) }
+
   async function saveUnit() {
     if (!root || !draftName.trim()) return
     if (draftEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draftEmail.trim())) { setSaveError(labels.invalidEmail); return }
+    if (saving) return
+    setSaving(true)
     setSaveError('')
     let stage: 'name' | 'responsibility' = 'name'
     try {
-      if (draftName.trim() !== root.name || draftEmail.trim() !== (root.email ?? '') || draftParentId !== (root.parentId ?? '')) await operationsApi.updateChurchUnit(root.id, root.version, { kind: root.kind, name: draftName.trim(), ...(draftEmail.trim() ? { email: draftEmail.trim() } : {}), ...(root.description ? { description: root.description } : {}), ...(draftParentId ? { parentId: draftParentId } : {}) })
+      if (policyChanged || draftName.trim() !== root.name || draftEmail.trim() !== (root.email ?? '') || draftParentId !== (root.parentId ?? '')) await operationsApi.updateChurchUnit(root.id, root.version, { kind: root.kind, name: draftName.trim(), ...(policyChanged ? {inheritsGrantableEntitlements:draftInherits,...(!draftInherits ? {grantableEntitlementCodes:draftCodes} : {})} : {}), ...(draftEmail.trim() ? { email: draftEmail.trim() } : {}), ...(root.description ? { description: root.description } : {}), ...(draftParentId ? { parentId: draftParentId } : {}) })
       stage = 'responsibility'
       for (const item of activeResponsibilities.filter((item) => removedResponsibilityIds.includes(item.id))) await operationsApi.revokeUnitResponsibility(item.id, item.version)
       if (candidateId) await operationsApi.createUnitResponsibility({ memberId: candidateId, orgUnitId: root.id }, crypto.randomUUID())
       await load(); setEditing(false); setRemovedResponsibilityIds([]); setCandidateId(''); setCandidateQuery('')
-    } catch { setSaveError(stage === 'name' ? labels.nameSaveFailed : labels.responsibilitySaveFailed); await load() }
+    } catch { setSaveError(stage === 'name' ? labels.nameSaveFailed : labels.responsibilitySaveFailed); await load(true) } finally {setSaving(false)}
   }
   async function changeStatus(action: 'archive' | 'restore') {
     if (!root) return
-    try { await operationsApi.setChurchUnitStatus(root.id, root.version, action); await load() }
+    try { await operationsApi.setChurchUnitStatus(root.id, root.version, action); await load(true) }
     catch { setError(true) }
   }
   async function removeMemberBinding(member: MemberView) {
@@ -179,12 +207,12 @@ export function OrgUnitDetailPage() {
       <div className="organization-folder-title"><nav aria-label={labels.parent} className="organization-breadcrumb">{visibleBreadcrumbs.map((crumb, index) => <span className={visibleBreadcrumbs.length === 3 && index === 0 ? 'breadcrumb-desktop-only' : undefined} key={crumb.id || 'root'}>{index ? <span aria-hidden="true" className="breadcrumb-separator">›</span> : null}{index === visibleBreadcrumbs.length - 1 ? <span aria-current="page">{crumb.name}</span> : <Link to={crumb.id ? `/memberships/organization-units/${crumb.id}` : '/memberships/organization-units'}>{crumb.name}</Link>}</span>)}</nav>{activeResponsibilities.length ? <p className="organization-leaders">{labels.people}：{activeResponsibilities.map((item) => memberNames.get(item.memberId) ?? item.memberId).join('、')}</p> : null}</div>
       <div className="organization-folder-actions">
         <Select hideLabel label={labels.type} items={folderTypes.map((value) => ({ id: value, label: value === 'unit' ? tableLabels.unit : labels[value] }))} selectedKey={folderTypes.includes(typeFilter) ? typeFilter : 'all'} onSelectionChange={(key) => selectType(String(key) as FolderType)} />
-        {canEdit || responsibilityTargets.length ? <Button aria-label={labels.manage} variant="outline" onPress={() => { setDraftName(root?.name ?? ''); setDraftEmail(root?.email ?? ''); setDraftParentId(root?.parentId ?? ''); setSaveError(''); setEditing(true) }}><Pencil size={16} aria-hidden="true" /></Button> : null}
+        {canEdit || canEditPolicy || responsibilityTargets.length ? <Button aria-label={labels.manage} variant="outline" onPress={() => unsaved.confirmDiscard(() => { setDraftName(root?.name ?? ''); setDraftEmail(root?.email ?? ''); setDraftParentId(root?.parentId ?? ''); setDraftCodes(root?.inheritsGrantableEntitlements ? root.effectiveGrantableEntitlementCodes ?? [] : root?.grantableEntitlementCodes ?? []); setDraftInherits(root?.inheritsGrantableEntitlements ?? false); setSaveError(''); setEditing(true) })}><Pencil size={16} aria-hidden="true" /></Button> : null}
         {canAddMember ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/${orgUnitId}/members/new`}><Plus size={16} aria-hidden="true" />{labels.addMember}</Link> : null}
         {canAddUnit ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/new?parentId=${root?.id}`}><Plus size={16} aria-hidden="true" />{labels.addUnit}</Link> : null}
       </div>
     </header>
-    {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
+    {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => unsaved.confirmDiscard(() => void load())}>{labels.retry}</Button></div> : null}
     {searchError ? <p className="error-notice" role="alert">{searchError}</p> : null}
     {q && Array.from(q).length === 1 && memberVisible ? <p className="notice" role="status">{tableLabels.searchHint}</p> : null}
     <DataTableFrame className="cms-list-frame" footer={tableFooter}>
@@ -194,15 +222,20 @@ export function OrgUnitDetailPage() {
       {!loading && !(typeFilter !== 'member' && unitRows.length) && !(memberVisible && memberRows.length) ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
     </tbody></table>
     </DataTableFrame>
-    <Dialog isOpen={editing} onOpenChange={setEditing} title={labels.manage} closeLabel={labels.cancel}><div className="organization-settings-dialog">
+    <Dialog isOpen={editing} onOpenChange={open=>{if (!saving) { if (open) setEditing(true); else closeEditor() }}} title={labels.manage} closeLabel={labels.cancel}><div className="organization-settings-dialog">
       {canEdit ? <><Field isRequired label={labels.name} value={draftName} onChange={setDraftName} /><Field label={tableLabels.email} type="email" value={draftEmail} onChange={setDraftEmail} />{root?.kind === 'small_group' ? <Select label={labels.parent} items={parentOptions.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={draftParentId} onSelectionChange={(key) => setDraftParentId(String(key))} /> : null}</> : null}
+      {Array.isArray(root?.grantableEntitlementCodes) ? <fieldset disabled={saving} className="organization-responsibility-editor"><legend>{policyLabels.title}</legend><p className="muted-copy">{policyLabels.help}</p>
+        {root.parentId ? <Switch label={policyLabels.inheritPolicy} isSelected={draftInherits} isDisabled={saving || !canEditPolicy} onChange={setDraftInherits} /> : null}
+        {grantCodes.map((code,index)=><Switch key={code} label={policyLabels.items[index]} isSelected={previewPolicy.includes(code)} isDisabled={saving || !canEditPolicy || draftInherits} onChange={selected=>setDraftCodes(current=>selected?[...current,code]:current.filter(value=>value!==code))} />)}
+      </fieldset> : null}
       {responsibilityTargets.length ? <div className="organization-responsibility-editor"><SearchableSelect label={labels.member} placeholder={candidateId ? selectedCandidate?.account?.displayName || selectedCandidate?.account?.email || candidateId : labels.assign} inputValue={candidateQuery} onInputChange={setCandidateQuery} emptyText={candidateQuery.trim().length === 1 ? tableLabels.searchHint : candidateError || '—'} loadingText="…" isLoading={candidatesLoading} items={candidates.filter((member) => !activeResponsibilities.some((item) => item.memberId === member.id)).map((member) => ({ id: member.id, label: member.account?.displayName || member.account?.email || member.id, description: member.account?.email, section: 'user' as const }))} onSelectionChange={setCandidateId} /></div> : null}
       <div className="responsibility-chips">{activeResponsibilities.map((item) => <label key={item.id}><input type="checkbox" checked={!removedResponsibilityIds.includes(item.id)} onChange={() => setRemovedResponsibilityIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])} />{memberNames.get(item.memberId) ?? item.memberId}</label>)}</div>
       {saveError ? <p className="error-notice" role="alert">{saveError}</p> : null}
-      <div className="modal-actions"><Button variant="outline" onPress={() => setEditing(false)}>{labels.cancel}</Button><Button isDisabled={!draftName.trim()} onPress={() => void saveUnit()}>{labels.save}</Button></div>
+      <div className="modal-actions"><Button variant="outline" isDisabled={saving} onPress={closeEditor}>{labels.cancel}</Button><Button isDisabled={saving || !draftName.trim()} onPress={() => void saveUnit()}>{labels.save}</Button></div>
       {canEdit && root ? <div className="organization-dialog-danger">{root.status === 'active' ? <AlertDialog trigger={<Button variant="secondary"><Archive size={16} aria-hidden="true" />{labels.archive}</Button>} title={labels.archive} description={root.name} confirmLabel={labels.archive} cancelLabel={labels.cancel} onConfirm={() => changeStatus('archive')} /> : <Button variant="secondary" onPress={() => void changeStatus('restore')}><ArchiveRestore size={16} aria-hidden="true" />{labels.restore}</Button>}</div> : null}
     </div></Dialog>
     <Dialog isOpen={Boolean(finalBinding)} onOpenChange={(open) => { if (!open) setFinalBinding(null) }} title={labels.revoke} closeLabel={labels.cancel}><div className="organization-delete-dialog"><p>{labels.endMembership.replace('{church}', units.find((unit) => unit.id === churchId)?.name ?? labels.church)}</p>{finalBindingError ? <p className="error-notice" role="alert">{labels.removeError}</p> : null}<div className="modal-actions"><Button variant="outline" onPress={() => setFinalBinding(null)}>{labels.cancel}</Button><Button variant="danger" onPress={() => void endMembership()}>{labels.revoke}</Button></div></div></Dialog>
+    {unsaved.dialog}
   </section>
 }
 

@@ -2,6 +2,7 @@ import type { AdminMessages } from '../preferences/locale-context'
 
 export const canonicalRoleCodes = [
   'admin',
+  'recording_investigator',
   'page_settings_viewer', 'page_settings_editor', 'page_settings_publisher',
   'news_viewer', 'news_editor', 'news_publisher',
   'bulletin_viewer', 'bulletin_editor', 'bulletin_publisher', 'bulletin_investigator',
@@ -14,6 +15,7 @@ export const canonicalRoleCodes = [
 
 const roleMessageKeys = {
   admin: 'roleAdmin',
+  recording_investigator: 'roleRecordingInvestigator',
   page_settings_viewer: 'rolePageSettingsViewer', page_settings_editor: 'rolePageSettingsEditor', page_settings_publisher: 'rolePageSettingsPublisher',
   news_viewer: 'roleNewsViewer', news_editor: 'roleNewsEditor', news_publisher: 'roleNewsPublisher',
   bulletin_viewer: 'roleBulletinViewer', bulletin_editor: 'roleBulletinEditor', bulletin_publisher: 'roleBulletinPublisher', bulletin_investigator: 'roleBulletinInvestigator',
@@ -31,6 +33,7 @@ const roleMessageKeys = {
 
 const roleDescriptionMessageKeys = {
   admin: 'roleAdminDescription',
+  recording_investigator: 'permissionRecordingsInvestigate',
   page_settings_viewer: 'permissionPageSettingsRead', page_settings_editor: 'permissionPageSettingsWrite', page_settings_publisher: 'permissionPageSettingsPublish',
   news_viewer: 'permissionNewsRead', news_editor: 'permissionNewsWrite', news_publisher: 'permissionNewsPublish',
   bulletin_viewer: 'permissionBulletinsRead', bulletin_editor: 'permissionBulletinsWrite', bulletin_publisher: 'permissionBulletinsPublish', bulletin_investigator: 'permissionBulletinsInvestigate',
@@ -44,6 +47,7 @@ const roleDescriptionMessageKeys = {
 } as const
 
 const permissionMessageKeys = {
+  'cms:recordings:investigate': 'permissionRecordingsInvestigate',
   'cms:recordings:read': 'permissionRecordingsRead', 'cms:recordings:write': 'permissionRecordingsWrite', 'cms:recordings:publish': 'permissionRecordingsPublish',
   'iam:service-principals:read': 'permissionServicePrincipalsRead', 'iam:service-principals:write': 'permissionServicePrincipalsWrite', 'iam:service-principals:credentials': 'permissionServiceCredentials',
   '*': 'permissionWildcard',

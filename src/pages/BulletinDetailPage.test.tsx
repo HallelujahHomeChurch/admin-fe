@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import type { ReactNode } from 'react'
-import { createMemoryRouter, Link, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/auth-context'
@@ -40,6 +40,7 @@ const issue = {
 }
 
 const cmsApi = {
+  onlineBulletins: {getOnlineBulletinState:vi.fn()},
   getAdminBulletinAccess: vi.fn(),
   listBulletins: vi.fn(),
   listCampaigns: vi.fn(),
@@ -84,7 +85,8 @@ async function editionRow(series: 'General bulletin' | "Children's bulletin", lo
 
 describe('weekly bulletin routes', () => {
   beforeEach(() => {
-    for (const method of Object.values(cmsApi)) method.mockReset()
+    for (const method of Object.values(cmsApi)) if(typeof method==='function')method.mockReset()
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockReset().mockResolvedValue({version:0,documentId:'',publishedRevision:null,local:null})
     cmsApi.getAdminBulletinAccess.mockResolvedValue({ requestedEnabled: true, effectiveEnabled: true, status: 'enabled', version: 1, operationId: null, completed: 0, total: 0 })
     cmsApi.listBulletins.mockResolvedValue({ data: [issue], meta: { page: 1, pageSize: 20, total: 1 } })
     cmsApi.listCampaigns.mockResolvedValue({items:[],page:1,perPage:20,total:0})
@@ -102,7 +104,7 @@ describe('weekly bulletin routes', () => {
   })
 
   it('renders a full-width list with a manage link', async () => {
-    render(<Providers><MemoryRouter initialEntries={['/content/bulletins?status=draft&page_size=50']}><CmsPage /></MemoryRouter></Providers>)
+    render(<RouterProvider router={createMemoryRouter([{ path: '/content/bulletins', element: <Providers><CmsPage /></Providers> }], { initialEntries: ['/content/bulletins?status=draft&page_size=50'] })} />)
 
     const link = await screen.findByRole('link', { name: /view bulletin 2026-07-13/i })
     expect(link).toHaveAttribute('href', '/content/bulletins/issue-1')
@@ -111,9 +113,18 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByText('No PDF attached')).not.toBeInTheDocument()
   })
 
+  it('links to the independent Online editor and preserves metadata editing with Online history',async()=>{
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:3,documentId:'online-1',publishedRevision:1,local:{revision:2},metadataSyncPending:true})
+    renderDetail()
+    expect((await screen.findByRole('button',{name:'Online reading'})).className).toBe(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}).className)
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Remove'})).toBeDisabled())
+    expect(screen.getByRole('textbox',{name:'Issue number'})).toBeEnabled()
+    expect(screen.getByRole('button',{name:'Delete'})).toBeDisabled()
+  })
+
   it('shows the investigate action immediately left of create only with investigate access', async () => {
     vi.mocked(useAuth).mockReturnValue({cmsApi, profile: {permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:investigate']}} as never)
-    render(<Providers><MemoryRouter initialEntries={['/content/bulletins']}><CmsPage /></MemoryRouter></Providers>)
+    render(<RouterProvider router={createMemoryRouter([{ path: '/content/bulletins', element: <Providers><CmsPage /></Providers> }], { initialEntries: ['/content/bulletins'] })} />)
 
     await screen.findByRole('link', {name: /view bulletin/i})
     const actions = screen.getByRole('button', {name: 'Investigate'}).parentElement!
@@ -134,7 +145,7 @@ describe('weekly bulletin routes', () => {
     const legacyVersion = { ...issue.versions[0], id: 'version-ja', locale: 'ja', title: 'Legacy Japanese' }
     cmsApi.listBulletins.mockResolvedValue({ data: [{ ...issue, versions: [...issue.versions, legacyVersion] }], meta: { page: 1, pageSize: 20, total: 1 } })
 
-    render(<Providers><MemoryRouter initialEntries={['/content/bulletins']}><CmsPage /></MemoryRouter></Providers>)
+    render(<RouterProvider router={createMemoryRouter([{ path: '/content/bulletins', element: <Providers><CmsPage /></Providers> }], { initialEntries: ['/content/bulletins'] })} />)
 
     expect(await screen.findByRole('link', { name: /view bulletin 2026-07-13/i })).toBeInTheDocument()
     expect(screen.getByText('Legacy edition data')).toBeInTheDocument()
@@ -386,6 +397,20 @@ describe('weekly bulletin routes', () => {
     const row = await editionRow('General bulletin', '繁體中文')
     await userEvent.type(within(row).getAllByRole('textbox')[0], ' dirty')
     expect(within(row).getByRole('button', { name: 'Unpublish General bulletin 繁體中文' })).toBeDisabled()
+  })
+
+  it.each([false,true])('only unpublishes Online when explicitly selected: %s',async(paired)=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,status:'published',versions:[{...issue.versions[0],status:'published'}]})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:7,documentId:'online',publishedRevision:1,local:{revision:1}})
+    cmsApi.unpublishBulletin.mockResolvedValue(undefined)
+    renderDetail()
+    const row=await editionRow('General bulletin','繁體中文')
+    await userEvent.click(within(row).getByRole('button',{name:'Unpublish General bulletin 繁體中文'}))
+    const dialog=screen.getByRole('dialog'),checkbox=await within(dialog).findByRole('checkbox',{name:'Unpublish online'})
+    expect(checkbox).not.toBeChecked()
+    if(paired)await userEvent.click(checkbox)
+    await userEvent.click(within(dialog).getByRole('button',{name:'Unpublish'}))
+    await waitFor(()=>expect(cmsApi.unpublishBulletin).toHaveBeenCalledWith('issue-1',2,{series:'general',locale:'zh-Hant'},...(paired?[{unpublishOnline:true,onlineVersion:7}]:[])))
   })
 
 

@@ -7,11 +7,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../../auth/auth-context'
 import { CmsApiError, type ContentWriteInput } from '../../lib/cms-api'
-import { LocaleProvider } from '../../preferences/locale-context'
+import { LocaleProvider, useLocale } from '../../preferences/locale-context'
 import { ContentEditorPage } from './ContentEditorPage'
 import { StatementPublicationPanel } from './StatementPublicationPanel'
 import { ContentModulePage } from './ContentModulePage'
 import type { StatementDocument } from './statement-document'
+
+function LocaleSwitch() { const { setLocale } = useLocale(); return <button onClick={() => setLocale('zh-Hant')}>Change UI language</button> }
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 
@@ -52,7 +54,7 @@ const cmsApi = {
 }
 
 function Providers({ children }: { children: ReactNode }) {
-  return <LocaleProvider><ToastProvider dismissLabel="Close">{children}</ToastProvider></LocaleProvider>
+  return <LocaleProvider><LocaleSwitch /><ToastProvider dismissLabel="Close">{children}</ToastProvider></LocaleProvider>
 }
 
 describe('typed content routes', () => {
@@ -67,6 +69,17 @@ describe('typed content routes', () => {
       cmsApi,
       profile: { permissions: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish', 'cms:news:read', 'cms:news:write', 'cms:news:publish'] },
     } as never)
+  })
+
+  it('preserves an edited news draft when the UI language changes', async () => {
+    const router = createMemoryRouter([{ path: '/content/news/:contentId', element: <Providers><ContentEditorPage module="news" /></Providers> }], { initialEntries: ['/content/news/news-1'] })
+    render(<RouterProvider router={router} />)
+    await screen.findByDisplayValue('Summer gathering')
+    await userEvent.type(screen.getByLabelText('Title'), ' draft')
+    await userEvent.click(screen.getByRole('button', { name: 'Change UI language' }))
+    expect(await screen.findByDisplayValue('Summer gathering draft')).toBeInTheDocument()
+    expect(cmsApi.getContent).toHaveBeenCalledTimes(1)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   })
 
   it('shows invalid dates only as a save error toast without retry or API writes', async () => {
@@ -374,12 +387,22 @@ describe('typed content routes', () => {
     expect(cmsApi.publishContent.mock.calls[0]).toEqual(cmsApi.publishContent.mock.calls[1])
   })
 
-  it('shows a preview link without notification history or polling', async () => {
-    const content = {...item, kind:'statement' as const, status:'published' as const, isPublished:true}
-    render(<Providers><MemoryRouter><StatementPublicationPanel item={content} dirty={false} onUpdated={vi.fn()} /></MemoryRouter></Providers>)
-    expect(screen.getByRole('link',{name:'Public page'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/statements/summer-gathering')
-    expect(screen.queryByText('Notification batches')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', {name:'End popup now'})).not.toBeInTheDocument()
+  it.each(['general', 'statement'] as const)('opens the published %s public page from the header', async (kind) => {
+    cmsApi.getContent.mockResolvedValue({...item, kind, status:'published', isPublished:true})
+    const router=createMemoryRouter([{path:'/content/news/:contentId',element:<Providers><ContentEditorPage module="news" /></Providers>}],{initialEntries:['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    const link = await screen.findByRole('link', {name:'Public page'})
+    expect(link).toHaveAttribute('href',`https://www.alive.org.tw/zh-Hant/${kind === 'statement' ? 'statements' : 'news'}/summer-gathering`)
+    expect(link).toHaveAttribute('target','_blank')
+    expect(link).toHaveClass('hhc-button--ghost')
+    expect(screen.getByRole('button', { name: 'Unpublish' }).compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('hides the public page link for unpublished content', async () => {
+    const router=createMemoryRouter([{path:'/content/news/:contentId',element:<Providers><ContentEditorPage module="news" /></Providers>}],{initialEntries:['/content/news/news-1']})
+    render(<RouterProvider router={router} />)
+    await screen.findByDisplayValue('Summer gathering')
+    expect(screen.queryByRole('link', {name:'Public page'})).not.toBeInTheDocument()
   })
 
   it('publishes a statement through one confirmation with both channels', async () => {

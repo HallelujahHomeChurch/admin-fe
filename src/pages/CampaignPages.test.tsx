@@ -7,15 +7,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuth } from '../auth/auth-context'
 import { convertCampaignZhHans, fillBlankCampaignZhHans } from '../lib/campaign-click-behavior'
 import { CmsApiError } from '../lib/cms-api'
-import { LocaleProvider } from '../preferences/locale-context'
+import { LocaleProvider, useLocale } from '../preferences/locale-context'
 import { CampaignEditorPage, CampaignsPage } from './CampaignPages'
+
+function LocaleSwitch() { const { setLocale } = useLocale(); return <button onClick={() => setLocale('zh-Hant')}>Change UI language</button> }
 
 vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
 
 function renderEditor(initialEntry = '/campaigns/new') {
   const router = createMemoryRouter([
-    { path: '/campaigns/new', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignEditorPage /></ToastProvider></LocaleProvider> },
-    { path: '/campaigns/:campaignId', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignEditorPage /></ToastProvider></LocaleProvider> },
+    { path: '/campaigns/new', element: <LocaleProvider><LocaleSwitch /><ToastProvider dismissLabel="Close"><CampaignEditorPage /></ToastProvider></LocaleProvider> },
+    { path: '/campaigns/:campaignId', element: <LocaleProvider><LocaleSwitch /><ToastProvider dismissLabel="Close"><CampaignEditorPage /></ToastProvider></LocaleProvider> },
     { path: '/campaigns', element: <h1>Newsletter list</h1> },
   ], { initialEntries: [initialEntry] })
   render(<RouterProvider router={router} />)
@@ -24,7 +26,7 @@ function renderEditor(initialEntry = '/campaigns/new') {
 
 function renderList() {
   const router = createMemoryRouter([
-    { path: '/campaigns', element: <LocaleProvider><ToastProvider dismissLabel="Close"><CampaignsPage /></ToastProvider></LocaleProvider> },
+    { path: '/campaigns', element: <LocaleProvider><LocaleSwitch /><ToastProvider dismissLabel="Close"><CampaignsPage /></ToastProvider></LocaleProvider> },
     { path: '/campaigns/new', element: <h1>Composer</h1> },
   ], { initialEntries: ['/campaigns'] })
   render(<RouterProvider router={router} />)
@@ -116,10 +118,24 @@ describe('notification composer', () => {
 
 describe('campaign discard navigation', () => {
   beforeEach(() => {
+    document.cookie = 'hhc_admin_locale=en; Path=/'
     vi.mocked(useAuth).mockReturnValue({
       cmsApi: {},
       profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] },
     } as never)
+  })
+
+  it('preserves an edited campaign when the UI language changes', async () => {
+    document.cookie = 'hhc_admin_locale=en; Path=/'
+    const item = { id: '10000000-0000-4000-8000-000000000001', version: 7, name: 'Newsletter', channel: 'email', audienceType: 'newsletter', roleId: '', userIds: [], status: 'draft', recipientCount: 0, translations: { 'zh-Hant': { subject: 'Subject', body: 'Body' } }, createdBy: 'user-1', createdAt: '', updatedAt: '' }
+    const getCampaign = vi.fn().mockResolvedValue(item)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign }, profile: { permissions: ['campaigns:read', 'campaigns:write'] } } as never)
+    renderEditor(`/campaigns/${item.id}`)
+    await userEvent.type(await screen.findByDisplayValue('Newsletter'), ' draft')
+    await userEvent.click(screen.getByRole('button', { name: 'Change UI language' }))
+    expect(await screen.findByDisplayValue('Newsletter draft')).toBeInTheDocument()
+    expect(getCampaign).toHaveBeenCalledTimes(1)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   })
 
   it('leaves a dirty new campaign after one discard confirmation', async () => {

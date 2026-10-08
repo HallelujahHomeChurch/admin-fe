@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import type { DSRRequest, DSRDeadlinePreview } from '../lib/api'
@@ -134,4 +134,20 @@ it('requires a public reason and a fresh explicit extension confirmation', async
     />,
   )
   expect(screen.queryByRole('button', { name: 'Extend decision deadline' })).not.toBeInTheDocument()
+})
+
+it('keeps a new server deadline clean and clears a saved extension draft', async()=>{
+ const dirty=vi.fn(), onExtend=vi.fn().mockResolvedValue(true)
+ const props={request,locale:'en',canManage:true,onPreview:vi.fn(),onConfirm:vi.fn(),onExtend,onDirtyChange:dirty}
+ const {rerender}=render(<DSRDeadlinePanel {...props}/>)
+ const current={...request,deadline_state:'confirmed',decision_due_at:'2030-10-16T15:59:59Z',deadline:{policy_hash:preview.policy_hash,original_due_at:'2030-10-16T15:59:59Z',maximum_due_at:'2030-10-31T15:59:59Z',confirmed_at:'2030-10-01T00:00:00Z'}} as DSRRequest
+ rerender(<DSRDeadlinePanel {...props} request={current}/>)
+ await waitFor(()=>expect(dirty).toHaveBeenLastCalledWith(false))
+ await userEvent.click(screen.getByText('Extend decision deadline',{selector:'summary'}))
+ fireEvent.change(screen.getByLabelText('New deadline (your local time)'),{target:{value:'2030-10-20T12:00'}})
+ fireEvent.change(screen.getByLabelText('Public extension reason'),{target:{value:'Reviewed extension'}})
+ await userEvent.click(screen.getByLabelText('I reviewed the reason, deadline and notification consequences.'))
+ await userEvent.click(screen.getByRole('button',{name:'Extend decision deadline'}))
+ await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Confirm extension'}))
+ await waitFor(()=>expect(dirty).toHaveBeenLastCalledWith(false))
 })

@@ -1,5 +1,5 @@
 import { Button } from '@hallelujahhomechurch/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DSRChecklistItemInput, DSRRequest } from '../lib/api'
 import { dsrText, dsrChecklistText, dsrReviewCoverage, dsrReviewOutcomes, validDSRReviewDraft, type DSRReviewDraft } from './dsr-guidance'
 
@@ -15,21 +15,27 @@ export function DSRReviewChecklist({ request, owner, locale, canManage, onSave, 
  request: DSRRequest; owner: 'account' | 'website_manual'; locale: string; canManage: boolean
  onSave: (version: number, items: DSRChecklistItemInput[]) => Promise<boolean>; onDirtyChange?: (dirty: boolean) => void
 }) {
+ const listener = useRef(onDirtyChange)
+ useEffect(() => { listener.current = onDirtyChange }, [onDirtyChange])
+ useEffect(() => () => listener.current?.(false), [])
  const t = dsrChecklistText(locale), common = dsrText(locale)
  const requirements = request.review_requirements?.filter(r => r.execution_owner === owner) ?? []
  const scope = JSON.stringify([request.id, requirements])
  const [draftScope, setDraftScope] = useState(scope)
  const [drafts, setDrafts] = useState(() => readDrafts(request, owner))
+ const [baseline, setBaseline] = useState(() => readDrafts(request, owner))
  const [dirty, setDirty] = useState(false), [version, setVersion] = useState(request.version), [saving, setSaving] = useState(false)
- useEffect(() => { if (!dirty) { setDrafts(readDrafts(request, owner)); setVersion(request.version); setDraftScope(scope) } }, [dirty, owner, request, scope])
+ useEffect(() => { if (!dirty) { setDrafts(readDrafts(request, owner)); setBaseline(readDrafts(request, owner)); setVersion(request.version); setDraftScope(scope) } }, [dirty, owner, request, scope])
  const stale = version !== request.version || draftScope !== scope
  const editable = canManage && request.status === 'processing' && request.executions?.some(e => e.owner === owner && e.status === 'manual')
  const touched = drafts.filter(d => d.coverage_state || d.outcome || d.evidence_ref || d.reason || d.public_response)
  const ready = touched.length > 0 && touched.every(validDSRReviewDraft)
  function update(index: number, value: Partial<DSRReviewDraft>) {
-  setDrafts(current => current.map((item, i) => i === index ? { ...item, ...value, ...((!("observed_at" in value) && ("evidence_ref" in value || "coverage_state" in value || "outcome" in value)) ? { observed_at: undefined } : {}) } : item))
+  const next = drafts.map((item, i) => i === index ? { ...item, ...value, ...((!("observed_at" in value) && ("evidence_ref" in value || "coverage_state" in value || "outcome" in value)) ? { observed_at: undefined } : {}) } : item)
+  setDrafts(next)
   if (!dirty) { setVersion(request.version); setDraftScope(scope) }
-  setDirty(true); onDirtyChange?.(true)
+  const changed = JSON.stringify(next) !== JSON.stringify(baseline)
+  setDirty(changed); onDirtyChange?.(changed)
  }
  if (!requirements.length && !dirty) return null
  if (requirements.some(r => !Object.hasOwn(t.scopes, r.key))) return <p role="alert">{t.unsupported}</p>
@@ -62,7 +68,7 @@ export function DSRReviewChecklist({ request, owner, locale, canManage, onSave, 
      <details><summary>{common.diagnostics}</summary><p>{requirement.source_boundary}</p><code>{requirement.dataset_keys?.join(', ')}</code></details>
     </fieldset>
    })}
-   {dirty && stale ? <div><p role="status">{common.draftChanged}</p><Button variant="secondary" onPress={() => { setDrafts(readDrafts(request, owner)); setVersion(request.version); setDraftScope(scope); setDirty(false); onDirtyChange?.(false) }}>{common.reloadDraft}</Button></div> : null}
+   {dirty && stale ? <div><p role="status">{common.draftChanged}</p><Button variant="secondary" onPress={() => { setDrafts(readDrafts(request, owner)); setBaseline(readDrafts(request, owner)); setVersion(request.version); setDraftScope(scope); setDirty(false); onDirtyChange?.(false) }}>{common.reloadDraft}</Button></div> : null}
    {editable ? <Button type="submit" isPending={saving} isDisabled={!dirty || !ready || stale}>{t.save}</Button> : null}
   </form>
  </section>

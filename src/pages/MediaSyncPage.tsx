@@ -28,10 +28,12 @@ import {
   type MediaSyncManagedCollection,
   type ManagedMediaCollection,
 } from '../lib/media-sync-api'
+import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { roleLabel } from '../lib/rbac-catalog'
 import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
 import { MediaLibrarySection } from './media-sync/MediaLibrarySection'
+import { MeetingBindings } from './media-sync/MeetingBindings'
 
 type DialogState =
   | { kind: 'create' }
@@ -43,7 +45,7 @@ function subjectKey(type: 'user' | 'role', id: string) {
 }
 
 export function MediaSyncPage() {
-  const { getAccessToken, operationsApi, refreshAccessToken } = useAuth()
+  const { getAccessToken, refreshAccessToken } = useAuth()
   const { locale, messages } = useLocale()
   const { collectionId } = useParams()
   const navigate = useNavigate()
@@ -65,6 +67,10 @@ export function MediaSyncPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [name, setName] = useState('')
+  const [nestedDirty, setNestedDirty] = useState<Record<string, boolean>>({})
+  const reportDirty = useCallback((key: string, dirty: boolean) => setNestedDirty(current => current[key] === dirty ? current : {...current, [key]: dirty}), [])
+  const dialogDirty = Boolean(dialog && dialog.kind !== 'binding' && name !== (dialog.kind === 'rename' ? dialog.item.collection.name : ''))
+  const unsaved = useUnsavedChanges(dialogDirty || Object.values(nestedDirty).some(Boolean))
   const [subjectQuery, setSubjectQuery] = useState('')
   const [subjectSuggestions, setSubjectSuggestions] = useState<MediaSyncAclSubjectPage['subjects']>([])
   const [subjectLabels, setSubjectLabels] = useState<Record<string, { displayName: string; email?: string }>>({})
@@ -73,7 +79,7 @@ export function MediaSyncPage() {
   const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
   const [issuingCode, setIssuingCode] = useState(false)
-  const [linkedMeetings, setLinkedMeetings] = useState<{ id: string; name: string; nextOccurrence?: string }[]>([])
+  useEffect(() => { setNestedDirty({}); setDialog(null); setName('') }, [collectionId])
   const active = useRef(true)
 
   useLayoutEffect(() => {
@@ -164,17 +170,6 @@ export function MediaSyncPage() {
     ? collections.find((item) => item.collection.id === collectionId) ?? null
     : null
 
-  useEffect(() => {
-    setLinkedMeetings([])
-    if (!collectionId) return
-    const controller = new AbortController()
-    void operationsApi.listMeetings({ signal: controller.signal }).then(async (meetingItems) => {
-      const details = await Promise.all(meetingItems.map((item) => operationsApi.getMeeting(item.id, controller.signal)))
-      if (controller.signal.aborted) return
-      setLinkedMeetings(details.filter((item) => item.collectionIds.includes(collectionId)).map((item) => ({ id: item.id, name: item.name, ...(item.nextOccurrence?.startsAt ? { nextOccurrence: item.nextOccurrence.startsAt } : {}) })))
-    }).catch(() => undefined)
-    return () => controller.abort()
-  }, [collectionId, operationsApi])
   const activeAcls = useMemo(
     () => selected?.acls.filter((acl) => !acl.revokedAt) ?? [],
     [selected],
@@ -289,11 +284,12 @@ export function MediaSyncPage() {
 
   const content = collectionId ? (
     <MediaSyncDetail
+      onDirtyChange={reportDirty}
+      confirmDiscard={unsaved.confirmDiscard}
       actionError={actionError}
       error={error}
       item={selected}
       loading={loading}
-      linkedMeetings={linkedMeetings}
       messages={messages}
       subjectQuery={subjectQuery}
       subjectItems={subjectItems}
@@ -358,6 +354,7 @@ export function MediaSyncPage() {
 
   return (
     <>
+      {unsaved.dialog}
       {content}
       <MediaSyncDialog
         actionError={actionError}
@@ -366,7 +363,7 @@ export function MediaSyncPage() {
         issuingCode={issuingCode}
         messages={messages}
         name={name}
-        onClose={closeDialog}
+        onClose={() => unsaved.confirmDiscard(closeDialog, dialogDirty)}
         onCopy={(value) =>
           void navigator.clipboard
             ?.writeText(value)
@@ -512,11 +509,12 @@ function MediaSyncList({
 }
 
 type MediaSyncDetailProps = {
+  onDirtyChange: (key: string, dirty: boolean) => void
+  confirmDiscard: (action: () => void, dirty?: boolean) => void
   actionError: string | null
   error: string | null
   item: MediaSyncManagedCollection | null
   loading: boolean
-  linkedMeetings: { id: string; name: string; nextOccurrence?: string }[]
   messages: AdminMessages
   mediaApi: MediaSyncApi
   subjectQuery: string
@@ -537,11 +535,12 @@ type MediaSyncDetailProps = {
 }
 
 function MediaSyncDetail({
+  onDirtyChange,
+  confirmDiscard,
   actionError,
   error,
   item,
   loading,
-  linkedMeetings,
   messages,
   mediaApi,
   subjectQuery,
@@ -670,9 +669,10 @@ function MediaSyncDetail({
               collection={item.collection}
               mediaApi={mediaApi}
               messages={messages}
+              onDirtyChange={dirty => onDirtyChange('retention', dirty)}
               onChange={onRetentionChange}
             />
-            <p className="media-sync-retention-notice">{messages.retentionCleanupInactive}</p>
+            <p className="media-sync-retention-notice">{messages.retentionCleanupPolicy}</p>
           </div>
           </Card.Content>
         </Card>
@@ -746,7 +746,7 @@ function MediaSyncDetail({
                       confirmVariant="danger"
                       description={subjectLabel}
                       title={messages.revoke}
-                      trigger={<Button aria-label={`${messages.revoke} ${subjectLabel}`} className="mobile-icon-action" size="sm" variant="ghost"><X size={14} aria-hidden="true" /><span className="mobile-action-label">{messages.revoke}</span></Button>}
+                      trigger={<Button aria-label={`${messages.revoke} ${subjectLabel}`} className="media-sync-chip-remove" size="sm" variant="ghost"><X size={14} aria-hidden="true" /></Button>}
                       onConfirm={() => onRevokeAcl(item, acl.id)}
                     />
                   </li>
@@ -758,14 +758,11 @@ function MediaSyncDetail({
           )}
           </Card.Content>
         </Card>
-        <Card className="media-sync-card media-sync-meetings-card">
-          <Card.Header><Card.Title>{messages.linkedMeetings}</Card.Title></Card.Header>
-          <Card.Content className="media-sync-card-content">
-            {linkedMeetings.length ? <ul className="operations-linked-meetings">{linkedMeetings.map((meeting) => <li key={meeting.id}><Link to={`/operations/meetings/${encodeURIComponent(meeting.id)}`}>{meeting.name}</Link><span>{messages.mediaSyncQuickWindow}: {meeting.nextOccurrence ? new Date(meeting.nextOccurrence).toLocaleString() : '—'}</span></li>)}</ul> : <p>{messages.noLinkedMeetings}</p>}
-          </Card.Content>
-        </Card>
+        <MeetingBindings key={item.collection.id} collectionId={item.collection.id} />
         </div>
         <MediaLibrarySection
+          onDirtyChange={dirty => onDirtyChange('rename', dirty)}
+          confirmDiscard={confirmDiscard}
           api={mediaApi}
           collectionId={item.collection.id}
           query={query}
@@ -793,21 +790,31 @@ function CollectionRetention({
   mediaApi,
   messages,
   onChange,
+  onDirtyChange,
 }: {
   collection: MediaSyncManagedCollection['collection']
   mediaApi: MediaSyncApi
   messages: AdminMessages
+  onDirtyChange: (dirty: boolean) => void
   onChange: (collection: ManagedMediaCollection) => void
 }) {
   const toast = useToast()
   const [value, setValue] = useState(String(collection.retentionDays))
+  const baseline = useRef(String(collection.retentionDays))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
+  const dirty = value !== String(collection.retentionDays)
+  useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
   const days = Number(value)
   const valid = Number.isSafeInteger(days) && days >= 1 && days <= 365
   const isReduction = valid && days < collection.retentionDays
 
-  useEffect(() => setValue(String(collection.retentionDays)), [collection.retentionDays])
+  useEffect(() => {
+    const previous = baseline.current
+    const latest = String(collection.retentionDays)
+    baseline.current = latest
+    setValue(current => current === previous ? latest : current)
+  }, [collection.retentionDays])
 
   async function save() {
     if (!valid || saving) return
@@ -815,6 +822,7 @@ function CollectionRetention({
     setError(false)
     try {
       const saved = await mediaApi.updateCollectionRetention(collection.id, days, crypto.randomUUID())
+      setValue(String(saved.retentionDays))
       onChange(saved)
       toast.add({ message: messages.retentionSaved, tone: 'success' })
     } catch {
@@ -829,7 +837,7 @@ function CollectionRetention({
       event.preventDefault()
       void save()
     }}>
-      <TextField value={value} onChange={setValue}>
+      <TextField isDisabled={saving} value={value} onChange={setValue}>
         <Label>{messages.retentionDays}</Label>
         <Input inputMode="numeric" max={365} min={1} type="number" />
       </TextField>

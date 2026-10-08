@@ -17,13 +17,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@hallelujahhomechurch/donation-client": "1.0.32",
-    "@hallelujahhomechurch/donation-ui": "1.0.32",
-    "@hallelujahhomechurch/account-client": "1.0.32",
-    "@hallelujahhomechurch/hhc-web-client": "1.0.30",
+    "@hallelujahhomechurch/account-client": "1.0.38",
+    "@hallelujahhomechurch/donation-client": "1.0.37",
+    "@hallelujahhomechurch/donation-ui": "1.0.37",
+    "@hallelujahhomechurch/hhc-web-client": "1.0.43",
     "@hallelujahhomechurch/operations-client": "file:vendor/operations-client-workflow-preview.tgz",
-    "@hallelujahhomechurch/preferences": "1.0.26",
-    "@hallelujahhomechurch/ui": "1.0.27",
+    "@hallelujahhomechurch/preferences": "1.0.37",
+    "@hallelujahhomechurch/ui": "1.0.43",
     "@internationalized/date": "3.12.3",
     "@noble/hashes": "^2.4.0",
     "@sentry/react": "10.69.0",
@@ -36,6 +36,7 @@
     "@tiptap/starter-kit": "3.31.3",
     "lucide-react": "^1.24.0",
     "opencc-js": "1.4.1",
+    "pdfjs-dist": "6.3.289",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "react-easy-crop": "^6.2.3",
@@ -57,10 +58,5 @@
     "typescript": "6.0.3",
     "vite": "^8.1.1",
     "vitest": "4.1.10"
-  },
-  "pnpm": {
-    "overrides": {
-      "@hallelujahhomechurch/account-client": "file:vendor/account-client-service-preview.tgz"
-    }
   }
 }

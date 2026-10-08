@@ -2,6 +2,8 @@ import { IconButton, AlertDialog, Button, DatePicker, Dialog, Form, Input, Label
 import { ArrowLeft, CloudOff, Send, FileText, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
+import type {OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
+import {useOnlineCopy} from './bulletins/online-copy'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
@@ -23,6 +25,9 @@ export function BulletinDetailPage() {
   const navigate = useNavigate()
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
+  const onlineCopy=useOnlineCopy()
+  const [online,setOnline]=useState<OnlineBulletinState|null>(null)
+  const [unpublishOnline,setUnpublishOnline]=useState(false)
   const toast = useToast()
   const canWrite = hasPermission(profile, 'cms:bulletins:write')
   const canUpload = canWrite
@@ -61,6 +66,13 @@ export function BulletinDetailPage() {
     return (titles[key] ?? '') !== (version?.title ?? '') || (subtitles[key] ?? '') !== (version?.subtitle ?? '')
   }), [issue, metadataDirty, subtitles, titles])
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
+
+  useEffect(()=>{
+    if(!issue?.versions.some(version=>version.series==='general'&&version.locale==='zh-Hant'))return
+    const controller=new AbortController()
+    void cmsApi.onlineBulletins.getOnlineBulletinState({issueId:issue.id,series:'general',contentLocale:'zh-Hant'},controller.signal).then(value=>{if(!controller.signal.aborted)setOnline(value)}).catch(()=>{if(!controller.signal.aborted)setOnline(null)})
+    return()=>controller.abort()
+  },[cmsApi,issue?.id,issue?.version,issue?.versions])
 
   useEffect(() => {
     if (!issueId) { setError(messages.loadBulletinsError); setLoading(false); return }
@@ -170,6 +182,7 @@ export function BulletinDetailPage() {
     setError(null)
     try {
       if (action === 'publish') await cmsApi.publishBulletin(issue.id, issue.version, edition, { notifySubscribers: true })
+      else if(unpublishOnline&&online) await cmsApi.unpublishBulletin(issue.id,issue.version,edition,{unpublishOnline:true,onlineVersion:online.version})
       else await cmsApi.unpublishBulletin(issue.id, issue.version, edition)
       replaceIssue(await cmsApi.getBulletin(issue.id))
       setPublicationDialog(null)
@@ -183,6 +196,7 @@ export function BulletinDetailPage() {
 
   function openPublication(edition: BulletinEdition, action: 'publish' | 'unpublish') {
     if (isDirty) return
+    setUnpublishOnline(false)
     setPublicationDialog({ edition, action })
   }
 
@@ -292,6 +306,7 @@ export function BulletinDetailPage() {
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
         <div className="bulletin-editor-body">
           {hasLegacyEditions ? <div className="error-notice" role="alert">{messages.legacyBulletinEditionsWarning}</div> : null}
+          {online?.metadataSyncPending || (online?.documentId&&isDirty) ? <p role="status">{onlineCopy.metadataPending}</p> : null}
           <section className="bulletin-editor-section" aria-labelledby="bulletin-basics-title">
             <h2 id="bulletin-basics-title">{messages.basicSettings}</h2>
             {canEditMetadata ? <div className="bulletin-basic-fields">
@@ -330,8 +345,9 @@ export function BulletinDetailPage() {
                       {assetStatus && isAssetActive(assetStatus) ? <span className="cms-file-status-hint">{messages.scanUsuallyCompletesSoon}</span> : null}
                     </div>
                     <div className="cms-locale-actions">
+                      {version&&edition.series==='general'&&edition.locale==='zh-Hant'&&<Button size="sm" variant="outline" onPress={()=>navigate(`/content/bulletins/${issue.id}/online/general/zh-Hant`)}><FileText size={15} aria-hidden="true" />{onlineCopy.title}</Button>}
                       {canUpload ? <Button size="sm" variant="outline" isDisabled={isPublicationPending(issue.status)} aria-label={formatMessage(messages.uploadPdfFor, { language })} onPress={() => openUpload(edition)}><Upload size={15} aria-hidden="true" />{version ? messages.replace : messages.upload}</Button> : null}
-                      {canWrite && version && version.status !== 'published' && !isPublicationPending(version.status) ? <AlertDialog trigger={<Button size="sm" variant="danger"><X size={15} aria-hidden="true" />{messages.remove}</Button>} title={messages.removePdfTitle} description={messages.removePdfDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteVersion(edition)} /> : null}
+                      {canWrite && version && version.status !== 'published' && !isPublicationPending(version.status) ? <AlertDialog trigger={<Button size="sm" variant="danger" isDisabled={Boolean(online?.documentId)&&edition.series==='general'&&edition.locale==='zh-Hant'}><X size={15} aria-hidden="true" />{messages.remove}</Button>} title={messages.removePdfTitle} description={messages.removePdfDescription} confirmLabel={messages.remove} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteVersion(edition)} /> : null}
                       {canUpload && version?.pdfAssetId && assetStatus?.retryable ? <Button size="sm" variant="outline" onPress={() => void retryAssetScan(version.pdfAssetId!)}>{messages.retry}</Button> : null}
                       {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <Button className="mobile-icon-action" size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={isDirty} onPress={() => openPublication(edition, 'unpublish')}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button> : canPublish && version ? <Button className="mobile-icon-action" size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} isDisabled={isDirty || isPublicationPending(issue.status) || !canPublishVersion} onPress={() => openPublication(edition, 'publish')}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button> : null}
                     </div>
@@ -341,7 +357,7 @@ export function BulletinDetailPage() {
             </div>)}
           </section>
           <div className="content-editor-actions">
-            {canWrite && !hasLegacyEditions && !hasPublishedVersion && !isPublicationPending(issue.status) ? <AlertDialog trigger={<Button variant="danger"><Trash2 size={16} aria-hidden="true" />{messages.delete}</Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteIssue} /> : null}
+            {canWrite && !hasLegacyEditions && !hasPublishedVersion && !isPublicationPending(issue.status) ? <AlertDialog trigger={<Button variant="danger" isDisabled={Boolean(online?.documentId)}><Trash2 size={16} aria-hidden="true" />{messages.delete}</Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={deleteIssue} /> : null}
           </div>
         </div>
       ) : null}
@@ -365,6 +381,7 @@ export function BulletinDetailPage() {
           <Modal.Header><Modal.Heading>{publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: `${bulletinSeriesLabel(publicationDialog.edition.series, messages)} ${bulletinLocaleLabel(publicationDialog.edition, messages)}` }) : ''}</Modal.Heading></Modal.Header>
           <Modal.Body className="modal-form-grid">
             <p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p>
+            {publicationDialog?.action==='unpublish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&online?.publishedRevision!=null&&<label className="content-field"><span><input type="checkbox" checked={unpublishOnline} onChange={event=>setUnpublishOnline(event.target.checked)}/> {onlineCopy.unpublish}</span></label>}
           </Modal.Body>
           <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : messages.publish}</Button></Modal.Footer>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>

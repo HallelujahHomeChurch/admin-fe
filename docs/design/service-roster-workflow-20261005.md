@@ -163,3 +163,23 @@ PR／CI／merge／release／正式 migration／實機與推播驗收各自報告
   因此桌機／iPad／窄螢幕的實際視覺與鍵盤操作驗收仍未完成。
 - 本機 preview 使用合成資料；不作真實登入、API部署或通知送達證據。
 - 無 merge、release、正式 migration 或手機管理實作；原有 worktrees 均保留。
+
+## 2026-10-08 production readiness follow-up
+
+- Integrated the current main changes across all four feature worktrees; retain
+  current Account navigation, recording/weekly features and unit access policies.
+- Removed the obsolete global Account 1.0.32 preview override. Regenerated the
+  Operations preview from the integrated canonical contract and current client.
+- Regression reproduced: label-only save sent `update`, clearing unresolved help.
+  Send existing `edit` for unchanged assignees; reassignment remains `update`.
+- Regression reproduced: dismissing the editor or unloading lost typed changes.
+  Reuse `useUnsavedChanges` for local dismissal, route/unload and scope changes.
+- Browser authorization was renewed, but the tool still reports a saved permission
+  denial for localhost:5215. Stopped browser actions; settings must be unblocked
+  before visual/keyboard/responsive acceptance. No alternate browser bypass.
+- Notification worker feature still exists only in the older service MVP branch
+  (notification-api 639b3b2); no open notification PR was found. Review/integrate
+  that dependency before enabling service push. Never claim delivery from outbox tests.
+- Remaining gates: integrated full suites/CI, registry client release, browser
+  acceptance, real authenticated API flow, reviewed deployment/config/migrations,
+  and live smoke. No merge or release performed.

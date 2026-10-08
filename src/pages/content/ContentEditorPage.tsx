@@ -1,5 +1,5 @@
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Field, ProgressBar, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
-import { ArrowLeft, CloudOff, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, CloudOff, ExternalLink, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -38,6 +38,8 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
   const { messages } = useLocale()
   const toast = useToast()
   const moduleLabel = module === 'news' ? messages.latestNews : module === 'history' ? messages.history : messages.kingdomJoy
+  const loadErrorRef = useRef(formatMessage(messages.loadContentItemError, { module: moduleLabel }))
+  useEffect(() => { loadErrorRef.current = formatMessage(messages.loadContentItemError, { module: moduleLabel }) }, [messages.loadContentItemError, moduleLabel])
   const nested = Boolean(pageId)
   const basePath = nested ? `/content/pages/${pageId}/${module}` : `/content/${module}`
   const parentPath = pageId ? `/content/pages/${pageId}${module === 'videos' ? '#home-kingdom-joy' : '#about-history'}` : basePath
@@ -138,12 +140,12 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
       setDraft(nextDraft)
       setBaselineDraft(nextDraft)
     }).catch(() => {
-      if (!controller.signal.aborted) setError(formatMessage(messages.loadContentItemError, { module: moduleLabel }))
+      if (!controller.signal.aborted) setError(loadErrorRef.current)
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, contentId, isCreating, messages.loadContentItemError, module, moduleLabel, reloadKey, newKind])
+  }, [cmsApi, contentId, isCreating, module, reloadKey, newKind])
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return
@@ -464,6 +466,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
     <span ref={setStatementActions} className="editor-header-actions" />
     {!nested && canPublish && selected && module !== 'news' && !isPublicationPending(selected.status) && selected.status !== 'published' ? <AlertDialog trigger={<Button aria-label={messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={isSaving || isDirty}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button>} title={selected.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={selected.isPublished ? messages.publishChangesDescription : messages.publishContentDescription} confirmLabel={selected.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} confirmVariant="primary" onConfirm={() => changePublication('publish')} /> : null}
     {!nested && canPublish && selected?.isPublished && !isPublicationPending(selected.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={isSaving || isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
+    {!nested && module === 'news' && selected?.isPublished && selected.slug ? <a href={`https://www.alive.org.tw/zh-Hant/${selected.kind === 'statement' ? 'statements' : 'news'}/${encodeURIComponent(selected.slug)}`} target="_blank" rel="noopener noreferrer" aria-label={messages.frontSite} title={messages.frontSite} className="hhc-button hhc-button--ghost hhc-button--md"><ExternalLink size={16} aria-hidden="true" /></a> : null}
     {!nested && canPublish && selected && isPublicationPending(selected.status) ? <Button type="button" isDisabled>{selected.status === 'publishing' ? messages.publishingStatus : messages.unpublishingStatus}</Button> : null}
   </div>
 

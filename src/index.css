@@ -986,6 +986,24 @@ textarea:focus-visible {
 .recording-editor { max-width: 1280px; margin-inline: auto; width: 100%; }
 .recording-editor-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); align-items: start; gap: 24px; }
 .recording-editor-main { display: grid; gap: 20px; min-width: 0; }
+.recording-cover-editor { display: grid; gap: 16px; border-top: 1px solid var(--color-line); padding-top: 20px; }
+.recording-cover-editor > h3 { font-size: 1rem; font-weight: 600; }
+.recording-cover-image { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: var(--color-neutral-soft); color: var(--color-muted); }
+.recording-cover-image img { width: 100%; height: 100%; object-fit: contain; }
+.recording-cover-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 0; padding: 0; border: 0; }
+.recording-cover-option { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.recording-cover-option .recording-cover-image { grid-column: 1 / -1; grid-row: 1; }
+.recording-cover-option:has(input:checked) .recording-cover-image { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.recording-cover-option:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 8px; }
+.recording-cover-option:has(input:disabled) { cursor: default; opacity: .6; }
+.recording-cover-option span { font-size: .875rem; }
+.recording-cover-option[aria-busy] { cursor: default; }
+.recording-cover-option[aria-busy] > span { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; }
+.recording-cover-option[aria-busy] > small { grid-column: 1 / -1; color: var(--color-muted); }
+.recording-cover-spinner { animation: recording-cover-spin 1s linear infinite; flex-shrink: 0; }
+@keyframes recording-cover-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .recording-cover-spinner { animation: none; } }
+@media (max-width: 480px) { .recording-cover-options { grid-template-columns: 1fr; } .recording-cover-option { grid-template-columns: auto 1fr; } }
 .recording-editor .bulletin-editor-section { padding: 24px; gap: 20px; }
 .recording-editor .form-hint { margin: 0; color: var(--color-muted); line-height: 1.65; }
 .recording-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -1002,6 +1020,7 @@ textarea:focus-visible {
 .recording-files { min-width: 0; }
 .recording-section-heading, .recording-file-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .recording-section-heading svg { color: var(--color-primary); flex-shrink: 0; }
+.recording-details-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .recording-file-list { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
 .recording-file-list:empty { display: none; }
 .recording-file-list li { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--color-line); border-radius: 8px; }
@@ -3954,3 +3973,15 @@ textarea:focus-visible {
 .data-request-detail label:has(> input[type="checkbox"]), .data-request-dialog label:has(> input[type="checkbox"]) { display: flex; align-items: start; gap: 8px; }
 .data-request-detail input[type="checkbox"], .data-request-dialog input[type="checkbox"] { flex: none; width: auto; margin-top: .3em; }
 .data-request-detail .form-stack > section { overflow-wrap: anywhere; }
+
+.membership-admission-options { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.membership-admission-options legend { margin-bottom: 8px; font-weight: 650; }
+.membership-admission-options p { margin: 0; }
+
+.media-sync-chip-remove { width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; }
+.media-sync-quick-window { margin: 0; color: var(--color-muted); font-size: 13px; }
+
+.user-access-tabs { display: flex; gap: 1.25rem; }
+.user-access-tabs [role="tab"] { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--color-muted); cursor: pointer; font: inherit; font-weight: 600; padding: .5rem 0; }
+.user-access-tabs [aria-selected="true"] { border-bottom-color: currentColor; color: var(--color-ink); }
+.membership-icon-action { padding: .5rem; }

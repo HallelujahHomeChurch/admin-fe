@@ -1,0 +1,31 @@
+import {expect,it} from 'vitest'
+import {createMockOnlineBulletins} from './mock-online-bulletins'
+import type {BulletinIssue} from '@hallelujahhomechurch/hhc-web-client'
+
+it('keeps Simplified content derived from Traditional and retains immutable history',async()=>{
+  const api=createMockOnlineBulletins(()=>({id:'issue',version:1,issueNumber:1740,issueDate:'2026-09-27',versions:[{series:'general',locale:'zh-Hant',title:'信息',subtitle:'',status:'published'}]} as BulletinIssue))
+  const source={issueId:'issue',series:'general',contentLocale:'zh-Hant'} as const
+  const target={...source,contentLocale:'zh-Hans'} as const
+  await api.startOnlineBulletinExtraction(source,0,{canonicalVersion:1,retry:false})
+  let hant=await api.getOnlineBulletinState(source)
+  await api.confirmOnlineBulletin(source,hant.version,{canonicalVersion:1,revision:hant.local!.revision,pageCount:6,layoutValidationHash:'b'.repeat(64),acceptedIssues:[]})
+  hant=await api.getOnlineBulletinState(source)
+  await api.startOnlineBulletinConversion(target,0,{canonicalVersion:1,sourceOnlineVersion:hant.version,sourceRevision:hant.local!.revision,retry:false})
+  let hans=await api.getOnlineBulletinState(target)
+  const components=structuredClone(hans.local!.document.components)
+  if(components[0].type!=='cover')throw new Error('fixture')
+  components[0].cover.welcome[0].sentences[0].spans[0].text='人工修改'
+  await expect(api.saveOnlineBulletinDraft(target,hans.version,{canonicalVersion:1,components})).rejects.toMatchObject({status:409})
+  const previousRevision=hans.local!.revision
+  await api.saveOnlineBulletinDraft(source,hant.version,{canonicalVersion:1,components:hant.local!.document.components})
+  hant=await api.getOnlineBulletinState(source)
+  await api.confirmOnlineBulletin(source,hant.version,{canonicalVersion:1,revision:hant.local!.revision,pageCount:6,layoutValidationHash:'b'.repeat(64),acceptedIssues:[]})
+  hant=await api.getOnlineBulletinState(source);hans=await api.getOnlineBulletinState(target)
+  await api.startOnlineBulletinConversion(target,hans.version,{canonicalVersion:1,sourceOnlineVersion:hant.version,sourceRevision:hant.local!.revision,retry:false})
+  const next=await api.getOnlineBulletinState(target)
+  expect(next.local!.document.components).not.toEqual(components)
+  expect(next.local!.revision).toBeGreaterThan(previousRevision)
+  expect(next.incomingRevision).toBeNull()
+  expect((await api.getOnlineBulletinRevision(target,previousRevision)).revision).toBe(previousRevision)
+  expect((await api.getOnlineBulletinState(source)).local!.document.contentLocale).toBe('zh-Hant')
+})

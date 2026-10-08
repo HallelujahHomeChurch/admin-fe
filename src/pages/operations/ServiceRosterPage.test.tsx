@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
@@ -30,10 +31,13 @@ vi.mock("../../auth/runtime-config", () => ({
   readRuntimeConfig: () => ({ operationsApiBaseUrl: "" }),
 }));
 vi.mock("../../preferences/locale-context", () => ({
-  useLocale: () => ({ locale: "zh-Hant" }),
+  useLocale: () => ({ locale: "zh-Hant", messages: { discardChangesTitle: "捨棄未儲存變更？", unsavedChangesDescription: "尚有未儲存變更", discardChanges: "捨棄變更", keepEditing: "繼續編輯" } }),
 }));
 import { ServiceRosterPage } from "./ServiceRosterPage";
 import { OperationsApiError } from "@hallelujahhomechurch/operations-client";
+function mount() {
+  return render(<RouterProvider router={createMemoryRouter([{ path: "/", element: <ServiceRosterPage /> }])} />);
+}
 const assignment = {
   id: "a",
   teamId: "team",
@@ -81,7 +85,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("service roster workflow", () => {
   it("creates a draft using an existing occurrence", async () => {
     const user = userEvent.setup();
-    render(<ServiceRosterPage />);
+    mount();
     await waitFor(() =>
       expect(
         screen.getAllByRole("button", { name: "新增任務" })[0],
@@ -107,7 +111,7 @@ describe("service roster workflow", () => {
   it("requires publication review and sends exact versions", async () => {
     mocks.client.list.mockResolvedValue({ items: [assignment] });
     const user = userEvent.setup();
-    render(<ServiceRosterPage />);
+    mount();
     await user.click(await screen.findByRole("button", { name: "發布 1" }));
     expect(mocks.client.publish).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "確認發布" }));
@@ -125,7 +129,7 @@ describe("service roster workflow", () => {
       new OperationsApiError(412, "service_version_conflict"),
     );
     const user = userEvent.setup();
-    render(<ServiceRosterPage />);
+    mount();
     await user.click(await screen.findByRole("button", { name: /調整 主領/ }));
     const input = screen.getByLabelText("任務名稱");
     await user.clear(input);
@@ -140,7 +144,7 @@ describe("service roster workflow", () => {
   it("allows retry after team lookup fails without displaying empty permissions", async () => {
     mocks.client.teams.mockRejectedValueOnce(new Error("offline"));
     const user = userEvent.setup();
-    render(<ServiceRosterPage />);
+    mount();
     await user.click(await screen.findByRole("button", { name: "重試" }));
     await waitFor(() => expect(mocks.client.list).toHaveBeenCalled());
     expect(screen.queryByText("目前沒有可管理的團契")).not.toBeInTheDocument();
@@ -150,13 +154,13 @@ describe("service roster workflow", () => {
       items: [{ ...assignment, assigneeName: "原同工", needsAttention: true }],
     });
     mocks.client.candidates.mockResolvedValue([]);
-    render(<ServiceRosterPage />);
+    mount();
     expect(await screen.findByText("原同工")).toBeVisible();
     expect(screen.getByText("資格異動")).toBeVisible();
   });
   it("does not replay a successful save when reloading fails", async () => {
     const user = userEvent.setup();
-    render(<ServiceRosterPage />);
+    mount();
     await waitFor(() =>
       expect(
         screen.getAllByRole("button", { name: "新增任務" })[0],
@@ -173,7 +177,7 @@ describe("service roster workflow", () => {
   });
   it("keeps feature disabled without requesting data", () => {
     vi.stubEnv("VITE_SERVICE_DUTIES_ENABLED", "false");
-    render(<ServiceRosterPage />);
+    mount();
     expect(screen.getByText("此環境尚未開放服事排班。")).toBeVisible();
     expect(mocks.client.teams).not.toHaveBeenCalled();
   });
@@ -191,7 +195,7 @@ describe("service roster workflow", () => {
         : Promise.resolve({ items: [] }),
     );
     const user = userEvent.setup();
-    render(<ServiceRosterPage />);
+    mount();
     await waitFor(() => expect(mocks.client.list).toHaveBeenCalled());
     await user.click(screen.getByRole("button", { name: /團契/ }));
     await user.click(await screen.findByRole("option", { name: "接待" }));
@@ -222,11 +226,44 @@ describe("service roster workflow", () => {
       ],
     });
     const user = userEvent.setup();
-    render(<ServiceRosterPage />);
+    mount();
     await user.click(await screen.findByRole("button", { name: "發布 1" }));
     expect(screen.getByRole("button", { name: "確認發布" })).toBeEnabled();
     expect(
       within(screen.getByRole("dialog")).queryByText(/過期任務/),
     ).not.toBeInTheDocument();
   });
+});
+
+it("renames a help-requested assignment without resolving help", async () => {
+  mocks.client.list.mockResolvedValue({ items: [{ ...assignment, draft: false, helpOpen: true }] });
+  mocks.client.command.mockResolvedValue({});
+  const user = userEvent.setup();
+  mount();
+  await user.click(await screen.findByRole("button", { name: /調整 主領/ }));
+  const dialog = screen.getByRole("dialog");
+  await user.clear(within(dialog).getByLabelText("任務名稱"));
+  await user.type(within(dialog).getByLabelText("任務名稱"), "詩歌主領");
+  await user.click(within(dialog).getByRole("button", { name: "儲存變更" }));
+  await waitFor(() => expect(mocks.client.command).toHaveBeenCalledWith(
+    "a", { action: "edit", label: "詩歌主領", expectedVersion: 1 }, expect.any(String),
+  ));
+});
+
+it("protects unsaved edits on dismissal and unload", async () => {
+  const user = userEvent.setup();
+  mount();
+  await waitFor(() => expect(screen.getAllByRole("button", { name: "新增任務" })[0]).toBeEnabled());
+  await user.click(screen.getAllByRole("button", { name: "新增任務" })[0]);
+  await user.type(screen.getByLabelText("任務名稱"), "司琴");
+  const unload = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  await user.click(screen.getByRole("button", { name: "關閉" }));
+  expect(await screen.findByRole("alertdialog")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "繼續編輯" }));
+  expect(screen.getByLabelText("任務名稱")).toHaveValue("司琴");
+  await user.click(screen.getByRole("button", { name: "關閉" }));
+  await user.click(screen.getByRole("button", { name: "捨棄變更" }));
+  await waitFor(() => expect(screen.queryByLabelText("任務名稱")).not.toBeInTheDocument());
 });

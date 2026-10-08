@@ -2,6 +2,7 @@ import {
   createHhcWebClient,
   HhcWebApiError,
   type BulletinWatermarkLookup,
+  type RecordingWatermarkLookupInput,
   type BulletinWatermarkVersion,
   type BulletinWatermarkInvestigationInput,
   type BulletinWatermarkInvestigation,
@@ -33,6 +34,11 @@ import {
   type CreatedBulletinUpload,
   type HhcWebClient,
   type MemberRecording,
+  type AdminRecording,
+  type RecordingProcessingProgress,
+  type RecordingCoverList,
+  type RecordingCoverSelection,
+  type RecordingCoverSelectionResult,
   type RecordingSourceInput,
   type RecordingSource,
   type RecordingSourceStatus,
@@ -46,6 +52,8 @@ import {
   type HomeBannerUploadInput,
   type HomeBannerCompleteInput,
 } from '@hallelujahhomechurch/hhc-web-client'
+
+export type {RecordingWatermarkLookup, RecordingWatermarkLookupInput, RecordingRetentionPolicy, RecordingRetentionPreview, UpdateRecordingRetentionInput} from '@hallelujahhomechurch/hhc-web-client'
 import { recordRequestId } from '../observability'
 
 import type { Fetcher } from './api'
@@ -94,6 +102,11 @@ export type {
   HomeBannerUploadInput,
   HomeBannerCompleteInput,
   MemberRecording,
+  AdminRecording,
+  RecordingProcessingProgress,
+  RecordingCoverList,
+  RecordingCoverSelection,
+  RecordingCoverSelectionResult,
   RecordingSource,
   RecordingSourceInput,
   RecordingSourceStatus,
@@ -180,6 +193,8 @@ export class CmsApi {
   private readonly fetcher: typeof fetch
   private readonly getAccessToken: () => string | null
 
+  get onlineBulletins() { return this.client }
+
   constructor(options: {
     baseUrl: string
     fetcher?: Fetcher
@@ -222,9 +237,19 @@ export class CmsApi {
 
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   listRecordings(signal?: AbortSignal) { return this.client.listAdminRecordings(signal) }
+  getRecordingRetentionPolicy(signal?:AbortSignal) {return this.client.getRecordingRetentionPolicy(signal)}
+  previewRecordingRetentionPolicy(days:number,signal?:AbortSignal) {return this.client.previewRecordingRetentionPolicy(days,signal)}
+  updateRecordingRetentionPolicy(input:import('@hallelujahhomechurch/hhc-web-client').UpdateRecordingRetentionInput,key:string,signal?:AbortSignal) {return this.client.updateRecordingRetentionPolicy(input,key,signal)}
+  lookupRecordingWatermark(input: RecordingWatermarkLookupInput, signal?: AbortSignal) { return this.client.lookupRecordingWatermark(input, signal) }
+  listRecordingCovers(id:string,signal?:AbortSignal) {return this.client.listRecordingCovers(id,signal)}
+  uploadRecordingCover(id:string,blob:Blob,key:string,signal?:AbortSignal) {return this.client.uploadRecordingCover(id,blob,key,signal)}
+  setRecordingCover(id:string,version:number,selection:RecordingCoverSelection,key:string,signal?:AbortSignal) {return this.client.setRecordingCover(id,version,selection,key,signal)}
+  getRecordingCoverContent(id:string,coverId:string,signal?:AbortSignal) {return this.client.getRecordingCoverContent(id,coverId,signal)}
+  closeRecordingLive(id:string,captureId:string,key:string,signal?:AbortSignal) {return this.client.closeRecordingLive(id,captureId,key,signal)}
+  cancelRecordingAutoPublish(id:string,captureId:string,key:string,signal?:AbortSignal) {return this.client.cancelRecordingAutoPublish(id,captureId,key,signal)}
   getRecording(id: string, signal?: AbortSignal) { return this.client.getAdminRecording(id, signal) }
   createRecording(title: string, key: string) { return this.client.createAdminRecording(title, key) }
-  updateRecordingTitle(id: string, version: number, title: string) { return this.client.updateAdminRecordingTitle(id, version, title) }
+  updateRecordingTitle(id: string, version: number, title: string, description?:string) { return this.client.updateAdminRecordingTitle(id, version, title, description) }
   setRecordingExposure(id: string, version: number, featured: boolean, hidden: boolean) { return this.client.setAdminRecordingExposure(id, version, featured, hidden) }
   publishRecording(id: string, version: number) { return this.client.publishAdminRecording(id, version) }
   unpublishRecording(id: string, version: number) { return this.client.unpublishAdminRecording(id, version) }
@@ -289,8 +314,8 @@ export class CmsApi {
     return this.client.publishBulletin(id, version, edition, { notifySubscribers: options?.notifySubscribers ?? false })
   }
 
-  unpublishBulletin(id: string, version: number, edition: BulletinEdition) {
-    return this.client.unpublishBulletin(id, version, edition)
+  unpublishBulletin(id: string, version: number, edition: BulletinEdition, options?:{unpublishOnline:true;onlineVersion:number}) {
+    return this.client.unpublishBulletin(id, version, edition,options)
   }
 
   previewBulletinNotification(id: string, series: BulletinSeries, signal?: AbortSignal) { return this.client.previewBulletinNotification(id, series, signal) }

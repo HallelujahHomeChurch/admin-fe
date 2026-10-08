@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useLocale } from '../../preferences/locale-context'
 import { MeetingEditorPage } from './MeetingEditorPage'
 import { useAuth } from '../../auth/auth-context'
 import { MediaSyncApi } from '../../lib/media-sync-api'
@@ -10,7 +11,7 @@ import { CmsApiError } from '../../lib/cms-api'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({
-  useLocale: () => ({ messages: new Proxy({}, { get: (_target, key) => String(key) }) }),
+  useLocale: vi.fn(() => ({ messages: new Proxy({}, { get: (_target, key) => String(key) }) })),
 }))
 
 const meeting = {
@@ -48,7 +49,7 @@ describe('MeetingEditorPage', () => {
     vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write'] } } as never)
   })
 
-  it('edits the approved meeting fields and collection bindings with shared controls', async () => {
+  it('edits meeting fields without reading or replacing media bindings', async () => {
     renderEditor()
 
     expect(await screen.findByRole('heading', { name: 'Sunday Service' })).toBeInTheDocument()
@@ -58,8 +59,7 @@ describe('MeetingEditorPage', () => {
     expect(screen.getByLabelText('meetingStartTime')).toHaveAttribute('type', 'time')
     expect(screen.getByLabelText('meetingTimezone')).toHaveValue('Asia/Taipei')
     expect(screen.getByLabelText('weekdaySunday')).toBeChecked()
-    expect(await screen.findByRole('button', { name: 'remove Video Team' })).toBeInTheDocument()
-    expect(screen.getByText('nextQuickSyncWindow')).toBeInTheDocument()
+    expect(screen.queryByText('lineMediaCollections')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'createChurchUnit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'createVenue' })).not.toBeInTheDocument()
     expect(api.listPublicMeetings).not.toHaveBeenCalled()
@@ -69,29 +69,20 @@ describe('MeetingEditorPage', () => {
 
     await userEvent.clear(screen.getByLabelText('meetingName'))
     await userEvent.type(screen.getByLabelText('meetingName'), 'Updated Service')
-    await userEvent.click(screen.getByRole('button', { name: 'searchMediaCollections: searchMediaCollections' }))
-    await userEvent.click(await screen.findByRole('option', { name: /Worship Team/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'bindCollection' }))
     await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
 
     await waitFor(() => expect(api.updateMeeting).toHaveBeenCalledWith('meeting-1', 3, expect.objectContaining({ name: 'Updated Service' })))
-    expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, ['collection-1', 'collection-2'])
+    expect(api.replaceMeetingCollectionBindings).not.toHaveBeenCalled()
   })
 
   it('preserves existing bindings when collection lookup fails', async () => {
     vi.mocked(MediaSyncApi.prototype.listCollections).mockRejectedValue(new Error('unavailable'))
     renderEditor()
-    await screen.findByText('loadMediaSyncError')
+    await screen.findByRole('heading', { name: 'Sunday Service' })
     await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
-    await waitFor(() => expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, ['collection-1']))
+    await waitFor(() => expect(api.replaceMeetingCollectionBindings).not.toHaveBeenCalled())
   })
 
-  it('can remove every binding without deleting a collection', async () => {
-    renderEditor()
-    await userEvent.click(await screen.findByRole('button', { name: 'remove Video Team' }))
-    await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
-    await waitFor(() => expect(api.replaceMeetingCollectionBindings).toHaveBeenCalledWith('meeting-1', 4, []))
-  })
 
   it('changes, cancels, and restores one occurrence', async () => {
     renderEditor()
@@ -131,6 +122,7 @@ describe('MeetingEditorPage', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('meetingVersionConflict')
     await userEvent.click(within(alert).getByRole('button', { name: 'reloadMeeting' }))
+    await userEvent.click(screen.getByRole('button', { name: 'discardChanges' }))
     await waitFor(() => expect(api.getMeeting).toHaveBeenCalledTimes(2))
     expect(screen.getByLabelText('meetingName')).toHaveFocus()
   })
@@ -171,6 +163,38 @@ describe('MeetingEditorPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'create' }))
     await waitFor(() => expect(api.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ key: 'hall', name: 'Hall', kind: 'venue' }), expect.any(String)))
   })
+it('protects meeting edits until the original value is restored', async () => {
+  renderEditor()
+  const name = await screen.findByLabelText('meetingName')
+  await userEvent.type(name, ' draft')
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  await userEvent.clear(name)
+  await userEvent.type(name, 'Sunday Service')
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+})
+
+it('blocks leaving a meeting draft and preserves it when navigation is cancelled', async () => {
+  renderEditor()
+  await userEvent.type(await screen.findByLabelText('meetingName'), ' draft')
+  await userEvent.click(screen.getByRole('link', { name: 'back' }))
+  await userEvent.click(screen.getByRole('button', { name: 'keepEditing' }))
+  expect(screen.getByLabelText('meetingName')).toHaveValue('Sunday Service draft')
+  await userEvent.click(screen.getByRole('link', { name: 'back' }))
+  await userEvent.click(screen.getByRole('button', { name: 'discardChanges' }))
+  expect(await screen.findByRole('heading', { name: 'meetingList' })).toBeInTheDocument()
+})
+
+it('preserves a meeting draft when locale error copy changes', async () => {
+  const view = renderEditor()
+  await userEvent.type(await screen.findByLabelText('meetingName'), ' draft')
+  vi.mocked(useLocale).mockReturnValue({ messages: new Proxy({}, { get: (_target, key) => key === 'loadMeetingError' ? 'Translated error' : String(key) }) } as never)
+  view.rerender(<RouterProvider router={view.router} />)
+  await userEvent.type(screen.getByLabelText('meetingName'), '!')
+  await waitFor(() => expect(screen.getByLabelText('meetingName')).toHaveValue('Sunday Service draft!'))
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  expect(api.getMeeting).toHaveBeenCalledTimes(1)
+})
+
 })
 
 function renderEditor() {
@@ -178,5 +202,5 @@ function renderEditor() {
     { path: '/operations/meetings/:meetingId', element: <MeetingEditorPage /> },
     { path: '/operations/meetings', element: <h1>meetingList</h1> },
   ], { initialEntries: ['/operations/meetings/meeting-1'] })
-  return render(<RouterProvider router={router} />)
+  return { ...render(<RouterProvider router={router} />), router }
 }

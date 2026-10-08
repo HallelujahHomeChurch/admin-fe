@@ -1,10 +1,10 @@
 import { DSRAccountProfileCorrection } from './DSRAccountProfileCorrection'
 import { AlertDialog, Button } from '@hallelujahhomechurch/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DSRAccountProfileCorrectionInput, DSRAssignee, DSRExternalVerificationInput, DSRExternalFulfilmentInput, DSRRequest } from '../lib/api'
 import { dsrText, dsrChecklistText, hasDSRExceptions, hasUnverifiedDSRCoverage, nextDSRAction } from './dsr-guidance'
 
-export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave, onVerify, onReload, onFulfil, onCorrect }: { request: DSRRequest; locale: string; canManage: boolean; onCorrect: (input: DSRAccountProfileCorrectionInput) => Promise<boolean>; assignees: DSRAssignee[]; onFulfil: (input: DSRExternalFulfilmentInput) => Promise<boolean>; onReload: (requireCorrectionProfile?: boolean) => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean>; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean; acknowledge_follow_up?: boolean }) => Promise<boolean> }) {
+export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, onSave, onVerify, onReload, onFulfil, onCorrect, onDirtyChange }: { onDirtyChange?: (key: string, dirty: boolean) => void; request: DSRRequest; locale: string; canManage: boolean; onCorrect: (input: DSRAccountProfileCorrectionInput) => Promise<boolean>; assignees: DSRAssignee[]; onFulfil: (input: DSRExternalFulfilmentInput) => Promise<boolean>; onReload: (requireCorrectionProfile?: boolean) => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean>; onAssign: (version: number, assignedTo: string | null) => Promise<boolean>; onSave: (input: { version: number; internal_note: string; information_requested: string; claim: boolean; acknowledge_follow_up?: boolean }) => Promise<boolean> }) {
  const t = dsrText(locale)
  const [assignment, setAssignment] = useState(request.assigned_to ?? '')
  const [assignmentDirty, setAssignmentDirty] = useState(false)
@@ -19,6 +19,8 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
  useEffect(() => { if (!informationDirty) setInformation(request.information_requested ?? '') }, [informationDirty, request.information_requested])
  const [draftVersion,setDraftVersion] = useState<number | null>(null)
  const [saving,setSaving] = useState(false)
+ const formDirty = assignment !== (request.assigned_to ?? '') || note !== (request.internal_note ?? '') || information !== (request.information_requested ?? '')
+ useEffect(() => { onDirtyChange?.('notes', formDirty) }, [formDirty, onDirtyChange])
  const canAsk = request.request_type !== 'erasure' || ['submitted','in_review'].includes(request.status)
  const guide = request.external_intake ? t.externalReview : request.request_type === 'access_export' ? t.export : request.request_type === 'correction' ? t.correction : request.request_type === 'erasure' ? t.erasure : t.restriction
  return <div className="page-stack">
@@ -39,10 +41,10 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
    <div><dt>{t.description}</dt><dd>{request.description || t.absent}</dd></div>
    {request.request_type === 'correction' ? <><div><dt>{t.current}</dt><dd>{request.current_value || t.absent}</dd></div><div><dt>{t.requested}</dt><dd>{request.requested_value || t.absent}</dd></div></> : null}
   </dl>
-  {canManage && request.request_type === 'correction' && !request.external_intake ? <DSRAccountProfileCorrection request={request} locale={locale} onCorrect={onCorrect} onReload={() => onReload(true)} /> : null}
-  {canManage && request.external_intake?.identity_state === 'pending' && ['submitted','in_review'].includes(request.status) ? <ExternalVerification request={request} locale={locale} onVerify={onVerify} onReload={onReload} /> : null}
+  {canManage && request.request_type === 'correction' && !request.external_intake ? <DSRAccountProfileCorrection onDirtyChange={dirty => onDirtyChange?.('correction', dirty)} request={request} locale={locale} onCorrect={onCorrect} onReload={() => onReload(true)} /> : null}
+  {canManage && request.external_intake?.identity_state === 'pending' && ['submitted','in_review'].includes(request.status) ? <ExternalVerification onDirtyChange={dirty => onDirtyChange?.('verification', dirty)} request={request} locale={locale} onVerify={onVerify} onReload={onReload} /> : null}
   {request.external_intake?.verification ? <dl className="data-request-facts"><div><dt>{t.identityProof}</dt><dd>{request.external_intake.verification.identity_evidence_ref}</dd></div><div><dt>{t.subjectProof}</dt><dd>{request.external_intake.verification.subject_evidence_ref}</dd></div>{request.external_intake.verification.authority_evidence_ref ? <div><dt>{t.authorityProof}</dt><dd>{request.external_intake.verification.authority_evidence_ref}</dd></div> : null}</dl> : null}
-  {canManage && request.external_intake?.identity_state === 'verified' && request.status === 'in_review' && !request.information_requested && !request.executions?.length ? <ExternalFulfilment request={request} locale={locale} onFulfil={onFulfil} onReload={onReload} /> : null}
+  {canManage && request.external_intake?.identity_state === 'verified' && request.status === 'in_review' && !request.information_requested && !request.executions?.length ? <ExternalFulfilment onDirtyChange={dirty => onDirtyChange?.('fulfilment', dirty)} request={request} locale={locale} onFulfil={onFulfil} onReload={onReload} /> : null}
   {request.external_intake?.fulfilment ? <dl className="data-request-facts"><div><dt>{t.manualOutcome}</dt><dd>{dsrChecklistText(locale).outcomeLabels[['no_records','fulfilled','retained','out_of_scope'].indexOf(request.external_intake.fulfilment.outcome)] ?? dsrChecklistText(locale).unsupported}</dd></div><div><dt>{t.scope}</dt><dd>{request.external_intake.fulfilment.review_scope}</dd></div><div><dt>{t.response}</dt><dd>{request.external_intake.fulfilment.public_response}</dd></div><div><dt>{t.actionProof}</dt><dd>{request.external_intake.fulfilment.action_evidence_ref}</dd></div><div><dt>{t.deliveryProof}</dt><dd>{request.external_intake.fulfilment.delivery_evidence_ref}</dd></div>{request.external_intake.fulfilment.reason_ref ? <div><dt>{t.decisionProof}</dt><dd>{request.external_intake.fulfilment.reason_ref}</dd></div> : null}</dl> : null}
   {request.external_intake ? <p role="status">{t.externalContact}</p> : null}
   {canManage && !['completed','rejected','cancelled'].includes(request.status) ? <form className="form-stack" onSubmit={async e => { e.preventDefault(); setAssigning(true); try { if (await onAssign(assignmentVersion, assignment || null)) setAssignmentDirty(false) } finally { setAssigning(false) } }}>
@@ -60,13 +62,17 @@ export function DSRCasePanel({ request, locale, canManage, assignees, onAssign, 
  </div>
 }
 
-function ExternalVerification({ request, locale, onVerify, onReload }: { request: DSRRequest; locale: string; onReload: () => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean> }) {
+function ExternalVerification({ request, locale, onVerify, onReload, onDirtyChange }: { request: DSRRequest; locale: string; onDirtyChange?: (dirty: boolean) => void; onReload: () => Promise<boolean>; onVerify: (input: DSRExternalVerificationInput) => Promise<boolean> }) {
+ const listener = useRef(onDirtyChange)
+ useEffect(() => { listener.current = onDirtyChange }, [onDirtyChange])
+ useEffect(() => () => listener.current?.(false), [])
  const t = dsrText(locale)
  const empty = () => ({ version: request.version, identity_evidence_ref: '', subject_evidence_ref: '', authority_evidence_ref: '' })
  const [proof, setProof] = useState(empty)
  const [saving, setSaving] = useState(false)
  const [blocked, setBlocked] = useState(false)
  const dirty = Boolean(proof.identity_evidence_ref || proof.subject_evidence_ref || proof.authority_evidence_ref)
+ useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
  useEffect(() => { if (!dirty) setProof(previous => ({ ...previous, version: request.version })) }, [dirty, request.version])
  const proxy = request.external_intake?.requester_kind === 'proxy'
  const fields: ['identity_evidence_ref' | 'subject_evidence_ref' | 'authority_evidence_ref', string][] = [['identity_evidence_ref', t.identityProof], ['subject_evidence_ref', t.subjectProof]]
@@ -92,12 +98,16 @@ function ExternalVerification({ request, locale, onVerify, onReload }: { request
  </section>
 }
 
-function ExternalFulfilment({ request, locale, onFulfil, onReload }: { request: DSRRequest; locale: string; onReload: () => Promise<boolean>; onFulfil: (input: DSRExternalFulfilmentInput) => Promise<boolean> }) {
+function ExternalFulfilment({ request, locale, onFulfil, onReload, onDirtyChange }: { request: DSRRequest; locale: string; onDirtyChange?: (dirty: boolean) => void; onReload: () => Promise<boolean>; onFulfil: (input: DSRExternalFulfilmentInput) => Promise<boolean> }) {
+ const listener = useRef(onDirtyChange)
+ useEffect(() => { listener.current = onDirtyChange }, [onDirtyChange])
+ useEffect(() => () => listener.current?.(false), [])
  const t = dsrText(locale), review = dsrChecklistText(locale)
  const empty = () => ({ version: request.version, outcome: '', review_scope: '', action_evidence_ref: '', reason_ref: '', public_response: '', delivery_evidence_ref: '', safe_delivery_confirmed: false, scopeChecked: false })
  const [draft, setDraft] = useState(empty)
  const [saving, setSaving] = useState(false), [blocked, setBlocked] = useState(false)
  const dirty = Boolean(draft.outcome || draft.review_scope || draft.action_evidence_ref || draft.reason_ref || draft.public_response || draft.delivery_evidence_ref || draft.safe_delivery_confirmed || draft.scopeChecked)
+ useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
  useEffect(() => { if (!dirty) setDraft(previous => ({ ...previous, version: request.version })) }, [dirty, request.version])
  const outcome = (['no_records', 'fulfilled', 'retained', 'out_of_scope'] as const).find(value => value === draft.outcome)
  const reasonRequired = outcome === 'retained' || outcome === 'out_of_scope'

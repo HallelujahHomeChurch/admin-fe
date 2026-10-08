@@ -92,7 +92,9 @@ export function DSRDeadlinePanel({
   onPreview,
   onConfirm,
   onExtend,
+  onDirtyChange,
 }: {
+  onDirtyChange?: (dirty: boolean) => void
   request: DSRRequest
   locale: string
   canManage: boolean
@@ -100,6 +102,9 @@ export function DSRDeadlinePanel({
   onConfirm: (input: DSRDeadlineConfirmation) => Promise<boolean>
   onExtend: (input: DSRDeadlineExtensionInput) => Promise<boolean>
 }) {
+  const listener = useRef(onDirtyChange)
+  useEffect(() => { listener.current = onDirtyChange }, [onDirtyChange])
+  useEffect(() => () => listener.current?.(false), [])
   const t = deadlineText(locale),
     format = (v: string) => new Date(v).toLocaleString(locale)
   const [receipt, setReceipt] = useState(''),
@@ -113,6 +118,15 @@ export function DSRDeadlinePanel({
     [reason, setReason] = useState(''),
     [external, setExternal] = useState(''),
     [extensionVersion, setExtensionVersion] = useState<number | null>(null)
+  const maximumDue = localInput(request.deadline?.maximum_due_at)
+  const dueBaseline = useRef(maximumDue)
+  const [dueEdited, setDueEdited] = useState(false)
+  useEffect(() => {
+    dueBaseline.current = maximumDue
+    if (!dueEdited) setNewDue(maximumDue)
+  }, [maximumDue, dueEdited])
+  const dirty = Boolean(receipt || source || evidence || confirmed || reason || external || extensionVersion !== null || dueEdited && newDue !== maximumDue)
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   const generation = useRef(0)
   useEffect(
     () => () => {
@@ -169,7 +183,7 @@ export function DSRDeadlinePanel({
       })
       setPreview(null)
       setConfirmed(false)
-      if (ok) setEvidence('')
+      if (ok) { setEvidence(''); setReceipt(''); setSource('') }
       else setError(t.stale)
     } catch {
       setError(t.failed)
@@ -205,6 +219,7 @@ export function DSRDeadlinePanel({
       })
       setExtensionVersion(null)
       if (!ok) setError(t.stale)
+      else { setReason(''); setExternal(''); setDueEdited(false); setNewDue(maximumDue) }
     } catch {
       setError(t.failed)
       setExtensionVersion(null)
@@ -261,6 +276,7 @@ export function DSRDeadlinePanel({
                     disabled={busy}
                     onChange={(e) => {
                       setNewDue(e.target.value)
+                      setDueEdited(e.target.value !== dueBaseline.current)
                       setExtensionVersion(null)
                     }}
                   />

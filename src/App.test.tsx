@@ -4,7 +4,7 @@ import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App, { Deferred } from './App'
-import { createOAuthTransaction } from '@hallelujahhomechurch/account-client'
+import { createNavigationPresentation, createOAuthTransaction } from '@hallelujahhomechurch/account-client'
 import { MockAdminApi } from './lib/mock-api'
 import { MockCmsApi, resetMockCmsApi } from './lib/mock-cms-api'
 import { LocaleProvider } from './preferences/locale-context'
@@ -57,6 +57,27 @@ afterEach(() => {
 })
 
 describe('App', () => {
+  it('restores cached sidebar before authentication without mounting its protected page or rendering an old identity', async () => {
+    window.history.pushState({}, '', '/users')
+    const cached = createNavigationPresentation({key: 'hhc:navigation:admin-web', allowedIds: ['shell', '/users']})
+    cached.identify('old-user')
+    cached.capture('old-user')('account', ['shell', '/users'])
+    const fetcher = vi.fn(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', fetcher)
+    render(<App config={{mockApi: false}} />)
+    expect(screen.getByRole('link', {name: 'Users'})).toBeInTheDocument()
+    expect(screen.queryByRole('heading', {name: 'Users'})).not.toBeInTheDocument()
+    expect(screen.queryByText('old-user')).not.toBeInTheDocument()
+    await waitFor(() => expect(fetcher).toHaveBeenCalled())
+    expect(fetcher.mock.calls.every(call => !String((call as unknown[])[0]).includes('/users'))).toBe(true)
+  })
+
+  it('keeps recording investigations unavailable until the privacy rollout is enabled', async () => {
+    window.history.pushState({}, '', '/content/recordings/investigations')
+    render(<App config={{mockApi: true}} />)
+    expect(await screen.findByRole('heading', {name: 'Access denied'})).toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: 'Look up'})).not.toBeInTheDocument()
+  })
   it('keeps Sandbox navigation and checkout disabled by default', async () => {
     window.history.pushState({}, '', '/donations/sandbox')
     render(<App config={{mockApi: true}} />)
@@ -923,7 +944,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     expect(await screen.findByRole('heading', { name: 'Effective permissions' })).toBeInTheDocument()
-    expect(screen.getByText('Full platform administration')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Effective permissions' })).toHaveTextContent('Full platform administration (Roles)')
     expect(screen.queryByText('*')).not.toBeInTheDocument()
   })
 
@@ -934,7 +955,7 @@ describe('App', () => {
     render(<App config={{ mockApi: true }} />)
 
     await userEvent.click(await screen.findByRole('checkbox', { name: /Administrator/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(removeRole).toHaveBeenCalled()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Disable' }))

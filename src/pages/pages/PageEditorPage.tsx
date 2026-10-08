@@ -26,6 +26,8 @@ export function PageEditorPage() {
   const navigate = useNavigate()
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
+  const loadErrorRef = useRef(messages.loadContentItemError.replace('{module}', messages.pages))
+  useEffect(() => { loadErrorRef.current = messages.loadContentItemError.replace('{module}', messages.pages) }, [messages.loadContentItemError, messages.pages])
   const toast = useToast()
   const canWrite = hasPermission(profile, 'cms:pages:write')
   const canUpload = canWrite
@@ -62,9 +64,9 @@ export function PageEditorPage() {
       setBaseline(structuredClone(nextDraft))
       setError(null)
     } catch (nextError) {
-      setError(errorMessage(nextError, messages.loadContentItemError.replace('{module}', messages.pages)))
+      setError(errorMessage(nextError, loadErrorRef.current))
     }
-  }, [messages.loadContentItemError, messages.pages])
+  }, [])
 
   useEffect(() => {
     if (!pageId) return
@@ -74,12 +76,12 @@ export function PageEditorPage() {
     void cmsApi.getContent('pages', pageId, controller.signal).then((next) => {
       if (!controller.signal.aborted && sequence === loadSequence.current) replaceItem(next)
     }).catch((nextError) => {
-      if (!controller.signal.aborted && sequence === loadSequence.current) setError(errorMessage(nextError, messages.loadContentItemError.replace('{module}', messages.pages)))
+      if (!controller.signal.aborted && sequence === loadSequence.current) setError(errorMessage(nextError, loadErrorRef.current))
     }).finally(() => {
       if (!controller.signal.aborted && sequence === loadSequence.current) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, messages.loadContentItemError, messages.pages, pageId, reloadKey, replaceItem])
+  }, [cmsApi, pageId, reloadKey, replaceItem])
 
   const groupModule = item?.pageKey === 'home' ? 'videos' : item?.pageKey === 'about' ? 'history' : null
   useEffect(() => {

@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { ChurchUnit, OperationsResource, ReservationSettings, ResourceMaintenanceBlock } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
+import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 
 const copy = {
@@ -30,6 +31,11 @@ export function ResourceListPage() {
   const [maintenance, setMaintenance] = useState<ResourceMaintenanceBlock[]>([])
   const [maintenanceDraft, setMaintenanceDraft] = useState({ reason: '', startsAt: '', endsAt: '' })
   const [draft, setDraft] = useState({ key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', visibility: 'internal' as 'public' | 'internal' })
+  const resourceDirty = creating && (draft.key !== '' || draft.name !== '' || draft.churchUnitId !== '' || draft.timezone !== 'Asia/Taipei' || draft.visibility !== 'internal')
+  const maintenanceDirty = Boolean(selected && (maintenanceDraft.reason || maintenanceDraft.startsAt || maintenanceDraft.endsAt))
+  const unsaved = useUnsavedChanges(resourceDirty || maintenanceDirty)
+  function closeCreate() { unsaved.confirmDiscard(() => { setCreating(false); setDraft({ key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', visibility: 'internal' }) }, resourceDirty) }
+  function closeConfiguration() { unsaved.confirmDiscard(() => { setSelected(null); setMaintenanceDraft({ reason: '', startsAt: '', endsAt: '' }) }, maintenanceDirty) }
   const [sort, setSort] = useState<{ key: 'name' | 'unit' | 'timezone' | 'visibility' | 'reservations' | 'status'; direction: SortDirection } | null>(null)
   const canWrite = hasPermission(profile, 'operations:resources:write') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'resource_manager')
 
@@ -54,6 +60,8 @@ export function ResourceListPage() {
 
   async function configure(resource: OperationsResource) {
     setSelected(resource)
+    setSettings(null)
+    setMaintenanceDraft({ reason: '', startsAt: '', endsAt: '' })
     setError(false)
     try {
       const [nextSettings, nextMaintenance] = await Promise.all([
@@ -101,18 +109,19 @@ export function ResourceListPage() {
       <Select label={labels.unit} items={[{ id: '', label: '—' }, ...units.filter((unit) => unit.status === 'active').map((unit) => ({ id: unit.id, label: unit.name }))]} selectedKey={draft.churchUnitId} onSelectionChange={(churchUnitId) => setDraft({ ...draft, churchUnitId: String(churchUnitId) })} />
       <label className="operations-field">{labels.timezone}<input aria-label={labels.timezone} value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })} /></label>
       <Select label={labels.visibility} items={[{ id: 'internal', label: labels.internal }, { id: 'public', label: labels.public }]} selectedKey={draft.visibility} onSelectionChange={(visibility) => setDraft({ ...draft, visibility: visibility as 'public' | 'internal' })} />
-      <div><Button type="button" variant="secondary" onPress={() => setCreating(false)}>{labels.cancel}</Button> <Button type="submit">{labels.create}</Button></div>
+      <div><Button type="button" variant="secondary" onPress={closeCreate}>{labels.cancel}</Button> <Button type="submit">{labels.create}</Button></div>
     </form> : null}
     {error ? <p role="alert">{labels.error}</p> : null}
     <DataTableFrame><table className="data-table"><thead><tr>{header('name', labels.name)}{header('unit', labels.unit)}{header('timezone', labels.timezone)}{header('visibility', labels.visibility)}{header('reservations', labels.reservations)}{header('status', labels.status)}<th data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-      {visibleResources.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong></td><td>{unitNames.get(resource.churchUnitId) ?? resource.churchUnitId}</td><td>{resource.timezone}</td><td>{labels[resource.visibility]}</td><td>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td><td><StatusBadge tone={resource.status === 'active' ? 'success' : 'neutral'}>{resource.status}</StatusBadge></td><td>{canWrite ? <Button size="sm" variant="outline" onPress={() => void configure(resource)}>{labels.configure} {resource.name}</Button> : null}</td></tr>)}
+      {visibleResources.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong></td><td>{unitNames.get(resource.churchUnitId) ?? resource.churchUnitId}</td><td>{resource.timezone}</td><td>{labels[resource.visibility]}</td><td>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td><td><StatusBadge tone={resource.status === 'active' ? 'success' : 'neutral'}>{resource.status}</StatusBadge></td><td>{canWrite ? <Button size="sm" variant="outline" onPress={() => unsaved.confirmDiscard(() => void configure(resource), maintenanceDirty)}>{labels.configure} {resource.name}</Button> : null}</td></tr>)}
       {!resources.length ? <tr><td colSpan={7}>{labels.empty}</td></tr> : null}
     </tbody></table></DataTableFrame>
-    {selected && settings ? <section className="data-request-detail" aria-label={`${labels.configure} ${selected.name}`}><header><h2>{selected.name}</h2><Button variant="ghost" onPress={() => setSelected(null)}>{labels.close}</Button></header>
+    {selected && settings ? <section className="data-request-detail" aria-label={`${labels.configure} ${selected.name}`}><header><h2>{selected.name}</h2><Button variant="ghost" onPress={closeConfiguration}>{labels.close}</Button></header>
       <label><input aria-label={labels.reservationEnabled} type="checkbox" checked={settings.enabled} onChange={() => void toggleReservations()} /> {labels.reservationEnabled}</label>
       <h3>{labels.maintenance}</h3>
       <form className="operations-form-grid" onSubmit={(event) => void addMaintenance(event)}><label className="operations-field">{labels.maintenanceReason}<input aria-label={labels.maintenanceReason} value={maintenanceDraft.reason} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, reason: event.target.value })} /></label><label className="operations-field">{labels.maintenanceStarts}<input aria-label={labels.maintenanceStarts} type="datetime-local" value={maintenanceDraft.startsAt} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, startsAt: event.target.value })} /></label><label className="operations-field">{labels.maintenanceEnds}<input aria-label={labels.maintenanceEnds} type="datetime-local" value={maintenanceDraft.endsAt} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, endsAt: event.target.value })} /></label><div><Button type="submit">{labels.addMaintenance}</Button></div></form>
       <ul>{maintenance.map((block) => <li key={block.id}><strong>{block.reason}</strong> {new Date(block.startsAt).toLocaleString(locale)} – {new Date(block.endsAt).toLocaleString(locale)} {block.status === 'active' ? <Button size="sm" variant="danger" onPress={() => void cancelMaintenance(block)}>{labels.cancel} {block.reason}</Button> : null}</li>)}</ul>
     </section> : null}
+    {unsaved.dialog}
   </section>
 }

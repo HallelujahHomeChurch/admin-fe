@@ -32,6 +32,7 @@ import {
   overlappingIDs,
   copyPlan,
 } from "./service-roster-model";
+import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import "./service-roster.css";
 
 type Client = ReturnType<typeof createServiceClient>;
@@ -99,6 +100,10 @@ export function ServiceRosterPage() {
     [sourceId, setSourceId] = useState("month"),
     [retain, setRetain] = useState(false),
     [copyLoading, setCopyLoading] = useState(false);
+  const editorDirty = editor !== null && (editor === "new"
+    ? label !== "" || assignee !== ""
+    : label !== editor.label || assignee !== (editor.assigneeMemberId ?? ""));
+  const unsaved = useUnsavedChanges(editorDirty);
   const scope = `${team}/${month}/${zone}`;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
@@ -274,12 +279,15 @@ export function ServiceRosterPage() {
       );
       return;
     }
+    if (action === "update" && assignee === (editor.assigneeMemberId ?? "")) action = "edit";
     const command: ServiceCommand = {
       action,
       expectedVersion: editor.version,
       ...(action === "update"
         ? { label: label.trim(), assigneeMemberId: assignee }
-        : action === "assign"
+        : action === "edit"
+          ? { label: label.trim() }
+          : action === "assign"
           ? { assigneeMemberId: "" }
           : {}),
     };
@@ -443,20 +451,21 @@ export function ServiceRosterPage() {
     );
   return (
     <section className="page-stack service-roster">
+      {unsaved.dialog}
       <h1>{t("服事班表", "Service roster")}</h1>
       <div className="service-toolbar">
         <Select
           label={t("團契", "Fellowship")}
           selectedKey={team}
           items={teams.map((a) => ({ id: a.id, label: a.name }))}
-          onSelectionChange={setTeam}
+          onSelectionChange={(value) => unsaved.confirmDiscard(() => setTeam(value))}
           isDisabled={saving || teamLoading}
         />
         <div className="service-month">
           <IconButton
             icon={<ChevronLeft size={18} />}
             aria-label={t("上個月", "Previous month")}
-            onPress={() => setMonth(moveMonth(month, -1))}
+            onPress={() => unsaved.confirmDiscard(() => setMonth(moveMonth(month, -1)))}
             isDisabled={saving || month <= moveMonth(currentMonth(zone), -1)}
           />
           <label>
@@ -468,15 +477,16 @@ export function ServiceRosterPage() {
               max={moveMonth(currentMonth(zone), 12)}
               disabled={saving}
               onChange={(e) => {
-                if (/^\d{4}-\d{2}$/.test(e.target.value))
-                  setMonth(e.target.value);
+                const value = e.target.value;
+                if (/^\d{4}-\d{2}$/.test(value))
+                  unsaved.confirmDiscard(() => setMonth(value));
               }}
             />
           </label>
           <IconButton
             icon={<ChevronRight size={18} />}
             aria-label={t("下個月", "Next month")}
-            onPress={() => setMonth(moveMonth(month, 1))}
+            onPress={() => unsaved.confirmDiscard(() => setMonth(moveMonth(month, 1)))}
             isDisabled={saving || month >= moveMonth(currentMonth(zone), 12)}
           />
         </div>
@@ -491,7 +501,7 @@ export function ServiceRosterPage() {
               ...occurrences.map((o) => o.timezone),
             ]),
           ].map((id) => ({ id, label: id }))}
-          onSelectionChange={setZone}
+          onSelectionChange={(value) => unsaved.confirmDiscard(() => setZone(value))}
           isDisabled={saving}
         />
         <div className="service-toolbar-actions">
@@ -701,8 +711,10 @@ export function ServiceRosterPage() {
         isOpen={editor !== null}
         onOpenChange={(open) => {
           if (!open && !saving) {
-            editorRequest.current++;
-            setEditor(null);
+            unsaved.confirmDiscard(() => {
+              editorRequest.current++;
+              setEditor(null);
+            });
           }
         }}
         isDismissable={!saving}

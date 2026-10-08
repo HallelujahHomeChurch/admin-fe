@@ -3,7 +3,7 @@ import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, u
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 
 import { AuthProvider, useAuth } from './auth/auth-context'
-import { readRuntimeConfig, type RuntimeConfig } from './auth/runtime-config'
+import { readRuntimeConfig, recordingTraceEnabled, type RuntimeConfig } from './auth/runtime-config'
 import { AppLayout } from './components/AppLayout'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
@@ -16,9 +16,11 @@ const DonationSandboxPage = lazy(() => import('./pages/DonationSandboxPage').the
 const ServicePrincipalsPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalsPage })))
 const ServicePrincipalDetailPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalDetailPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
+const OnlineBulletinEditorPage = lazy(() => import('./pages/bulletins/OnlineBulletinEditorPage').then(module=>({default:module.OnlineBulletinEditorPage})))
 const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
 const RecordingDetailPage = lazy(() => import('./pages/recordings/RecordingDetailPage').then((module) => ({ default: module.RecordingDetailPage })))
 const BulletinWatermarkLookup = lazy(() => import('./pages/BulletinWatermarkLookup').then((module) => ({ default: module.BulletinWatermarkLookup })))
+const RecordingWatermarkLookup = lazy(() => import('./pages/RecordingWatermarkLookup').then((module) => ({ default: module.RecordingWatermarkLookup })))
 const CampaignEditorPage = lazy(() => import('./pages/CampaignPages').then((module) => ({ default: module.CampaignEditorPage })))
 const CampaignsPage = lazy(() => import('./pages/CampaignPages').then((module) => ({ default: module.CampaignsPage })))
 const CampaignScheduleEditorPage = lazy(() => import('./pages/CampaignSchedulePages').then((module) => ({ default: module.CampaignScheduleEditorPage })))
@@ -135,6 +137,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
               <Route element={<RequireCapability capability={routeCapabilities['/content/bulletins']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
                 <Route path="/content/bulletins/:issueId" element={<Deferred><BulletinDetailPage /></Deferred>} />
+                <Route path="/content/bulletins/:issueId/online/:series/:contentLocale" element={<Deferred><OnlineBulletinEditorPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/recordings']} />}>
                 <Route path="/content/recordings" element={<Deferred><RecordingListPage /></Deferred>} />
@@ -142,6 +145,9 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/bulletins/investigations']} />}>
                 <Route path="/content/bulletins/investigations" element={<Deferred><BulletinWatermarkLookup /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/content/recordings/investigations']} />}>
+                <Route path="/content/recordings/investigations" element={recordingTraceEnabled ? <Deferred><RecordingWatermarkLookup /></Deferred> : <Navigate to="/forbidden" replace />} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/news']} />}>
                 <Route path="/content/news" element={<Deferred><ContentModulePage module="news" /></Deferred>} />
@@ -178,10 +184,19 @@ export function Deferred({ children }: { children: ReactNode }) {
 }
 
 function RequireAdmin() {
-  const { profile, status, isBootstrapping, authError, authorizationStatus, operationsAccess, redirectToPublicSite, retrySession } = useAuth()
+  const { profile, status, isBootstrapping, authError, authorizationStatus, operationsAccess, navigation, redirectToPublicSite, retrySession } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
 
+  const cachedShell = Object.values(navigation?.sources ?? {}).some(source => source.ids.includes('shell'))
+  const shellPending = isBootstrapping || status === 'unavailable' || authorizationStatus === 'unavailable'
+    || (profile && !hasGlobalConsoleAccess(profile) && operationsAccess.status !== 'available')
+  if (cachedShell && shellPending) {
+    return <AppLayout><Skeleton className="route-loading-skeleton" label={messages.checkingSession} />
+      {status === 'unavailable' || authorizationStatus === 'unavailable' || operationsAccess.status === 'unavailable'
+        ? <div role="alert"><p>{authError ?? messages.authUnavailable}</p><Button onPress={() => void retrySession()}>{messages.tryAgain}</Button></div> : null}
+    </AppLayout>
+  }
   if (isBootstrapping) {
     return <BrandLoadingScreen label={messages.checkingSession} />
   }
