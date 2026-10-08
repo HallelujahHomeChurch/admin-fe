@@ -187,3 +187,35 @@ PR／CI／merge／release／正式 migration／實機與推播驗收各自報告
 Fresh local verification: Admin 996 tests / 101 files, lint and production build;
 Operations complete PostgreSQL race suite including migration/DSR; client 18 tests,
 build and lint; Gateway Go suite all passed. Updated PR CI pending on new heads.
+
+
+## 2026-10-08 ego-lite acceptance follow-up
+
+- After the user explicitly requested continuing with ego-lite, local preview
+  opened successfully in task space 160. Screenshots and pointer/keyboard actions
+  worked. The earlier browser-blocked status above is historical.
+- Corrected only the temporary preview CSS import order to match `src/main.tsx`;
+  the initial unstyled controls were a fixture issue, not a production CSS defect.
+- Visually inspected desktop (1470 px), tablet (820 px) and narrow (390 px)
+  layouts, including dark publication dialog and editor drawer. No horizontal
+  overflow observed at 390 or 820 px. These are browser viewport checks, not devices.
+- Exercised edit, dirty-close confirmation, continue editing, save, publication
+  review and confirmation, draft count refresh, empty template-target state,
+  keyboard Tab in the drawer, Escape dismissal and focus return.
+- Fixed the observed dark-mode native month-picker icon contrast using scoped
+  `color-scheme: dark`; verified the computed style and resulting screenshot.
+- Evidence: `/private/tmp/hhc-service-desktop.png`,
+  `/private/tmp/hhc-service-mobile.png`,
+  `/private/tmp/hhc-service-mobile-publish-dark.png`,
+  `/private/tmp/hhc-service-drawer-dark.png`,
+  `/private/tmp/hhc-service-dark-final.png`.
+- This fixture renders the actual roster/shared components with a minimal header
+  and synthetic data. Full authenticated Admin shell, real API and live push
+  acceptance remain open. Successful template creation was not exercised here.
+- Notification dependency is now integrated in draft notification-api PR #36,
+  including durable outcome retry and default-off deployment configuration.
+  Operations callback caller is aligned with `notification-worker`.
+- Latest full Admin suite after current-main integration: 1019 tests / 102 files.
+  Scoped CSS follow-up: lint and production build passed. No logic was changed.
+- No merge, production release, feature-flag activation or live migration performed.
+  Registry Operations client replacement remains a production release prerequisite.

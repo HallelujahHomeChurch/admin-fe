@@ -31,6 +31,9 @@
   font-weight: 600;
   padding: 0.4rem;
 }
+[data-theme="dark"] .service-month input {
+  color-scheme: dark;
+}
 .service-filters {
   display: flex;
   gap: 0.25rem;
