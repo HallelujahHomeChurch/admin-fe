@@ -12,6 +12,7 @@ import { RecordingFilePicker } from './RecordingFilePicker'
 import { takeRecordingFile } from './pending-file'
 import { editorLabels } from './editor-labels'
 import { recordingLabels } from './labels'
+import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
 import {RecordingCoverEditor} from './RecordingCoverEditor'
 import {formatRecordingProcessingProgress} from './processing-progress'
 
@@ -38,7 +39,9 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const [title, setTitle] = useState('')
   const [description,setDescription]=useState('')
   const [coverChoice,setCoverChoice]=useState<RecordingCoverSelection|null>(null)
-  const [coverBusy,setCoverBusy]=useState(false)
+  const [vodCoverBusy,setVodCoverBusy]=useState(false)
+  const [liveCoverDirty,setLiveCoverDirty]=useState(false)
+  const coverBusy=vodCoverBusy||liveCoverDirty
   const coverSave=useRef<{choice:RecordingCoverSelection;version:number;key:string}|null>(null)
   const [deleted, setDeleted] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -288,7 +291,8 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
           <label className="content-field" htmlFor="recording-description"><span>{t.description}</span><textarea id="recording-description" rows={5} value={description} disabled={fieldsDisabled} aria-invalid={!validDescription} aria-describedby="recording-description-hint" onChange={event=>{setDescription(event.target.value);setSaveFailed(false)}}/></label>
           <p id="recording-description-hint" className="form-hint" role={!validDescription?'alert':undefined}>{t.descriptionHint} · {[...description].length} / 5000</p>
           {record.capture?.autoPublish==='pending'?<p className="form-hint">{t.captureEditHint}</p>:null}
-          <RecordingCoverEditor key={recordingId} api={cmsApi} id={recordingId} ready={ready} disabled={!editable||Boolean(busy)} value={coverChoice} onChange={setCoverChoice} onBusyChange={setCoverBusy} refreshKey={reload+record.version}/>
+          {record.capture&&!ready&&record.capture.liveEnabled?<LiveCoverSettingsEditor key={record.capture.captureId} api={cmsApi} scope={{recordingId,captureId:record.capture.captureId}} disabled={!editable||!canPublish||Boolean(busy)} onDirtyChange={setLiveCoverDirty}/>:null}
+          <RecordingCoverEditor key={recordingId} api={cmsApi} id={recordingId} ready={ready} disabled={!editable||Boolean(busy)} value={coverChoice} onChange={setCoverChoice} onBusyChange={setVodCoverBusy} refreshKey={reload+record.version}/>
         </section>
         {record.capture?<section className="bulletin-editor-section" aria-labelledby="recording-capture"><h2 id="recording-capture">{t.capture}</h2>
           <p role="status">{record.capture.liveEnabled?t[`live_${record.capture.liveState}`]:t.liveClosed} · {t[`auto_${record.capture.autoPublish}`]}</p>

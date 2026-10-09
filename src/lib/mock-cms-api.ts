@@ -148,6 +148,11 @@ export class MockCmsApi {
   readonly legal: CmsApi['legal'] | undefined = undefined
   listRecordings = mockRecordings.listRecordings
   listRecordingCovers = mockRecordings.listRecordingCovers
+  getLiveCoverSettings = mockRecordings.getLiveCoverSettings
+  setLiveCoverSettings = mockRecordings.setLiveCoverSettings
+  uploadLiveCover = mockRecordings.uploadLiveCover
+  getLiveCoverUpload = mockRecordings.getLiveCoverUpload
+  getLiveCoverContent = mockRecordings.getLiveCoverContent
   uploadRecordingCover = mockRecordings.uploadRecordingCover
   setRecordingCover = mockRecordings.setRecordingCover
   getRecordingCoverContent = mockRecordings.getRecordingCoverContent

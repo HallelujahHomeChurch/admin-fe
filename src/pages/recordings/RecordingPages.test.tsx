@@ -70,7 +70,7 @@ it('restores uploader retry controls when processing becomes failed',async()=>{
     expect(uploadRecording).not.toHaveBeenCalled()
   }finally{vi.useRealTimers()}
 })
-const api = {closeRecordingLive:vi.fn(),cancelRecordingAutoPublish:vi.fn(),listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
+const api = {getLiveCoverSettings:vi.fn(),closeRecordingLive:vi.fn(),cancelRecordingAutoPublish:vi.fn(),listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function ChangeLocale() {
   const {setLocale} = useLocale()
   return <button onClick={()=>setLocale('zh-Hant')}>Change language</button>
@@ -87,6 +87,7 @@ beforeEach(() => {
   document.cookie = getAdminLocaleCookie('en')
   api.getRecordingSource.mockReset(); api.getRecordingPackage.mockReset(); api.retryRecordingSource.mockReset()
   api.getRecording.mockReset()
+  api.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:"auto"},coverState:"waiting"})
   api.listRecordingCovers.mockResolvedValue({items:[],recordingVersion:1})
   api.getRecordingCoverContent.mockRejectedValue(new Error('No cover'))
   api.getRecording.mockResolvedValue({...draft}); api.listRecordings.mockResolvedValue([]); api.listRecordingFiles.mockResolvedValue([])
