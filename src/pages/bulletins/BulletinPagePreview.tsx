@@ -111,6 +111,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
     setMode(next)
   }
   return <section className="online-preview" aria-label={c.preview}>
+    <div className="online-preview-frame">
     <div className="online-preview-header">
     <div className="online-preview-controls"><div role="group" aria-label={c.preview}>{(['online','original','overlay'] as const).map(value=><Button key={value} size="sm" variant={mode===value?'secondary':'ghost'} aria-pressed={mode===value} isDisabled={value==='overlay'&&Boolean(source)&&!matching} onPress={()=>changeMode(value)}>{value==='original'&&content.contentLocale==='zh-Hans'?c.traditionalSource:c[value]}</Button>)}</div><div role="group" aria-label={c.desktop}>{(['desktop','ipad','mobile'] as const).map(value=><Button key={value} size="sm" isDisabled={dirty&&mode==='online'&&value!=='mobile'} variant={(dirty&&mode==='online'?'mobile':device)===value?'secondary':'ghost'} aria-pressed={(dirty&&mode==='online'?'mobile':device)===value} onPress={()=>setDevice(value)}>{c[value]}</Button>)}</div></div>
     <div className="online-page-controls">{!wantsPDF&&mobile?<span>{c.continuous}</span>:<><Button size="sm" variant="outline" isDisabled={page===0||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p-1)}>{c.previous}</Button><span>{c.page} {Math.min(page+1,count)} / {count}</span><Button size="sm" variant="outline" isDisabled={page>=count-1||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p+1)}>{c.next}</Button></>}</div>
@@ -128,6 +129,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
         <canvas ref={canvas} aria-label={`${sourceLabel} ${page+1}`} style={{width:'100%',height:'auto',display:pdf&&!pdfError?'block':'none'}}/>
         {evidence.map(item=><button type="button" key={item.id} className="online-source-evidence" aria-current={item.componentId===selectedComponent&&(selectedSentence?item.id===selectedSentence:Boolean(selectedBlock)&&item.blockId===selectedBlock)?'true':undefined} aria-label={`${c.source} ${item.id}`} style={{left:`${item.box.x*100}%`,top:`${item.box.y*100}%`,width:`${item.box.width*100}%`,height:`${item.box.height*100}%`}} onClick={()=>onSelect?.(item.componentId,item.id)}/>)}
       </div>}
+    </div>
     </div>
   </section>
 }
