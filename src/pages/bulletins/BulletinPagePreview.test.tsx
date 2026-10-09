@@ -13,6 +13,63 @@ const bulletinCss = ['bulletin-paper.css', 'bulletin-paper-v2.css', 'bulletin-pa
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it('keeps the manually browsed page when switching between online, original and overlay previews',async()=>{
+    const content=structuredClone(document)
+    content.sourcePageCount=3
+    const blocks=[newBlock(),newBlock(),newBlock()]
+    blocks.forEach((block,index)=>{block.sentences[0]={...block.sentences[0]!,spans:[{text:`Page ${index+1} text`,fontRole:'body'}],source:{page:index+1,box:{x:.1,y:.2,width:.7,height:.04}}}})
+    content.components=blocks.map((block,index)=>({id:`section-${index}`,type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}))
+    content.pages=blocks.map((_,index)=>({id:`p${index+1}`,width:600,height:800}))
+    content.layoutManifest.pages=blocks.map((block,index)=>({pageId:`p${index+1}`,slots:[{id:`slot-${index}`,componentId:`section-${index}`,blockId:block.id,box:{x:.1,y:.2,width:.7,height:.04},fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:11}]}]}))
+    vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:3,getPage:()=>new Promise(()=>{})}),destroy:vi.fn().mockResolvedValue(undefined)} as never)
+    render(<LocaleProvider><BulletinPagePreview document={content} selectedComponent="section-0" canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn().mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:2})}/></LocaleProvider>)
+    fireEvent.click(screen.getByRole('button',{name:'Next'}))
+    expect(screen.getByText('Page 2 / 3')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+    expect(await screen.findByLabelText('Current uploaded PDF 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'Overlay'}))
+    expect(screen.getByText('Page 2 / 3')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Online'}))
+    expect(screen.getByText('Page 2 / 3')).toBeVisible()
+    expect(screen.getByText('Page 2 text')).toBeVisible()
+  })
+  it('locates the selected sentence when source evidence arrives after opening overlay',async()=>{
+    const content=structuredClone(document)
+    content.sourcePageCount=4
+    const block=newBlock();block.sentences[0]!.spans=[{text:'Body text',fontRole:'body'}]
+    content.components=[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}]
+    content.pages.push({id:'p2',width:600,height:800})
+    content.layoutManifest.pages.push({pageId:'p2',slots:[{id:'body-slot',componentId:'body',blockId:block.id,box:{x:.1,y:.2,width:.7,height:.04},fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:9}]}]})
+    vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:4,getPage:()=>new Promise(()=>{})}),destroy:vi.fn().mockResolvedValue(undefined)} as never)
+    const props={document:content,selectedComponent:'body',selectedSentence:block.sentences[0]!.id,canonicalMetadata:{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'},loadSource:vi.fn().mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:2})}
+    const {rerender}=render(<LocaleProvider><BulletinPagePreview {...props}/></LocaleProvider>)
+    fireEvent.click(screen.getByRole('button',{name:'Overlay'}))
+    expect(await screen.findByLabelText('Current uploaded PDF 2')).toBeInTheDocument()
+    const sourceDocument=structuredClone(content)
+    const sourceBody=sourceDocument.components[0]!
+    if(sourceBody.type!=='bodySection')throw new Error('Expected body fixture')
+    sourceBody.bodySection.blocks[0]!.sentences[0]={...sourceBody.bodySection.blocks[0]!.sentences[0]!,source:{page:4,box:{x:.1,y:.2,width:.7,height:.04}}}
+    rerender(<LocaleProvider><BulletinPagePreview {...props} sourceDocument={sourceDocument}/></LocaleProvider>)
+    expect(screen.getByLabelText('Current uploaded PDF 4')).toBeInTheDocument()
+  })
+  it('pads and separates paper back panels after an unframed summary without changing mobile content',()=>{
+    const content=structuredClone(document)
+    const blocks=[newBlock(),newBlock(),newBlock()]
+    content.components=(['backSummary','announcements','victoriesAndPrayers'] as const).map((type,index)=>({id:type,type,items:[{id:type,blocks:[blocks[index]!]}]}))
+    content.layoutManifest.pages[0]!.slots=content.components.map((component,index)=>({id:component.id,componentId:component.id,blockId:blocks[index]!.id,box:{x:.1,y:.1+index*.2,width:.8,height:.2},fragments:[]}))
+    content.layoutManifest.pages[0]!.fixedSlots=(['announcementsFrame','prayersFrame'] as const).map((element,index)=>({id:element,element,style:blocks[0]!.style,box:{x:.1,y:.3+index*.2,width:.8,height:.2}}))
+    const original=structuredClone(content)
+    const {container}=render(<LocaleProvider><BulletinPagePreview document={content} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
+    for(const device of ['Desktop','iPad']){
+      fireEvent.click(screen.getByRole('button',{name:device}))
+      const frame=container.querySelector<HTMLElement>('[data-fixed-element="announcementsFrame"]')!
+      expect(parseFloat(frame.style.left)).toBeCloseTo(9)
+      expect(parseFloat(frame.style.top)).toBeCloseTo(31.5)
+    }
+    fireEvent.click(screen.getByRole('button',{name:'Mobile'}))
+    expect(container.querySelector('[data-fixed-element="announcementsFrame"]')).toBeNull()
+    expect(content).toEqual(original)
+  })
   it('matches the reader shadow-free masthead and article headings without changing content',()=>{
     const content=structuredClone(document)
     Object.assign(content.layoutManifest,{rendererVersion:'v7',rendererArtifactSha256:'cc55a5bd97412c64f90205f1cf8d9c27530d9fb2fedf2cd5b2e23a2435152c85'})
@@ -76,6 +133,10 @@ describe('bulletin preview',()=>{
     expect(screen.getByText('Page 2 / 2')).toBeVisible()
     fireEvent.click(screen.getByRole('button',{name:'Overlay'}))
     expect(await screen.findByRole('button',{name:`Source ${last.sentences[0]!.id}`})).toHaveAttribute('aria-current','true')
+    expect(screen.getByText('Page 4 / 4')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Online'}))
+    expect(screen.getByText('Page 2 / 2')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Overlay'}))
     expect(screen.getByText('Page 4 / 4')).toBeVisible()
     rerender(<LocaleProvider><BulletinPagePreview {...props} selectedSentence={first.sentences[0]!.id} selectedBlock={first.id}/></LocaleProvider>)
     expect(await screen.findByRole('button',{name:`Source ${first.sentences[0]!.id}`})).toHaveAttribute('aria-current','true')
