@@ -19,6 +19,15 @@ const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:v
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('labels the retained candidate as previous while a new extraction is running',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),extraction:{id:'new-extraction',status:'parsing',attempts:1,errorCode:''}})
+    renderPage();await findTextEditor('Original paragraph')
+    expect(screen.getByText('Previous extraction · v2')).toBeVisible()
+    expect(screen.queryByText('New extraction ready · v2')).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Review previous extraction'})).toBeVisible()
+    expect(screen.queryByRole('button',{name:'Review new extraction'})).not.toBeInTheDocument()
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+  })
   it('locates failed layout findings without letting an administrator waive them',async()=>{
     const next=structuredClone(state)
     next.layout={id:'job',status:'failed',attempts:3,errorCode:'layout_validation_failed',reviewIssues:[{code:'layout_validation_failed',componentId:'body',blockId:block.id,sentenceId:block.sentences[0]!.id,sourcePage:1,blocking:true}]}
