@@ -30,11 +30,11 @@ describe('bulletin preview',()=>{
     for(const heading of headings)expect(getComputedStyle(heading).textShadow).toMatch(/^(none|rgba\(0, 0, 0, 0\))$/)
     expect(JSON.stringify(content)).toBe(original)
   })
-  it.each(['zh-Hant','zh-Hans'] as const)('previews V7 %s emphasis with the same serif family on paper and mobile',contentLocale=>{
+  it.each((['zh-Hant','zh-Hans'] as const).flatMap(locale=>(['v7','v8'] as const).map(version=>[locale,version] as const)))('previews %s %s emphasis with the same serif family on paper and mobile',(contentLocale,rendererVersion)=>{
     const content=structuredClone(document)
     content.contentLocale=contentLocale
     content.templateVersion=content.layoutManifest.templateVersion=contentLocale==='zh-Hans'?'v2':'v1'
-    Object.assign(content.layoutManifest,{rendererVersion:'v7',rendererArtifactSha256:'cc55a5bd97412c64f90205f1cf8d9c27530d9fb2fedf2cd5b2e23a2435152c85'})
+    Object.assign(content.layoutManifest,{rendererVersion,rendererArtifactSha256:rendererVersion==='v8'?'646c849b47e87cc3607abccd3e92ad60a432bc55d8b1835f97c5b34ca2793c66':'cc55a5bd97412c64f90205f1cf8d9c27530d9fb2fedf2cd5b2e23a2435152c85'})
     const block=newBlock()
     block.sentences[0]!.spans=[{text:'強調𥚃面',fontRole:'emphasis'}]
     content.components=[{id:'summary',type:'backSummary',items:[{id:'item',blocks:[block]}]}]

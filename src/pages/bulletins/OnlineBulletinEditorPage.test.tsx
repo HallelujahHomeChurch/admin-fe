@@ -19,6 +19,20 @@ const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:v
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('locates failed layout findings without letting an administrator waive them',async()=>{
+    const next=structuredClone(state)
+    next.layout={id:'job',status:'failed',attempts:3,errorCode:'layout_validation_failed',reviewIssues:[{code:'layout_validation_failed',componentId:'body',blockId:block.id,sentenceId:block.sentences[0]!.id,sourcePage:1,blocking:true}]}
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    renderPage();await findTextEditor('Original paragraph')
+    fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
+    expect(screen.getByRole('button',{name:'Confirm reviewed version'})).toBeDisabled()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button',{name:'Locate content'}))
+    await waitFor(()=>expect(textEditor('Original paragraph')).toHaveFocus())
+    fireEvent.click(screen.getByRole('tab',{name:'Preview'}))
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-selected-block',block.id)
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
   it('shows extraction blockers when no editable document could be generated',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...state,local:null,incomingRevision:null,draftStatus:'reviewRequired',layout:null,extraction:{id:'extraction',status:'review_ready',attempts:1,errorCode:'',reviewIssues:[{code:'unsupported_source_structure',blocking:true}]}})
     renderPage()
@@ -26,7 +40,7 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByText('Extract the uploaded PDF to start editing.')).not.toBeInTheDocument()
     expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
   })
-  it.each(['v1','v6','v7'] as const)('distinguishes %s incoming findings and reviews the candidate without accepting or saving it',async rendererVersion=>{
+  it.each(['v1','v6','v7','v8'] as const)('distinguishes %s incoming findings and reviews the candidate without accepting or saving it',async rendererVersion=>{
     const next=structuredClone(state)
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blocking:true}]
     next.extraction={id:'extraction',status:'review_ready',attempts:1,errorCode:'',reviewIssues:[{code:'unknown_source_image',sourcePage:7,blocking:true}]}
@@ -34,6 +48,7 @@ describe('online bulletin editor',()=>{
     const candidate=structuredClone(state.local!.document)
     if(rendererVersion==='v6')Object.assign(candidate.layoutManifest,{rendererVersion,rendererArtifactSha256:'142cdc601bfb33e2715b46efea7823bac8ee89b1b9620f5186599e34a4363d27'})
     if(rendererVersion==='v7')Object.assign(candidate.layoutManifest,{rendererVersion,rendererArtifactSha256:'cc55a5bd97412c64f90205f1cf8d9c27530d9fb2fedf2cd5b2e23a2435152c85'})
+    if(rendererVersion==='v8')Object.assign(candidate.layoutManifest,{rendererVersion,rendererArtifactSha256:'646c849b47e87cc3607abccd3e92ad60a432bc55d8b1835f97c5b34ca2793c66'})
     api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',revision:2,document:candidate,reviewIssues:next.extraction.reviewIssues,canonicalMetadata:state.canonicalMetadata})
     renderPage();await findTextEditor('Original paragraph')
     expect(screen.getByText(/Current draft findings: 1/)).toHaveTextContent('New extraction findings: 1')
