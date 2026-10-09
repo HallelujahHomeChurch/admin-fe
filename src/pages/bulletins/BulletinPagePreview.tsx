@@ -20,6 +20,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
   const [page,setPage]=useState(0)
   const [width,setWidth]=useState(620)
   const [pdf,setPdf]=useState<PDFDocumentProxy|null>(null)
+  const activePDF=useRef<PDFDocumentProxy|null>(null)
   const [source,setSource]=useState<{checksum:string;canonicalVersion:number}|null>(null)
   const [pdfError,setPdfError]=useState(false)
   const [retry,setRetry]=useState(0)
@@ -65,13 +66,15 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
       const next=await task.promise
       if(controller.signal.aborted) return
       if(next.numPages<1 || next.numPages>200) throw new Error('invalid_source')
+      activePDF.current=next
       setPdf(next);setPage(p=>Math.min(p,next.numPages-1))
     }).catch(()=>{if(!controller.signal.aborted)setPdfError(true)})
-    return()=>{controller.abort();void task?.destroy().catch(()=>{})}
+    return()=>{controller.abort();activePDF.current=null;void task?.destroy().catch(()=>{})}
   },[loadSource,wantsPDF,retry])
   const displayedWidth=Math.min(width,device==='desktop'?860:device==='ipad'?768:390)
   useEffect(()=>{
-    if(!pdf || !canvas.current || !wantsPDF) return
+    // State can still hold the disposed proxy during a source/mode transition.
+    if(!pdf || pdf!==activePDF.current || !canvas.current || !wantsPDF) return
     let disposed=false,task:ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']>|undefined
     void pdf.getPage(Math.min(page+1,pdf.numPages)).then(sourcePage=>{
       if(disposed || !canvas.current)return
