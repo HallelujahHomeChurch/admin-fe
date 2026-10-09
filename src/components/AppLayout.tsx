@@ -45,9 +45,10 @@ const navGroups = [
 ] as const
 
 export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donationSandboxEnabled === true, children}: {donationSandboxEnabled?: boolean; children?: ReactNode}) {
-	const { capabilities, profile, logout, logoutError } = useAuth()
+	const { status, isBootstrapping, authorizationStatus, capabilities, profile, operationsAccess, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
+  const canManageOrganizations = status === 'authenticated' && !isBootstrapping && authorizationStatus === 'available' && operationsAccess.status === 'available' && Boolean(operationsAccess.snapshot.churchMembership && operationsAccess.snapshot.responsibilities.length);
   const displayName = displayAccountName(profile, messages.memberFallback)
   const runtimeConfig = readRuntimeConfig()
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
@@ -103,14 +104,14 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
             labels={{
               menu: messages.accountMenu,
               greeting: `Hi ${displayName}`,
-              manageAccount: messages.manageAccount,
               signOut: messages.signOut,
             }}
             links={[
               { id: 'official-site', label: messages.officialSite, href: `${runtimeConfig.publicSiteUrl}/${locale}` },
               { id: 'projection', label: messages.projectionSystem, href: 'https://client.alive.org.tw/', newWindow: { label: messages.projectionWindowLabel, blockedMessage: messages.projectionPopupBlocked } },
+              { id: 'account', label: messages.menuAccount, href: `${runtimeConfig.accountSiteUrl}/profile` },
+              ...(canManageOrganizations ? [{ id: 'organizations', label: messages.menuOrganizations, href: `${runtimeConfig.accountSiteUrl}/organizations` }] : []),
             ]}
-            manageAccountHref={`${runtimeConfig.accountSiteUrl}/profile`}
             onSignOut={() => void logout()}
             user={{
               name: displayName,
