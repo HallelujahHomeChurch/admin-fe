@@ -5,11 +5,29 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {useAuth} from '../../auth/auth-context'
 import {SimplifiedDraftControls} from './SimplifiedDraftControls'
 import type {OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
+import {newBlock} from './online-content'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 const getState=vi.fn(),queue=vi.fn()
 const source={issueId:'i',contentLocale:'zh-Hant',version:3,confirmed:true,local:{revision:2},layout:{status:'ready'}} as OnlineBulletinState
 beforeEach(()=>{vi.resetAllMocks();getState.mockRejectedValue({status:404});vi.mocked(useAuth).mockReturnValue({cmsApi:{onlineBulletins:{getOnlineBulletinState:getState}}} as never)})
+it('locates failed Simplified layout in the matching Traditional source without allowing acceptance',async()=>{
+  const title=newBlock();title.sentences[0]!.spans[0]!.text='Source heading'
+  const current:OnlineBulletinState={...source,local:{...source.local!,document:{...source.local!.document,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title,blocks:[]}}]}}}
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',documentId:'hans',conversion:{status:'failed',reviewIssues:[{code:'layout_validation_failed',componentId:'body',blockId:title.id,sourcePage:2,blocking:true}]},derivation:{stale:false,sourceRevision:2}})
+  const select=vi.fn()
+  render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={current} disabled={false} onQueue={queue} onSelect={select}/></LocaleProvider></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button',{name:'Locate content'}))
+  expect(select).toHaveBeenCalledWith('body',undefined,title.id)
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+})
+it.each([{stale:true,sourceRevision:2},{stale:false,sourceRevision:1}])('does not locate conversion findings against changed source %o',async derivation=>{
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',conversion:{status:'failed',reviewIssues:[{code:'layout_validation_failed',sourcePage:2,blocking:true}]},derivation})
+  show()
+  await waitFor(()=>expect(getState).toHaveBeenCalled())
+  expect(screen.queryByText('layout_validation_failed')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+})
 function show(disabled=false){return render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={source} disabled={disabled} onQueue={queue}/></LocaleProvider></MemoryRouter>)}
 it('requires a saved reviewed source and queues an absent target only once',async()=>{
   const view=show(true)
