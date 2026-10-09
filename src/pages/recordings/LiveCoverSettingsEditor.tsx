@@ -1,14 +1,13 @@
 import {AlertDialog,Button} from '@hallelujahhomechurch/ui'
-import {ImageIcon} from 'lucide-react'
 import {useEffect,useId,useMemo,useRef,useState} from 'react'
 import {CmsApiError,type CmsApi,type LiveCoverScope,type LiveCoverSelection,type LiveCoverSettings} from '../../lib/cms-api'
 import {useLocale} from '../../preferences/locale-context'
 import {RecordingCoverUploadField} from './RecordingCoverUploadField'
 
 const labels={
- 'zh-Hant':{defaults:'直播預設縮圖',capture:'直播縮圖',auto:'自動擷取直播畫面',custom:'上傳固定縮圖',save:'儲存縮圖設定',future:'套用至之後開始的直播。每場直播可獨立修改。',once:'直播開始後擷取一張畫面，並沿用至錄影。',inherited:'已帶入開播時的預設設定，可獨立修改。',waiting:'等待直播畫面',pending:'縮圖處理中',failed:'無法產生縮圖，可上傳固定圖片。',error:'縮圖操作未完成，請重試。',conflict:'設定已變更，請重新載入後再修改。',reload:'重新載入',discard:'重新載入將捨棄尚未儲存的縮圖變更。',preview:'目前縮圖',saved:'縮圖設定已儲存。'},
- 'zh-Hans':{defaults:'直播默认缩略图',capture:'直播缩略图',auto:'自动截取直播画面',custom:'上传固定缩略图',save:'保存缩略图设置',future:'应用至之后开始的直播。每场直播可独立修改。',once:'直播开始后截取一张画面，并沿用至录像。',inherited:'已带入开播时的默认设置，可独立修改。',waiting:'等待直播画面',pending:'缩略图处理中',failed:'无法生成缩略图，可上传固定图片。',error:'缩略图操作未完成，请重试。',conflict:'设置已变更，请重新载入后再修改。',reload:'重新载入',discard:'重新载入将放弃尚未保存的缩略图变更。',preview:'当前缩略图',saved:'缩略图设置已保存。'},
- en:{defaults:'Default live thumbnail',capture:'Live thumbnail',auto:'Capture a live frame automatically',custom:'Upload a fixed thumbnail',save:'Save thumbnail settings',future:'Applies to future livestreams. Each event can be changed independently.',once:'Capture one frame after the stream starts and keep it for the recording.',inherited:'Copied from the defaults when this event started. Changes affect this event only.',waiting:'Waiting for a live frame',pending:'Processing thumbnail',failed:'Could not create a thumbnail. Upload a fixed image instead.',error:'The thumbnail action did not finish. Please retry.',conflict:'Settings changed. Reload before editing again.',reload:'Reload',discard:'Reloading discards unsaved thumbnail changes.',preview:'Current thumbnail',saved:'Thumbnail settings saved.'},
+ 'zh-Hant':{defaults:'直播預設縮圖',capture:'直播縮圖',auto:'自動擷取直播畫面',custom:'上傳固定縮圖',save:'儲存縮圖設定',once:'直播開始後擷取一張畫面，並沿用至錄影。',inherited:'已帶入開播時的預設設定，可獨立修改。',waiting:'等待直播畫面',pending:'縮圖處理中',failed:'無法產生縮圖，可上傳固定圖片。',error:'縮圖操作未完成，請重試。',conflict:'設定已變更，請重新載入後再修改。',reload:'重新載入',discard:'重新載入將捨棄尚未儲存的縮圖變更。',preview:'目前縮圖',saved:'縮圖設定已儲存。'},
+ 'zh-Hans':{defaults:'直播默认缩略图',capture:'直播缩略图',auto:'自动截取直播画面',custom:'上传固定缩略图',save:'保存缩略图设置',once:'直播开始后截取一张画面，并沿用至录像。',inherited:'已带入开播时的默认设置，可独立修改。',waiting:'等待直播画面',pending:'缩略图处理中',failed:'无法生成缩略图，可上传固定图片。',error:'缩略图操作未完成，请重试。',conflict:'设置已变更，请重新载入后再修改。',reload:'重新载入',discard:'重新载入将放弃尚未保存的缩略图变更。',preview:'当前缩略图',saved:'缩略图设置已保存。'},
+ en:{defaults:'Default live thumbnail',capture:'Live thumbnail',auto:'Capture a live frame automatically',custom:'Upload a fixed thumbnail',save:'Save thumbnail settings',once:'Capture one frame after the stream starts and keep it for the recording.',inherited:'Copied from the defaults when this event started. Changes affect this event only.',waiting:'Waiting for a live frame',pending:'Processing thumbnail',failed:'Could not create a thumbnail. Upload a fixed image instead.',error:'The thumbnail action did not finish. Please retry.',conflict:'Settings changed. Reload before editing again.',reload:'Reload',discard:'Reloading discards unsaved thumbnail changes.',preview:'Current thumbnail',saved:'Thumbnail settings saved.'},
 }
 type Api=Pick<CmsApi,'getLiveCoverSettings'|'setLiveCoverSettings'|'uploadLiveCover'|'getLiveCoverUpload'|'getLiveCoverContent'>
 export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:Api;scope:LiveCoverScope;disabled:boolean;onDirtyChange:(dirty:boolean)=>void}){
@@ -65,11 +64,9 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:
   }catch(e){if(!abort.signal.aborted)setError(e instanceof CmsApiError&&[409,412].includes(e.status)?t.conflict:t.error)}
   finally{if(!abort.signal.aborted)setSaving(false)}
  }
- const chosenUpload=choice.mode==='custom'&&customReady?choice.uploadId:settings?.coverState==='ready'?settings.coverId:undefined
- return <section className="recording-live-cover-settings" aria-labelledby={`${name}-title`}>
-  <h3 id={`${name}-title`}>{scope==='defaults'?t.defaults:t.capture}</h3>
-  <p className="form-hint">{scope==='defaults'?t.future:t.inherited}</p>
-  <LiveCoverPreview api={api} scope={stableScope} uploadId={chosenUpload} label={t.preview}/>
+ const chosenUpload=choice.mode==='custom'?(customReady?choice.uploadId:undefined):stableScope!=='defaults'&&settings?.coverState==='ready'?settings.coverId:undefined
+ return <section className="recording-live-cover-settings" aria-label={scope==='defaults'?t.defaults:undefined} aria-labelledby={scope==='defaults'?undefined:`${name}-title`}>
+  {scope!=='defaults'?<><h3 id={`${name}-title`}>{t.capture}</h3><p className="form-hint">{t.inherited}</p></>:null}
   <fieldset className="recording-live-cover-modes" disabled={disabled||!settings||working||saving}>
    <legend className="sr-only">{scope==='defaults'?t.defaults:t.capture}</legend>
    <label><input type="radio" name={name} checked={choice.mode==='auto'} onChange={()=>select({mode:'auto'})}/><span>{t.auto}</span></label>
@@ -77,6 +74,7 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:
    <label><input type="radio" name={name} checked={choice.mode==='custom'} onChange={()=>select({mode:'custom',uploadId:readyUpload||settings?.selection.mode==='custom'&&settings.selection.uploadId||''})}/><span>{t.custom}</span></label>
   </fieldset>
   {choice.mode==='custom'?<RecordingCoverUploadField disabled={disabled||saving||Boolean(pendingUpload)} pending={Boolean(pendingUpload)} onBusyChange={setWorking} uploadImage={(blob,key,signal)=>api.uploadLiveCover(stableScope,blob,key,signal)} onUploaded={result=>{select({mode:'custom',uploadId:result.uploadId});setPendingUpload(result.uploadId);setReadyUpload('')}}/>:null}
+  {chosenUpload?<LiveCoverPreview api={api} scope={stableScope} uploadId={chosenUpload} label={t.preview}/>:null}
   {pendingUpload||settings?.coverState==='pending'?<p role="status" className="form-hint">{t.pending}</p>:null}
   {settings?.coverState==='failed'?<p role="status" className="form-hint">{t.failed}</p>:null}
   {choice.mode==='auto'&&settings?.coverState==='waiting'?<p role="status" className="form-hint">{t.waiting}</p>:null}
@@ -91,5 +89,5 @@ function LiveCoverPreview({api,scope,uploadId,label}:{api:Api;scope:LiveCoverSco
   void api.getLiveCoverContent(scope,uploadId,abort.signal).then(blob=>{if(abort.signal.aborted)return;url=URL.createObjectURL(blob);setImage({api,id:uploadId,url})}).catch(()=>{})
   return()=>{abort.abort();if(url)URL.revokeObjectURL(url)}
  },[api,scope,uploadId])
- return <div className="recording-cover-image">{image?.api===api&&image.id===uploadId?<img src={image.url} alt={label} width={1280} height={720}/>:<ImageIcon aria-hidden="true" size={24}/>}</div>
+ return image?.api===api&&image.id===uploadId?<div className="recording-cover-image"><img src={image.url} alt={label} width={1280} height={720}/></div>:null
 }
