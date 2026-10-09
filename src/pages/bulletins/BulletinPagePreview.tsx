@@ -1,4 +1,4 @@
-import {BulletinDocumentRenderer,BulletinEbook,bulletinChapters,ReaderWatermark,Button,bulletinBlocks,bulletinBackPanelPresentation,type BulletinCanonicalMetadata} from '@hallelujahhomechurch/ui'
+import {BulletinDocumentRenderer,BulletinEbook,bulletinChapters,ReaderWatermark,Button,bulletinBlocks,bulletinPaperPresentation,type BulletinCanonicalMetadata} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {GlobalWorkerOptions,getDocument,type PDFDocumentProxy} from 'pdfjs-dist'
@@ -90,7 +90,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
   const matching=source?.checksum===content.sourceAssetChecksum
   const currentPage=content.pages[Math.min(page,content.pages.length-1)]
   const mobile=device==='mobile'||dirty
-  const paperManifest=useMemo(()=>bulletinBackPanelPresentation(content),[content])
+  const paperManifest=useMemo(()=>bulletinPaperPresentation(content),[content])
   const count=wantsPDF ? pdf?.numPages??content.sourcePageCount : content.pages.length
   const scale=currentPage?Math.min(1,displayedWidth/(currentPage.width*4/3)):1
   const evidence=mode==='overlay'&&matching&&pdf&&!pdfError ? bulletinBlocks(sourceDocument??content).flatMap(({componentId,block})=>block.sentences.flatMap(sentence=>sentence.source?.page===page+1?[{componentId,blockId:block.id,id:sentence.id,box:sentence.source.box}]:[])) : []
