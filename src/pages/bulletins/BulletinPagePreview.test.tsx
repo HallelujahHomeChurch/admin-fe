@@ -1,5 +1,6 @@
 import {render,screen,fireEvent,waitFor} from '@testing-library/react'
 import {describe,it,expect,vi} from 'vitest'
+import {readFileSync} from 'node:fs'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {BulletinPagePreview} from './BulletinPagePreview'
 import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V4_DIGEST,BULLETIN_RENDERER_V5_DIGEST} from '@hallelujahhomechurch/ui'
@@ -7,9 +8,32 @@ import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist'
 import {newBlock} from './online-content'
 
+const bulletinCss = ['bulletin-paper.css', 'bulletin-paper-v2.css', 'bulletin-paper-v7.css', 'bulletin-ebook.css'].map(file => readFileSync(new URL(import.meta.resolve(`@hallelujahhomechurch/ui/${file}`)), 'utf8')).join('\n')
+
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it.each(['zh-Hant','zh-Hans'] as const)('previews V7 %s emphasis with the same serif family on paper and mobile',contentLocale=>{
+    const content=structuredClone(document)
+    content.contentLocale=contentLocale
+    content.templateVersion=content.layoutManifest.templateVersion=contentLocale==='zh-Hans'?'v2':'v1'
+    Object.assign(content.layoutManifest,{rendererVersion:'v7',rendererArtifactSha256:'cc55a5bd97412c64f90205f1cf8d9c27530d9fb2fedf2cd5b2e23a2435152c85'})
+    const block=newBlock()
+    block.sentences[0]!.spans=[{text:'強調𥚃面',fontRole:'emphasis'}]
+    content.components=[{id:'summary',type:'backSummary',items:[{id:'item',blocks:[block]}]}]
+    content.layoutManifest.pages[0]!.slots=[{id:'slot',componentId:'summary',blockId:block.id,box:{x:.1,y:.1,width:.8,height:.1},fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:4}]}]
+    const original=JSON.stringify(content)
+    const {container}=render(<><style>{bulletinCss}</style><LocaleProvider><BulletinPagePreview document={content} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider></>)
+    for(const device of ['Desktop','iPad','Mobile']){
+      fireEvent.click(screen.getByRole('button',{name:device}))
+      const emphasis=container.querySelector<HTMLElement>('[data-font-role="emphasis"]')!
+      expect(emphasis).toHaveTextContent('強調𥚃面')
+      expect(emphasis.style.fontFamily).toContain('HHC Weekly Serif')
+      expect(emphasis.style.fontFamily).not.toContain('Kai')
+      expect(getComputedStyle(emphasis).fontWeight).toBe('700')
+    }
+    expect(JSON.stringify(content)).toBe(original)
+  })
   it('opens an explicitly requested original page even without an editable component',async()=>{
     const content={...structuredClone(document),sourcePageCount:8}
     vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:8,getPage:()=>new Promise(()=>{})}),destroy:vi.fn().mockResolvedValue(undefined)} as never)
