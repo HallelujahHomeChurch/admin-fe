@@ -13,6 +13,16 @@ const bulletinCss = ['bulletin-paper.css', 'bulletin-paper-v2.css', 'bulletin-pa
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it('keeps controls and the scrollable paper in the same sticky frame',()=>{
+    const editorCss=readFileSync('src/pages/bulletins/online-editor.css','utf8')
+    const {container}=render(<><style>{editorCss}</style><LocaleProvider><BulletinPagePreview document={document} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider></>)
+    const frame=container.querySelector<HTMLElement>('.online-preview-frame')
+    expect(frame).not.toBeNull()
+    expect(frame).toContainElement(screen.getByRole('button',{name:'Online'}))
+    expect(frame).toContainElement(screen.getByRole('button',{name:'Next'}))
+    expect(frame).toContainElement(container.querySelector('.online-preview-scroll'))
+    expect(getComputedStyle(frame!).position).toBe('sticky')
+  })
   it('centers retained text and titles on desktop and iPad without changing original PDF evidence',()=>{
     const content=structuredClone(document),block=newBlock()
     block.sentences[0]!.spans=[{text:'Body text',fontRole:'body'}]
