@@ -111,6 +111,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
     setMode(next)
   }
   return <section className="online-preview" aria-label={c.preview}>
+    <div className="online-preview-header">
     <div className="online-preview-controls"><div role="group" aria-label={c.preview}>{(['online','original','overlay'] as const).map(value=><Button key={value} size="sm" variant={mode===value?'secondary':'ghost'} aria-pressed={mode===value} isDisabled={value==='overlay'&&Boolean(source)&&!matching} onPress={()=>changeMode(value)}>{value==='original'&&content.contentLocale==='zh-Hans'?c.traditionalSource:c[value]}</Button>)}</div><div role="group" aria-label={c.desktop}>{(['desktop','ipad','mobile'] as const).map(value=><Button key={value} size="sm" isDisabled={dirty&&mode==='online'&&value!=='mobile'} variant={(dirty&&mode==='online'?'mobile':device)===value?'secondary':'ghost'} aria-pressed={(dirty&&mode==='online'?'mobile':device)===value} onPress={()=>setDevice(value)}>{c[value]}</Button>)}</div></div>
     <div className="online-page-controls">{!wantsPDF&&mobile?<span>{c.continuous}</span>:<><Button size="sm" variant="outline" isDisabled={page===0||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p-1)}>{c.previous}</Button><span>{c.page} {Math.min(page+1,count)} / {count}</span><Button size="sm" variant="outline" isDisabled={page>=count-1||(!wantsPDF&&mobile)} onPress={()=>setPage(p=>p+1)}>{c.next}</Button></>}</div>
     <p className="online-field-hint">{c.sourcePages}: {content.sourcePageCount} · {c.onlinePages}: {content.pages.length}</p>
@@ -121,6 +122,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
     {mode==='overlay'&&matching&&<p>{c.overlayHint}</p>}
     {pdfError&&wantsPDF&&<div role="alert">{c.pdfError}<Button variant="outline" size="sm" onPress={()=>setRetry(n=>n+1)}>{c.retry}</Button></div>}
     {wantsPDF&&!pdf&&!pdfError&&<p role="status">{c.loading}</p>}
+    </div>
     <div className="online-preview-scroll" ref={container}>
       {mode==='online' ? mobile ? <div className="online-mobile-preview" style={{position:'relative',maxWidth:device==='mobile'?390:displayedWidth}}>{bulletinChapters(content).map(chapter=><BulletinEbook key={chapter.id} document={content} chapter={chapter.id} canonicalMetadata={canonicalMetadata}/>)}<ReaderWatermark traceCode="DEMO-0000-0000-0000"/></div> : currentPage && <div style={{width:currentPage.width*4/3*scale,height:currentPage.height*4/3*scale,margin:'0 auto'}}><div style={{position:'relative',width:currentPage.width*4/3,height:currentPage.height*4/3,transform:`scale(${scale})`,transformOrigin:'top left'}}><BulletinDocumentRenderer document={content} manifest={paperManifest} mode="paper" activePage={currentPage.id} canonicalMetadata={canonicalMetadata}/><ReaderWatermark traceCode="DEMO-0000-0000-0000"/></div></div> : <div className="online-source-canvas" style={{width:displayedWidth}}>
         <canvas ref={canvas} aria-label={`${sourceLabel} ${page+1}`} style={{width:'100%',height:'auto',display:pdf&&!pdfError?'block':'none'}}/>
