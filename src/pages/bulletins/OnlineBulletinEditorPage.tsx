@@ -1,6 +1,6 @@
 import {AlertDialog,Button,Dialog,Drawer,StatusBadge,Tabs,bulletinBlocks} from '@hallelujahhomechurch/ui'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowLeft,FileText,History,LoaderCircle,Save,Send} from 'lucide-react'
+import {ArrowLeft,Download,FileText,History,LoaderCircle,Save,Send} from 'lucide-react'
 import {Link,useBlocker,useParams} from 'react-router-dom'
 import type {OnlineBulletinState,OnlineBulletinSelector,OnlineBulletinComparison,OnlineBulletinCompareInput,components} from '@hallelujahhomechurch/hhc-web-client'
 import {useAuth} from '../../auth/auth-context'
@@ -23,6 +23,42 @@ type RevisionPage=components['schemas']['OnlineBulletinRevisionPage']
 type Historical=components['schemas']['OnlineBulletinHistoricalRevision']
 type Choices=NonNullable<OnlineBulletinCompareInput['choices']>
 const activeJob=(job:OnlineBulletinState['layout'])=>Boolean(job&&['queued','parsing','converting','validating'].includes(job.status))
+
+function ExtractionFailure({job,issueId,issueNumber,hasDraft,loadSource}:{job:NonNullable<OnlineBulletinState['extraction']>;issueId:string;issueNumber:number;hasDraft:boolean;loadSource:(signal:AbortSignal)=>Promise<{bytes:ArrayBuffer}>}) {
+  const c=useOnlineCopy()
+  const [downloading,setDownloading]=useState(false),[downloadError,setDownloadError]=useState(false)
+  const downloadRequest=useRef<AbortController|null>(null),downloadUrl=useRef<string|null>(null)
+  useEffect(()=>()=>{downloadRequest.current?.abort();downloadRequest.current=null;if(downloadUrl.current)URL.revokeObjectURL(downloadUrl.current)},[])
+  async function download(){
+    if(downloadRequest.current)return
+    const controller=new AbortController();downloadRequest.current=controller;setDownloading(true);setDownloadError(false)
+    const timer=setTimeout(()=>controller.abort(),30000)
+    try{
+      const source=await loadSource(controller.signal)
+      if(controller.signal.aborted)return
+      if(downloadUrl.current)URL.revokeObjectURL(downloadUrl.current)
+      const url=URL.createObjectURL(new Blob([source.bytes],{type:'application/pdf'}));downloadUrl.current=url
+      const anchor=document.createElement('a');anchor.href=url;anchor.download=`${issueNumber}-original.pdf`
+      document.body.append(anchor);anchor.click();anchor.remove()
+    }catch{if(downloadRequest.current===controller)setDownloadError(true)}
+    finally{clearTimeout(timer);if(downloadRequest.current===controller){downloadRequest.current=null;setDownloading(false)}}
+  }
+  let message=c.extractionGenericError
+  switch(job.errorCode){
+    case 'unsupported_source':message=c.extractionParseError;break
+    case 'source_limit':message=c.extractionLimitError;break
+    case 'extraction_timeout':message=c.extractionTimeoutError;break
+    case 'extractor_update_required':case 'template_assets_unavailable':message=c.extractionServiceError;break
+  }
+  return <div role="alert" className="error-notice online-extraction-failure">
+    <strong>{c.extractionFailed}</strong>
+    <p>{message}</p>
+    {hasDraft&&<p>{c.extractionRetained}</p>}
+    <div className="online-toolbar-actions"><Button size="sm" variant="outline" isDisabled={downloading} onPress={()=>void download()}>{downloading?<LoaderCircle size={16} className="online-spinner" aria-hidden="true"/>:<Download size={16} aria-hidden="true"/>}{c.downloadOriginal}</Button><Link to={`/content/bulletins/${issueId}`}>{c.checkUploadedPdf}</Link></div>
+    {downloadError&&<p>{c.sourceDownloadError}</p>}
+    <details><summary>{c.supportDetails}</summary><dl><dt>{c.extractionJob}</dt><dd>{job.id}</dd><dt>{c.failureCode}</dt><dd>{job.errorCode||'extraction_failed'}</dd></dl></details>
+  </div>
+}
 
 export function OnlineBulletinEditorPage() {
   const {issueId,series,contentLocale}=useParams(),{profile}=useAuth(),c=useOnlineCopy()
@@ -183,6 +219,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const publishReady=canPublish&&Boolean(local)&&Boolean(state?.confirmed)&&layoutReady&&(contentLocale==='zh-Hans'||state?.pdfStatus==='published')&&!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty
   const current=content.find(component=>component.id===selected)
   const processingJob=[state?.extraction,state?.conversion,state?.layout].find(job=>activeJob(job??null))
+  const extractionFailure=!derived&&state?.extraction?.status==='failed'?<ExtractionFailure key={`${state.canonicalVersion}:${state.extraction.id}`} job={state.extraction} issueId={issueId} issueNumber={state.canonicalMetadata.issueNumber} hasDraft={Boolean(local)} loadSource={loadSource}/>:null
   const extractButton=state&&canWrite&&!derived?<Button variant={local?'outline':'primary'} isDisabled={busy||dirty||needsPolling||Boolean(localComparison)||Boolean(recovery)||comparisonDirty} onPress={()=>{setPollingExpired(false);void run(signal=>api.startOnlineBulletinExtraction({...edition,series:'general',contentLocale:'zh-Hant'},state.version,{canonicalVersion:state.canonicalVersion,retry:state.extraction?.status==='failed'},signal))}}><FileText size={16} aria-hidden="true"/>{state.extraction?.status==='failed'?c.retry:c.extract}</Button>:null
   const previewDocument=historical?.document??(local?{...local.document,components:content}:null)
   const preview=previewDocument&&state?<BulletinPagePreview key={historical?.revision??'draft'} document={previewDocument} sourceDocument={historical?.document??sourceDocument} canonicalMetadata={historical?.canonicalMetadata??state.canonicalMetadata} loadSource={loadSource} dirty={!historical&&(dirty||!layoutReady)} unsaved={dirty} onReview={()=>setMode('review')} onSelect={historical?undefined:select} selectedComponent={selected} selectedSentence={historical?undefined:location.sentenceId} selectedBlock={historical?undefined:location.blockId} sourcePageRequest={sourcePageRequest}/>:null
@@ -208,8 +245,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     {derived&&conversionIssues.length>0&&<ReviewIssueList issues={conversionIssues} accepted={new Set()} onAccept={setAccepted} disabled/>}
     {recovery&&<section className="online-recovery"><h2>{c.recovery}</h2><p>{recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion?c.unsavedHint:c.staleRecovery}</p><Button variant="outline" onPress={()=>{if(recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion){setContent(recovery.components);setRecovery(null)}else if(state)beginLocalCompare(recovery,state)}}>{recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion?c.recover:c.compare}</Button><Button variant="ghost" onPress={()=>discardRecovery()}>{c.discard}</Button></section>}
     {state&&<>
+      {local&&extractionFailure}
       {needsPolling&&<div className="online-processing" role="status"><LoaderCircle className="online-spinner" size={20} aria-hidden="true"/><div><strong>{pollingExpired?c.processingDelayed:statusLabel(processingJob!.status)}</strong><p>{pollingExpired?c.processingDelayedHint:processingJob?.status==='queued'?c.queuedHint:c.processingHint}</p></div>{pollingExpired&&<Button size="sm" variant="outline" onPress={()=>{setPollingExpired(false);setPollRetry(value=>value+1)}}>{c.refreshStatus}</Button>}</div>}
-      {!local?<div className="online-empty"><FileText size={32} aria-hidden="true"/><h2>{needsPolling?c.preparingContent:extractionIssues.length?c.reviewRequired:state.draftStatus==='extractionFailed'?c.extractionFailed:derived?c.simplified:c.startEditing}</h2>{extractionIssues.length?<ReviewIssueList issues={extractionIssues} accepted={new Set()} onAccept={setAccepted} disabled/>:<p>{needsPolling?c.processingHint:derived?c.derivedHint:c.extractHint}</p>}{!needsPolling&&extractButton}</div>:<>
+      {!local?<div className={extractionFailure?'online-failed-start':'online-empty'}>{extractionFailure??<><FileText size={32} aria-hidden="true"/><h2>{needsPolling?c.preparingContent:extractionIssues.length?c.reviewRequired:derived?c.simplified:c.startEditing}</h2>{extractionIssues.length?<ReviewIssueList issues={extractionIssues} accepted={new Set()} onAccept={setAccepted} disabled/>:<p>{needsPolling?c.processingHint:derived?c.derivedHint:c.extractHint}</p>}</>}{!needsPolling&&extractButton}</div>:<>
       {state.layout?.status==='failed'&&<p role="alert">{c.layoutFailed} · {c.repair}</p>}
       {derived?preview:<Tabs label={c.title} selectedKey={mode} onSelectionChange={setMode} items={[
         {id:'edit',label:c.edit,content:<div className="online-workspace">{compact?<><Drawer title={c.tree} isOpen={drawer} onOpenChange={setDrawer} closeLabel={c.done}><ComponentTree components={content} sourceDocument={sourceDocument} selected={selected} onSelect={select}/></Drawer><Button className="online-tree-trigger" variant="outline" onPress={()=>setDrawer(true)}>{c.tree}</Button><Tabs label={c.edit} selectedKey={panel} onSelectionChange={setPanel} items={[{id:'content',label:c.content,content:form},{id:'preview',label:c.preview,content:preview}]}/></>:<><ComponentTree components={content} sourceDocument={sourceDocument} selected={selected} onSelect={select}/><div>{form}</div>{preview}</>}</div>},

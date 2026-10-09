@@ -19,6 +19,73 @@ const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:v
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it.each([
+    ['unsupported_source','The PDF could not be parsed'],
+    ['source_limit','The PDF exceeds the extraction limits'],
+    ['extraction_timeout','Extraction timed out'],
+    ['extractor_update_required','The extraction service needs maintenance'],
+    ['template_assets_unavailable','The extraction service needs maintenance'],
+    ['unexpected_failure','The extraction did not complete'],
+  ])('explains a terminal %s failure instead of showing first-use guidance',async(errorCode,message)=>{
+    api.getOnlineBulletinState.mockResolvedValue({...state,local:null,incomingRevision:null,layout:null,draftStatus:'extractionFailed',extraction:{id:'failed-job',status:'failed',attempts:3,errorCode}})
+    renderPage()
+    const alert=await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(message)
+    expect(screen.queryByText('Extract the uploaded PDF to start editing.')).not.toBeInTheDocument()
+    fireEvent.click(within(alert).getByText('Support details'))
+    expect(within(alert).getByText('failed-job')).toBeVisible()
+    expect(within(alert).getByRole('link',{name:'Check uploaded PDF'})).toHaveAttribute('href','/content/bulletins/issue')
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button',{name:'Retry'}))
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,retry:true},expect.any(AbortSignal)))
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('keeps the saved draft editable when a subsequent extraction fails',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),extraction:{id:'failed-job',status:'failed',attempts:3,errorCode:'unsupported_source'}})
+    renderPage();await findTextEditor('Original paragraph')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The PDF could not be parsed')
+    expect(screen.getByText('Your existing draft is unchanged.')).toBeVisible()
+    replaceEditorText(textEditor('Original paragraph'),'Retained edit')
+    expect(textEditor('Retained edit')).toBeVisible()
+    expect(screen.getByRole('button',{name:'Retry'})).toBeDisabled()
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+  })
+  it('explains extraction failures to read-only staff without allowing retry',async()=>{
+    vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read']},cmsApi:{onlineBulletins:api}} as never)
+    api.getOnlineBulletinState.mockResolvedValue({...state,local:null,incomingRevision:null,layout:null,draftStatus:'extractionFailed',extraction:{id:'failed-job',status:'failed',attempts:3,errorCode:'unsupported_source'}})
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('The PDF could not be parsed')
+    expect(screen.queryByRole('button',{name:'Retry'})).not.toBeInTheDocument()
+  })
+  it('downloads the version-checked source PDF without starting extraction',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...state,local:null,incomingRevision:null,layout:null,draftStatus:'extractionFailed',extraction:{id:'failed-job',status:'failed',attempts:3,errorCode:'unsupported_source'}})
+    api.getOnlineBulletinSourcePDF.mockResolvedValue({bytes:new TextEncoder().encode('%PDF-1.7').buffer,checksum:'a'.repeat(64),canonicalVersion:5})
+    const create=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:source')
+    const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})
+    const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(this:HTMLAnchorElement){expect(this.download).toBe('1740-original.pdf');expect(this.href).toBe('blob:source')})
+    try{
+      renderPage();fireEvent.click(await screen.findByRole('button',{name:'Download original PDF'}))
+      await waitFor(()=>expect(click).toHaveBeenCalledOnce())
+      expect(api.getOnlineBulletinSourcePDF).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},expect.any(AbortSignal))
+      expect(create.mock.calls[0]![0]).toMatchObject({type:'application/pdf',size:8})
+      fireEvent.click(screen.getByText('Other page'))
+      await screen.findByRole('heading',{name:'Other'})
+      expect(revoke).toHaveBeenCalledWith('blob:source')
+      expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+    }finally{create.mockRestore();revoke.mockRestore();click.mockRestore()}
+  })
+  it('does not download a source from a changed canonical version',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...state,local:null,incomingRevision:null,layout:null,draftStatus:'extractionFailed',extraction:{id:'failed-job',status:'failed',attempts:3,errorCode:'unsupported_source'}})
+    api.getOnlineBulletinSourcePDF.mockResolvedValue({bytes:new ArrayBuffer(8),checksum:'a'.repeat(64),canonicalVersion:6})
+    const create=vi.spyOn(URL,'createObjectURL')
+    try{
+      renderPage();fireEvent.click(await screen.findByRole('button',{name:'Download original PDF'}))
+      expect(await screen.findByText('Unable to download the current PDF. Refresh this page and try again.')).toBeVisible()
+      expect(create).not.toHaveBeenCalled()
+      expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+    }finally{create.mockRestore()}
+  })
   it('labels the retained candidate as previous while a new extraction is running',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),extraction:{id:'new-extraction',status:'parsing',attempts:1,errorCode:''}})
     renderPage();await findTextEditor('Original paragraph')

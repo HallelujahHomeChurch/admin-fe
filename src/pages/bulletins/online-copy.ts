@@ -2,6 +2,13 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  downloadOriginal:'Download original PDF',sourceDownloadError:'Unable to download the current PDF. Refresh this page and try again.',
+  extractionParseError:'The PDF could not be parsed. Check the uploaded file; if it opens correctly, send the support details to the service maintainer.',
+  extractionLimitError:'The PDF exceeds the extraction limits. Send the original file and support details to the service maintainer; do not remove bulletin content to bypass the check.',
+  extractionTimeoutError:'Extraction timed out. Retry once; if it fails again, send the support details to the service maintainer.',
+  extractionServiceError:'The extraction service needs maintenance. Send the support details to the service maintainer and retry after the service is restored.',
+  extractionGenericError:'The extraction did not complete. Retry once; if it fails again, send the support details to the service maintainer.',
+  extractionRetained:'Your existing draft is unchanged.',supportDetails:'Support details',extractionJob:'Job ID',failureCode:'Error code',checkUploadedPdf:'Check uploaded PDF',
   duplicateChoice:'These choices include the same paragraph in multiple places. Adjust the source and destination choices to keep it only once.',
   locationUnavailable:'This issue no longer matches the current content. Review the original PDF or refresh the conversion checks.',
   fontSize:'Font size (pt)',lineHeight:'Line height (pt)',letterSpacing:'Character spacing (em)',spaceBefore:'Space before (em)',inherited:'Inherited',role:'Role',
@@ -54,6 +61,13 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  downloadOriginal:'下載原始 PDF',sourceDownloadError:'無法下載目前的 PDF，請重新整理頁面後再試。',
+  extractionParseError:'無法解析 PDF。請先檢查上傳的檔案；若檔案可正常開啟，請將回報資訊交給系統維護人員。',
+  extractionLimitError:'PDF 超出擷取限制。請將原稿與回報資訊交給系統維護人員，不需刪減週報內容來略過檢查。',
+  extractionTimeoutError:'擷取超時。可重試一次；若仍失敗，請將回報資訊交給系統維護人員。',
+  extractionServiceError:'擷取服務需要維護。請將回報資訊交給系統維護人員，待服務恢復後再重試。',
+  extractionGenericError:'擷取未完成。可重試一次；若仍失敗，請將回報資訊交給系統維護人員。',
+  extractionRetained:'既有草稿保持不變。',supportDetails:'回報資訊',extractionJob:'工作編號',failureCode:'錯誤代碼',checkUploadedPdf:'檢查上傳的 PDF',
   duplicateChoice:'目前選擇讓同一段內容出現在多個位置。請調整原段落與移入段落的選擇，只保留一份。',
   locationUnavailable:'此問題已無法對應目前內容。請對照原始 PDF，或更新轉換檢查結果。',
   formatText:'文字樣式',undo:'復原',redo:'重做',reviewSummary:'待處理的轉換問題',viewIssues:'查看問題',goToIssue:'前往修正',systemIssue:'系統轉換',contentIssue:'內容校對',retryLayout:'重試排版',layoutUnavailable:'分頁預覽尚未完成，請查看轉換問題與對應內容。',fixedVariantHint:'原稿為「遍地華人興起」，標準教會版型為「華人遍地興起」。請對照原稿，確認可使用標準文字後再接受。',
