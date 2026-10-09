@@ -5,6 +5,7 @@ import {GlobalWorkerOptions,getDocument,type PDFDocumentProxy} from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import '@hallelujahhomechurch/ui/bulletin-paper.css'
 import '@hallelujahhomechurch/ui/bulletin-paper-v2.css'
+import '@hallelujahhomechurch/ui/bulletin-paper-v7.css'
 import '@hallelujahhomechurch/ui/bulletin-ebook.css'
 import {useOnlineCopy} from './online-copy'
 
