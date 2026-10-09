@@ -44,9 +44,9 @@ describe('bulletin preview',()=>{
     expect(screen.getByText('Page 2 / 4')).toBeVisible()
     expect(window.document.querySelector('.online-source-evidence[aria-current="true"]')).toBeNull()
   })
-  it.each(['v1','v4','v5'] as const)('uses the reader mobile presentation for %s without removing canonical metadata or article content',(rendererVersion)=>{
+  it.each(['v1','v4','v5','v6'] as const)('uses the reader mobile presentation for %s without removing canonical metadata or article content',(rendererVersion)=>{
     const content=structuredClone(document)
-    Object.assign(content.layoutManifest,{rendererVersion,rendererArtifactSha256:rendererVersion==='v5'?BULLETIN_RENDERER_V5_DIGEST:rendererVersion==='v4'?BULLETIN_RENDERER_V4_DIGEST:BULLETIN_RENDERER_V1_DIGEST})
+    Object.assign(content.layoutManifest,{rendererVersion,rendererArtifactSha256:rendererVersion==='v6'?'142cdc601bfb33e2715b46efea7823bac8ee89b1b9620f5186599e34a4363d27':rendererVersion==='v5'?BULLETIN_RENDERER_V5_DIGEST:rendererVersion==='v4'?BULLETIN_RENDERER_V4_DIGEST:BULLETIN_RENDERER_V1_DIGEST})
     const textBlock=(text:string)=>{const block=newBlock();block.sentences[0]!.spans[0]!.text=text;return block}
     const style=newBlock().style
     content.layoutManifest.pages[0]!.fixedSlots=(['title','subtitle','date','issueNumber','visionMission','pastor','masthead'] as const).map(element=>({id:element,element,style,box:{x:.1,y:.1,width:.8,height:.05}}))
@@ -72,6 +72,39 @@ describe('bulletin preview',()=>{
     fireEvent.click(screen.getByRole('button',{name:'iPad'}))
     expect(container.querySelector('[data-bulletin-mode="paper"]')).not.toBeNull()
     expect(container.querySelector('.hhc-bulletin-ebook')).toBeNull()
+  })
+  it.each(['zh-Hant','zh-Hans'] as const)('keeps V6 historical %s headers and source anchors in desktop, iPad and ebook previews',async contentLocale=>{
+    const content=structuredClone(document),hans=contentLocale==='zh-Hans'
+    content.contentLocale=contentLocale;content.templateVersion=hans?'v2':'v1';content.sourcePageCount=2
+    Object.assign(content.layoutManifest,{templateVersion:content.templateVersion,rendererVersion:'v6',rendererArtifactSha256:'142cdc601bfb33e2715b46efea7823bac8ee89b1b9620f5186599e34a4363d27'})
+    const rows=hans?[
+      ['historicalVision','一个异象：合一与宣教'],['historicalGospelGoals','两个目标：福音为华人、华人为福音'],['historicalActions','三个行动：共同生活、爱与成全、恩膏传承'],['historicalCommitment','四个坚持：宣教主导、灵恩神学、团队事奉、门徒训练'],
+    ] as const:[
+      ['historicalVision','一個異象：合一與宣教'],['historicalGoals','兩個目標：宣教為中國、中國為宣教'],['historicalActions','三個行動：共同生活、愛與成全、恩膏傳承'],['historicalCommitment','四個堅持：宣教主導、靈恩神學、團隊事奉、門徒訓練'],
+    ] as const
+    const welcome=newBlock(),paragraph=newBlock()
+    welcome.sentences[0]!.spans[0]!.text='Welcome sentence'
+    paragraph.sentences[0]={...paragraph.sentences[0]!,spans:[{text:'Article prose',fontRole:'body'}],source:{page:2,box:{x:.1,y:.2,width:.7,height:.04}}}
+    content.components=[{id:'cover',type:'cover',cover:{welcome:[welcome],worship:[],work:[],wordQuestions:[],weeklyVerses:[]}},{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[paragraph]}}]
+    content.pages.push({id:'p2',width:600,height:800})
+    content.layoutManifest.pages[0]!.fixedSlots=rows.map(([element],index)=>({id:element,element,style:{...welcome.style,fontSize:9.6,lineHeight:12},box:{x:.422+index*.0336,y:.1465+index*.019,width:.48-index*.0336,height:.02}}))
+    content.layoutManifest.pages=[welcome,paragraph].map((block,index)=>({...content.layoutManifest.pages[index],pageId:content.pages[index]!.id,slots:[{id:`slot${index}`,componentId:index?'body':'cover',blockId:block.id,box:{x:.1,y:.3,width:.8,height:.1},fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:Array.from(block.sentences[0]!.spans[0]!.text).length}]}]}))
+    const original=JSON.stringify(content)
+    vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:2,getPage:()=>new Promise(()=>{})}),destroy:vi.fn().mockResolvedValue(undefined)} as never)
+    const props={document:content,canonicalMetadata:{title:'Cover title',subtitle:'',issueNumber:1738,date:'2026-09-13'},loadSource:vi.fn().mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:2})}
+    const {container,rerender}=render(<LocaleProvider><BulletinPagePreview {...props}/></LocaleProvider>)
+    for(const [,text] of rows)expect(screen.getByText(text)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'iPad'}))
+    for(const [,text] of rows)expect(screen.getByText(text)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'Next'}))
+    const anchor=container.querySelector(`[data-sentence-id="${paragraph.sentences[0]!.id}"]`)
+    expect(anchor).toHaveTextContent('Article prose');expect(anchor).toHaveAttribute('data-fragment-start','0');expect(anchor).toHaveAttribute('data-fragment-end','13')
+    fireEvent.click(screen.getByRole('button',{name:'Mobile'}))
+    for(const [,text] of rows)expect(screen.getByText(text)).toBeInTheDocument()
+    expect(container.querySelector(`[data-sentence-id="${paragraph.sentences[0]!.id}"]`)).toHaveAttribute('data-fragment-end','13')
+    rerender(<LocaleProvider><BulletinPagePreview {...props} sourcePageRequest={{page:2}}/></LocaleProvider>)
+    expect(await screen.findByLabelText(`${hans?'Traditional Chinese source PDF':'Current uploaded PDF'} 2`)).toBeInTheDocument()
+    expect(JSON.stringify(content)).toBe(original)
   })
   it('labels provisional content as mobile reflow instead of selected desktop',()=>{
     render(<LocaleProvider><BulletinPagePreview dirty document={document} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
