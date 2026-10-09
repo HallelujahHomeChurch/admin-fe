@@ -102,6 +102,13 @@ describe('bulletin preview',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Mobile'}))
     for(const [,text] of rows)expect(screen.getByText(text)).toBeInTheDocument()
     expect(container.querySelector(`[data-sentence-id="${paragraph.sentences[0]!.id}"]`)).toHaveAttribute('data-fragment-end','13')
+    const root=window.document.documentElement,previousTheme=root.getAttribute('data-theme')
+    try{
+      root.setAttribute('data-theme','dark');rerender(<LocaleProvider><BulletinPagePreview {...props}/></LocaleProvider>)
+      for(const [,text] of rows)expect(screen.getByText(text)).toBeInTheDocument()
+      expect(container.querySelector(`[data-sentence-id="${paragraph.sentences[0]!.id}"]`)).toHaveAttribute('data-fragment-end','13')
+      expect(JSON.stringify(content)).toBe(original)
+    }finally{if(previousTheme===null)root.removeAttribute('data-theme');else root.setAttribute('data-theme',previousTheme)}
     rerender(<LocaleProvider><BulletinPagePreview {...props} sourcePageRequest={{page:2}}/></LocaleProvider>)
     expect(await screen.findByLabelText(`${hans?'Traditional Chinese source PDF':'Current uploaded PDF'} 2`)).toBeInTheDocument()
     expect(JSON.stringify(content)).toBe(original)
