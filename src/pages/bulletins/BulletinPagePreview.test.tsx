@@ -13,6 +13,26 @@ const bulletinCss = ['bulletin-paper.css', 'bulletin-paper-v2.css', 'bulletin-pa
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it('centers retained text and titles on desktop and iPad without changing original PDF evidence',()=>{
+    const content=structuredClone(document),block=newBlock()
+    block.sentences[0]!.spans=[{text:'Body text',fontRole:'body'}]
+    block.sentences[0]={...block.sentences[0]!,source:{page:1,box:{x:.14,y:.3,width:.8,height:.1}}}
+    content.components=[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}]
+    content.layoutManifest.pages[0]!.slots=[{id:'body-slot',componentId:'body',blockId:block.id,box:{x:.14,y:.3,width:.8,height:.1},fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:9}]}]
+    content.layoutManifest.pages[0]!.fixedSlots=[{id:'title',element:'title',style:block.style,box:{x:.2,y:.1,width:.6,height:.1}}]
+    const before=structuredClone(content)
+    const {container}=render(<LocaleProvider><BulletinPagePreview document={content} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
+    for(const device of ['Desktop','iPad']){
+      fireEvent.click(screen.getByRole('button',{name:device}))
+      expect(parseFloat(container.querySelector<HTMLElement>('[data-block-id]')!.style.left)).toBeCloseTo(10)
+      expect(parseFloat(container.querySelector<HTMLElement>('[data-fixed-element="title"]')!.style.left)).toBeCloseTo(16)
+      expect(screen.getByText('Body text')).toBeVisible()
+    }
+    fireEvent.click(screen.getByRole('button',{name:'Mobile'}))
+    expect(container.querySelector('[data-bulletin-mode="paper"]')).toBeNull()
+    expect(screen.getByText('Body text')).toBeVisible()
+    expect(content).toEqual(before)
+  })
   it('keeps the manually browsed page when switching between online, original and overlay previews',async()=>{
     const content=structuredClone(document)
     content.sourcePageCount=3
