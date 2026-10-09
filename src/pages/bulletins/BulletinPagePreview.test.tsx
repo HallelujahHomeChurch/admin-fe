@@ -13,6 +13,23 @@ const bulletinCss = ['bulletin-paper.css', 'bulletin-paper-v2.css', 'bulletin-pa
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it('matches the reader shadow-free masthead and article headings without changing content',()=>{
+    const content=structuredClone(document)
+    Object.assign(content.layoutManifest,{rendererVersion:'v7',rendererArtifactSha256:'cc55a5bd97412c64f90205f1cf8d9c27530d9fb2fedf2cd5b2e23a2435152c85'})
+    const style=newBlock().style,box={x:.1,y:.1,width:.8,height:.1}
+    content.pages.push({id:'p2',width:600,height:800})
+    content.layoutManifest.pages[0]!.fixedSlots=[{id:'masthead',element:'masthead',style,box}]
+    content.layoutManifest.pages.push({pageId:'p2',slots:[],fixedSlots:[{id:'title',element:'title',style,box},{id:'subtitle',element:'subtitle',style,box:{...box,y:.3}}]})
+    const original=JSON.stringify(content)
+    const editorCss=readFileSync('src/pages/bulletins/online-editor.css','utf8')
+    const {container}=render(<><style>{bulletinCss+'\n'+editorCss}</style><LocaleProvider><BulletinPagePreview document={content} canonicalMetadata={{title:'Article title',subtitle:'Article subtitle',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider></>)
+    expect(getComputedStyle(container.querySelector('[data-fixed-element="masthead"]')!).textShadow).toMatch(/^(none|rgba\(0, 0, 0, 0\))$/)
+    fireEvent.click(screen.getByRole('button',{name:'Next'}))
+    const headings=container.querySelectorAll('[data-body-canonical-art] [data-sentence-id]')
+    expect(headings).toHaveLength(2)
+    for(const heading of headings)expect(getComputedStyle(heading).textShadow).toMatch(/^(none|rgba\(0, 0, 0, 0\))$/)
+    expect(JSON.stringify(content)).toBe(original)
+  })
   it.each(['zh-Hant','zh-Hans'] as const)('previews V7 %s emphasis with the same serif family on paper and mobile',contentLocale=>{
     const content=structuredClone(document)
     content.contentLocale=contentLocale

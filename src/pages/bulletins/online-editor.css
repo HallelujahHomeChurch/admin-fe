@@ -55,6 +55,8 @@
 .online-field-hint { font-size:.85rem; color:var(--color-muted); }
 .online-row-actions .hhc-field { max-width:150px; }
 .online-preview { min-width:0; }
+.online-preview .hhc-bulletin-v1[data-bulletin-mode='paper'] [data-fixed-element='masthead'],
+.online-preview .hhc-bulletin-v1[data-bulletin-mode='paper'] [data-body-canonical-art] [data-sentence-id] { text-shadow:none; }
 .online-preview-controls { justify-content:space-between; margin-bottom:12px; }
 .online-preview-controls [role=group] { display:flex; flex-wrap:wrap; }
 .online-page-controls { justify-content:center; }
