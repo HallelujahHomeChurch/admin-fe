@@ -23,14 +23,24 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:
  const saveAbort=useRef<AbortController|null>(null)
  useEffect(()=>()=>saveAbort.current?.abort(),[])
  useEffect(()=>{
-  const abort=new AbortController();let timer=0,first=true
+  const abort=new AbortController();let first=true
   setSettings(null);setError('');setSaved(false);setPendingUpload('');setReadyUpload('');saveIntent.current=null
   const load=async()=>{try{const value=await api.getLiveCoverSettings(stableScope,abort.signal);if(abort.signal.aborted)return
    setSettings(value);if(first){setChoice(value.selection);first=false}
-   if(stableScope!=='defaults'&&['waiting','pending'].includes(value.coverState))timer=window.setTimeout(()=>void load(),5000)
   }catch{if(!abort.signal.aborted)setError(errorRef.current)}}
-  void load();return()=>{abort.abort();window.clearTimeout(timer)}
+  void load();return()=>abort.abort()
  },[api,stableScope,reload])
+ const coverState=settings?.coverState
+ useEffect(()=>{
+  if(stableScope==='defaults'||!coverState||!['waiting','pending'].includes(coverState))return
+  const abort=new AbortController();let timer=0
+  const poll=async()=>{try{const value=await api.getLiveCoverSettings(stableScope,abort.signal);if(abort.signal.aborted)return
+   setSettings(value)
+   if(['waiting','pending'].includes(value.coverState))timer=window.setTimeout(()=>void poll(),5000)
+  }catch{if(!abort.signal.aborted)setError(errorRef.current)}}
+  timer=window.setTimeout(()=>void poll(),5000)
+  return()=>{abort.abort();window.clearTimeout(timer)}
+ },[api,stableScope,coverState,settings?.revision])
  useEffect(()=>{
   if(!pendingUpload)return
   const abort=new AbortController();let timer=0,attempts=0

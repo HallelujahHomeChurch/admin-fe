@@ -56,3 +56,18 @@ it('keeps a conflicting draft until the user confirms a reload',async()=>{
  fireEvent.click(screen.getByRole('button',{name:'Reload'}));expect(client.getLiveCoverSettings).toHaveBeenCalledOnce()
  expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
 })
+
+it.each(['ready','failed'])('polls a saved auto selection after initially loading a ready fixed image (%s)',async(state)=>{
+ const client=api(),scope={recordingId:'one',captureId:'a'.repeat(32)}
+ client.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:'custom',uploadId:'fixed'},coverState:'ready',coverId:'fixed'})
+ client.setLiveCoverSettings.mockResolvedValue({revision:2,selection:{mode:'auto'},coverState:'waiting'})
+ vi.useFakeTimers()
+ await act(async()=>render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope={scope} disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>))
+ fireEvent.click(screen.getByRole('radio',{name:'Capture a live frame automatically'}))
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save thumbnail settings'})))
+ client.getLiveCoverSettings.mockResolvedValue({revision:2,selection:{mode:'auto'},coverState:state,...(state==='ready'?{coverId:'auto-frame'}:{})})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(client.getLiveCoverSettings).toHaveBeenCalledTimes(2)
+ if(state==='ready')expect(client.getLiveCoverContent).toHaveBeenCalledWith(scope,'auto-frame',expect.any(AbortSignal))
+ else expect(screen.getByText('Could not create a thumbnail. Upload a fixed image instead.')).toBeInTheDocument()
+})
