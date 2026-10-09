@@ -44,6 +44,15 @@ export function ThreeWayCompare({comparison,components=[],onApply,disabled,choic
   for(const unit of comparison.units)for(const value of [unit.local,unit.incoming,unit.base]) {
     if(value&&!Array.isArray(value)&&!names.has(value.id))names.set(value.id,'type' in value?value.type==='bodySection'?plain(value.bodySection.title)||c.bodySection:c[value.type]:plain(value).slice(0,80)||c.paragraph)
   }
+  const blockNames=new Map<string,string>()
+  const comparedComponents=comparison.units.flatMap(unit=>[unit.base,unit.incoming,unit.local]).filter((value):value is OnlineBulletinDocument['components'][number]=>Boolean(value&&!Array.isArray(value)&&'type' in value))
+  for(const component of [...comparedComponents,...components]) {
+    if(component.type!=='cover')continue
+    for(const key of ['welcome','weeklyVerses'] as const)for(const block of component.cover[key])blockNames.set(`${component.id}:${block.id}`,c[key])
+    for(const key of ['worship','work','wordQuestions'] as const)component.cover[key].forEach((item,index)=>{
+      for(const block of [...(item.title?[item.title]:[]),...item.blocks])blockNames.set(`${component.id}:${block.id}`,`${c[key]} ${index+1}`)
+    })
+  }
   const orderIds=[...new Set(comparison.units.flatMap(unit=>[unit.base,unit.local,unit.incoming].flatMap(value=>Array.isArray(value)?value:[])))]
   const orderLabel=(id:string)=>`${orderIds.indexOf(id)+1} · ${names.get(id)??c.tree}`
   const displayText=(value:Value)=>Array.isArray(value)?value.map(orderLabel).join('\n'):plain(value)
@@ -68,14 +77,14 @@ export function ThreeWayCompare({comparison,components=[],onApply,disabled,choic
     const update=(choice:Choice)=>setChoices({...choices,[key]:choice})
     const value=selected?.value
     const compared=unit.local??unit.incoming??unit.base
-    const label=!unit.componentId?c.componentOrder:names.get(unit.componentId)??(compared&&!Array.isArray(compared)&&'type' in compared?c[compared.type]:c.paragraph)
+    const label=!unit.componentId?c.componentOrder:blockNames.get(key)??names.get(unit.componentId)??(compared&&!Array.isArray(compared)&&'type' in compared?c[compared.type]:c.paragraph)
     const formats={base:formatFields(unit.base,c),local:formatFields(unit.local,c),incoming:formatFields(unit.incoming,c)}
     const differences=[...new Set(Object.values(formats).flatMap(fields=>[...fields.keys()]))].filter(field=>new Set(Object.values(formats).map(fields=>fields.get(field))).size>1)
-    return <section className="online-compare-unit" key={key}><h3>{index+1} · {label}</h3><div className="online-compare-panes">{(['base','local','incoming'] as const).map(side=><section key={side}><h4>{c[side]}</h4><p>{changedWords(displayText(unit.base),displayText(unit[side])).map((part,i)=>part.changed?<mark key={i}>{part.text}</mark>:<span key={i}>{part.text}</span>)}</p>{differences.length>0&&<details><summary>{c.formatChanges} · {differences.length}</summary><dl>{differences.map(field=><div key={field}><dt>{field}</dt><dd>{formats[side].get(field)??'—'}</dd></div>)}</dl></details>}</section>)}</div>
+    return <details className="online-compare-unit" key={key} open={unit.suggestion==='conflict'}><summary><h3>{index+1} · {label}</h3><span>{selected?c[selected.choice==='local'?'keepLocal':selected.choice==='incoming'?'useIncoming':'manual']:c.chooseVersion}</span></summary><div className="online-compare-panes">{(['base','local','incoming'] as const).map(side=><section key={side}><h4>{c[side]}</h4><p>{changedWords(displayText(unit.base),displayText(unit[side])).map((part,i)=>part.changed?<mark key={i}>{part.text}</mark>:<span key={i}>{part.text}</span>)}</p>{differences.length>0&&<details><summary>{c.formatChanges} · {differences.length}</summary><dl>{differences.map(field=><div key={field}><dt>{field}</dt><dd>{formats[side].get(field)??'—'}</dd></div>)}</dl></details>}</section>)}</div>
       <fieldset disabled={disabled}><legend>{c.compare}</legend><div className="online-row-actions">{(['local','incoming','manual'] as const).map(choice=><label key={choice}><input type="radio" name={`compare-${index}`} value={choice} checked={selected?.choice===choice} onChange={()=>update({componentId:unit.componentId,blockId:unit.blockId,choice,...(choice==='manual'?{value:clean(unit.local??unit.incoming)}:{})})}/>{c[choice==='local'?'keepLocal':choice==='incoming'?'useIncoming':'manual']}</label>)}</div>
       {selected?.choice==='manual'&&value&&typeof value==='object'&&!Array.isArray(value)&&('sentences' in value ? <BlockForm label={c.manual} block={value} onChange={value=>update({...selected,value})}/> : <StructuredComponentForm component={value} onChange={value=>update({...selected,value})}/>)}
       {selected?.choice==='manual'&&Array.isArray(value)&&<ol>{value.map((id,i)=><li key={id}>{orderLabel(id)}<Button size="sm" variant="ghost" isDisabled={i===0} onPress={()=>{const order=[...value];[order[i-1],order[i]]=[order[i]!,order[i-1]!];update({...selected,value:order})}}>{c.up}</Button><Button size="sm" variant="ghost" isDisabled={i===value.length-1} onPress={()=>{const order=[...value];[order[i+1],order[i]]=[order[i]!,order[i+1]!];update({...selected,value:order})}}>{c.down}</Button></li>)}</ol>}
       </fieldset>
-    </section>
-  })}{duplicates.size>0&&<div role="alert"><p>{c.duplicateChoice}</p><ul>{[...duplicates].map(text=><li key={text}>{text}</li>)}</ul></div>}<Button isDisabled={disabled||duplicates.size>0||changed.some(unit=>!choiceFor(unit))} onPress={()=>{const invalid=root.current?.querySelector<HTMLInputElement>('.online-style-fields :invalid');if(invalid){invalid.closest('details')?.setAttribute('open','');invalid.reportValidity();return}onApply(changed.map(unit=>choiceFor(unit)!))}}>{c.apply}</Button></div>
+    </details>
+  })}{duplicates.size>0&&<div role="alert"><p>{c.duplicateChoice}</p><ul>{[...duplicates].map(text=><li key={text}>{text}</li>)}</ul></div>}<Button isDisabled={disabled||duplicates.size>0||changed.some(unit=>!choiceFor(unit))} onPress={()=>{const invalid=root.current?.querySelector<HTMLInputElement>('.online-style-fields :invalid');if(invalid){for(let parent=invalid.parentElement;parent&&parent!==root.current;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.setAttribute('open','');invalid.reportValidity();return}onApply(changed.map(unit=>choiceFor(unit)!))}}>{c.apply}</Button></div>
 }

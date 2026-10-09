@@ -9,6 +9,55 @@ import {newBlock,reviewKey} from './online-content'
 import {textEditor,replaceEditorText} from './rich-text-test-utils'
 
 describe('review and comparison safety',()=>{
+  it('reopens a collapsed manual edit with invalid formatting before applying',()=>{
+    const base=newBlock();base.sentences[0]!.spans[0]!.text='Original words'
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:1,incomingRevision:2,units:[{componentId:'body',blockId:base.id,base,local:base,incoming:base,suggestion:'incoming'}]}
+    const apply=vi.fn()
+    render(<LocaleProvider><ThreeWayCompare comparison={comparison} onApply={apply} disabled={false}/></LocaleProvider>)
+    const group=document.querySelector<HTMLDetailsElement>('.online-compare-unit')!
+    group.open=true
+    fireEvent.click(screen.getByRole('radio',{name:'Manual Merge'}))
+    replaceEditorText(textEditor('Original words'),'My retained edit')
+    const indent=document.querySelector<HTMLInputElement>('.online-style-fields input')!
+    fireEvent.change(indent,{target:{value:'21'}})
+    group.open=false
+    fireEvent.click(screen.getByRole('button',{name:'Apply choices as draft'}))
+    expect(apply).not.toHaveBeenCalled()
+    expect(group).toHaveAttribute('open')
+    expect(indent.closest('details')).toHaveAttribute('open')
+    fireEvent.change(indent,{target:{value:'2'}})
+    group.open=false
+    fireEvent.click(screen.getByRole('button',{name:'Apply choices as draft'}))
+    expect(apply.mock.lastCall?.[0][0].value.sentences[0].spans[0].text).toBe('My retained edit')
+  })
+  it('collapses suggested changes without losing their choices while exposing unresolved conflicts',()=>{
+    const automatic=newBlock(),conflict=newBlock()
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:1,incomingRevision:2,units:[
+      {componentId:'body',blockId:automatic.id,base:automatic,local:automatic,incoming:automatic,suggestion:'incoming'},
+      {componentId:'body',blockId:conflict.id,base:conflict,local:conflict,incoming:conflict,suggestion:'conflict'},
+    ]}
+    const apply=vi.fn()
+    render(<LocaleProvider><ThreeWayCompare comparison={comparison} onApply={apply} disabled={false}/></LocaleProvider>)
+    const groups=document.querySelectorAll('.online-compare-unit')
+    expect(groups[0]?.tagName).toBe('DETAILS')
+    expect(groups[0]).not.toHaveAttribute('open')
+    expect(groups[1]).toHaveAttribute('open')
+    expect(screen.getByRole('button',{name:'Apply choices as draft'})).toBeDisabled()
+    fireEvent.click(within(groups[1] as HTMLElement).getByRole('radio',{name:'Keep Local'}))
+    fireEvent.click(screen.getByRole('button',{name:'Apply choices as draft'}))
+    expect(apply).toHaveBeenCalledWith([{componentId:'body',blockId:automatic.id,choice:'incoming'},{componentId:'body',blockId:conflict.id,choice:'local'}])
+  })
+  it('identifies cover changes by semantic section without numbering Welcome fragments',()=>{
+    const welcome=[newBlock(),newBlock()],verse=newBlock(),work=newBlock()
+    const cover={id:'cover',type:'cover' as const,cover:{welcome,worship:[],work:[{id:'work-item',blocks:[work]}],wordQuestions:[],weeklyVerses:[verse]}}
+    const blocks=[...welcome,work,verse]
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:1,incomingRevision:2,units:blocks.map(block=>({componentId:'cover',blockId:block.id,base:block,local:block,incoming:block,suggestion:'incoming'}))}
+    render(<LocaleProvider><ThreeWayCompare components={[cover]} comparison={comparison} onApply={()=>{}} disabled={false}/></LocaleProvider>)
+    expect(screen.getByRole('heading',{name:'1 · Welcome'})).toBeInTheDocument()
+    expect(screen.getByRole('heading',{name:'2 · Welcome'})).toBeInTheDocument()
+    expect(screen.getByRole('heading',{name:'3 · Work 1'})).toBeInTheDocument()
+    expect(screen.getByRole('heading',{name:'4 · Weekly verses'})).toBeInTheDocument()
+  })
   it('uses known section titles when the server compares only paragraph values',()=>{
     const title=newBlock();title.sentences[0]!.spans[0]!.text='Known article title'
     const paragraph=newBlock();paragraph.sentences[0]!.spans[0]!.text='Article words'

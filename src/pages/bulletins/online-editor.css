@@ -82,6 +82,11 @@
 .online-review-group > .online-review-issue h3 { font-size:.9rem; }
 .online-review-group > summary:focus-visible,.online-review-group > .online-review-issue:focus { outline:2px solid var(--color-primary); outline-offset:2px; }
 .online-issue-details { margin-top:12px; font-size:.8rem; color:var(--color-muted); }
+.online-compare-unit { border:0; border-bottom:1px solid var(--color-line); border-radius:0; padding:0 0 16px; margin-block:16px; }
+.online-compare-unit > summary { cursor:pointer; padding-block:8px; overflow-wrap:anywhere; }
+.online-compare-unit > summary h3 { display:inline; margin:0; font-size:1rem; }
+.online-compare-unit > summary > span { display:block; margin-top:4px; font-size:.85rem; color:var(--color-muted); }
+.online-compare-unit > summary:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
 .online-compare-panes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .online-compare-panes p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25rem; overflow:auto; }
 .online-compare-panes mark { background:#ffedb0; color:#111; }
