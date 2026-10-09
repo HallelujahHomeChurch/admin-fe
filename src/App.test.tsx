@@ -443,7 +443,7 @@ describe('App', () => {
     expect(productLinks.map((item) => item.textContent)).toEqual([
       'Official site',
       'Projection system',
-      'Manage account',
+      'Account',
       'Sign out',
     ])
     expect(screen.getByRole('menuitem', { name: 'Official site' })).toHaveAttribute(
@@ -451,7 +451,7 @@ describe('App', () => {
       'https://www.alive.org.tw/en',
     )
     expect(screen.getByRole('menuitem', { name: 'Projection system（Open in a new window）' }).querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByRole('menuitem', { name: 'Manage account' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Account' })).toHaveAttribute(
       'href',
       'http://localhost:5173/profile',
     )
