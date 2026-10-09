@@ -21,8 +21,8 @@ importers:
         specifier: 1.0.37
         version: 1.0.37(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@hallelujahhomechurch/hhc-web-client':
-        specifier: 1.0.52
-        version: 1.0.52
+        specifier: 1.0.53
+        version: 1.0.53
       '@hallelujahhomechurch/operations-client':
         specifier: 1.0.37
         version: 1.0.37
@@ -303,8 +303,8 @@ packages:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@hallelujahhomechurch/hhc-web-client@1.0.52':
-    resolution: {integrity: sha512-S1NdexEuOKUxYiQ/yEFzyQJO4ogLIrmrzFV+P6DSkAiLM3btQ8eu17wiH/YMXCOmFIYnrWVvTcLxd5uStConzg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.52/3951f64bcccb88e5829491e1563a6379ed7fe42b}
+  '@hallelujahhomechurch/hhc-web-client@1.0.53':
+    resolution: {integrity: sha512-ircWgXCeplW7CnRm+Z1f+5+BdRTXWcA5AXuU+GGbZYnfEC3TDsnnvWdXUpZpYzo2vNQnJ2Wyv9uGSFq8qTnpZg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/hhc-web-client/1.0.53/7cd17506f23e1847c38c3681844506f683b8aa63}
 
   '@hallelujahhomechurch/operations-client@1.0.37':
     resolution: {integrity: sha512-TBW7tzdjTm3jlWao+vwVqiAaiwTzdjyrVs6ZH7Lm9WHItK1pdqWP4XQeVne7+5Y2UE3EDNC8xNbhnSjRdciJZg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/operations-client/1.0.37/447748ad7bc64f5a84638c0ceee2532e8ca67191}
@@ -2163,7 +2163,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
 
-  '@hallelujahhomechurch/hhc-web-client@1.0.52':
+  '@hallelujahhomechurch/hhc-web-client@1.0.53':
     dependencies:
       openapi-fetch: 0.15.2
 

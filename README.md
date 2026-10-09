@@ -134,3 +134,21 @@ Production builds enable the Sandbox workspace only when repository variable
 `DONATION_SANDBOX_ENABLED` is exactly `true`. Set it only after backend/gateway,
 permissions and runtime configuration are verified. This flag enables only the
 Admin testing UI, never production bank credentials or Website giving.
+
+## Recording settings and live thumbnails
+
+The recordings list `Settings` dialog groups independent retention and live
+thumbnail controls. Retention keeps its bounded day input and preview/confirmation
+flow; its irreversible-deletion hint is associated with the input. Thumbnail saves
+never apply retention changes. The default applies to future captures only; a live
+recording detail offers an independent inherited selection.
+
+Automatic capture is once per event. Fixed JPEG/PNG uses the existing 16:9 crop
+and upload processing, then requires an explicit ready-state save. Changes require
+both recording write and publish permissions. Revision conflicts preserve the draft
+until an explicit reload; response-loss retries preserve the save operation key.
+Image previews use abortable private Blobs and revoke URLs on scope changes/unmount.
+
+This consumer requires the published shared Website client and CMS/Gateway live
+cover producers before release. Local packed verification does not prove a formal
+package release or real OBS end-to-end acceptance.

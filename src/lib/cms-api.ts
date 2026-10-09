@@ -54,6 +54,7 @@ import {
 } from '@hallelujahhomechurch/hhc-web-client'
 
 export type {RecordingWatermarkLookup, RecordingWatermarkLookupInput, RecordingRetentionPolicy, RecordingRetentionPreview, UpdateRecordingRetentionInput} from '@hallelujahhomechurch/hhc-web-client'
+export type {LiveCoverSettings,LiveCoverScope,LiveCoverSelection,RecordingCoverUpload} from '@hallelujahhomechurch/hhc-web-client'
 import { recordRequestId } from '../observability'
 
 import type { Fetcher } from './api'
@@ -242,6 +243,11 @@ export class CmsApi {
   updateRecordingRetentionPolicy(input:import('@hallelujahhomechurch/hhc-web-client').UpdateRecordingRetentionInput,key:string,signal?:AbortSignal) {return this.client.updateRecordingRetentionPolicy(input,key,signal)}
   lookupRecordingWatermark(input: RecordingWatermarkLookupInput, signal?: AbortSignal) { return this.client.lookupRecordingWatermark(input, signal) }
   listRecordingCovers(id:string,signal?:AbortSignal) {return this.client.listRecordingCovers(id,signal)}
+  getLiveCoverSettings(scope:import('@hallelujahhomechurch/hhc-web-client').LiveCoverScope,signal?:AbortSignal) {return this.client.getLiveCoverSettings(scope,signal)}
+  setLiveCoverSettings(scope:import('@hallelujahhomechurch/hhc-web-client').LiveCoverScope,revision:number,selection:import('@hallelujahhomechurch/hhc-web-client').LiveCoverSelection,key:string,signal?:AbortSignal) {return this.client.setLiveCoverSettings(scope,revision,selection,key,signal)}
+  uploadLiveCover(scope:import('@hallelujahhomechurch/hhc-web-client').LiveCoverScope,blob:Blob,key:string,signal?:AbortSignal) {return this.client.uploadLiveCover(scope,blob,key,signal)}
+  getLiveCoverUpload(scope:import('@hallelujahhomechurch/hhc-web-client').LiveCoverScope,uploadId:string,signal?:AbortSignal) {return this.client.getLiveCoverUpload(scope,uploadId,signal)}
+  getLiveCoverContent(scope:import('@hallelujahhomechurch/hhc-web-client').LiveCoverScope,uploadId?:string,signal?:AbortSignal) {return this.client.getLiveCoverContent(scope,uploadId,signal)}
   uploadRecordingCover(id:string,blob:Blob,key:string,signal?:AbortSignal) {return this.client.uploadRecordingCover(id,blob,key,signal)}
   setRecordingCover(id:string,version:number,selection:RecordingCoverSelection,key:string,signal?:AbortSignal) {return this.client.setRecordingCover(id,version,selection,key,signal)}
   getRecordingCoverContent(id:string,coverId:string,signal?:AbortSignal) {return this.client.getRecordingCoverContent(id,coverId,signal)}

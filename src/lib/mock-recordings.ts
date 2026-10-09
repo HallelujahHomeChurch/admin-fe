@@ -1,12 +1,26 @@
 import type { CmsApi, MemberRecording, RecordingSourceInput, RecordingSource, RecordingPackageStatus } from './cms-api'
+import {CmsApiError,type AdminRecording,type LiveCoverSettings,type LiveCoverScope,type RecordingCoverUpload} from './cms-api'
 
 const now=Date.now(), day=86400000
-const records=new Map<string,MemberRecording>()
+const records=new Map<string,AdminRecording>()
 const sources=new Map<string,RecordingSource>()
 const packages=new Map<string,RecordingPackageStatus>()
 const keys=new Map<string,string>()
 const covers=new Map<string,Awaited<ReturnType<CmsApi['listRecordingCovers']>>['items']>()
 const coverBytes=new Map<string,Blob>()
+const liveSettings=new Map<string,LiveCoverSettings>([['defaults',{revision:1,selection:{mode:'auto'},coverState:'waiting'}]])
+const liveUploads=new Map<string,{scope:string;blob:Blob;state:RecordingCoverUpload['state'];key:string}>()
+const liveReceipts=new Map<string,{payload:string;value:LiveCoverSettings}>()
+const liveScope=(scope:LiveCoverScope)=>scope==='defaults'?'defaults':`${scope.recordingId}:${scope.captureId}`
+function getLiveSettings(scope:LiveCoverScope){
+ const id=liveScope(scope)
+ if(!liveSettings.has(id)){
+  if(scope!=='defaults')get(scope.recordingId)
+  const defaults=liveSettings.get('defaults')!
+  liveSettings.set(id,{...structuredClone(defaults),revision:1,inheritedRevision:defaults.revision})
+ }
+ return structuredClone(liveSettings.get(id)!)
+}
 function get(id:string) {const value=records.get(id);if(!value) throw new Error('Recording not found');return structuredClone(value)}
 function update(id:string,version:number,patch:Partial<MemberRecording>) {const value=get(id);if(value.version!==version)throw new Error('Version conflict');const next={...value,...patch,version:version+1};records.set(id,next);return structuredClone(next)}
 function create(title:string,key:string) {
@@ -22,6 +36,10 @@ const samplePackage='c'.repeat(32)
 records.set(sample.id,{...get(sample.id),primaryAssetVersionId:undefined,packageId:samplePackage,readyAt:new Date(now-day).toISOString()})
 packages.set(samplePackage,{packageId:samplePackage,sessionId:samplePackage,recordingId:sample.id,state:'ready',sizeBytes:5_350_000_000,expiresAt:new Date(now+29*day).toISOString(),readyAt:new Date(now-day).toISOString(),confirmedObjects:[],nextCursor:''})
 
+const liveSample=create('直播中的主日聚會','demo-live-seed')
+records.set(liveSample.id,{...liveSample,capture:{captureId:'a'.repeat(32),liveEnabled:true,liveState:'live',autoPublish:'pending'}})
+getLiveSettings({recordingId:liveSample.id,captureId:'a'.repeat(32)})
+
 function getSource(id:string,sourceID:string) {
   const value=sources.get(sourceID)
   if(!value || value.recordingId!==id)throw new Error('Source not found')
@@ -29,6 +47,26 @@ function getSource(id:string,sourceID:string) {
 }
 
 export const mockRecordings={
+  async getLiveCoverSettings(scope:LiveCoverScope){return getLiveSettings(scope)},
+  async setLiveCoverSettings(scope:LiveCoverScope,revision:number,selection:LiveCoverSettings['selection'],key:string){
+    const target=liveScope(scope),payload=JSON.stringify({target,revision,selection}),previous=liveReceipts.get(key)
+    if(previous){if(previous.payload!==payload)throw new CmsApiError(409,'conflict','Operation changed');return structuredClone(previous.value)}
+    const value=getLiveSettings(scope)
+    if(value.revision!==revision)throw new CmsApiError(412,'precondition_failed','Settings changed')
+    if(selection.mode==='custom'){const upload=liveUploads.get(selection.uploadId);if(!upload||upload.scope!==target&&!(value.selection.mode==='custom'&&value.selection.uploadId===selection.uploadId)||upload.state!=='ready')throw new CmsApiError(409,'conflict','Thumbnail is not ready')}
+    const result:LiveCoverSettings={revision:revision+1,selection,coverState:selection.mode==='custom'?'ready':'waiting',...(selection.mode==='custom'?{coverId:selection.uploadId}:{}),...(value.inheritedRevision?{inheritedRevision:value.inheritedRevision}:{})}
+    liveSettings.set(target,result);liveReceipts.set(key,{payload,value:structuredClone(result)});return structuredClone(result)
+  },
+  async uploadLiveCover(scope:LiveCoverScope,blob:Blob,key:string):Promise<RecordingCoverUpload>{
+    getLiveSettings(scope);const target=liveScope(scope)
+    const previous=[...liveUploads].find(([,v])=>v.scope===target&&v.key===key)
+    if(previous)return {uploadId:previous[0],state:previous[1].state}
+    const uploadId=crypto.randomUUID().replaceAll('-','');liveUploads.set(uploadId,{scope:target,blob,state:'pending',key})
+    window.setTimeout(()=>{const value=liveUploads.get(uploadId);if(value)value.state='ready'},1500)
+    return {uploadId,state:'pending'}
+  },
+  async getLiveCoverUpload(scope:LiveCoverScope,uploadId:string):Promise<RecordingCoverUpload>{const value=liveUploads.get(uploadId),settings=getLiveSettings(scope);if(!value||value.scope!==liveScope(scope)&&!(settings.selection.mode==='custom'&&settings.selection.uploadId===uploadId))throw new CmsApiError(404,'not_found','Thumbnail unavailable');return {uploadId,state:value.state}},
+  async getLiveCoverContent(scope:LiveCoverScope,uploadId?:string){const settings=getLiveSettings(scope),id=uploadId??settings.coverId,value=id?liveUploads.get(id):undefined;if(!value||value.state!=='ready'||value.scope!==liveScope(scope)&&!(settings.selection.mode==='custom'&&settings.selection.uploadId===id))throw new CmsApiError(404,'not_found','Thumbnail unavailable');return value.blob},
   async listRecordingCovers(id:string) {
     const record=get(id)
     if(record.readyAt&&!covers.has(id))covers.set(id,[1,2,3].map(n=>({id:`${record.packageId}-${n}`,uploadId:record.packageId!,kind:'auto',state:'ready'})))
@@ -64,8 +102,8 @@ export const mockRecordings={
   },
   async deleteRecording(id:string,version:number){const value=get(id);if(value.version!==version)throw new Error('Version changed');records.delete(id);if(value.sourceId)sources.delete(value.sourceId);if(value.packageId)packages.delete(value.packageId)},
   async listRecordings(){return [...records.values()].map(value=>structuredClone(value))},
-  async closeRecordingLive(){throw new Error('OBS captures are not simulated in demo mode')} ,
-  async cancelRecordingAutoPublish(){throw new Error('OBS captures are not simulated in demo mode')} ,
+  async closeRecordingLive(id:string){const value=get(id);if(!value.capture)throw new Error('Capture unavailable');value.capture.liveEnabled=false;records.set(id,value);return {capture:value.capture}},
+  async cancelRecordingAutoPublish(id:string){const value=get(id);if(!value.capture)throw new Error('Capture unavailable');value.capture.autoPublish='cancelled';records.set(id,value);return {capture:value.capture}},
   async getRecording(id:string){return get(id)},
   async createRecording(title:string,key:string){return create(title,key)},
   async updateRecordingTitle(id:string,version:number,title:string,description?:string){if(!title.trim()||[...title.trim()].length>180||description!==undefined&&[...description].length>5000)throw new Error('Invalid recording details');return update(id,version,{title,...(description!==undefined?{description}:{})})},
