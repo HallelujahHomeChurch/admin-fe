@@ -5,6 +5,17 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {newBlock,reviewKey,type ReviewIssue} from './online-content'
 import {ReviewIssueList} from './ReviewIssueList'
 
+it('locates a V6 inferred cover in the original without accepting a readonly proposal',()=>{
+  const welcome=newBlock()
+  const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:8,components:[{id:'cover',type:'cover',cover:{welcome:[welcome],worship:[],work:[],wordQuestions:[],weeklyVerses:[]}}],pages:[],layoutManifest:{templateVersion:'v1',rendererVersion:'v6',rendererArtifactSha256:'142cdc601bfb33e2715b46efea7823bac8ee89b1b9620f5186599e34a4363d27',assets:[],pages:[]}}
+  const onAccept=vi.fn(),onSelect=vi.fn(),onSourcePage=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'unmapped_fixed_template',componentId:'cover',sourcePage:1,blocking:true}]} document={document} accepted={new Set()} onAccept={onAccept} onSelect={onSelect} onSourcePage={onSourcePage} disabled/></LocaleProvider>)
+  expect(screen.getByRole('checkbox')).toBeDisabled()
+  fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+  expect(onSourcePage).toHaveBeenCalledWith(1)
+  expect(onAccept).not.toHaveBeenCalled();expect(onSelect).not.toHaveBeenCalled()
+})
+
 it.each([
   {componentId:'removed'},
   {componentId:'body',blockId:'removed'},

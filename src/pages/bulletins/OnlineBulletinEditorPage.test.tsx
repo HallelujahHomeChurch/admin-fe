@@ -26,12 +26,14 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByText('Extract the uploaded PDF to start editing.')).not.toBeInTheDocument()
     expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
   })
-  it('distinguishes incoming findings and reviews the candidate without accepting or saving it',async()=>{
+  it.each(['v1','v6'] as const)('distinguishes %s incoming findings and reviews the candidate without accepting or saving it',async rendererVersion=>{
     const next=structuredClone(state)
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blocking:true}]
     next.extraction={id:'extraction',status:'review_ready',attempts:1,errorCode:'',reviewIssues:[{code:'unknown_source_image',sourcePage:7,blocking:true}]}
     api.getOnlineBulletinState.mockResolvedValue(next)
-    api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',revision:2,document:state.local!.document,reviewIssues:next.extraction.reviewIssues,canonicalMetadata:state.canonicalMetadata})
+    const candidate=structuredClone(state.local!.document)
+    if(rendererVersion==='v6')Object.assign(candidate.layoutManifest,{rendererVersion,rendererArtifactSha256:'142cdc601bfb33e2715b46efea7823bac8ee89b1b9620f5186599e34a4363d27'})
+    api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',revision:2,document:candidate,reviewIssues:next.extraction.reviewIssues,canonicalMetadata:state.canonicalMetadata})
     renderPage();await findTextEditor('Original paragraph')
     expect(screen.getByText(/Current draft findings: 1/)).toHaveTextContent('New extraction findings: 1')
     fireEvent.click(screen.getByRole('button',{name:'Review new extraction'}))
