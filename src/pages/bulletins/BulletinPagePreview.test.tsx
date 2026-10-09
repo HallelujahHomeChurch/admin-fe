@@ -266,6 +266,24 @@ describe('bulletin preview',()=>{
     expect(load.mock.calls[0]![0].aborted).toBe(true)
     expect(destroy).toHaveBeenCalled()
   })
+  it.each(['reopen','replace source'])('%s without rendering a destroyed PDF document',async action=>{
+    vi.mocked(getDocument).mockImplementation(()=>{
+      let destroyed=false
+      return {promise:Promise.resolve({numPages:24,getPage:()=>{
+        if(destroyed)throw new TypeError("Cannot read properties of null (reading 'sendWithPromise')")
+        return Promise.resolve({getViewport:()=>({width:600,height:800}),render:()=>({promise:Promise.resolve(),cancel:vi.fn()})})
+      }}),destroy:async()=>{destroyed=true}} as never
+    })
+    const content={...document,sourcePageCount:24}
+    const props={document:content,canonicalMetadata:{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'},loadSource:vi.fn().mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:2})}
+    const {rerender}=render(<LocaleProvider><BulletinPagePreview {...props} sourcePageRequest={{page:2}}/></LocaleProvider>)
+    await waitFor(()=>expect(screen.getByLabelText('Current uploaded PDF 2')).toHaveAttribute('width','600'))
+    if(action==='reopen')fireEvent.click(screen.getByRole('button',{name:'Online'}))
+    const loadSource=action==='reopen'?props.loadSource:vi.fn().mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:3})
+    rerender(<LocaleProvider><BulletinPagePreview {...props} loadSource={loadSource} sourcePageRequest={{page:24}}/></LocaleProvider>)
+    await waitFor(()=>expect(screen.getByLabelText('Current uploaded PDF 24')).toHaveAttribute('width','600'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
   it('starts each new page at the top after scrolling',()=>{
     const content=structuredClone(document);content.pages.push({id:'p2',width:600,height:800});content.layoutManifest.pages.push({pageId:'p2',slots:[]})
     const {container}=render(<LocaleProvider><BulletinPagePreview document={content} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider>)
