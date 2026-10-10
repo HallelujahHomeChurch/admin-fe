@@ -13,6 +13,7 @@ import { recordingLabels } from './labels'
 import { editorLabels } from './editor-labels'
 import { RecordingFilePicker } from './RecordingFilePicker'
 import { rememberRecordingFile } from './pending-file'
+import { RecordingNavigation } from './RecordingNavigation'
 import { RecordingSettings } from './RecordingSettings'
 
 export function RecordingListPage() {
@@ -65,18 +66,18 @@ export function RecordingListPage() {
     } finally { setBusy(false); createPending.current = false }
   }
 
-  return <section className="page-stack cms-list-page">
+  return <section className="page-stack cms-list-page recording-list-page">
     {unsaved.dialog}
     <h1 className="sr-only">{labels.title}</h1>
-    <Link className="table-row-action" to="/content/broadcasts">{locale==='en'?'Broadcast control room':'直播控制室'}</Link>
-    <div className="list-toolbar"><div className="toolbar-left" /><div className="toolbar-actions">
+    <div className="list-toolbar"><RecordingNavigation /><div className="toolbar-actions">
       {canWrite ? <RecordingSettings onDirtyChange={setRetentionDirty} confirmDiscard={unsaved.confirmDiscard} onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
       {canInvestigate ? <Button variant="secondary" onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}
       {canWrite ? <Button onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" />{labels.create}</Button> : null}
     </div></div>
     {error ? <div className="error-notice" role="alert">{labels.loadError} <Button size="sm" variant="outline" onPress={() => {setLoading(true); setRetry((value) => value + 1)}}>{labels.reload}</Button></div> : null}
     <DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('date', labels.uploadedAt)}{header('name', labels.name)}{header('status', labels.status)}{header('expires', labels.expires)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
-      {sorted.map((record) => <tr key={record.id}><td>{record.uploadedAt ? new Date(record.uploadedAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}) : t.pendingCompletion}</td><td data-column-kind="primary"><strong>{record.title}</strong></td><td><StatusBadge tone={record.status === 'published' ? 'success' : 'neutral'}>{record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now() ? t.expired : labels[record.status]}</StatusBadge></td><td>{record.expiresAt?new Date(record.expiresAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}):t.pendingCompletion}</td><td><Link className="table-row-action" to={`/content/recordings/${record.id}`}>{labels.open}</Link>{canInvestigate ? <Link className="table-row-action" to={`/content/recordings/investigations?recordingId=${encodeURIComponent(record.id)}`}>{messages.investigate}</Link> : null}</td></tr>)}
+      {sorted.map((record) => <tr key={record.id}><td>{record.uploadedAt ? new Date(record.uploadedAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}) : t.pendingCompletion}</td><td data-column-kind="primary"><Link className="recording-title-link" to={`/content/recordings/${record.id}`}><strong>{record.title}</strong></Link></td><td><StatusBadge tone={record.status === 'published' ? 'success' : 'neutral'}>{record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now() ? t.expired : labels[record.status]}</StatusBadge></td><td>{record.expiresAt?new Date(record.expiresAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}):t.pendingCompletion}</td><td><Link className="table-row-action" to={`/content/recordings/${record.id}`}>{labels.open}</Link>{canInvestigate ? <Link className="table-row-action" to={`/content/recordings/investigations?recordingId=${encodeURIComponent(record.id)}`}>{messages.investigate}</Link> : null}</td></tr>)}
+      {loading && !records.length ? <tr><td className="empty-table-cell" colSpan={5}><span role="status">{messages.loading}</span></td></tr> : null}
       {!loading && !error && !records.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.noRecords}</td></tr> : null}
     </tbody></table></DataTableFrame>
     <Modal isOpen={creating} onOpenChange={(open) => { if (!busy) { setCreating(open); if (!open) createKey.current = crypto.randomUUID() } }}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{labels.create}</Modal.Heading></Modal.Header><Modal.Body className="modal-form-grid">

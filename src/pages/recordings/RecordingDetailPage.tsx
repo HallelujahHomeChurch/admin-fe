@@ -2,7 +2,7 @@ import { AlertDialog, Button, FieldError, Input, Label, StatusBadge, TextField }
 import { HhcWebApiError } from '@hallelujahhomechurch/hhc-web-client'
 import { ArrowLeft, Check, CloudUpload, FileVideo, RotateCcw, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { AdminRecording, RecordingSource, RecordingPackageStatus, RecordingCoverSelection } from '../../lib/cms-api'
@@ -266,7 +266,6 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   if (!record) return <section className="page-stack" aria-busy="true" />
   return <section className="page-stack recording-editor">
     <header className="editor-page-header">
-      <Link className="table-row-action" to="/content/broadcasts">{locale==='en'?'Broadcast control room':'直播控制室'}</Link>
       <Button variant="ghost" aria-label={labels.back} onPress={()=>navigate('/content/recordings')}><ArrowLeft size={18}/></Button>
       <div className="editor-title-group"><h1>{record.title}</h1><StatusBadge tone={record.status==='published'&&!expired ? 'success':'neutral'}>{expired ? t.expired : labels[record.status]}</StatusBadge></div>
       <div className="editor-header-actions recording-header-actions">
