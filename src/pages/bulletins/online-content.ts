@@ -14,6 +14,14 @@ export function componentSourcePages(document:OnlineBulletinDocument|undefined,c
   return [...new Set(source)].sort((a,b)=>a-b)
 }
 
+export function reviewIssueLocation(document:OnlineBulletinDocument|undefined,issue:ReviewIssue) {
+  const entries=document&&(issue.componentId||issue.blockId||issue.sentenceId)?bulletinBlocks(document).filter(entry=>(!issue.componentId||entry.componentId===issue.componentId)&&(!issue.blockId||entry.block.id===issue.blockId)&&(!issue.sentenceId||entry.block.sentences.some(sentence=>sentence.id===issue.sentenceId))):[]
+  const first=entries[0]?.componentId
+  const componentId=issue.componentId??(entries.every(entry=>entry.componentId===first)?first:undefined)
+  const pages=issue.sourcePage?[issue.sourcePage]:entries.flatMap(entry=>entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId).flatMap(sentence=>sentence.source?[sentence.source.page]:[]))
+  return {componentId,pages:[...new Set(pages)].sort((a,b)=>a-b)}
+}
+
 // Display-only evidence; never restore coordinates to the editable payload.
 export function withSourceEvidence(document:OnlineBulletinDocument,evidence?:OnlineBulletinDocument):OnlineBulletinDocument {
   if(!evidence||document.issueId!==evidence.issueId||document.series!==evidence.series||document.contentLocale!==evidence.contentLocale||document.sourceAssetChecksum!==evidence.sourceAssetChecksum||document.sourcePageCount!==evidence.sourcePageCount)return document

@@ -2,6 +2,11 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  backCover:'Back cover',
+  bodyGroup:'Body',
+  hint_unknown_body_kind:'Choose the section type, then save and wait for layout validation.',
+  hint_unknown_font_role:'Compare the source text and choose Body, Scripture or Emphasis in the text toolbar. Save and review the result.',
+  hint_fixed_template_source_mismatch:'Compare the fixed information with the original PDF. Correct the source or template and extract again; this mismatch cannot be accepted.',
   downloadOriginal:'Download original PDF',sourceDownloadError:'Unable to download the current PDF. Refresh this page and try again.',
   extractionParseError:'The PDF could not be parsed. Check the uploaded file; if it opens correctly, send the support details to the service maintainer.',
   extractionLimitError:'The PDF exceeds the extraction limits. Send the original file and support details to the service maintainer; do not remove bulletin content to bypass the check.',
@@ -61,6 +66,11 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  backCover:'封底',
+  bodyGroup:'內文',
+  hint_unknown_body_kind:'定位內容、選擇段落類型，再儲存並等待版面驗證。',
+  hint_unknown_font_role:'比對原稿，在文字工具列選擇正文、經文或重點，再儲存並核對結果。',
+  hint_fixed_template_source_mismatch:'比對原始 PDF 的固定資訊；修正原稿或版型後重新擷取，此差異不能直接接受。',
   downloadOriginal:'下載原始 PDF',sourceDownloadError:'無法下載目前的 PDF，請重新整理頁面後再試。',
   extractionParseError:'無法解析 PDF。請先檢查上傳的檔案；若檔案可正常開啟，請將回報資訊交給系統維護人員。',
   extractionLimitError:'PDF 超出擷取限制。請將原稿與回報資訊交給系統維護人員，不需刪減週報內容來略過檢查。',

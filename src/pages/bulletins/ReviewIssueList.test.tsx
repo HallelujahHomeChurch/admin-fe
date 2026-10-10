@@ -86,3 +86,14 @@ it('shows the affected sentence and source page and keeps distinct paragraph fin
   fireEvent.click(screen.getByRole('button',{name:'Locate content'}))
   expect(onSelect).toHaveBeenCalledWith('body',second.sentences[0]!.id,second.id)
 })
+it.each([
+  ['unknown_body_kind','Choose the section type, then save'],
+  ['unknown_font_role','Compare the source text and choose Body, Scripture or Emphasis'],
+  ['fixed_template_source_mismatch','Compare the fixed information with the original PDF'],
+])('explains the next action for %s without accepting it',(code,guidance)=>{
+  const accept=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[{code,componentId:'body',blocking:true}]} accepted={new Set()} onAccept={accept} disabled={false}/></LocaleProvider>)
+  expect(screen.getByText(guidance,{exact:false})).toBeVisible()
+  expect(accept).not.toHaveBeenCalled()
+  if(code==='fixed_template_source_mismatch')expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+})

@@ -1,13 +1,13 @@
 import {useRef} from 'react'
 import {Button,bulletinBlocks} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
-import {blockText,canConfirm,componentSourcePages,reviewKey,uniqueIssues,type ReviewIssue} from './online-content'
+import {blockText,canConfirm,reviewIssueLocation,reviewKey,uniqueIssues,type ReviewIssue} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
 export function ReviewIssueList({issues,document,currentComponents,accepted,onAccept,onSelect,onSourcePage,disabled}:{issues:ReviewIssue[];document?:OnlineBulletinDocument;currentComponents?:OnlineBulletinDocument['components'];accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string,sentenceId?:string,blockId?:string)=>void;onSourcePage?:(page:number)=>void;disabled:boolean}) {
   const c=useOnlineCopy(),root=useRef<HTMLDivElement>(null)
   const components=currentComponents??document?.components??[]
-  const blocks=bulletinBlocks({components}),sourceBlocks=document?bulletinBlocks(document):[]
+  const blocks=bulletinBlocks({components})
   const groups=new Map<string,ReviewIssue[]>()
   for(const issue of uniqueIssues(issues))groups.set(issue.code,[...(groups.get(issue.code)??[]),issue])
   let reviewIndex=0
@@ -18,15 +18,17 @@ export function ReviewIssueList({issues,document,currentComponents,accepted,onAc
     const key=reviewKey(issue),waivable=canConfirm([issue],true,true)
     const matches=(entry:typeof blocks[number])=>(!issue.componentId||entry.componentId===issue.componentId)&&(!issue.blockId||entry.block.id===issue.blockId)&&(!issue.sentenceId||entry.block.sentences.some(sentence=>sentence.id===issue.sentenceId))
     const evidence=issue.componentId||issue.blockId||issue.sentenceId?blocks.filter(matches):[]
-    const pages=issue.sourcePage?[issue.sourcePage]:issue.blockId||issue.sentenceId?[...new Set(sourceBlocks.filter(matches).flatMap(entry=>entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId).flatMap(sentence=>sentence.source?[sentence.source.page]:[])))]:issue.componentId&&document?componentSourcePages(document,issue.componentId):[]
+    const {pages}=reviewIssueLocation(document,issue)
     const evidenceComponent=evidence[0]?.componentId
     const componentId=issue.componentId??(evidence.every(entry=>entry.componentId===evidenceComponent)?evidenceComponent:undefined)
     const component=components.find(component=>component.id===componentId)
     const canLocate=Boolean(component)&&(!(issue.blockId||issue.sentenceId)||evidence.length>0)
     const title=component?.type==='bodySection'?blockText(component.bodySection.title):component?c[component.type]:issue.sourcePage?c.original:c.systemIssue
+    const guidance=c[`hint_${issue.code}` as keyof typeof c]
     return <section key={key} className="online-review-issue" tabIndex={-1} data-review-index={index} data-reviewed={accepted.has(key)||undefined}>
       <h3>{title}{pages.length>0&&<> · {c.sourcePages}: {pages.join(', ')}</>}</h3>
       {issue.code==='fixed_template_text_variant'&&<p>{c.fixedVariantHint}</p>}
+      {guidance&&<p>{guidance}</p>}
       {evidence.length>0&&<details><summary>{c.content}</summary>{evidence.map(entry=><p key={entry.block.id}>{blockText({...entry.block,sentences:entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId)})}</p>)}</details>}
       {(issue.componentId||issue.blockId||issue.sentenceId)&&!canLocate&&<p role="status">{c.locationUnavailable}</p>}
       {canLocate&&onSelect&&<Button size="sm" variant="outline" onPress={()=>onSelect(componentId!,issue.sentenceId,issue.blockId)}>{c.goToIssue}</Button>}

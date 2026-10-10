@@ -93,8 +93,12 @@ describe('bulletin preview',()=>{
     for(const device of ['Desktop','iPad']){
       fireEvent.click(screen.getByRole('button',{name:device}))
       const frame=container.querySelector<HTMLElement>('[data-fixed-element="announcementsFrame"]')!
+      const summary=container.querySelector<HTMLElement>('[data-fixed-element="summaryFrame"]')!
       expect(parseFloat(frame.style.left)).toBeCloseTo(9)
-      expect(parseFloat(frame.style.top)).toBeCloseTo(31.5)
+      expect(summary).not.toBeNull()
+      expect(parseFloat(summary.style.top)).toBeCloseTo(9.25)
+      expect(parseFloat(summary.style.height)).toBeCloseTo(172)
+      expect(parseFloat(frame.style.top)-parseFloat(summary.style.top)-parseFloat(summary.style.height)/800*100).toBeCloseTo(1.5)
     }
     fireEvent.click(screen.getByRole('button',{name:'Mobile'}))
     expect(container.querySelector('[data-fixed-element="announcementsFrame"]')).toBeNull()

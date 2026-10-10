@@ -121,7 +121,7 @@ describe('review and comparison safety',()=>{
     const component={id:'body',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title:body,blocks:[]}}
     const document={components:[component],pages:[{id:'p1'},{id:'p2'}],layoutManifest:{pages:[{pageId:'p1',slots:[]},{pageId:'p2',slots:[{componentId:'body',blockId:body.id}]}]}} as unknown as OnlineBulletinDocument
     render(<LocaleProvider><ComponentTree components={document.components} sourceDocument={document} selected="body" onSelect={()=>{}}/><ReviewIssueList document={document} issues={[{code:'unknown_font_role',componentId:'body',blocking:true}]} accepted={new Set()} onAccept={()=>{}} disabled={false}/></LocaleProvider>)
-    expect(screen.getByText('Source pages: —')).toBeInTheDocument()
+    expect(screen.queryByText(/^Source pages:/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Merged paragraph · .*2/)).not.toBeInTheDocument()
   })
   it('never offers confirmation for hard or unknown issues',()=>{
