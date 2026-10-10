@@ -88,6 +88,10 @@ it('shows the affected sentence and source page and keeps distinct paragraph fin
 })
 it.each([
   ['unknown_body_kind','Choose the section type, then save'],
+  ['ambiguous_body_heading','Check the title inside the frame'],
+  ['ambiguous_inline_speaker','Check the name after'],
+  ['unmapped_fixed_template','Check the indicated PDF area'],
+  ['layout_validation_failed','Open the affected page'],
   ['unknown_font_role','Compare the source text and choose Body, Scripture or Emphasis'],
   ['fixed_template_source_mismatch','Compare the fixed information with the original PDF'],
 ])('explains the next action for %s without accepting it',(code,guidance)=>{
@@ -96,4 +100,12 @@ it.each([
   expect(screen.getByText(guidance,{exact:false})).toBeVisible()
   expect(accept).not.toHaveBeenCalled()
   if(code==='fixed_template_source_mismatch')expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+})
+
+it('keeps unknown future findings actionable without hiding or accepting them',()=>{
+  const accept=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'new_source_pattern',sourcePage:3,blocking:true}]} accepted={new Set()} onAccept={accept} disabled={false}/></LocaleProvider>)
+  expect(screen.getByText(/Compare the located content with the original PDF/)).toBeVisible()
+  expect(screen.getByText('new_source_pattern')).toBeInTheDocument()
+  expect(accept).not.toHaveBeenCalled()
 })
