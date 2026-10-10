@@ -61,7 +61,9 @@ export const broadcastLabels={
     "recovering": "Reconnecting",
     "unknownSignal": "Checking signal",
     "archiveReady": "Recording available",
-    "autoEndHint": "Ends after a normal stop in OBS. A temporary disconnection does not end the broadcast."
+    "autoEndHint": "Ends after a normal stop in OBS. A temporary disconnection does not end the broadcast.",
+    "interrupted": "Stream interrupted",
+    "archiveAttention": "The recording needs attention. Open technical details for the reason."
   },
   "zh-Hant": {
     "title": "直播控制室",
@@ -125,7 +127,9 @@ export const broadcastLabels={
     "recovering": "正在恢復連線",
     "unknownSignal": "正在確認訊號",
     "archiveReady": "錄影已可觀看",
-    "autoEndHint": "在 OBS 正常停止串流後結束直播；暫時斷線不會結束直播。"
+    "autoEndHint": "在 OBS 正常停止串流後結束直播；暫時斷線不會結束直播。",
+    "interrupted": "串流訊號中斷",
+    "archiveAttention": "錄影需要確認，請展開技術資訊查看原因。"
   },
   "zh-Hans": {
     "title": "直播控制室",
@@ -189,7 +193,9 @@ export const broadcastLabels={
     "recovering": "正在恢复连接",
     "unknownSignal": "正在确认信号",
     "archiveReady": "录像已可观看",
-    "autoEndHint": "在 OBS 正常停止串流后结束直播；暂时断线不会结束直播。"
+    "autoEndHint": "在 OBS 正常停止串流后结束直播；暂时断线不会结束直播。",
+    "interrupted": "串流信号中断",
+    "archiveAttention": "录像需要确认，请展开技术信息查看原因。"
   }
 }
 export const broadcastPhases={

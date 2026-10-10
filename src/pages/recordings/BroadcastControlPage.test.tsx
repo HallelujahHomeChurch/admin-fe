@@ -59,3 +59,10 @@ it('hands archived broadcasts to recording management without loading stream pre
  expect(screen.queryByRole('button',{name:'Load preview'})).toBeNull()
  expect(screen.queryByRole('button',{name:'End broadcast'})).toBeNull()
 })
+it('keeps interruption and archive attention visible when diagnostics are collapsed',async()=>{
+ api.getBroadcast.mockResolvedValue({...view,phase:'live',health:{...view.health,state:'interrupted'},archive:{state:'failed',reason:'archive_failure'}})
+ show();await screen.findByDisplayValue('Sunday worship')
+ expect(screen.getByText('Stream interrupted')).toBeVisible()
+ expect(screen.getByRole('alert')).toHaveTextContent('The recording needs attention')
+ expect(screen.getByText('archive_failure')).not.toBeVisible()
+})

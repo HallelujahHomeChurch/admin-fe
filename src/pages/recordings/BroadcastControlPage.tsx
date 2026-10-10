@@ -72,18 +72,19 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
   {['end_pending','processing'].includes(broadcast.phase)?<p className="form-hint">{t.obs}</p>:null}
   {broadcast.phase==='processing'?<p role="status">{broadcast.archive.state==='ready'?t.unpublished:t.processing}</p>:null}
   {broadcast.phase==='archived'?<p role="status">{t.archiveReady}</p>:null}
+  {broadcast.archive.reason?<p className="error-notice" role="alert">{t.archiveAttention}</p>:null}
   {unconfirmed?<p role="status">{t.unconfirmed}</p>:null}
   <div className="recording-editor-grid">
    <div className="recording-editor-main">
     <section className="bulletin-editor-section broadcast-monitor" aria-label={t.preview}>
-     {!terminal&&broadcast.phase!=='processing'?<p className="broadcast-signal"><StatusBadge tone={broadcast.health.state==='healthy'?'success':'neutral'}>{broadcast.health.state==='healthy'?t.healthy:broadcast.health.state==='recovering'?t.recovering:broadcast.health.state==='waiting'?t.waiting:t.unknownSignal}</StatusBadge></p>:null}
+     {!terminal&&broadcast.phase!=='processing'?<p className="broadcast-signal"><StatusBadge tone={broadcast.health.state==='healthy'?'success':'neutral'}>{broadcast.health.state==='healthy'?t.healthy:broadcast.health.state==='recovering'?t.recovering:broadcast.health.state==='waiting'?t.waiting:broadcast.health.state==='interrupted'?t.interrupted:t.unknownSignal}</StatusBadge></p>:null}
      {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview recordingId={recordingId} binding={broadcast.binding} label={t.preview} loadLabel={t.preparePreview} errorLabel={t.error}/>:<div className="broadcast-preview-empty"><p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:t.waiting}</p></div>}
      {broadcast.announced?<BroadcastShare recordingId={recordingId}/>:<p className="form-hint">{t.announceHint}</p>}
      <details className="broadcast-diagnostics"><summary>{t.diagnostics}</summary>
       {broadcast.binding?<p className="broadcast-binding">{t.bound}: {broadcast.binding.captureId}</p>:null}
       <p>{t.health}: {broadcast.health.state}</p>
       {broadcast.health.reason?<p>{broadcast.health.reason}</p>:null}
-      {broadcast.archive.reason?<p role="alert">{broadcast.archive.reason}</p>:null}
+      {broadcast.archive.reason?<p>{broadcast.archive.reason}</p>:null}
      </details>
     </section>
     <section className="bulletin-editor-section"><h2>{t.streamSettings}</h2>
