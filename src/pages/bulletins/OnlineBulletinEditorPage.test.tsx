@@ -21,12 +21,27 @@ async function openEditing(){fireEvent.click(await screen.findByRole('tab',{name
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
   it('opens pending checks first with their source page aligned',async()=>{
-    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),confirmed:false,local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_body_kind',componentId:'body',sourcePage:7,blocking:true}]}})
+    const next=structuredClone(state);next.local!.document.sourcePageCount=8
+    next.local!.reviewIssues=[{code:'unknown_body_kind',componentId:'body',sourcePage:7,blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
     renderPage()
     expect(await screen.findByRole('tab',{name:'Issue review'})).toHaveAttribute('aria-selected','true')
     expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','7')
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
     expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+  })
+  it.each(['sentence','block-only'])('aligns an initial %s issue with its affected paragraph, not the earlier article title',async(scope)=>{
+    const next=structuredClone(state);next.local!.document.sourcePageCount=8
+    const body=next.local!.document.components[0]!
+    if(body.type!=='bodySection')throw new Error('fixture')
+    body.bodySection.title.sentences[0]={...body.bodySection.title.sentences[0]!,source:{page:1,box:{x:.1,y:.1,width:.8,height:.1}}}
+    body.bodySection.blocks[0]!.sentences[0]={...body.bodySection.blocks[0]!.sentences[0]!,source:{page:7,box:{x:.1,y:.1,width:.8,height:.1}}}
+    next.local!.reviewIssues=[{code:'unknown_font_role',blockId:block.id,...(scope==='sentence'?{componentId:'body',sentenceId:block.sentences[0]!.id}:{}),blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    renderPage()
+    expect(await screen.findByRole('tab',{name:'Issue review'})).toHaveAttribute('aria-selected','true')
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','7')
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-selected-block',block.id)
   })
   it('opens editing for confirmed findings rather than treating them as pending',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),confirmed:true,local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_font_role',componentId:'body',blocking:true}]}})
@@ -41,7 +56,8 @@ describe('online bulletin editor',()=>{
     expect(screen.getByText('Shared preview')).not.toHaveAttribute('data-source-page')
   })
   it('keeps the operator in editing after a background job refresh',async()=>{
-    const next={...structuredClone(state),local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_body_kind',componentId:'body',blocking:true}]},layout:{id:'job',status:'validating' as const,attempts:1,errorCode:''}}
+    const next={...structuredClone(state),local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_body_kind',componentId:'body',sourcePage:7,blocking:true}]},layout:{id:'job',status:'validating' as const,attempts:1,errorCode:''}}
+    next.local.document.sourcePageCount=8
     let finishRefresh:(value:OnlineBulletinState)=>void=()=>{throw new Error('poll not started')}
     let sourceReads=0
     api.getOnlineBulletinState.mockImplementation(edition=>{
@@ -56,6 +72,8 @@ describe('online bulletin editor',()=>{
     await act(async()=>finishRefresh({...next,layout:state.layout}))
     expect(screen.getByRole('tab',{name:'Content editing'})).toHaveAttribute('aria-selected','true')
     expect(textEditor('Original paragraph')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab',{name:'Preview'}))
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','7')
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
   })
   it.each([
@@ -198,13 +216,27 @@ describe('online bulletin editor',()=>{
     body.bodySection.blocks[0]!.sentences[0]={...body.bodySection.blocks[0]!.sentences[0]!,source:{page:7,box:{x:.1,y:.1,width:.8,height:.1}}}
     api.getOnlineBulletinState.mockResolvedValue(next)
     api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',revision:1,document:original})
-    renderPage();await openEditing()
-    fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
+    renderPage()
     expect(await screen.findByText(/Source pages: 7/)).toBeVisible()
+    await waitFor(()=>expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','7'))
     expect(api.getOnlineBulletinRevision).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},1,expect.any(AbortSignal))
     expect(JSON.stringify(next.local!.document)).not.toContain('"source"')
     expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('does not replace a manually chosen source page when initial base evidence arrives later',async()=>{
+    const next=structuredClone(state);next.local!.revision=3;next.incomingRevision=null;next.local!.document.sourcePageCount=8
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true},{code:'unknown_source_image',sourcePage:8,blocking:true}]
+    const original=structuredClone(next.local!.document),body=original.components[0]!
+    if(body.type!=='bodySection')throw new Error('fixture')
+    body.bodySection.blocks[0]!.sentences[0]={...body.bodySection.blocks[0]!.sentences[0]!,source:{page:7,box:{x:.1,y:.1,width:.8,height:.1}}}
+    let resolveEvidence:(value:unknown)=>void=()=>{throw new Error('evidence not requested')}
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    api.getOnlineBulletinRevision.mockImplementation(()=>new Promise(resolve=>{resolveEvidence=resolve}))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button',{name:'Original PDF'}))
+    await act(async()=>resolveEvidence({documentId:'document',revision:1,document:original}))
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','8')
   })
   it('reports a source evidence read failure and retries through the existing state reload',async()=>{
     const next=structuredClone(state);next.local!.revision=3;next.incomingRevision=null
