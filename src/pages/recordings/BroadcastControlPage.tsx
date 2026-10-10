@@ -1,0 +1,107 @@
+import {AlertDialog,Button,Input,Label,StatusBadge,TextField} from '@hallelujahhomechurch/ui'
+import {HhcWebApiError,type BroadcastView,type BroadcastMutationResult,type BroadcastUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
+import {useEffect,useMemo,useRef,useState} from 'react'
+import Hls from 'hls.js'
+import {previewMediaUrls} from './broadcast-preview'
+import {Link,useParams} from 'react-router-dom'
+import {useAuth} from '../../auth/auth-context'
+import {hasPermission} from '../../lib/access-control'
+import {useUnsavedChanges} from '../../lib/use-unsaved-changes'
+import {useLocale} from '../../preferences/locale-context'
+import {broadcastLabels,broadcastPhases} from './broadcast-labels'
+import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
+
+type MutationIntent=BroadcastUpdateInput&{reason?:string}
+export function BroadcastControlPage(){
+ const {recordingId=''}=useParams();return <BroadcastControlRoom key={recordingId} recordingId={recordingId}/>
+}
+function BroadcastControlRoom({recordingId}:{recordingId:string}){
+ const {cmsApi,profile}=useAuth(),{locale}=useLocale(),t=broadcastLabels[locale],phases=broadcastPhases[locale]
+ const canWrite=hasPermission(profile,'cms:recordings:write'),canPublish=hasPermission(profile,'cms:recordings:publish')
+ const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[title,setTitle]=useState(''),[description,setDescription]=useState(''),[scheduledAt,setScheduledAt]=useState(''),[policy,setPolicy]=useState({autoStart:false,autoEnd:true,autoPublish:true})
+ const [busy,setBusy]=useState(''),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
+ const current=useRef(broadcast);current.current=broadcast
+ const pollError=useRef(t.error);pollError.current=t.error
+ const metadataDirty=Boolean(broadcast&&(title!==broadcast.title||description!==broadcast.description||scheduledAt!==(broadcast.scheduledAt??'')||JSON.stringify(policy)!==JSON.stringify(broadcast.policy)))
+ const dirty=metadataDirty||coverDirty,dirtyRef=useRef(dirty);dirtyRef.current=dirty
+ const unsaved=useUnsavedChanges(dirty||Boolean(busy)),request=useRef<AbortController|null>(null),mutationPending=useRef(false),intents=useRef(new Map<string,MutationIntent>())
+ useEffect(()=>()=>request.current?.abort(),[])
+ useEffect(()=>{
+  const abort=new AbortController();let timer=0,failures=0,first=true,inFlight=false
+  const load=async()=>{if(inFlight)return;inFlight=true;window.clearTimeout(timer);try{const value=await cmsApi.getBroadcast(recordingId,abort.signal);if(abort.signal.aborted)return
+   if(!current.current||value.revision>=current.current.revision){current.current=value;setBroadcast(value);if(first||!dirtyRef.current){setTitle(value.title);setDescription(value.description);setScheduledAt(value.scheduledAt??'');setPolicy(value.policy)}}first=false;failures=0
+  }catch{if(!abort.signal.aborted){setError(pollError.current);failures++}}
+   inFlight=false;if(!abort.signal.aborted)timer=window.setTimeout(()=>void load(),document.hidden?60000:failures?Math.min(60000,5000*2**failures)*(0.8+Math.random()*0.4):5000)
+  }
+  const visible=()=>{if(!document.hidden)void load()};void load();document.addEventListener('visibilitychange',visible)
+  return()=>{abort.abort();window.clearTimeout(timer);document.removeEventListener('visibilitychange',visible)}
+ },[cmsApi,recordingId,reload])
+ useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer)},[])
+ const mutate=async(name:string,action:(input:MutationIntent,signal:AbortSignal)=>Promise<BroadcastMutationResult>,fields:Partial<MutationIntent>={})=>{
+  if(!current.current||mutationPending.current||conflict&&name!=='emergency')return
+  const input=intents.current.get(name)??{operationKey:crypto.randomUUID(),expectedRevision:current.current.revision,...fields};intents.current.set(name,input)
+  mutationPending.current=true;const abort=new AbortController();request.current=abort;setBusy(name);setError('')
+  try{const result=await action(input,abort.signal);if(abort.signal.aborted)return;setBroadcast(result.broadcast);current.current=result.broadcast;intents.current.delete(name)
+   if(name==='save'){setTitle(result.broadcast.title);setDescription(result.broadcast.description);setScheduledAt(result.broadcast.scheduledAt??'');setPolicy(result.broadcast.policy)}
+  }catch(failure){if(!abort.signal.aborted){const changed=failure instanceof HhcWebApiError&&[409,412].includes(failure.status);setConflict(changed);setError(changed?t.conflict:t.error)}}
+  finally{mutationPending.current=false;if(!abort.signal.aborted)setBusy('')}
+ }
+ const coverApi=useMemo(()=>({getLiveCoverSettings:async(_scope:unknown,signal?:AbortSignal)=>{const value=await cmsApi.getBroadcast(recordingId,signal);return {...value.cover,revision:value.revision}},setLiveCoverSettings:async(_scope:unknown,revision:number,cover:BroadcastView['cover']['selection'],key:string,signal?:AbortSignal)=>{const result=await cmsApi.updateBroadcast(recordingId,{operationKey:key,expectedRevision:revision,cover},signal);setBroadcast(result.broadcast);return {...result.broadcast.cover,revision:result.broadcast.revision}},uploadLiveCover:(_scope:unknown,blob:Blob,key:string,signal?:AbortSignal)=>cmsApi.uploadBroadcastCover(recordingId,blob,key,signal),getLiveCoverUpload:(_scope:unknown,id:string,signal?:AbortSignal)=>cmsApi.getBroadcastCoverUpload(recordingId,id,signal),getLiveCoverContent:(_scope:unknown,id?:string,signal?:AbortSignal)=>cmsApi.getBroadcastCoverContent(recordingId,current.current?.cover.selection.mode==='custom'&&current.current.cover.selection.uploadId===id||current.current?.cover.coverId===id?undefined:id,signal)}),[cmsApi,recordingId])
+ if(!broadcast)return <section className="page-stack"><h1>{t.title}</h1><p role={error?'alert':'status'}>{error||t.loading}</p>{error?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}</section>
+ const terminal=['cancelled','failed','archived'].includes(broadcast.phase),controlsDisabled=Boolean(busy)||conflict||terminal,disabled=!canWrite||controlsDisabled
+ const unconfirmed=broadcast.phase==='start_pending'&&broadcast.pendingCommand&&now-Date.parse(broadcast.pendingCommand.requestedAt)>=60000
+ return <section className="page-stack recording-editor">{unsaved.dialog}
+  <header className="editor-page-header"><h1>{t.title}</h1><StatusBadge tone={broadcast.phase==='live'||broadcast.phase==='end_pending'?'success':'neutral'}>{phases[broadcast.phase]}</StatusBadge><Link to="/content/broadcasts">{t.list}</Link></header>
+  {error?<div className="error-notice" role="alert">{error}<Button size="sm" variant="outline" onPress={()=>unsaved.confirmDiscard(()=>{setConflict(false);setError('');intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button></div>:null}
+  {broadcast.phase==='start_pending'?<p role="status">{t.pending}</p>:null}{broadcast.phase==='end_pending'?<p role="status">{t.ending}</p>:null}
+  {['live','end_pending','processing'].includes(broadcast.phase)?<p>{t.obs}</p>:null}
+  {broadcast.phase==='processing'?<p>{broadcast.archive.state==='ready'?t.unpublished:t.processing}</p>:null}
+  {broadcast.archive.reason?<p role="alert">{broadcast.archive.reason}</p>:null}
+  {unconfirmed?<p role="status">{t.unconfirmed}</p>:null}
+  <div className="toolbar-actions">
+   {!broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('announce',(input,signal)=>cmsApi.announceBroadcast(recordingId,input,signal))}>{t.announce}</Button>:null}
+   {broadcast.phase==='preview'&&broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('start',(input,signal)=>cmsApi.startBroadcast(recordingId,input,signal))}>{t.start}</Button>:null}
+   {broadcast.phase==='live'&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}>{t.end}</Button>:null}
+   {unconfirmed&&canPublish?<Button isDisabled={controlsDisabled} onPress={()=>void mutate('cancel-start',(input,signal)=>cmsApi.cancelBroadcastCommand(recordingId,broadcast.pendingCommand!.commandId,input,signal))}>{t.cancelStart}</Button>:null}
+   {['draft','scheduled','preview','start_pending'].includes(broadcast.phase)&&canWrite?<AlertDialog trigger={<Button variant="danger" isDisabled={disabled}>{t.cancel}</Button>} title={t.cancel} description={title} confirmLabel={t.cancel} cancelLabel={locale==='en'?'Keep broadcast':'保留場次'} onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null}
+   <Link className="table-row-action" to={`/content/recordings/${recordingId}`}>{t.recording}</Link>
+  </div>
+  {['live','start_pending','end_pending'].includes(broadcast.phase)&&canPublish?<section className="modal-form-grid"><TextField value={reason} onChange={value=>{setReason(value);intents.current.delete('emergency')}} isDisabled={Boolean(busy)}><Label>{t.reason}</Label><Input maxLength={500}/></TextField><AlertDialog trigger={<Button variant="danger" isDisabled={Boolean(busy)||!reason.trim()}>{t.emergency}</Button>} title={t.emergency} description={locale==='en'?'Blocks new media immediately. Already buffered video cannot be recalled. OBS continues recording.':'立即阻擋新媒體請求，已緩衝內容無法撤回。OBS 繼續收錄。'} confirmLabel={t.emergency} cancelLabel={locale==='en'?'Cancel':'取消'} onConfirm={()=>mutate('emergency',(input,signal)=>cmsApi.emergencyCloseBroadcast(recordingId,{...input,reason:input.reason!},signal),{reason:reason.trim()})}/></section>:null}
+  <div className="modal-form-grid">
+   <TextField isDisabled={disabled} value={title} onChange={value=>{setTitle(value);intents.current.delete('save')}}><Label>{t.name}</Label><Input maxLength={180}/></TextField>
+   <label className="operations-field"><span>{t.description}</span><textarea rows={5} disabled={disabled} value={description} maxLength={5000} onChange={event=>{setDescription(event.target.value);intents.current.delete('save')}}/></label>
+   <TextField isDisabled={disabled||Boolean(broadcast.binding)} value={scheduledAt?toLocal(scheduledAt):''} onChange={value=>{setScheduledAt(value?new Date(value).toISOString():'');intents.current.delete('save')}}><Label>{t.schedule}</Label><Input type="datetime-local"/></TextField>
+   <fieldset disabled={disabled||Boolean(broadcast.binding)} className="recording-live-cover-modes">{(['autoStart','autoEnd','autoPublish'] as const).map(key=><label key={key}><input type="checkbox" checked={policy[key]} onChange={event=>{setPolicy({...policy,[key]:event.target.checked});intents.current.delete('save')}}/>{t[key]}</label>)}</fieldset>
+   {policy.autoStart?<p className="form-hint">{t.autoWarning}</p>:null}{broadcast.binding?<p className="form-hint">{t.locked}</p>:null}
+   <Button isPending={busy==='save'} isDisabled={disabled||!metadataDirty||!title.trim()||[...title.trim()].length>180||[...description].length>5000} onPress={()=>void mutate('save',(input,signal)=>cmsApi.updateBroadcast(recordingId,input,signal),{title:title.trim(),description,scheduledAt:scheduledAt||null,...(!broadcast.binding?{policy}:{})})}>{t.save}</Button>
+  </div>
+  <LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={locale==='en'?'Broadcast thumbnail':'場次縮圖'} disabled={disabled} onDirtyChange={setCoverDirty}/>
+  <p>{broadcast.binding?`${t.bound}: ${broadcast.binding.captureId}`:t.waiting}</p><p>{t.health}: {broadcast.health.state}</p>{broadcast.health.reason?<p>{broadcast.health.reason}</p>:null}
+  {broadcast.binding?<BroadcastPreview recordingId={recordingId} binding={broadcast.binding} label={t.preview} loadLabel={t.preparePreview} errorLabel={t.error}/>:null}
+  {broadcast.announced?<p>{t.share}: <a href={`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`}>{`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`}</a></p>:null}
+
+ </section>
+}
+function toLocal(iso:string){const date=new Date(iso);return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+function BroadcastPreview({recordingId,binding,label,loadLabel,errorLabel}:{recordingId:string;binding:NonNullable<BroadcastView['binding']>;label:string;loadLabel:string;errorLabel:string}){
+ const videoRef=useRef<HTMLVideoElement|null>(null)
+ const {cmsApi}=useAuth(),[url,setUrl]=useState(''),[error,setError]=useState(false),[load,setLoad]=useState(0)
+ useEffect(()=>{if(!load)return;const abort=new AbortController();let cookie='',timer=0;setUrl('');setError(false)
+  void cmsApi.getBroadcastPreviewAccess(recordingId,{captureId:binding.captureId,epoch:binding.epoch},abort.signal).then(async grant=>{
+   const urls=previewMediaUrls(grant,recordingId,{captureId:binding.captureId,epoch:binding.epoch});cookie=urls.cookie
+   const response=await fetch(cookie,{method:'POST',credentials:'include',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({credential:grant.exchangeCredential}),signal:abort.signal})
+   if(!response.ok)throw new Error('Preview unavailable');if(abort.signal.aborted)return
+   setUrl(urls.rendition);timer=window.setTimeout(()=>setLoad(v=>v+1),Math.max(1000,Date.parse(grant.expiresAt)-Date.now()-30000))
+  }).catch(()=>{if(!abort.signal.aborted)setError(true)})
+  return()=>{abort.abort();window.clearTimeout(timer);if(cookie)void fetch(cookie,{method:'DELETE',credentials:'include',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'}).catch(()=>{})}
+ },[cmsApi,recordingId,binding.captureId,binding.epoch,load])
+ useEffect(()=>{const video=videoRef.current;if(!video||!url)return
+  video.muted=true
+  if(video.canPlayType('application/vnd.apple.mpegurl')){video.src=url;return()=>{video.removeAttribute('src');video.load()}}
+  if(!Hls.isSupported()){setError(true);return}
+  const hls=new Hls({xhrSetup:xhr=>{xhr.withCredentials=true}});hls.attachMedia(video);hls.loadSource(url)
+  hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal)setError(true)})
+  return()=>hls.destroy()
+ },[url])
+ return <section><h2>{label}</h2><Button variant="secondary" onPress={()=>setLoad(v=>v+1)}>{loadLabel}</Button>{url?<video ref={videoRef} controls muted autoPlay playsInline crossOrigin="use-credentials" aria-label={label} style={{width:'100%',aspectRatio:'16/9'}}/>:null}{error?<p role="alert">{errorLabel}</p>:null}</section>
+}

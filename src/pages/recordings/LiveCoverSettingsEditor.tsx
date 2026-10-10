@@ -10,7 +10,7 @@ const labels={
  en:{defaults:'Default live thumbnail',capture:'Live thumbnail',auto:'Capture a live frame automatically',custom:'Upload a fixed thumbnail',save:'Save thumbnail settings',once:'Capture one frame after the stream starts and keep it for the recording.',inherited:'Copied from the defaults when this event started. Changes affect this event only.',waiting:'Waiting for a live frame',pending:'Processing thumbnail',failed:'Could not create a thumbnail. Upload a fixed image instead.',error:'The thumbnail action did not finish. Please retry.',conflict:'Settings changed. Reload before editing again.',reload:'Reload',discard:'Reloading discards unsaved thumbnail changes.',preview:'Current thumbnail',saved:'Thumbnail settings saved.'},
 }
 type Api=Pick<CmsApi,'getLiveCoverSettings'|'setLiveCoverSettings'|'uploadLiveCover'|'getLiveCoverUpload'|'getLiveCoverContent'>
-export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:Api;scope:LiveCoverScope;disabled:boolean;onDirtyChange:(dirty:boolean)=>void}){
+export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,isEvent=false}:{api:Api;scope:LiveCoverScope;disabled:boolean;onDirtyChange:(dirty:boolean)=>void;label?:string;isEvent?:boolean}){
  const {locale}=useLocale(),t=labels[locale],name=useId()
  const recordingId=scope==='defaults'?undefined:scope.recordingId,captureId=scope==='defaults'?undefined:scope.captureId
  const stableScope=useMemo<LiveCoverScope>(()=>recordingId&&captureId?{recordingId,captureId}:'defaults',[recordingId,captureId])
@@ -31,7 +31,7 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:
  },[api,stableScope,reload])
  const coverState=settings?.coverState
  useEffect(()=>{
-  if(stableScope==='defaults'||!coverState||!['waiting','pending'].includes(coverState))return
+  if(stableScope==='defaults'&&!isEvent||!coverState||!['waiting','pending'].includes(coverState))return
   const abort=new AbortController();let timer=0
   const poll=async()=>{try{const value=await api.getLiveCoverSettings(stableScope,abort.signal);if(abort.signal.aborted)return
    setSettings(value)
@@ -39,7 +39,7 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:
   }catch{if(!abort.signal.aborted)setError(errorRef.current)}}
   timer=window.setTimeout(()=>void poll(),5000)
   return()=>{abort.abort();window.clearTimeout(timer)}
- },[api,stableScope,coverState,settings?.revision])
+ },[api,stableScope,coverState,settings?.revision,isEvent])
  useEffect(()=>{
   if(!pendingUpload)return
   const abort=new AbortController();let timer=0,attempts=0
@@ -64,11 +64,11 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:
   }catch(e){if(!abort.signal.aborted)setError(e instanceof CmsApiError&&[409,412].includes(e.status)?t.conflict:t.error)}
   finally{if(!abort.signal.aborted)setSaving(false)}
  }
- const chosenUpload=choice.mode==='custom'?(customReady?choice.uploadId:undefined):stableScope!=='defaults'&&settings?.coverState==='ready'?settings.coverId:undefined
- return <section className="recording-live-cover-settings" aria-label={scope==='defaults'?t.defaults:undefined} aria-labelledby={scope==='defaults'?undefined:`${name}-title`}>
+ const chosenUpload=choice.mode==='custom'?(customReady?choice.uploadId:undefined):(stableScope!=='defaults'||isEvent)&&settings?.coverState==='ready'?settings.coverId:undefined
+ return <section className="recording-live-cover-settings" aria-label={scope==='defaults'?(label??t.defaults):undefined} aria-labelledby={scope==='defaults'?undefined:`${name}-title`}>
   {scope!=='defaults'?<><h3 id={`${name}-title`}>{t.capture}</h3><p className="form-hint">{t.inherited}</p></>:null}
   <fieldset className="recording-live-cover-modes" disabled={disabled||!settings||working||saving}>
-   <legend className="sr-only">{scope==='defaults'?t.defaults:t.capture}</legend>
+   <legend className="sr-only">{label??(scope==='defaults'?t.defaults:t.capture)}</legend>
    <label><input type="radio" name={name} checked={choice.mode==='auto'} onChange={()=>select({mode:'auto'})}/><span>{t.auto}</span></label>
    <p className="form-hint">{t.once}</p>
    <label><input type="radio" name={name} checked={choice.mode==='custom'} onChange={()=>select({mode:'custom',uploadId:readyUpload||settings?.selection.mode==='custom'&&settings.selection.uploadId||''})}/><span>{t.custom}</span></label>
@@ -86,7 +86,7 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange}:{api:
 function LiveCoverPreview({api,scope,uploadId,label}:{api:Api;scope:LiveCoverScope;uploadId?:string;label:string}){
  const [image,setImage]=useState<{api:Api;id:string;url:string}|null>(null)
  useEffect(()=>{if(!uploadId)return;const abort=new AbortController();let url=''
-  void api.getLiveCoverContent(scope,uploadId,abort.signal).then(blob=>{if(abort.signal.aborted)return;url=URL.createObjectURL(blob);setImage({api,id:uploadId,url})}).catch(()=>{})
+  void api.getLiveCoverContent(scope,uploadId,abort.signal).then(blob=>{if(abort.signal.aborted)return;if(blob.type!=='image/jpeg'||blob.size<1||blob.size>(1<<20))throw new Error('Invalid live thumbnail');url=URL.createObjectURL(blob);setImage({api,id:uploadId,url})}).catch(()=>{})
   return()=>{abort.abort();if(url)URL.revokeObjectURL(url)}
  },[api,scope,uploadId])
  return image?.api===api&&image.id===uploadId?<div className="recording-cover-image"><img src={image.url} alt={label} width={1280} height={720}/></div>:null

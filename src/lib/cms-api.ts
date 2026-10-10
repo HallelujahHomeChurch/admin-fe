@@ -242,6 +242,22 @@ export class CmsApi {
   previewRecordingRetentionPolicy(days:number,signal?:AbortSignal) {return this.client.previewRecordingRetentionPolicy(days,signal)}
   updateRecordingRetentionPolicy(input:import('@hallelujahhomechurch/hhc-web-client').UpdateRecordingRetentionInput,key:string,signal?:AbortSignal) {return this.client.updateRecordingRetentionPolicy(input,key,signal)}
   lookupRecordingWatermark(input: RecordingWatermarkLookupInput, signal?: AbortSignal) { return this.client.lookupRecordingWatermark(input, signal) }
+  uploadBroadcastCover(id:string,blob:Blob,key:string,signal?:AbortSignal) {return this.client.uploadBroadcastCover(id,blob,key,signal)}
+  getBroadcastCoverUpload(id:string,uploadId:string,signal?:AbortSignal) {return this.client.getBroadcastCoverUpload(id,uploadId,signal)}
+  getBroadcastCoverContent(id:string,uploadId?:string,signal?:AbortSignal) {return this.client.getBroadcastCoverContent(id,uploadId,signal)}
+  getBroadcastCapabilities(signal?:AbortSignal) {return this.client.getBroadcastCapabilities(signal)}
+  listBroadcasts(options:Parameters<HhcWebClient['listBroadcasts']>[0]={}) {return this.client.listBroadcasts(options)}
+  getBroadcast(id:string,signal?:AbortSignal) {return this.client.getBroadcast(id,signal)}
+  createBroadcast(input:Parameters<HhcWebClient['createBroadcast']>[0],signal?:AbortSignal) {return this.client.createBroadcast(input,signal)}
+  updateBroadcast(id:string,input:Parameters<HhcWebClient['updateBroadcast']>[1],signal?:AbortSignal) {return this.client.updateBroadcast(id,input,signal)}
+  announceBroadcast(id:string,input:Parameters<HhcWebClient['announceBroadcast']>[1],signal?:AbortSignal) {return this.client.announceBroadcast(id,input,signal)}
+  cancelBroadcast(id:string,input:Parameters<HhcWebClient['cancelBroadcast']>[1],signal?:AbortSignal) {return this.client.cancelBroadcast(id,input,signal)}
+  bindBroadcast(id:string,input:Parameters<HhcWebClient['bindBroadcast']>[1],signal?:AbortSignal) {return this.client.bindBroadcast(id,input,signal)}
+  startBroadcast(id:string,input:Parameters<HhcWebClient['startBroadcast']>[1],signal?:AbortSignal) {return this.client.startBroadcast(id,input,signal)}
+  endBroadcast(id:string,input:Parameters<HhcWebClient['endBroadcast']>[1],signal?:AbortSignal) {return this.client.endBroadcast(id,input,signal)}
+  emergencyCloseBroadcast(id:string,input:Parameters<HhcWebClient['emergencyCloseBroadcast']>[1],signal?:AbortSignal) {return this.client.emergencyCloseBroadcast(id,input,signal)}
+  getBroadcastPreviewAccess(id:string,input:Parameters<HhcWebClient['getBroadcastPreviewAccess']>[1],signal?:AbortSignal) {return this.client.getBroadcastPreviewAccess(id,input,signal)}
+  cancelBroadcastCommand(id:string,commandId:string,input:Parameters<HhcWebClient['cancelBroadcastCommand']>[2],signal?:AbortSignal) {return this.client.cancelBroadcastCommand(id,commandId,input,signal)}
   listRecordingCovers(id:string,signal?:AbortSignal) {return this.client.listRecordingCovers(id,signal)}
   getLiveCoverSettings(scope:import('@hallelujahhomechurch/hhc-web-client').LiveCoverScope,signal?:AbortSignal) {return this.client.getLiveCoverSettings(scope,signal)}
   setLiveCoverSettings(scope:import('@hallelujahhomechurch/hhc-web-client').LiveCoverScope,revision:number,selection:import('@hallelujahhomechurch/hhc-web-client').LiveCoverSelection,key:string,signal?:AbortSignal) {return this.client.setLiveCoverSettings(scope,revision,selection,key,signal)}
