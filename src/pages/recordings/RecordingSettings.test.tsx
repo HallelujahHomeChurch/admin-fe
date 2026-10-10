@@ -14,7 +14,7 @@ it('requires impact preview and explicit confirmation, preserving the retry key'
  const changed=vi.fn()
  render(<LocaleProvider><RecordingSettings onSaved={changed}/></LocaleProvider>)
  expect(api.getRecordingRetentionPolicy).not.toHaveBeenCalled()
- await userEvent.click(screen.getByRole('button',{name:'Settings'}))
+ await userEvent.click(screen.getByRole('button',{name:'Retention'}))
  const days=await screen.findByRole('spinbutton',{name:'Retention days'})
  await waitFor(()=>expect(days).toHaveValue(30))
  expect(days).toHaveAccessibleDescription('Deleted videos cannot be restored.')
@@ -36,7 +36,7 @@ it('reports only changed retention days and requests confirmation before discard
  vi.mocked(useAuth).mockReturnValue({cmsApi:api} as unknown as ReturnType<typeof useAuth>)
  const dirty=vi.fn(), discard=vi.fn()
  render(<LocaleProvider><RecordingSettings onSaved={vi.fn()} onDirtyChange={dirty} confirmDiscard={discard}/></LocaleProvider>)
- await userEvent.click(screen.getByRole('button',{name:'Settings'}))
+ await userEvent.click(screen.getByRole('button',{name:'Retention'}))
  const days=await screen.findByRole('spinbutton',{name:'Retention days'})
  await waitFor(()=>expect(days).toHaveValue(30))
  await userEvent.clear(days);await userEvent.type(days,'14')
@@ -55,7 +55,7 @@ it('preserves unsaved retention days across a locale change', async()=>{
  let switchLocale: ReturnType<typeof useLocale>['setLocale']
  function LocaleControl(){switchLocale=useLocale().setLocale;return null}
  render(<LocaleProvider><LocaleControl/><RecordingSettings onSaved={vi.fn()}/></LocaleProvider>)
- await userEvent.click(screen.getByRole('button',{name:'Settings'}))
+ await userEvent.click(screen.getByRole('button',{name:'Retention'}))
  const days=await screen.findByRole('spinbutton',{name:'Retention days'})
  await waitFor(()=>expect(days).toHaveValue(30))
  await userEvent.clear(days);await userEvent.type(days,'14')
@@ -65,18 +65,13 @@ it('preserves unsaved retention days across a locale change', async()=>{
  act(()=>switchLocale('en'))
 })
 
-it('saves retention independently while keeping an unsaved thumbnail draft',async()=>{
+it('keeps thumbnail defaults out of recording retention settings',async()=>{
  document.cookie=getAdminLocaleCookie('en')
- const api={getLiveCoverSettings:vi.fn().mockResolvedValue({revision:1,selection:{mode:'auto'},coverState:'waiting'}),setLiveCoverSettings:vi.fn(),getRecordingRetentionPolicy:vi.fn().mockResolvedValue({retentionDays:30,revision:1}),previewRecordingRetentionPolicy:vi.fn().mockResolvedValue({previewId:'p',retentionDays:14,revision:1,affectedCount:0,affectedBytes:0}),updateRecordingRetentionPolicy:vi.fn().mockResolvedValue({retentionDays:14,revision:2})}
- vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
- const dirty=vi.fn();render(<LocaleProvider><RecordingSettings onSaved={()=>{}} onDirtyChange={dirty}/></LocaleProvider>)
- await userEvent.click(screen.getByRole('button',{name:'Settings'}))
- const days=await screen.findByRole('spinbutton',{name:'Retention days'});await waitFor(()=>expect(days).toHaveValue(30))
- await userEvent.click(screen.getByRole('radio',{name:'Upload a fixed thumbnail'}))
- await userEvent.clear(days);await userEvent.type(days,'14')
- await userEvent.click(screen.getByRole('button',{name:'Preview impact'}));await screen.findByText(/0 recordings/)
- await userEvent.click(screen.getByRole('button',{name:'Confirm and apply'}));await waitFor(()=>expect(api.updateRecordingRetentionPolicy).toHaveBeenCalledOnce())
- expect(screen.getByRole('dialog',{name:'Settings'})).toBeInTheDocument();expect(days).toHaveValue(14)
- expect(screen.getByRole('radio',{name:'Upload a fixed thumbnail'})).toBeChecked();expect(api.setLiveCoverSettings).not.toHaveBeenCalled()
- expect(dirty).toHaveBeenLastCalledWith(true)
+ const api={getLiveCoverSettings:vi.fn(),getRecordingRetentionPolicy:vi.fn().mockResolvedValue({retentionDays:30,revision:1})}
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api} as unknown as ReturnType<typeof useAuth>)
+ render(<LocaleProvider><RecordingSettings onSaved={vi.fn()}/></LocaleProvider>)
+ await userEvent.click(screen.getByRole('button',{name:'Retention'}))
+ await screen.findByRole('spinbutton',{name:'Retention days'})
+ expect(screen.queryByRole('radio')).toBeNull()
+ expect(api.getLiveCoverSettings).not.toHaveBeenCalled()
 })

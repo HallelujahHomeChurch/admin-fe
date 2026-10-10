@@ -137,11 +137,12 @@ Admin testing UI, never production bank credentials or Website giving.
 
 ## Recording settings and live thumbnails
 
-The recordings list `Settings` dialog groups independent retention and live
-thumbnail controls. Retention keeps its bounded day input and preview/confirmation
-flow; its irreversible-deletion hint is associated with the input. Thumbnail saves
-never apply retention changes. The default applies to future captures only; a live
-recording detail offers an independent inherited selection.
+The recordings list `Retention` dialog contains only the bounded day input and
+preview/confirmation flow, with its irreversible-deletion hint associated with
+the input. The broadcasts list `Broadcast defaults` dialog owns the existing
+live thumbnail default, preserving its stored selection and permissions. New
+broadcasts inherit that default; each control room can change its own thumbnail
+independently. Moving the entry point does not change legacy capture inheritance.
 
 Automatic capture is once per event. Fixed JPEG/PNG uses the existing 16:9 crop
 and upload processing, then requires an explicit ready-state save. Changes require
