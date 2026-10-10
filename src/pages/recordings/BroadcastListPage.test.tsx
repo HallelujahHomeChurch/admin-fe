@@ -9,6 +9,7 @@ vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 let api:{listBroadcasts:ReturnType<typeof vi.fn>;createBroadcast:ReturnType<typeof vi.fn>}
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={listBroadcasts:vi.fn().mockResolvedValue({items:[],nextCursor:null}),createBroadcast:vi.fn().mockRejectedValueOnce(new Error('Lost')).mockResolvedValue({broadcast:{recordingId:'created'}})};vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)})
 it('creates a scheduled identity with manual start defaults and keeps its key after response loss',async()=>{
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
  const router=createMemoryRouter([{path:'/content/broadcasts',element:<LocaleProvider><BroadcastListPage/></LocaleProvider>},{path:'/content/broadcasts/:id',element:<p>Control room</p>}],{initialEntries:['/content/broadcasts']});render(<RouterProvider router={router}/>)
  fireEvent.click(await screen.findByRole('button',{name:'Create broadcast'}));fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Worship'}})
  const create=screen.getAllByRole('button',{name:'Create broadcast'})[1];fireEvent.click(create);await screen.findByRole('alert');fireEvent.click(create)
