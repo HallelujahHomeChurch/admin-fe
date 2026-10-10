@@ -15,7 +15,7 @@ import {ReviewIssueList} from './ReviewIssueList'
 import {ThreeWayCompare} from './ThreeWayCompare'
 import {PublicationDialog} from './PublicationDialog'
 import {SimplifiedDraftControls} from './SimplifiedDraftControls'
-import {editableComponents,canConfirm,reviewKey,uniqueIssues,compareRecoveredComponents,mergeRecoveredComponents,withSourceEvidence,type Component} from './online-content'
+import {editableComponents,canConfirm,reviewKey,uniqueIssues,compareRecoveredComponents,mergeRecoveredComponents,withSourceEvidence,reviewIssueLocation,type Component,type ReviewIssue} from './online-content'
 import {useOnlineCopy} from './online-copy'
 import './online-editor.css'
 
@@ -74,6 +74,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const [state,setState]=useState<OnlineBulletinState|null>(null),[content,setContent]=useState<Component[]>([])
   const recoveryIdentity=useMemo<RecoveryIdentity>(()=>({accountId,issueId,series:'general',contentLocale,documentId:state?.documentId??''}),[accountId,issueId,contentLocale,state?.documentId])
   const [selected,setSelected]=useState(''),[mode,setMode]=useState('edit'),[panel,setPanel]=useState('content')
+  const initialWorkspaceChosen=useRef(false)
+  const loadedRevision=useRef('')
+  const initialSourceIssue=useRef<{issue:ReviewIssue;documentId:string;revision:number}|undefined>(undefined)
   const [location,setLocation]=useState<{sentenceId?:string;blockId?:string}>({})
   const [sourcePageRequest,setSourcePageRequest]=useState<{page:number}>()
   const [pollingExpired,setPollingExpired]=useState(false),[pollRetry,setPollRetry]=useState(0)
@@ -95,13 +98,32 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const dirty=Boolean(state?.local&&JSON.stringify(content)!==JSON.stringify(saved))
   const blocker=useBlocker(({currentLocation,nextLocation})=>(dirty||busy||comparisonDirty)&&(currentLocation.pathname!==nextLocation.pathname||currentLocation.search!==nextLocation.search))
   const replace=useCallback((next:OnlineBulletinState)=>{
+    const revisionKey=`${next.documentId}:${next.local?.revision??''}`
+    if(loadedRevision.current!==revisionKey){
+      initialSourceIssue.current=undefined
+      setLocation({});setSourcePageRequest(undefined)
+      loadedRevision.current=revisionKey
+    }
     setState(next);setContent(next.local?editableComponents(next.local.document.components):[])
-    setLocation({})
-    setSourcePageRequest(undefined)
     setAccepted(new Set(next.confirmed?next.local?.reviewIssues.map(reviewKey):[]))
     setSelected(current=>next.local?.document.components.some(component=>component.id===current)?current:next.local?.document.components[0]?.id??'')
+    if(next.local&&!initialWorkspaceChosen.current){
+      initialWorkspaceChosen.current=true
+      const pending=uniqueIssues([...(next.confirmed?[]:next.local.reviewIssues),...(next.layout?.status==='failed'?next.layout.reviewIssues??[]:[])])
+      setMode(pending.length?'review':'edit')
+      const first=pending[0]
+      const locator=first?reviewIssueLocation(next.local.document,first):undefined
+      if(locator?.componentId&&next.local.document.components.some(component=>component.id===locator.componentId)){
+        setSelected(locator.componentId)
+        setLocation({sentenceId:first.sentenceId,blockId:first.blockId})
+      }
+      const page=locator?.pages[0]
+      if(page)setSourcePageRequest({page})
+      else if(first)initialSourceIssue.current={issue:first,documentId:next.documentId,revision:next.local.revision}
+    }
   },[])
   useEffect(()=>{
+    initialWorkspaceChosen.current=false
     const controller=new AbortController()
     void api.getOnlineBulletinState(edition,controller.signal).then(next=>{if(controller.signal.aborted)return;replace(next);if(!derived)setRecovery(readOnlineRecovery({accountId,issueId,series:'general',contentLocale,documentId:next.documentId}))}).catch(()=>{if(!controller.signal.aborted)setError('load')})
     return()=>{controller.abort();operation.current?.abort()}
@@ -170,7 +192,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     })
   }
   function select(id:string,sentenceId?:string,blockId?:string){setSelected(id);setSourcePageRequest(undefined);setLocation({sentenceId,blockId});setPanel('content');setDrawer(false);setMode('edit');requestAnimationFrame(()=>{const block=bulletinBlocks({components:content}).find(entry=>entry.componentId===id&&(blockId?entry.block.id===blockId:entry.block.sentences.some(sentence=>sentence.id===sentenceId)));const row=Array.from(root.current?.querySelectorAll<HTMLElement>('[data-edit-block]')??[]).find(element=>element.dataset.editBlock===block?.block.id)??(!sentenceId&&!blockId?root.current?.querySelector<HTMLElement>('.online-component-form [contenteditable]'):null);if(row)focusBulletinParagraph(row,sentenceId)})}
-  function showSourcePage(page:number){setSourcePageRequest({page});requestAnimationFrame(()=>root.current?.querySelector('.online-preview')?.scrollIntoView({block:'start'}))}
+  function showSourcePage(page:number){initialSourceIssue.current=undefined;setSourcePageRequest({page});requestAnimationFrame(()=>root.current?.querySelector('.online-preview')?.scrollIntoView({block:'start'}))}
   function discardRecovery(keepContent=false){if(!keepContent)setContent(saved);if(recovery)clearOnlineRecovery(recoveryIdentity,recovery.revision);setRecovery(null);setLocalComparison(null);setCompareChoices({});clearComparisonRecovery(recoveryIdentity)}
   function beginLocalCompare(record:OnlineRecovery,next:OnlineBulletinState){
     const nextComparison:OnlineBulletinComparison={documentId:next.documentId,version:next.version,canonicalVersion:next.canonicalVersion,baseRevision:record.revision,localRevision:record.revision,incomingRevision:next.local?.revision??0,units:compareRecoveredComponents(record.baseComponents,record.components,next.local?.document.components??[])}
@@ -214,6 +236,13 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const extractionIssues=state?.extraction?.status==='review_ready'?uniqueIssues(state.extraction.reviewIssues??[]):[]
   const conversionIssues=state?.conversion?.status==='failed'&&!state.derivation?.stale?uniqueIssues(state.conversion.reviewIssues??[]):[]
   const sourceDocument=useMemo(()=>local?withSourceEvidence(local.document,sourceEvidence?.document):undefined,[local,sourceEvidence])
+  useEffect(()=>{
+    const pending=initialSourceIssue.current
+    if(!pending)return
+    if(mode!=='review'||pending.documentId!==state?.documentId||pending.revision!==local?.revision){initialSourceIssue.current=undefined;return}
+    const page=reviewIssueLocation(sourceDocument,pending.issue).pages[0]
+    if(page){initialSourceIssue.current=undefined;setSourcePageRequest({page})}
+  },[sourceDocument,mode,state?.documentId,local?.revision])
   const layoutReady=state?.layout?.status==='ready'&&Boolean(local?.document.layoutManifest.layoutValidationHash)
   const reviewReady=Boolean(local)&&canConfirm(issues,layoutReady,!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty)&&issues.every(issue=>accepted.has(reviewKey(issue)))
   const publishReady=canPublish&&Boolean(local)&&Boolean(state?.confirmed)&&layoutReady&&(contentLocale==='zh-Hans'||state?.pdfStatus==='published')&&!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty
