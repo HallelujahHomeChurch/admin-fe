@@ -68,6 +68,7 @@ export function RecordingListPage() {
   return <section className="page-stack cms-list-page">
     {unsaved.dialog}
     <h1 className="sr-only">{labels.title}</h1>
+    <Link className="table-row-action" to="/content/broadcasts">{locale==='en'?'Broadcast control room':'直播控制室'}</Link>
     <div className="list-toolbar"><div className="toolbar-left" /><div className="toolbar-actions">
       {canWrite ? <RecordingSettings onDirtyChange={setRetentionDirty} confirmDiscard={unsaved.confirmDiscard} onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
       {canInvestigate ? <Button variant="secondary" onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}

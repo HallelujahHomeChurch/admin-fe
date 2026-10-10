@@ -8,7 +8,7 @@ import {CmsApiError} from '../../lib/cms-api'
 vi.mock('./RecordingCoverUploadField',()=>({RecordingCoverUploadField:({uploadImage,onUploaded,disabled}:{uploadImage:Function;onUploaded:Function;disabled:boolean})=><button disabled={disabled} onClick={()=>void uploadImage(new Blob(['jpeg'],{type:'image/jpeg'}),'upload-key').then(onUploaded)}>Upload sample</button>}))
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:cover');vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})})
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks()})
-function api(){return {getLiveCoverSettings:vi.fn().mockResolvedValue({revision:4,selection:{mode:'auto'},coverState:'waiting'}),setLiveCoverSettings:vi.fn(),uploadLiveCover:vi.fn().mockResolvedValue({uploadId:'new-cover',state:'pending'}),getLiveCoverUpload:vi.fn().mockResolvedValue({uploadId:'new-cover',state:'pending'}),getLiveCoverContent:vi.fn().mockResolvedValue(new Blob(['jpeg']))}}
+function api(){return {getLiveCoverSettings:vi.fn().mockResolvedValue({revision:4,selection:{mode:'auto'},coverState:'waiting'}),setLiveCoverSettings:vi.fn(),uploadLiveCover:vi.fn().mockResolvedValue({uploadId:'new-cover',state:'pending'}),getLiveCoverUpload:vi.fn().mockResolvedValue({uploadId:'new-cover',state:'pending'}),getLiveCoverContent:vi.fn().mockResolvedValue(new Blob(['jpeg'],{type:'image/jpeg'}))}}
 it('keeps the defaults compact until a custom image is ready, then previews it below upload',async()=>{
  const client=api();vi.useFakeTimers()
  await act(async()=>render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>))
@@ -100,4 +100,15 @@ it.each(['ready','failed'])('polls a saved auto selection after initially loadin
  expect(client.getLiveCoverSettings).toHaveBeenCalledTimes(2)
  if(state==='ready')expect(client.getLiveCoverContent).toHaveBeenCalledWith(scope,'auto-frame',expect.any(AbortSignal))
  else expect(screen.getByText('Could not create a thumbnail. Upload a fixed image instead.')).toBeInTheDocument()
+})
+it('previews a ready automatic broadcast cover with the existing empty-free uploader layout',async()=>{
+ const client=api();client.getLiveCoverSettings.mockResolvedValue({revision:2,selection:{mode:'auto'},coverState:'ready',coverId:'public-frame'})
+ render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" isEvent label="Broadcast thumbnail" disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>)
+ expect(await screen.findByRole('img',{name:'Current thumbnail'})).toBeInTheDocument();expect(screen.getByRole('region',{name:'Broadcast thumbnail'})).toBeInTheDocument()
+})
+it('rejects an unexpected thumbnail content type before creating a browser URL',async()=>{
+ const client=api();client.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:'custom',uploadId:'bad-image'},coverState:'ready',coverId:'bad-image'});client.getLiveCoverContent.mockResolvedValue(new Blob(['svg'],{type:'image/svg+xml'}))
+ render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>)
+ await waitFor(()=>expect(screen.getByRole('radio',{name:'Upload a fixed thumbnail'})).toBeChecked());await act(async()=>{})
+ expect(URL.createObjectURL).not.toHaveBeenCalled();expect(screen.queryByRole('img')).toBeNull()
 })

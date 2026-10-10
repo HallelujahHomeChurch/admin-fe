@@ -1,3 +1,4 @@
+import {mockBroadcasts} from './mock-broadcasts'
 import type {CmsApi} from './cms-api'
 import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
 import { mockRecordings } from './mock-recordings'
@@ -146,6 +147,22 @@ export class MockCmsApi {
     return {...this.retentionPolicy}
   }
   readonly legal: CmsApi['legal'] | undefined = undefined
+  getBroadcastCapabilities = mockBroadcasts.getBroadcastCapabilities
+  listBroadcasts = mockBroadcasts.listBroadcasts
+  getBroadcast = mockBroadcasts.getBroadcast
+  createBroadcast = mockBroadcasts.createBroadcast
+  updateBroadcast = mockBroadcasts.updateBroadcast
+  announceBroadcast = mockBroadcasts.announceBroadcast
+  cancelBroadcast = mockBroadcasts.cancelBroadcast
+  bindBroadcast = mockBroadcasts.bindBroadcast
+  startBroadcast = mockBroadcasts.startBroadcast
+  endBroadcast = mockBroadcasts.endBroadcast
+  emergencyCloseBroadcast = mockBroadcasts.emergencyCloseBroadcast
+  cancelBroadcastCommand = mockBroadcasts.cancelBroadcastCommand
+  getBroadcastPreviewAccess = mockBroadcasts.getBroadcastPreviewAccess
+  uploadBroadcastCover = mockBroadcasts.uploadBroadcastCover
+  getBroadcastCoverUpload = mockBroadcasts.getBroadcastCoverUpload
+  getBroadcastCoverContent = mockBroadcasts.getBroadcastCoverContent
   listRecordings = mockRecordings.listRecordings
   listRecordingCovers = mockRecordings.listRecordingCovers
   getLiveCoverSettings = mockRecordings.getLiveCoverSettings

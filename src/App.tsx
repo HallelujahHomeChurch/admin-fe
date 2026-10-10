@@ -17,6 +17,8 @@ const ServicePrincipalsPage = lazy(() => import('./pages/ServicePrincipalsPage')
 const ServicePrincipalDetailPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalDetailPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
 const OnlineBulletinEditorPage = lazy(() => import('./pages/bulletins/OnlineBulletinEditorPage').then(module=>({default:module.OnlineBulletinEditorPage})))
+const BroadcastListPage = lazy(() => import('./pages/recordings/BroadcastListPage').then(module=>({default:module.BroadcastListPage})))
+const BroadcastControlPage = lazy(() => import('./pages/recordings/BroadcastControlPage').then(module=>({default:module.BroadcastControlPage})))
 const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
 const RecordingDetailPage = lazy(() => import('./pages/recordings/RecordingDetailPage').then((module) => ({ default: module.RecordingDetailPage })))
 const BulletinWatermarkLookup = lazy(() => import('./pages/BulletinWatermarkLookup').then((module) => ({ default: module.BulletinWatermarkLookup })))
@@ -138,6 +140,8 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/content/bulletins/:issueId/online/:series/:contentLocale" element={<Deferred><OnlineBulletinEditorPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/recordings']} />}>
+                <Route path="/content/broadcasts" element={<Deferred><BroadcastListPage /></Deferred>} />
+                <Route path="/content/broadcasts/:recordingId" element={<Deferred><BroadcastControlPage /></Deferred>} />
                 <Route path="/content/recordings" element={<Deferred><RecordingListPage /></Deferred>} />
                 <Route path="/content/recordings/:recordingId" element={<Deferred><RecordingDetailPage /></Deferred>} />
               </Route>

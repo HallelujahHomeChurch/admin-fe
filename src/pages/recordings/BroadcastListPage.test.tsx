@@ -1,0 +1,19 @@
+import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {beforeEach,expect,it,vi} from 'vitest'
+import {createMemoryRouter,RouterProvider} from 'react-router-dom'
+import {BroadcastListPage} from './BroadcastListPage'
+import {useAuth} from '../../auth/auth-context'
+import {LocaleProvider} from '../../preferences/locale-context'
+import {getAdminLocaleCookie} from '../../preferences/preferences'
+vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
+let api:{listBroadcasts:ReturnType<typeof vi.fn>;createBroadcast:ReturnType<typeof vi.fn>}
+beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={listBroadcasts:vi.fn().mockResolvedValue({items:[],nextCursor:null}),createBroadcast:vi.fn().mockRejectedValueOnce(new Error('Lost')).mockResolvedValue({broadcast:{recordingId:'created'}})};vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)})
+it('creates a scheduled identity with manual start defaults and keeps its key after response loss',async()=>{
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
+ const router=createMemoryRouter([{path:'/content/broadcasts',element:<LocaleProvider><BroadcastListPage/></LocaleProvider>},{path:'/content/broadcasts/:id',element:<p>Control room</p>}],{initialEntries:['/content/broadcasts']});render(<RouterProvider router={router}/>)
+ fireEvent.click(await screen.findByRole('button',{name:'Create broadcast'}));fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Worship'}})
+ const create=screen.getAllByRole('button',{name:'Create broadcast'})[1];fireEvent.click(create);await screen.findByRole('alert');fireEvent.click(create)
+ await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts/created'))
+ expect(api.createBroadcast.mock.calls[0][0]).toEqual(api.createBroadcast.mock.calls[1][0]);expect(api.createBroadcast.mock.calls[0][0]).toMatchObject({title:'Worship',scheduledAt:null,policy:{autoStart:false,autoEnd:true,autoPublish:true}})
+})
+it('does not expose create to read-only staff',async()=>{vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read']}} as unknown as ReturnType<typeof useAuth>);const router=createMemoryRouter([{path:'/',element:<LocaleProvider><BroadcastListPage/></LocaleProvider>}]);render(<RouterProvider router={router}/>);await screen.findByText('No broadcasts yet.');expect(screen.queryByRole('button',{name:'Create broadcast'})).toBeNull()})
