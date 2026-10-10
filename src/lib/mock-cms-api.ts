@@ -1,4 +1,5 @@
 import {mockBroadcasts} from './mock-broadcasts'
+import {createMockBulletinLearning} from './mock-bulletin-learning'
 import type {CmsApi} from './cms-api'
 import type {StatementNotificationRequest,BulletinTemplateSettings,BulletinTemplateSettingsRevision} from '@hallelujahhomechurch/hhc-web-client'
 import { mockRecordings } from './mock-recordings'
@@ -149,6 +150,10 @@ export class MockCmsApi {
     this.templateHistory=[{...this.templateSettings,createdBy:'Demo staff',createdAt:new Date().toISOString()},...this.templateHistory].slice(0,50)
     return structuredClone(this.templateSettings)
   }
+  private readonly learning = createMockBulletinLearning()
+  listBulletinLearningRules = this.learning.listBulletinLearningRules
+  getBulletinLearningRule = this.learning.getBulletinLearningRule
+  setBulletinLearningRuleEnabled = this.learning.setBulletinLearningRuleEnabled
   readonly onlineBulletins = createMockOnlineBulletins(id => structuredClone(bulletins.find(issue=>issue.id===id)!))
   private retentionPolicy = {retentionDays:30,revision:1,activatedAt:null as string|null}
   getRecordingRetentionPolicy: CmsApi['getRecordingRetentionPolicy'] = async () => ({...this.retentionPolicy})

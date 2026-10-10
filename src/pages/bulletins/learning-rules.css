@@ -1,0 +1,9 @@
+.bulletin-learning-container { width:min(760px,calc(100vw - 32px)); max-width:calc(100vw - 32px); }
+.bulletin-learning-dialog { width:100%; box-sizing:border-box; }
+.bulletin-learning-list { list-style:none; padding:0; margin:0; }
+.bulletin-learning-list > li { display:flex; justify-content:space-between; align-items:start; gap:16px; padding-block:16px; border-bottom:1px solid var(--color-line); overflow-wrap:anywhere; }
+.bulletin-learning-list > li > div { display:grid; gap:6px; min-width:0; }
+.bulletin-learning-list small,.bulletin-learning-list time { font-size:.85rem; color:var(--color-muted); }
+.bulletin-learning-list button { justify-content:start; padding:0; height:auto; min-height:44px; text-align:start; white-space:normal; }
+.bulletin-learning-detail h3 { margin:0; }
+@media(max-width:600px) { .bulletin-learning-list > li { flex-direction:column; gap:8px; } }

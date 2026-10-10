@@ -24,7 +24,7 @@ export function ReviewIssueList({issues,document,currentComponents,accepted,onAc
     const component=components.find(component=>component.id===componentId)
     const canLocate=Boolean(component)&&(!(issue.blockId||issue.sentenceId)||evidence.length>0)
     const title=component?.type==='bodySection'?blockText(component.bodySection.title):component?c[component.type]:issue.sourcePage?c.original:c.systemIssue
-    const guidance=c[`hint_${issue.code}` as keyof typeof c]
+    const guidance=issue.code==='fixed_template_text_variant'?undefined:c[`hint_${issue.code}` as keyof typeof c]??c.hint_review
     return <section key={key} className="online-review-issue" tabIndex={-1} data-review-index={index} data-reviewed={accepted.has(key)||undefined}>
       <h3>{title}{pages.length>0&&<> · {c.sourcePages}: {pages.join(', ')}</>}</h3>
       {issue.code==='fixed_template_text_variant'&&<p>{c.fixedVariantHint}</p>}

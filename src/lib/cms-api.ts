@@ -240,6 +240,9 @@ export class CmsApi {
   getBulletinTemplateSettings(signal?:AbortSignal) {return this.client.getBulletinTemplateSettings(signal)}
   saveBulletinTemplateSettings(version:number,input:import('@hallelujahhomechurch/hhc-web-client').BulletinTemplateText,signal?:AbortSignal) {return this.client.saveBulletinTemplateSettings(version,input,signal)}
   listBulletinTemplateSettingsRevisions(signal?:AbortSignal) {return this.client.listBulletinTemplateSettingsRevisions(signal)}
+  listBulletinLearningRules(cursor?:string,signal?:AbortSignal) {return this.client.listBulletinLearningRules(cursor,signal)}
+  getBulletinLearningRule(signature:string,signal?:AbortSignal) {return this.client.getBulletinLearningRule(signature,signal)}
+  setBulletinLearningRuleEnabled(signature:string,version:number,enabled:boolean,signal?:AbortSignal) {return this.client.setBulletinLearningRuleEnabled(signature,version,enabled,signal)}
   listRecordings(signal?: AbortSignal) { return this.client.listAdminRecordings(signal) }
   getRecordingRetentionPolicy(signal?:AbortSignal) {return this.client.getRecordingRetentionPolicy(signal)}
   previewRecordingRetentionPolicy(days:number,signal?:AbortSignal) {return this.client.previewRecordingRetentionPolicy(days,signal)}
