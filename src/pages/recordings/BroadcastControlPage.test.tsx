@@ -21,3 +21,10 @@ it('uses the same operation key and revision after a response loss',async()=>{ap
 it('drops the previous recording state before another control room loads',async()=>{const {router}=show();await screen.findByDisplayValue('Sunday worship');api.getBroadcast.mockImplementation(()=>new Promise(()=>{}));await act(()=>router.navigate('/content/broadcasts/r2'));expect(screen.queryByDisplayValue('Sunday worship')).toBeNull();expect(screen.queryByRole('button',{name:'Start broadcast'})).toBeNull()})
 
 it('ignores an older poll response after a start receipt',async()=>{vi.useFakeTimers();await act(async()=>show());let finish!:(value:unknown)=>void;api.getBroadcast.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));await act(()=>vi.advanceTimersByTimeAsync(5000));api.startBroadcast.mockResolvedValue({broadcast:{...view,revision:4,phase:'start_pending'}});await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Start broadcast'})));await act(async()=>finish(view));expect(screen.getByText('Waiting for the segment marker and verified media.')).toBeInTheDocument()})
+
+it.each(['cms:recordings:write','cms:recordings:publish'])('hides broadcast controls without both permissions (%s only)',async permission=>{
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read',permission]}} as unknown as ReturnType<typeof useAuth>);
+ show();await screen.findByDisplayValue('Sunday worship');
+ expect(screen.queryByRole('button',{name:'Start broadcast'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Cancel broadcast'})).toBeNull();
+});

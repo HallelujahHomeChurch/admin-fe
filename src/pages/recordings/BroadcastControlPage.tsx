@@ -17,7 +17,7 @@ export function BroadcastControlPage(){
 }
 function BroadcastControlRoom({recordingId}:{recordingId:string}){
  const {cmsApi,profile}=useAuth(),{locale}=useLocale(),t=broadcastLabels[locale],phases=broadcastPhases[locale]
- const canWrite=hasPermission(profile,'cms:recordings:write'),canPublish=hasPermission(profile,'cms:recordings:publish')
+ const canWrite=hasPermission(profile,'cms:recordings:write'),canPublish=canWrite&&hasPermission(profile,'cms:recordings:publish')
  const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[title,setTitle]=useState(''),[description,setDescription]=useState(''),[scheduledAt,setScheduledAt]=useState(''),[policy,setPolicy]=useState({autoStart:false,autoEnd:true,autoPublish:true})
  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
  const current=useRef(broadcast);current.current=broadcast
@@ -63,7 +63,7 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
    {broadcast.phase==='preview'&&broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('start',(input,signal)=>cmsApi.startBroadcast(recordingId,input,signal))}>{t.start}</Button>:null}
    {broadcast.phase==='live'&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}>{t.end}</Button>:null}
    {unconfirmed&&canPublish?<Button isDisabled={controlsDisabled} onPress={()=>void mutate('cancel-start',(input,signal)=>cmsApi.cancelBroadcastCommand(recordingId,broadcast.pendingCommand!.commandId,input,signal))}>{t.cancelStart}</Button>:null}
-   {['draft','scheduled','preview','start_pending'].includes(broadcast.phase)&&canWrite?<AlertDialog trigger={<Button variant="danger" isDisabled={disabled}>{t.cancel}</Button>} title={t.cancel} description={title} confirmLabel={t.cancel} cancelLabel={locale==='en'?'Keep broadcast':'保留場次'} onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null}
+   {['draft','scheduled','preview','start_pending'].includes(broadcast.phase)&&canPublish?<AlertDialog trigger={<Button variant="danger" isDisabled={disabled}>{t.cancel}</Button>} title={t.cancel} description={title} confirmLabel={t.cancel} cancelLabel={locale==='en'?'Keep broadcast':'保留場次'} onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null}
    <Link className="table-row-action" to={`/content/recordings/${recordingId}`}>{t.recording}</Link>
   </div>
   {['live','start_pending','end_pending'].includes(broadcast.phase)&&canPublish?<section className="modal-form-grid"><TextField value={reason} onChange={value=>{setReason(value);intents.current.delete('emergency')}} isDisabled={Boolean(busy)}><Label>{t.reason}</Label><Input maxLength={500}/></TextField><AlertDialog trigger={<Button variant="danger" isDisabled={Boolean(busy)||!reason.trim()}>{t.emergency}</Button>} title={t.emergency} description={locale==='en'?'Blocks new media immediately. Already buffered video cannot be recalled. OBS continues recording.':'立即阻擋新媒體請求，已緩衝內容無法撤回。OBS 繼續收錄。'} confirmLabel={t.emergency} cancelLabel={locale==='en'?'Cancel':'取消'} onConfirm={()=>mutate('emergency',(input,signal)=>cmsApi.emergencyCloseBroadcast(recordingId,{...input,reason:input.reason!},signal),{reason:reason.trim()})}/></section>:null}
