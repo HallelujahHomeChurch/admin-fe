@@ -137,11 +137,12 @@ Admin testing UI, never production bank credentials or Website giving.
 
 ## Recording settings and live thumbnails
 
-The recordings list `Settings` dialog groups independent retention and live
-thumbnail controls. Retention keeps its bounded day input and preview/confirmation
-flow; its irreversible-deletion hint is associated with the input. Thumbnail saves
-never apply retention changes. The default applies to future captures only; a live
-recording detail offers an independent inherited selection.
+The recordings list `Retention` dialog contains only the bounded day input and
+preview/confirmation flow, with its irreversible-deletion hint associated with
+the input. The broadcasts list `Broadcast defaults` dialog owns the existing
+live thumbnail default, preserving its stored selection and permissions. New
+broadcasts inherit that default; each control room can change its own thumbnail
+independently. Moving the entry point does not change legacy capture inheritance.
 
 Automatic capture is once per event. Fixed JPEG/PNG uses the existing 16:9 crop
 and upload processing, then requires an explicit ready-state save. Changes require
@@ -152,3 +153,28 @@ Image previews use abortable private Blobs and revoke URLs on scope changes/unmo
 This consumer requires the published shared Website client and CMS/Gateway live
 cover producers before release. Local packed verification does not prove a formal
 package release or real OBS end-to-end acceptance.
+
+### Broadcast operator workflow
+
+Create a draft with details and stream options, then review its thumbnail in the
+control room before publishing the announcement. Announcing enables the member
+waiting page; it is distinct from the manual **Start broadcast** action.
+Scheduled time is informational, not an auto-start clock gate. Auto-start can
+start early when the announced stream is ready. Auto-stop responds to a normal
+OBS stop, not a transient disconnection. Bound start/stop policy remains locked.
+
+The control room groups preview/signal, details, thumbnail and stream options.
+Metadata and stream-option edits share **Save changes** in the header; thumbnail
+selection retains its independent, revision-checked save. End requires confirmation.
+Sharing uses the stable member watch URL with clipboard-failure fallback; it does
+not grant public access. Archived events link to recording management.
+
+**Reuse details** copies title, description and policy into a new draft with a
+fresh operation key and no scheduled time. Users without publish permission do
+not inherit auto-start or auto-publish. Thumbnail selection comes from current
+defaults; per-event custom thumbnails are not copied across ownership scopes.
+This is intentionally narrower than YouTube's reuse-all-settings action.
+
+These Admin changes do not alter B1/C1 contracts, OBS commands, segment validation,
+CLI uploads, or feature flags. Preview/real playback, normal-stop boundaries and
+reconnect/DVR behavior still require Windows end-to-end acceptance after release.

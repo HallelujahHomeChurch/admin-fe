@@ -77,7 +77,7 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,
   {chosenUpload?<LiveCoverPreview api={api} scope={stableScope} uploadId={chosenUpload} label={t.preview}/>:null}
   {pendingUpload||settings?.coverState==='pending'?<p role="status" className="form-hint">{t.pending}</p>:null}
   {settings?.coverState==='failed'?<p role="status" className="form-hint">{t.failed}</p>:null}
-  {choice.mode==='auto'&&settings?.coverState==='waiting'?<p role="status" className="form-hint">{t.waiting}</p>:null}
+  {(isEvent||stableScope!=='defaults')&&choice.mode==='auto'&&settings?.coverState==='waiting'?<p role="status" className="form-hint">{t.waiting}</p>:null}
   {saved?<p role="status" className="form-hint">{t.saved}</p>:null}
   {error?<div className="error-notice" role="alert">{error}<AlertDialog trigger={<Button variant="outline" size="sm" isDisabled={working||saving}>{t.reload}</Button>} title={t.reload} description={t.discard} confirmLabel={t.reload} cancelLabel={locale==='en'?'Cancel':'取消'} onConfirm={()=>setReload(v=>v+1)}/></div>:null}
   <Button variant="secondary" isPending={saving} isDisabled={disabled||!settings||!changed||working||saving||Boolean(pendingUpload)||choice.mode==='custom'&&!customReady} onPress={()=>void save()}>{t.save}</Button>

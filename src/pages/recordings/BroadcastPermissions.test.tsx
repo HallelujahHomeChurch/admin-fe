@@ -9,8 +9,8 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 const view={recordingId:'r1',revision:3,phase:'draft',announced:false,scheduledAt:null,title:'Sunday worship',description:'Welcome',policy:{autoStart:false,autoEnd:true,autoPublish:true},cover:{revision:3,selection:{mode:'auto'},coverState:'waiting'},binding:null,boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'healthy',reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
-const autoStart='Start automatically when verified media arrives'
-const autoPublish='Publish the completed recording automatically'
+const autoStart='Auto-start'
+const autoPublish='Publish recording after the broadcast'
 let current:typeof view,permissions:string[],mutations:Record<string,unknown>[]
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');current=structuredClone(view);permissions=['cms:recordings:read','cms:recordings:write'];mutations=[]})
 function show(list=false){
@@ -50,11 +50,11 @@ it('saves write-only draft metadata without resubmitting an unchanged publishing
  expect(screen.queryByRole('alert')).toBeNull()
  expect(screen.getByRole('checkbox',{name:autoPublish})).toBeDisabled()
  expect(screen.getByRole('checkbox',{name:autoStart})).toBeDisabled()
- expect(screen.getByRole('checkbox',{name:'End automatically when OBS stops'})).toBeDisabled()
+ expect(screen.getByRole('checkbox',{name:'Auto-stop'})).toBeDisabled()
 })
 it('sends an edited safe policy for a write-only draft',async()=>{
  current.policy.autoPublish=false;show();await screen.findByLabelText('Title')
- fireEvent.click(screen.getByRole('checkbox',{name:'End automatically when OBS stops'}));fireEvent.click(screen.getByRole('button',{name:'Save changes'}))
+ fireEvent.click(screen.getByRole('checkbox',{name:'Auto-stop'}));fireEvent.click(screen.getByRole('button',{name:'Save changes'}))
  await waitFor(()=>expect(mutations).toHaveLength(1));expect(mutations[0].policy).toEqual({autoStart:false,autoEnd:false,autoPublish:false});expect(screen.queryByRole('alert')).toBeNull()
 })
 it('creates write-only broadcasts with publishing options disabled and false',async()=>{
