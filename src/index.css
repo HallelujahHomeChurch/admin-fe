@@ -703,6 +703,11 @@ textarea:focus-visible {
   line-height: 1.6;
 }
 
+.bulletin-template-history { margin: 0; padding: 0; list-style: none; }
+.bulletin-template-history li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--color-line); }
+.bulletin-template-history li > div { display: grid; gap: 4px; }
+.bulletin-template-history time { font-size: .85rem; color: var(--color-muted); }
+
 .modal-actions {
   display: flex;
   flex-wrap: wrap;

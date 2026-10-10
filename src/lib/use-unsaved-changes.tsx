@@ -5,7 +5,7 @@ import { useBlocker } from 'react-router-dom'
 import { useLocale } from '../preferences/locale-context'
 
 /** Use once per route; include nested editor drafts in dirty. */
-export function useUnsavedChanges(dirty: boolean) {
+export function useUnsavedChanges(dirty: boolean, busy = false) {
   const { messages } = useLocale()
   const allowNextNavigation = useRef(false)
   const [pending, setPending] = useState<{ action: () => void } | null>(null)
@@ -14,15 +14,19 @@ export function useUnsavedChanges(dirty: boolean) {
       allowNextNavigation.current = false
       return false
     }
-    return dirty && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search || currentLocation.hash !== nextLocation.hash)
+    return (dirty || busy) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search || currentLocation.hash !== nextLocation.hash)
   })
 
   useEffect(() => {
-    if (!dirty) return
+    if (busy && blocker.state === 'blocked') blocker.reset()
+  }, [busy, blocker])
+
+  useEffect(() => {
+    if (!dirty && !busy) return
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  }, [dirty, busy])
 
   function allowNavigation(action: () => void) {
     allowNextNavigation.current = true
@@ -30,6 +34,7 @@ export function useUnsavedChanges(dirty: boolean) {
   }
 
   function confirmDiscard(action: () => void, hasChanges = dirty) {
+    if (busy) return
     if (hasChanges) setPending({ action })
     else action()
   }
@@ -40,7 +45,7 @@ export function useUnsavedChanges(dirty: boolean) {
   }
 
   const dialog = <AlertDialog
-    isOpen={blocker.state === 'blocked' || pending !== null}
+    isOpen={!busy && (blocker.state === 'blocked' || pending !== null)}
     onOpenChange={(open) => { if (!open) cancel() }}
     title={messages.discardChangesTitle}
     description={messages.unsavedChangesDescription}
@@ -48,6 +53,7 @@ export function useUnsavedChanges(dirty: boolean) {
     cancelLabel={messages.keepEditing}
     confirmVariant="danger"
     onConfirm={() => {
+      if (busy) return
       const action = pending?.action
       setPending(null)
       if (blocker.state === 'blocked') blocker.proceed()

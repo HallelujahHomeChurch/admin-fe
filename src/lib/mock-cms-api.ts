@@ -1,6 +1,6 @@
 import {mockBroadcasts} from './mock-broadcasts'
 import type {CmsApi} from './cms-api'
-import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
+import type {StatementNotificationRequest,BulletinTemplateSettings,BulletinTemplateSettingsRevision} from '@hallelujahhomechurch/hhc-web-client'
 import { mockRecordings } from './mock-recordings'
 import { createMockOnlineBulletins } from './mock-online-bulletins'
 import { CmsApiError, type TranslationPreview } from './cms-api'
@@ -137,6 +137,18 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
+  private templateSettings:BulletinTemplateSettings={version:1,visionMission:'遍地華人興起、福音傳到地極',visionFellowship:'共同生活、愛與成全、恩膏傳承',visionCommitment:'宣教主導、靈恩神學、團隊事奉、門徒訓練'}
+  private templateHistory:BulletinTemplateSettingsRevision[]=[{...this.templateSettings,createdBy:'Demo staff',createdAt:new Date().toISOString()}]
+  getBulletinTemplateSettings:CmsApi['getBulletinTemplateSettings']=async()=>structuredClone(this.templateSettings)
+  listBulletinTemplateSettingsRevisions:CmsApi['listBulletinTemplateSettingsRevisions']=async()=>structuredClone(this.templateHistory)
+  saveBulletinTemplateSettings:CmsApi['saveBulletinTemplateSettings']=async(version,input)=>{
+    if(version!==this.templateSettings.version)throw new CmsApiError(412,'version_conflict','Settings changed')
+    const values={visionMission:input.visionMission.trim(),visionFellowship:input.visionFellowship.trim(),visionCommitment:input.visionCommitment.trim()}
+    if(Object.values(values).some(value=>Array.from(value).length<1||Array.from(value).length>64||/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)))throw new CmsApiError(400,'invalid_request','Invalid settings')
+    this.templateSettings={version:version+1,...values}
+    this.templateHistory=[{...this.templateSettings,createdBy:'Demo staff',createdAt:new Date().toISOString()},...this.templateHistory].slice(0,50)
+    return structuredClone(this.templateSettings)
+  }
   readonly onlineBulletins = createMockOnlineBulletins(id => structuredClone(bulletins.find(issue=>issue.id===id)!))
   private retentionPolicy = {retentionDays:30,revision:1,activatedAt:null as string|null}
   getRecordingRetentionPolicy: CmsApi['getRecordingRetentionPolicy'] = async () => ({...this.retentionPolicy})
