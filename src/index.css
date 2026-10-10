@@ -4033,3 +4033,20 @@ textarea:focus-visible {
   .recording-list-page { height: auto; }
   .recording-list-page > .cms-list-frame { flex: none; }
 }
+
+.broadcast-editor .editor-page-header { align-items: start; }
+.broadcast-editor .editor-title-group h1 { white-space: normal; overflow-wrap: anywhere; }
+.broadcast-editor .editor-page-header .toolbar-actions { flex-wrap: wrap; justify-content: flex-end; }
+.broadcast-signal { margin: 0; }
+.broadcast-share { display: grid; gap: 8px; }
+.broadcast-share .toolbar-actions { flex-wrap: wrap; }
+.broadcast-stream-options { margin: 0; padding: 0; border: 0; }
+.broadcast-stream-options legend { margin-bottom: 12px; font-weight: 600; }
+.broadcast-diagnostics, .broadcast-other-actions { border-top: 1px solid var(--color-line); padding-top: 16px; }
+.broadcast-diagnostics summary, .broadcast-other-actions summary { cursor: pointer; color: var(--color-muted); padding-block: 4px; }
+.broadcast-diagnostics summary:focus-visible, .broadcast-other-actions summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
+.broadcast-other-actions > :not(summary) { margin-top: 16px; }
+@media (max-width: 700px) {
+  .broadcast-editor .editor-page-header { grid-template-columns: auto minmax(0, 1fr); }
+  .broadcast-editor .editor-page-header > .toolbar-actions { grid-column: 1 / -1; }
+}

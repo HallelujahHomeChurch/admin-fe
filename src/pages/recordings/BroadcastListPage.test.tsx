@@ -29,3 +29,17 @@ it('keeps the empty state hidden during loading and allows cancelling an untouch
  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
  expect(api.createBroadcast).not.toHaveBeenCalled()
 })
+
+it('reuses details with a new identity, defaults thumbnail and no publishing escalation',async()=>{
+ api.listBroadcasts.mockResolvedValue({items:[{recordingId:'old',title:'Last service',description:'Welcome',scheduledAt:'2026-10-01T01:00:00Z',phase:'archived',policy:{autoStart:true,autoEnd:true,autoPublish:true},cover:{selection:{mode:'custom',uploadId:'old-private-upload'}},binding:{captureId:'old-capture'}}],nextCursor:null})
+ api.createBroadcast.mockReset().mockResolvedValue({broadcast:{recordingId:'created'}})
+ const router=createMemoryRouter([{path:'/content/broadcasts',element:<LocaleProvider><BroadcastListPage/></LocaleProvider>},{path:'/content/broadcasts/:id',element:<p>Control room</p>}],{initialEntries:['/content/broadcasts']})
+ render(<RouterProvider router={router}/>)
+ fireEvent.click(await screen.findByRole('button',{name:'Reuse details'}))
+ expect(screen.getByLabelText('Title')).toHaveValue('Last service')
+ expect(screen.getByLabelText('Scheduled time')).toHaveValue('')
+ fireEvent.click(screen.getByRole('button',{name:'Create broadcast'}))
+ await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts/created'))
+ const input=api.createBroadcast.mock.calls[0][0]
+ expect(input).toEqual({operationKey:expect.any(String),title:'Last service',description:'Welcome',scheduledAt:null,policy:{autoStart:false,autoEnd:true,autoPublish:false}})
+})
