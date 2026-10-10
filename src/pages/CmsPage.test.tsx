@@ -1,5 +1,5 @@
 import { ToastProvider } from '@hallelujahhomechurch/ui'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -7,7 +7,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../preferences/locale-context'
 import { CmsPage } from './CmsPage'
 
-const cmsApi = vi.hoisted(() => ({ listBulletins: vi.fn(), createBulletin: vi.fn() }))
+const cmsApi = vi.hoisted(() => ({ listBulletins: vi.fn(), createBulletin: vi.fn(), getBulletinTemplateSettings: vi.fn(), saveBulletinTemplateSettings: vi.fn() }))
 vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ cmsApi, profile: { permissions: ['cms:bulletins:write'] } }) }))
 
 function mount() {
@@ -15,7 +15,7 @@ function mount() {
     { path: '/content/bulletins', element: <CmsPage /> },
     { path: '/content/bulletins/:id', element: <h1>Saved issue</h1> },
     { path: '/elsewhere', element: <h1>Other page</h1> },
-  ], { initialEntries: ['/content/bulletins'] })
+  ], { initialEntries: ['/elsewhere', '/content/bulletins'], initialIndex: 1 })
   render(<LocaleProvider><ToastProvider dismissLabel="Close"><RouterProvider router={router} /></ToastProvider></LocaleProvider>)
   return router
 }
@@ -24,6 +24,28 @@ beforeEach(() => {
   document.cookie = 'hhc_admin_locale=en; Path=/'
   cmsApi.listBulletins.mockReset().mockResolvedValue({ data: [], meta: { total: 0 } })
   cmsApi.createBulletin.mockReset().mockResolvedValue({ id: 'issue-new' })
+  cmsApi.getBulletinTemplateSettings.mockReset().mockResolvedValue({version:7,visionMission:'Mission',visionFellowship:'Fellowship',visionCommitment:'Commitment'})
+  cmsApi.saveBulletinTemplateSettings.mockReset()
+})
+
+it('cannot discard a pending settings save through browser Back',async()=>{
+  let finish!:(value:unknown)=>void
+  cmsApi.saveBulletinTemplateSettings.mockImplementation(()=>new Promise(resolve=>{finish=resolve}))
+  const router=mount()
+  await userEvent.click(screen.getByRole('button',{name:'Shared cover settings'}))
+  const input=await screen.findByRole('textbox',{name:'Vision and mission'})
+  await waitFor(()=>expect(input).toHaveValue('Mission'))
+  await userEvent.type(input,' changed')
+  await userEvent.click(screen.getByRole('button',{name:'Save settings'}))
+  await act(async()=>{void router.navigate(-1)})
+  if(screen.queryByRole('button',{name:'Discard changes'})) await userEvent.click(screen.getByRole('button',{name:'Discard changes'}))
+  expect(router.state.location.pathname).toBe('/content/bulletins')
+  expect(screen.getByRole('dialog',{name:'Shared cover settings'})).toBeInTheDocument()
+  expect(cmsApi.saveBulletinTemplateSettings).toHaveBeenCalledTimes(1)
+  expect(cmsApi.saveBulletinTemplateSettings.mock.calls[0]![2].aborted).toBe(false)
+  await act(async()=>finish({version:8,visionMission:'Mission changed',visionFellowship:'Fellowship',visionCommitment:'Commitment'}))
+  await act(async()=>{void router.navigate(-1)})
+  expect(await screen.findByRole('heading',{name:'Other page'})).toBeInTheDocument()
 })
 
 async function openDraft() {

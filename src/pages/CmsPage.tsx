@@ -9,6 +9,7 @@ import type { BulletinIssue, BulletinStatus } from '../lib/cms-api'
 import { useUnsavedChanges } from '../lib/use-unsaved-changes'
 import { useLocale } from '../preferences/locale-context'
 import { isBulletinEdition } from '../preferences/preferences'
+import {BulletinTemplateSettings} from './bulletins/BulletinTemplateSettings'
 
 const DEFAULT_PAGE_SIZE = 20
 const PAGE_SIZES = [20, 50, 100]
@@ -40,7 +41,10 @@ export function CmsPage() {
   const [issueDate, setIssueDate] = useState<string | null>(null)
   const [issueNumber, setIssueNumber] = useState('')
   const [isSaving, setSaving] = useState(false)
-  const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(isCreateOpen && (issueDate !== null || issueNumber !== ''))
+  const [settingsDirty,setSettingsDirty]=useState(false)
+  const [settingsBusy,setSettingsBusy]=useState(false)
+  const settingsStateChange=useCallback((dirty:boolean,busy:boolean)=>{setSettingsDirty(dirty);setSettingsBusy(busy)},[])
+  const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(settingsDirty || (isCreateOpen && (issueDate !== null || issueNumber !== '')),settingsBusy)
   function closeCreate() {
     if (isSaving) return
     confirmDiscard(() => { setCreateOpen(false); setIssueDate(null); setIssueNumber('') })
@@ -114,7 +118,7 @@ export function CmsPage() {
       <div className="list-toolbar"><div className="toolbar-left">
         <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...bulletinStatuses.map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })} />
         <Select label={messages.rowsPerPage} hideLabel items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))} selectedKey={String(pageSize)} onSelectionChange={(key) => updateSearchParams({ pageSize: Number(key), page: 1 })} />
-      </div><div className="toolbar-actions">{canInvestigate ? <Button aria-label={messages.investigate} className="mobile-icon-action" variant="secondary" onPress={() => navigate('/content/bulletins/investigations')}><ScanSearch size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.investigate}</span></Button> : null}{canWrite ? <Button aria-label={messages.createIssue} className="mobile-icon-action" onPress={() => setCreateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}</div></div>
+      </div><div className="toolbar-actions"><BulletinTemplateSettings onDirtyChange={settingsStateChange} confirmDiscard={confirmDiscard}/>{canInvestigate ? <Button aria-label={messages.investigate} className="mobile-icon-action" variant="secondary" onPress={() => navigate('/content/bulletins/investigations')}><ScanSearch size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.investigate}</span></Button> : null}{canWrite ? <Button aria-label={messages.createIssue} className="mobile-icon-action" onPress={() => setCreateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}</div></div>
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
       <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.issues}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
         <table className="data-table" aria-busy={isLoading}><thead><tr><SortableColumnHeader direction={sort === 'issueNumber' ? direction : undefined} onSort={() => changeSort('issueNumber', 'desc')}>{messages.issueNumber}</SortableColumnHeader><SortableColumnHeader direction={sort === 'date' ? direction : undefined} onSort={() => changeSort('date', 'desc')}>{messages.date}</SortableColumnHeader><SortableColumnHeader direction={sort === 'title' ? direction : undefined} onSort={() => changeSort('title')}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort === 'languages' ? direction : undefined} onSort={() => changeSort('languages', 'desc')}>{messages.languages}</SortableColumnHeader><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updated' ? direction : undefined} onSort={() => changeSort('updated', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead><tbody>
