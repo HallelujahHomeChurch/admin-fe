@@ -114,12 +114,22 @@ describe('weekly bulletin routes', () => {
   })
 
   it('links to the independent Online editor and preserves metadata editing with Online history',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1739})
     cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:3,documentId:'online-1',publishedRevision:1,local:{revision:2},metadataSyncPending:true})
     renderDetail()
     expect((await screen.findByRole('button',{name:'Online reading'})).className).toBe(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}).className)
     await waitFor(()=>expect(screen.getByRole('button',{name:'Remove'})).toBeDisabled())
     expect(screen.getByRole('textbox',{name:'Issue number'})).toBeEnabled()
     expect(screen.getByRole('button',{name:'Delete'})).toBeDisabled()
+  })
+
+  it.each([1738,1739,undefined])('only offers online reading from issue 1739: %s',async(number)=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:number})
+    renderDetail()
+    const row=await editionRow('General bulletin','繁體中文')
+    if(number===1739)expect(within(row).getByRole('button',{name:'Online reading'})).toBeInTheDocument()
+    else expect(within(row).queryByRole('button',{name:'Online reading'})).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'})).toBeEnabled()
   })
 
   it('shows the investigate action immediately left of create only with investigate access', async () => {
