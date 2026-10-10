@@ -24,3 +24,15 @@ Simplified editor.
 Temporary packed SDK is local verification only; replace it with the published
 version before commit/CI/release. Existing shared settings changes arrive by rebase
 after their own independent delivery gate.
+
+## Verification ledger
+
+The one whole-branch review found a stale cursor on reopen after a first-page
+failure. The new regression failed before clearing the cursor and passes after
+the one-line fix. Related rule/detail/guidance/mock tests pass (57 tests); the full
+unchanged five-second suite passes (111 files, 1134 tests). Lint, production build,
+cache/concurrency/release policy and diff checks pass. Shared-settings integration
+preserves the existing navigation guard and blocks navigation during rule writes.
+The isolated mock was checked at narrow width; no horizontal dialog overflow
+remains. Browser screenshots timed out, so pixel/physical-device acceptance is
+not claimed. Registry SDK 1.0.60, required remote CI and live delivery remain gates.

@@ -15,7 +15,7 @@ const en={title:'Conversion rules',hint:'Verified corrections apply to future dr
 const hant:typeof en={title:'轉換規則',hint:'已驗證修正只套用後續草稿；既有週報不變。',empty:'尚未累積已確認修正。',loading:'載入中…',more:'載入更多',back:'全部規則',close:'關閉',reload:'重新載入',disable:'停用',restore:'恢復自動套用',sources:'學習來源',history:'版本紀錄',version:'版本',issue:'期',count:'期已確認',pending:'待累積',active:'自動套用',conflicted:'判斷衝突',disabled:'已停用',limited:'至少兩期一致的修正，才會自動套用；衝突需人工核對。',conflict:'規則已被更新，請重新載入後再選擇。',error:'無法載入規則，請重試。',saveError:'無法更新規則，請重新載入後再選擇。',historyError:'規則已更新，但紀錄未能載入，請重新載入。'}
 const hans=Object.fromEntries(Object.entries(hant).map(([key,value])=>[key,tw2s(value)])) as typeof en
 
-export function BulletinLearningRules() {
+export function BulletinLearningRules({onBusyChange}:{onBusyChange?:(busy:boolean)=>void}) {
  const {cmsApi,profile}=useAuth(),{locale}=useLocale(),labels=useOnlineCopy(),c=locale==='en'?en:locale==='zh-Hans'?hans:hant
  const canWrite=hasPermission(profile,'cms:bulletins:write')
  const [open,setOpen]=useState(false),[selected,setSelected]=useState(''),[reload,setReload]=useState(0)
@@ -24,6 +24,8 @@ export function BulletinLearningRules() {
  const [error,setError]=useState<'load'|'conflict'|'save'|'history'|null>(null)
  const read=useRef<AbortController|null>(null),operation=useRef<AbortController|null>(null)
  useEffect(()=>()=>{read.current?.abort();operation.current?.abort()},[])
+ useEffect(()=>{onBusyChange?.(busy)},[busy,onBusyChange])
+ useEffect(()=>()=>onBusyChange?.(false),[onBusyChange])
  useEffect(()=>{
   if(!open)return
   const controller=new AbortController();read.current=controller;setLoading(true);setError(null);setDetail(null)
@@ -54,7 +56,7 @@ export function BulletinLearningRules() {
  }
  const badge=(rule:BulletinLearningRule)=><StatusBadge tone={rule.status==='active'?'success':rule.status==='conflicted'?'warning':'neutral'}>{c[rule.status]}</StatusBadge>
  return <>
-  <Button variant="secondary" className="mobile-icon-action" aria-label={c.title} onPress={()=>{setSelected('');setItems([]);setOpen(true)}}><BookCheck size={17} aria-hidden="true"/><span className="mobile-action-label">{c.title}</span></Button>
+  <Button variant="secondary" className="mobile-icon-action" aria-label={c.title} onPress={()=>{setSelected('');setItems([]);setCursor(undefined);setOpen(true)}}><BookCheck size={17} aria-hidden="true"/><span className="mobile-action-label">{c.title}</span></Button>
   <Modal isOpen={open} onOpenChange={value=>{if(!value)close()}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container bulletin-learning-container" placement="center"><Modal.Dialog className="modal-dialog bulletin-learning-dialog">
    <Modal.Header><Modal.Heading>{c.title}</Modal.Heading></Modal.Header>
    <Modal.Body className="modal-form-grid">

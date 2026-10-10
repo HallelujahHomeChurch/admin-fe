@@ -138,7 +138,7 @@ describe('weekly bulletin routes', () => {
 
     await screen.findByRole('link', {name: /view bulletin/i})
     const actions = screen.getByRole('button', {name: 'Investigate'}).parentElement!
-    expect(within(actions).getAllByRole('button').map((button) => button.textContent)).toEqual(['Shared cover settings', 'Investigate', 'Create'])
+    expect(within(actions).getAllByRole('button').map((button) => button.textContent)).toEqual(['Shared cover settings', 'Conversion rules', 'Investigate', 'Create'])
     expect(screen.getByRole('button', {name: 'Investigate'}).querySelector('svg')).not.toBeNull()
   })
 

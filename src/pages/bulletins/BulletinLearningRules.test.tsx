@@ -77,3 +77,14 @@ it('aborts reads on close and does not display an obsolete detail after reopenin
  await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await screen.findByRole('button',{name:rule.title})
  expect(screen.queryByRole('heading',{name:'學習來源'})).not.toBeInTheDocument()
 })
+
+it('cannot skip page one after reopening and failing its initial read',async()=>{
+ const api=setup()
+ api.listBulletinLearningRules.mockResolvedValueOnce({items:[rule],nextCursor:rule.signature}).mockRejectedValueOnce(new TypeError('Offline')).mockResolvedValue({items:[rule],nextCursor:rule.signature})
+ await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await screen.findByRole('button',{name:'載入更多'})
+ await userEvent.click(screen.getByRole('button',{name:'關閉'}))
+ await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await screen.findByRole('alert')
+ expect(screen.queryByRole('button',{name:'載入更多'})).not.toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button',{name:'重新載入'}));await screen.findByRole('button',{name:'載入更多'})
+ expect(api.listBulletinLearningRules).toHaveBeenLastCalledWith(undefined,expect.any(AbortSignal))
+})
