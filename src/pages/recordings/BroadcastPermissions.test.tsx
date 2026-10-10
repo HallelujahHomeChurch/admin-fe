@@ -60,7 +60,7 @@ it('sends an edited safe policy for a write-only draft',async()=>{
 it('creates write-only broadcasts with publishing options disabled and false',async()=>{
  const router=show(true);fireEvent.click(await screen.findByRole('button',{name:'Create broadcast'}));fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Draft'}})
  expect(screen.getByRole('checkbox',{name:autoStart})).toBeDisabled();expect(screen.getByRole('checkbox',{name:autoPublish})).toBeDisabled();expect(screen.getByRole('checkbox',{name:autoPublish})).not.toBeChecked()
- fireEvent.click(screen.getAllByRole('button',{name:'Create broadcast'})[1]);await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts/r1'))
+ fireEvent.click(screen.getByRole('button',{name:'Create broadcast'}));await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts/r1'))
  expect(mutations[0].policy).toEqual({autoStart:false,autoEnd:true,autoPublish:false})
 })
 it('allows staff with both permissions to edit announced metadata and thumbnail selection',async()=>{

@@ -3,6 +3,7 @@ import {HhcWebApiError,type BroadcastView,type BroadcastMutationResult,type Broa
 import {useEffect,useMemo,useRef,useState} from 'react'
 import Hls from 'hls.js'
 import {previewMediaUrls} from './broadcast-preview'
+import {ArrowLeft} from 'lucide-react'
 import {Link,useParams} from 'react-router-dom'
 import {useAuth} from '../../auth/auth-context'
 import {hasPermission} from '../../lib/access-control'
@@ -51,8 +52,8 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
  if(!broadcast)return <section className="page-stack"><h1>{t.title}</h1><p role={error?'alert':'status'}>{error||t.loading}</p>{error?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}</section>
  const terminal=['cancelled','failed','archived'].includes(broadcast.phase),controlsDisabled=Boolean(busy)||conflict||terminal,disabled=!canWrite||controlsDisabled||broadcast.announced&&!canPublish
  const unconfirmed=broadcast.phase==='start_pending'&&broadcast.pendingCommand&&now-Date.parse(broadcast.pendingCommand.requestedAt)>=60000
- return <section className="page-stack recording-editor">{unsaved.dialog}
-  <header className="editor-page-header"><h1>{t.title}</h1><StatusBadge tone={broadcast.phase==='live'||broadcast.phase==='end_pending'?'success':'neutral'}>{phases[broadcast.phase]}</StatusBadge><Link to="/content/broadcasts">{t.list}</Link></header>
+ return <section className="page-stack recording-editor broadcast-editor">{unsaved.dialog}
+  <header className="editor-page-header"><Link className="icon-button" aria-label={t.list} to="/content/broadcasts"><ArrowLeft size={20}/></Link><div className="editor-title-group"><h1>{t.title}</h1><StatusBadge tone={broadcast.phase==='live'||broadcast.phase==='end_pending'?'success':'neutral'}>{phases[broadcast.phase]}</StatusBadge></div></header>
   {error?<div className="error-notice" role="alert">{error}<Button size="sm" variant="outline" onPress={()=>unsaved.confirmDiscard(()=>{setConflict(false);setError('');intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button></div>:null}
   {broadcast.phase==='start_pending'?<p role="status">{t.pending}</p>:null}{broadcast.phase==='end_pending'?<p role="status">{t.ending}</p>:null}
   {['live','end_pending','processing'].includes(broadcast.phase)?<p>{t.obs}</p>:null}
@@ -65,10 +66,11 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
    {broadcast.phase==='live'&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}>{t.end}</Button>:null}
    {unconfirmed&&canPublish?<Button isDisabled={controlsDisabled} onPress={()=>void mutate('cancel-start',(input,signal)=>cmsApi.cancelBroadcastCommand(recordingId,broadcast.pendingCommand!.commandId,input,signal))}>{t.cancelStart}</Button>:null}
    {['draft','scheduled','preview','start_pending'].includes(broadcast.phase)&&canPublish?<AlertDialog trigger={<Button variant="danger" isDisabled={disabled}>{t.cancel}</Button>} title={t.cancel} description={title} confirmLabel={t.cancel} cancelLabel={locale==='en'?'Keep broadcast':'保留場次'} onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null}
-   <Link className="table-row-action" to={`/content/recordings/${recordingId}`}>{t.recording}</Link>
+   <Link className="broadcast-recording-link" to={`/content/recordings/${recordingId}`}>{t.recording}</Link>
   </div>
-  {['live','start_pending','end_pending'].includes(broadcast.phase)&&canPublish?<section className="modal-form-grid"><TextField value={reason} onChange={value=>{setReason(value);intents.current.delete('emergency')}} isDisabled={Boolean(busy)}><Label>{t.reason}</Label><Input maxLength={500}/></TextField><AlertDialog trigger={<Button variant="danger" isDisabled={Boolean(busy)||!reason.trim()}>{t.emergency}</Button>} title={t.emergency} description={locale==='en'?'Blocks new media immediately. Already buffered video cannot be recalled. OBS continues recording.':'立即阻擋新媒體請求，已緩衝內容無法撤回。OBS 繼續收錄。'} confirmLabel={t.emergency} cancelLabel={locale==='en'?'Cancel':'取消'} onConfirm={()=>mutate('emergency',(input,signal)=>cmsApi.emergencyCloseBroadcast(recordingId,{...input,reason:input.reason!},signal),{reason:reason.trim()})}/></section>:null}
-  <div className="modal-form-grid">
+  <div className="recording-editor-grid"><section className="bulletin-editor-section broadcast-monitor">  <p className="form-hint broadcast-binding">{broadcast.binding?`${t.bound}: ${broadcast.binding.captureId}`:t.preview}</p><p>{t.health}: {broadcast.health.state==='healthy'?(locale==='en'?'Healthy':'正常'):broadcast.health.state==='waiting'?(locale==='en'?'Waiting for signal':'等待訊號'):broadcast.health.state==='recovering'?(locale==='en'?'Recovering':'恢復中'):broadcast.health.state}</p>{broadcast.health.reason?<p>{broadcast.health.reason}</p>:null}
+  {broadcast.binding?<BroadcastPreview recordingId={recordingId} binding={broadcast.binding} label={t.preview} loadLabel={t.preparePreview} errorLabel={t.error}/>:<div className="broadcast-preview-empty"><p>{t.waiting}</p></div>}
+  {broadcast.announced?<p>{t.share}: <a href={`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`}>{`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`}</a></p>:null}</section><div className="recording-editor-main"><section className="bulletin-editor-section"><h2>{locale==='en'?'Broadcast settings':'直播設定'}</h2><div className="modal-form-grid">
    <TextField isDisabled={disabled} value={title} onChange={value=>{setTitle(value);intents.current.delete('save')}}><Label>{t.name}</Label><Input maxLength={180}/></TextField>
    <label className="operations-field"><span>{t.description}</span><textarea rows={5} disabled={disabled} value={description} maxLength={5000} onChange={event=>{setDescription(event.target.value);intents.current.delete('save')}}/></label>
    <TextField isDisabled={disabled||Boolean(broadcast.binding)} value={scheduledAt?toLocal(scheduledAt):''} onChange={value=>{setScheduledAt(value?new Date(value).toISOString():'');intents.current.delete('save')}}><Label>{t.schedule}</Label><Input type="datetime-local"/></TextField>
@@ -76,10 +78,10 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
    {policy.autoStart?<p className="form-hint">{t.autoWarning}</p>:null}{broadcast.binding?<p className="form-hint">{t.locked}</p>:null}
    <Button isPending={busy==='save'} isDisabled={disabled||!metadataDirty||!title.trim()||[...title.trim()].length>180||[...description].length>5000} onPress={()=>void mutate('save',(input,signal)=>cmsApi.updateBroadcast(recordingId,input,signal),{title:title.trim(),description,scheduledAt:scheduledAt||null,...(!broadcast.binding&&policyChanged?{policy}:{})})}>{t.save}</Button>
   </div>
-  <LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={locale==='en'?'Broadcast thumbnail':'場次縮圖'} disabled={!canPublish||controlsDisabled} onDirtyChange={setCoverDirty}/>
-  <p>{broadcast.binding?`${t.bound}: ${broadcast.binding.captureId}`:t.waiting}</p><p>{t.health}: {broadcast.health.state}</p>{broadcast.health.reason?<p>{broadcast.health.reason}</p>:null}
-  {broadcast.binding?<BroadcastPreview recordingId={recordingId} binding={broadcast.binding} label={t.preview} loadLabel={t.preparePreview} errorLabel={t.error}/>:null}
-  {broadcast.announced?<p>{t.share}: <a href={`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`}>{`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`}</a></p>:null}
+  </section><section className="bulletin-editor-section"><LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={locale==='en'?'Broadcast thumbnail':'場次縮圖'} disabled={!canPublish||controlsDisabled} onDirtyChange={setCoverDirty}/></section></div></div>
+  {['live','start_pending','end_pending'].includes(broadcast.phase)&&canPublish?<section className="modal-form-grid"><TextField value={reason} onChange={value=>{setReason(value);intents.current.delete('emergency')}} isDisabled={Boolean(busy)}><Label>{t.reason}</Label><Input maxLength={500}/></TextField><AlertDialog trigger={<Button variant="danger" isDisabled={Boolean(busy)||!reason.trim()}>{t.emergency}</Button>} title={t.emergency} description={locale==='en'?'Blocks new media immediately. Already buffered video cannot be recalled. OBS continues recording.':'立即阻擋新媒體請求，已緩衝內容無法撤回。OBS 繼續收錄。'} confirmLabel={t.emergency} cancelLabel={locale==='en'?'Cancel':'取消'} onConfirm={()=>mutate('emergency',(input,signal)=>cmsApi.emergencyCloseBroadcast(recordingId,{...input,reason:input.reason!},signal),{reason:reason.trim()})}/></section>:null}
+
+
 
  </section>
 }
@@ -104,5 +106,5 @@ function BroadcastPreview({recordingId,binding,label,loadLabel,errorLabel}:{reco
   hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal)setError(true)})
   return()=>hls.destroy()
  },[url])
- return <section><h2>{label}</h2><Button variant="secondary" onPress={()=>setLoad(v=>v+1)}>{loadLabel}</Button>{url?<video ref={videoRef} controls muted autoPlay playsInline crossOrigin="use-credentials" aria-label={label} style={{width:'100%',aspectRatio:'16/9'}}/>:null}{error?<p role="alert">{errorLabel}</p>:null}</section>
+ return <section className="broadcast-preview"><h2>{label}</h2><Button variant="secondary" onPress={()=>setLoad(v=>v+1)}>{loadLabel}</Button>{url?<video ref={videoRef} controls muted autoPlay playsInline crossOrigin="use-credentials" aria-label={label} style={{width:'100%',aspectRatio:'16/9'}}/>:null}{error?<p role="alert">{errorLabel}</p>:null}</section>
 }
