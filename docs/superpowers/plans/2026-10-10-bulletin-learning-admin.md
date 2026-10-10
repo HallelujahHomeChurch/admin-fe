@@ -35,4 +35,11 @@ cache/concurrency/release policy and diff checks pass. Shared-settings integrati
 preserves the existing navigation guard and blocks navigation during rule writes.
 The isolated mock was checked at narrow width; no horizontal dialog overflow
 remains. Browser screenshots timed out, so pixel/physical-device acceptance is
-not claimed. Registry SDK 1.0.60, required remote CI and live delivery remain gates.
+not claimed.
+
+After the approved issue-floor PR #221, this branch was rebased onto its merged
+main without changing reviewed rule logic. Registry SDK 1.0.60 is now published
+from the exact approved tag/merge commit; package and lockfile use that version,
+not either temporary local tarball. Fresh final verification passes all 111 files
+and 1,137 tests, lint, production build, cache/concurrency/release policies and
+diff checks. Required remote CI and live delivery remain separate gates.
