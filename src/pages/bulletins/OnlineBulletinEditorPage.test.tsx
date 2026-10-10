@@ -1,4 +1,4 @@
-import {render,screen,fireEvent,waitFor,within} from '@testing-library/react'
+import {act,render,screen,fireEvent,waitFor,within} from '@testing-library/react'
 import {beforeEach,describe,it,expect,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider,Link} from 'react-router-dom'
 import {BULLETIN_RENDERER_V1_DIGEST} from '@hallelujahhomechurch/ui'
@@ -17,8 +17,47 @@ const block=newBlock();block.sentences[0]!.spans[0]!.text='Original paragraph'
 const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1740,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
 const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
+async function openEditing(){fireEvent.click(await screen.findByRole('tab',{name:'Content editing'}));return findTextEditor('Original paragraph')}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('opens pending checks first with their source page aligned',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),confirmed:false,local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_body_kind',componentId:'body',sourcePage:7,blocking:true}]}})
+    renderPage()
+    expect(await screen.findByRole('tab',{name:'Issue review'})).toHaveAttribute('aria-selected','true')
+    expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','7')
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+    expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
+  })
+  it('opens editing for confirmed findings rather than treating them as pending',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),confirmed:true,local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_font_role',componentId:'body',blocking:true}]}})
+    renderPage()
+    await findTextEditor('Original paragraph')
+    expect(screen.getByRole('tab',{name:'Content editing'})).toHaveAttribute('aria-selected','true')
+  })
+  it('does not invent source correspondence for an unlocated check',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),local:{...structuredClone(state.local!),reviewIssues:[{code:'unmapped_fixed_template',blocking:true}]}})
+    renderPage()
+    expect(await screen.findByRole('tab',{name:'Issue review'})).toHaveAttribute('aria-selected','true')
+    expect(screen.getByText('Shared preview')).not.toHaveAttribute('data-source-page')
+  })
+  it('keeps the operator in editing after a background job refresh',async()=>{
+    const next={...structuredClone(state),local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_body_kind',componentId:'body',blocking:true}]},layout:{id:'job',status:'validating' as const,attempts:1,errorCode:''}}
+    let finishRefresh:(value:OnlineBulletinState)=>void=()=>{throw new Error('poll not started')}
+    let sourceReads=0
+    api.getOnlineBulletinState.mockImplementation(edition=>{
+      if(edition.contentLocale==='zh-Hans')return Promise.resolve({...structuredClone(state),contentLocale:'zh-Hans',local:null})
+      if(++sourceReads===1)return Promise.resolve(next)
+      return new Promise<OnlineBulletinState>(resolve=>{finishRefresh=resolve})
+    })
+    renderPage()
+    expect(await screen.findByRole('tab',{name:'Issue review'})).toHaveAttribute('aria-selected','true')
+    await waitFor(()=>expect(sourceReads).toBe(2))
+    await openEditing()
+    await act(async()=>finishRefresh({...next,layout:state.layout}))
+    expect(screen.getByRole('tab',{name:'Content editing'})).toHaveAttribute('aria-selected','true')
+    expect(textEditor('Original paragraph')).toBeVisible()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
   it.each([
     ['unsupported_source','The PDF could not be parsed'],
     ['source_limit','The PDF exceeds the extraction limits'],
@@ -99,7 +138,7 @@ describe('online bulletin editor',()=>{
     const next=structuredClone(state)
     next.layout={id:'job',status:'failed',attempts:3,errorCode:'layout_validation_failed',reviewIssues:[{code:'layout_validation_failed',componentId:'body',blockId:block.id,sentenceId:block.sentences[0]!.id,sourcePage:1,blocking:true}]}
     api.getOnlineBulletinState.mockResolvedValue(next)
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
     expect(screen.getByRole('button',{name:'Confirm reviewed version'})).toBeDisabled()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
@@ -126,7 +165,7 @@ describe('online bulletin editor',()=>{
     if(rendererVersion==='v7')Object.assign(candidate.layoutManifest,{rendererVersion,rendererArtifactSha256:'cc55a5bd97412c64f90205f1cf8d9c27530d9fb2fedf2cd5b2e23a2435152c85'})
     if(rendererVersion==='v8')Object.assign(candidate.layoutManifest,{rendererVersion,rendererArtifactSha256:'646c849b47e87cc3607abccd3e92ad60a432bc55d8b1835f97c5b34ca2793c66'})
     api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',revision:2,document:candidate,reviewIssues:next.extraction.reviewIssues,canonicalMetadata:state.canonicalMetadata})
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     expect(screen.getByText(/Current draft findings: 1/)).toHaveTextContent('New extraction findings: 1')
     fireEvent.click(screen.getByRole('button',{name:'Review new extraction'}))
     expect(await screen.findByText('Read-only revision · v2')).toBeVisible()
@@ -159,7 +198,7 @@ describe('online bulletin editor',()=>{
     body.bodySection.blocks[0]!.sentences[0]={...body.bodySection.blocks[0]!.sentences[0]!,source:{page:7,box:{x:.1,y:.1,width:.8,height:.1}}}
     api.getOnlineBulletinState.mockResolvedValue(next)
     api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',revision:1,document:original})
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
     expect(await screen.findByText(/Source pages: 7/)).toBeVisible()
     expect(api.getOnlineBulletinRevision).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},1,expect.any(AbortSignal))
@@ -192,7 +231,7 @@ describe('online bulletin editor',()=>{
     const next=structuredClone(state)
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true}]
     api.getOnlineBulletinState.mockResolvedValue(next)
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     fireEvent.click(screen.getByRole('button',{name:'Remove Paragraph 1'}))
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Remove'}))
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
@@ -209,7 +248,7 @@ describe('online bulletin editor',()=>{
     body.bodySection.blocks[0]!.sentences[0]={...body.bodySection.blocks[0]!.sentences[0]!,source:{page:7,box:{x:.1,y:.1,width:.8,height:.1}}}
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true}]
     api.getOnlineBulletinState.mockResolvedValue(next)
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     replaceEditorText(textEditor('Original paragraph'),'Corrected paragraph')
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
     fireEvent.click(screen.getByText('Content',{selector:'summary'}))
@@ -225,7 +264,7 @@ describe('online bulletin editor',()=>{
     next.local!.document.sourcePageCount=8
     next.local!.reviewIssues=[{code:'unknown_source_image',sourcePage:7,blocking:true}]
     api.getOnlineBulletinState.mockResolvedValue(next)
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
     fireEvent.click(await screen.findByRole('button',{name:'Original PDF'}))
     expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','7')
@@ -246,7 +285,7 @@ describe('online bulletin editor',()=>{
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'cover',blocking:true}]
     api.getOnlineBulletinState.mockResolvedValue(next)
     renderPage()
-    const input=await findTextEditor('Original paragraph')
+    const input=await openEditing()
     input.closest('details')!.open=false
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
     fireEvent.click(await screen.findByRole('button',{name:'Locate content'}))
@@ -257,7 +296,7 @@ describe('online bulletin editor',()=>{
     const next=structuredClone(state)
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,sentenceId:block.sentences[0]!.id,blocking:true}]
     api.getOnlineBulletinState.mockResolvedValue(next)
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
     fireEvent.click(await screen.findByRole('button',{name:'Locate content'}))
     await waitFor(()=>expect(textEditor('Original paragraph')).toHaveFocus())

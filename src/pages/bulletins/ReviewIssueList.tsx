@@ -24,9 +24,11 @@ export function ReviewIssueList({issues,document,currentComponents,accepted,onAc
     const component=components.find(component=>component.id===componentId)
     const canLocate=Boolean(component)&&(!(issue.blockId||issue.sentenceId)||evidence.length>0)
     const title=component?.type==='bodySection'?blockText(component.bodySection.title):component?c[component.type]:issue.sourcePage?c.original:c.systemIssue
+    const guidance=c[`hint_${issue.code}` as keyof typeof c]
     return <section key={key} className="online-review-issue" tabIndex={-1} data-review-index={index} data-reviewed={accepted.has(key)||undefined}>
       <h3>{title}{pages.length>0&&<> · {c.sourcePages}: {pages.join(', ')}</>}</h3>
       {issue.code==='fixed_template_text_variant'&&<p>{c.fixedVariantHint}</p>}
+      {guidance&&<p>{guidance}</p>}
       {evidence.length>0&&<details><summary>{c.content}</summary>{evidence.map(entry=><p key={entry.block.id}>{blockText({...entry.block,sentences:entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId)})}</p>)}</details>}
       {(issue.componentId||issue.blockId||issue.sentenceId)&&!canLocate&&<p role="status">{c.locationUnavailable}</p>}
       {canLocate&&onSelect&&<Button size="sm" variant="outline" onPress={()=>onSelect(componentId!,issue.sentenceId,issue.blockId)}>{c.goToIssue}</Button>}

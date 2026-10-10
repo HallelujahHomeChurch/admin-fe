@@ -15,7 +15,7 @@ import {ReviewIssueList} from './ReviewIssueList'
 import {ThreeWayCompare} from './ThreeWayCompare'
 import {PublicationDialog} from './PublicationDialog'
 import {SimplifiedDraftControls} from './SimplifiedDraftControls'
-import {editableComponents,canConfirm,reviewKey,uniqueIssues,compareRecoveredComponents,mergeRecoveredComponents,withSourceEvidence,type Component} from './online-content'
+import {editableComponents,canConfirm,reviewKey,uniqueIssues,compareRecoveredComponents,mergeRecoveredComponents,withSourceEvidence,componentSourcePages,type Component} from './online-content'
 import {useOnlineCopy} from './online-copy'
 import './online-editor.css'
 
@@ -74,6 +74,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const [state,setState]=useState<OnlineBulletinState|null>(null),[content,setContent]=useState<Component[]>([])
   const recoveryIdentity=useMemo<RecoveryIdentity>(()=>({accountId,issueId,series:'general',contentLocale,documentId:state?.documentId??''}),[accountId,issueId,contentLocale,state?.documentId])
   const [selected,setSelected]=useState(''),[mode,setMode]=useState('edit'),[panel,setPanel]=useState('content')
+  const initialWorkspaceChosen=useRef(false)
   const [location,setLocation]=useState<{sentenceId?:string;blockId?:string}>({})
   const [sourcePageRequest,setSourcePageRequest]=useState<{page:number}>()
   const [pollingExpired,setPollingExpired]=useState(false),[pollRetry,setPollRetry]=useState(0)
@@ -100,8 +101,21 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     setSourcePageRequest(undefined)
     setAccepted(new Set(next.confirmed?next.local?.reviewIssues.map(reviewKey):[]))
     setSelected(current=>next.local?.document.components.some(component=>component.id===current)?current:next.local?.document.components[0]?.id??'')
+    if(next.local&&!initialWorkspaceChosen.current){
+      initialWorkspaceChosen.current=true
+      const pending=uniqueIssues([...(next.confirmed?[]:next.local.reviewIssues),...(next.layout?.status==='failed'?next.layout.reviewIssues??[]:[])])
+      setMode(pending.length?'review':'edit')
+      const first=pending[0]
+      if(first?.componentId&&next.local.document.components.some(component=>component.id===first.componentId)){
+        setSelected(first.componentId)
+        setLocation({sentenceId:first.sentenceId,blockId:first.blockId})
+      }
+      const page=first?.sourcePage??(first?.componentId?componentSourcePages(next.local.document,first.componentId)[0]:undefined)
+      if(page)setSourcePageRequest({page})
+    }
   },[])
   useEffect(()=>{
+    initialWorkspaceChosen.current=false
     const controller=new AbortController()
     void api.getOnlineBulletinState(edition,controller.signal).then(next=>{if(controller.signal.aborted)return;replace(next);if(!derived)setRecovery(readOnlineRecovery({accountId,issueId,series:'general',contentLocale,documentId:next.documentId}))}).catch(()=>{if(!controller.signal.aborted)setError('load')})
     return()=>{controller.abort();operation.current?.abort()}
