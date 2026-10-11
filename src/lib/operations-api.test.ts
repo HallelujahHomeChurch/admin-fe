@@ -106,3 +106,20 @@ describe('OperationsApi', () => {
 	expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/members/effective-verification', expect.objectContaining({ body: { accountUserIds: ['account-1', 'account-2'] } }))
   })
 })
+
+it('preserves snapshot idempotency keys and executes only the existing batch without body or key', async () => {
+  const raw = { GET: vi.fn().mockReturnValue(result({})), POST: vi.fn().mockReturnValue(result({})) }
+  const api = new OperationsApi({ raw } as never)
+  const input = { entitlementCode: 'video.meeting-recordings.access' as const, audience: { kind: 'all' as const }, excludedMemberIds: ['excluded'] }
+  await api.getEntitlementBatchOptions()
+  await api.previewEntitlementBatch(input, 'preview-key')
+  await api.getEntitlementBatch('batch-1')
+  await api.listEntitlementBatchItems('batch-1', 'cursor-50')
+  await api.confirmEntitlementBatch('batch-1', 3, 'confirm-key')
+  await api.executeEntitlementBatch('batch-1')
+  expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/options', expect.anything())
+  expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/previews', { body: input, params: { header: { 'Idempotency-Key': 'preview-key' } } })
+  expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/{batchId}/items', expect.objectContaining({ params: { path: { batchId: 'batch-1' }, query: { cursor: 'cursor-50', limit: 50 } } }))
+  expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/{batchId}/confirm', { body: { version: 3 }, params: { path: { batchId: 'batch-1' }, header: { 'Idempotency-Key': 'confirm-key' } } })
+  expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/{batchId}/execute', { params: { path: { batchId: 'batch-1' } } })
+})

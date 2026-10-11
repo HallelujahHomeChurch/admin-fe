@@ -1,3 +1,4 @@
+import { createMockEntitlementBatches, mockBatchMembers } from './mock-entitlement-batches'
 import {mockBroadcasts} from './mock-broadcasts'
 import {createMockBulletinLearning} from './mock-bulletin-learning'
 import type {CmsApi} from './cms-api'
@@ -138,6 +139,13 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
+  private readonly entitlementBatches = createMockEntitlementBatches(() => churchUnits)
+  getEntitlementBatchOptions = this.entitlementBatches.getEntitlementBatchOptions
+  previewEntitlementBatch = this.entitlementBatches.previewEntitlementBatch
+  getEntitlementBatch = this.entitlementBatches.getEntitlementBatch
+  listEntitlementBatchItems = this.entitlementBatches.listEntitlementBatchItems
+  confirmEntitlementBatch = this.entitlementBatches.confirmEntitlementBatch
+  executeEntitlementBatch = this.entitlementBatches.executeEntitlementBatch
   private templateSettings:BulletinTemplateSettings={version:1,visionMission:'遍地華人興起、福音傳到地極',visionFellowship:'共同生活、愛與成全、恩膏傳承',visionCommitment:'宣教主導、靈恩神學、團隊事奉、門徒訓練'}
   private templateHistory:BulletinTemplateSettingsRevision[]=[{...this.templateSettings,createdBy:'Demo staff',createdAt:new Date().toISOString()}]
   getBulletinTemplateSettings:CmsApi['getBulletinTemplateSettings']=async()=>structuredClone(this.templateSettings)
@@ -251,7 +259,12 @@ export class MockCmsApi {
   async createUnitResponsibility(_input: UnitResponsibilityInput, _key: string): Promise<UnitResponsibility> { throw new Error('Mock responsibility creation is unavailable') }
   async revokeUnitResponsibility(_id: string, _version: number): Promise<UnitResponsibility> { throw new Error('Responsibility not found') }
   async resolveMembershipAccount(_email: string, _churchOrgUnitId: string): Promise<AccountReference> { throw new Error('Account not found') }
-  async listMembers(): Promise<MemberView[]> { return [] }
+  async listMembers(params: { q?: string; page?: number; limit?: number; orgUnitId?: string; signal?: AbortSignal } = {}): Promise<MemberView[]> {
+    if (!params.q) return []
+    const values = mockBatchMembers.filter(member => member.account.displayName.toLocaleLowerCase().includes(params.q!.toLocaleLowerCase()))
+    const start = ((params.page ?? 1) - 1) * (params.limit ?? 50)
+    return structuredClone(values.slice(start, start + (params.limit ?? 50)))
+  }
   async listEffectiveVerifiedMemberAccountIDs(): Promise<{ accountUserIds: string[] }> { return { accountUserIds: [] } }
   async getMember(_id: string): Promise<MemberView> { throw new Error('Member not found') }
   async createMemberBatch(_input: MemberBatchInput, _key: string): Promise<MemberBatchResult[]> { return [] }

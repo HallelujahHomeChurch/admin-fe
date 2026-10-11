@@ -1,3 +1,4 @@
+import { EntitlementBatchLink } from '../memberships/EntitlementBatchLink'
 import { AlertDialog, Button, DataTableFrame, Dialog, Field, PaginationBar, SearchableSelect, Select, Switch } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -208,6 +209,7 @@ export function OrgUnitDetailPage() {
       <div className="organization-folder-actions">
         <Select hideLabel label={labels.type} items={folderTypes.map((value) => ({ id: value, label: value === 'unit' ? tableLabels.unit : labels[value] }))} selectedKey={folderTypes.includes(typeFilter) ? typeFilter : 'all'} onSelectionChange={(key) => selectType(String(key) as FolderType)} />
         {canEdit || canEditPolicy || responsibilityTargets.length ? <Button aria-label={labels.manage} variant="outline" onPress={() => unsaved.confirmDiscard(() => { setDraftName(root?.name ?? ''); setDraftEmail(root?.email ?? ''); setDraftParentId(root?.parentId ?? ''); setDraftCodes(root?.inheritsGrantableEntitlements ? root.effectiveGrantableEntitlementCodes ?? [] : root?.grantableEntitlementCodes ?? []); setDraftInherits(root?.inheritsGrantableEntitlements ?? false); setSaveError(''); setEditing(true) })}><Pencil size={16} aria-hidden="true" /></Button> : null}
+        {root?.kind === 'church' ? <EntitlementBatchLink churchId={root.id} /> : null}
         {canAddMember ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/${orgUnitId}/members/new`}><Plus size={16} aria-hidden="true" />{labels.addMember}</Link> : null}
         {canAddUnit ? <Link className="hhc-button hhc-button--primary hhc-button--md" to={`/memberships/organization-units/new?parentId=${root?.id}`}><Plus size={16} aria-hidden="true" />{labels.addUnit}</Link> : null}
       </div>

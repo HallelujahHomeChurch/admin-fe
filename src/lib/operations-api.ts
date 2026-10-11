@@ -43,6 +43,11 @@ export type MeetingDetail = Schemas['MeetingDetail']
 export type MeetingInput = Schemas['MeetingInput']
 export type PublicMeeting = Schemas['PublicMeeting']
 export type MeetingOccurrenceOverrideInput = Schemas['OccurrenceOverrideInput']
+export type EntitlementBatchOptions = Schemas['EntitlementBatchOptions']
+export type EntitlementBatchPreviewInput = Schemas['EntitlementBatchPreviewInput']
+export type EntitlementBatch = Schemas['EntitlementBatch']
+export type EntitlementBatchItemPage = Schemas['EntitlementBatchItemPage']
+export type EntitlementBatchCode = Schemas['EntitlementBatchCode']
 export type OperationsStatusAction = components['parameters']['StatusAction']
 
 export class OperationsApi {
@@ -309,6 +314,40 @@ export class OperationsApi {
   revokeUnitResponsibility(id: string, version: number) {
     return unwrap<UnitResponsibility>(this.client.raw.DELETE('/api/admin/operations/unit-responsibilities/{id}', {
       params: { path: { id }, header: { 'If-Match': versionHeader(version) } },
+    }))
+  }
+
+  getEntitlementBatchOptions(signal?: AbortSignal) {
+    return unwrap<EntitlementBatchOptions>(this.client.raw.GET('/api/admin/operations/entitlement-batches/options', { signal }))
+  }
+
+  previewEntitlementBatch(input: EntitlementBatchPreviewInput, key: string) {
+    return unwrap<EntitlementBatch>(this.client.raw.POST('/api/admin/operations/entitlement-batches/previews', {
+      body: input, params: { header: { 'Idempotency-Key': key } },
+    }))
+  }
+
+  getEntitlementBatch(batchId: string, signal?: AbortSignal) {
+    return unwrap<EntitlementBatch>(this.client.raw.GET('/api/admin/operations/entitlement-batches/{batchId}', {
+      params: { path: { batchId } }, signal,
+    }))
+  }
+
+  listEntitlementBatchItems(batchId: string, cursor?: string, signal?: AbortSignal) {
+    return unwrap<EntitlementBatchItemPage>(this.client.raw.GET('/api/admin/operations/entitlement-batches/{batchId}/items', {
+      params: { path: { batchId }, query: { cursor, limit: 50 } }, signal,
+    }))
+  }
+
+  confirmEntitlementBatch(batchId: string, version: number, key: string) {
+    return unwrap<EntitlementBatch>(this.client.raw.POST('/api/admin/operations/entitlement-batches/{batchId}/confirm', {
+      body: { version }, params: { path: { batchId }, header: { 'Idempotency-Key': key } },
+    }))
+  }
+
+  executeEntitlementBatch(batchId: string) {
+    return unwrap<EntitlementBatch>(this.client.raw.POST('/api/admin/operations/entitlement-batches/{batchId}/execute', {
+      params: { path: { batchId } },
     }))
   }
 

@@ -8,10 +8,11 @@ import { MembershipListPage } from './MembershipListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
-const operationsApi = { listMembers: vi.fn(), listChurchUnits: vi.fn(), listChurchMemberships: vi.fn(), listMembershipRequests: vi.fn(), getMember: vi.fn(), transitionChurchMembership: vi.fn() }
+const operationsApi = { getEntitlementBatchOptions: vi.fn(), listMembers: vi.fn(), listChurchUnits: vi.fn(), listChurchMemberships: vi.fn(), listMembershipRequests: vi.fn(), getMember: vi.fn(), transitionChurchMembership: vi.fn() }
 
 beforeEach(() => {
   vi.resetAllMocks()
+  operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: false, entitlementCodes: [], audienceKinds: [], units: [] })
   operationsApi.listMembers.mockResolvedValue([{ id: 'member-1', accountUserId: 'user-1', account: { accountUserId: 'user-1', email: 'member@example.test', displayName: 'Member' }, version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'membership-1', memberId: 'member-1', churchOrgUnitId: 'unit-1', status: 'active', requestedBy: 'admin-1', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }])
@@ -98,4 +99,10 @@ it('hydrates pending member labels without appending them to the paged roster', 
   expect(screen.queryByRole('link', { name: 'Edit pending@example.test' })).not.toBeInTheDocument()
   await userEvent.click(within(roster).getByRole('button', { name: 'Member' }))
   await waitFor(() => expect(operationsApi.listMembers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, limit: 50, sort: 'displayName', direction: 'asc' })))
+})
+
+it('shows the batch entry only after authoritative grant options allow it', async () => {
+  operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: true, entitlementCodes: ['video.meeting-recordings.access'], audienceKinds: ['all', 'members'], units: [] })
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+  expect(await screen.findByRole('link', { name: 'Batch feature access' })).toHaveAttribute('href', '/memberships/entitlements/batch')
 })

@@ -1,3 +1,4 @@
+import { EntitlementBatchLink } from './EntitlementBatchLink'
 import { AlertDialog, Button, DataTableFrame, PaginationBar, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -99,7 +100,7 @@ export function MembershipListPage() {
 
   return <section className="page-stack cms-list-page membership-list-page">
     <h1 className="sr-only">{labels.title}</h1>
-    <div className="list-toolbar"><span />
+    <div className="list-toolbar"><EntitlementBatchLink />
       {canCreate ? <Link aria-label={labels.create} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/memberships/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.create}</span></Link> : null}
     </div>
     {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}

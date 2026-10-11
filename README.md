@@ -178,3 +178,22 @@ This is intentionally narrower than YouTube's reuse-all-settings action.
 These Admin changes do not alter B1/C1 contracts, OBS commands, segment validation,
 CLI uploads, or feature flags. Preview/real playback, normal-stop boundaries and
 reconnect/DVR behavior still require Windows end-to-end acceptance after release.
+
+## Batch member feature access
+
+`/memberships/entitlements/batch` uses server-projected feature/scope options and
+an immutable preview. The all/church audiences are resolved by Operations;
+search pages only select specific members and exclusions. Bookmark the batch ID
+URL to reload history or continue pending items. Processing history does not
+restore access revoked later. Preview/confirmation retries keep their operation
+identity; execute operates only on that saved batch and stops between requests
+when the page closes.
+
+Mock mode uses 101 synthetic members, including retained, ineligible, changed and
+failed outcomes. The Children's English bulletin fixture loses its first execute
+response after committing progress to exercise same-batch recovery. This is
+local demo behavior, with no real entitlement or account writes.
+
+This change requires a formally published Operations client containing the batch
+contract before release. Pre-merge verification uses a packed local SDK; it does
+not establish package publication or deployment readiness.

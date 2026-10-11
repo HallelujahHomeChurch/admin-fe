@@ -1,0 +1,61 @@
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
+import type { ChurchUnit, EntitlementBatch, EntitlementBatchCode, EntitlementBatchItemPage, EntitlementBatchOptions, EntitlementBatchPreviewInput } from './operations-api'
+
+export const mockBatchMembers = Array.from({ length: 101 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, accountUserId: `demo-${index + 1}`, account: { accountUserId: `demo-${index + 1}`, displayName: `Demo member ${index + 1}`, email: `demo-${index + 1}@example.test` }, version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }))
+const codes: EntitlementBatchCode[] = ['bulletin.general.zh-Hant.access', 'bulletin.general.zh-Hans.access', 'bulletin.general.en.access', 'bulletin.children.zh-Hant.access', 'bulletin.children.en.access', 'video.meeting-recordings.access']
+
+export function createMockEntitlementBatches(units: () => ChurchUnit[]) {
+  const batches = new Map<string, { batch: EntitlementBatch; items: EntitlementBatchItemPage['items'] }>()
+  const previews = new Map<string, { fingerprint: string; id: string }>()
+  const responseLost = new Set<string>()
+  const confirmations = new Map<string, { id: string; version: number }>()
+  function get(id: string) { const value = batches.get(id); if (!value) throw new OperationsApiError(404, 'not_found'); return value }
+  function update(id: string) {
+    const value = get(id); const counts = value.batch.counts
+    Object.assign(counts, { total: value.items.length, pending: 0, granted: 0, alreadyGranted: 0, excluded: 0, ineligible: 0, skippedChanged: 0, failed: 0 })
+    for (const item of value.items) counts[item.status === 'already_granted' ? 'alreadyGranted' : item.status === 'skipped_changed' ? 'skippedChanged' : item.status]++
+    return structuredClone(value.batch)
+  }
+  return {
+    async getEntitlementBatchOptions(_signal?: AbortSignal): Promise<EntitlementBatchOptions> { return { global: true, entitlementCodes: [...codes], audienceKinds: ['all', 'church', 'members'], units: units().filter(unit => unit.status === 'active').map(unit => ({ id: unit.id, kind: unit.kind, name: unit.name, entitlementCodes: [...codes] })) } },
+    async previewEntitlementBatch(input: EntitlementBatchPreviewInput, key: string) {
+      const fingerprint = JSON.stringify(input); const previous = previews.get(key)
+      if (previous) { if (previous.fingerprint !== fingerprint) throw new OperationsApiError(409, 'idempotency_conflict'); return structuredClone(get(previous.id).batch) }
+      if (!codes.includes(input.entitlementCode) || (input.audience.kind === 'church' && !units().some(unit => input.audience.kind === 'church' && unit.id === input.audience.churchOrgUnitId && unit.kind === 'church'))) throw new OperationsApiError(400, 'invalid_input')
+      const chosen = input.audience.kind === 'members' ? mockBatchMembers.filter(member => input.audience.kind === 'members' && input.audience.memberIds.includes(member.id)) : mockBatchMembers
+      const id = crypto.randomUUID()
+      const items: EntitlementBatchItemPage['items'] = chosen.map((member, index) => ({ id: crypto.randomUUID(), memberId: member.id, displayName: member.account.displayName, status: input.excludedMemberIds.includes(member.id) ? 'excluded' : index === 0 ? 'already_granted' : index === 1 ? 'ineligible' : 'pending' }))
+      const batch: EntitlementBatch = { id, version: 1, status: 'preview', entitlementCode: input.entitlementCode, source: 'manual_assignment', audience: structuredClone(input.audience), excludedMemberIds: [...input.excludedMemberIds], createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1800000).toISOString(), counts: { total: items.length, pending: 0, granted: 0, alreadyGranted: 0, excluded: 0, ineligible: 0, skippedChanged: 0, failed: 0 } }
+      batches.set(id, { batch, items }); previews.set(key, { fingerprint, id }); return update(id)
+    },
+    async getEntitlementBatch(id: string, _signal?: AbortSignal) { return structuredClone(get(id).batch) },
+    async listEntitlementBatchItems(id: string, cursor?: string, _signal?: AbortSignal): Promise<EntitlementBatchItemPage> {
+      const value = get(id); const start = Number(cursor ?? 0)
+      if (!Number.isInteger(start) || start < 0) throw new OperationsApiError(400, 'invalid_cursor')
+      return { items: structuredClone(value.items.slice(start, start + 50)), ...(start + 50 < value.items.length ? { nextCursor: String(start + 50) } : {}) }
+    },
+    async confirmEntitlementBatch(id: string, version: number, key: string) {
+      const value = get(id); const previous = confirmations.get(key)
+      if (previous) { if (previous.id !== id || previous.version !== version) throw new OperationsApiError(409, 'idempotency_conflict'); return structuredClone(value.batch) }
+      if (value.batch.status !== 'preview' || value.batch.version !== version) throw new OperationsApiError(409, 'version_conflict')
+      if (Date.parse(value.batch.expiresAt) <= Date.now()) { value.batch.status = 'expired'; throw new OperationsApiError(410, 'expired') }
+      Object.assign(value.batch, { status: 'confirmed', version: version + 1, confirmedAt: new Date().toISOString(), executeUntil: new Date(Date.now() + 86400000).toISOString() }); confirmations.set(key, { id, version }); return structuredClone(value.batch)
+    },
+    async executeEntitlementBatch(id: string) {
+      const value = get(id)
+      if (value.batch.status === 'completed') return structuredClone(value.batch)
+      if (value.batch.status !== 'confirmed') throw new OperationsApiError(409, 'not_confirmed')
+      for (const item of value.items.filter(item => item.status === 'pending').slice(0, 50)) {
+        // Synthetic fixtures include non-retryable changed and failed outcomes; they never call individual grant APIs.
+        item.status = item.memberId === mockBatchMembers[2].id ? 'skipped_changed' : item.memberId === mockBatchMembers[3].id ? 'failed' : 'granted'
+        if (item.status === 'skipped_changed') item.reasonCode = 'entitlement_changed'
+        if (item.status === 'failed') item.reasonCode = 'failed'
+      }
+      update(id); value.batch.version++
+      if (!value.batch.counts.pending) value.batch.status = 'completed'
+      // Children's English demo loses one committed response so the UI can exercise same-batch recovery.
+      if (value.batch.entitlementCode === 'bulletin.children.en.access' && !responseLost.has(id)) { responseLost.add(id); throw new TypeError('Synthetic committed response loss') }
+      return structuredClone(value.batch)
+    },
+  }
+}

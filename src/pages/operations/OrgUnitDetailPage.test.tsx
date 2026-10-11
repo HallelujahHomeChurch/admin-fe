@@ -11,7 +11,7 @@ import { OrgUnitDetailPage } from './OrgUnitDetailPage'
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: vi.fn(() => ({ locale: 'en', messages: { discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } })) }))
 
-const operationsApi = {
+const operationsApi = { getEntitlementBatchOptions: vi.fn(),
   getChurchUnit: vi.fn(), listChurchUnits: vi.fn(), listCurrentUnitMembers: vi.fn(), listUnitResponsibilities: vi.fn(),
   listChurchUnitMemberCandidates: vi.fn(), listChurchUnitAccountCandidates: vi.fn(), admitChurchUnitMembers: vi.fn(),
   createUnitResponsibility: vi.fn(), revokeUnitResponsibility: vi.fn(), getChurchUnitDependencies: vi.fn(), listOrgMemberships: vi.fn(), removeOrgMembership: vi.fn(),
@@ -24,6 +24,7 @@ function mount(path = '/memberships/organization-units/church') {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: false, entitlementCodes: [], audienceKinds: [], units: [] })
   operationsApi.getChurchUnit.mockResolvedValue({ id: 'church', kind: 'church', name: 'Taipei Church', status: 'active', version: 1 })
   operationsApi.listChurchUnits.mockResolvedValue([
     { id: 'church', kind: 'church', name: 'Taipei Church', status: 'active', version: 1 },
@@ -258,4 +259,10 @@ it('keeps organization settings while the UI language changes', async () => {
   await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), '!')
   expect(screen.getByRole('textbox', { name: '名稱' })).toHaveValue('Taipei Church draft!')
   expect(operationsApi.getChurchUnit).toHaveBeenCalledTimes(1)
+})
+
+it('links church batch access only when server options authorize that church', async () => {
+  operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: false, entitlementCodes: ['video.meeting-recordings.access'], audienceKinds: ['church', 'members'], units: [{ id: 'church', kind: 'church', name: 'Main Church', entitlementCodes: ['video.meeting-recordings.access'] }] })
+  mount()
+  expect(await screen.findByRole('link', { name: 'Batch feature access' })).toHaveAttribute('href', '/memberships/entitlements/batch?churchId=church')
 })
