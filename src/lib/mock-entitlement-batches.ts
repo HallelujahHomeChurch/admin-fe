@@ -1,5 +1,5 @@
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
-import type { ChurchUnit, EntitlementBatch, EntitlementBatchCode, EntitlementBatchItemPage, EntitlementBatchOptions, EntitlementBatchPreviewInput } from './operations-api'
+import type { ChurchUnit, EntitlementBatchCandidateQuery, EntitlementBatchCandidatePage, EntitlementBatch, EntitlementBatchCode, EntitlementBatchItemPage, EntitlementBatchOptions, EntitlementBatchPreviewInput } from './operations-api'
 
 export const mockBatchMembers = Array.from({ length: 101 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, accountUserId: `demo-${index + 1}`, account: { accountUserId: `demo-${index + 1}`, displayName: `Demo member ${index + 1}`, email: `demo-${index + 1}@example.test` }, version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }))
 const codes: EntitlementBatchCode[] = ['bulletin.general.zh-Hant.access', 'bulletin.general.zh-Hans.access', 'bulletin.general.en.access', 'bulletin.children.zh-Hant.access', 'bulletin.children.en.access', 'video.meeting-recordings.access']
@@ -17,14 +17,23 @@ export function createMockEntitlementBatches(units: () => ChurchUnit[]) {
     return structuredClone(value.batch)
   }
   return {
+    async listEntitlementBatchCandidates(params: EntitlementBatchCandidateQuery & { signal?: AbortSignal }): Promise<EntitlementBatchCandidatePage> {
+      const q = params.q.trim().toLocaleLowerCase()
+      if (!codes.includes(params.entitlementCode) || q.length < 2 || q.length > 200 || (params.limit !== undefined && (params.limit < 1 || params.limit > 50)) || (params.audienceKind === 'all' && params.unitId) || (params.audienceKind === 'church' && !units().some(unit => unit.id === params.unitId && unit.kind === 'church' && unit.status === 'active'))) throw new OperationsApiError(400, 'invalid_request')
+      if (params.cursor && !mockBatchMembers.some(member => member.id === params.cursor)) throw new OperationsApiError(400, 'invalid_request')
+      const matching = mockBatchMembers.filter(member => (!params.cursor || member.id > params.cursor) && `${member.account.displayName} ${member.account.email}`.toLocaleLowerCase().includes(q))
+      const items = matching.slice(0, params.limit ?? 50)
+      return { items: structuredClone(items), ...(matching.length > items.length ? { nextCursor: items.at(-1)!.id } : {}) }
+    },
     async getEntitlementBatchOptions(_signal?: AbortSignal): Promise<EntitlementBatchOptions> { return { global: true, entitlementCodes: [...codes], audienceKinds: ['all', 'church', 'members'], units: units().filter(unit => unit.status === 'active').map(unit => ({ id: unit.id, kind: unit.kind, name: unit.name, entitlementCodes: [...codes] })) } },
     async previewEntitlementBatch(input: EntitlementBatchPreviewInput, key: string) {
       const fingerprint = JSON.stringify(input); const previous = previews.get(key)
       if (previous) { if (previous.fingerprint !== fingerprint) throw new OperationsApiError(409, 'idempotency_conflict'); return structuredClone(get(previous.id).batch) }
       if (!codes.includes(input.entitlementCode) || (input.audience.kind === 'church' && !units().some(unit => input.audience.kind === 'church' && unit.id === input.audience.churchOrgUnitId && unit.kind === 'church'))) throw new OperationsApiError(400, 'invalid_input')
+      if (input.audience.kind === 'members' && input.excludedMemberIds.some(id => input.audience.kind === 'members' && !input.audience.memberIds.includes(id))) throw new OperationsApiError(400, 'invalid_request')
       const chosen = input.audience.kind === 'members' ? mockBatchMembers.filter(member => input.audience.kind === 'members' && input.audience.memberIds.includes(member.id)) : mockBatchMembers
       const id = crypto.randomUUID()
-      const items: EntitlementBatchItemPage['items'] = chosen.map((member, index) => ({ id: crypto.randomUUID(), memberId: member.id, displayName: member.account.displayName, status: input.excludedMemberIds.includes(member.id) ? 'excluded' : index === 0 ? 'already_granted' : index === 1 ? 'ineligible' : 'pending' }))
+      const items: EntitlementBatchItemPage['items'] = chosen.map((member, index) => ({ id: crypto.randomUUID(), memberId: member.id, displayName: member.account.displayName, displayEmail: member.account.email, status: input.excludedMemberIds.includes(member.id) ? 'excluded' : index === 0 ? 'already_granted' : index === 1 ? 'ineligible' : 'pending' }))
       const batch: EntitlementBatch = { id, version: 1, status: 'preview', entitlementCode: input.entitlementCode, source: 'manual_assignment', audience: structuredClone(input.audience), excludedMemberIds: [...input.excludedMemberIds], createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1800000).toISOString(), counts: { total: items.length, pending: 0, granted: 0, alreadyGranted: 0, excluded: 0, ineligible: 0, skippedChanged: 0, failed: 0 } }
       batches.set(id, { batch, items }); previews.set(key, { fingerprint, id }); return update(id)
     },

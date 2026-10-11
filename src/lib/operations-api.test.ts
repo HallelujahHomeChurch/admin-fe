@@ -123,3 +123,14 @@ it('preserves snapshot idempotency keys and executes only the existing batch wit
   expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/{batchId}/confirm', { body: { version: 3 }, params: { path: { batchId: 'batch-1' }, header: { 'Idempotency-Key': 'confirm-key' } } })
   expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/{batchId}/execute', { params: { path: { batchId: 'batch-1' } } })
 })
+
+describe('batch candidate authority context', () => {
+  it('forwards the exact feature, selected family, search and cursor with cancellation', async () => {
+    const raw = { GET: vi.fn().mockReturnValue(result({ items: [], nextCursor: 'member-next' })) }
+    const api = new OperationsApi({ raw } as never)
+    const signal = new AbortController().signal
+    const query = { entitlementCode: 'video.meeting-recordings.access' as const, audienceKind: 'members' as const, unitId: 'family', q: 'Alex', cursor: 'member-last', limit: 50 }
+    expect(await api.listEntitlementBatchCandidates({ ...query, signal })).toEqual({ items: [], nextCursor: 'member-next' })
+    expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/candidates', { params: { query }, signal })
+  })
+})

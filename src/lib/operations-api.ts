@@ -1,6 +1,7 @@
 import {
   OperationsApiError,
   type components,
+  type operations,
   type createOperationsClient,
 } from '@hallelujahhomechurch/operations-client'
 
@@ -43,6 +44,8 @@ export type MeetingDetail = Schemas['MeetingDetail']
 export type MeetingInput = Schemas['MeetingInput']
 export type PublicMeeting = Schemas['PublicMeeting']
 export type MeetingOccurrenceOverrideInput = Schemas['OccurrenceOverrideInput']
+export type EntitlementBatchCandidateQuery = operations['listEntitlementBatchCandidates']['parameters']['query']
+export type EntitlementBatchCandidatePage = Schemas['EntitlementBatchCandidatePage']
 export type EntitlementBatchOptions = Schemas['EntitlementBatchOptions']
 export type EntitlementBatchPreviewInput = Schemas['EntitlementBatchPreviewInput']
 export type EntitlementBatch = Schemas['EntitlementBatch']
@@ -315,6 +318,11 @@ export class OperationsApi {
     return unwrap<UnitResponsibility>(this.client.raw.DELETE('/api/admin/operations/unit-responsibilities/{id}', {
       params: { path: { id }, header: { 'If-Match': versionHeader(version) } },
     }))
+  }
+
+  listEntitlementBatchCandidates(params: EntitlementBatchCandidateQuery & { signal?: AbortSignal }) {
+    const { signal, ...query } = params
+    return unwrap<EntitlementBatchCandidatePage>(this.client.raw.GET('/api/admin/operations/entitlement-batches/candidates', { params: { query }, signal }))
   }
 
   getEntitlementBatchOptions(signal?: AbortSignal) {

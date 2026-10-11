@@ -140,6 +140,7 @@ export function resetMockCmsApi() {
 
 export class MockCmsApi {
   private readonly entitlementBatches = createMockEntitlementBatches(() => churchUnits)
+  listEntitlementBatchCandidates = this.entitlementBatches.listEntitlementBatchCandidates
   getEntitlementBatchOptions = this.entitlementBatches.getEntitlementBatchOptions
   previewEntitlementBatch = this.entitlementBatches.previewEntitlementBatch
   getEntitlementBatch = this.entitlementBatches.getEntitlementBatch

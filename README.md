@@ -189,6 +189,13 @@ restore access revoked later. Preview/confirmation retries keep their operation
 identity; execute operates only on that saved batch and stops between requests
 when the page closes.
 
+Candidate search uses the batch-specific authority and selected-unit policy,
+including family descendants, with server cursors. Available authorized email
+distinguishes members with the same name; unavailable identity is explicit.
+Individual exclusions stay within the selected set. Ambiguous preview responses
+lock conditions until the same request is replayed; actionable validation and
+the 10,000-member capacity limit allow the operator to narrow the audience.
+
 Mock mode uses 101 synthetic members, including retained, ineligible, changed and
 failed outcomes. The Children's English bulletin fixture loses its first execute
 response after committing progress to exercise same-batch recovery. This is
