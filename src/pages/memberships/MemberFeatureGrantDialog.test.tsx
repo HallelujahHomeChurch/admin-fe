@@ -89,3 +89,50 @@ it('treats completed receipts with changed or failed grants as incomplete', asyn
   mount(); expect(await screen.findByRole('status')).toHaveTextContent('could not be granted')
   expect(localStorage.getItem('hhc:feature-grants:actor')).toBeNull()
 })
+
+it('reports a later independent successful grant after a completed incomplete group', async () => {
+  localStorage.setItem('hhc:feature-grants:actor', JSON.stringify([batch().id]))
+  operationsApi.getEntitlementBatch.mockResolvedValue({ ...batch('completed', 0), counts: { ...batch('completed', 0).counts, failed: 1 } })
+  mount()
+  expect(await screen.findByRole('status')).toHaveTextContent('could not be granted')
+  expect(localStorage.getItem('hhc:feature-grants:actor')).toBeNull()
+  const next = { ...batch(), id: '30000000-0000-4000-8000-000000000003' }
+  operationsApi.previewEntitlementBatch.mockResolvedValue(next)
+  operationsApi.confirmEntitlementBatch.mockResolvedValue({ ...next, status: 'completed', counts: batch('completed', 0).counts })
+  await open(); await all(); await screen.findByText('New grants: 5')
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('status')).toHaveTextContent('Access granted.')
+  expect(localStorage.getItem('hhc:feature-grants:actor')).toBeNull()
+})
+
+it('preserves an incomplete result when a successful grant joins a still-pending group', async () => {
+  const pendingId = '20000000-0000-4000-8000-000000000002'
+  localStorage.setItem('hhc:feature-grants:actor', JSON.stringify([batch().id, pendingId]))
+  operationsApi.getEntitlementBatch.mockImplementation(async (id: string) => id === pendingId ? { ...batch('confirmed'), id } : { ...batch('completed', 0), counts: { ...batch('completed', 0).counts, skippedChanged: 1 } })
+  mount()
+  await waitFor(() => expect(localStorage.getItem('hhc:feature-grants:actor')).toBe(JSON.stringify([pendingId])))
+  const next = { ...batch(), id: '30000000-0000-4000-8000-000000000003' }
+  operationsApi.previewEntitlementBatch.mockResolvedValue(next)
+  operationsApi.confirmEntitlementBatch.mockResolvedValue({ ...next, status: 'completed', counts: batch('completed', 0).counts })
+  await open(); await all(); await screen.findByText('New grants: 5')
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('status')).toHaveTextContent('could not be granted')
+  expect(localStorage.getItem('hhc:feature-grants:actor')).toBe(JSON.stringify([pendingId]))
+})
+
+it('filters scoped-family features and sends the same unit to candidate search and preview', async () => {
+  operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: false, entitlementCodes: ['bulletin.general.zh-Hant.access', code], audienceKinds: ['members'], units: [{ id: 'family', kind: 'family', name: 'North Family', entitlementCodes: [code] }] })
+  operationsApi.listEntitlementBatchCandidates.mockResolvedValue({ items: [{ id: 'one', account: { displayName: 'Alex', email: 'alex@example.test' } }] })
+  mount(); await open(); await choose('Scope', 'Selected members'); await choose('Management scope', 'North Family')
+  await userEvent.click(screen.getByRole('button', { name: /Feature$/ }))
+  expect(screen.queryByRole('option', { name: 'General bulletin · Traditional Chinese' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('option', { name: 'Meeting recordings' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Find members' }), 'Alex')
+  await screen.findByText('alex@example.test')
+  expect(operationsApi.listEntitlementBatchCandidates).toHaveBeenLastCalledWith(expect.objectContaining({ entitlementCode: code, audienceKind: 'members', unitId: 'family' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+  await screen.findByText('New grants: 5')
+  expect(operationsApi.previewEntitlementBatch).toHaveBeenLastCalledWith({ entitlementCode: code, audience: { kind: 'members', memberIds: ['one'], unitId: 'family' }, excludedMemberIds: [] }, expect.any(String))
+})

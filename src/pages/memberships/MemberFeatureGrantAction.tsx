@@ -37,7 +37,9 @@ function ActorFeatureGrantAction({ actorId, churchId }: { actorId: string; churc
   const initialChurch = churchId ?? initialParams.current.churchId
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const remember = useCallback((id: string) => {
-    const ids = [...new Set([...readPending(storageKey), ...pendingRef.current, id])]
+    const previous = [...readPending(storageKey), ...pendingRef.current]
+    if (!previous.length) incomplete.current = false
+    const ids = [...new Set([...previous, id])]
     savePending(storageKey, ids); pendingRef.current = ids; setPending(ids)
     setUnresolved(value => new Set([...value, id]))
   }, [storageKey])
