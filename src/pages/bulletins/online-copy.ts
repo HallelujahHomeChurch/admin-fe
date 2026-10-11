@@ -2,6 +2,7 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  reviewHistory:'Review history',automaticSimplified:'Generating automatically',waitingTraditional:'Waiting for Traditional review',simplifiedReady:'Ready',waitingComparison:'Waiting for PDF comparison',
   backCover:'Back cover',
   bodyGroup:'Body',
   hint_unknown_body_kind:'Choose the section type, then save and wait for layout validation.',
@@ -80,6 +81,7 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  reviewHistory:'審閱紀錄',automaticSimplified:'自動產生中',waitingTraditional:'等待繁中確認',simplifiedReady:'已就緒',waitingComparison:'等待新版 PDF 比對',
   backCover:'封底',
   bodyGroup:'內文',
   hint_unknown_body_kind:'定位內容、選擇段落類型，再儲存並等待版面驗證。',
