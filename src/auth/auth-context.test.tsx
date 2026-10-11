@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { AuthProvider, useAuth } from './auth-context'
+import browserTokenResponse from './testdata/browser-access-token.json'
 import { readRuntimeConfig } from './runtime-config'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -176,8 +177,8 @@ it('treats legacy-only permissions as unavailable rather than trusting admin_acc
 
 
 it.each([
-  ['preview', 'profile'], ['start', 'profile'], ['end', 'profile'],
-  ['preview', 'operations'], ['start', 'operations'], ['end', 'operations'],
+  ['create', 'profile'], ['preview', 'profile'], ['start', 'profile'], ['end', 'profile'],
+  ['create', 'operations'], ['preview', 'operations'], ['start', 'operations'], ['end', 'operations'],
 ] as const)('renews %s across repeated expiry after a %s update without changing its payload', async (action, update) => {
   let auth: ReturnType<typeof useAuth>
   let refreshes = 0
@@ -189,11 +190,11 @@ it.each([
     const url = input instanceof Request ? input.url : String(input)
     if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null }, permissions: ['*'], permission_availability: { status: 'available' } })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
-    if (url.endsWith('/session/access-token')) return json({ access_token: 'expired', expires_in: 900 })
-    if (url.endsWith('/refresh')) return json({ access_token: `fresh-${++refreshes}`, expires_in: 900 })
+    if (url.endsWith('/session/access-token')) return json({ ...browserTokenResponse, access_token: 'expired' })
+    if (url.endsWith('/refresh')) return json({ ...browserTokenResponse, access_token: `fresh-${++refreshes}` })
     if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['*'] })
     if (url.endsWith('/api/operations/me/access')) return operations
-    if (url.includes('/admin/broadcasts/')) {
+    if (url.includes('/admin/broadcasts')) {
       const request = input instanceof Request ? input : new Request(input, init)
       const authorization = request.headers.get('Authorization')
       requests.push({ authorization, body: await request.text() })
@@ -204,8 +205,9 @@ it.each([
   function Probe() { auth = useAuth(); return <span>{auth.status}</span> }
   render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><Probe /></AuthProvider>)
   await screen.findByText('authenticated')
-  const payload = action === 'preview' ? { captureId: 'capture-1', epoch: 2 } : { operationKey: 'same-operation', expectedRevision: 4 }
-  const invoke = () => action === 'preview'
+  const createInput = { operationKey: 'same-create-operation', title: 'Fixture broadcast', description: '', scheduledAt: null, policy: { autoStart: false, autoEnd: false, autoPublish: true } }
+  const payload = action === 'create' ? createInput : action === 'preview' ? { captureId: 'capture-1', epoch: 2 } : { operationKey: 'same-operation', expectedRevision: 4 }
+  const invoke = () => action === 'create' ? auth.cmsApi.createBroadcast(createInput) : action === 'preview'
     ? auth.cmsApi.getBroadcastPreviewAccess('broadcast-1', { captureId: 'capture-1', epoch: 2 })
     : action === 'start'
       ? auth.cmsApi.startBroadcast('broadcast-1', { operationKey: 'same-operation', expectedRevision: 4 })
@@ -223,4 +225,32 @@ it.each([
   expect(requests.map(({ authorization }) => authorization)).toEqual(['Bearer expired', 'Bearer fresh-1', 'Bearer fresh-1', 'Bearer fresh-2'])
   expect(requests.map(({ body }) => JSON.parse(body))).toEqual([payload, payload, payload, payload])
   expect(auth!.getAccessToken()).toBe('fresh-2')
+})
+
+// Missing expires_in is the observed production response; HTTP 200 must not
+// adopt that malformed response or replay a mutation with an expired token.
+it('rejects the observed token-only refresh response without replaying Create', async () => {
+ let auth: ReturnType<typeof useAuth>
+ const requests: string[] = []
+ vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = input instanceof Request ? input.url : String(input)
+  if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null }, permissions: ['*'], permission_availability: { status: 'available' } })
+  if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
+  if (url.endsWith('/session/access-token')) return json({ ...browserTokenResponse, access_token: 'expired' })
+  if (url.endsWith('/refresh')) return json({ access_token: 'new-but-invalid-contract' })
+  if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['*'] })
+  if (url.endsWith('/api/operations/me/access')) return json({ memberDetailsEligible: false, memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: 'v1' })
+  if (url.endsWith('/admin/broadcasts')) {
+   const request = input instanceof Request ? input : new Request(input, init)
+   requests.push(request.headers.get('Authorization') ?? '')
+   return json({ error: { code: 'unauthorized' } }, 401)
+  }
+  throw new Error(`Unexpected request: ${url}`)
+ }))
+ function Probe() { auth = useAuth(); return <span>{auth.status}</span> }
+ render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><Probe /></AuthProvider>)
+ await screen.findByText('authenticated')
+ await act(async () => { await expect(auth.cmsApi.createBroadcast({ operationKey: 'same-create-operation', title: 'Fixture broadcast', description: '', scheduledAt: null, policy: { autoStart: false, autoEnd: false, autoPublish: true } })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' }) })
+ expect(requests).toEqual(['Bearer expired'])
+ expect(auth!.getAccessToken()).not.toBe('new-but-invalid-contract')
 })
