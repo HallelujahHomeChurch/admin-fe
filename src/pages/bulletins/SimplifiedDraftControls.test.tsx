@@ -1,16 +1,42 @@
-import {fireEvent,render,screen,waitFor} from '@testing-library/react'
-import {beforeEach,expect,it,vi} from 'vitest'
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {MemoryRouter} from 'react-router-dom'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {useAuth} from '../../auth/auth-context'
 import {SimplifiedDraftControls} from './SimplifiedDraftControls'
-import type {OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
+import type {OnlineBulletinDocument,OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
 import {newBlock} from './online-content'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 const getState=vi.fn(),queue=vi.fn()
-const source={issueId:'i',contentLocale:'zh-Hant',version:3,confirmed:true,local:{revision:2},layout:{status:'ready'}} as OnlineBulletinState
+const document:OnlineBulletinDocument={issueId:'i',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:'a'.repeat(64),assets:[],pages:[]}}
+const source={issueId:'i',contentLocale:'zh-Hant',version:3,confirmed:true,local:{revision:2,document},layout:{status:'ready'}} as OnlineBulletinState
 beforeEach(()=>{vi.resetAllMocks();getState.mockRejectedValue({status:404});vi.mocked(useAuth).mockReturnValue({cmsApi:{onlineBulletins:{getOnlineBulletinState:getState}}} as never)})
+afterEach(()=>vi.useRealTimers())
+it('offers manual recovery only after automatic generation times out without a queued target',async()=>{
+  vi.useFakeTimers()
+  await act(async()=>{show()})
+  expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
+  await act(async()=>vi.advanceTimersByTimeAsync(15*60_000))
+  expect(screen.getByRole('button',{name:'Sync from Traditional'})).toBeEnabled()
+  expect(queue).not.toHaveBeenCalled()
+})
+it('allows refreshing a long-running target without enqueueing duplicate conversion',async()=>{
+  vi.useFakeTimers()
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',conversion:{status:'converting'}})
+  await act(async()=>{show()})
+  await act(async()=>vi.advanceTimersByTimeAsync(15*60_000))
+  const retry=screen.getByRole('button',{name:'Retry'})
+  await act(async()=>{fireEvent.click(retry)})
+  expect(queue).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
+})
+it('automatically waits for Simplified when the unconfirmed source has no issues and a ready proof',async()=>{
+  const current:OnlineBulletinState={...source,confirmed:false,local:{...source.local!,reviewIssues:[],document:{...document,layoutManifest:{...document.layoutManifest,layoutValidationHash:'a'.repeat(64)}}}}
+  render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={current} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
+  await screen.findByText('Generating automatically')
+  expect(queue).not.toHaveBeenCalled()
+})
 it('locates failed Simplified layout in the matching Traditional source without allowing acceptance',async()=>{
   const title=newBlock();title.sentences[0]!.spans[0]!.text='Source heading'
   const current:OnlineBulletinState={...source,local:{...source.local!,document:{...source.local!.document,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title,blocks:[]}}]}}}
@@ -29,16 +55,11 @@ it.each([{stale:true,sourceRevision:2},{stale:false,sourceRevision:1}])('does no
   expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
 })
 function show(disabled=false){return render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={source} disabled={disabled} onQueue={queue}/></LocaleProvider></MemoryRouter>)}
-it('requires a saved reviewed source and queues an absent target only once',async()=>{
-  const view=show(true)
-  const button=await screen.findByRole('button',{name:'Convert to Simplified'})
-  expect(button).toBeDisabled()
-  view.rerender(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={source} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
-  await waitFor(()=>expect(button).toBeEnabled())
-  queue.mockReturnValue(new Promise(()=>{}))
-  fireEvent.click(button);fireEvent.click(button)
-  expect(queue).toHaveBeenCalledTimes(1)
-  expect(queue).toHaveBeenCalledWith(null)
+it('shows automatic generation without asking the administrator to queue an absent edition',async()=>{
+  show()
+  await screen.findByText('Generating automatically')
+  expect(screen.queryByRole('button',{name:'Convert to Simplified'})).not.toBeInTheDocument()
+  expect(queue).not.toHaveBeenCalled()
 })
 it('does not mistake a failed target lookup for an absent edition',async()=>{
   getState.mockRejectedValue({status:503});show()
@@ -47,7 +68,8 @@ it('does not mistake a failed target lookup for an absent edition',async()=>{
 })
 it('rejects conversion while the source review is incomplete',async()=>{
   render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={{...source,confirmed:false}} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
-  expect(await screen.findByRole('button',{name:'Convert to Simplified'})).toBeDisabled()
+  expect(await screen.findByText('Waiting for Traditional review')).toBeInTheDocument()
+  expect(screen.queryByRole('button',{name:'Convert to Simplified'})).not.toBeInTheDocument()
 })
 it('offers retry after conversion failure while retaining the existing target link',async()=>{
   getState.mockResolvedValue({...source,contentLocale:'zh-Hans',documentId:'hans',conversion:{status:'failed'},derivation:{stale:false}})
@@ -69,5 +91,6 @@ it('offers layout-only retry for a current converted draft and disables it while
   getState.mockResolvedValue({...target,layout:{status:'queued'}})
   fireEvent.click(button)
   await waitFor(()=>expect(queue).toHaveBeenCalledWith(target))
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Sync from Traditional'})).toBeDisabled())
+  await screen.findByText('Converting…')
+  expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
 })

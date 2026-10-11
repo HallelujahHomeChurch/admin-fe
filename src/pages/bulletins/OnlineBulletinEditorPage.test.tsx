@@ -48,6 +48,8 @@ describe('online bulletin editor',()=>{
     renderPage()
     await findTextEditor('Original paragraph')
     expect(screen.getByRole('tab',{name:'Content editing'})).toHaveAttribute('aria-selected','true')
+    expect(screen.queryByRole('button',{name:/Unresolved conversion checks/})).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:/Review history · 1/})).toBeInTheDocument()
   })
   it('does not invent source correspondence for an unlocated check',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),local:{...structuredClone(state.local!),reviewIssues:[{code:'unmapped_fixed_template',blocking:true}]}})
