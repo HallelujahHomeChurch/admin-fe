@@ -98,7 +98,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     stateRef.current = next
     setState(next)
   }, [])
-  const patchState = useCallback((patch: Partial<AuthState>) => commitState({ ...stateRef.current, ...patch }), [commitState])
+  const patchState = useCallback((patch: Partial<AuthState>) => commitState({ ...stateRef.current, accessToken: tokenRef.current, ...patch }), [commitState])
   const getAccessToken = useCallback(() => tokenRef.current, [])
 
   const sessionClient = useMemo(() => createAccountSessionClient({ baseUrl: config.accountApiBaseUrl }), [config.accountApiBaseUrl])
