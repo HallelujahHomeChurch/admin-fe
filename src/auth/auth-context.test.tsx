@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -96,7 +96,6 @@ it('keeps the refreshed token after focus revalidation', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('fresh-token')
   expect(meTokens).toEqual(['Bearer expired-token', 'Bearer fresh-token'])
 })
-
 it.each([
   ['enabled', true, 200],
   ['disabled', false, 200],
@@ -173,4 +172,55 @@ it('treats legacy-only permissions as unavailable rather than trusting admin_acc
   }})))
   render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><StatusProbe /></AuthProvider>)
   expect(await screen.findByText('unavailable')).toBeInTheDocument()
+})
+
+
+it.each([
+  ['preview', 'profile'], ['start', 'profile'], ['end', 'profile'],
+  ['preview', 'operations'], ['start', 'operations'], ['end', 'operations'],
+] as const)('renews %s across repeated expiry after a %s update without changing its payload', async (action, update) => {
+  let auth: ReturnType<typeof useAuth>
+  let refreshes = 0
+  let acceptedToken = 'Bearer fresh-1'
+  let resolveOperations!: (response: Response) => void
+  const operations = new Promise<Response>((resolve) => { resolveOperations = resolve })
+  const requests: Array<{ authorization: string | null; body: string }> = []
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null }, permissions: ['*'], permission_availability: { status: 'available' } })
+    if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
+    if (url.endsWith('/session/access-token')) return json({ access_token: 'expired', expires_in: 900 })
+    if (url.endsWith('/refresh')) return json({ access_token: `fresh-${++refreshes}`, expires_in: 900 })
+    if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['*'] })
+    if (url.endsWith('/api/operations/me/access')) return operations
+    if (url.includes('/admin/broadcasts/')) {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const authorization = request.headers.get('Authorization')
+      requests.push({ authorization, body: await request.text() })
+      return authorization === acceptedToken ? json({ data: { accepted: true } }) : json({ error: { code: 'unauthorized' } }, 401)
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  }))
+  function Probe() { auth = useAuth(); return <span>{auth.status}</span> }
+  render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><Probe /></AuthProvider>)
+  await screen.findByText('authenticated')
+  const payload = action === 'preview' ? { captureId: 'capture-1', epoch: 2 } : { operationKey: 'same-operation', expectedRevision: 4 }
+  const invoke = () => action === 'preview'
+    ? auth.cmsApi.getBroadcastPreviewAccess('broadcast-1', { captureId: 'capture-1', epoch: 2 })
+    : action === 'start'
+      ? auth.cmsApi.startBroadcast('broadcast-1', { operationKey: 'same-operation', expectedRevision: 4 })
+      : auth.cmsApi.endBroadcast('broadcast-1', { operationKey: 'same-operation', expectedRevision: 4 })
+  await act(async () => { await expect(invoke()).resolves.toEqual({ accepted: true }) })
+  await act(async () => {
+    if (update === 'profile') await auth.refreshProfile()
+    resolveOperations(json({ memberDetailsEligible: false, memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: 'v1' }))
+  })
+  await waitFor(() => expect(auth.operationsAccess.status).toBe('available'))
+  // The server now rejects the first refreshed token, as in a long-lived tab.
+  acceptedToken = 'Bearer fresh-2'
+  await act(async () => { await expect(invoke()).resolves.toEqual({ accepted: true }) })
+  expect(refreshes).toBe(2)
+  expect(requests.map(({ authorization }) => authorization)).toEqual(['Bearer expired', 'Bearer fresh-1', 'Bearer fresh-1', 'Bearer fresh-2'])
+  expect(requests.map(({ body }) => JSON.parse(body))).toEqual([payload, payload, payload, payload])
+  expect(auth!.getAccessToken()).toBe('fresh-2')
 })
