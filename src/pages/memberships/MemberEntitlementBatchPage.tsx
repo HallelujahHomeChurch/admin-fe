@@ -111,14 +111,14 @@ export function MemberEntitlementBatchPage() {
     if (batchId) { const next = new URLSearchParams(params); next.delete('batchId'); setParams(next, { replace: true }) }
   }
   useEffect(() => {
-    if (!options || forbidden || query.trim().length < 2 || (options.global ? false : !scope)) { setCandidates([]); return }
+    if (!options || forbidden || query.trim().length < 2 || ((kind === 'church' || !options.global) && !scope)) { setCandidates([]); return }
     const controller = new AbortController(); setSearching(true)
     const epoch = generation.current
     const timer = window.setTimeout(() => {
-      operationsApi.listMembers({ q: query.trim(), page: candidatePage, limit: 50, ...(options.global ? {} : { orgUnitId: unitId }), signal: controller.signal }).then(value => { if (!controller.signal.aborted && generation.current === epoch) setCandidates(value) }).catch(cause => { if (!controller.signal.aborted) { setCandidates([]); errorHandler.current(cause) } }).finally(() => { if (!controller.signal.aborted) setSearching(false) })
+      operationsApi.listMembers({ q: query.trim(), page: candidatePage, limit: 50, ...(kind === 'church' ? { churchId: unitId, status: 'active' } : !options.global && scope?.kind === 'church' ? { churchId: unitId } : options.global ? {} : { orgUnitId: unitId }), signal: controller.signal }).then(value => { if (!controller.signal.aborted && generation.current === epoch) setCandidates(value) }).catch(cause => { if (!controller.signal.aborted) { setCandidates([]); errorHandler.current(cause) } }).finally(() => { if (!controller.signal.aborted) setSearching(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [operationsApi, options, unitId, query, candidatePage, forbidden, scope])
+  }, [operationsApi, options, kind, unitId, query, candidatePage, forbidden, scope])
 
   async function preview() {
     if (working.current || !valid || forbidden || cooldown || recoveryRequired) return
