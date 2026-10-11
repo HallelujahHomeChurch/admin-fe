@@ -205,7 +205,7 @@ it.each([
   function Probe() { auth = useAuth(); return <span>{auth.status}</span> }
   render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><Probe /></AuthProvider>)
   await screen.findByText('authenticated')
-  const createInput = { operationKey: 'same-create-operation', title: 'Fixture broadcast', autoStart: false, autoEnd: false }
+  const createInput = { operationKey: 'same-create-operation', title: 'Fixture broadcast', description: '', scheduledAt: null, policy: { autoStart: false, autoEnd: false, autoPublish: true } }
   const payload = action === 'create' ? createInput : action === 'preview' ? { captureId: 'capture-1', epoch: 2 } : { operationKey: 'same-operation', expectedRevision: 4 }
   const invoke = () => action === 'create' ? auth.cmsApi.createBroadcast(createInput) : action === 'preview'
     ? auth.cmsApi.getBroadcastPreviewAccess('broadcast-1', { captureId: 'capture-1', epoch: 2 })
@@ -250,7 +250,7 @@ it('rejects the observed token-only refresh response without replaying Create', 
  function Probe() { auth = useAuth(); return <span>{auth.status}</span> }
  render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><Probe /></AuthProvider>)
  await screen.findByText('authenticated')
- await act(async () => { await expect(auth.cmsApi.createBroadcast({ operationKey: 'same-create-operation', title: 'Fixture broadcast', autoStart: false, autoEnd: false })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' }) })
+ await act(async () => { await expect(auth.cmsApi.createBroadcast({ operationKey: 'same-create-operation', title: 'Fixture broadcast', description: '', scheduledAt: null, policy: { autoStart: false, autoEnd: false, autoPublish: true } })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' }) })
  expect(requests).toEqual(['Bearer expired'])
  expect(auth!.getAccessToken()).not.toBe('new-but-invalid-contract')
 })
