@@ -18,8 +18,9 @@ export function createMockEntitlementBatches(units: () => ChurchUnit[]) {
   }
   return {
     async listEntitlementBatchCandidates(params: EntitlementBatchCandidateQuery & { signal?: AbortSignal }): Promise<EntitlementBatchCandidatePage> {
+      const queryLength = Array.from(params.q.trim()).length
       const q = params.q.trim().toLocaleLowerCase()
-      if (!codes.includes(params.entitlementCode) || q.length < 2 || q.length > 200 || (params.limit !== undefined && (params.limit < 1 || params.limit > 50)) || (params.audienceKind === 'all' && params.unitId) || (params.audienceKind === 'church' && !units().some(unit => unit.id === params.unitId && unit.kind === 'church' && unit.status === 'active'))) throw new OperationsApiError(400, 'invalid_request')
+      if (!codes.includes(params.entitlementCode) || queryLength < 2 || queryLength > 200 || (params.limit !== undefined && (params.limit < 1 || params.limit > 50)) || (params.audienceKind === 'all' && params.unitId) || (params.audienceKind === 'church' && !units().some(unit => unit.id === params.unitId && unit.kind === 'church' && unit.status === 'active'))) throw new OperationsApiError(400, 'invalid_request')
       if (params.cursor && !mockBatchMembers.some(member => member.id === params.cursor)) throw new OperationsApiError(400, 'invalid_request')
       const matching = mockBatchMembers.filter(member => (!params.cursor || member.id > params.cursor) && `${member.account.displayName} ${member.account.email}`.toLocaleLowerCase().includes(q))
       const items = matching.slice(0, params.limit ?? 50)

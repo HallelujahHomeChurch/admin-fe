@@ -29,7 +29,9 @@ export function MemberEntitlementBatchPage() {
   const [kind, setKind] = useState<EntitlementBatchPreviewInput['audience']['kind']>('members')
   const [unitId, setUnitId] = useState(params.get('churchId') ?? '')
   const [selected, setSelected] = useState<Record<string, string>>({}); const [excluded, setExcluded] = useState<Record<string, string>>({})
-  const [query, setQuery] = useState(''); const [candidatePage, setCandidatePage] = useState(1)
+  const [query, setQuery] = useState('')
+  const queryLength = Array.from(query.trim()).length
+  const [candidatePage, setCandidatePage] = useState(1)
   const [candidateCursors, setCandidateCursors] = useState<(string | undefined)[]>([undefined]); const [candidateNext, setCandidateNext] = useState<string>()
   const [candidates, setCandidates] = useState<MemberView[]>([]); const [searching, setSearching] = useState(false)
   const [savedBatch, setBatch] = useState<EntitlementBatch | null>(null)
@@ -124,7 +126,7 @@ export function MemberEntitlementBatchPage() {
     setCandidatePage(page)
   }
   useEffect(() => {
-    if (!options || forbidden || !code || !options.entitlementCodes.includes(code) || (scope && (kind === 'church' || !options.global) && !scope.entitlementCodes.includes(code)) || query.trim().length < 2 || query.trim().length > 200 || ((kind === 'church' || !options.global) && !scope)) { setCandidates([]); setSearching(false); return }
+    if (!options || forbidden || !code || !options.entitlementCodes.includes(code) || (scope && (kind === 'church' || !options.global) && !scope.entitlementCodes.includes(code)) || queryLength < 2 || queryLength > 200 || ((kind === 'church' || !options.global) && !scope)) { setCandidates([]); setSearching(false); return }
     const controller = new AbortController(); setSearching(true); setCandidates([])
     const epoch = generation.current
     const timer = window.setTimeout(() => {
@@ -133,7 +135,7 @@ export function MemberEntitlementBatchPage() {
       }).catch(cause => { if (!controller.signal.aborted && generation.current === epoch) { setCandidates([]); errorHandler.current(cause) } }).finally(() => { if (!controller.signal.aborted) setSearching(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [operationsApi, options, kind, unitId, query, candidatePage, candidateCursors, forbidden, scope, code])
+  }, [operationsApi, options, kind, unitId, query, queryLength, candidatePage, candidateCursors, forbidden, scope, code])
 
   async function preview() {
     if (working.current || !valid || forbidden || cooldown || recoveryRequired) return
@@ -243,8 +245,8 @@ export function MemberEntitlementBatchPage() {
         </fieldset>
         <div className="editor-actions"><Button isDisabled={busy || recoveryRequired || !valid || cooldown} onPress={() => void preview()}>{labels.preview}</Button>{!valid ? <p className="muted-copy">{labels.required}</p> : null}</div>
         <fieldset disabled={locked || cooldown}>
-          <Field label={labels.search} description={`${labels.threshold} ${labels.searchHelp}`} maxLength={200} value={query} onChange={value => { setQuery(value); resetCandidates() }} />
-          {query.trim().length < 2 ? <p className="muted-copy">{labels.threshold}</p> : <>
+          <Field label={labels.search} description={`${labels.threshold} ${labels.searchHelp}`} maxLength={400} value={query} onChange={value => { setQuery(Array.from(value).slice(0, 200).join('')); resetCandidates() }} />
+          {queryLength < 2 ? <p className="muted-copy">{labels.threshold}</p> : <>
             {searching ? <p role="status">{labels.loading}</p> : !candidates.length ? <p role="status">{labels.empty}</p> : null}
             <div className="batch-candidates" aria-busy={searching}><ul className="batch-member-list">{candidates.map(member => <li key={member.id}>
               <div className="batch-member-identity"><strong>{member.account?.displayName || labels.unavailable}</strong><span className="muted-copy">{member.account?.email || labels.identityUnavailable}</span></div>

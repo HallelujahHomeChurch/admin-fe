@@ -52,3 +52,13 @@ it('rejects an exclusion outside the explicit selection as editable validation',
   const api = new MockCmsApi()
   await expect(api.previewEntitlementBatch({ entitlementCode: 'video.meeting-recordings.access', audience: { kind: 'members', memberIds: ['one'] }, excludedMemberIds: ['two'] }, 'invalid-subset')).rejects.toMatchObject({ status: 400 })
 })
+
+it('validates candidate query bounds as trimmed Unicode code points', async () => {
+  const api = new MockCmsApi()
+  const query = { entitlementCode: 'video.meeting-recordings.access' as const, audienceKind: 'all' as const }
+  await expect(api.listEntitlementBatchCandidates({ ...query, q: ' 𠮷 ' })).rejects.toMatchObject({ status: 400 })
+  await expect(api.listEntitlementBatchCandidates({ ...query, q: ' 𠮷𠮷 ' })).resolves.toMatchObject({ items: [] })
+  await expect(api.listEntitlementBatchCandidates({ ...query, q: '𠮷'.repeat(200) })).resolves.toMatchObject({ items: [] })
+  await expect(api.listEntitlementBatchCandidates({ ...query, q: '𠮷'.repeat(201) })).rejects.toMatchObject({ status: 400 })
+  await expect(api.listEntitlementBatchCandidates({ ...query, q: 'a'.repeat(201) })).rejects.toMatchObject({ status: 400 })
+})

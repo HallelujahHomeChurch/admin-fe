@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -531,4 +531,23 @@ it('preserves an identical preview request after a success response without batc
   await user.click(screen.getByRole('button', { name: 'Preview' }))
   await screen.findByRole('button', { name: 'Confirm batch' })
   expect(operationsApi.previewEntitlementBatch.mock.calls[1]).toEqual(operationsApi.previewEntitlementBatch.mock.calls[0])
+})
+
+it('counts trimmed Unicode code points and caps candidate input at 200 characters', async () => {
+  mount()
+  const input = await screen.findByRole('textbox', { name: 'Find members' })
+  fireEvent.change(input, { target: { value: ' 𠮷 ' } })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)) })
+  expect(operationsApi.listEntitlementBatchCandidates).not.toHaveBeenCalled()
+  expect(screen.getAllByText(/Enter at least 2 characters/).length).toBeGreaterThan(0)
+  fireEvent.change(input, { target: { value: ' 𠮷𠮷 ' } })
+  await waitFor(() => expect(operationsApi.listEntitlementBatchCandidates).toHaveBeenLastCalledWith(expect.objectContaining({ q: '𠮷𠮷' })))
+  expect(input).toHaveAttribute('maxlength', '400')
+  fireEvent.change(input, { target: { value: '𠮷'.repeat(200) } })
+  expect(input).toHaveValue('𠮷'.repeat(200))
+  await waitFor(() => expect(operationsApi.listEntitlementBatchCandidates).toHaveBeenLastCalledWith(expect.objectContaining({ q: '𠮷'.repeat(200) })))
+  fireEvent.change(input, { target: { value: 'a'.repeat(201) } })
+  expect(input).toHaveValue('a'.repeat(200))
+  await waitFor(() => expect(operationsApi.listEntitlementBatchCandidates).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'a'.repeat(200) })))
+  expect(operationsApi.listEntitlementBatchCandidates.mock.calls.every(([query]) => Array.from(query.q).length <= 200)).toBe(true)
 })
