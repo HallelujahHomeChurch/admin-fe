@@ -18,7 +18,7 @@ export function PublicationDialog({state,edition,api,busy,error,onClose,onPublis
   const after=useMemo(()=>state.local?bulletinBlocks(state.local.document).flatMap(({block})=>block.sentences):[],[state.local])
   const text=(sentence:typeof after[number])=>sentence.spans.map(span=>span.text).join('')
   const targetMap=new Map(after.map(sentence=>[sentence.id,sentence]))
-  const rows=before.filter(sentence=>(showAll||!targetMap.has(sentence.id)||text(sentence)!==text(targetMap.get(sentence.id)!))&&text(sentence).includes(query))
+  const rows=before.filter(sentence=>(showAll||!targetMap.has(sentence.id))&&text(sentence).includes(query))
   const resolved=resolvePublicationMappings(before.map(s=>s.id),after.map(s=>s.id),choices)
   const valid=!loading&&!failed&&resolved.valid
   const previousIds=new Set(before.map(sentence=>sentence.id))
