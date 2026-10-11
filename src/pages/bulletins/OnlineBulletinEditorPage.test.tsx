@@ -441,6 +441,22 @@ describe('online bulletin editor',()=>{
     fireEvent.click(within(dialog).getByRole('button',{name:'Publish online'}))
     await waitFor(()=>expect(api.publishOnlineBulletin).toHaveBeenCalledWith(expect.anything(),3,expect.objectContaining({mappings:[{fromSentenceId:'old-anchor',status:'removed',toSentenceIds:[]}]}),expect.any(AbortSignal)))
   })
+  it('does not request mapping for retained anchors after text or whitespace corrections',async()=>{
+    const next=structuredClone(state);next.confirmed=true;next.publishedRevision=1
+    const old=structuredClone(next.local!.document)
+    const body=old.components[0]!
+    if(body.type!=='bodySection')throw new Error('invalid test fixture')
+    body.bodySection.blocks[0]!.sentences[0]!.spans[0]!.text='Original paragraph '
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    api.getOnlineBulletinRevision.mockResolvedValue({document:old})
+    renderPage();await findTextEditor('Original paragraph')
+    fireEvent.click(screen.getByRole('button',{name:'Publish online'}))
+    const dialog=await screen.findByRole('alertdialog')
+    await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Publish online'})).toBeEnabled())
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('checkbox',{name:'Show all source sentences'}))
+    expect(within(dialog).getAllByRole('combobox').length).toBeGreaterThan(0)
+  })
   it('offers three modes, explicit save, and protects dirty navigation and conflict input',async()=>{
     api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
     const router=renderPage()
