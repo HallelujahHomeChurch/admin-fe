@@ -40,7 +40,7 @@ beforeEach(() => {
   operationsApi.getMember.mockResolvedValue({ id: 'member', account: { displayName: 'Member', email: 'member@example.test' } })
   operationsApi.listOrgMemberships.mockResolvedValue([])
   operationsApi.removeOrgMembership.mockResolvedValue({})
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['*'] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { id: 'actor', permissions: ['*'] } } as never)
 })
 
 it('shows direct units and current-unit members in one table without descendant role requests', async () => {
@@ -80,7 +80,7 @@ it('shows three trailing breadcrumbs with the first hidden on mobile', async () 
 })
 
 it('keeps scoped leaders within their managed breadcrumb path', async () => {
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [{ responsibilityId: 'responsibility-1', orgUnit: { id: 'family', kind: 'family', name: 'North Family' } }] } }, operationsApi, profile: { permissions: [] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [{ responsibilityId: 'responsibility-1', orgUnit: { id: 'family', kind: 'family', name: 'North Family' } }] } }, operationsApi, profile: { id: 'actor', permissions: [] } } as never)
   operationsApi.getChurchUnit.mockResolvedValue({ id: 'group', kind: 'small_group', parentId: 'family', name: 'Hidden Group', status: 'active', version: 1 })
   mount('/memberships/organization-units/group')
   const breadcrumb = await screen.findByRole('navigation', { name: 'Parent' })
@@ -264,5 +264,5 @@ it('keeps organization settings while the UI language changes', async () => {
 it('links church batch access only when server options authorize that church', async () => {
   operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: false, entitlementCodes: ['video.meeting-recordings.access'], audienceKinds: ['church', 'members'], units: [{ id: 'church', kind: 'church', name: 'Main Church', entitlementCodes: ['video.meeting-recordings.access'] }] })
   mount()
-  expect(await screen.findByRole('link', { name: 'Batch feature access' })).toHaveAttribute('href', '/memberships/entitlements/batch?churchId=church')
+  expect(await screen.findByRole('button', { name: 'Grant feature' })).toBeInTheDocument()
 })

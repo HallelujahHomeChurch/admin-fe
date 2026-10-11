@@ -179,28 +179,29 @@ These Admin changes do not alter B1/C1 contracts, OBS commands, segment validati
 CLI uploads, or feature flags. Preview/real playback, normal-stop boundaries and
 reconnect/DVR behavior still require Windows end-to-end acceptance after release.
 
-## Batch member feature access
+## Member feature grants
 
-`/memberships/entitlements/batch` uses server-projected feature/scope options and
-an immutable preview. The all/church audiences are resolved by Operations;
-search pages only select specific members and exclusions. Bookmark the batch ID
-URL to reload history or continue pending items. Processing history does not
-restore access revoked later. Preview/confirmation retries keep their operation
-identity; execute operates only on that saved batch and stops between requests
-when the page closes.
+Membership management and authorized church pages open the shared **Grant feature**
+dialog. Choose a feature and scope; Operations resolves a fixed current cohort and
+returns the number of new grants. The dialog never defaults to all members and
+requires a positive, current count before Confirm. Only selected-member scope
+loads qualified names/emails through the bounded candidate search.
 
-Candidate search uses the batch-specific authority and selected-unit policy,
-including family descendants, with server cursors. Available authorized email
-distinguishes members with the same name; unavailable identity is explicit.
-Individual exclusions stay within the selected set. Ambiguous preview responses
-lock conditions until the same request is replayed; actionable validation and
-the 10,000-member capacity limit allow the operator to narrow the audience.
+Confirm submits the counted snapshot once. Operations accepts and executes it in
+the background; closing the browser does not stop accepted work. The page reports
+processing, completed, or incomplete results without showing a job-management UI.
+The browser never invokes execute or reads result items. Per-member revoke remains
+in member details and later revocations are not undone by recovery.
 
-Mock mode uses 101 synthetic members, including retained, ineligible, changed and
-failed outcomes. The Children's English bulletin fixture loses its first execute
-response after committing progress to exercise same-batch recovery. This is
-local demo behavior, with no real entitlement or account writes.
+Local storage contains only opaque pending operation IDs, keyed by the signed-in
+actor. Multiple pending requests survive reload; no member identity, selection,
+scope or token is stored. Ambiguous confirmations replay the same snapshot and
+operation key. Polling is bounded to 60 attempts per mounted pending set; returning
+to the page resumes status checks. Legacy entry links open the dialog; saved legacy
+preview links only check status and never authorize a grant.
 
-This change requires a formally published Operations client containing the batch
-contract before release. Pre-merge verification uses a packed local SDK; it does
-not establish package publication or deployment readiness.
+Mock mode uses 101 synthetic members and completes confirmed operations on an
+independent timer, including changed/failed outcomes. This is local demo behavior.
+The consumer needs the formally published Operations client and deployed durable
+runner before release. A reviewed local SDK pack verifies integration only; the
+registry manifest stays unchanged until publication is approved.

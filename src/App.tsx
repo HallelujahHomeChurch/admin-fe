@@ -44,7 +44,7 @@ const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module)
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
 const DataRequestsPage = lazy(() => import('./pages/DataRequestsPage').then((module) => ({ default: module.DataRequestsPage })))
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((module) => ({ default: module.AuditLogPage })))
-const MemberEntitlementBatchPage = lazy(() => import('./pages/memberships/MemberEntitlementBatchPage').then((module) => ({ default: module.MemberEntitlementBatchPage })))
+const MemberFeatureGrantRedirect = lazy(() => import('./pages/memberships/MemberFeatureGrantRedirect').then((module) => ({ default: module.MemberFeatureGrantRedirect })))
 const MembershipListPage = lazy(() => import('./pages/memberships/MembershipListPage').then((module) => ({ default: module.MembershipListPage })))
 const MembershipCreatePage = lazy(() => import('./pages/memberships/MembershipCreatePage').then((module) => ({ default: module.MembershipCreatePage })))
 const MembershipDetailPage = lazy(() => import('./pages/memberships/MembershipDetailPage').then((module) => ({ default: module.MembershipDetailPage })))
@@ -112,7 +112,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/memberships']} />}>
                 <Route path="/memberships" element={<Deferred><MembershipListPage /></Deferred>} />
-                <Route path="/memberships/entitlements/batch" element={<Deferred><MemberEntitlementBatchPage /></Deferred>} />
+                <Route path="/memberships/entitlements/batch" element={<Deferred><MemberFeatureGrantRedirect /></Deferred>} />
                 <Route path="/memberships/new" element={<Deferred><MembershipCreatePage /></Deferred>} />
                 <Route path="/memberships/organization-units" element={<Deferred><OrgUnitPage /></Deferred>} />
                 <Route path="/memberships/organization-units/new" element={<Deferred><OrgUnitCreatePage /></Deferred>} />

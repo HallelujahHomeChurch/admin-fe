@@ -7,7 +7,6 @@ const codes: EntitlementBatchCode[] = ['bulletin.general.zh-Hant.access', 'bulle
 export function createMockEntitlementBatches(units: () => ChurchUnit[]) {
   const batches = new Map<string, { batch: EntitlementBatch; items: EntitlementBatchItemPage['items'] }>()
   const previews = new Map<string, { fingerprint: string; id: string }>()
-  const responseLost = new Set<string>()
   const confirmations = new Map<string, { id: string; version: number }>()
   function get(id: string) { const value = batches.get(id); if (!value) throw new OperationsApiError(404, 'not_found'); return value }
   function update(id: string) {
@@ -15,6 +14,20 @@ export function createMockEntitlementBatches(units: () => ChurchUnit[]) {
     Object.assign(counts, { total: value.items.length, pending: 0, granted: 0, alreadyGranted: 0, excluded: 0, ineligible: 0, skippedChanged: 0, failed: 0 })
     for (const item of value.items) counts[item.status === 'already_granted' ? 'alreadyGranted' : item.status === 'skipped_changed' ? 'skippedChanged' : item.status]++
     return structuredClone(value.batch)
+  }
+  function execute(id: string) {
+      const value = get(id)
+      if (value.batch.status === 'completed') return structuredClone(value.batch)
+      if (value.batch.status !== 'confirmed') throw new OperationsApiError(409, 'not_confirmed')
+      for (const item of value.items.filter(item => item.status === 'pending').slice(0, 50)) {
+        // Synthetic fixtures include non-retryable changed and failed outcomes; they never call individual grant APIs.
+        item.status = item.memberId === mockBatchMembers[2].id ? 'skipped_changed' : item.memberId === mockBatchMembers[3].id ? 'failed' : 'granted'
+        if (item.status === 'skipped_changed') item.reasonCode = 'entitlement_changed'
+        if (item.status === 'failed') item.reasonCode = 'failed'
+      }
+      update(id); value.batch.version++
+      if (!value.batch.counts.pending) value.batch.status = 'completed'
+      return structuredClone(value.batch)
   }
   return {
     async listEntitlementBatchCandidates(params: EntitlementBatchCandidateQuery & { signal?: AbortSignal }): Promise<EntitlementBatchCandidatePage> {
@@ -34,7 +47,7 @@ export function createMockEntitlementBatches(units: () => ChurchUnit[]) {
       if (input.audience.kind === 'members' && input.excludedMemberIds.some(id => input.audience.kind === 'members' && !input.audience.memberIds.includes(id))) throw new OperationsApiError(400, 'invalid_request')
       const chosen = input.audience.kind === 'members' ? mockBatchMembers.filter(member => input.audience.kind === 'members' && input.audience.memberIds.includes(member.id)) : mockBatchMembers
       const id = crypto.randomUUID()
-      const items: EntitlementBatchItemPage['items'] = chosen.map((member, index) => ({ id: crypto.randomUUID(), memberId: member.id, displayName: member.account.displayName, displayEmail: member.account.email, status: input.excludedMemberIds.includes(member.id) ? 'excluded' : index === 0 ? 'already_granted' : index === 1 ? 'ineligible' : 'pending' }))
+      const items: EntitlementBatchItemPage['items'] = chosen.map(member => ({ id: crypto.randomUUID(), memberId: member.id, displayName: member.account.displayName, displayEmail: member.account.email, status: input.excludedMemberIds.includes(member.id) ? 'excluded' : member.id === mockBatchMembers[0].id ? 'already_granted' : member.id === mockBatchMembers[1].id ? 'ineligible' : 'pending' }))
       const batch: EntitlementBatch = { id, version: 1, status: 'preview', entitlementCode: input.entitlementCode, source: 'manual_assignment', audience: structuredClone(input.audience), excludedMemberIds: [...input.excludedMemberIds], createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1800000).toISOString(), counts: { total: items.length, pending: 0, granted: 0, alreadyGranted: 0, excluded: 0, ineligible: 0, skippedChanged: 0, failed: 0 } }
       batches.set(id, { batch, items }); previews.set(key, { fingerprint, id }); return update(id)
     },
@@ -49,23 +62,14 @@ export function createMockEntitlementBatches(units: () => ChurchUnit[]) {
       if (previous) { if (previous.id !== id || previous.version !== version) throw new OperationsApiError(409, 'idempotency_conflict'); return structuredClone(value.batch) }
       if (value.batch.status !== 'preview' || value.batch.version !== version) throw new OperationsApiError(409, 'version_conflict')
       if (Date.parse(value.batch.expiresAt) <= Date.now()) { value.batch.status = 'expired'; throw new OperationsApiError(410, 'expired') }
-      Object.assign(value.batch, { status: 'confirmed', version: version + 1, confirmedAt: new Date().toISOString(), executeUntil: new Date(Date.now() + 86400000).toISOString() }); confirmations.set(key, { id, version }); return structuredClone(value.batch)
+      Object.assign(value.batch, { status: 'confirmed', version: version + 1, confirmedAt: new Date().toISOString(), executeUntil: new Date(Date.now() + 86400000).toISOString() }); confirmations.set(key, { id, version })
+      const accepted = structuredClone(value.batch)
+      // Simulate the server runner independently of subsequent browser requests.
+      const run = () => { const value = execute(id); if (value.status === 'confirmed') setTimeout(run, 200) }
+      setTimeout(run, 200)
+      return accepted
     },
-    async executeEntitlementBatch(id: string) {
-      const value = get(id)
-      if (value.batch.status === 'completed') return structuredClone(value.batch)
-      if (value.batch.status !== 'confirmed') throw new OperationsApiError(409, 'not_confirmed')
-      for (const item of value.items.filter(item => item.status === 'pending').slice(0, 50)) {
-        // Synthetic fixtures include non-retryable changed and failed outcomes; they never call individual grant APIs.
-        item.status = item.memberId === mockBatchMembers[2].id ? 'skipped_changed' : item.memberId === mockBatchMembers[3].id ? 'failed' : 'granted'
-        if (item.status === 'skipped_changed') item.reasonCode = 'entitlement_changed'
-        if (item.status === 'failed') item.reasonCode = 'failed'
-      }
-      update(id); value.batch.version++
-      if (!value.batch.counts.pending) value.batch.status = 'completed'
-      // Children's English demo loses one committed response so the UI can exercise same-batch recovery.
-      if (value.batch.entitlementCode === 'bulletin.children.en.access' && !responseLost.has(id)) { responseLost.add(id); throw new TypeError('Synthetic committed response loss') }
-      return structuredClone(value.batch)
+    async executeEntitlementBatch(id: string) { return execute(id)
     },
   }
 }

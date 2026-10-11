@@ -23,13 +23,15 @@ it('keeps preview replay immutable, processes at most fifty and never resets ter
   expect(page.nextCursor).toBe('50')
 })
 
-it('simulates a committed execute response loss and exposes durable progress on the same batch', async () => {
+it('completes accepted grants independently after the browser stops requesting execution', async () => {
   const api = new MockCmsApi()
-  const preview = await api.previewEntitlementBatch({ entitlementCode: 'bulletin.children.en.access', audience: { kind: 'all' }, excludedMemberIds: [] }, 'loss-preview')
-  await api.confirmEntitlementBatch(preview.id, preview.version, 'loss-confirm')
-  await expect(api.executeEntitlementBatch(preview.id)).rejects.toBeInstanceOf(TypeError)
-  expect((await api.getEntitlementBatch(preview.id)).counts.pending).toBe(49)
-  expect((await api.executeEntitlementBatch(preview.id)).status).toBe('completed')
+  const preview = await api.previewEntitlementBatch({ entitlementCode: 'video.meeting-recordings.access', audience: { kind: 'all' }, excludedMemberIds: [] }, 'background-preview')
+  const accepted = await api.confirmEntitlementBatch(preview.id, preview.version, 'background-confirm')
+  expect(accepted.status).toBe('confirmed')
+  await new Promise(resolve => setTimeout(resolve, 700))
+  const completed = await api.getEntitlementBatch(preview.id)
+  expect(completed.status).toBe('completed')
+  expect(completed.counts.pending).toBe(0)
 })
 
 it('pages candidates by UUID and searches available secondary identity', async () => {
@@ -61,4 +63,11 @@ it('validates candidate query bounds as trimmed Unicode code points', async () =
   await expect(api.listEntitlementBatchCandidates({ ...query, q: '𠮷'.repeat(200) })).resolves.toMatchObject({ items: [] })
   await expect(api.listEntitlementBatchCandidates({ ...query, q: '𠮷'.repeat(201) })).rejects.toMatchObject({ status: 400 })
   await expect(api.listEntitlementBatchCandidates({ ...query, q: 'a'.repeat(201) })).rejects.toMatchObject({ status: 400 })
+})
+
+it('counts a selected eligible member by their identity rather than their position in the selection', async () => {
+  const api = new MockCmsApi()
+  const preview = await api.previewEntitlementBatch({ entitlementCode: 'video.meeting-recordings.access', audience: { kind: 'members', memberIds: ['00000000-0000-4000-8000-000000000005'] }, excludedMemberIds: [] }, 'one-eligible-member')
+  expect(preview.counts.pending).toBe(1)
+  expect(preview.counts.alreadyGranted).toBe(0)
 })
