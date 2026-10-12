@@ -26,8 +26,7 @@ export type JoinCandidatePage = Schemas['JoinCandidatePage'] & { grantableEntitl
 export type UnitMemberPage = Schemas['UnitMemberPage']
 export type ChurchMembership = Schemas['ChurchMembership']
 export type OrgMembership = Schemas['OrgMembership']
-// Additive move confirmation contract; compatible with the published client.
-export type OrgMembershipInput = Schemas['OrgMembershipInput'] & { replaceAffiliations?: { id: string; version: number }[] }
+export type OrgMembershipInput = Schemas['OrgMembershipInput']
 export type UnitResponsibility = Schemas['UnitResponsibility']
 export type UnitResponsibilityInput = Schemas['UnitResponsibilityInput']
 export type EntitlementAssignment = Schemas['Entitlement']

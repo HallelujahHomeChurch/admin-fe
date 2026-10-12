@@ -202,6 +202,6 @@ preview links only check status and never authorize a grant.
 
 Mock mode uses 101 synthetic members and completes confirmed operations on an
 independent timer, including changed/failed outcomes. This is local demo behavior.
-The consumer needs the formally published Operations client and deployed durable
-runner before release. A reviewed local SDK pack verifies integration only; the
-registry manifest stays unchanged until publication is approved.
+The consumer uses Operations client `1.0.62` from the registry and requires the
+deployed durable runner. The release uses the committed registry lockfile; a
+local SDK pack does not replace formal publication.
