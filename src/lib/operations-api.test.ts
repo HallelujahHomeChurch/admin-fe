@@ -107,6 +107,33 @@ describe('OperationsApi', () => {
   })
 })
 
+it('preserves snapshot idempotency keys and executes only the existing batch without body or key', async () => {
+  const raw = { GET: vi.fn().mockReturnValue(result({})), POST: vi.fn().mockReturnValue(result({})) }
+  const api = new OperationsApi({ raw } as never)
+  const input = { entitlementCode: 'video.meeting-recordings.access' as const, audience: { kind: 'all' as const }, excludedMemberIds: ['excluded'] }
+  await api.getEntitlementBatchOptions()
+  await api.previewEntitlementBatch(input, 'preview-key')
+  await api.getEntitlementBatch('batch-1')
+  await api.listEntitlementBatchItems('batch-1', 'cursor-50')
+  await api.confirmEntitlementBatch('batch-1', 3, 'confirm-key')
+  await api.executeEntitlementBatch('batch-1')
+  expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/options', expect.anything())
+  expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/previews', { body: input, params: { header: { 'Idempotency-Key': 'preview-key' } } })
+  expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/{batchId}/items', expect.objectContaining({ params: { path: { batchId: 'batch-1' }, query: { cursor: 'cursor-50', limit: 50 } } }))
+  expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/{batchId}/confirm', { body: { version: 3 }, params: { path: { batchId: 'batch-1' }, header: { 'Idempotency-Key': 'confirm-key' } } })
+  expect(raw.POST).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/{batchId}/execute', { params: { path: { batchId: 'batch-1' } } })
+})
+
+describe('batch candidate authority context', () => {
+  it('forwards the exact feature, selected family, search and cursor with cancellation', async () => {
+    const raw = { GET: vi.fn().mockReturnValue(result({ items: [], nextCursor: 'member-next' })) }
+    const api = new OperationsApi({ raw } as never)
+    const signal = new AbortController().signal
+    const query = { entitlementCode: 'video.meeting-recordings.access' as const, audienceKind: 'members' as const, unitId: 'family', q: 'Alex', cursor: 'member-last', limit: 50 }
+    expect(await api.listEntitlementBatchCandidates({ ...query, signal })).toEqual({ items: [], nextCursor: 'member-next' })
+    expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/candidates', { params: { query }, signal })
+  })
+})
 
 it('preserves the specific final-binding code from a real conflict response', async () => {
   const raw = { DELETE: vi.fn().mockResolvedValue({ error: { error: 'conflict', error_code: 'last_binding_requires_membership_end', message: 'Removing the final binding ends church membership' }, response: new Response(null, { status: 409 }) }) }

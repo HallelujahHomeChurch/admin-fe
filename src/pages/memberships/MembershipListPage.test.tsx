@@ -8,15 +8,16 @@ import { MembershipListPage } from './MembershipListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
-const operationsApi = { listMembers: vi.fn(), listChurchUnits: vi.fn(), listChurchMemberships: vi.fn(), listMembershipRequests: vi.fn(), getMember: vi.fn(), transitionChurchMembership: vi.fn() }
+const operationsApi = { getEntitlementBatchOptions: vi.fn(), listMembers: vi.fn(), listChurchUnits: vi.fn(), listChurchMemberships: vi.fn(), listMembershipRequests: vi.fn(), getMember: vi.fn(), transitionChurchMembership: vi.fn() }
 
 beforeEach(() => {
   vi.resetAllMocks()
+  operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: false, entitlementCodes: [], audienceKinds: [], units: [] })
   operationsApi.listMembers.mockResolvedValue([{ id: 'member-1', accountUserId: 'user-1', account: { accountUserId: 'user-1', email: 'member@example.test', displayName: 'Member' }, version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.listChurchMemberships.mockResolvedValue([{ id: 'membership-1', memberId: 'member-1', churchOrgUnitId: 'unit-1', status: 'active', requestedBy: 'admin-1', version: 1, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z' }])
   operationsApi.listChurchUnits.mockResolvedValue([{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }])
   operationsApi.listMembershipRequests.mockResolvedValue([])
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { permissions: ['memberships:read', 'memberships:manage'] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } }, operationsApi, profile: { id: 'actor', permissions: ['memberships:read', 'memberships:manage'] } } as never)
 })
 
 it('loads a family responsible person roster from the family and descendant units only', async () => {
@@ -28,7 +29,7 @@ it('loads a family responsible person roster from the family and descendant unit
     { id: 'group', kind: 'small_group', parentId: 'family', name: 'Group', status: 'active' },
     { id: 'sibling', kind: 'family', parentId: 'church', name: 'Sibling', status: 'active' },
   ])
-  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [{ responsibilityId: 'r-1', orgUnit: { id: 'family', kind: 'family', name: 'Family' } }] } }, operationsApi, profile: { permissions: [] } } as never)
+  vi.mocked(useAuth).mockReturnValue({ operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [{ responsibilityId: 'r-1', orgUnit: { id: 'family', kind: 'family', name: 'Family' } }] } }, operationsApi, profile: { id: 'actor', permissions: [] } } as never)
   render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
   await waitFor(() => expect(operationsApi.listMembers).toHaveBeenCalled())
   expect(operationsApi.listMembers).toHaveBeenCalledWith(expect.objectContaining({ orgUnitId: 'family' }))
@@ -98,4 +99,10 @@ it('hydrates pending member labels without appending them to the paged roster', 
   expect(screen.queryByRole('link', { name: 'Edit pending@example.test' })).not.toBeInTheDocument()
   await userEvent.click(within(roster).getByRole('button', { name: 'Member' }))
   await waitFor(() => expect(operationsApi.listMembers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, limit: 50, sort: 'displayName', direction: 'asc' })))
+})
+
+it('shows the batch entry only after authoritative grant options allow it', async () => {
+  operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: true, entitlementCodes: ['video.meeting-recordings.access'], audienceKinds: ['all', 'members'], units: [] })
+  render(<MemoryRouter><MembershipListPage /></MemoryRouter>)
+  expect(await screen.findByRole('button', { name: 'Grant feature' })).toBeInTheDocument()
 })

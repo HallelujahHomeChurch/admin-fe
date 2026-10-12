@@ -178,3 +178,30 @@ This is intentionally narrower than YouTube's reuse-all-settings action.
 These Admin changes do not alter B1/C1 contracts, OBS commands, segment validation,
 CLI uploads, or feature flags. Preview/real playback, normal-stop boundaries and
 reconnect/DVR behavior still require Windows end-to-end acceptance after release.
+
+## Member feature grants
+
+Membership management and authorized church pages open the shared **Grant feature**
+dialog. Choose a feature and scope; Operations resolves a fixed current cohort and
+returns the number of new grants. The dialog never defaults to all members and
+requires a positive, current count before Confirm. Only selected-member scope
+loads qualified names/emails through the bounded candidate search.
+
+Confirm submits the counted snapshot once. Operations accepts and executes it in
+the background; closing the browser does not stop accepted work. The page reports
+processing, completed, or incomplete results without showing a job-management UI.
+The browser never invokes execute or reads result items. Per-member revoke remains
+in member details and later revocations are not undone by recovery.
+
+Local storage contains only opaque pending operation IDs, keyed by the signed-in
+actor. Multiple pending requests survive reload; no member identity, selection,
+scope or token is stored. Ambiguous confirmations replay the same snapshot and
+operation key. Polling is bounded to 60 attempts per mounted pending set; returning
+to the page resumes status checks. Legacy entry links open the dialog; saved legacy
+preview links only check status and never authorize a grant.
+
+Mock mode uses 101 synthetic members and completes confirmed operations on an
+independent timer, including changed/failed outcomes. This is local demo behavior.
+The consumer uses Operations client `1.0.62` from the registry and requires the
+deployed durable runner. The release uses the committed registry lockfile; a
+local SDK pack does not replace formal publication.
