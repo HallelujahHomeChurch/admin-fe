@@ -134,3 +134,9 @@ describe('batch candidate authority context', () => {
     expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/entitlement-batches/candidates', { params: { query }, signal })
   })
 })
+
+it('preserves the specific final-binding code from a real conflict response', async () => {
+  const raw = { DELETE: vi.fn().mockResolvedValue({ error: { error: 'conflict', error_code: 'last_binding_requires_membership_end', message: 'Removing the final binding ends church membership' }, response: new Response(null, { status: 409 }) }) }
+  const api = new OperationsApi({ raw } as never)
+  await expect(api.removeOrgMembership('binding-1', 2)).rejects.toMatchObject({ status: 409, code: 'last_binding_requires_membership_end' })
+})
