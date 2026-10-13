@@ -10,6 +10,7 @@ import {hasPermission} from '../../lib/access-control'
 import {useUnsavedChanges} from '../../lib/use-unsaved-changes'
 import {useLocale} from '../../preferences/locale-context'
 import {broadcastLabels,broadcastPhases} from './broadcast-labels'
+import {BroadcastStreamKey} from './BroadcastStreamKey'
 import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
 
 type MutationIntent=BroadcastUpdateInput&{reason?:string}
@@ -20,12 +21,13 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
  const {cmsApi,profile}=useAuth(),{locale,messages}=useLocale(),t=broadcastLabels[locale],phases=broadcastPhases[locale]
  const canWrite=hasPermission(profile,'cms:recordings:write'),canPublish=canWrite&&hasPermission(profile,'cms:recordings:publish')
  const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[title,setTitle]=useState(''),[description,setDescription]=useState(''),[scheduledAt,setScheduledAt]=useState(''),[policy,setPolicy]=useState({autoStart:false,autoEnd:true,autoPublish:true})
- const [busy,setBusy]=useState(''),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
+ const [busy,setBusy]=useState(''),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[keyDirty,setKeyDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
  const current=useRef(broadcast);current.current=broadcast
  const pollError=useRef(t.error);pollError.current=t.error
  const policyChanged=Boolean(broadcast&&JSON.stringify(policy)!==JSON.stringify(broadcast.policy))
  const metadataDirty=Boolean(broadcast&&(title!==broadcast.title||description!==broadcast.description||scheduledAt!==(broadcast.scheduledAt??'')||policyChanged))
- const dirty=metadataDirty||coverDirty,dirtyRef=useRef(dirty);dirtyRef.current=dirty
+ const metadataDirtyRef=useRef(metadataDirty);metadataDirtyRef.current=metadataDirty
+ const dirty=metadataDirty||coverDirty||keyDirty,dirtyRef=useRef(dirty);dirtyRef.current=dirty
  const unsaved=useUnsavedChanges(dirty||Boolean(busy)),request=useRef<AbortController|null>(null),mutationPending=useRef(false),intents=useRef(new Map<string,MutationIntent>())
  useEffect(()=>()=>request.current?.abort(),[])
  useEffect(()=>{
@@ -48,8 +50,17 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
   }catch(failure){if(!abort.signal.aborted){const changed=failure instanceof HhcWebApiError&&[409,412].includes(failure.status);setConflict(changed);setError(changed?t.conflict:t.error)}}
   finally{mutationPending.current=false;if(!abort.signal.aborted)setBusy('')}
  }
+ const refreshAfterKey=async(revision:number)=>{
+  const abort=new AbortController();request.current=abort;setBusy('key-refresh')
+  try{const value=await cmsApi.getBroadcast(recordingId,abort.signal);if(abort.signal.aborted)return
+   if(value.revision<revision)throw new Error('Stale broadcast revision')
+   if(!current.current||value.revision>=current.current.revision){current.current=value;setBroadcast(value);if(!metadataDirtyRef.current){setTitle(value.title);setDescription(value.description);setScheduledAt(value.scheduledAt??'');setPolicy(value.policy)}}
+  }catch{if(!abort.signal.aborted){setConflict(true);setError(t.conflict)}}
+  finally{if(!abort.signal.aborted)setBusy('')}
+ }
  const coverApi=useMemo(()=>({getLiveCoverSettings:async(_scope:unknown,signal?:AbortSignal)=>{const value=await cmsApi.getBroadcast(recordingId,signal);return {...value.cover,revision:value.revision}},setLiveCoverSettings:async(_scope:unknown,revision:number,cover:BroadcastView['cover']['selection'],key:string,signal?:AbortSignal)=>{const result=await cmsApi.updateBroadcast(recordingId,{operationKey:key,expectedRevision:revision,cover},signal);current.current=result.broadcast;setBroadcast(result.broadcast);return {...result.broadcast.cover,revision:result.broadcast.revision}},uploadLiveCover:(_scope:unknown,blob:Blob,key:string,signal?:AbortSignal)=>cmsApi.uploadBroadcastCover(recordingId,blob,key,signal),getLiveCoverUpload:(_scope:unknown,id:string,signal?:AbortSignal)=>cmsApi.getBroadcastCoverUpload(recordingId,id,signal),getLiveCoverContent:(_scope:unknown,id?:string,signal?:AbortSignal,selected=false)=>cmsApi.getBroadcastCoverContent(recordingId,selected?undefined:id,signal)}),[cmsApi,recordingId])
  if(!broadcast)return <section className="page-stack"><h1>{t.title}</h1><p role={error?'alert':'status'}>{error||t.loading}</p>{error?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}</section>
+ const immediateAutoStart=!broadcast.scheduledAt&&broadcast.policy.autoStart
  const terminal=['cancelled','failed','archived'].includes(broadcast.phase),controlsDisabled=Boolean(busy)||conflict||terminal,disabled=!canWrite||controlsDisabled||broadcast.announced&&!canPublish
  const unconfirmed=broadcast.phase==='start_pending'&&broadcast.pendingCommand&&now-Date.parse(broadcast.pendingCommand.requestedAt)>=60000
  return <section className="page-stack recording-editor broadcast-editor">{unsaved.dialog}
@@ -57,8 +68,8 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
    <Link className="icon-button" aria-label={t.list} to="/content/broadcasts"><ArrowLeft size={20}/></Link>
    <div className="editor-title-group"><h1>{broadcast.title}</h1><StatusBadge tone={broadcast.phase==='live'||broadcast.phase==='end_pending'?'success':'neutral'}>{phases[broadcast.phase]}</StatusBadge></div>
    <div className="toolbar-actions">
-    <Button variant="secondary" isPending={busy==='save'} isDisabled={disabled||coverDirty||!metadataDirty||!title.trim()||[...title.trim()].length>180||[...description].length>5000} onPress={()=>void mutate('save',(input,signal)=>cmsApi.updateBroadcast(recordingId,input,signal),{title:title.trim(),description,scheduledAt:scheduledAt||null,...(!broadcast.binding&&policyChanged?{policy}:{})})}>{t.save}</Button>
-    {!broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('announce',(input,signal)=>cmsApi.announceBroadcast(recordingId,input,signal))}>{t.announce}</Button>:null}
+    <Button variant="secondary" isPending={busy==='save'} isDisabled={disabled||coverDirty||keyDirty||!metadataDirty||!title.trim()||[...title.trim()].length>180||[...description].length>5000} onPress={()=>void mutate('save',(input,signal)=>cmsApi.updateBroadcast(recordingId,input,signal),{title:title.trim(),description,scheduledAt:scheduledAt||null,...(!broadcast.binding&&policyChanged?{policy}:{})})}>{t.save}</Button>
+    {!broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('announce',(input,signal)=>cmsApi.announceBroadcast(recordingId,input,signal))}>{immediateAutoStart?t.enableAutoStart:t.announce}</Button>:null}
     {broadcast.phase==='preview'&&broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('start',(input,signal)=>cmsApi.startBroadcast(recordingId,input,signal))}>{t.start}</Button>:null}
     {broadcast.phase==='live'&&canPublish?<AlertDialog trigger={<Button isDisabled={controlsDisabled||dirty}>{t.end}</Button>} title={t.end} description={t.endConfirm} confirmLabel={t.end} cancelLabel={t.keepWatching} onConfirm={()=>mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}/>:null}
     {unconfirmed&&canPublish?<Button isDisabled={controlsDisabled} onPress={()=>void mutate('cancel-start',(input,signal)=>cmsApi.cancelBroadcastCommand(recordingId,broadcast.pendingCommand!.commandId,input,signal))}>{t.cancelStart}</Button>:null}
@@ -66,7 +77,7 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
    </div>
   </header>
   {error?<div className="error-notice" role="alert">{error}<Button size="sm" variant="outline" onPress={()=>unsaved.confirmDiscard(()=>{setConflict(false);setError('');intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button></div>:null}
-  {!broadcast.announced&&broadcast.phase==='draft'?<p className="form-hint">{t.setupNext}</p>:null}
+  {!broadcast.announced&&broadcast.phase==='draft'?<p className="form-hint">{immediateAutoStart?t.immediateSetupNext:t.setupNext}</p>:null}
   {broadcast.phase==='start_pending'?<p role="status">{t.pending}</p>:null}
   {broadcast.phase==='end_pending'?<p role="status">{t.ending}</p>:null}
   {['end_pending','processing'].includes(broadcast.phase)?<p className="form-hint">{t.obs}</p>:null}
@@ -79,7 +90,7 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
     <section className="bulletin-editor-section broadcast-monitor" aria-label={t.preview}>
      {!terminal&&broadcast.phase!=='processing'?<p className="broadcast-signal"><StatusBadge tone={broadcast.health.state==='healthy'?'success':'neutral'}>{broadcast.health.state==='healthy'?t.healthy:broadcast.health.state==='recovering'?t.recovering:broadcast.health.state==='waiting'?t.waiting:broadcast.health.state==='interrupted'?t.interrupted:t.unknownSignal}</StatusBadge></p>:null}
      {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview recordingId={recordingId} binding={broadcast.binding} label={t.preview} loadLabel={t.preparePreview} errorLabel={t.error}/>:<div className="broadcast-preview-empty"><p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:t.waiting}</p></div>}
-     {broadcast.announced?<BroadcastShare recordingId={recordingId}/>:<p className="form-hint">{t.announceHint}</p>}
+     {broadcast.announced?<BroadcastShare recordingId={recordingId}/>:<p className="form-hint">{immediateAutoStart?t.immediateArmHint:t.announceHint}</p>}
      <details className="broadcast-diagnostics"><summary>{t.diagnostics}</summary>
       {broadcast.binding?<p className="broadcast-binding">{t.bound}: {broadcast.binding.captureId}</p>:null}
       <p>{t.health}: {broadcast.health.state}</p>
@@ -87,11 +98,12 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
       {broadcast.archive.reason?<p>{broadcast.archive.reason}</p>:null}
      </details>
     </section>
+    <BroadcastStreamKey recordingId={recordingId} revision={broadcast.revision} canManage={canPublish} disabled={controlsDisabled||Boolean(broadcast.binding)||coverDirty} onDirtyChange={setKeyDirty} onRevision={revision=>void refreshAfterKey(revision)}/>
     <section className="bulletin-editor-section"><h2>{t.streamSettings}</h2>
      <fieldset disabled={disabled||Boolean(broadcast.binding)} className="recording-live-cover-modes broadcast-stream-options"><legend className="sr-only">{t.streamSettings}</legend>
       {(['autoStart','autoEnd','autoPublish'] as const).map(key=><label key={key}><input type="checkbox" disabled={!canPublish&&(key!=='autoEnd'||policy.autoStart||policy.autoPublish)} checked={policy[key]} onChange={event=>{setPolicy({...policy,[key]:event.target.checked});intents.current.delete('save')}}/>{t[key]}</label>)}
      </fieldset>
-     {policy.autoStart?<p className="form-hint">{t.autoWarning}</p>:null}
+     {policy.autoStart?<p className="form-hint">{!scheduledAt?t.immediateAutoWarning:t.autoWarning}</p>:null}
      {policy.autoEnd?<p className="form-hint">{t.autoEndHint}</p>:null}
      {broadcast.binding?<p className="form-hint">{t.locked}</p>:null}
     </section>
@@ -104,7 +116,7 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
      <p className="form-hint">{t.scheduleHint}</p>
 
     </div></section>
-    <section className="bulletin-editor-section"><h2>{t.thumbnail}</h2><LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={t.thumbnail} disabled={!canPublish||controlsDisabled} onDirtyChange={setCoverDirty}/></section>
+    <section className="bulletin-editor-section"><h2>{t.thumbnail}</h2><LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={t.thumbnail} disabled={!canPublish||controlsDisabled||keyDirty} onDirtyChange={setCoverDirty}/></section>
    </div>
   </div>
   {canPublish&&!terminal?<details className="broadcast-other-actions"><summary>{t.otherActions}</summary>

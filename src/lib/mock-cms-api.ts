@@ -175,6 +175,8 @@ export class MockCmsApi {
   readonly legal: CmsApi['legal'] | undefined = undefined
   getBroadcastCapabilities = mockBroadcasts.getBroadcastCapabilities
   listBroadcasts = mockBroadcasts.listBroadcasts
+  getBroadcastStreamKey = mockBroadcasts.getBroadcastStreamKey
+  setBroadcastStreamKey = mockBroadcasts.setBroadcastStreamKey
   getBroadcast = mockBroadcasts.getBroadcast
   createBroadcast = mockBroadcasts.createBroadcast
   updateBroadcast = mockBroadcasts.updateBroadcast

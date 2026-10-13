@@ -213,3 +213,29 @@ independent timer, including changed/failed outcomes. This is local demo behavio
 The consumer uses Operations client `1.0.62` from the registry and requires the
 deployed durable runner. The release uses the committed registry lockfile; a
 local SDK pack does not replace formal publication.
+
+### Broadcast connection keys
+
+Creation offers **Go live now** (no scheduled time, auto-start/auto-stop enabled
+for publish-capable staff) and **Schedule for later** (a required valid time,
+manual start and auto-stop by default). Both create a draft. Review the cover and
+settings and configure an optional event key. Immediate automatic broadcasts use
+**Enable auto-start**; scheduled and manual broadcasts use **Publish announcement**.
+Both retain the same explicit announcement action and open the member waiting page.
+Creation never publishes.
+
+The control room's **Stream key** section creates a per-event key for the **HHC
+panel in OBS**, not OBS's native RTMP settings. The plugin still requires HHC login.
+Existing broadcasts remain compatible with the legacy selection flow until a key
+is explicitly configured; a configured key requires the updated Windows plugin.
+Key management requires both recording write and publish permissions and is locked
+after binding. Resetting an existing key requires confirmation and invalidates it.
+
+Keys are generated with 32 WebCrypto random bytes and held only in page memory.
+Copy the confirmed key before leaving or reloading; only configuration status and
+a suffix can be retrieved later. Ambiguous save failures retry the same key,
+operation and revision, while pending operations participate in navigation guards.
+No secret is written to browser storage or the demo's persistent state. Updating a
+key advances the control room revision without overwriting unsaved metadata.
+This consumer requires the published K1 shared client and deployed CMS/Gateway
+routes; platform release does not establish Windows OBS acceptance.
