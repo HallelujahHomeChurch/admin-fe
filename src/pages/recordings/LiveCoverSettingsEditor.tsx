@@ -9,7 +9,7 @@ const labels={
  'zh-Hans':{defaults:'直播默认缩略图',capture:'直播缩略图',auto:'自动截取直播画面',custom:'上传固定缩略图',save:'保存缩略图设置',once:'直播开始后截取一张画面，并沿用至录像。',inherited:'已带入开播时的默认设置，可独立修改。',waiting:'等待直播画面',pending:'缩略图处理中',failed:'无法生成缩略图，可上传固定图片。',error:'缩略图操作未完成，请重试。',conflict:'设置已变更，请重新载入后再修改。',reload:'重新载入',discard:'重新载入将放弃尚未保存的缩略图变更。',preview:'当前缩略图',saved:'缩略图设置已保存。'},
  en:{defaults:'Default live thumbnail',capture:'Live thumbnail',auto:'Capture a live frame automatically',custom:'Upload a fixed thumbnail',save:'Save thumbnail settings',once:'Capture one frame after the stream starts and keep it for the recording.',inherited:'Copied from the defaults when this event started. Changes affect this event only.',waiting:'Waiting for a live frame',pending:'Processing thumbnail',failed:'Could not create a thumbnail. Upload a fixed image instead.',error:'The thumbnail action did not finish. Please retry.',conflict:'Settings changed. Reload before editing again.',reload:'Reload',discard:'Reloading discards unsaved thumbnail changes.',preview:'Current thumbnail',saved:'Thumbnail settings saved.'},
 }
-type Api=Pick<CmsApi,'getLiveCoverSettings'|'setLiveCoverSettings'|'uploadLiveCover'|'getLiveCoverUpload'|'getLiveCoverContent'>
+type Api=Pick<CmsApi,'getLiveCoverSettings'|'setLiveCoverSettings'|'uploadLiveCover'|'getLiveCoverUpload'>&{getLiveCoverContent:(scope:LiveCoverScope,id?:string,signal?:AbortSignal,selected?:boolean)=>Promise<Blob>}
 export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,isEvent=false}:{api:Api;scope:LiveCoverScope;disabled:boolean;onDirtyChange:(dirty:boolean)=>void;label?:string;isEvent?:boolean}){
  const {locale}=useLocale(),t=labels[locale],name=useId()
  const recordingId=scope==='defaults'?undefined:scope.recordingId,captureId=scope==='defaults'?undefined:scope.captureId
@@ -74,7 +74,7 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,
    <label><input type="radio" name={name} checked={choice.mode==='custom'} onChange={()=>select({mode:'custom',uploadId:readyUpload||settings?.selection.mode==='custom'&&settings.selection.uploadId||''})}/><span>{t.custom}</span></label>
   </fieldset>
   {choice.mode==='custom'?<RecordingCoverUploadField disabled={disabled||saving||Boolean(pendingUpload)} pending={Boolean(pendingUpload)} onBusyChange={setWorking} uploadImage={(blob,key,signal)=>api.uploadLiveCover(stableScope,blob,key,signal)} onUploaded={result=>{select({mode:'custom',uploadId:result.uploadId});setPendingUpload(result.uploadId);setReadyUpload('')}}/>:null}
-  {chosenUpload?<LiveCoverPreview api={api} scope={stableScope} uploadId={chosenUpload} label={t.preview}/>:null}
+  {chosenUpload?<LiveCoverPreview api={api} scope={stableScope} uploadId={chosenUpload} selected={!changed} label={t.preview}/>:null}
   {pendingUpload||settings?.coverState==='pending'?<p role="status" className="form-hint">{t.pending}</p>:null}
   {settings?.coverState==='failed'?<p role="status" className="form-hint">{t.failed}</p>:null}
   {(isEvent||stableScope!=='defaults')&&choice.mode==='auto'&&settings?.coverState==='waiting'?<p role="status" className="form-hint">{t.waiting}</p>:null}
@@ -83,11 +83,11 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,
   <Button variant="secondary" isPending={saving} isDisabled={disabled||!settings||!changed||working||saving||Boolean(pendingUpload)||choice.mode==='custom'&&!customReady} onPress={()=>void save()}>{t.save}</Button>
  </section>
 }
-function LiveCoverPreview({api,scope,uploadId,label}:{api:Api;scope:LiveCoverScope;uploadId?:string;label:string}){
- const [image,setImage]=useState<{api:Api;id:string;url:string}|null>(null)
+function LiveCoverPreview({api,scope,uploadId,selected,label}:{api:Api;scope:LiveCoverScope;uploadId?:string;selected:boolean;label:string}){
+ const [image,setImage]=useState<{api:Api;id:string;selected:boolean;url:string}|null>(null)
  useEffect(()=>{if(!uploadId)return;const abort=new AbortController();let url=''
-  void api.getLiveCoverContent(scope,uploadId,abort.signal).then(blob=>{if(abort.signal.aborted)return;if(blob.type!=='image/jpeg'||blob.size<1||blob.size>(1<<20))throw new Error('Invalid live thumbnail');url=URL.createObjectURL(blob);setImage({api,id:uploadId,url})}).catch(()=>{})
+  void api.getLiveCoverContent(scope,uploadId,abort.signal,selected).then(blob=>{if(abort.signal.aborted)return;if(blob.type!=='image/jpeg'||blob.size<1||blob.size>(1<<20))throw new Error('Invalid live thumbnail');url=URL.createObjectURL(blob);setImage({api,id:uploadId,selected,url})}).catch(()=>{})
   return()=>{abort.abort();if(url)URL.revokeObjectURL(url)}
- },[api,scope,uploadId])
- return image?.api===api&&image.id===uploadId?<div className="recording-cover-image"><img src={image.url} alt={label} width={1280} height={720}/></div>:null
+ },[api,scope,uploadId,selected])
+ return image?.api===api&&image.id===uploadId&&image.selected===selected?<div className="recording-cover-image"><img src={image.url} alt={label} width={1280} height={720}/></div>:null
 }
