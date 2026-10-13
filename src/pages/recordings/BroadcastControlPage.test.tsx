@@ -7,6 +7,7 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 import {CmsApiError} from '../../lib/cms-api'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
+vi.mock('./BroadcastStreamKey',()=>({BroadcastStreamKey:({onRevision}:{onRevision:(revision:number)=>void})=><button onClick={()=>onRevision(4)}>Test key save</button>}))
 vi.mock('./LiveCoverSettingsEditor',()=>({LiveCoverSettingsEditor:()=>null}))
 const view={recordingId:'r1',revision:3,phase:'preview',announced:true,scheduledAt:null,title:'Sunday worship',description:'Welcome',policy:{autoStart:false,autoEnd:true,autoPublish:true},cover:{revision:3,selection:{mode:'auto'},coverState:'waiting'},binding:{captureId:'a'.repeat(32),epoch:1,actorId:'staff'},boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'healthy',lastConfirmedAt:null,lastPublishedAt:null,verifiedEndSeconds:0,queuedObjects:0,reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
 let api:Record<string,ReturnType<typeof vi.fn>>
@@ -65,4 +66,16 @@ it('keeps interruption and archive attention visible when diagnostics are collap
  expect(screen.getByText('Stream interrupted')).toBeVisible()
  expect(screen.getByRole('alert')).toHaveTextContent('The recording needs attention')
  expect(screen.getByText('archive_failure')).not.toBeVisible()
+})
+
+it('updates the revision after saving a key without replacing unsaved metadata',async()=>{
+ api.getBroadcast.mockResolvedValue({...view,binding:null})
+ api.updateBroadcast.mockResolvedValue({broadcast:{...view,revision:5,title:'Unsaved title'}})
+ show();fireEvent.change(await screen.findByLabelText('Title'),{target:{value:'Unsaved title'}})
+ api.getBroadcast.mockResolvedValue({...view,binding:null,revision:4})
+ fireEvent.click(screen.getByRole('button',{name:'Test key save'}))
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Save changes'})).toBeEnabled())
+ expect(screen.getByLabelText('Title')).toHaveValue('Unsaved title')
+ fireEvent.click(screen.getByRole('button',{name:'Save changes'}));await waitFor(()=>expect(api.updateBroadcast).toHaveBeenCalledOnce())
+ expect(api.updateBroadcast.mock.calls[0][1]).toMatchObject({expectedRevision:4,title:'Unsaved title'})
 })

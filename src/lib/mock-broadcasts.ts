@@ -2,6 +2,8 @@ import type {BroadcastView,BroadcastMutationInput,BroadcastMutationResult,Broadc
 import {CmsApiError,type CmsApi} from './cms-api'
 import {mockRecordings} from './mock-recordings'
 const broadcasts=new Map<string,BroadcastView>(),receipts=new Map<string,{payload:string;result:BroadcastMutationResult}>(),uploads=new Map<string,{recordingId:string;blob:Blob}>()
+const streamKeys=new Map<string,{digest:string;suffix:string}>(),keyReceipts=new Map<string,{id:string;digest:string;revision:number;result:{configured:boolean;canRotate:boolean;revision:number;suffix:string|null}}>()
+function keyStatus(id:string){const broadcast=get(id);return {configured:streamKeys.has(id),canRotate:!broadcast.binding&&['draft','scheduled'].includes(broadcast.phase),revision:broadcast.revision,suffix:streamKeys.get(id)?.suffix??null}}
 function get(id:string){const value=broadcasts.get(id);if(!value)throw new CmsApiError(404,'broadcast_not_found','Broadcast not found');return structuredClone(value)}
 function mutation(id:string,input:BroadcastMutationInput,operation:BroadcastMutationResult['receipt']['operation'],patch:Partial<BroadcastView>){
  const payload=JSON.stringify({id,input,operation,patch}),prior=receipts.get(input.operationKey)
@@ -13,6 +15,16 @@ function mutation(id:string,input:BroadcastMutationInput,operation:BroadcastMuta
 export const mockBroadcasts={
  getBroadcastCapabilities:async()=>({protocolVersions:['b1-2026-10-10.rc1' as const],maxActiveCaptures:1 as const,markerMode:'next-common-segment' as const}),
  listBroadcasts:async()=>({items:[...broadcasts.values()].map(value=>structuredClone(value)),nextCursor:null}),
+ getBroadcastStreamKey:async(id:string)=>keyStatus(id),
+ setBroadcastStreamKey:async(id:string,input:Parameters<CmsApi['setBroadcastStreamKey']>[1])=>{
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input.streamKey))),value=>value.toString(16).padStart(2,'0')).join('')
+  const status=keyStatus(id),prior=keyReceipts.get(input.operationKey)
+  if(!status.canRotate)throw new CmsApiError(409,'broadcast_state_conflict','Already bound or ended')
+  if(prior){if(prior.id!==id||prior.digest!==digest||prior.revision!==input.expectedRevision||streamKeys.get(id)?.digest!==digest)throw new CmsApiError(409,'broadcast_operation_conflict','Changed');return structuredClone(prior.result)}
+  if(status.revision!==input.expectedRevision)throw new CmsApiError(409,'broadcast_revision_conflict','Changed')
+  streamKeys.set(id,{digest,suffix:input.streamKey.slice(-4)});broadcasts.set(id,{...get(id),revision:status.revision+1})
+  const result=keyStatus(id);keyReceipts.set(input.operationKey,{id,digest,revision:input.expectedRevision,result});return result
+ },
  getBroadcast:async(id:string)=>get(id),
  createBroadcast:async(input:Parameters<CmsApi['createBroadcast']>[0])=>{
   const prior=receipts.get(input.operationKey);if(prior)return structuredClone(prior.result)

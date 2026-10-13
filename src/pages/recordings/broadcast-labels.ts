@@ -1,5 +1,9 @@
 export const broadcastLabels={
   "en": {
+    "entryMode": "Broadcast timing",
+    "immediate": "Go live now",
+    "scheduled": "Schedule for later",
+
     "title": "Broadcast control room",
     "list": "Broadcasts",
     "create": "Create broadcast",
@@ -66,6 +70,10 @@ export const broadcastLabels={
     "archiveAttention": "The recording needs attention. Open technical details for the reason."
   },
   "zh-Hant": {
+    "entryMode": "開播方式",
+    "immediate": "立即直播",
+    "scheduled": "排程直播",
+
     "title": "直播控制室",
     "list": "直播場次",
     "create": "建立直播",
@@ -132,6 +140,10 @@ export const broadcastLabels={
     "archiveAttention": "錄影需要確認，請展開技術資訊查看原因。"
   },
   "zh-Hans": {
+    "entryMode": "开播方式",
+    "immediate": "立即直播",
+    "scheduled": "排程直播",
+
     "title": "直播控制室",
     "list": "直播场次",
     "create": "建立直播",
