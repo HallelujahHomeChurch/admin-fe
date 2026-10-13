@@ -2,7 +2,7 @@ import {useRef,useState} from 'react'
 import {Button,bulletinBlocks} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinComparison,OnlineBulletinCompareInput,OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {BlockForm,StructuredComponentForm} from './StructuredComponentForm'
-import {changedWords} from './online-content'
+import {changedWords,withoutSource} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
 type Value=OnlineBulletinComparison['units'][number]['local']
@@ -13,7 +13,6 @@ function plain(value:unknown):string {
   if(typeof value==='object')return 'text' in value&&typeof value.text==='string'?value.text:Object.values(value).filter(entry=>typeof entry==='object').map(plain).filter(Boolean).join('\n')
   return typeof value==='string'?value:''
 }
-const clean=(value:Value):Value=>JSON.parse(JSON.stringify(value,(key,entry)=>key==='source'?undefined:entry)) as Value
 
 // Compare presentation metadata separately from words, never source coordinates or internal IDs.
 function formatFields(value:Value,c:ReturnType<typeof useOnlineCopy>):Map<string,string> {
@@ -81,7 +80,7 @@ export function ThreeWayCompare({comparison,components=[],onApply,disabled,choic
     const formats={base:formatFields(unit.base,c),local:formatFields(unit.local,c),incoming:formatFields(unit.incoming,c)}
     const differences=[...new Set(Object.values(formats).flatMap(fields=>[...fields.keys()]))].filter(field=>new Set(Object.values(formats).map(fields=>fields.get(field))).size>1)
     return <details className="online-compare-unit" key={key} open={unit.suggestion==='conflict'}><summary><h3>{index+1} · {label}</h3><span>{selected?c[selected.choice==='local'?'keepLocal':selected.choice==='incoming'?'useIncoming':'manual']:c.chooseVersion}</span></summary><div className="online-compare-panes">{(['base','local','incoming'] as const).map(side=><section key={side}><h4>{c[side]}</h4><p>{changedWords(displayText(unit.base),displayText(unit[side])).map((part,i)=>part.changed?<mark key={i}>{part.text}</mark>:<span key={i}>{part.text}</span>)}</p>{differences.length>0&&<details><summary>{c.formatChanges} · {differences.length}</summary><dl>{differences.map(field=><div key={field}><dt>{field}</dt><dd>{formats[side].get(field)??'—'}</dd></div>)}</dl></details>}</section>)}</div>
-      <fieldset disabled={disabled}><legend>{c.compare}</legend><div className="online-row-actions">{(['local','incoming','manual'] as const).map(choice=><label key={choice}><input type="radio" name={`compare-${index}`} value={choice} checked={selected?.choice===choice} onChange={()=>update({componentId:unit.componentId,blockId:unit.blockId,choice,...(choice==='manual'?{value:clean(unit.local??unit.incoming)}:{})})}/>{c[choice==='local'?'keepLocal':choice==='incoming'?'useIncoming':'manual']}</label>)}</div>
+      <fieldset disabled={disabled}><legend>{c.compare}</legend><div className="online-row-actions">{(['local','incoming','manual'] as const).map(choice=><label key={choice}><input type="radio" name={`compare-${index}`} value={choice} checked={selected?.choice===choice} onChange={()=>update({componentId:unit.componentId,blockId:unit.blockId,choice,...(choice==='manual'?{value:withoutSource(unit.local??unit.incoming)}:{})})}/>{c[choice==='local'?'keepLocal':choice==='incoming'?'useIncoming':'manual']}</label>)}</div>
       {selected?.choice==='manual'&&value&&typeof value==='object'&&!Array.isArray(value)&&('sentences' in value ? <BlockForm label={c.manual} block={value} onChange={value=>update({...selected,value})}/> : <StructuredComponentForm component={value} onChange={value=>update({...selected,value})}/>)}
       {selected?.choice==='manual'&&Array.isArray(value)&&<ol>{value.map((id,i)=><li key={id}>{orderLabel(id)}<Button size="sm" variant="ghost" isDisabled={i===0} onPress={()=>{const order=[...value];[order[i-1],order[i]]=[order[i]!,order[i-1]!];update({...selected,value:order})}}>{c.up}</Button><Button size="sm" variant="ghost" isDisabled={i===value.length-1} onPress={()=>{const order=[...value];[order[i+1],order[i]]=[order[i]!,order[i+1]!];update({...selected,value:order})}}>{c.down}</Button></li>)}</ol>}
       </fieldset>

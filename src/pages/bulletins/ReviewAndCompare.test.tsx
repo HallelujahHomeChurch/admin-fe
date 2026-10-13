@@ -5,7 +5,7 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {ReviewIssueList} from './ReviewIssueList'
 import {ThreeWayCompare} from './ThreeWayCompare'
 import {ComponentTree} from './ComponentTree'
-import {newBlock,reviewKey} from './online-content'
+import {newBlock,reviewKey,editableComponents} from './online-content'
 import {textEditor,replaceEditorText} from './rich-text-test-utils'
 
 describe('review and comparison safety',()=>{
@@ -133,6 +133,19 @@ describe('review and comparison safety',()=>{
     fireEvent.click(screen.getByRole('checkbox'))
     expect(accept).toHaveBeenCalledWith(new Set([fontKey('a')]))
     expect(document.activeElement).toHaveAttribute('data-review-index','1')
+  })
+  it('uses the draft-save transformation for manual component choices without mutating source evidence',()=>{
+    const title=newBlock();title.sentences[0]!.spans[0]!.text='Title'
+    title.sentences[0]={...title.sentences[0]!,source:{page:7,box:{x:0,y:0,width:1,height:1}}}
+    const local:OnlineBulletinDocument['components'][number]={id:'body',type:'bodySection',bodySection:{kind:'sermon',title,blocks:[{...structuredClone(title),id:'paragraph',sentences:title.sentences.map(sentence=>({...sentence,id:'paragraph-sentence'}))}]}}
+    const before=structuredClone(local),apply=vi.fn()
+    const comparison:OnlineBulletinComparison={documentId:'d',version:2,canonicalVersion:1,baseRevision:1,localRevision:2,incomingRevision:3,units:[{componentId:'body',blockId:'',base:null,local,incoming:null,suggestion:'conflict'}]}
+    render(<LocaleProvider><ThreeWayCompare comparison={comparison} onApply={apply} disabled={false}/></LocaleProvider>)
+    fireEvent.click(screen.getByRole('radio',{name:'Manual Merge'}))
+    fireEvent.click(screen.getByRole('button',{name:'Apply choices as draft'}))
+    expect(apply).toHaveBeenCalledWith([{componentId:'body',blockId:'',choice:'manual',value:editableComponents([local])[0]}])
+    expect(local).toEqual(before)
+    expect(JSON.stringify(apply.mock.lastCall?.[0])).not.toContain('"source"')
   })
   it('requires each conflict decision and sends manual content without source geometry',()=>{
     const local=newBlock();local.sentences[0]!.spans[0]!.text='Local wording'

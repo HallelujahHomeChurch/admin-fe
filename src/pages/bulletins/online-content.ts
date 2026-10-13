@@ -14,10 +14,15 @@ export function componentSourcePages(document:OnlineBulletinDocument|undefined,c
   return [...new Set(source)].sort((a,b)=>a-b)
 }
 
-export function reviewIssueLocation(document:OnlineBulletinDocument|undefined,issue:ReviewIssue) {
-  const entries=document&&(issue.componentId||issue.blockId||issue.sentenceId)?bulletinBlocks(document).filter(entry=>(!issue.componentId||entry.componentId===issue.componentId)&&(!issue.blockId||entry.block.id===issue.blockId)&&(!issue.sentenceId||entry.block.sentences.some(sentence=>sentence.id===issue.sentenceId))):[]
+export function resolveReviewIssue(components:Component[],issue:ReviewIssue) {
+  const entries=issue.componentId||issue.blockId||issue.sentenceId?bulletinBlocks({components}).filter(entry=>(!issue.componentId||entry.componentId===issue.componentId)&&(!issue.blockId||entry.block.id===issue.blockId)&&(!issue.sentenceId||entry.block.sentences.some(sentence=>sentence.id===issue.sentenceId))):[]
   const first=entries[0]?.componentId
   const componentId=issue.componentId??(entries.every(entry=>entry.componentId===first)?first:undefined)
+  return {entries,componentId}
+}
+
+export function reviewIssueLocation(document:OnlineBulletinDocument|undefined,issue:ReviewIssue) {
+  const {entries,componentId}=resolveReviewIssue(document?.components??[],issue)
   const pages=issue.sourcePage?[issue.sourcePage]:entries.flatMap(entry=>entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId).flatMap(sentence=>sentence.source?[sentence.source.page]:[]))
   return {componentId,pages:[...new Set(pages)].sort((a,b)=>a-b)}
 }
@@ -36,8 +41,13 @@ export function withSourceEvidence(document:OnlineBulletinDocument,evidence?:Onl
   return result
 }
 
+// JSON domain payloads only; keep the existing serialization semantics.
+export function withoutSource<T>(value:T):T {
+  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' ? undefined : entry)) as T
+}
+
 export function editableComponents(value: Component[]): Component[] {
-  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' ? undefined : entry)) as Component[]
+  return withoutSource(value)
 }
 
 type RecoveryUnits=OnlineBulletinComparison['units']
@@ -68,26 +78,6 @@ export function mergeRecoveredComponents(units:RecoveryUnits,choices:NonNullable
   // A chosen order cannot silently delete components accepted in another decision.
   const ids=[...new Set([...(Array.isArray(order)?order:[]),...merged.keys()])]
   return editableComponents(ids.flatMap(id=>merged.has(id)?[merged.get(id)!]:[]))
-}
-
-export function splitSentence(block: Block, index: number, offset: number, id: string = crypto.randomUUID()): Block {
-  const sentence = block.sentences[index]
-  if (!sentence || !Number.isInteger(offset) || offset <= 0 || offset >= sentence.spans.reduce((n,s)=>n+Array.from(s.text).length,0)) throw new Error('invalid_split')
-  let remaining = offset
-  const left: Sentence['spans'] = [], right: Sentence['spans'] = []
-  for (const span of sentence.spans) {
-    const points = Array.from(span.text), boundary = Math.min(remaining, points.length)
-    if (boundary) left.push({...span,text:points.slice(0,boundary).join('')})
-    if (boundary < points.length) right.push({...span,text:points.slice(boundary).join('')})
-    remaining -= boundary
-  }
-  return {...block,sentences:block.sentences.flatMap((s,i)=>i===index ? [{id:s.id,spans:left},{id,spans:right}] : [s])}
-}
-
-export function mergeSentence(block: Block, index: number): Block {
-  const first = block.sentences[index], next = block.sentences[index+1]
-  if (!first || !next) throw new Error('invalid_merge')
-  return {...block,sentences:block.sentences.flatMap((s,i)=>i===index ? [{id:s.id,spans:[...s.spans,...next.spans]}] : i===index+1 ? [] : [s])}
 }
 
 export function changedWords(base: string, value: string): {text:string;changed:boolean}[] {
