@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {editableComponents, splitSentence, mergeSentence, changedWords, canConfirm, compareRecoveredComponents, mergeRecoveredComponents,componentSourcePages,withSourceEvidence} from './online-content'
+import {editableComponents, changedWords, canConfirm, compareRecoveredComponents, mergeRecoveredComponents,componentSourcePages,withSourceEvidence} from './online-content'
 import type {components} from '@hallelujahhomechurch/hhc-web-client'
 
 type Block = components['schemas']['OnlineBulletinBlock']
@@ -41,13 +41,6 @@ describe('structured bulletin edits',()=>{
     expect(JSON.stringify(clean)).not.toContain('"source"')
     expect(JSON.stringify(source)).toContain('"source"')
     expect(clean[0]?.id).toBe('body')
-  })
-  it('splits on Unicode scalar boundaries and retains styled text on merge',()=>{
-    const split=splitSentence(block,0,2,'new-s')
-    expect(split.sentences.map(s=>s.spans.map(p=>p.text).join(''))).toEqual(['一😀','經文'])
-    expect(split.sentences.map(s=>s.id)).toEqual(['s','new-s'])
-    expect(mergeSentence(split,0).sentences).toEqual([{id:'s',spans:block.sentences[0]!.spans}])
-    expect(()=>splitSentence(block,0,0,'bad')).toThrow()
   })
   it('marks only changed words and blocks unknown review codes',()=>{
     expect(changedWords('Hello world','Hello church').map(p=>[p.text,p.changed])).toEqual([['Hello',false],[' ',false],['church',true]])

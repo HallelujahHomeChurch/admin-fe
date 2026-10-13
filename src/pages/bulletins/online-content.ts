@@ -70,26 +70,6 @@ export function mergeRecoveredComponents(units:RecoveryUnits,choices:NonNullable
   return editableComponents(ids.flatMap(id=>merged.has(id)?[merged.get(id)!]:[]))
 }
 
-export function splitSentence(block: Block, index: number, offset: number, id: string = crypto.randomUUID()): Block {
-  const sentence = block.sentences[index]
-  if (!sentence || !Number.isInteger(offset) || offset <= 0 || offset >= sentence.spans.reduce((n,s)=>n+Array.from(s.text).length,0)) throw new Error('invalid_split')
-  let remaining = offset
-  const left: Sentence['spans'] = [], right: Sentence['spans'] = []
-  for (const span of sentence.spans) {
-    const points = Array.from(span.text), boundary = Math.min(remaining, points.length)
-    if (boundary) left.push({...span,text:points.slice(0,boundary).join('')})
-    if (boundary < points.length) right.push({...span,text:points.slice(boundary).join('')})
-    remaining -= boundary
-  }
-  return {...block,sentences:block.sentences.flatMap((s,i)=>i===index ? [{id:s.id,spans:left},{id,spans:right}] : [s])}
-}
-
-export function mergeSentence(block: Block, index: number): Block {
-  const first = block.sentences[index], next = block.sentences[index+1]
-  if (!first || !next) throw new Error('invalid_merge')
-  return {...block,sentences:block.sentences.flatMap((s,i)=>i===index ? [{id:s.id,spans:[...s.spans,...next.spans]}] : i===index+1 ? [] : [s])}
-}
-
 export function changedWords(base: string, value: string): {text:string;changed:boolean}[] {
   const segmenter=new Intl.Segmenter('zh-Hant',{granularity:'word'})
   const before=Array.from(segmenter.segment(base),s=>s.segment), after=Array.from(segmenter.segment(value),s=>s.segment)
