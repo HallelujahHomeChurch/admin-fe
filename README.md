@@ -149,6 +149,14 @@ and upload processing, then requires an explicit ready-state save. Changes requi
 both recording write and publish permissions. Revision conflicts preserve the draft
 until an explicit reload; response-loss retries preserve the save operation key.
 Image previews use abortable private Blobs and revoke URLs on scope changes/unmount.
+Selected previews retry temporary unavailability at most 12 times and reload when
+cover readiness changes. Recording status polling recovers temporary failures
+with backoff and stops after six consecutive failures, retaining edited metadata.
+Authorization denials and missing recordings stop immediately.
+Before readiness, broadcast-owned recording thumbnails show their current mode
+and state with a control-room link; only a confirmed missing broadcast opens the
+legacy capture editor. Ownership lookup errors never enable legacy writes.
+
 
 This consumer requires the published shared Website client and CMS/Gateway live
 cover producers before release. Local packed verification does not prove a formal

@@ -1,3 +1,4 @@
+import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
@@ -144,4 +145,72 @@ it('discards a late automatic image response after switching to a custom upload'
  expect(URL.createObjectURL).toHaveBeenCalledOnce()
  expect(screen.getByRole('radio',{name:'Upload a fixed thumbnail'})).toBeChecked()
  expect(client.getLiveCoverContent).toHaveBeenLastCalledWith('defaults','new-cover',expect.any(AbortSignal),false)
+})
+
+it('recovers a saved custom preview after pending returns 404 and ready keeps the same upload ID',async()=>{
+ const client=api();vi.useFakeTimers()
+ await act(async()=>render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" isEvent disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>))
+ fireEvent.click(screen.getByRole('radio',{name:'Upload a fixed thumbnail'}))
+ client.getLiveCoverUpload.mockResolvedValue({uploadId:'new-cover',state:'ready'})
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Upload sample'})))
+ client.setLiveCoverSettings.mockResolvedValue({revision:5,selection:{mode:'custom',uploadId:'new-cover'},coverState:'pending'})
+ client.getLiveCoverContent.mockRejectedValue(new CmsApiError(404,'broadcast_not_found','Pending'))
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save thumbnail settings'})))
+ expect(screen.queryByRole('img')).toBeNull()
+ client.getLiveCoverSettings.mockResolvedValue({revision:5,selection:{mode:'custom',uploadId:'new-cover'},coverState:'pending'})
+ await act(()=>vi.advanceTimersByTimeAsync(60000))
+ const failedAttempts=client.getLiveCoverContent.mock.calls.length
+ await act(()=>vi.advanceTimersByTimeAsync(10000))
+ expect(client.getLiveCoverContent).toHaveBeenCalledTimes(failedAttempts)
+ client.getLiveCoverSettings.mockResolvedValue({revision:5,selection:{mode:'custom',uploadId:'new-cover'},coverState:'ready',coverId:'fixed-cover'})
+ client.getLiveCoverContent.mockResolvedValue(new Blob(['jpeg'],{type:'image/jpeg'}))
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByRole('img',{name:'Current thumbnail'})).toBeInTheDocument()
+ expect(screen.getByRole('radio',{name:'Upload a fixed thumbnail'})).toBeChecked()
+ expect(client.setLiveCoverSettings).toHaveBeenCalledOnce()
+})
+it('bounds unavailable ready image retries',async()=>{
+ const client=api();vi.useFakeTimers()
+ client.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:'custom',uploadId:'fixed'},coverState:'ready',coverId:'fixed'})
+ client.getLiveCoverContent.mockRejectedValue(new CmsApiError(404,'broadcast_not_found','Missing'))
+ const page=render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" isEvent disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>)
+ await act(async()=>{})
+ await act(()=>vi.advanceTimersByTimeAsync(120000))
+ expect(client.getLiveCoverContent).toHaveBeenCalledTimes(12)
+ await act(()=>vi.advanceTimersByTimeAsync(120000))
+ expect(client.getLiveCoverContent).toHaveBeenCalledTimes(12)
+ page.unmount()
+})
+
+it('retries a ready image without another settings transition and aborts after unmount',async()=>{
+ const client=api();vi.useFakeTimers()
+ client.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:'custom',uploadId:'fixed'},coverState:'ready',coverId:'fixed'})
+ client.getLiveCoverContent.mockRejectedValueOnce(new CmsApiError(404,'broadcast_not_found','Not visible yet'))
+ const page=render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" isEvent disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>)
+ await act(async()=>{})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByRole('img',{name:'Current thumbnail'})).toBeInTheDocument()
+ expect(client.getLiveCoverSettings).toHaveBeenCalledOnce()
+ page.unmount();expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:cover')
+ await act(()=>vi.advanceTimersByTimeAsync(60000))
+ expect(client.getLiveCoverContent).toHaveBeenCalledTimes(2)
+})
+it('does not retry forbidden cover content',async()=>{
+ const client=api();vi.useFakeTimers()
+ client.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:'custom',uploadId:'fixed'},coverState:'ready'})
+ client.getLiveCoverContent.mockRejectedValue(new CmsApiError(403,'forbidden','Denied'))
+ render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" isEvent disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>)
+ await act(async()=>{})
+ await act(()=>vi.advanceTimersByTimeAsync(120000))
+ expect(client.getLiveCoverContent).toHaveBeenCalledOnce()
+})
+
+it('recovers a preview when account refresh temporarily fails',async()=>{
+ const client=api();vi.useFakeTimers()
+ client.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:'custom',uploadId:'fixed'},coverState:'ready'})
+ client.getLiveCoverContent.mockRejectedValueOnce(new AccountSessionError(503,'refresh_unavailable'))
+ render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" isEvent disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>)
+ await act(async()=>{})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByRole('img',{name:'Current thumbnail'})).toBeInTheDocument()
 })

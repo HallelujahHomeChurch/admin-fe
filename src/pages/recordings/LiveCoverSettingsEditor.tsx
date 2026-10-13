@@ -1,3 +1,4 @@
+import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import {AlertDialog,Button} from '@hallelujahhomechurch/ui'
 import {useEffect,useId,useMemo,useRef,useState} from 'react'
 import {CmsApiError,type CmsApi,type LiveCoverScope,type LiveCoverSelection,type LiveCoverSettings} from '../../lib/cms-api'
@@ -74,7 +75,7 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,
    <label><input type="radio" name={name} checked={choice.mode==='custom'} onChange={()=>select({mode:'custom',uploadId:readyUpload||settings?.selection.mode==='custom'&&settings.selection.uploadId||''})}/><span>{t.custom}</span></label>
   </fieldset>
   {choice.mode==='custom'?<RecordingCoverUploadField disabled={disabled||saving||Boolean(pendingUpload)} pending={Boolean(pendingUpload)} onBusyChange={setWorking} uploadImage={(blob,key,signal)=>api.uploadLiveCover(stableScope,blob,key,signal)} onUploaded={result=>{select({mode:'custom',uploadId:result.uploadId});setPendingUpload(result.uploadId);setReadyUpload('')}}/>:null}
-  {chosenUpload?<LiveCoverPreview api={api} scope={stableScope} uploadId={chosenUpload} selected={!changed} label={t.preview}/>:null}
+  {chosenUpload?<LiveCoverPreview api={api} scope={stableScope} uploadId={chosenUpload} selected={!changed} coverState={settings?.coverState} label={t.preview}/>:null}
   {pendingUpload||settings?.coverState==='pending'?<p role="status" className="form-hint">{t.pending}</p>:null}
   {settings?.coverState==='failed'?<p role="status" className="form-hint">{t.failed}</p>:null}
   {(isEvent||stableScope!=='defaults')&&choice.mode==='auto'&&settings?.coverState==='waiting'?<p role="status" className="form-hint">{t.waiting}</p>:null}
@@ -83,11 +84,22 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,
   <Button variant="secondary" isPending={saving} isDisabled={disabled||!settings||!changed||working||saving||Boolean(pendingUpload)||choice.mode==='custom'&&!customReady} onPress={()=>void save()}>{t.save}</Button>
  </section>
 }
-function LiveCoverPreview({api,scope,uploadId,selected,label}:{api:Api;scope:LiveCoverScope;uploadId?:string;selected:boolean;label:string}){
+function LiveCoverPreview({api,scope,uploadId,selected,coverState,label}:{api:Api;scope:LiveCoverScope;uploadId?:string;selected:boolean;coverState?:string;label:string}){
  const [image,setImage]=useState<{api:Api;id:string;selected:boolean;url:string}|null>(null)
- useEffect(()=>{if(!uploadId)return;const abort=new AbortController();let url=''
-  void api.getLiveCoverContent(scope,uploadId,abort.signal,selected).then(blob=>{if(abort.signal.aborted)return;if(blob.type!=='image/jpeg'||blob.size<1||blob.size>(1<<20))throw new Error('Invalid live thumbnail');url=URL.createObjectURL(blob);setImage({api,id:uploadId,selected,url})}).catch(()=>{})
-  return()=>{abort.abort();if(url)URL.revokeObjectURL(url)}
- },[api,scope,uploadId,selected])
+ useEffect(()=>{if(!uploadId)return;const abort=new AbortController();let url='',timer=0,attempts=0
+  const load=async()=>{
+   attempts++
+   try{
+    const blob=await api.getLiveCoverContent(scope,uploadId,abort.signal,selected)
+    if(abort.signal.aborted||blob.type!=='image/jpeg'||blob.size<1||blob.size>(1<<20))return
+    url=URL.createObjectURL(blob);setImage({api,id:uploadId,selected,url})
+   }catch(failure){
+    const retryable=failure instanceof TypeError||(failure instanceof CmsApiError||failure instanceof AccountSessionError)&&([408,429].includes(failure.status)||failure.status>=500)||failure instanceof CmsApiError&&[404,409].includes(failure.status)
+    if(!abort.signal.aborted&&retryable&&attempts<12)timer=window.setTimeout(()=>void load(),5000)
+   }
+  }
+  setImage(null);void load()
+  return()=>{abort.abort();window.clearTimeout(timer);if(url)URL.revokeObjectURL(url)}
+ },[api,scope,uploadId,selected,coverState])
  return image?.api===api&&image.id===uploadId&&image.selected===selected?<div className="recording-cover-image"><img src={image.url} alt={label} width={1280} height={720}/></div>:null
 }
