@@ -14,10 +14,15 @@ export function componentSourcePages(document:OnlineBulletinDocument|undefined,c
   return [...new Set(source)].sort((a,b)=>a-b)
 }
 
-export function reviewIssueLocation(document:OnlineBulletinDocument|undefined,issue:ReviewIssue) {
-  const entries=document&&(issue.componentId||issue.blockId||issue.sentenceId)?bulletinBlocks(document).filter(entry=>(!issue.componentId||entry.componentId===issue.componentId)&&(!issue.blockId||entry.block.id===issue.blockId)&&(!issue.sentenceId||entry.block.sentences.some(sentence=>sentence.id===issue.sentenceId))):[]
+export function resolveReviewIssue(components:Component[],issue:ReviewIssue) {
+  const entries=issue.componentId||issue.blockId||issue.sentenceId?bulletinBlocks({components}).filter(entry=>(!issue.componentId||entry.componentId===issue.componentId)&&(!issue.blockId||entry.block.id===issue.blockId)&&(!issue.sentenceId||entry.block.sentences.some(sentence=>sentence.id===issue.sentenceId))):[]
   const first=entries[0]?.componentId
   const componentId=issue.componentId??(entries.every(entry=>entry.componentId===first)?first:undefined)
+  return {entries,componentId}
+}
+
+export function reviewIssueLocation(document:OnlineBulletinDocument|undefined,issue:ReviewIssue) {
+  const {entries,componentId}=resolveReviewIssue(document?.components??[],issue)
   const pages=issue.sourcePage?[issue.sourcePage]:entries.flatMap(entry=>entry.block.sentences.filter(sentence=>!issue.sentenceId||sentence.id===issue.sentenceId).flatMap(sentence=>sentence.source?[sentence.source.page]:[]))
   return {componentId,pages:[...new Set(pages)].sort((a,b)=>a-b)}
 }
@@ -36,8 +41,13 @@ export function withSourceEvidence(document:OnlineBulletinDocument,evidence?:Onl
   return result
 }
 
+// JSON domain payloads only; keep the existing serialization semantics.
+export function withoutSource<T>(value:T):T {
+  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' ? undefined : entry)) as T
+}
+
 export function editableComponents(value: Component[]): Component[] {
-  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' ? undefined : entry)) as Component[]
+  return withoutSource(value)
 }
 
 type RecoveryUnits=OnlineBulletinComparison['units']

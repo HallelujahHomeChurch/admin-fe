@@ -1,11 +1,34 @@
 import {describe, expect, it} from 'vitest'
-import {editableComponents, changedWords, canConfirm, compareRecoveredComponents, mergeRecoveredComponents,componentSourcePages,withSourceEvidence} from './online-content'
+import {editableComponents, changedWords, canConfirm, compareRecoveredComponents, mergeRecoveredComponents,componentSourcePages,withSourceEvidence,resolveReviewIssue,reviewIssueLocation,withoutSource} from './online-content'
 import type {components} from '@hallelujahhomechurch/hhc-web-client'
 
 type Block = components['schemas']['OnlineBulletinBlock']
 const block: Block = {id:'b',style:{fontSize:14,lineHeight:20,indent:0,firstLineIndent:2,spaceBefore:0,spaceAfter:0},sentences:[{id:'s',spans:[{text:'一😀',fontRole:'body'},{text:'經文',fontRole:'scripture'}],source:{page:1,box:{x:0,y:0,width:.5,height:.5}}}]}
 
 describe('structured bulletin edits',()=>{
+  it('resolves current anchors without inventing an ambiguous component or missing provenance',()=>{
+    const first:components['schemas']['OnlineBulletinComponent']={id:'first',type:'bodySection',bodySection:{kind:'sermon',title:block,blocks:[]}}
+    const second={...first,id:'second'}
+    const issue={code:'unknown_font_role',blocking:true}
+    for(const anchor of [{blockId:'b'},{sentenceId:'s'}]) {
+      expect(resolveReviewIssue([first],{...issue,...anchor})).toMatchObject({componentId:'first',entries:[{componentId:'first',block}]})
+      expect(resolveReviewIssue([first,second],{...issue,...anchor})).toMatchObject({componentId:undefined,entries:[{componentId:'first'},{componentId:'second'}]})
+      expect(resolveReviewIssue([],{...issue,...anchor})).toEqual({componentId:undefined,entries:[]})
+    }
+    expect(resolveReviewIssue([first],issue)).toEqual({componentId:undefined,entries:[]})
+    expect(resolveReviewIssue([],{...issue,componentId:'deleted'})).toEqual({componentId:'deleted',entries:[]})
+    const clean=editableComponents([first])
+    expect(resolveReviewIssue(clean,{...issue,sentenceId:'s'}).componentId).toBe('first')
+    expect(reviewIssueLocation({components:clean} as components['schemas']['OnlineBulletinDocument'],{...issue,sentenceId:'s'}).pages).toEqual([])
+  })
+  it('strips only source keys from JSON payloads while preserving nullable metadata, order and typography',()=>{
+    const value={id:'component',sourceLabel:'Original label',source:{page:7},nullable:null,blocks:[block,{...block,id:'second'}]}
+    const before=structuredClone(value)
+    const expected={id:'component',sourceLabel:'Original label',nullable:null,blocks:value.blocks.map(entry=>({...entry,sentences:entry.sentences.map(({id,spans})=>({id,spans}))}))}
+    expect(withoutSource(value)).toEqual(expected)
+    expect(withoutSource(null)).toBeNull()
+    expect(value).toEqual(before)
+  })
   it('never labels an online layout page as a source PDF page',()=>{
     const document:components['schemas']['OnlineBulletinDocument']={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:8,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:{...block,sentences:block.sentences.map(sentence=>({...sentence,source:{...sentence.source!,page:7}}))},blocks:[]}}],pages:[{id:'output-1',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:'a'.repeat(64),assets:[],pages:[{pageId:'output-1',slots:[{id:'slot',componentId:'body',blockId:'b',box:{x:0,y:0,width:1,height:1},fragments:[]}]}]}}
     expect(componentSourcePages(document,'body')).toEqual([7]);

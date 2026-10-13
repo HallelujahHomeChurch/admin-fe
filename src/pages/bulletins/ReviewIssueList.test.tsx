@@ -109,3 +109,17 @@ it('keeps unknown future findings actionable without hiding or accepting them',(
   expect(screen.getByText('new_source_pattern')).toBeInTheDocument()
   expect(accept).not.toHaveBeenCalled()
 })
+
+it('keeps immutable PDF evidence when the unsaved draft deletes the matching block',()=>{
+  const title=newBlock(),paragraph=newBlock()
+  paragraph.sentences[0]={...paragraph.sentences[0]!,source:{page:7,box:{x:0,y:0,width:1,height:1}}}
+  const original={id:'body',type:'bodySection' as const,bodySection:{kind:'sermon' as const,title,blocks:[paragraph]}}
+  const document={components:[original]} as OnlineBulletinDocument
+  const currentComponents=[{...original,bodySection:{...original.bodySection,blocks:[]}}]
+  const onSelect=vi.fn(),onSourcePage=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'unknown_font_role',blockId:paragraph.id,blocking:true}]} document={document} currentComponents={currentComponents} accepted={new Set()} onAccept={vi.fn()} onSelect={onSelect} onSourcePage={onSourcePage} disabled={false}/></LocaleProvider>)
+  expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+  expect(onSourcePage).toHaveBeenCalledWith(7)
+  expect(onSelect).not.toHaveBeenCalled()
+})
