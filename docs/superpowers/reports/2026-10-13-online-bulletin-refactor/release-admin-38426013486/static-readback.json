@@ -1,0 +1,131 @@
+{
+  "checkedAt": "2026-10-13T16:06:03.464857+00:00",
+  "readOnly": true,
+  "sites": {
+    "origin": {
+      "url": "https://hhcadminfeprod.blob.core.windows.net/site/index.html",
+      "status": 200,
+      "sha256": "0db9338b68001c76a8a1b89cade9cd4c5b735defc0da588472e7969a2f2b0b42",
+      "bytes": 1055,
+      "headers": {
+        "content-type": "text/html",
+        "cache-control": "no-cache, no-store, must-revalidate",
+        "etag": "0x8DF2943A0B1DA1C",
+        "last-modified": "Tue, 13 Oct 2026 16:04:14 GMT"
+      },
+      "assets": [
+        {
+          "path": "/assets/index-DcD1YzTt.js",
+          "url": "https://hhcadminfeprod.blob.core.windows.net/site/assets/index-DcD1YzTt.js",
+          "status": 200,
+          "bytes": 1167715,
+          "sha256": "5e00f0834522f07268ad6713a7b0dcaa3e792624f1935adaa78fb73fee5d249c",
+          "headers": {
+            "content-type": "application/javascript",
+            "cache-control": "public, max-age=31536000, immutable",
+            "etag": "0x8DF29439D82B575"
+          }
+        },
+        {
+          "path": "/assets/react-CT6b4iZD.js",
+          "url": "https://hhcadminfeprod.blob.core.windows.net/site/assets/react-CT6b4iZD.js",
+          "status": 200,
+          "bytes": 8578,
+          "sha256": "945c580c0dacc8a5a7950f1ab7e4b23d6b809a2e011400e9adda2ea3ffb06fa6",
+          "headers": {
+            "content-type": "application/javascript",
+            "cache-control": "public, max-age=31536000, immutable",
+            "etag": "0x8DF294397C64A1F"
+          }
+        },
+        {
+          "path": "/assets/preload-helper-CEHQcrL5.js",
+          "url": "https://hhcadminfeprod.blob.core.windows.net/site/assets/preload-helper-CEHQcrL5.js",
+          "status": 200,
+          "bytes": 2022,
+          "sha256": "257fd48e7e9ea7e5ec4a8bd5b1ac1b95bb30790ca2033d9b9b3020a44ac5aa71",
+          "headers": {
+            "content-type": "application/javascript",
+            "cache-control": "public, max-age=31536000, immutable",
+            "etag": "0x8DF29439D9F6102"
+          }
+        },
+        {
+          "path": "/assets/index-DOYFzo43.css",
+          "url": "https://hhcadminfeprod.blob.core.windows.net/site/assets/index-DOYFzo43.css",
+          "status": 200,
+          "bytes": 122690,
+          "sha256": "df94918969d009f5fe6c1d357bba668b8765bf841aa68681dfdc5e97851529ab",
+          "headers": {
+            "content-type": "text/css",
+            "cache-control": "public, max-age=31536000, immutable",
+            "etag": "0x8DF29439E2BE48A"
+          }
+        }
+      ]
+    },
+    "public": {
+      "url": "https://admin.alive.org.tw/",
+      "status": 200,
+      "sha256": "0db9338b68001c76a8a1b89cade9cd4c5b735defc0da588472e7969a2f2b0b42",
+      "bytes": 1055,
+      "headers": {
+        "content-type": "text/html",
+        "cache-control": "no-cache, no-store, must-revalidate",
+        "etag": "0x8DF2943A0B1DA1C",
+        "last-modified": "Tue, 13 Oct 2026 16:04:14 GMT"
+      },
+      "assets": [
+        {
+          "path": "/assets/index-DcD1YzTt.js",
+          "url": "https://admin.alive.org.tw/assets/index-DcD1YzTt.js",
+          "status": 200,
+          "bytes": 1167715,
+          "sha256": "5e00f0834522f07268ad6713a7b0dcaa3e792624f1935adaa78fb73fee5d249c",
+          "headers": {
+            "content-type": "application/javascript",
+            "cache-control": "public, max-age=31536000, immutable",
+            "etag": "0x8DF29439D82B575"
+          }
+        },
+        {
+          "path": "/assets/react-CT6b4iZD.js",
+          "url": "https://admin.alive.org.tw/assets/react-CT6b4iZD.js",
+          "status": 200,
+          "bytes": 8578,
+          "sha256": "945c580c0dacc8a5a7950f1ab7e4b23d6b809a2e011400e9adda2ea3ffb06fa6",
+          "headers": {
+            "content-type": "application/javascript",
+            "cache-control": "public, max-age=31536000, immutable",
+            "etag": "0x8DF294397C64A1F"
+          }
+        },
+        {
+          "path": "/assets/preload-helper-CEHQcrL5.js",
+          "url": "https://admin.alive.org.tw/assets/preload-helper-CEHQcrL5.js",
+          "status": 200,
+          "bytes": 2022,
+          "sha256": "257fd48e7e9ea7e5ec4a8bd5b1ac1b95bb30790ca2033d9b9b3020a44ac5aa71",
+          "headers": {
+            "content-type": "application/javascript",
+            "cache-control": "public, max-age=31536000, immutable",
+            "etag": "0x8DF29439D9F6102"
+          }
+        },
+        {
+          "path": "/assets/index-DOYFzo43.css",
+          "url": "https://admin.alive.org.tw/assets/index-DOYFzo43.css",
+          "status": 200,
+          "bytes": 122690,
+          "sha256": "df94918969d009f5fe6c1d357bba668b8765bf841aa68681dfdc5e97851529ab",
+          "headers": {
+            "content-type": "text/css",
+            "cache-control": "public, max-age=31536000, immutable",
+            "etag": "0x8DF29439E2BE48A"
+          }
+        }
+      ]
+    }
+  },
+  "indexHashesMatch": true
+}

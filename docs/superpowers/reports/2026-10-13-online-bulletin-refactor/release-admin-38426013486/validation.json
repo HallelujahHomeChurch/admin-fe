@@ -1,0 +1,8 @@
+{
+  "originPublicIndexEqual": true,
+  "indexNoStore": true,
+  "allAssetsHTTP200": true,
+  "assetsImmutable": true,
+  "originPublicAssetHashesEqual": true,
+  "allIndexAssetsInExactWorkflow": true
+}
