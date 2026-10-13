@@ -79,3 +79,16 @@ it('updates the revision after saving a key without replacing unsaved metadata',
  fireEvent.click(screen.getByRole('button',{name:'Save changes'}));await waitFor(()=>expect(api.updateBroadcast).toHaveBeenCalledOnce())
  expect(api.updateBroadcast.mock.calls[0][1]).toMatchObject({expectedRevision:4,title:'Unsaved title'})
 })
+it.each([
+ {scheduledAt:null,autoStart:true,action:'Enable auto-start'},
+ {scheduledAt:'2026-12-01T01:00:00Z',autoStart:true,action:'Publish announcement'},
+ {scheduledAt:null,autoStart:false,action:'Publish announcement'},
+])('labels the existing announcement action for $scheduledAt / autoStart=$autoStart',async({scheduledAt,autoStart,action})=>{
+ const draft={...view,phase:'draft',announced:false,binding:null,scheduledAt,policy:{...view.policy,autoStart}}
+ api.getBroadcast.mockResolvedValue(draft)
+ api.announceBroadcast=vi.fn().mockResolvedValue({broadcast:{...draft,announced:true,revision:4,phase:'scheduled'}})
+ show();fireEvent.click(await screen.findByRole('button',{name:action}))
+ await waitFor(()=>expect(api.announceBroadcast).toHaveBeenCalledOnce())
+ expect(api.announceBroadcast.mock.calls[0][1]).toMatchObject({expectedRevision:3,operationKey:expect.any(String)})
+ expect(api.startBroadcast).not.toHaveBeenCalled()
+})

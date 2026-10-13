@@ -219,8 +219,10 @@ local SDK pack does not replace formal publication.
 Creation offers **Go live now** (no scheduled time, auto-start/auto-stop enabled
 for publish-capable staff) and **Schedule for later** (a required valid time,
 manual start and auto-stop by default). Both create a draft. Review the cover and
-settings, configure an optional event key, then explicitly publish the announcement
-to arm automatic start or open the member waiting page. Creation never publishes.
+settings and configure an optional event key. Immediate automatic broadcasts use
+**Enable auto-start**; scheduled and manual broadcasts use **Publish announcement**.
+Both retain the same explicit announcement action and open the member waiting page.
+Creation never publishes.
 
 The control room's **Stream key** section creates a per-event key for the **HHC
 panel in OBS**, not OBS's native RTMP settings. The plugin still requires HHC login.

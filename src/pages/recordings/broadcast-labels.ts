@@ -1,5 +1,11 @@
 export const broadcastLabels={
   "en": {
+    "enableAutoStart": "Enable auto-start",
+    "immediateSetupHint": "Create a draft, then review the thumbnail and stream settings before enabling auto-start.",
+    "immediateSetupNext": "Review the thumbnail and stream settings, then enable auto-start.",
+    "immediateArmHint": "Enabling auto-start opens the member waiting page. The broadcast starts when the stream is ready.",
+    "immediateAutoWarning": "After auto-start is enabled, this broadcast goes live as soon as the stream is ready.",
+
     "entryMode": "Broadcast timing",
     "immediate": "Go live now",
     "scheduled": "Schedule for later",
@@ -70,6 +76,12 @@ export const broadcastLabels={
     "archiveAttention": "The recording needs attention. Open technical details for the reason."
   },
   "zh-Hant": {
+    "enableAutoStart": "啟用自動開播",
+    "immediateSetupHint": "先建立草稿，確認縮圖與串流設定，再啟用自動開播。",
+    "immediateSetupNext": "請確認縮圖與串流設定，再啟用自動開播。",
+    "immediateArmHint": "啟用後會員可進入等候頁；串流訊號就緒即會開始直播。",
+    "immediateAutoWarning": "啟用自動開播後，串流訊號就緒即會開始直播。",
+
     "entryMode": "開播方式",
     "immediate": "立即直播",
     "scheduled": "排程直播",
@@ -140,6 +152,12 @@ export const broadcastLabels={
     "archiveAttention": "錄影需要確認，請展開技術資訊查看原因。"
   },
   "zh-Hans": {
+    "enableAutoStart": "启用自动开播",
+    "immediateSetupHint": "先建立草稿，确认缩略图与串流设置，再启用自动开播。",
+    "immediateSetupNext": "请确认缩略图与串流设置，再启用自动开播。",
+    "immediateArmHint": "启用后会员可进入等候页；串流信号就绪即会开始直播。",
+    "immediateAutoWarning": "启用自动开播后，串流信号就绪即会开始直播。",
+
     "entryMode": "开播方式",
     "immediate": "立即直播",
     "scheduled": "排程直播",
