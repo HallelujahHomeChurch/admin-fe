@@ -431,8 +431,11 @@ it('reflects automatic publication on a clean editor without requiring a reload'
  vi.useFakeTimers();
  try{
   await act(async()=>{show()});expect(screen.getByRole('button',{name:'Publish'})).toBeInTheDocument();
+  expect(screen.getByText(/Publish automatically when ready/)).toBeInTheDocument();
+  expect(screen.queryByText(/Automatic publication cancelled/)).toBeNull();
   api.getRecording.mockResolvedValue({...draft,status:'published',version:2,capture:{...capture,autoPublish:'published'}});
   await act(()=>vi.advanceTimersByTimeAsync(5000));
+  expect(screen.getByText(/Member live viewing is closed · Published/)).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Publish'})).not.toBeInTheDocument();expect(screen.queryByRole('button',{name:'Cancel automatic publication'})).not.toBeInTheDocument();
  }finally{vi.useRealTimers()}
 });
