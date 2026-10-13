@@ -49,7 +49,7 @@ it('updates processing summaries on each poll without overwriting edited metadat
     expect(screen.getByText(/10 \/ 100/)).toBeInTheDocument()
     expect(screen.getByRole('textbox',{name:'Recording title'})).toHaveValue('Unsaved title')
     expect(api.getRecordingSource).not.toHaveBeenCalled()
-    api.getRecording.mockRejectedValueOnce(new Error('temporary network failure'))
+    api.getRecording.mockRejectedValueOnce(new TypeError('temporary network failure'))
     await act(()=>vi.advanceTimersByTimeAsync(5000))
     expect(screen.getByText(/10 \/ 100/)).toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Publish'})).toBeDisabled()
@@ -70,7 +70,7 @@ it('restores uploader retry controls when processing becomes failed',async()=>{
     expect(uploadRecording).not.toHaveBeenCalled()
   }finally{vi.useRealTimers()}
 })
-const api = {getLiveCoverSettings:vi.fn(),closeRecordingLive:vi.fn(),cancelRecordingAutoPublish:vi.fn(),listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
+const api = {getBroadcast:vi.fn(),getLiveCoverSettings:vi.fn(),closeRecordingLive:vi.fn(),cancelRecordingAutoPublish:vi.fn(),listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function ChangeLocale() {
   const {setLocale} = useLocale()
   return <button onClick={()=>setLocale('zh-Hant')}>Change language</button>
@@ -87,6 +87,7 @@ beforeEach(() => {
   document.cookie = getAdminLocaleCookie('en')
   api.getRecordingSource.mockReset(); api.getRecordingPackage.mockReset(); api.retryRecordingSource.mockReset()
   api.getRecording.mockReset()
+  api.getBroadcast.mockRejectedValue(new CmsApiError(404,'broadcast_not_found','Missing'))
   api.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:"auto"},coverState:"waiting"})
   api.listRecordingCovers.mockResolvedValue({items:[],recordingVersion:1})
   api.getRecordingCoverContent.mockRejectedValue(new Error('No cover'))
@@ -245,13 +246,46 @@ it('preserves unsaved published metadata when the interface language changes', a
   expect(event.defaultPrevented).toBe(true)
   expect(api.getRecording).toHaveBeenCalledTimes(1)
 })
+it('recovers processing polling after a temporary failure without reloading or losing edits',async()=>{
+ api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+ api.getRecordingSource.mockResolvedValue({...source,state:'processing'})
+ api.updateRecordingTitle.mockImplementationOnce(()=>new Promise(()=>{}))
+ vi.useFakeTimers()
+ try{
+  await act(async()=>{show()})
+  fireEvent.change(screen.getByRole('textbox',{name:'Recording title'}),{target:{value:'Unsaved title'}})
+  api.getRecording.mockRejectedValueOnce(new TypeError('temporary refresh failure'))
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  expect(screen.getByRole('button',{name:'Reload'})).toBeInTheDocument()
+  const readyAt=new Date().toISOString()
+  api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId,packageId:'c'.repeat(32),readyAt,uploadedAt:readyAt,expiresAt:new Date(Date.now()+86400000).toISOString()})
+  await act(()=>vi.advanceTimersByTimeAsync(10000))
+  expect(screen.getByRole('textbox',{name:'Recording title'})).toHaveValue('Unsaved title')
+  expect(screen.queryByRole('button',{name:'Reload'})).toBeNull()
+  expect(api.getRecording.mock.calls.length).toBeGreaterThan(2)
+ }finally{vi.useRealTimers()}
+})
+it('bounds consecutive processing polling failures',async()=>{
+ api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+ api.getRecordingSource.mockResolvedValue({...source,state:'processing'})
+ vi.useFakeTimers()
+ try{
+  await act(async()=>{show()})
+  api.getRecording.mockRejectedValue(new TypeError('offline'))
+  await act(()=>vi.advanceTimersByTimeAsync(600000))
+  expect(api.getRecording).toHaveBeenCalledTimes(7)
+  await act(()=>vi.advanceTimersByTimeAsync(600000))
+  expect(api.getRecording).toHaveBeenCalledTimes(7)
+  expect(screen.getByRole('button',{name:'Reload'})).toBeInTheDocument()
+ }finally{vi.useRealTimers()}
+})
 it('restarts processing polling after an error and explicit reload', async () => {
   api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
   api.getRecordingSource.mockResolvedValue({...source,state:'processing'})
   vi.useFakeTimers()
   try {
     await act(async()=>{show()})
-    api.getRecording.mockRejectedValueOnce(new Error('temporary network failure'))
+    api.getRecording.mockRejectedValueOnce(new TypeError('temporary network failure'))
     await act(()=>vi.advanceTimersByTimeAsync(5000))
     fireEvent.click(screen.getByRole('button',{name:'Reload'}))
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Reload'}))
@@ -486,3 +520,38 @@ it('preserves current dirty fields, version and conflict when a clean-start uplo
   expect(api.updateRecordingTitle).toHaveBeenLastCalledWith('r1',1,'My title','My description');
  }finally{vi.useRealTimers()}
 });
+
+it('routes active B1 cover management to its control room and switches to VOD after readiness',async()=>{
+ const capture={captureId:'a'.repeat(32),liveEnabled:true,liveState:'ended',autoPublish:'pending'}
+ api.getRecording.mockResolvedValue({...draft,capture,sourceId:source.sourceId})
+ api.getRecordingSource.mockResolvedValue({...source,state:'processing'})
+ api.getBroadcast.mockResolvedValue({cover:{selection:{mode:'custom'},coverState:'ready'}})
+ vi.useFakeTimers()
+ try{
+  await act(async()=>{show()})
+  expect(screen.getByRole('link',{name:'Manage thumbnail in control room'})).toBeInTheDocument()
+  expect(api.getLiveCoverSettings).not.toHaveBeenCalled()
+  api.getRecording.mockRejectedValueOnce(new TypeError('temporary network failure'))
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  const readyAt=new Date().toISOString()
+  api.getRecording.mockResolvedValue({...draft,status:'published',version:3,capture:{...capture,autoPublish:'published'},sourceId:source.sourceId,packageId:'c'.repeat(32),readyAt,uploadedAt:readyAt,expiresAt:new Date(Date.now()+86400000).toISOString()})
+  await act(()=>vi.advanceTimersByTimeAsync(10000))
+  expect(screen.getByRole('button',{name:'Unpublish'})).toBeEnabled()
+  expect(screen.queryByRole('link',{name:'Manage thumbnail in control room'})).toBeNull()
+  expect(api.listRecordingCovers).toHaveBeenCalled()
+  expect(api.getBroadcast).toHaveBeenCalledOnce()
+ }finally{vi.useRealTimers()}
+})
+
+it.each([401,403,404])('stops recording polling on terminal %s responses',async(status)=>{
+ api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+ api.getRecordingSource.mockResolvedValue({...source,state:'processing'})
+ vi.useFakeTimers()
+ try{
+  await act(async()=>{show()})
+  api.getRecording.mockRejectedValue(new CmsApiError(status,'denied','Unavailable'))
+  await act(()=>vi.advanceTimersByTimeAsync(600000))
+  expect(api.getRecording).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('button',{name:'Reload'})).toBeInTheDocument()
+ }finally{vi.useRealTimers()}
+})
