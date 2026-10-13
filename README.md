@@ -214,28 +214,35 @@ The consumer uses Operations client `1.0.62` from the registry and requires the
 deployed durable runner. The release uses the committed registry lockfile; a
 local SDK pack does not replace formal publication.
 
-### Broadcast connection keys
+### Reusable OBS connection
 
 Creation offers **Go live now** (no scheduled time, auto-start/auto-stop enabled
 for publish-capable staff) and **Schedule for later** (a required valid time,
-manual start and auto-stop by default). Both create a draft. Review the cover and
-settings and configure an optional event key. Immediate automatic broadcasts use
-**Enable auto-start**; scheduled and manual broadcasts use **Publish announcement**.
-Both retain the same explicit announcement action and open the member waiting page.
-Creation never publishes.
+manual start and auto-stop by default). Both create a private draft. Immediate
+automatic broadcasts use **Enable auto-start**; scheduled and manual broadcasts
+use **Publish announcement**. These retain the explicit announcement action and
+open the member waiting page. Creating or preparing a broadcast never announces it.
 
-The control room's **Stream key** section creates a per-event key for the **HHC
-panel in OBS**, not OBS's native RTMP settings. The plugin still requires HHC login.
-Existing broadcasts remain compatible with the legacy selection flow until a key
-is explicitly configured; a configured key requires the updated Windows plugin.
-Key management requires both recording write and publish permissions and is locked
-after binding. Resetting an existing key requires confirmation and invalidates it.
+Use **OBS connection** on the broadcasts list to configure the shared stream key
+once in the **HHC panel in OBS**. The plugin still requires HHC login. OBS keeps
+using that key for subsequent broadcasts; update it only after an explicit reset.
+Reloading Admin does not require resetting a key already saved in OBS. The server
+returns configuration status and a suffix, never the saved raw key. New keys use
+32 WebCrypto random bytes and remain only in page memory until the dialog closes.
+Reset requires confirmation; ambiguous saves retry the same key and operation.
 
-Keys are generated with 32 WebCrypto random bytes and held only in page memory.
-Copy the confirmed key before leaving or reloading; only configuration status and
-a suffix can be retrieved later. Ambiguous save failures retry the same key,
-operation and revision, while pending operations participate in navigation guards.
-No secret is written to browser storage or the demo's persistent state. Updating a
-key advances the control room revision without overwriting unsaved metadata.
-This consumer requires the published K1 shared client and deployed CMS/Gateway
-routes; platform release does not establish Windows OBS acceptance.
+Each control room's **Prepare broadcast** action selects that exact event as the
+OBS destination, separately from announcement or going live. Preparing checks both
+the source and event revisions, does not bind a capture from the browser, and
+refreshes the event without overwriting unsaved metadata. The connection shows the
+current destination; an active input blocks switching to another broadcast.
+Normal stop and server-confirmed input release are required before the next event;
+temporary disconnection or ending the member broadcast does not imply OBS stopped.
+
+Existing configured per-event keys retain their original plugin connection and
+show a compatibility message with their existing reset controls. They are not silently migrated or offered as a
+second key setup for new broadcasts. Source key management and preparation require
+both recording write and publish permissions. These changes preserve B1/C1,
+cover workflows and legacy API compatibility. The final consumer dependency must
+be the published K2 Website client after CMS/Gateway producers are deployed;
+local candidate builds do not prove Windows end-to-end acceptance.
