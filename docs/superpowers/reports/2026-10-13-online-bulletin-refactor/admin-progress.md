@@ -37,3 +37,15 @@ Independent reviewer report: [admin-independent-review.md](admin-independent-rev
 - Pinned CI Trivy image completed: `pnpm-lock.yaml`, zero HIGH/CRITICAL fixed vulnerabilities. Same command/options as CI, no dependencies changed.
 - Earlier serial full log stopped at startup and session no longer existed when resumed; not counted as pass. Verified no stale task test process before starting one fresh full serial run. Final full result pending below.
 - Static review is accepted; runtime/CI and browser/live gates remain independent. No merge or release authorized.
+
+## PR and required CI receipt
+
+PR: https://github.com/HallelujahHomeChurch/admin-fe/pull/230
+
+Reviewed code is unchanged from `ca77cbb`; evidence head `d8a227f` passed required `verify` in run https://github.com/HallelujahHomeChurch/admin-fe/actions/runs/38372731053 (job 115213456519).
+
+Fresh CI evidence: **115 test files / 1196 tests passed**, 316.44s; lint 0 warnings/errors; build, frozen install, CI-pinned vulnerability scan, all three policy scripts and Bicep compile succeeded. This is candidate CI evidence, not the historical design baseline. The documentation-only receipt successor must also pass its own required check.
+
+Local serial full run had one existing App restricted-schedule case reach 5135ms against the unchanged 5000ms timeout; the complete identical candidate suite passed in CI. Local run remains recorded separately rather than called green. Editor isolated rerun was 47/47 passed as above. No timeout was relaxed or test bypassed.
+
+Independent source review C/I/M remains 0. No Admin contract/package/container runtime changes require new compatibility fixtures. Authenticated browser/editor, physical devices, production revision/live route/mutation acceptance remain unverified; no deployment or production-readiness claim. PR stays open and worktree retained under explicit no-merge/no-release authorization.
