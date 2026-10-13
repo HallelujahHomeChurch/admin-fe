@@ -28,3 +28,12 @@ Plan sources: workspace `docs/superpowers/specs/2026-10-13-online-bulletin-refac
 ## Open gates
 
 Independent candidate reviewer and finding dispositions, fresh required PR CI, final test/scan receipts, and browser evidence remain pending. No authenticated live editor, physical-device or production mutation acceptance was attempted. Worktree remains for unmerged follow-up.
+
+## Independent review and verification follow-up
+
+Independent reviewer report: [admin-independent-review.md](admin-independent-review.md). Source findings Critical/Important/Minor = 0. Reviewer correctly left test, CI and browser gates open; no code fix requested.
+
+- Focused final run: 3 files passed (38 tests); OnlineBulletinEditorPage had 3 failures (two 5s timeouts and missing Simplified preview). Unchanged editor file subsequently reran with `pnpm exec vitest run --maxWorkers=1 src/pages/bulletins/OnlineBulletinEditorPage.test.tsx`: **47/47 passed**, 20.88s. No timeout/assertion relaxation. Thus all 85 targeted cases passed across this run and the isolated rerun.
+- Pinned CI Trivy image completed: `pnpm-lock.yaml`, zero HIGH/CRITICAL fixed vulnerabilities. Same command/options as CI, no dependencies changed.
+- Earlier serial full log stopped at startup and session no longer existed when resumed; not counted as pass. Verified no stale task test process before starting one fresh full serial run. Final full result pending below.
+- Static review is accepted; runtime/CI and browser/live gates remain independent. No merge or release authorized.
