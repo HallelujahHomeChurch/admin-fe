@@ -1,0 +1,43 @@
+{
+  "checkedAt": "2026-10-13T14:59:23.074Z",
+  "authentication": "anonymous; no credentials",
+  "readOnly": true,
+  "results": [
+    {
+      "url": "https://admin.alive.org.tw/",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html",
+        "cache-control": "no-cache, no-store, must-revalidate",
+        "etag": null,
+        "x-hhc-availability": null
+      },
+      "bytes": 1055,
+      "sha256": "b4a3eed0c37eb7bc42917894e8b9541937235c8735759e0442e7e2103627bd4a"
+    },
+    {
+      "url": "https://admin.alive.org.tw/content/bulletins",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html",
+        "cache-control": "no-cache, no-store, must-revalidate",
+        "etag": null,
+        "x-hhc-availability": null
+      },
+      "bytes": 1055,
+      "sha256": "b4a3eed0c37eb7bc42917894e8b9541937235c8735759e0442e7e2103627bd4a"
+    },
+    {
+      "url": "https://admin.alive.org.tw/api/admin/bulletins",
+      "status": 401,
+      "headers": {
+        "content-type": "application/json",
+        "cache-control": "private, no-store",
+        "etag": null,
+        "x-hhc-availability": null
+      },
+      "bytes": 95,
+      "sha256": "970ffcdaef34e581bdcb889c5f7287f2fa60377900b02281a5a4355ee0fe7bfe"
+    }
+  ]
+}
