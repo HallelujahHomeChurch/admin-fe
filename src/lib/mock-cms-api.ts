@@ -173,6 +173,9 @@ export class MockCmsApi {
     return {...this.retentionPolicy}
   }
   readonly legal: CmsApi['legal'] | undefined = undefined
+  getBroadcastSource = mockBroadcasts.getBroadcastSource
+  setBroadcastSourceStreamKey = mockBroadcasts.setBroadcastSourceStreamKey
+  setBroadcastSourceTarget = mockBroadcasts.setBroadcastSourceTarget
   getBroadcastCapabilities = mockBroadcasts.getBroadcastCapabilities
   listBroadcasts = mockBroadcasts.listBroadcasts
   getBroadcastStreamKey = mockBroadcasts.getBroadcastStreamKey

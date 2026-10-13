@@ -3,7 +3,13 @@ import {CmsApiError,type CmsApi} from './cms-api'
 import {mockRecordings} from './mock-recordings'
 const broadcasts=new Map<string,BroadcastView>(),receipts=new Map<string,{payload:string;result:BroadcastMutationResult}>(),uploads=new Map<string,{recordingId:string;blob:Blob}>()
 const streamKeys=new Map<string,{digest:string;suffix:string}>(),keyReceipts=new Map<string,{id:string;digest:string;revision:number;result:{configured:boolean;canRotate:boolean;revision:number;suffix:string|null}}>()
-function keyStatus(id:string){const broadcast=get(id);return {configured:streamKeys.has(id),canRotate:!broadcast.binding&&['draft','scheduled'].includes(broadcast.phase),revision:broadcast.revision,suffix:streamKeys.get(id)?.suffix??null}}
+type Source=Awaited<ReturnType<CmsApi['getBroadcastSource']>>
+let sourceRevision=1,sourceDigest='',sourceSuffix:string|null=null,targetRecordingId:string|null=null
+const sourceManaged=new Set<string>(),sourceReceipts=new Map<string,{payload:string;result:Source}>()
+function sourceStatus():Source{const inputBusy=[...broadcasts.values()].some(value=>value.binding&&!['archived','cancelled','failed'].includes(value.phase));return {revision:sourceRevision,configured:Boolean(sourceDigest),suffix:sourceSuffix,targetRecordingId,inputBusy,canRotate:!inputBusy}}
+function replaySource(operationKey:string,payload:string){const prior=sourceReceipts.get(operationKey);if(!prior)return null;if(prior.payload!==payload||prior.result.revision!==sourceRevision)throw new CmsApiError(409,'broadcast_operation_conflict','Operation changed');return structuredClone(prior.result)}
+function saveSourceReceipt(operationKey:string,payload:string){sourceRevision++;const result=sourceStatus();sourceReceipts.set(operationKey,{payload,result});return structuredClone(result)}
+function keyStatus(id:string){const broadcast=get(id);return {configured:streamKeys.has(id),canRotate:!sourceManaged.has(id)&&!broadcast.binding&&['draft','scheduled'].includes(broadcast.phase),revision:broadcast.revision,suffix:streamKeys.get(id)?.suffix??null}}
 function get(id:string){const value=broadcasts.get(id);if(!value)throw new CmsApiError(404,'broadcast_not_found','Broadcast not found');return structuredClone(value)}
 function mutation(id:string,input:BroadcastMutationInput,operation:BroadcastMutationResult['receipt']['operation'],patch:Partial<BroadcastView>){
  const payload=JSON.stringify({id,input,operation,patch}),prior=receipts.get(input.operationKey)
@@ -13,6 +19,25 @@ function mutation(id:string,input:BroadcastMutationInput,operation:BroadcastMuta
  broadcasts.set(id,broadcast);receipts.set(input.operationKey,{payload,result});return structuredClone(result)
 }
 export const mockBroadcasts={
+ getBroadcastSource:async()=>sourceStatus(),
+ setBroadcastSourceStreamKey:async(input:Parameters<CmsApi['setBroadcastSourceStreamKey']>[0])=>{
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input.streamKey))),value=>value.toString(16).padStart(2,'0')).join('')
+  const payload=JSON.stringify({kind:'key',revision:input.expectedSourceRevision,digest}),prior=replaySource(input.operationKey,payload);if(prior)return prior
+  if(sourceStatus().inputBusy)throw new CmsApiError(409,'broadcast_source_busy','OBS is in use')
+  if(input.expectedSourceRevision!==sourceRevision)throw new CmsApiError(412,'broadcast_revision_conflict','Source changed')
+  sourceDigest=digest;sourceSuffix=input.streamKey.slice(-4);return saveSourceReceipt(input.operationKey,payload)
+ },
+ setBroadcastSourceTarget:async(input:Parameters<CmsApi['setBroadcastSourceTarget']>[0])=>{
+  const payload=JSON.stringify({kind:'target',input}),prior=replaySource(input.operationKey,payload);if(prior)return prior
+  if(sourceStatus().inputBusy)throw new CmsApiError(409,'broadcast_source_busy','OBS is in use')
+  if(input.expectedSourceRevision!==sourceRevision)throw new CmsApiError(412,'broadcast_revision_conflict','Source changed')
+  const broadcast=get(input.recordingId)
+  if(input.expectedRevision!==broadcast.revision)throw new CmsApiError(412,'broadcast_revision_conflict','Broadcast changed')
+  if(!sourceDigest||streamKeys.has(input.recordingId)||broadcast.binding||!['draft','scheduled'].includes(broadcast.phase))throw new CmsApiError(409,'broadcast_state_conflict','Cannot prepare this broadcast')
+  targetRecordingId=input.recordingId
+  if(!sourceManaged.has(input.recordingId)){sourceManaged.add(input.recordingId);broadcasts.set(input.recordingId,{...broadcast,revision:broadcast.revision+1})}
+  return saveSourceReceipt(input.operationKey,payload)
+ },
  getBroadcastCapabilities:async()=>({protocolVersions:['b1-2026-10-10.rc1' as const],maxActiveCaptures:1 as const,markerMode:'next-common-segment' as const}),
  listBroadcasts:async()=>({items:[...broadcasts.values()].map(value=>structuredClone(value)),nextCursor:null}),
  getBroadcastStreamKey:async(id:string)=>keyStatus(id),

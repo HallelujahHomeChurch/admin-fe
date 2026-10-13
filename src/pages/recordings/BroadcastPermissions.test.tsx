@@ -16,6 +16,7 @@ beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');current=structuredClo
 function show(list=false){
  const api=new CmsApi({baseUrl:'https://admin.example/api',getAccessToken:()=>null,fetcher:async input=>{
   const request=input as Request
+  if(request.method==='GET'&&request.url.endsWith('/broadcast-source'))return Response.json({data:{configured:true,canRotate:true,inputBusy:false,revision:1,suffix:'ABcd',targetRecordingId:null}})
   if(request.method==='GET'&&request.url.endsWith('/stream-key'))return Response.json({data:{configured:false,canRotate:!current.binding,revision:current.revision,suffix:null}})
   if(request.method==='GET')return Response.json({data:request.url.endsWith('/r1')?current:{items:[],nextCursor:null}})
   const body=await request.json() as Record<string,unknown>;mutations.push(body)

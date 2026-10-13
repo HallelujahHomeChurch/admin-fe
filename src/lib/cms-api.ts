@@ -253,6 +253,9 @@ export class CmsApi {
   getBroadcastCoverContent(id:string,uploadId?:string,signal?:AbortSignal) {return this.client.getBroadcastCoverContent(id,uploadId,signal)}
   getBroadcastCapabilities(signal?:AbortSignal) {return this.client.getBroadcastCapabilities(signal)}
   listBroadcasts(options:Parameters<HhcWebClient['listBroadcasts']>[0]={}) {return this.client.listBroadcasts(options)}
+  getBroadcastSource(signal?:AbortSignal) {return this.client.getBroadcastSource(signal)}
+  setBroadcastSourceStreamKey(input:Parameters<HhcWebClient['setBroadcastSourceStreamKey']>[0],signal?:AbortSignal) {return this.client.setBroadcastSourceStreamKey(input,signal)}
+  setBroadcastSourceTarget(input:Parameters<HhcWebClient['setBroadcastSourceTarget']>[0],signal?:AbortSignal) {return this.client.setBroadcastSourceTarget(input,signal)}
   getBroadcastStreamKey(id:string,signal?:AbortSignal) {return this.client.getBroadcastStreamKey(id,signal)}
   setBroadcastStreamKey(id:string,input:Parameters<HhcWebClient['setBroadcastStreamKey']>[1],signal?:AbortSignal) {return this.client.setBroadcastStreamKey(id,input,signal)}
   getBroadcast(id:string,signal?:AbortSignal) {return this.client.getBroadcast(id,signal)}

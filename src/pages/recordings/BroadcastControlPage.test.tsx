@@ -7,7 +7,7 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 import {CmsApiError} from '../../lib/cms-api'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
-vi.mock('./BroadcastStreamKey',()=>({BroadcastStreamKey:({onRevision}:{onRevision:(revision:number)=>void})=><button onClick={()=>onRevision(4)}>Test key save</button>}))
+vi.mock('./BroadcastSourceConnection',()=>({BroadcastSourceConnection:({onPrepared}:{onPrepared:()=>Promise<void>})=><button onClick={()=>void onPrepared()}>Test source preparation</button>}))
 vi.mock('./LiveCoverSettingsEditor',()=>({LiveCoverSettingsEditor:()=>null}))
 const view={recordingId:'r1',revision:3,phase:'preview',announced:true,scheduledAt:null,title:'Sunday worship',description:'Welcome',policy:{autoStart:false,autoEnd:true,autoPublish:true},cover:{revision:3,selection:{mode:'auto'},coverState:'waiting'},binding:{captureId:'a'.repeat(32),epoch:1,actorId:'staff'},boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'healthy',lastConfirmedAt:null,lastPublishedAt:null,verifiedEndSeconds:0,queuedObjects:0,reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
 let api:Record<string,ReturnType<typeof vi.fn>>
@@ -73,7 +73,7 @@ it('updates the revision after saving a key without replacing unsaved metadata',
  api.updateBroadcast.mockResolvedValue({broadcast:{...view,revision:5,title:'Unsaved title'}})
  show();fireEvent.change(await screen.findByLabelText('Title'),{target:{value:'Unsaved title'}})
  api.getBroadcast.mockResolvedValue({...view,binding:null,revision:4})
- fireEvent.click(screen.getByRole('button',{name:'Test key save'}))
+ fireEvent.click(screen.getByRole('button',{name:'Test source preparation'}))
  await waitFor(()=>expect(screen.getByRole('button',{name:'Save changes'})).toBeEnabled())
  expect(screen.getByLabelText('Title')).toHaveValue('Unsaved title')
  fireEvent.click(screen.getByRole('button',{name:'Save changes'}));await waitFor(()=>expect(api.updateBroadcast).toHaveBeenCalledOnce())
@@ -91,4 +91,8 @@ it.each([
  await waitFor(()=>expect(api.announceBroadcast).toHaveBeenCalledOnce())
  expect(api.announceBroadcast.mock.calls[0][1]).toMatchObject({expectedRevision:3,operationKey:expect.any(String)})
  expect(api.startBroadcast).not.toHaveBeenCalled()
+})
+
+it.each(['archived','cancelled','failed','processing','end_pending'])('does not offer OBS preparation after broadcast ending (%s)',async phase=>{
+ api.getBroadcast.mockResolvedValue({...view,phase});show();await screen.findByDisplayValue('Sunday worship');expect(screen.queryByRole('button',{name:'Test source preparation'})).toBeNull()
 })

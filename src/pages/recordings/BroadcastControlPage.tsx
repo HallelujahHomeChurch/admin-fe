@@ -10,7 +10,7 @@ import {hasPermission} from '../../lib/access-control'
 import {useUnsavedChanges} from '../../lib/use-unsaved-changes'
 import {useLocale} from '../../preferences/locale-context'
 import {broadcastLabels,broadcastPhases} from './broadcast-labels'
-import {BroadcastStreamKey} from './BroadcastStreamKey'
+import {BroadcastSourceConnection} from './BroadcastSourceConnection'
 import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
 
 type MutationIntent=BroadcastUpdateInput&{reason?:string}
@@ -50,8 +50,8 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
   }catch(failure){if(!abort.signal.aborted){const changed=failure instanceof HhcWebApiError&&[409,412].includes(failure.status);setConflict(changed);setError(changed?t.conflict:t.error)}}
   finally{mutationPending.current=false;if(!abort.signal.aborted)setBusy('')}
  }
- const refreshAfterKey=async(revision:number)=>{
-  const abort=new AbortController();request.current=abort;setBusy('key-refresh')
+ const refreshAfterPreparation=async(revision:number)=>{
+  const abort=new AbortController();request.current=abort;setBusy('source-refresh')
   try{const value=await cmsApi.getBroadcast(recordingId,abort.signal);if(abort.signal.aborted)return
    if(value.revision<revision)throw new Error('Stale broadcast revision')
    if(!current.current||value.revision>=current.current.revision){current.current=value;setBroadcast(value);if(!metadataDirtyRef.current){setTitle(value.title);setDescription(value.description);setScheduledAt(value.scheduledAt??'');setPolicy(value.policy)}}
@@ -98,7 +98,7 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
       {broadcast.archive.reason?<p>{broadcast.archive.reason}</p>:null}
      </details>
     </section>
-    <BroadcastStreamKey recordingId={recordingId} revision={broadcast.revision} canManage={canPublish} disabled={controlsDisabled||Boolean(broadcast.binding)||coverDirty} onDirtyChange={setKeyDirty} onRevision={revision=>void refreshAfterKey(revision)}/>
+    {!terminal&&!['processing','end_pending'].includes(broadcast.phase)?<BroadcastSourceConnection key={recordingId} recordingId={recordingId} revision={broadcast.revision} hasBinding={Boolean(broadcast.binding)} canManage={canPublish} disabled={controlsDisabled||Boolean(broadcast.binding)||coverDirty} metadataDirty={metadataDirty} onDirtyChange={setKeyDirty} onPrepared={revision=>refreshAfterPreparation(revision??broadcast.revision)}/>:null}
     <section className="bulletin-editor-section"><h2>{t.streamSettings}</h2>
      <fieldset disabled={disabled||Boolean(broadcast.binding)} className="recording-live-cover-modes broadcast-stream-options"><legend className="sr-only">{t.streamSettings}</legend>
       {(['autoStart','autoEnd','autoPublish'] as const).map(key=><label key={key}><input type="checkbox" disabled={!canPublish&&(key!=='autoEnd'||policy.autoStart||policy.autoPublish)} checked={policy[key]} onChange={event=>{setPolicy({...policy,[key]:event.target.checked});intents.current.delete('save')}}/>{t[key]}</label>)}
