@@ -1,3 +1,4 @@
+import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import { AlertDialog, Button, FieldError, Input, Label, StatusBadge, TextField } from '@hallelujahhomechurch/ui'
 import { HhcWebApiError } from '@hallelujahhomechurch/hhc-web-client'
 import { ArrowLeft, Check, CloudUpload, FileVideo, RotateCcw, Send, Trash2 } from 'lucide-react'
@@ -211,7 +212,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
       } catch (failure) {
         if (controller.signal.aborted) return
         setError(labels.loadError)
-        const retryable = failure instanceof TypeError || failure instanceof HhcWebApiError && ([408,429].includes(failure.status) || failure.status >= 500)
+        const retryable = failure instanceof TypeError || (failure instanceof HhcWebApiError || failure instanceof AccountSessionError) && ([408,429].includes(failure.status) || failure.status >= 500)
         if (!retryable) return
         if (++failures >= 6) return
       }

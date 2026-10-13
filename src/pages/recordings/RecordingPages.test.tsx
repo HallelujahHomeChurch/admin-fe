@@ -1,3 +1,4 @@
+import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
@@ -553,5 +554,19 @@ it.each([401,403,404])('stops recording polling on terminal %s responses',async(
   await act(()=>vi.advanceTimersByTimeAsync(600000))
   expect(api.getRecording).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('button',{name:'Reload'})).toBeInTheDocument()
+ }finally{vi.useRealTimers()}
+})
+
+it.each([401,503])('handles account refresh %s without treating it as a CMS error',async(status)=>{
+ api.getRecording.mockResolvedValue({...draft,sourceId:source.sourceId})
+ api.getRecordingSource.mockResolvedValue({...source,state:'processing'})
+ vi.useFakeTimers()
+ try{
+  await act(async()=>{show()})
+  api.getRecording.mockRejectedValueOnce(new AccountSessionError(status,'refresh_failed'))
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  await act(()=>vi.advanceTimersByTimeAsync(10000))
+  expect(api.getRecording).toHaveBeenCalledTimes(status===503?3:2)
+  if(status===503)expect(screen.queryByRole('button',{name:'Reload'})).toBeNull()
  }finally{vi.useRealTimers()}
 })

@@ -1,3 +1,4 @@
+import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import {AlertDialog,Button} from '@hallelujahhomechurch/ui'
 import {useEffect,useId,useMemo,useRef,useState} from 'react'
 import {CmsApiError,type CmsApi,type LiveCoverScope,type LiveCoverSelection,type LiveCoverSettings} from '../../lib/cms-api'
@@ -93,7 +94,7 @@ function LiveCoverPreview({api,scope,uploadId,selected,coverState,label}:{api:Ap
     if(abort.signal.aborted||blob.type!=='image/jpeg'||blob.size<1||blob.size>(1<<20))return
     url=URL.createObjectURL(blob);setImage({api,id:uploadId,selected,url})
    }catch(failure){
-    const retryable=failure instanceof TypeError||failure instanceof CmsApiError&&([404,408,409,429].includes(failure.status)||failure.status>=500)
+    const retryable=failure instanceof TypeError||(failure instanceof CmsApiError||failure instanceof AccountSessionError)&&([408,429].includes(failure.status)||failure.status>=500)||failure instanceof CmsApiError&&[404,409].includes(failure.status)
     if(!abort.signal.aborted&&retryable&&attempts<12)timer=window.setTimeout(()=>void load(),5000)
    }
   }

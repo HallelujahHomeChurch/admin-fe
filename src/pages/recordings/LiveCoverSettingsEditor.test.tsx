@@ -1,3 +1,4 @@
+import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
@@ -202,4 +203,14 @@ it('does not retry forbidden cover content',async()=>{
  await act(async()=>{})
  await act(()=>vi.advanceTimersByTimeAsync(120000))
  expect(client.getLiveCoverContent).toHaveBeenCalledOnce()
+})
+
+it('recovers a preview when account refresh temporarily fails',async()=>{
+ const client=api();vi.useFakeTimers()
+ client.getLiveCoverSettings.mockResolvedValue({revision:1,selection:{mode:'custom',uploadId:'fixed'},coverState:'ready'})
+ client.getLiveCoverContent.mockRejectedValueOnce(new AccountSessionError(503,'refresh_unavailable'))
+ render(<LocaleProvider><LiveCoverSettingsEditor api={client} scope="defaults" isEvent disabled={false} onDirtyChange={()=>{}}/></LocaleProvider>)
+ await act(async()=>{})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByRole('img',{name:'Current thumbnail'})).toBeInTheDocument()
 })

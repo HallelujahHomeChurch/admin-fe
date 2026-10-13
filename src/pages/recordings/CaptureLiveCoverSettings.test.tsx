@@ -1,3 +1,4 @@
+import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import {act,render,screen} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
@@ -69,4 +70,12 @@ it.each([401,403])('stops terminal %s lookup failures without enabling legacy co
  expect(client.getBroadcast).toHaveBeenCalledOnce()
  expect(legacy).not.toHaveBeenCalled()
  expect(screen.getByRole('alert')).toBeInTheDocument()
+})
+
+it('recovers an unavailable account refresh without enabling legacy editing',async()=>{
+ client.getBroadcast.mockRejectedValueOnce(new AccountSessionError(503,'refresh_unavailable')).mockResolvedValue({cover:{selection:{mode:'custom'},coverState:'ready'}})
+ show();await act(async()=>{})
+ await act(()=>vi.advanceTimersByTimeAsync(10000))
+ expect(screen.getByText('Fixed thumbnail · Thumbnail ready')).toBeInTheDocument()
+ expect(legacy).not.toHaveBeenCalled()
 })

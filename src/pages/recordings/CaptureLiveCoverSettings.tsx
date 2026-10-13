@@ -1,3 +1,4 @@
+import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import {Button} from '@hallelujahhomechurch/ui'
 import {useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
@@ -32,7 +33,7 @@ export function CaptureLiveCoverSettings({api,scope,disabled,onDirtyChange}:Prop
     // B1 and legacy capture covers have different ownership and write APIs.
     if(!broadcastFound&&failure instanceof CmsApiError&&failure.status===404){setLegacy(true);setError(false);return}
     setError(true)
-    const retryable=failure instanceof TypeError||failure instanceof CmsApiError&&([408,429].includes(failure.status)||failure.status>=500)
+    const retryable=failure instanceof TypeError||(failure instanceof CmsApiError||failure instanceof AccountSessionError)&&([408,429].includes(failure.status)||failure.status>=500)
     if(!retryable)return
     if(++failures>=6)return
    }
