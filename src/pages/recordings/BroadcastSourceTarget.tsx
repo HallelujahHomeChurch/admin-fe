@@ -7,10 +7,11 @@ import {broadcastLabels,broadcastPhases} from './broadcast-labels'
 import {broadcastSourceLabels} from './broadcast-source-labels'
 
 type Source=Awaited<ReturnType<CmsApi['getBroadcastSource']>>
-export function BroadcastSourceTarget({source,target,error=false}:{source:Source;target:BroadcastView|null;error?:boolean}){
+export function BroadcastSourceTarget({source,target,error=false,missing=false}:{source:Source;target:BroadcastView|null;error?:boolean;missing?:boolean}){
  const {locale}=useLocale(),t=broadcastSourceLabels[locale],b=broadcastLabels[locale]
  const id=source.targetRecordingId
  if(!id)return <p>{t.idle}</p>
+ if(missing)return <p>{t.missingTarget}</p>
  const current=target?.recordingId===id?target:null
  const previous=Boolean(current&&!source.inputBusy&&['processing','archived','cancelled','failed'].includes(current.phase))
  const publicState=!current?null:current.phase==='archived'&&current.archive?.state==='published'?t.publicPublished:

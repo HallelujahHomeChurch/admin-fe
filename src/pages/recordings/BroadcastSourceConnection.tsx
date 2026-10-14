@@ -14,7 +14,7 @@ type Intent=Parameters<CmsApi['setBroadcastSourceTarget']>[0]
 export function BroadcastSourceConnection({recordingId,revision,canManage,disabled,hasBinding=false,metadataDirty=false,onPrepared,onDirtyChange}:{recordingId:string;revision:number;canManage:boolean;disabled:boolean;hasBinding?:boolean;metadataDirty?:boolean;onPrepared:(revision?:number)=>Promise<void>;onDirtyChange:(dirty:boolean)=>void}){
  const {cmsApi}=useAuth(),{locale}=useLocale(),t=broadcastSourceLabels[locale]
  const [legacyDirty,setLegacyDirty]=useState(false),[source,setSource]=useState<Source|null>(null),[legacy,setLegacy]=useState<boolean|null>(null),[busy,setBusy]=useState(false),[pending,setPending]=useState(false),[reload,setReload]=useState(0),[error,setError]=useState<'load'|'retry'|'conflict'|'busy'|'refresh'|null>(null)
- const [target,setTarget]=useState<Target|null>(null)
+ const [target,setTarget]=useState<Target|null>(null),[missingTarget,setMissingTarget]=useState<string|null>(null)
  const intent=useRef<Intent|null>(null),saving=useRef(false),request=useRef<AbortController|null>(null),permission=useRef(canManage)
  permission.current=canManage
  useEffect(()=>()=>request.current?.abort(),[])
@@ -24,9 +24,10 @@ export function BroadcastSourceConnection({recordingId,revision,canManage,disabl
   const controller=new AbortController();let timer=0,failures=0
   const load=async()=>{
    try{const [value,key]=await Promise.all([cmsApi.getBroadcastSource(controller.signal),cmsApi.getBroadcastStreamKey(recordingId,controller.signal)]);if(controller.signal.aborted)return;setSource(current=>!current||value.revision>=current.revision?value:current);setLegacy(key.configured)
-    const receiving=!key.configured&&value.targetRecordingId?await cmsApi.getBroadcast(value.targetRecordingId,controller.signal):null
-    if(controller.signal.aborted)return;setTarget(current=>current&&receiving&&current.recordingId===receiving.recordingId&&current.revision>receiving.revision?current:receiving);setError(current=>current==='load'?null:current);failures=0}
-   catch(failure){if(controller.signal.aborted)return;setTarget(null);setError(current=>current??'load');failures++;if(failure instanceof CmsApiError&&[401,403,404].includes(failure.status))return}
+    let missing=false
+    const receiving=!key.configured&&value.targetRecordingId?await cmsApi.getBroadcast(value.targetRecordingId,controller.signal).catch(failure=>{if(failure instanceof CmsApiError&&failure.status===404&&failure.code==='broadcast_not_found'){missing=true;return null}throw failure}):null
+    if(controller.signal.aborted)return;setMissingTarget(missing?value.targetRecordingId:null);setTarget(current=>current&&receiving&&current.recordingId===receiving.recordingId&&current.revision>receiving.revision?current:receiving);setError(current=>current==='load'?null:current);failures=0}
+   catch(failure){if(controller.signal.aborted)return;setTarget(null);setMissingTarget(null);setError(current=>current??'load');failures++;if(failure instanceof CmsApiError&&[401,403,404].includes(failure.status))return}
    if(!controller.signal.aborted&&failures<6)timer=window.setTimeout(()=>void load(),failures?Math.min(60000,5000*2**failures):5000)
   }
   void load();return()=>{controller.abort();window.clearTimeout(timer)}
@@ -56,7 +57,7 @@ export function BroadcastSourceConnection({recordingId,revision,canManage,disabl
   {legacy===true?<><p className="form-hint">{t.legacy}</p><BroadcastStreamKey recordingId={recordingId} revision={revision} canManage={canManage} disabled={disabled||hasBinding} onDirtyChange={setLegacyDirty} onRevision={value=>void onPrepared(value)}/></>:existingConnection?<p className="form-hint">{t.existingConnection}</p>:<>
    {!source||legacy===null?<p role="status">{t.loading}</p>:<>
     {prepared?<p>{t.prepared}</p>:!source.targetRecordingId?<p>{t.idle}</p>:null}
-    {source.targetRecordingId?<BroadcastSourceTarget source={source} target={target} error={Boolean(error)}/>:null}
+    {source.targetRecordingId?<BroadcastSourceTarget source={source} target={target} missing={missingTarget===source.targetRecordingId} error={Boolean(error)}/>:null}
     {!source.configured?<p className="form-hint">{t.missingKey} <Link to="/content/broadcasts">{t.settings}</Link></p>:null}
     {!prepared&&source.inputBusy?<p className="form-hint">{t.busy}</p>:null}
     {canManage&&!prepared&&!pending?<><p className="form-hint">{t.prepareHint}</p><Button variant="secondary" isDisabled={disabled||metadataDirty||busy||Boolean(error)||!source.configured||source.inputBusy} onPress={()=>void prepare()}>{t.prepare}</Button></>:null}
