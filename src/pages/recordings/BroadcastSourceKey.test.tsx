@@ -1,6 +1,7 @@
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {BroadcastSourceKey} from './BroadcastSourceKey'
+import {MemoryRouter} from 'react-router-dom'
 import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
@@ -92,4 +93,12 @@ it('requires fresh status after permission loss instead of generating a new retr
  page.rerender(<LocaleProvider><BroadcastSourceKey canManage={false} onDirtyChange={dirty}/></LocaleProvider>);page.rerender(<LocaleProvider><BroadcastSourceKey canManage onDirtyChange={dirty}/></LocaleProvider>)
  expect(screen.queryByRole('button',{name:'Retry saving key'})).toBeNull();expect(screen.queryByRole('button',{name:'Create stream key'})).toBeNull()
  api.getBroadcastSource.mockResolvedValue({...metadata,configured:true,revision:4,suffix:'ABcd'});fireEvent.click(screen.getByRole('button',{name:'Reload connection'}));await screen.findByRole('button',{name:'Reset stream key'});expect(api.setBroadcastSourceStreamKey).toHaveBeenCalledOnce()
+})
+
+it('shows the named receiver and its private signal state in reusable key settings',async()=>{
+ api.getBroadcastSource.mockResolvedValue({...metadata,configured:true,targetRecordingId:'current',inputBusy:true,canRotate:false,suffix:'ABcd'})
+ api.getBroadcast=vi.fn().mockResolvedValue({recordingId:'current',revision:3,title:'Current worship',phase:'preview',announced:false,binding:{captureId:'capture',epoch:1},boundaries:{startSequence:null,endSequenceExclusive:null},health:{state:'healthy'}})
+ render(<MemoryRouter><LocaleProvider><BroadcastSourceKey canManage onDirtyChange={dirty}/></LocaleProvider></MemoryRouter>)
+ expect(await screen.findByRole('link',{name:/Open current broadcast.*Current worship/})).toHaveAttribute('href','/content/broadcasts/current')
+ expect(screen.getByText('Stream connected')).toBeInTheDocument();expect(screen.getByText('Not announced')).toBeInTheDocument();expect(screen.queryByRole('button',{name:'Reset stream key'})).toBeNull()
 })

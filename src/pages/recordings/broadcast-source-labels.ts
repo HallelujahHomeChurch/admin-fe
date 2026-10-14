@@ -1,5 +1,6 @@
 export const broadcastSourceLabels = {
   en: {
+    previousTarget:'Previous receiving broadcast', inputAvailable:'Input is available for the next prepared broadcast.', publicStatus:'Public state', publicPrivate:'Not announced', publicWaiting:'Announced; waiting to go live', publicLive:'Live for members', publicEnded:'Broadcast ended', publicPublished:'Recording published', publicUnavailable:'Viewing unavailable', neverPublic:'Never went live', targetLoadError:'Could not confirm the receiving broadcast. Its signal and public state are unknown.',
     existingConnection: 'This broadcast already has an OBS connection. Keep its existing settings.', refreshFailed: 'OBS is prepared. Reload this broadcast to update its status.', openCurrent: 'Open current broadcast', prepareRetry: 'Could not confirm that OBS is prepared. Try again.', prepareAgain: 'Retry preparing broadcast', title: 'OBS stream key', settings: 'OBS connection', instruction: 'Save this key once in the HHC panel in OBS. No sign-in is needed; manage broadcasts and titles here.',
     loading: 'Loading OBS connection…', saving: 'Saving stream key…', configured: 'OBS key configured', empty: 'Create a key and save it in the HHC panel in OBS.', create: 'Create stream key', reset: 'Reset stream key',
     resetConfirm: 'The previous key will stop working. Update the HHC panel in OBS with the new key before your next broadcast.', copy: 'Copy stream key', reveal: 'Show key', hide: 'Hide key', copied: 'Stream key copied', copyFailed: 'Could not copy. Select the key above and copy it manually.',
@@ -9,6 +10,7 @@ export const broadcastSourceLabels = {
     prepareHint: 'Choose this broadcast for OBS. Previewing the stream does not start a manual broadcast.', missingKey: 'Set up the OBS stream key before preparing a broadcast.', legacy: 'This broadcast uses an older event key. Continue with its existing OBS connection; new broadcasts use the reusable OBS key.',
   },
   'zh-Hant': {
+    previousTarget:'上一場接收場次', inputAvailable:'輸入已釋放，可準備下一場。', publicStatus:'公開狀態', publicPrivate:'尚未發布預告', publicWaiting:'已預告，尚未開播', publicLive:'會員直播中', publicEnded:'直播已結束', publicPublished:'錄影已發布', publicUnavailable:'目前無法觀看', neverPublic:'未曾公開直播', targetLoadError:'無法確認接收場次，訊號與公開狀態暫時不明。',
     existingConnection: '這場直播已有 OBS 連線，請沿用原有連線設定。', refreshFailed: 'OBS 已準備完成，請重新載入場次狀態。', openCurrent: '開啟目前場次', prepareRetry: '尚未確認準備完成，請再試一次。', prepareAgain: '重試準備直播', title: 'OBS 串流金鑰', settings: 'OBS 連線設定', instruction: '在 OBS 的 HHC 面板儲存一次金鑰即可，不需登入。場次與標題都在此後台設定。',
     loading: '正在載入 OBS 連線…', saving: '正在儲存串流金鑰…', configured: '已設定 OBS 金鑰', empty: '建立金鑰，並儲存到 OBS 的 HHC 面板。', create: '建立串流金鑰', reset: '重設串流金鑰',
     resetConfirm: '舊金鑰將失效。請在下一場直播前，將新金鑰更新到 OBS 的 HHC 面板。', copy: '複製串流金鑰', reveal: '顯示金鑰', hide: '隱藏金鑰', copied: '已複製串流金鑰', copyFailed: '無法複製，請選取上方金鑰手動複製。',
@@ -18,6 +20,7 @@ export const broadcastSourceLabels = {
     prepareHint: '讓 OBS 傳送到這場直播。預覽訊號不會開始手動直播。', missingKey: '請先設定 OBS 串流金鑰，再準備直播。', legacy: '這場直播使用舊的場次金鑰，請沿用原有 OBS 連線；新場次會使用可重複使用的 OBS 金鑰。',
   },
   'zh-Hans': {
+    previousTarget:'上一场接收场次', inputAvailable:'输入已释放，可准备下一场。', publicStatus:'公开状态', publicPrivate:'尚未发布预告', publicWaiting:'已预告，尚未开播', publicLive:'会员直播中', publicEnded:'直播已结束', publicPublished:'录影已发布', publicUnavailable:'目前无法观看', neverPublic:'未曾公开直播', targetLoadError:'无法确认接收场次，信号与公开状态暂时不明。',
     existingConnection: '这场直播已有 OBS 连接，请沿用原有连接设置。', refreshFailed: 'OBS 已准备完成，请重新加载场次状态。', openCurrent: '打开当前场次', prepareRetry: '尚未确认准备完成，请再试一次。', prepareAgain: '重试准备直播', title: 'OBS 串流密钥', settings: 'OBS 连接设置', instruction: '在 OBS 的 HHC 面板保存一次密钥即可，无需登录。场次与标题都在此后台设置。',
     loading: '正在加载 OBS 连接…', saving: '正在保存串流密钥…', configured: '已设置 OBS 密钥', empty: '创建密钥，并保存到 OBS 的 HHC 面板。', create: '创建串流密钥', reset: '重置串流密钥',
     resetConfirm: '旧密钥将失效。请在下一场直播前，将新密钥更新到 OBS 的 HHC 面板。', copy: '复制串流密钥', reveal: '显示密钥', hide: '隐藏密钥', copied: '已复制串流密钥', copyFailed: '无法复制，请选择上方密钥手动复制。',
