@@ -80,7 +80,6 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
   {!broadcast.announced&&broadcast.phase==='draft'?<p className="form-hint">{immediateAutoStart?t.immediateSetupNext:t.setupNext}</p>:null}
   {broadcast.phase==='start_pending'?<p role="status">{t.pending}</p>:null}
   {broadcast.phase==='end_pending'?<p role="status">{t.ending}</p>:null}
-  {['end_pending','processing'].includes(broadcast.phase)?<p className="form-hint">{t.obs}</p>:null}
   {broadcast.phase==='processing'?<p role="status">{broadcast.archive.state==='ready'?t.unpublished:t.processing}</p>:null}
   {broadcast.phase==='archived'?<p role="status">{t.archiveReady}</p>:null}
   {broadcast.archive.reason?<p className="error-notice" role="alert">{t.archiveAttention}</p>:null}

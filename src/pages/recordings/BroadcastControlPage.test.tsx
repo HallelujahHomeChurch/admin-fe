@@ -15,7 +15,7 @@ beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={getBroadcast:vi.
 afterEach(()=>vi.useRealTimers())
 function show(){const router=createMemoryRouter([{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>}],{initialEntries:['/content/broadcasts/r1']});return {...render(<RouterProvider router={router}/>),router}}
 it('rendersPendingUntilMarkerAndMediaReady',async()=>{show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'Start broadcast'}));expect(await screen.findByText('Preparing to go live…')).toBeInTheDocument();expect(screen.queryByText('Live')).not.toBeInTheDocument()})
-it('explainsEndDoesNotStopOBS and pending is still live',async()=>{api.getBroadcast.mockResolvedValue({...view,phase:'live'});show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'End broadcast'}));expect(api.endBroadcast).not.toHaveBeenCalled();fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'End broadcast'}));expect(await screen.findByText('Ending the broadcast…')).toBeInTheDocument();expect(screen.getByText('Stop this capture in the OBS plugin to finish the recording.')).toBeInTheDocument()})
+it('explainsEndDoesNotStopOBS and pending is still live',async()=>{api.getBroadcast.mockResolvedValue({...view,phase:'live'});show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'End broadcast'}));expect(api.endBroadcast).not.toHaveBeenCalled();expect(screen.getByRole('alertdialog')).toHaveTextContent('Other OBS outputs will continue.');fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'End broadcast'}));expect(await screen.findByText('Ending the broadcast…')).toBeInTheDocument();expect(screen.queryByText('Stop this capture in the OBS plugin to finish the recording.')).toBeNull()})
 it('showsConflictWithoutOverwritingTitle even after a refresh',async()=>{api.updateBroadcast.mockRejectedValue(new CmsApiError(409,'broadcast_revision_conflict','Changed'));show();const field=await screen.findByLabelText('Title');fireEvent.change(field,{target:{value:'My unsaved title'}});fireEvent.click(screen.getByRole('button',{name:'Save changes'}));expect(await screen.findByRole('alert')).toHaveTextContent('changed');expect(field).toHaveValue('My unsaved title');expect(api.updateBroadcast).toHaveBeenCalledOnce()})
 it('uses the same operation key and revision after a response loss',async()=>{api.updateBroadcast.mockRejectedValueOnce(new Error('Lost')).mockResolvedValue({broadcast:{...view,title:'Retry title',revision:4}});show();fireEvent.change(await screen.findByLabelText('Title'),{target:{value:'Retry title'}});fireEvent.click(screen.getByRole('button',{name:'Save changes'}));await screen.findByRole('alert');fireEvent.click(screen.getByRole('button',{name:'Save changes'}));await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull());expect(api.updateBroadcast.mock.calls[0][1]).toEqual(api.updateBroadcast.mock.calls[1][1])})
 
@@ -95,4 +95,17 @@ it.each([
 
 it.each(['archived','cancelled','failed','processing','end_pending'])('does not offer OBS preparation after broadcast ending (%s)',async phase=>{
  api.getBroadcast.mockResolvedValue({...view,phase});show();await screen.findByDisplayValue('Sunday worship');expect(screen.queryByRole('button',{name:'Test source preparation'})).toBeNull()
+})
+
+it('updates the original Console through finalization without asking to stop OBS',async()=>{
+ vi.useFakeTimers()
+ api.getBroadcast.mockResolvedValue({...view,phase:'end_pending'})
+ await act(async()=>show())
+ expect(screen.getByText('Ending the broadcast…')).toBeInTheDocument()
+ for(const [state,message] of [['validating','Processing recording…'],['ready','Recording ready; awaiting publication.'],['published','Recording available']]){
+  api.getBroadcast.mockResolvedValue({...view,revision:4,phase:state==='published'?'archived':'processing',archive:{state,reason:null}})
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  expect(screen.getAllByText(message).length).toBeGreaterThan(0)
+  expect(screen.queryByText('Stop this capture in the OBS plugin to finish the recording.')).toBeNull()
+ }
 })
