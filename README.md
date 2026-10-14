@@ -224,7 +224,7 @@ use **Publish announcement**. These retain the explicit announcement action and
 open the member waiting page. Creating or preparing a broadcast never announces it.
 
 Use **OBS connection** on the broadcasts list to configure the shared stream key
-once in the **HHC panel in OBS**. The plugin still requires HHC login. OBS keeps
+once in the **HHC panel in OBS**. The key-only plugin does not require HHC login, event selection or title entry. Console owns the receiving event and its metadata. OBS keeps
 using that key for subsequent broadcasts; update it only after an explicit reset.
 Reloading Admin does not require resetting a key already saved in OBS. The server
 returns configuration status and a suffix, never the saved raw key. New keys use
