@@ -10,7 +10,7 @@ vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 const source={revision:3,configured:true,canRotate:true,suffix:'ABcd',targetRecordingId:null,inputBusy:false}
 let api:Record<string,ReturnType<typeof vi.fn>>
 const prepared=vi.fn(),dirty=vi.fn()
-beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');prepared.mockReset().mockResolvedValue(undefined);dirty.mockReset();api={getBroadcastSource:vi.fn().mockResolvedValue(source),getBroadcastStreamKey:vi.fn().mockResolvedValue({configured:false}),setBroadcastSourceTarget:vi.fn().mockResolvedValue({...source,revision:4,targetRecordingId:'r1'})};vi.mocked(useAuth).mockReturnValue({cmsApi:api} as unknown as ReturnType<typeof useAuth>)})
+beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');prepared.mockReset().mockResolvedValue(undefined);dirty.mockReset();api={getBroadcastSource:vi.fn().mockResolvedValue(source),getBroadcastStreamKey:vi.fn().mockResolvedValue({configured:false}),getBroadcast:vi.fn().mockImplementation(async recordingId=>({recordingId,revision:1,title:'Prepared service',phase:'draft',announced:false,binding:null,boundaries:{startSequence:null,endSequenceExclusive:null},health:{state:'waiting'}})),setBroadcastSourceTarget:vi.fn().mockResolvedValue({...source,revision:4,targetRecordingId:'r1'})};vi.mocked(useAuth).mockReturnValue({cmsApi:api} as unknown as ReturnType<typeof useAuth>)})
 afterEach(()=>vi.useRealTimers())
 function element(canManage=true,disabled=false,hasBinding=false){return <MemoryRouter><LocaleProvider><BroadcastSourceConnection recordingId="r1" revision={7} canManage={canManage} disabled={disabled} hasBinding={hasBinding} onPrepared={prepared} onDirtyChange={dirty}/></LocaleProvider></MemoryRouter>}
 function show(canManage=true,disabled=false,hasBinding=false){return render(element(canManage,disabled,hasBinding))}
@@ -25,7 +25,7 @@ it('retries the same prepare operation after ambiguous failure even when polling
  fireEvent.click(screen.getByRole('button',{name:'Retry preparing broadcast'}));await waitFor(()=>expect(prepared).toHaveBeenCalledOnce());expect(api.setBroadcastSourceTarget.mock.calls[0][0]).toEqual(api.setBroadcastSourceTarget.mock.calls[1][0])
 })
 it('blocks another active input and links to the receiving broadcast',async()=>{
- api.getBroadcastSource.mockResolvedValue({...source,inputBusy:true,canRotate:false,targetRecordingId:'other'});show();expect(await screen.findByRole('button',{name:'Prepare broadcast'})).toBeDisabled();expect(screen.getByRole('link',{name:'Open current broadcast'})).toHaveAttribute('href','/content/broadcasts/other');expect(api.setBroadcastSourceTarget).not.toHaveBeenCalled()
+ api.getBroadcastSource.mockResolvedValue({...source,inputBusy:true,canRotate:false,targetRecordingId:'other'});show();expect(await screen.findByRole('button',{name:'Prepare broadcast'})).toBeDisabled();expect(screen.getByRole('link',{name:/Open current broadcast/})).toHaveAttribute('href','/content/broadcasts/other');expect(api.setBroadcastSourceTarget).not.toHaveBeenCalled()
 })
 it('allows selecting a new target when the previous target is idle',async()=>{
  api.getBroadcastSource.mockResolvedValue({...source,targetRecordingId:'previous'});show();fireEvent.click(await screen.findByRole('button',{name:'Prepare broadcast'}));await waitFor(()=>expect(prepared).toHaveBeenCalledOnce())
@@ -76,4 +76,68 @@ it('does not turn a forgotten intent into a new target operation after permissio
  api.setBroadcastSourceTarget.mockRejectedValueOnce(new Error('Lost'));const page=show();fireEvent.click(await screen.findByRole('button',{name:'Prepare broadcast'}));await screen.findByRole('button',{name:'Retry preparing broadcast'})
  page.rerender(element(false));page.rerender(element(true));expect(screen.queryByRole('button',{name:'Retry preparing broadcast'})).toBeNull();expect(screen.getByRole('button',{name:'Prepare broadcast'})).toBeDisabled()
  api.getBroadcastSource.mockResolvedValue({...source,revision:4,targetRecordingId:'r1'});fireEvent.click(screen.getByRole('button',{name:'Reload connection'}));await screen.findByText('OBS will send to this broadcast.');expect(api.setBroadcastSourceTarget).toHaveBeenCalledOnce()
+})
+
+it('identifies the receiving event and separates its signal from public state',async()=>{
+ api.getBroadcastSource.mockResolvedValue({...source,targetRecordingId:'other',inputBusy:true,canRotate:false})
+ api.getBroadcast=vi.fn().mockResolvedValue({recordingId:'other',revision:5,title:'Sunday worship',phase:'preview',announced:true,binding:{captureId:'capture',epoch:1},boundaries:{startSequence:null,endSequenceExclusive:null},health:{state:'healthy'}})
+ show();const target=await screen.findByRole('link',{name:/Open current broadcast.*Sunday worship/})
+ expect(target).toHaveAttribute('href','/content/broadcasts/other')
+ expect(screen.getByText('Stream connected')).toBeInTheDocument()
+ expect(screen.getByText('Announced; waiting to go live')).toBeInTheDocument()
+ expect(screen.getByRole('button',{name:'Prepare broadcast'})).toBeDisabled()
+})
+
+it('shows a prepared future event as private even with a healthy signal',async()=>{
+ api.getBroadcastSource.mockResolvedValue({...source,targetRecordingId:'r1',inputBusy:true,canRotate:false})
+ api.getBroadcast=vi.fn().mockResolvedValue({recordingId:'r1',revision:7,title:'Tomorrow service',phase:'preview',announced:false,binding:{captureId:'capture',epoch:1},boundaries:{startSequence:null,endSequenceExclusive:null},health:{state:'healthy'}})
+ show();await screen.findByText('Tomorrow service');expect(screen.getByText('Not announced')).toBeInTheDocument();expect(screen.queryByText('Live for members')).toBeNull()
+})
+
+it('allows a slow target read to finish instead of aborting it on every source poll',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true})
+ api.getBroadcastSource.mockImplementation(async()=>({...source,targetRecordingId:'other'}))
+ api.getBroadcast.mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({recordingId:'other',revision:5,title:'Slow service',phase:'preview',announced:true,binding:null,boundaries:{startSequence:null,endSequenceExclusive:null},health:{state:'waiting'}}),6000)))
+ show();await screen.findByRole('button',{name:'Prepare broadcast'})
+ await act(()=>vi.advanceTimersByTimeAsync(5000));await act(()=>vi.advanceTimersByTimeAsync(1000));expect(screen.getByText('Slow service')).toBeInTheDocument()
+})
+
+it('does not display a late read for the previous target after preparing this event',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});let finish!:(value:unknown)=>void
+ api.getBroadcastSource.mockResolvedValue({...source,targetRecordingId:'other'})
+ api.getBroadcast.mockImplementation((id:string)=>id==='other'?new Promise(resolve=>{finish=resolve}):Promise.resolve({recordingId:'r1',revision:8,title:'New receiver',phase:'draft',announced:false,binding:null,boundaries:{startSequence:null,endSequenceExclusive:null},health:{state:'waiting'}}))
+ show();fireEvent.click(await screen.findByRole('button',{name:'Prepare broadcast'}));await screen.findByText('OBS will send to this broadcast.')
+ api.getBroadcastSource.mockResolvedValue({...source,revision:4,targetRecordingId:'r1'})
+ await act(async()=>finish({recordingId:'other',revision:5,title:'Old receiver',phase:'preview',announced:true,binding:null,boundaries:{startSequence:null,endSequenceExclusive:null},health:{state:'healthy'}}))
+ expect(screen.queryByText('Old receiver')).toBeNull();expect(screen.getByRole('link',{name:'Open current broadcast'})).toHaveAttribute('href','/content/broadcasts/r1')
+ await act(()=>vi.advanceTimersByTimeAsync(5000));expect(await screen.findByText('New receiver')).toBeInTheDocument()
+})
+
+it('clears healthy/public claims after a failed target read and recovers with explicit reload',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});api.getBroadcastSource.mockResolvedValue({...source,targetRecordingId:'other',inputBusy:true,canRotate:false})
+ const view={recordingId:'other',revision:5,title:'Current receiver',phase:'live',announced:true,binding:{captureId:'capture',epoch:1},boundaries:{startSequence:0,endSequenceExclusive:null},health:{state:'healthy'}}
+ api.getBroadcast.mockResolvedValue(view);show();await screen.findByText('Live for members')
+ api.getBroadcast.mockRejectedValue(new CmsApiError(404,'broadcast_not_found','Missing'))
+ await act(()=>vi.advanceTimersByTimeAsync(5000));await screen.findByText('Could not confirm the receiving broadcast. Its signal and public state are unknown.')
+ expect(screen.queryByText('Stream connected')).toBeNull();expect(screen.queryByText('Live for members')).toBeNull()
+ api.getBroadcast.mockResolvedValue({...view,revision:6,health:{state:'recovering'}})
+ fireEvent.click(screen.getByRole('button',{name:'Reload connection'}));await screen.findByText('Reconnecting');expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('identifies a sealed previous event as released instead of currently receiving',async()=>{
+ api.getBroadcastSource.mockResolvedValue({...source,targetRecordingId:'other'})
+ api.getBroadcast.mockResolvedValue({recordingId:'other',revision:9,title:'Previous service',phase:'processing',announced:true,binding:{captureId:'capture',epoch:1},boundaries:{startSequence:0,endSequenceExclusive:10},health:{state:'healthy'},archive:{state:'ready'}})
+ show();await screen.findByText('Previous service');expect(screen.getByText(/Previous receiving broadcast/)).toBeInTheDocument();expect(screen.getByText('Input is available for the next prepared broadcast.')).toBeInTheDocument();expect(screen.getByText('Broadcast ended')).toBeInTheDocument();expect(screen.queryByText('Stream connected')).toBeNull();expect(screen.getByRole('button',{name:'Prepare broadcast'})).toBeEnabled()
+})
+
+it.each([{phase:'processing',archive:'none'}, {phase:'processing',archive:'published'}, {phase:'failed',archive:'none'}])('never treats $phase/$archive as waiting to open or still published',async({phase,archive})=>{
+ api.getBroadcastSource.mockResolvedValue({...source,targetRecordingId:'other',inputBusy:true,canRotate:false})
+ api.getBroadcast.mockResolvedValue({recordingId:'other',revision:10,title:'Closed service',phase,announced:true,binding:{captureId:'capture',epoch:1},boundaries:{startSequence:0,endSequenceExclusive:null},health:{state:'interrupted'},archive:{state:archive}})
+ show();await screen.findByText('Closed service');expect(screen.queryByText('Announced; waiting to go live')).toBeNull();expect(screen.queryByText('Recording published')).toBeNull();expect(screen.getByText('Viewing unavailable')).toBeInTheDocument()
+})
+
+it('does not infer released input when OBS binds between the source and event reads',async()=>{
+ api.getBroadcastSource.mockResolvedValue({...source,targetRecordingId:'other'})
+ api.getBroadcast.mockResolvedValue({recordingId:'other',revision:4,title:'Newly bound',phase:'preview',announced:true,binding:{captureId:'capture',epoch:1},boundaries:{startSequence:null,endSequenceExclusive:null},health:{state:'healthy'}})
+ show();await screen.findByText('Newly bound');expect(screen.queryByText(/Previous receiving broadcast/)).toBeNull();expect(screen.queryByText('Input is available for the next prepared broadcast.')).toBeNull();expect(screen.getByText('Stream connected')).toBeInTheDocument()
 })
