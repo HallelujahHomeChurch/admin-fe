@@ -4148,5 +4148,5 @@ textarea:focus-visible {
 .studio-room { max-width: none; margin-inline: 0; }
 @media (min-width: 1100px) {
   .studio-room .broadcast-preview-empty,
-  .studio-room .broadcast-preview video { max-height: min(48vh, 480px); object-fit: contain; }
+  .studio-room .broadcast-preview video { width: 100%; max-height: min(48vh, 480px); object-fit: contain; }
 }
