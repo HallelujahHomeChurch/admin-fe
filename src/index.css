@@ -4145,3 +4145,8 @@ textarea:focus-visible {
 .studio-signal-history { list-style: none; padding: 0; max-height: 320px; overflow: auto; }
 .studio-signal-history li { display: flex; gap: 24px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--color-border); }
 .studio-signal-history time { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.studio-room { max-width: none; margin-inline: 0; }
+@media (min-width: 1100px) {
+  .studio-room .broadcast-preview-empty,
+  .studio-room .broadcast-preview video { max-height: min(48vh, 480px); object-fit: contain; }
+}

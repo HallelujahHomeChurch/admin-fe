@@ -12,6 +12,6 @@ Local mock data, 2026-10-15 Asia/Taipei; these screenshots do not prove producti
 ![1440 control room](control-room-1440.png)
 ![1920 control room](control-room-1920.png)
 
-Local full Admin suite passed 1,324 tests before the final monitor additions; the affected recording suite then passed 226 tests, plus two moderation tests. Build, TypeScript project build and lint passed. Screenshots show waiting-state mocks; live/archived/error behavior is additionally covered by component tests, not a production screenshot claim.
+Final local full Admin suite passed 126 files / 1,330 tests. Build, TypeScript project build and lint passed. Screenshots show waiting-state mocks; live/archived/error behavior is additionally covered by component tests, not a production screenshot claim.
 
 Release dependency: official hhc-web-client 1.0.66 must be published and package/lock updated before clean-checkout consumer CI. Local testing used the built producer in an uncommitted node_modules override. No local dependency path is committed.
