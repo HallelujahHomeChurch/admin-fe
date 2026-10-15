@@ -14,4 +14,6 @@ Local mock data, 2026-10-15 Asia/Taipei; these screenshots do not prove producti
 
 Final local full Admin suite passed 126 files / 1,330 tests. Build, TypeScript project build and lint passed. Screenshots show waiting-state mocks; live/archived/error behavior is additionally covered by component tests, not a production screenshot claim.
 
-Release dependency: official hhc-web-client 1.0.66 must be published and package/lock updated before clean-checkout consumer CI. Local testing used the built producer in an uncommitted node_modules override. No local dependency path is committed.
+Release dependency resolved: official hhc-web-client 1.0.66 is published and pinned in package/lock. A clean registry install replaces the earlier local producer override. Updated consumer CI remains required before merge. No local dependency path is committed.
+
+Official registry validation (1.0.66): clean frozen install, 126 files / 1,330 tests, lint and production build passed. An initial concurrent Admin/Website local run had eight time-sensitive Admin failures; the unchanged full Admin suite passed when run alone (43.12 seconds). No timeout or assertions were relaxed. CI remains an independent gate.
