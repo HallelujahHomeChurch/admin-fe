@@ -14,6 +14,8 @@ import { takeRecordingFile } from './pending-file'
 import { editorLabels } from './editor-labels'
 import { recordingLabels } from './labels'
 import {CaptureLiveCoverSettings} from './CaptureLiveCoverSettings'
+import {RecordingComments} from './RecordingComments'
+import {StudioMetrics} from './StudioMetrics'
 import {RecordingCoverEditor} from './RecordingCoverEditor'
 import {formatRecordingProcessingProgress} from './processing-progress'
 
@@ -27,6 +29,7 @@ export function RecordingDetailPage() {
 }
 
 function RecordingEditor({recordingId}: {recordingId: string}) {
+ const [statsOpen,setStatsOpen]=useState(false),[commentsOpen,setCommentsOpen]=useState(false)
   const { cmsApi, profile } = useAuth()
   const { locale } = useLocale()
   const labels = recordingLabels[locale], t = editorLabels[locale]
@@ -332,5 +335,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
       </aside>
     </div>
     <AlertDialog isOpen={blocker.state==='blocked'} onOpenChange={open=>{if (!open&&blocker.state==='blocked') blocker.reset()}} title={t.leaveTitle} description={[uploadActive?t.leaveUpload:'',dirty?t.leaveChanges:''].filter(Boolean).join(' ')} confirmLabel={t.leave} cancelLabel={t.stay} confirmVariant="danger" onConfirm={()=>{if(blocker.state==='blocked'){uploadAbort.current?.abort();blocker.proceed()}}}/>
+    <details className="bulletin-editor-section" onToggle={e=>setStatsOpen(e.currentTarget.open)}><summary>{locale==='en'?'Viewing statistics':'觀看統計'}</summary>{statsOpen?<StudioMetrics recordingId={recordingId}/>:null}</details>
+    <details className="bulletin-editor-section" onToggle={e=>setCommentsOpen(e.currentTarget.open)}><summary>{locale==='en'?'Comments':'留言'}</summary>{commentsOpen?<RecordingComments recordingId={recordingId}/>:null}</details>
   </section>
 }

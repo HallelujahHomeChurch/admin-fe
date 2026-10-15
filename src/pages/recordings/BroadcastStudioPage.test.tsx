@@ -1,0 +1,47 @@
+import {HhcWebApiError} from '@hallelujahhomechurch/hhc-web-client'
+import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {beforeEach,expect,it,vi} from 'vitest'
+import {createMemoryRouter,RouterProvider} from 'react-router-dom'
+import {BroadcastStudioPage} from './BroadcastStudioPage'
+import {useAuth} from '../../auth/auth-context'
+import {LocaleProvider} from '../../preferences/locale-context'
+import {getAdminLocaleCookie} from '../../preferences/preferences'
+vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
+vi.mock('./BroadcastControlPage',()=>({BroadcastControlRoom:({recordingId}:{recordingId:string})=><p>Room {recordingId}</p>}))
+const source={id:'s1',name:'Main',configured:true,revision:3}
+const api={listStudioSources:vi.fn(),ensureDirectBroadcast:vi.fn(),createStudioSchedule:vi.fn(),listBroadcasts:vi.fn()}
+beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.resetAllMocks();api.listStudioSources.mockResolvedValue([source]);api.listBroadcasts.mockResolvedValue({items:[]});vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
+function show(mode:string){const router=createMemoryRouter([{path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>},{path:'/content/broadcasts/:id',element:<p>Created</p>}],{initialEntries:['/content/studio/'+mode]});render(<RouterProvider router={router}/>);return router}
+it('opens the current direct event without title or policy setup and retries an uncertain response with the same operation',async()=>{
+ api.ensureDirectBroadcast.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValue({recordingId:'existing'})
+ show('direct');await screen.findByRole('alert');expect(screen.queryByLabelText('Title')).toBeNull();expect(screen.queryByRole('checkbox')).toBeNull()
+ const buttons=screen.getAllByRole('button',{name:'Reload'});fireEvent.click(buttons[buttons.length-1]);await screen.findByText('Room existing')
+ expect(api.ensureDirectBroadcast.mock.calls[0].slice(0,2)).toEqual(api.ensureDirectBroadcast.mock.calls[1].slice(0,2))
+})
+it('creates a complete scheduled event without public policy toggles and preserves the intent after response loss',async()=>{
+ api.createStudioSchedule.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValue({broadcast:{recordingId:'scheduled'}})
+ const router=show('scheduled');fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));fireEvent.change(await screen.findByLabelText('Title'),{target:{value:'Sunday'}});expect(screen.getByRole('combobox')).toBeDisabled()
+ expect(screen.getByRole('button',{name:'Schedule stream'})).toBeDisabled();fireEvent.change(screen.getByLabelText('Scheduled time'),{target:{value:'2026-12-01T09:00'}})
+ fireEvent.click(screen.getByRole('button',{name:'Schedule stream'}));await screen.findByRole('alert');expect(screen.getByLabelText('Title')).toHaveValue('Sunday');expect(screen.getByLabelText('Title')).toBeDisabled();expect(screen.getByRole('button',{name:'Start with new settings'})).toBeDisabled()
+ fireEvent.click(screen.getByRole('button',{name:'Schedule stream'}));await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts/scheduled'))
+ expect(api.createStudioSchedule.mock.calls[0][0]).toEqual(api.createStudioSchedule.mock.calls[1][0]);expect(api.createStudioSchedule.mock.calls[0][0]).not.toHaveProperty('policy')
+})
+
+it('refreshes a confirmed revision conflict before creating a new ensure intent',async()=>{
+ api.ensureDirectBroadcast.mockRejectedValueOnce(new HhcWebApiError(412,'revision_conflict','Changed')).mockResolvedValue({recordingId:'existing'})
+ api.listStudioSources.mockResolvedValueOnce([source]).mockResolvedValue([{...source,revision:4}])
+ show('direct');await screen.findByRole('alert');const buttons=screen.getAllByRole('button',{name:'Reload'});fireEvent.click(buttons[buttons.length-1]);await screen.findByText('Room existing')
+ expect(api.ensureDirectBroadcast.mock.calls[1][1].expectedRevision).toBe(4)
+ expect(api.ensureDirectBroadcast.mock.calls[1][1].operationKey).not.toBe(api.ensureDirectBroadcast.mock.calls[0][1].operationKey)
+})
+
+it('uses horizontal mode tabs and a return link to the live library',async()=>{
+ api.ensureDirectBroadcast.mockResolvedValue({recordingId:'existing'})
+ const router=show('direct');await screen.findByText('Room existing')
+ expect(screen.getByRole('tab',{name:'Stream now'})).toHaveAttribute('aria-selected','true')
+ expect(screen.getByRole('link',{name:'Back to videos'})).toHaveAttribute('href','/content/broadcasts')
+ fireEvent.click(screen.getByRole('tab',{name:'Scheduled'}))
+ await waitFor(()=>expect(router.state.location.pathname).toBe('/content/studio/scheduled'))
+ expect(screen.getByRole('tab',{name:'Scheduled'})).toHaveAttribute('aria-selected','true')
+ expect(screen.queryByRole('navigation',{name:'Live control room'})).toBeNull()
+})

@@ -1,0 +1,18 @@
+import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {beforeEach,expect,it,vi} from 'vitest'
+import {MemoryRouter} from 'react-router-dom'
+import type {StudioBroadcast} from '@hallelujahhomechurch/hhc-web-client'
+import {StudioEventSource} from './StudioEventSource'
+import {useAuth} from '../../auth/auth-context'
+import {LocaleProvider} from '../../preferences/locale-context'
+import {getAdminLocaleCookie} from '../../preferences/preferences'
+vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
+const source={id:'s1',name:'Main',configured:true,revision:3,inputBusy:false,targetRecordingId:null}
+const studio={sourceId:'s1',mode:'scheduled',broadcast:{recordingId:'r1',revision:2,binding:null}} as StudioBroadcast
+const api={listStudioSources:vi.fn(),prepareStudioSource:vi.fn()}
+const changed=vi.fn().mockResolvedValue(undefined),dirty=vi.fn()
+beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.clearAllMocks();api.listStudioSources.mockResolvedValue([source]);vi.mocked(useAuth).mockReturnValue({cmsApi:api} as unknown as ReturnType<typeof useAuth>)})
+function view(value=studio){return <MemoryRouter><LocaleProvider><StudioEventSource studio={value} disabled={false} onChanged={changed} onDirtyChange={dirty}/></LocaleProvider></MemoryRouter>}
+it('keeps the uncertain preparation retry after a successful revision poll',async()=>{api.prepareStudioSource.mockRejectedValueOnce(new Error('lost')).mockResolvedValue(source);const ui=render(view());fireEvent.click(await screen.findByRole('button',{name:'Prepare stream'}));await screen.findByRole('alert');ui.rerender(view({...studio,broadcast:{...studio.broadcast,revision:3}}));await waitFor(()=>expect(api.listStudioSources).toHaveBeenCalledTimes(2));fireEvent.click(screen.getByRole('button',{name:'Reload'}));await waitFor(()=>expect(api.prepareStudioSource).toHaveBeenCalledTimes(2));expect(api.prepareStudioSource.mock.calls[0].slice(0,2)).toEqual(api.prepareStudioSource.mock.calls[1].slice(0,2))})
+it('does not infer idle or media signal from a failed source read',async()=>{api.listStudioSources.mockRejectedValue(new Error('unavailable'));render(view());await screen.findByText('Receiving status unavailable');expect(screen.queryByText('No signal')).toBeNull();expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled()})
+it('shows a prepared reservation without claiming received media',async()=>{api.listStudioSources.mockResolvedValue([{...source,targetRecordingId:'r1'}]);render(view());await screen.findByText('Prepared to receive');expect(screen.queryByText('Receiving')).toBeNull();expect(screen.getByRole('link',{name:'Receiving stream: r1'})).toHaveAttribute('href','/content/broadcasts/r1')})

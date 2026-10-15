@@ -1,3 +1,4 @@
+import {mockStudio} from './mock-studio'
 import { createMockEntitlementBatches, mockBatchMembers } from './mock-entitlement-batches'
 import {mockBroadcasts} from './mock-broadcasts'
 import {createMockBulletinLearning} from './mock-bulletin-learning'
@@ -173,6 +174,19 @@ export class MockCmsApi {
     return {...this.retentionPolicy}
   }
   readonly legal: CmsApi['legal'] | undefined = undefined
+  async getAdminRecordingMetrics(_id:string,_signal?:AbortSignal) {return {currentViewers:0,peakConcurrent:0,liveViews:0,replayViews:0,totalViews:0,uniqueViewers:0,watchSeconds:0,measuredAt:new Date().toISOString(),trackingSince:new Date().toISOString(),metricVersion:'hhc-video-1' as const,status:'not_started' as const}}
+  async listRecordingModeration(_id:string,_options?:unknown) {return {items:[],commentsEnabled:true,revision:1}}
+  async moderateRecordingComments(_id:string,_input:unknown,_signal?:AbortSignal) {return {updated:true}}
+  listStudioSources = mockStudio.listStudioSources
+  createStudioSource = mockStudio.createStudioSource
+  renameStudioSource = mockStudio.renameStudioSource
+  deleteStudioSource = mockStudio.deleteStudioSource
+  setStudioSourceKey = mockStudio.setStudioSourceKey
+  ensureDirectBroadcast = mockStudio.ensureDirectBroadcast
+  prepareStudioSource = mockStudio.prepareStudioSource
+  getStudioBroadcast = mockStudio.getStudioBroadcast
+  createStudioSchedule = mockStudio.createStudioSchedule
+  assignStudioSource = mockStudio.assignStudioSource
   getBroadcastSource = mockBroadcasts.getBroadcastSource
   setBroadcastSourceStreamKey = mockBroadcasts.setBroadcastSourceStreamKey
   setBroadcastSourceTarget = mockBroadcasts.setBroadcastSourceTarget

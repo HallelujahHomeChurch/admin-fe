@@ -16,6 +16,7 @@ beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');current=structuredClo
 function show(list=false){
  const api=new CmsApi({baseUrl:'https://admin.example/api',getAccessToken:()=>null,fetcher:async input=>{
   const request=input as Request
+  if(request.method==='GET'&&request.url.endsWith('/studio'))return Response.json({data:{broadcast:current,mode:'legacy',sourceId:null}})
   if(request.method==='GET'&&request.url.endsWith('/broadcast-source'))return Response.json({data:{configured:true,canRotate:true,inputBusy:false,revision:1,suffix:'ABcd',targetRecordingId:null}})
   if(request.method==='GET'&&request.url.endsWith('/stream-key'))return Response.json({data:{configured:false,canRotate:!current.binding,revision:current.revision,suffix:null}})
   if(request.method==='GET')return Response.json({data:request.url.endsWith('/r1')?current:{items:[],nextCursor:null}})
@@ -59,12 +60,7 @@ it('sends an edited safe policy for a write-only draft',async()=>{
  fireEvent.click(screen.getByRole('checkbox',{name:'Auto-stop'}));fireEvent.click(screen.getByRole('button',{name:'Save changes'}))
  await waitFor(()=>expect(mutations).toHaveLength(1));expect(mutations[0].policy).toEqual({autoStart:false,autoEnd:false,autoPublish:false});expect(screen.queryByRole('alert')).toBeNull()
 })
-it('creates write-only broadcasts with publishing options disabled and false',async()=>{
- const router=show(true);fireEvent.click(await screen.findByRole('button',{name:'Create broadcast'}));fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Draft'}})
- expect(screen.getByRole('checkbox',{name:autoStart})).toBeDisabled();expect(screen.getByRole('checkbox',{name:autoPublish})).toBeDisabled();expect(screen.getByRole('checkbox',{name:autoPublish})).not.toBeChecked()
- fireEvent.click(screen.getByRole('button',{name:'Create broadcast'}));await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts/r1'))
- expect(mutations[0].policy).toEqual({autoStart:false,autoEnd:true,autoPublish:false})
-})
+it('does not create an automatically published Studio event for write-only staff',async()=>{show(true);await screen.findByText('No broadcasts yet.');expect(mutations).toHaveLength(0)})
 it('allows staff with both permissions to edit announced metadata and thumbnail selection',async()=>{
  permissions.push('cms:recordings:publish');current.announced=true;show()
  const title=await screen.findByLabelText('Title');expect(title).toBeEnabled()
