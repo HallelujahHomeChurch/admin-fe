@@ -97,45 +97,6 @@ it('keeps the refreshed token after focus revalidation', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('fresh-token')
   expect(meTokens).toEqual(['Bearer expired-token', 'Bearer fresh-token'])
 })
-it.each([
-  ['enabled', true, 200],
-  ['disabled', false, 200],
-] as const)('discovers DSR capability as %s once during authenticated bootstrap', async (_name, enabled, status) => {
-  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null }, permissions: ['dsr:read'], permission_availability: { status: 'available' } })
-    if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
-    if (url.endsWith('/session/access-token')) return json({ access_token: 'access-token', expires_in: 900 })
-    if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['dsr:read'] })
-    if (url.endsWith('/oauth-providers')) return json({ providers: [], registration_enabled: false, policy: { enforced: false, terms_version: '', privacy_notice_version: '' }, dsr: { enabled } }, status)
-    throw new Error(`Unexpected request: ${url}`)
-  })
-  vi.stubGlobal('fetch', fetcher)
-
-  render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><CapabilityProbe /></AuthProvider>)
-
-  expect(await screen.findByText(`authenticated:${enabled}`)).toBeInTheDocument()
-  window.dispatchEvent(new Event('focus'))
-  await new Promise((resolve) => window.setTimeout(resolve, 200))
-  expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/oauth-providers'))).toHaveLength(1)
-})
-
-it('fails DSR discovery closed without making the Admin session unavailable', async () => {
-  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null }, permissions: ['dsr:read'], permission_availability: { status: 'available' } })
-    if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
-    if (url.endsWith('/session/access-token')) return json({ access_token: 'access-token', expires_in: 900 })
-    if (url.endsWith('/me')) return json({ id: 'admin-1', email: 'admin@example.test', permissions: ['dsr:read'] })
-    if (url.endsWith('/oauth-providers')) return json({ error_code: 'ACC_INTERNAL' }, 503)
-    throw new Error(`Unexpected request: ${url}`)
-  })
-  vi.stubGlobal('fetch', fetcher)
-
-  render(<AuthProvider config={readRuntimeConfig({}, new URL('http://localhost:5175/'))}><CapabilityProbe /></AuthProvider>)
-
-  expect(await screen.findByText('authenticated:false')).toBeInTheDocument()
-})
 
 function StatusProbe() {
   const { status } = useAuth()
@@ -156,11 +117,6 @@ function TokenProbe() {
     <button onClick={() => setToken(getAccessToken() ?? '')}>read token</button>
     <output role="status">{token}</output>
   </>
-}
-
-function CapabilityProbe() {
-  const { capabilities, status } = useAuth()
-  return <span>{status}:{String(capabilities.dsr.enabled)}</span>
 }
 
 function json(body: unknown, status = 200) {

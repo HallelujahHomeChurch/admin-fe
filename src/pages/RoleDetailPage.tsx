@@ -15,21 +15,21 @@ const copy = {
     extraCapabilities: { recordings: '影音專區', servicePrincipals: '服務帳號' }, credentialLevel: '憑證管理',
     intro: '系統角色套用於整間教會。請選擇業務功能層級；系統會自動包含必要的底層權限。', capability: '功能', access: '權限層級', full: '完整平台權限', invalid: '此角色含有不完整的權限組合，請重新選擇標示的功能層級後再儲存。',
     sections: { website: '網站內容', operations: '教會營運', messaging: '消息與通知', account: '帳號與治理', platform: '平台工具' },
-    capabilities: { pageSettings: '頁面設定', news: '消息', bulletins: '週報', meetings: '聚會', resources: '資源', reservations: '預約', memberships: '會員與家園', campaigns: '通知活動', users: '使用者', rbac: '角色與權限', oauth: 'OAuth 應用程式', assets: '檔案庫', presenterCloud: 'Presenter 雲端', presenterLine: 'LINE 媒體同步', dsr: '資料權利請求', auditLog: '稽核紀錄' },
+    capabilities: { pageSettings: '頁面設定', news: '消息', bulletins: '週報', meetings: '聚會', resources: '資源', reservations: '預約', memberships: '會員與家園', campaigns: '通知活動', users: '使用者', rbac: '角色與權限', oauth: 'OAuth 應用程式', assets: '檔案庫', presenterCloud: 'Presenter 雲端', presenterLine: 'LINE 媒體同步', auditLog: '稽核紀錄' },
     levels: { none: '無', view: '檢視', edit: '編輯', publish: '發布', approve: '審核', manage: '管理', send: '傳送' },
   },
   'zh-Hans': {
     extraCapabilities: { recordings: '影音专区', servicePrincipals: '服务帐号' }, credentialLevel: '凭证管理',
     intro: '系统角色适用于整间教会。请选择业务功能层级；系统会自动包含必要的底层权限。', capability: '功能', access: '权限层级', full: '完整平台权限', invalid: '此角色包含不完整的权限组合，请重新选择标示的功能层级后再保存。',
     sections: { website: '网站内容', operations: '教会营运', messaging: '消息与通知', account: '帐号与治理', platform: '平台工具' },
-    capabilities: { pageSettings: '页面设置', news: '消息', bulletins: '周报', meetings: '聚会', resources: '资源', reservations: '预约', memberships: '会员与家园', campaigns: '通知活动', users: '使用者', rbac: '角色与权限', oauth: 'OAuth 应用程式', assets: '文件库', presenterCloud: 'Presenter 云端', presenterLine: 'LINE 媒体同步', dsr: '数据权利请求', auditLog: '稽核记录' },
+    capabilities: { pageSettings: '页面设置', news: '消息', bulletins: '周报', meetings: '聚会', resources: '资源', reservations: '预约', memberships: '会员与家园', campaigns: '通知活动', users: '使用者', rbac: '角色与权限', oauth: 'OAuth 应用程式', assets: '文件库', presenterCloud: 'Presenter 云端', presenterLine: 'LINE 媒体同步', auditLog: '稽核记录' },
     levels: { none: '无', view: '查看', edit: '编辑', publish: '发布', approve: '审核', manage: '管理', send: '发送' },
   },
   en: {
     extraCapabilities: { recordings: 'Member recordings', servicePrincipals: 'Service accounts' }, credentialLevel: 'Credentials',
     intro: 'System roles apply church-wide. Choose business capability levels; required API permissions are included automatically.', capability: 'Capability', access: 'Access level', full: 'Full platform access', invalid: 'This role has an incomplete permission combination. Re-select the affected capability level before saving.',
     sections: { website: 'Website content', operations: 'Church operations', messaging: 'Messages & notifications', account: 'Accounts & governance', platform: 'Platform tools' },
-    capabilities: { pageSettings: 'Page settings', news: 'News', bulletins: 'Weekly bulletins', meetings: 'Meetings', resources: 'Resources', reservations: 'Reservations', memberships: 'Memberships & organization', campaigns: 'Campaigns', users: 'Users', rbac: 'Roles & permissions', oauth: 'OAuth clients', assets: 'Asset library', presenterCloud: 'Presenter cloud', presenterLine: 'LINE media sync', dsr: 'Data requests', auditLog: 'Audit log' },
+    capabilities: { pageSettings: 'Page settings', news: 'News', bulletins: 'Weekly bulletins', meetings: 'Meetings', resources: 'Resources', reservations: 'Reservations', memberships: 'Memberships & organization', campaigns: 'Campaigns', users: 'Users', rbac: 'Roles & permissions', oauth: 'OAuth clients', assets: 'Asset library', presenterCloud: 'Presenter cloud', presenterLine: 'LINE media sync', auditLog: 'Audit log' },
     levels: { none: 'None', view: 'View', edit: 'Edit', publish: 'Publish', approve: 'Approve', manage: 'Manage', send: 'Send' },
   },
 } as const
@@ -38,7 +38,7 @@ const sections: Array<{ label: keyof typeof copy.en.sections; capabilities: Capa
   { label: 'website', capabilities: ['pageSettings', 'news', 'bulletins', 'recordings'] },
   { label: 'operations', capabilities: ['meetings', 'resources', 'reservations', 'memberships'] },
   { label: 'messaging', capabilities: ['campaigns'] },
-  { label: 'account', capabilities: ['users', 'rbac', 'oauth', 'servicePrincipals', 'dsr', 'auditLog'] },
+  { label: 'account', capabilities: ['users', 'rbac', 'oauth', 'servicePrincipals', 'auditLog'] },
   { label: 'platform', capabilities: ['assets', 'presenterCloud', 'presenterLine'] },
 ]
 

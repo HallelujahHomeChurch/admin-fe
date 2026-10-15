@@ -67,7 +67,6 @@ const permissionMessageKeys = {
   'assets:write': 'permissionAssetsWrite',
   'presenter:cloud:manage': 'permissionPresenterCloudManage',
   'presenter:line:manage': 'permissionPresenterLineManage',
-  'dsr:read': 'permissionDsrRead', 'dsr:manage': 'permissionDsrManage',
   'operations:meetings:read': 'permissionMeetingsRead', 'operations:meetings:write': 'permissionMeetingsWrite',
   'operations:resources:read': 'permissionResourcesRead', 'operations:resources:write': 'permissionResourcesWrite',
   'operations:reservations:read': 'permissionReservationsRead', 'operations:reservations:approve': 'permissionReservationsApprove',
@@ -92,7 +91,6 @@ export const capabilityLevels = {
   assets: { none: [], view: ['assets:read'], manage: ['assets:read', 'assets:write'] },
   presenterCloud: { none: [], manage: ['presenter:cloud:manage'] },
   presenterLine: { none: [], manage: ['presenter:line:manage'] },
-  dsr: { none: [], view: ['dsr:read'], manage: ['dsr:read', 'dsr:manage'] },
   auditLog: { none: [], view: ['audit:read'] },
 } as const
 

@@ -42,7 +42,6 @@ const ReservationListPage = lazy(() => import('./pages/operations/ReservationLis
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
 const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module) => ({ default: module.UserDetailPage })))
 const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })))
-const DataRequestsPage = lazy(() => import('./pages/DataRequestsPage').then((module) => ({ default: module.DataRequestsPage })))
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((module) => ({ default: module.AuditLogPage })))
 const MemberFeatureGrantRedirect = lazy(() => import('./pages/memberships/MemberFeatureGrantRedirect').then((module) => ({ default: module.MemberFeatureGrantRedirect })))
 const MembershipListPage = lazy(() => import('./pages/memberships/MembershipListPage').then((module) => ({ default: module.MembershipListPage })))
@@ -92,6 +91,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/donations/sandbox/result" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
               </Route>
               <Route path="/forbidden" element={<ForbiddenPage />} />
+              <Route path="/data-requests/*" element={<Navigate to="/forbidden" replace />} />
               <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
                 <Route path="/users/:userId" element={<Deferred><UserDetailPage /></Deferred>} />
@@ -99,9 +99,6 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
               <Route element={<RequireCapability capability={routeCapabilities['/access']} />}>
                 <Route path="/access" element={<Deferred><AccessPage /></Deferred>} />
                 <Route path="/access/roles/:roleId" element={<Deferred><RoleDetailPage /></Deferred>} />
-              </Route>
-              <Route element={<RequireDSR />}>
-                <Route path="/data-requests" element={<Deferred><DataRequestsPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/service-principals']} />}>
                 <Route path="/service-principals" element={<Deferred><ServicePrincipalsPage /></Deferred>} />
@@ -235,8 +232,8 @@ function RequireAdmin() {
 }
 
 function AdminIndex({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) {
-  const { capabilities, operationsAccess, profile } = useAuth()
-  const route = firstAuthorizedAdminRoute(profile, operationsAccess, capabilities.dsr.enabled, donationSandboxEnabled)
+  const { operationsAccess, profile } = useAuth()
+  const route = firstAuthorizedAdminRoute(profile, operationsAccess, donationSandboxEnabled)
   if (route === '/') return <Deferred><DashboardPage /></Deferred>
   return <Navigate to={route ?? '/forbidden'} replace />
 }
@@ -252,12 +249,6 @@ function RequireCapability({ capability }: { capability: AdminCapability }) {
   return hasCapability(profile, capability, operationsAccess) ? <Outlet /> : <Navigate to="/forbidden" replace />
 }
 
-function RequireDSR() {
-  const { capabilities, operationsAccess, profile } = useAuth()
-  return capabilities.dsr.enabled && hasCapability(profile, routeCapabilities['/data-requests'], operationsAccess)
-    ? <Outlet />
-    : <Navigate to="/forbidden" replace />
-}
 
 function LegacyMediaSyncRedirect() {
   const { collectionId } = useParams()

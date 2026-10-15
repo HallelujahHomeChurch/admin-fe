@@ -1,5 +1,5 @@
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, Building2, CalendarCheck, CalendarClock, ChevronDown, ClipboardList, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
+import { BookOpen, Building2, CalendarCheck, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
@@ -28,7 +28,6 @@ const navGroups = [
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
     { to: '/service-principals', label: 'servicePrincipals', icon: ShieldCheck, capability: routeCapabilities['/service-principals'] },
-    { to: '/data-requests', label: 'dataRequests', icon: ClipboardList, capability: routeCapabilities['/data-requests'], feature: 'dsr' },
     { to: '/audit', label: 'auditLog', icon: ScrollText, capability: routeCapabilities['/audit'] },
   ] },
   { label: 'membershipOrganization', collapsible: true, items: [
@@ -45,7 +44,7 @@ const navGroups = [
 ] as const
 
 export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donationSandboxEnabled === true, children}: {donationSandboxEnabled?: boolean; children?: ReactNode}) {
-	const { status, isBootstrapping, authorizationStatus, capabilities, profile, operationsAccess, logout, logoutError } = useAuth()
+	const { status, isBootstrapping, authorizationStatus, profile, operationsAccess, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
   const canManageOrganizations = status === 'authenticated' && !isBootstrapping && authorizationStatus === 'available' && operationsAccess.status === 'available' && Boolean(operationsAccess.snapshot.churchMembership && operationsAccess.snapshot.responsibilities.length);
@@ -62,7 +61,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
           <strong>{messages.brand}</strong>
         </a>
 
-        <Navigation dsrEnabled={capabilities?.dsr.enabled === true} donationSandboxEnabled={donationSandboxEnabled} />
+        <Navigation donationSandboxEnabled={donationSandboxEnabled} />
         <SidebarFooter />
       </aside>
 
@@ -86,7 +85,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
           >
             {(close) => (
               <div className="mobile-navigation-body">
-                <Navigation className="mobile-navigation-links" dsrEnabled={capabilities?.dsr.enabled === true} donationSandboxEnabled={donationSandboxEnabled} label={messages.adminNavigation} onNavigate={close} />
+                <Navigation className="mobile-navigation-links" donationSandboxEnabled={donationSandboxEnabled} label={messages.adminNavigation} onNavigate={close} />
                 <SidebarFooter className="mobile-navigation-footer" />
               </div>
             )}
@@ -201,14 +200,14 @@ function HeaderSearch() {
   )
 }
 
-function Navigation({ className = '', dsrEnabled, donationSandboxEnabled, label = 'Admin', onNavigate }: { className?: string; dsrEnabled: boolean; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
+function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', onNavigate }: { className?: string; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
   const { operationsAccess, profile, navigation } = useAuth()
   const { messages } = useLocale()
   const location = useLocation()
   const groups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => (navigation ? Object.values(navigation.sources).some(source => source.ids.includes(item.to)) : (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess))) && (!('feature' in item) || (item.feature === 'dsr' ? dsrEnabled : donationSandboxEnabled))),
+      items: group.items.filter((item) => (navigation ? Object.values(navigation.sources).some(source => source.ids.includes(item.to)) : (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess))) && (!('feature' in item) || donationSandboxEnabled)),
     }))
     .filter((group) => group.items.length > 0)
 

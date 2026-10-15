@@ -34,7 +34,6 @@ export const routeCapabilities = {
   '/operations/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
   '/memberships': { global: 'memberships:read', grantRoles: membershipGrantRoles, responsibilities: true },
   '/audit': 'audit:read',
-  '/data-requests': 'dsr:read',
   '/donations/sandbox': 'donations:sandbox:test',
 } as const satisfies Record<string, AdminCapability>
 
@@ -82,7 +81,6 @@ export function firstScopedOperationsRoute(operations: OperationsAccessState) {
 export function firstAuthorizedAdminRoute(
   profile: Profile | null,
   operations: OperationsAccessState,
-  dsrEnabled = false,
   donationSandboxEnabled = false,
 ) {
   if (hasPermission(profile, '*')) return '/'
@@ -90,7 +88,6 @@ export function firstAuthorizedAdminRoute(
     '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', ...(recordingTraceEnabled ? ['/content/recordings/investigations'] : []), '/content/bulletins/investigations', '/campaigns',
     '/operations/meetings', '/operations/resources', '/operations/reservations',
     '/memberships', '/users', '/access', '/service-principals', '/audit', '/operations/media-sync',
-    ...(dsrEnabled ? ['/data-requests'] : []),
     ...(donationSandboxEnabled ? ['/donations/sandbox'] : []),
   ] as Array<keyof typeof routeCapabilities>
   return routes.find((path) => hasCapability(profile, routeCapabilities[path], operations))
