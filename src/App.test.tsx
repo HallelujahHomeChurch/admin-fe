@@ -114,9 +114,11 @@ describe('App', () => {
 	it('rejects retired data requests even for DSR managers', async () => {
 		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'manager', email: 'manager@example.test', permissions: ['dsr:read', 'dsr:manage'] })
 		window.history.pushState({}, '', '/data-requests')
-		render(<App config={{ mockApi: true }} />)
+		const navigateExternal = vi.fn()
+		render(<App config={{ mockApi: true }} navigateExternal={navigateExternal} />)
 
-		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www.alive.org.tw', true))
+		expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
 		expect(screen.queryByRole('link', { name: 'Data requests' })).not.toBeInTheDocument()
 	})
 	it('starts hosted sign-in when the admin host has no session', async () => {
@@ -1112,7 +1114,7 @@ describe('App', () => {
 				if (url.endsWith('/session/access-token')) return jsonResponse({ access_token: 'access-123', expires_in: 900 })
 				if (url.endsWith('/session/logout-all')) return jsonResponse({ message: 'Logged out successfully' })
 				if (url.endsWith('/me')) return jsonResponse(adminProfile)
-				return jsonResponse({ dsr: { enabled: false } })
+				return jsonResponse({})
 			})
 			vi.stubGlobal('fetch', fetcher)
 			const navigateExternal = vi.fn()
