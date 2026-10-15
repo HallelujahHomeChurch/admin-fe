@@ -1,7 +1,7 @@
 export const broadcastLabels={
   "en": {
     "readError": "Could not update the broadcast status. Retrying automatically.",
-    "cancelBoundHint": "Stop the HHC stream output before cancelling this private preview. Other OBS outputs can continue.",
+    "cancelBoundHint": "Stop the HHC stream output to cancel this private preview. Other OBS outputs can continue.",
     "publicationDisabled": "Automatic publication is off. Publish the recording from recording management.",
     "publicationCancelled": "Automatic publication was cancelled. Review the recording before publishing.",
     "publicationBlocked": "Automatic publication was blocked. Review permissions and the recording in recording management.",
@@ -83,7 +83,7 @@ export const broadcastLabels={
   },
   "zh-Hant": {
     "readError": "無法更新直播狀態，會自動重試。",
-    "cancelBoundHint": "請先停止 HHC 串流輸出，再取消這場私密預覽。OBS 的其他輸出可繼續。",
+    "cancelBoundHint": "停止 HHC 串流輸出後，這場私密預覽會自動取消。OBS 的其他輸出可繼續。",
     "publicationDisabled": "未啟用自動發布，請至錄影管理發布。",
     "publicationCancelled": "已取消自動發布，請至錄影管理確認後發布。",
     "publicationBlocked": "自動發布受阻，請至錄影管理確認權限與錄影狀態。",
@@ -165,7 +165,7 @@ export const broadcastLabels={
   },
   "zh-Hans": {
     "readError": "无法更新直播状态，会自动重试。",
-    "cancelBoundHint": "请先停止 HHC 串流输出，再取消这场私密预览。OBS 的其他输出可继续。",
+    "cancelBoundHint": "停止 HHC 串流输出后，这场私密预览会自动取消。OBS 的其他输出可继续。",
     "publicationDisabled": "未启用自动发布，请至录像管理发布。",
     "publicationCancelled": "已取消自动发布，请至录像管理确认后发布。",
     "publicationBlocked": "自动发布受阻，请至录像管理确认权限与录像状态。",

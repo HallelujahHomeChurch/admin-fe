@@ -151,7 +151,7 @@ it('clears a recovered poll error without losing a dirty form or a write retry',
 it('does not offer cancellation while an input is bound',async()=>{
  show();await screen.findByDisplayValue('Sunday worship')
  expect(screen.queryByRole('button',{name:'Cancel broadcast'})).toBeNull()
- expect(screen.getByText('Stop the HHC stream output before cancelling this private preview. Other OBS outputs can continue.')).toBeInTheDocument()
+ expect(screen.getByText('Stop the HHC stream output to cancel this private preview. Other OBS outputs can continue.')).toBeInTheDocument()
 })
 it('still offers cancellation for an unbound draft',async()=>{
  api.getBroadcast.mockResolvedValue({...view,binding:null,phase:'draft',announced:false})
