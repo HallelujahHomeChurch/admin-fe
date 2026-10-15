@@ -12,7 +12,7 @@ type Intent=Parameters<CmsApi['setBroadcastSourceStreamKey']>[0]
 export function BroadcastSourceKey({canManage,onDirtyChange}:{canManage:boolean;onDirtyChange:(dirty:boolean)=>void}){
  const {cmsApi}=useAuth(),{locale,messages}=useLocale(),t=broadcastSourceLabels[locale]
  const [metadata,setMetadata]=useState<Metadata|null>(null),[secret,setSecret]=useState(''),[visible,setVisible]=useState(false),[busy,setBusy]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState<'load'|'retry'|'conflict'|null>(null),[reload,setReload]=useState(0),[copyState,setCopyState]=useState<'idle'|'copied'|'failed'>('idle')
- const [target,setTarget]=useState<Target|null>(null)
+ const [target,setTarget]=useState<Target|null>(null),[missingTarget,setMissingTarget]=useState<string|null>(null)
  const intent=useRef<Intent|null>(null),request=useRef<AbortController|null>(null),saving=useRef(false),permission=useRef(canManage)
  permission.current=canManage
  const availableSecret=canManage&&metadata?.configured&&metadata.suffix&&secret.endsWith(metadata.suffix)?secret:''
@@ -27,13 +27,16 @@ export function BroadcastSourceKey({canManage,onDirtyChange}:{canManage:boolean;
     const value=await cmsApi.getBroadcastSource(controller.signal)
     if(controller.signal.aborted)return
     setMetadata(current=>!current||value.revision>=current.revision?value:current)
-    const receiving=value.targetRecordingId?await cmsApi.getBroadcast(value.targetRecordingId,controller.signal):null
+    let missing=false
+    const receiving=value.targetRecordingId?await cmsApi.getBroadcast(value.targetRecordingId,controller.signal).catch(failure=>{if(failure instanceof CmsApiError&&failure.status===404&&failure.code==='broadcast_not_found'){missing=true;return null}throw failure}):null
     if(controller.signal.aborted)return
+    setMissingTarget(missing?value.targetRecordingId:null)
     setTarget(current=>current&&receiving&&current.recordingId===receiving.recordingId&&current.revision>receiving.revision?current:receiving)
     setError(current=>current==='load'?null:current);failures=0
    }catch(failure){
     if(controller.signal.aborted)return
     setTarget(null)
+    setMissingTarget(null)
     setError(current=>current??'load');failures++
     if(failure instanceof CmsApiError&&[401,403,404].includes(failure.status)){setMetadata(null);setSecret('');return}
    }
@@ -73,7 +76,7 @@ export function BroadcastSourceKey({canManage,onDirtyChange}:{canManage:boolean;
   {!metadata&&!error?<p role="status">{t.loading}</p>:null}
   {busy?<p role="status">{t.saving}</p>:null}
   {metadata?<p>{metadata.configured?`${t.configured}${metadata.suffix?` · …${metadata.suffix}`:''}`:t.empty}</p>:null}
-  {metadata?.configured?<BroadcastSourceTarget source={metadata} target={target} error={Boolean(error)}/>:null}
+  {metadata?.configured?<BroadcastSourceTarget source={metadata} target={target} missing={missingTarget===metadata.targetRecordingId} error={Boolean(error)}/>:null}
   {availableSecret?<><TextField value={availableSecret} isReadOnly><Label>{t.title}</Label><Input type={visible?'text':'password'} autoComplete="off" spellCheck={false} className="sentry-mask" onFocus={event=>event.target.select()}/></TextField><div className="toolbar-actions"><Button variant="secondary" onPress={()=>void copy()}>{t.copy}</Button><Button variant="tertiary" onPress={()=>setVisible(value=>!value)}>{visible?t.hide:t.reveal}</Button></div><p className="form-hint">{t.once}</p>{copyState!=='idle'?<p role="status">{copyState==='copied'?t.copied:t.copyFailed}</p>:null}</>:metadata?.configured?<p className="form-hint">{t.unavailable}</p>:null}
   {metadata&&!metadata.canRotate?<p className="form-hint">{t.locked}</p>:null}
   {editable?metadata.configured?<AlertDialog trigger={<Button variant="secondary" isDisabled={busy}>{t.reset}</Button>} title={t.reset} description={t.resetConfirm} confirmLabel={t.reset} cancelLabel={messages.cancel} onConfirm={save}/>:<Button variant="secondary" isDisabled={busy} isPending={busy} onPress={()=>void save()}>{t.create}</Button>:null}

@@ -1,5 +1,12 @@
 export const broadcastLabels={
   "en": {
+    "readError": "Could not update the broadcast status. Retrying automatically.",
+    "cancelBoundHint": "Stop the HHC stream output to cancel this private preview. Other OBS outputs can continue.",
+    "publicationDisabled": "Automatic publication is off. Publish the recording from recording management.",
+    "publicationCancelled": "Automatic publication was cancelled. Review the recording before publishing.",
+    "publicationBlocked": "Automatic publication was blocked. Review permissions and the recording in recording management.",
+    "publicationRetrying": "Automatic publication is being retried. No action is required.",
+
     "enableAutoStart": "Enable auto-start",
     "immediateSetupHint": "Create a draft, then review the thumbnail and stream settings before enabling auto-start.",
     "immediateSetupNext": "Review the thumbnail and stream settings, then enable auto-start.",
@@ -75,6 +82,13 @@ export const broadcastLabels={
     "archiveAttention": "The recording needs attention. Open technical details for the reason."
   },
   "zh-Hant": {
+    "readError": "無法更新直播狀態，會自動重試。",
+    "cancelBoundHint": "停止 HHC 串流輸出後，這場私密預覽會自動取消。OBS 的其他輸出可繼續。",
+    "publicationDisabled": "未啟用自動發布，請至錄影管理發布。",
+    "publicationCancelled": "已取消自動發布，請至錄影管理確認後發布。",
+    "publicationBlocked": "自動發布受阻，請至錄影管理確認權限與錄影狀態。",
+    "publicationRetrying": "自動發布正在重試，無須重複操作。",
+
     "enableAutoStart": "啟用自動開播",
     "immediateSetupHint": "先建立草稿，確認縮圖與串流設定，再啟用自動開播。",
     "immediateSetupNext": "請確認縮圖與串流設定，再啟用自動開播。",
@@ -150,6 +164,13 @@ export const broadcastLabels={
     "archiveAttention": "錄影需要確認，請展開技術資訊查看原因。"
   },
   "zh-Hans": {
+    "readError": "无法更新直播状态，会自动重试。",
+    "cancelBoundHint": "停止 HHC 串流输出后，这场私密预览会自动取消。OBS 的其他输出可继续。",
+    "publicationDisabled": "未启用自动发布，请至录像管理发布。",
+    "publicationCancelled": "已取消自动发布，请至录像管理确认后发布。",
+    "publicationBlocked": "自动发布受阻，请至录像管理确认权限与录像状态。",
+    "publicationRetrying": "自动发布正在重试，无须重复操作。",
+
     "enableAutoStart": "启用自动开播",
     "immediateSetupHint": "先建立草稿，确认缩略图与串流设置，再启用自动开播。",
     "immediateSetupNext": "请确认缩略图与串流设置，再启用自动开播。",

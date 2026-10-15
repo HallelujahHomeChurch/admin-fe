@@ -109,3 +109,89 @@ it('updates the original Console through finalization without asking to stop OBS
   expect(screen.queryByText('Stop this capture in the OBS plugin to finish the recording.')).toBeNull()
  }
 })
+
+it('blocks a dirty form when another Console changes metadata, but keeps the draft',async()=>{
+ vi.useFakeTimers();await act(async()=>show())
+ fireEvent.change(screen.getByLabelText('Description'),{target:{value:'My local description'}})
+ api.getBroadcast.mockResolvedValue({...view,revision:4,title:'Another operator title'})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByRole('alert')).toHaveTextContent('changed')
+ expect(screen.getByLabelText('Title')).toHaveValue('Sunday worship')
+ expect(screen.getByLabelText('Description')).toHaveValue('My local description')
+ expect(screen.getByRole('button',{name:'Save changes'})).toBeDisabled()
+ expect(api.updateBroadcast).not.toHaveBeenCalled()
+})
+it('accepts status-only revisions while metadata is dirty',async()=>{
+ vi.useFakeTimers();await act(async()=>show())
+ fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Local title'}})
+ api.getBroadcast.mockResolvedValue({...view,revision:4,health:{...view.health,state:'recovering'}})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ api.updateBroadcast.mockResolvedValue({broadcast:{...view,revision:5,title:'Local title'}})
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save changes'})))
+ expect(api.updateBroadcast.mock.calls[0][1]).toMatchObject({expectedRevision:4,title:'Local title'})
+ expect(screen.queryByRole('alert')).toBeNull()
+})
+it('clears a recovered poll error without losing a dirty form or a write retry',async()=>{
+ vi.useFakeTimers();vi.spyOn(Math,'random').mockReturnValue(.5)
+ await act(async()=>show())
+ fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Retry title'}})
+ api.updateBroadcast.mockRejectedValueOnce(new Error('Lost')).mockResolvedValue({broadcast:{...view,revision:4,title:'Retry title'}})
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save changes'})))
+ api.getBroadcast.mockRejectedValueOnce(new Error('Offline'))
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByText('Could not update the broadcast status. Retrying automatically.')).toBeInTheDocument()
+ await act(()=>vi.advanceTimersByTimeAsync(10000))
+ expect(screen.queryByText('Could not update the broadcast status. Retrying automatically.')).toBeNull()
+ expect(screen.getByRole('alert')).toHaveTextContent('action did not finish')
+ expect(screen.getByLabelText('Title')).toHaveValue('Retry title')
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save changes'})))
+ expect(api.updateBroadcast.mock.calls[1][1]).toEqual(api.updateBroadcast.mock.calls[0][1])
+ vi.mocked(Math.random).mockRestore()
+})
+it('does not offer cancellation while an input is bound',async()=>{
+ show();await screen.findByDisplayValue('Sunday worship')
+ expect(screen.queryByRole('button',{name:'Cancel broadcast'})).toBeNull()
+ expect(screen.getByText('Stop the HHC stream output to cancel this private preview. Other OBS outputs can continue.')).toBeInTheDocument()
+})
+it('still offers cancellation for an unbound draft',async()=>{
+ api.getBroadcast.mockResolvedValue({...view,binding:null,phase:'draft',announced:false})
+ show();await screen.findByDisplayValue('Sunday worship')
+ expect(screen.getByRole('button',{name:'Cancel broadcast'})).toBeEnabled()
+})
+it.each([
+ ['auto_publish_disabled','Automatic publication is off. Publish the recording from recording management.'],
+ ['auto_publish_cancelled','Automatic publication was cancelled. Review the recording before publishing.'],
+ ['auto_publish_blocked','Automatic publication was blocked. Review permissions and the recording in recording management.'],
+ ['auto_publish_retrying','Automatic publication is being retried. No action is required.'],
+])('explains %s without a generic archive failure',async(reason,message)=>{
+ api.getBroadcast.mockResolvedValue({...view,phase:'processing',archive:{state:'ready',reason}})
+ show();await screen.findByDisplayValue('Sunday worship')
+ expect(screen.getByText(message)).toBeVisible()
+ expect(screen.queryByText('The recording needs attention. Open technical details for the reason.')).toBeNull()
+ expect(screen.getByRole('link',{name:'Manage recording'})).toBeInTheDocument()
+})
+
+it('keeps retrying an immutable save receipt after polling observes its accepted result',async()=>{
+ vi.useFakeTimers();await act(async()=>show())
+ fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Accepted title'}})
+ const accepted={...view,title:'Accepted title',revision:4}
+ api.updateBroadcast.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValue({broadcast:accepted})
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save changes'})))
+ api.getBroadcast.mockResolvedValue(accepted)
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByRole('alert')).toHaveTextContent('action did not finish')
+ expect(screen.getByRole('button',{name:'Save changes'})).toBeEnabled()
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save changes'})))
+ expect(api.updateBroadcast.mock.calls[1][1]).toEqual(api.updateBroadcast.mock.calls[0][1])
+})
+
+it('accepts its own schedule save with canonical server timestamps',async()=>{
+ api.getBroadcast.mockResolvedValue({...view,phase:'draft',announced:false,binding:null})
+ show();await screen.findByLabelText('Scheduled time')
+ fireEvent.change(screen.getByLabelText('Scheduled time'),{target:{value:'2026-12-01T09:00'}})
+ api.updateBroadcast.mockImplementation(async(_id,input)=>({broadcast:{...view,phase:'draft',announced:false,binding:null,revision:4,scheduledAt:input.scheduledAt.replace('.000Z','Z')}}))
+ fireEvent.click(screen.getByRole('button',{name:'Save changes'}))
+ await waitFor(()=>expect(api.updateBroadcast).toHaveBeenCalledOnce())
+ await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull())
+ expect(screen.getByLabelText('Title')).toBeEnabled()
+})
