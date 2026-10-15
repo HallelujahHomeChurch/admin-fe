@@ -90,21 +90,12 @@ const operationsMessages = {
   },
 } as const
 
-const dsrMessages = {
-  'zh-Hant': {
-    dataRequests: '資料請求', dataRequestsDescription: '審核使用者請求，並追蹤每個資料負責系統的處理進度。', requestDetails: '請求明細', requestStatus: '請求狀態', requestType: '請求類型', allStatuses: '所有狀態', allRequestTypes: '所有類型', loadDataRequestsError: '無法載入資料請求。', noDataRequests: '沒有資料請求。', selectDataRequest: '選擇請求', requestId: '請求 ID', submittedAt: '提交時間', executionOwners: '處理單位', owner: '單位', action: '動作', attempts: '嘗試次數', result: '結果', approve: '核准', reject: '拒絕', retry: '重試', resolve: '完成處理', approveErasureTitle: '核准刪除請求？', approveErasureDescription: '這會開始不可逆的刪除流程。請先確認請求內容。', approveErasure: '核准刪除', approveRequestTitle: '核准這項請求？', approveRequest: '核准請求', rejectRequest: '拒絕請求', resolveExecution: '完成單位處理', reason: '原因', outcome: '結果狀態', requestUpdated: '請求已更新。', requestConflict: '請求已變更，已重新載入最新內容。', updateDataRequestError: '無法更新資料請求。', caseTimeline: '處理紀錄', previous: '上一頁', next: '下一頁',
-    dsrTypeAccessExport: '資料匯出', dsrTypeCorrection: '資料更正', dsrTypeRestrictProcessing: '限制處理', dsrTypeErasure: '刪除', dsrStatusSubmitted: '已提交', dsrStatusInReview: '審核中', dsrStatusProcessing: '處理中', dsrStatusActionRequired: '需要處理', dsrStatusCompleted: '已完成', dsrStatusRejected: '已拒絕', dsrStatusCancelled: '已取消', dsrExecutionPending: '等待中', dsrExecutionRunning: '處理中', dsrExecutionSucceeded: '成功', dsrExecutionFailed: '失敗', dsrExecutionManual: '人工處理', dsrExecutionNotApplicable: '不適用',
-    dsrReasonIdentityUnverified: '身分尚未驗證', dsrReasonOutOfScope: '不在處理範圍', dsrReasonDuplicate: '重複請求', dsrReasonInvalid: '請求無效', dsrReasonCorrectionApplied: '更正已完成', dsrReasonOwnerActionRequired: '處理單位需要介入', dsrReasonWebsiteManualReview: '網站資料需人工確認', dsrReasonWebsiteManualCheckCompleted: '網站資料人工確認已完成', dsrReasonWebsiteCorrectionApplied: '網站資料更正已完成',
+const commonActionMessages = {
+  'zh-Hant': { allStatuses: '所有狀態', requestId: '請求 ID', owner: '單位', action: '動作', attempts: '嘗試次數', result: '結果', approve: '核准', reject: '拒絕', retry: '重試', resolve: '完成處理', reason: '原因', outcome: '結果狀態', previous: '上一頁', next: '下一頁',
   },
-  'zh-Hans': {
-    dataRequests: '资料请求', dataRequestsDescription: '审核用户请求，并跟踪每个数据负责系统的处理进度。', requestDetails: '请求明细', requestStatus: '请求状态', requestType: '请求类型', allStatuses: '所有状态', allRequestTypes: '所有类型', loadDataRequestsError: '无法加载资料请求。', noDataRequests: '没有资料请求。', selectDataRequest: '选择请求', requestId: '请求 ID', submittedAt: '提交时间', executionOwners: '处理单位', owner: '单位', action: '动作', attempts: '尝试次数', result: '结果', approve: '核准', reject: '拒绝', retry: '重试', resolve: '完成处理', approveErasureTitle: '核准删除请求？', approveErasureDescription: '这会开始不可逆的删除流程。请先确认请求内容。', approveErasure: '核准删除', approveRequestTitle: '核准这项请求？', approveRequest: '核准请求', rejectRequest: '拒绝请求', resolveExecution: '完成单位处理', reason: '原因', outcome: '结果状态', requestUpdated: '请求已更新。', requestConflict: '请求已变更，已重新加载最新内容。', updateDataRequestError: '无法更新资料请求。', caseTimeline: '处理记录', previous: '上一页', next: '下一页',
-    dsrTypeAccessExport: '资料导出', dsrTypeCorrection: '资料更正', dsrTypeRestrictProcessing: '限制处理', dsrTypeErasure: '删除', dsrStatusSubmitted: '已提交', dsrStatusInReview: '审核中', dsrStatusProcessing: '处理中', dsrStatusActionRequired: '需要处理', dsrStatusCompleted: '已完成', dsrStatusRejected: '已拒绝', dsrStatusCancelled: '已取消', dsrExecutionPending: '等待中', dsrExecutionRunning: '处理中', dsrExecutionSucceeded: '成功', dsrExecutionFailed: '失败', dsrExecutionManual: '人工处理', dsrExecutionNotApplicable: '不适用',
-    dsrReasonIdentityUnverified: '身份尚未验证', dsrReasonOutOfScope: '不在处理范围', dsrReasonDuplicate: '重复请求', dsrReasonInvalid: '请求无效', dsrReasonCorrectionApplied: '更正已完成', dsrReasonOwnerActionRequired: '处理单位需要介入', dsrReasonWebsiteManualReview: '网站资料需人工确认', dsrReasonWebsiteManualCheckCompleted: '网站资料人工确认已完成', dsrReasonWebsiteCorrectionApplied: '网站资料更正已完成',
+  'zh-Hans': { allStatuses: '所有状态', requestId: '请求 ID', owner: '单位', action: '动作', attempts: '尝试次数', result: '结果', approve: '核准', reject: '拒绝', retry: '重试', resolve: '完成处理', reason: '原因', outcome: '结果状态', previous: '上一页', next: '下一页',
   },
-  en: {
-    dataRequests: 'Data requests', dataRequestsDescription: 'Review user requests and track progress across every data owner.', requestDetails: 'Request details', requestStatus: 'Request status', requestType: 'Request type', allStatuses: 'All statuses', allRequestTypes: 'All types', loadDataRequestsError: 'Unable to load data requests.', noDataRequests: 'No data requests.', selectDataRequest: 'Select request', requestId: 'Request ID', submittedAt: 'Submitted', executionOwners: 'Owner executions', owner: 'Owner', action: 'Action', attempts: 'Attempts', result: 'Result', approve: 'Approve', reject: 'Reject', retry: 'Retry', resolve: 'Resolve', approveErasureTitle: 'Approve erasure request?', approveErasureDescription: 'This starts an irreversible deletion process. Confirm the request details first.', approveErasure: 'Approve erasure', approveRequestTitle: 'Approve this request?', approveRequest: 'Approve request', rejectRequest: 'Reject request', resolveExecution: 'Resolve owner execution', reason: 'Reason', outcome: 'Outcome', requestUpdated: 'Request updated.', requestConflict: 'This request changed. The latest details were loaded.', updateDataRequestError: 'Unable to update this request.', caseTimeline: 'Case timeline', previous: 'Previous', next: 'Next',
-    dsrTypeAccessExport: 'Data export', dsrTypeCorrection: 'Correction', dsrTypeRestrictProcessing: 'Restrict processing', dsrTypeErasure: 'Erasure', dsrStatusSubmitted: 'Submitted', dsrStatusInReview: 'In review', dsrStatusProcessing: 'Processing', dsrStatusActionRequired: 'Action required', dsrStatusCompleted: 'Completed', dsrStatusRejected: 'Rejected', dsrStatusCancelled: 'Cancelled', dsrExecutionPending: 'Pending', dsrExecutionRunning: 'Running', dsrExecutionSucceeded: 'Succeeded', dsrExecutionFailed: 'Failed', dsrExecutionManual: 'Manual', dsrExecutionNotApplicable: 'Not applicable',
-    dsrReasonIdentityUnverified: 'Identity not verified', dsrReasonOutOfScope: 'Out of scope', dsrReasonDuplicate: 'Duplicate request', dsrReasonInvalid: 'Invalid request', dsrReasonCorrectionApplied: 'Correction applied', dsrReasonOwnerActionRequired: 'Owner action required', dsrReasonWebsiteManualReview: 'Website data needs manual review', dsrReasonWebsiteManualCheckCompleted: 'Website data review completed', dsrReasonWebsiteCorrectionApplied: 'Website data correction applied',
+  en: { allStatuses: 'All statuses', requestId: 'Request ID', owner: 'Owner', action: 'Action', attempts: 'Attempts', result: 'Result', approve: 'Approve', reject: 'Reject', retry: 'Retry', resolve: 'Resolve', reason: 'Reason', outcome: 'Outcome', previous: 'Previous', next: 'Next',
   },
 } as const
 
@@ -113,7 +104,7 @@ const messages = {
     donationSandbox: '奉獻付款 Sandbox',
     ...statementMessages['zh-Hant'],
     ...operationsMessages['zh-Hant'],
-    ...dsrMessages['zh-Hant'],
+    ...commonActionMessages['zh-Hant'],
     brand: 'HHC 管理中心',
     pageTitle: '管理中心 | 哈利路亞家教會',
     privacy: '隱私權',
@@ -350,7 +341,6 @@ const messages = {
     permissionPresenterCloudManage: '使用雲端資料夾',
     permissionPresenterLineManage: '管理 LINE 媒體同步',
     permissionAuditRead: '檢視稽核紀錄',
-    permissionDsrRead: '檢視資料權利請求', permissionDsrManage: '處理資料權利請求',
     permissionMeetingsRead: '檢視聚會', permissionMeetingsWrite: '建立與編輯聚會資訊', permissionResourcesRead: '檢視資源', permissionResourcesWrite: '編輯資源', permissionReservationsRead: '檢視資源預約', permissionReservationsApprove: '審核資源預約',
     permissionMembershipsRead: '檢視會員與家園', permissionMembershipsManage: '管理會員、家園與週報授權',
     createOAuthClient: '建立 OAuth 用戶端',
@@ -811,7 +801,7 @@ const messages = {
     ...statementMessages['zh-Hans'],
     donationSandbox: '奉献付款 Sandbox',
     ...operationsMessages['zh-Hans'],
-    ...dsrMessages['zh-Hans'],
+    ...commonActionMessages['zh-Hans'],
     brand: 'HHC 管理中心',
     pageTitle: '管理中心 | 哈利路亚家教会',
     privacy: '隐私权',
@@ -1048,7 +1038,6 @@ const messages = {
     permissionPresenterCloudManage: '使用云端文件夹',
     permissionPresenterLineManage: '管理 LINE 媒体同步',
     permissionAuditRead: '查看审计记录',
-    permissionDsrRead: '查看数据权利请求', permissionDsrManage: '处理数据权利请求',
     permissionMeetingsRead: '查看聚会', permissionMeetingsWrite: '建立与编辑聚会信息', permissionResourcesRead: '查看资源', permissionResourcesWrite: '编辑资源', permissionReservationsRead: '查看资源预约', permissionReservationsApprove: '审核资源预约',
     permissionMembershipsRead: '查看会员与家园', permissionMembershipsManage: '管理会员、家园与周报授权',
     createOAuthClient: '建立 OAuth 客户端',
@@ -1509,7 +1498,7 @@ const messages = {
     ...statementMessages['en'],
     donationSandbox: 'Donation payment Sandbox',
     ...operationsMessages.en,
-    ...dsrMessages.en,
+    ...commonActionMessages.en,
     brand: 'HHC Admin',
     pageTitle: 'Admin | Hallelujah Home Church',
     privacy: 'Privacy',
@@ -1746,7 +1735,6 @@ const messages = {
     permissionPresenterCloudManage: 'Use cloud folders',
     permissionPresenterLineManage: 'Manage LINE media sync',
     permissionAuditRead: 'View audit records',
-    permissionDsrRead: 'View data-subject requests', permissionDsrManage: 'Handle data-subject requests',
     permissionMeetingsRead: 'View meetings', permissionMeetingsWrite: 'Create and edit meeting information.', permissionResourcesRead: 'View resources', permissionResourcesWrite: 'Edit resources', permissionReservationsRead: 'View resource reservations', permissionReservationsApprove: 'Approve resource reservations',
     permissionMembershipsRead: 'View memberships and organization', permissionMembershipsManage: 'Manage memberships, organization, and bulletin entitlements',
     createOAuthClient: 'Create client',

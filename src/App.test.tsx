@@ -94,8 +94,7 @@ describe('App', () => {
     expect(screen.getByRole('link', {name: 'Donation payment Sandbox'})).toBeInTheDocument()
     expect(screen.queryByRole('link', {name: 'Users'})).not.toBeInTheDocument()
   })
-	it('hides DSR navigation and rejects its direct route when capability is false', async () => {
-		vi.spyOn(MockAdminApi.prototype, 'getCapabilities').mockResolvedValue({ dsr: { enabled: false } })
+	it('does not expose retired data requests to administrators', async () => {
 		window.history.pushState({}, '', '/data-requests')
 		render(<App config={{ mockApi: true }} />)
 
@@ -103,7 +102,7 @@ describe('App', () => {
 		expect(screen.queryByRole('link', { name: 'Data requests' })).not.toBeInTheDocument()
 	})
 
-	it('requires a DSR read or manage permission for navigation and route access', async () => {
+	it('does not expose retired data requests to other staff', async () => {
 		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'viewer', email: 'viewer@example.test', permissions: ['cms:news:read'] })
 		window.history.pushState({}, '', '/data-requests')
 		render(<App config={{ mockApi: true }} />)
@@ -112,13 +111,13 @@ describe('App', () => {
 		expect(screen.queryByRole('link', { name: 'Data requests' })).not.toBeInTheDocument()
 	})
 
-	it('lets DSR managers use the read route without a separate read grant', async () => {
+	it('rejects retired data requests even for DSR managers', async () => {
 		vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'manager', email: 'manager@example.test', permissions: ['dsr:read', 'dsr:manage'] })
 		window.history.pushState({}, '', '/data-requests')
 		render(<App config={{ mockApi: true }} />)
 
-		expect(await screen.findByRole('heading', { name: 'Data requests' })).toBeInTheDocument()
-		expect(screen.getByRole('link', { name: 'Data requests' })).toBeInTheDocument()
+		expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+		expect(screen.queryByRole('link', { name: 'Data requests' })).not.toBeInTheDocument()
 	})
 	it('starts hosted sign-in when the admin host has no session', async () => {
 		const fetcher = vi.fn()

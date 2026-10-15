@@ -11,7 +11,7 @@ import { createOperationsClient, type OperationsAccessState } from '@hallelujahh
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 import { createAdminNavigationPresentation, accountNavigation, operationsNavigation } from '../lib/navigation-presentation'
-import { AdminApi, type AdminCapabilities, type Profile } from '../lib/api'
+import { AdminApi, type Profile } from '../lib/api'
 import { AuditApi, MockAuditApi } from '../lib/audit-api'
 import { CmsApi } from '../lib/cms-api'
 import { MockAdminApi } from '../lib/mock-api'
@@ -32,7 +32,6 @@ type AuthContextValue = {
   cmsApi: CmsApiClient
   operationsApi: OperationsApiClient
   profile: Profile | null
-  capabilities: AdminCapabilities
   operationsAccess: OperationsAccessState
   authorizationStatus: 'available' | 'unavailable'
   getAccessToken: () => string | null
@@ -55,14 +54,13 @@ type AuthState = {
   accessToken: string | null
   authError: string | null
   logoutError: string | null
-  capabilities: AdminCapabilities
   operationsAccess: OperationsAccessState
   authorizationStatus: 'available' | 'unavailable'
 }
 
 const emptyState: AuthState = {
   status: 'loading', profile: null, accessToken: null, authError: null, logoutError: null,
-  capabilities: { dsr: { enabled: false } }, operationsAccess: { status: 'loading' },
+  operationsAccess: { status: 'loading' },
   authorizationStatus: 'available',
 }
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -88,7 +86,6 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const revisionRef = useRef(0)
   const callbackRef = useRef<Promise<string> | null>(null)
   const hydrationRef = useRef<Promise<void> | null>(null)
-  const capabilitiesRef = useRef<Promise<AdminCapabilities> | null>(null)
   const [state, setState] = useState<AuthState>(emptyState)
 
   const commitState = useCallback((next: AuthState) => {
@@ -138,10 +135,6 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     return token
   }, [api, authRuntime, config.mockApi, runtimeRefresh])
 
-  const discoverCapabilities = useCallback(() => {
-    capabilitiesRef.current ??= api.getCapabilities().catch(() => ({ dsr: { enabled: false } }))
-    return capabilitiesRef.current
-  }, [api])
 
   const cmsApi = useMemo<CmsApiClient>(() => config.mockApi ? new MockCmsApi() : new CmsApi({
     baseUrl: config.hhcWebApiBaseUrl, getAccessToken: () => tokenRef.current, refreshAccessToken,
@@ -201,11 +194,11 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
         if (!token) throw new AccountSessionError(401, 'ACCESS_TOKEN_REQUIRED')
         tokenRef.current = token
         const commitNavigation = presentation.capture(snapshot.session.user.id)
-        const [profile, capabilities] = await Promise.all([api.me(), discoverCapabilities()])
+        const profile = await api.me()
         if (revision !== revisionRef.current) return
         if (profile.id !== snapshot.session.user.id) { authRuntime.clear(); return }
         commitNavigation('account', accountNavigation(profile))
-        commitState({ ...emptyState, status: 'authenticated', accessToken: tokenRef.current, profile, capabilities })
+        commitState({ ...emptyState, status: 'authenticated', accessToken: tokenRef.current, profile })
         void loadOperationsAccess().then((operationsAccess) => {
           if (revision !== revisionRef.current) return
           if (operationsAccess.status === 'available') commitNavigation('operations', operationsNavigation(operationsAccess))
@@ -223,18 +216,18 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     })().finally(() => { if (hydrationRef.current === pending) hydrationRef.current = null })
     hydrationRef.current = pending
     return pending
-  }, [api, authRuntime, commitState, discoverCapabilities, loadOperationsAccess, patchState, presentation])
+  }, [api, authRuntime, commitState, loadOperationsAccess, patchState, presentation])
 
   const bootstrapMock = useCallback(async () => {
     const token = await api.issueAccessToken()
     if (!token) { commitState({ ...emptyState, status: 'anonymous' }); return }
     tokenRef.current = token
-    const [profile, capabilities, operationsAccess] = await Promise.all([api.me(), discoverCapabilities(), loadOperationsAccess()])
+    const [profile, operationsAccess] = await Promise.all([api.me(), loadOperationsAccess()])
     presentation.identify(profile.id)
     presentation.capture(profile.id)('account', accountNavigation(profile))
     if (operationsAccess.status === 'available') presentation.capture(profile.id)('operations', operationsNavigation(operationsAccess))
-    commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile, capabilities, operationsAccess })
-  }, [api, commitState, discoverCapabilities, loadOperationsAccess, presentation])
+    commitState({ ...emptyState, status: 'authenticated', accessToken: token, profile, operationsAccess })
+  }, [api, commitState, loadOperationsAccess, presentation])
 
   const revalidateMock = useCallback(async () => {
     const [profile, operationsAccess] = await Promise.all([api.me(), loadOperationsAccess()])
@@ -332,7 +325,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const redirectToPublicSite = useCallback(() => navigateExternal(config.publicSiteUrl, true), [config.publicSiteUrl, navigateExternal])
   const value = useMemo<AuthContextValue>(() => ({
     navigation, api, auditApi, cmsApi, operationsApi, getAccessToken, refreshAccessToken,
-    profile: state.profile, capabilities: state.capabilities, operationsAccess: state.operationsAccess, authorizationStatus: state.authorizationStatus,
+    profile: state.profile, operationsAccess: state.operationsAccess, authorizationStatus: state.authorizationStatus,
     status: state.status, authError: state.authError, logoutError: state.logoutError,
     isBootstrapping: state.status === 'loading', signIn, completeOAuthCallback, logout,
     refreshProfile, retrySession, redirectToPublicSite,

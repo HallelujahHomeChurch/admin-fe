@@ -111,6 +111,6 @@ describe('canonical Admin access control', () => {
     expect(firstAuthorizedAdminRoute(profile(['cms:bulletins:investigate']), {status: 'unavailable'})).toBe('/content/bulletins/investigations')
     expect(firstAuthorizedAdminRoute(profile(['audit:read']), { status: 'unavailable' })).toBe('/audit')
     expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, false)).toBeNull()
-    expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, true)).toBe('/data-requests')
+    expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, true)).toBeNull()
   })
 })
