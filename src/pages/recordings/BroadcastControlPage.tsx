@@ -1,6 +1,6 @@
 import {AlertDialog,Button,Input,Label,StatusBadge,TextField} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type BroadcastView,type BroadcastMutationResult,type BroadcastUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import Hls from 'hls.js'
 import {previewMediaUrls} from './broadcast-preview'
 import {ArrowLeft} from 'lucide-react'
@@ -13,6 +13,10 @@ import {broadcastLabels,broadcastPhases} from './broadcast-labels'
 import {BroadcastSourceConnection} from './BroadcastSourceConnection'
 import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
 
+function samePolicy(a:BroadcastView['policy'],b:BroadcastView['policy']){return a.autoStart===b.autoStart&&a.autoEnd===b.autoEnd&&a.autoPublish===b.autoPublish}
+function sameSchedule(a:string|null|undefined,b:string|null|undefined){return (a??null)===(b??null)||Boolean(a&&b&&Date.parse(a)===Date.parse(b))}
+function sameMetadata(a:BroadcastView,b:BroadcastView){return a.title===b.title&&a.description===b.description&&sameSchedule(a.scheduledAt,b.scheduledAt)&&samePolicy(a.policy,b.policy)}
+
 type MutationIntent=BroadcastUpdateInput&{reason?:string}
 export function BroadcastControlPage(){
  const {recordingId=''}=useParams();return <BroadcastControlRoom key={recordingId} recordingId={recordingId}/>
@@ -21,54 +25,64 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
  const {cmsApi,profile}=useAuth(),{locale,messages}=useLocale(),t=broadcastLabels[locale],phases=broadcastPhases[locale]
  const canWrite=hasPermission(profile,'cms:recordings:write'),canPublish=canWrite&&hasPermission(profile,'cms:recordings:publish')
  const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[title,setTitle]=useState(''),[description,setDescription]=useState(''),[scheduledAt,setScheduledAt]=useState(''),[policy,setPolicy]=useState({autoStart:false,autoEnd:true,autoPublish:true})
- const [busy,setBusy]=useState(''),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[keyDirty,setKeyDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
+ const [busy,setBusy]=useState(''),[error,setError]=useState(''),[readError,setReadError]=useState(false),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[keyDirty,setKeyDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
  const current=useRef(broadcast);current.current=broadcast
- const pollError=useRef(t.error);pollError.current=t.error
- const policyChanged=Boolean(broadcast&&JSON.stringify(policy)!==JSON.stringify(broadcast.policy))
+ const policyChanged=Boolean(broadcast&&!samePolicy(policy,broadcast.policy))
  const metadataDirty=Boolean(broadcast&&(title!==broadcast.title||description!==broadcast.description||scheduledAt!==(broadcast.scheduledAt??'')||policyChanged))
  const metadataDirtyRef=useRef(metadataDirty);metadataDirtyRef.current=metadataDirty
- const dirty=metadataDirty||coverDirty||keyDirty,dirtyRef=useRef(dirty);dirtyRef.current=dirty
+ const dirty=metadataDirty||coverDirty||keyDirty
  const unsaved=useUnsavedChanges(dirty||Boolean(busy)),request=useRef<AbortController|null>(null),mutationPending=useRef(false),intents=useRef(new Map<string,MutationIntent>())
+ const acceptBroadcast=useCallback((value:BroadcastView,reset=false)=>{
+  if(current.current&&value.revision<current.current.revision)return
+  const save=intents.current.get('save')
+  const savedIntent=save&&save.title===value.title&&save.description===value.description&&sameSchedule(save.scheduledAt,value.scheduledAt)&&(!save.policy||samePolicy(save.policy,value.policy))
+  if(!reset&&current.current&&metadataDirtyRef.current&&!sameMetadata(current.current,value)&&!savedIntent)setConflict(true)
+  current.current=value;setBroadcast(value)
+  if(reset||!metadataDirtyRef.current){setTitle(value.title);setDescription(value.description);setScheduledAt(value.scheduledAt??'');setPolicy(value.policy)}
+ },[])
  useEffect(()=>()=>request.current?.abort(),[])
  useEffect(()=>{
   const abort=new AbortController();let timer=0,failures=0,first=true,inFlight=false
   const load=async()=>{if(inFlight)return;inFlight=true;window.clearTimeout(timer);try{const value=await cmsApi.getBroadcast(recordingId,abort.signal);if(abort.signal.aborted)return
-   if(!current.current||value.revision>=current.current.revision){current.current=value;setBroadcast(value);if(first||!dirtyRef.current){setTitle(value.title);setDescription(value.description);setScheduledAt(value.scheduledAt??'');setPolicy(value.policy)}}first=false;failures=0
-  }catch{if(!abort.signal.aborted){setError(pollError.current);failures++}}
+   acceptBroadcast(value,first);first=false;failures=0;setReadError(false)
+  }catch{if(!abort.signal.aborted){setReadError(true);failures++}}
    inFlight=false;if(!abort.signal.aborted)timer=window.setTimeout(()=>void load(),document.hidden?60000:failures?Math.min(60000,5000*2**failures)*(0.8+Math.random()*0.4):5000)
   }
   const visible=()=>{if(!document.hidden)void load()};void load();document.addEventListener('visibilitychange',visible)
   return()=>{abort.abort();window.clearTimeout(timer);document.removeEventListener('visibilitychange',visible)}
- },[cmsApi,recordingId,reload])
+ },[cmsApi,recordingId,reload,acceptBroadcast])
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer)},[])
  const mutate=async(name:string,action:(input:MutationIntent,signal:AbortSignal)=>Promise<BroadcastMutationResult>,fields:Partial<MutationIntent>={})=>{
   if(!current.current||mutationPending.current||conflict&&name!=='emergency')return
   const input=intents.current.get(name)??{operationKey:crypto.randomUUID(),expectedRevision:current.current.revision,...fields};intents.current.set(name,input)
   mutationPending.current=true;const abort=new AbortController();request.current=abort;setBusy(name);setError('')
-  try{const result=await action(input,abort.signal);if(abort.signal.aborted)return;setBroadcast(result.broadcast);current.current=result.broadcast;intents.current.delete(name)
+  try{const result=await action(input,abort.signal);if(abort.signal.aborted)return;acceptBroadcast(result.broadcast);intents.current.delete(name)
    if(name==='save'){setTitle(result.broadcast.title);setDescription(result.broadcast.description);setScheduledAt(result.broadcast.scheduledAt??'');setPolicy(result.broadcast.policy)}
-  }catch(failure){if(!abort.signal.aborted){const changed=failure instanceof HhcWebApiError&&[409,412].includes(failure.status);setConflict(changed);setError(changed?t.conflict:t.error)}}
+  }catch(failure){if(!abort.signal.aborted){const changed=failure instanceof HhcWebApiError&&[409,412].includes(failure.status);if(changed)setConflict(true);setError(changed?t.conflict:t.error)}}
   finally{mutationPending.current=false;if(!abort.signal.aborted)setBusy('')}
  }
  const refreshAfterPreparation=async(revision:number)=>{
   const abort=new AbortController();request.current=abort;setBusy('source-refresh')
   try{const value=await cmsApi.getBroadcast(recordingId,abort.signal);if(abort.signal.aborted)return
    if(value.revision<revision)throw new Error('Stale broadcast revision')
-   if(!current.current||value.revision>=current.current.revision){current.current=value;setBroadcast(value);if(!metadataDirtyRef.current){setTitle(value.title);setDescription(value.description);setScheduledAt(value.scheduledAt??'');setPolicy(value.policy)}}
+   acceptBroadcast(value)
   }catch{if(!abort.signal.aborted){setConflict(true);setError(t.conflict)}}
   finally{if(!abort.signal.aborted)setBusy('')}
  }
- const coverApi=useMemo(()=>({getLiveCoverSettings:async(_scope:unknown,signal?:AbortSignal)=>{const value=await cmsApi.getBroadcast(recordingId,signal);return {...value.cover,revision:value.revision}},setLiveCoverSettings:async(_scope:unknown,revision:number,cover:BroadcastView['cover']['selection'],key:string,signal?:AbortSignal)=>{const result=await cmsApi.updateBroadcast(recordingId,{operationKey:key,expectedRevision:revision,cover},signal);current.current=result.broadcast;setBroadcast(result.broadcast);return {...result.broadcast.cover,revision:result.broadcast.revision}},uploadLiveCover:(_scope:unknown,blob:Blob,key:string,signal?:AbortSignal)=>cmsApi.uploadBroadcastCover(recordingId,blob,key,signal),getLiveCoverUpload:(_scope:unknown,id:string,signal?:AbortSignal)=>cmsApi.getBroadcastCoverUpload(recordingId,id,signal),getLiveCoverContent:(_scope:unknown,id?:string,signal?:AbortSignal,selected=false)=>cmsApi.getBroadcastCoverContent(recordingId,selected?undefined:id,signal)}),[cmsApi,recordingId])
- if(!broadcast)return <section className="page-stack"><h1>{t.title}</h1><p role={error?'alert':'status'}>{error||t.loading}</p>{error?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}</section>
+ const coverApi=useMemo(()=>({getLiveCoverSettings:async(_scope:unknown,signal?:AbortSignal)=>{const value=await cmsApi.getBroadcast(recordingId,signal);return {...value.cover,revision:value.revision}},setLiveCoverSettings:async(_scope:unknown,revision:number,cover:BroadcastView['cover']['selection'],key:string,signal?:AbortSignal)=>{const result=await cmsApi.updateBroadcast(recordingId,{operationKey:key,expectedRevision:revision,cover},signal);acceptBroadcast(result.broadcast);return {...result.broadcast.cover,revision:result.broadcast.revision}},uploadLiveCover:(_scope:unknown,blob:Blob,key:string,signal?:AbortSignal)=>cmsApi.uploadBroadcastCover(recordingId,blob,key,signal),getLiveCoverUpload:(_scope:unknown,id:string,signal?:AbortSignal)=>cmsApi.getBroadcastCoverUpload(recordingId,id,signal),getLiveCoverContent:(_scope:unknown,id?:string,signal?:AbortSignal,selected=false)=>cmsApi.getBroadcastCoverContent(recordingId,selected?undefined:id,signal)}),[cmsApi,recordingId,acceptBroadcast])
+ if(!broadcast)return <section className="page-stack"><h1>{t.title}</h1><p role={readError?'alert':'status'}>{readError?t.readError:t.loading}</p>{readError?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}</section>
  const immediateAutoStart=!broadcast.scheduledAt&&broadcast.policy.autoStart
  const terminal=['cancelled','failed','archived'].includes(broadcast.phase),controlsDisabled=Boolean(busy)||conflict||terminal,disabled=!canWrite||controlsDisabled||broadcast.announced&&!canPublish
+ const publicationMessage=new Map([['auto_publish_disabled',t.publicationDisabled],['auto_publish_cancelled',t.publicationCancelled],['auto_publish_blocked',t.publicationBlocked],['auto_publish_retrying',t.publicationRetrying]]).get(broadcast.archive.reason??'')
+ const canCancel=['draft','scheduled','preview','start_pending'].includes(broadcast.phase)&&!broadcast.binding&&broadcast.boundaries.startSequence===null
+ const canEmergency=['live','start_pending','end_pending'].includes(broadcast.phase)&&broadcast.boundaries.startSequence!==null
  const unconfirmed=broadcast.phase==='start_pending'&&broadcast.pendingCommand&&now-Date.parse(broadcast.pendingCommand.requestedAt)>=60000
  return <section className="page-stack recording-editor broadcast-editor">{unsaved.dialog}
   <header className="editor-page-header">
    <Link className="icon-button" aria-label={t.list} to="/content/broadcasts"><ArrowLeft size={20}/></Link>
    <div className="editor-title-group"><h1>{broadcast.title}</h1><StatusBadge tone={broadcast.phase==='live'||broadcast.phase==='end_pending'?'success':'neutral'}>{phases[broadcast.phase]}</StatusBadge></div>
    <div className="toolbar-actions">
-    <Button variant="secondary" isPending={busy==='save'} isDisabled={disabled||coverDirty||keyDirty||!metadataDirty||!title.trim()||[...title.trim()].length>180||[...description].length>5000} onPress={()=>void mutate('save',(input,signal)=>cmsApi.updateBroadcast(recordingId,input,signal),{title:title.trim(),description,scheduledAt:scheduledAt||null,...(!broadcast.binding&&policyChanged?{policy}:{})})}>{t.save}</Button>
+    <Button variant="secondary" isPending={busy==='save'} isDisabled={disabled||coverDirty||keyDirty||(!metadataDirty&&!intents.current.has('save'))||!title.trim()||[...title.trim()].length>180||[...description].length>5000} onPress={()=>void mutate('save',(input,signal)=>cmsApi.updateBroadcast(recordingId,input,signal),{title:title.trim(),description,scheduledAt:scheduledAt||null,...(!broadcast.binding&&policyChanged?{policy}:{})})}>{t.save}</Button>
     {!broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('announce',(input,signal)=>cmsApi.announceBroadcast(recordingId,input,signal))}>{immediateAutoStart?t.enableAutoStart:t.announce}</Button>:null}
     {broadcast.phase==='preview'&&broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('start',(input,signal)=>cmsApi.startBroadcast(recordingId,input,signal))}>{t.start}</Button>:null}
     {broadcast.phase==='live'&&canPublish?<AlertDialog trigger={<Button isDisabled={controlsDisabled||dirty}>{t.end}</Button>} title={t.end} description={t.endConfirm} confirmLabel={t.end} cancelLabel={t.keepWatching} onConfirm={()=>mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}/>:null}
@@ -76,13 +90,14 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
     {['processing','archived'].includes(broadcast.phase)?<Link className="broadcast-recording-link" to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}
    </div>
   </header>
-  {error?<div className="error-notice" role="alert">{error}<Button size="sm" variant="outline" onPress={()=>unsaved.confirmDiscard(()=>{setConflict(false);setError('');intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button></div>:null}
+  {conflict||error?<div className="error-notice" role="alert">{conflict?t.conflict:error}<Button size="sm" variant="outline" onPress={()=>unsaved.confirmDiscard(()=>{setConflict(false);setError('');intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button></div>:null}
+  {readError?<p className="error-notice" role="alert">{t.readError}</p>:null}
   {!broadcast.announced&&broadcast.phase==='draft'?<p className="form-hint">{immediateAutoStart?t.immediateSetupNext:t.setupNext}</p>:null}
   {broadcast.phase==='start_pending'?<p role="status">{t.pending}</p>:null}
   {broadcast.phase==='end_pending'?<p role="status">{t.ending}</p>:null}
-  {broadcast.phase==='processing'?<p role="status">{broadcast.archive.state==='ready'?t.unpublished:t.processing}</p>:null}
+  {broadcast.phase==='processing'?<p role="status">{broadcast.archive.state==='ready'?(publicationMessage??t.unpublished):t.processing}</p>:null}
   {broadcast.phase==='archived'?<p role="status">{t.archiveReady}</p>:null}
-  {broadcast.archive.reason?<p className="error-notice" role="alert">{t.archiveAttention}</p>:null}
+  {broadcast.archive.reason&&!publicationMessage?<p className="error-notice" role="alert">{t.archiveAttention}</p>:null}
   {unconfirmed?<p role="status">{t.unconfirmed}</p>:null}
   <div className="recording-editor-grid">
    <div className="recording-editor-main">
@@ -118,9 +133,10 @@ function BroadcastControlRoom({recordingId}:{recordingId:string}){
     <section className="bulletin-editor-section"><h2>{t.thumbnail}</h2><LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={t.thumbnail} disabled={!canPublish||controlsDisabled||keyDirty} onDirtyChange={setCoverDirty}/></section>
    </div>
   </div>
-  {canPublish&&!terminal?<details className="broadcast-other-actions"><summary>{t.otherActions}</summary>
-   {['draft','scheduled','preview','start_pending'].includes(broadcast.phase)?<AlertDialog trigger={<Button variant="secondary" isDisabled={disabled||dirty}>{t.cancel}</Button>} title={t.cancel} description={broadcast.title} confirmLabel={t.cancel} cancelLabel={messages.cancel} onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null}
-   {['live','start_pending','end_pending'].includes(broadcast.phase)?<section className="modal-form-grid"><TextField value={reason} onChange={value=>{setReason(value);intents.current.delete('emergency')}} isDisabled={Boolean(busy)}><Label>{t.reason}</Label><Input maxLength={500}/></TextField><AlertDialog trigger={<Button variant="danger" isDisabled={Boolean(busy)||!reason.trim()}>{t.emergency}</Button>} title={t.emergency} description={locale==='en'?'Blocks new media immediately. Already buffered video cannot be recalled. OBS continues recording.':'立即阻擋新媒體請求，已緩衝內容無法撤回。OBS 繼續收錄。'} confirmLabel={t.emergency} cancelLabel={messages.cancel} onConfirm={()=>mutate('emergency',(input,signal)=>cmsApi.emergencyCloseBroadcast(recordingId,{...input,reason:input.reason!},signal),{reason:reason.trim()})}/></section>:null}
+  {canPublish&&broadcast.binding&&['preview','start_pending'].includes(broadcast.phase)&&broadcast.boundaries.startSequence===null?<p className="form-hint">{t.cancelBoundHint}</p>:null}
+  {canPublish&&!terminal&&(canCancel||canEmergency)?<details className="broadcast-other-actions"><summary>{t.otherActions}</summary>
+   {canCancel?<AlertDialog trigger={<Button variant="secondary" isDisabled={disabled||dirty}>{t.cancel}</Button>} title={t.cancel} description={broadcast.title} confirmLabel={t.cancel} cancelLabel={messages.cancel} onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null}
+   {canEmergency?<section className="modal-form-grid"><TextField value={reason} onChange={value=>{setReason(value);intents.current.delete('emergency')}} isDisabled={Boolean(busy)}><Label>{t.reason}</Label><Input maxLength={500}/></TextField><AlertDialog trigger={<Button variant="danger" isDisabled={Boolean(busy)||!reason.trim()}>{t.emergency}</Button>} title={t.emergency} description={locale==='en'?'Blocks new media immediately. Already buffered video cannot be recalled. OBS continues recording.':'立即阻擋新媒體請求，已緩衝內容無法撤回。OBS 繼續收錄。'} confirmLabel={t.emergency} cancelLabel={messages.cancel} onConfirm={()=>mutate('emergency',(input,signal)=>cmsApi.emergencyCloseBroadcast(recordingId,{...input,reason:input.reason!},signal),{reason:reason.trim()})}/></section>:null}
   </details>:null}
  </section>
 }
