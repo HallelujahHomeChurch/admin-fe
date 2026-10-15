@@ -4,7 +4,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import Hls from 'hls.js'
 import {previewMediaUrls} from './broadcast-preview'
 import {ArrowLeft} from 'lucide-react'
-import {Link,useParams} from 'react-router-dom'
+import {Link,useNavigate,useParams} from 'react-router-dom'
 import {useAuth} from '../../auth/auth-context'
 import {hasPermission} from '../../lib/access-control'
 import {useUnsavedChanges} from '../../lib/use-unsaved-changes'
@@ -14,6 +14,7 @@ import {BroadcastSourceConnection} from './BroadcastSourceConnection'
 import {StudioEventSource} from './StudioEventSource'
 import {RecordingComments} from './RecordingComments'
 import {StudioMetrics} from './StudioMetrics'
+import {studioLabels} from './studio-labels'
 import {LiveCoverSettingsEditor,LiveCoverPreview} from './LiveCoverSettingsEditor'
 
 function samePolicy(a:BroadcastView['policy'],b:BroadcastView['policy']){return a.autoStart===b.autoStart&&a.autoEnd===b.autoEnd&&a.autoPublish===b.autoPublish}
@@ -25,6 +26,7 @@ export function BroadcastControlPage(){
  const {recordingId=''}=useParams();return <BroadcastControlRoom key={recordingId} recordingId={recordingId}/>
 }
 export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=false}:{recordingId:string;onDirtyChange?:(dirty:boolean)=>void;navigationBusy?:boolean}){
+ const navigate=useNavigate()
  const {cmsApi,profile}=useAuth(),{locale,messages}=useLocale(),t=broadcastLabels[locale],phases=broadcastPhases[locale]
  const canWrite=hasPermission(profile,'cms:recordings:write'),canPublish=canWrite&&hasPermission(profile,'cms:recordings:publish')
  const [editing,setEditing]=useState(false)
@@ -96,8 +98,8 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
     <section className="bulletin-editor-section"><h2>{t.thumbnail}</h2><LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={t.thumbnail} disabled={!canPublish||metadataDisabled||keyDirty} onDirtyChange={setCoverDirty}/></section></>
  return <section className={`page-stack recording-editor broadcast-editor ${studio?.mode!=='legacy'?'studio-room':''}`}>{unsaved.dialog}
   {studio?.mode!=='legacy'?<Modal isOpen={editing} onOpenChange={value=>{if(!value)closeEditor()}}><Modal.Backdrop className="modal-backdrop"><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{t.details}</Modal.Heading></Modal.Header><Modal.Body>{metadataEditor}</Modal.Body><Modal.Footer>{saveButton}<Button variant="secondary" isDisabled={Boolean(busy)} onPress={closeEditor}>{messages.cancel}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
+  {!onDirtyChange?<><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{studioLabels[locale].back}</Link>{studio?.mode!=='legacy'?<Tabs label={studioLabels[locale].studio} selectedKey={studio?.mode==='direct'?'direct':'scheduled'} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:studioLabels[locale].direct,content:null},{id:'scheduled',label:studioLabels[locale].scheduled,content:null}]}/>:null}</>:null}
   <header className="editor-page-header">
-   {!onDirtyChange?<Link className="icon-button" aria-label={t.list} to="/content/broadcasts"><ArrowLeft size={20}/></Link>:null}
    <div className="editor-title-group"><h1>{broadcast.title}</h1><StatusBadge tone={broadcast.phase==='live'||broadcast.phase==='end_pending'?'success':'neutral'}>{studio?.mode==='direct'&&['draft','scheduled','preview'].includes(broadcast.phase)?t.waiting:phases[broadcast.phase]}</StatusBadge></div>
    <div className="toolbar-actions">
     {studio?.mode==='legacy'?saveButton:null}

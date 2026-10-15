@@ -212,3 +212,11 @@ it('edits Studio metadata inside a modal and saves without adding a public polic
  await waitFor(()=>expect(api.updateBroadcast).toHaveBeenCalledOnce())
  expect(api.updateBroadcast.mock.calls[0][1]).not.toHaveProperty('policy')
 })
+it('keeps standalone scheduled control rooms on the same mode tabs with a visible return',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'archived'},mode:'scheduled',sourceId:'s1',durationSeconds:270.27,signalHistory:[{phase:'live',signal:'interrupted',observedAt:'2026-10-15T10:00:00Z'}]})
+ show();await screen.findByRole('button',{name:'Edit'})
+ expect(screen.getByRole('link',{name:'Back to videos'})).toHaveAttribute('href','/content/broadcasts')
+ expect(screen.getByRole('tab',{name:'Scheduled'})).toHaveAttribute('aria-selected','true')
+ expect(screen.getByText('Replay duration：00:04:30')).toBeInTheDocument()
+ fireEvent.click(screen.getByRole('tab',{name:'Stream health'}));expect(screen.getByText('Latest platform observations')).toBeInTheDocument();expect(screen.getByText(/Stream interrupted/)).toBeInTheDocument()
+})
