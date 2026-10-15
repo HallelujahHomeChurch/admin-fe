@@ -8,10 +8,10 @@ import {getAdminLocaleCookie} from '../../preferences/preferences'
 import {CmsApiError} from '../../lib/cms-api'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BroadcastSourceConnection',()=>({BroadcastSourceConnection:({onPrepared}:{onPrepared:()=>Promise<void>})=><button onClick={()=>void onPrepared()}>Test source preparation</button>}))
-vi.mock('./LiveCoverSettingsEditor',()=>({LiveCoverSettingsEditor:()=>null}))
+vi.mock('./LiveCoverSettingsEditor',()=>({LiveCoverSettingsEditor:()=>null,LiveCoverPreview:()=>null}))
 const view={recordingId:'r1',revision:3,phase:'preview',announced:true,scheduledAt:null,title:'Sunday worship',description:'Welcome',policy:{autoStart:false,autoEnd:true,autoPublish:true},cover:{revision:3,selection:{mode:'auto'},coverState:'waiting'},binding:{captureId:'a'.repeat(32),epoch:1,actorId:'staff'},boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'healthy',lastConfirmedAt:null,lastPublishedAt:null,verifiedEndSeconds:0,queuedObjects:0,reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
 let api:Record<string,ReturnType<typeof vi.fn>>
-beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={getBroadcast:vi.fn().mockResolvedValue(view),updateBroadcast:vi.fn(),startBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'start_pending',pendingCommand:{commandId:'cmd',kind:'start',requestedAt:new Date().toISOString(),status:'pending'}}}),endBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'end_pending'}})};vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
+beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={getBroadcast:vi.fn().mockResolvedValue(view),updateBroadcast:vi.fn(),startBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'start_pending',pendingCommand:{commandId:'cmd',kind:'start',requestedAt:new Date().toISOString(),status:'pending'}}}),endBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'end_pending'}})};api.getStudioBroadcast=vi.fn(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'legacy',sourceId:null}));vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
 afterEach(()=>vi.useRealTimers())
 function show(){const router=createMemoryRouter([{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>}],{initialEntries:['/content/broadcasts/r1']});return {...render(<RouterProvider router={router}/>),router}}
 it('rendersPendingUntilMarkerAndMediaReady',async()=>{show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'Start broadcast'}));expect(await screen.findByText('Preparing to go live…')).toBeInTheDocument();expect(screen.queryByText('Live')).not.toBeInTheDocument()})
@@ -194,4 +194,21 @@ it('accepts its own schedule save with canonical server timestamps',async()=>{
  await waitFor(()=>expect(api.updateBroadcast).toHaveBeenCalledOnce())
  await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull())
  expect(screen.getByLabelText('Title')).toBeEnabled()
+})
+
+it('shows Studio details as an information card and edits in a dialog without policy toggles',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'archived'},mode:'direct',sourceId:'s1'})
+ show();await screen.findByRole('button',{name:'Edit'})
+ expect(screen.queryByLabelText('Title')).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Edit'}));expect(screen.getByRole('dialog')).toBeInTheDocument();expect(screen.getByLabelText('Title')).toBeEnabled()
+})
+it('edits Studio metadata inside a modal and saves without adding a public policy',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'processing',binding:null},mode:'direct',sourceId:'s1'})
+ api.updateBroadcast.mockResolvedValue({broadcast:{...view,phase:'processing',binding:null,title:'Updated',revision:4}})
+ show();fireEvent.click(await screen.findByRole('button',{name:'Edit'}))
+ const dialog=screen.getByRole('dialog');expect(within(dialog).queryByRole('checkbox')).toBeNull()
+ fireEvent.change(within(dialog).getByLabelText('Title'),{target:{value:'Updated'}})
+ fireEvent.click(within(dialog).getByRole('button',{name:'Save changes'}))
+ await waitFor(()=>expect(api.updateBroadcast).toHaveBeenCalledOnce())
+ expect(api.updateBroadcast.mock.calls[0][1]).not.toHaveProperty('policy')
 })

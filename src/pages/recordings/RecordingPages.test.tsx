@@ -168,7 +168,8 @@ it('saves a ready custom upload in the full editor without publishing',async()=>
 })
 it('starts with file selection and navigates to the same editor without asking for a gathering first', async () => {
   const router=show('/content/recordings')
-  await userEvent.click(await screen.findByRole('button',{name:/Add recording/}))
+  await userEvent.click(await screen.findByRole('button',{name:'Create'}))
+  await userEvent.click(await screen.findByRole('menuitem',{name:'Upload recording'}))
   const input=screen.getByLabelText('Select video')
   await userEvent.upload(input,new File(['video'],'service.mp4',{type:'video/mp4'}))
   await waitFor(()=>expect(router.state.location.pathname).toBe('/content/recordings/r1'))
@@ -349,7 +350,8 @@ it('publishes only a ready HLS package on explicit action, without replacement c
 })
 it('shows the CLI recommendation without blocking the browser picker', async () => {
   show('/content/recordings')
-  await userEvent.click(await screen.findByRole('button',{name:/Add recording/}))
+  await userEvent.click(await screen.findByRole('button',{name:'Create'}))
+  await userEvent.click(await screen.findByRole('menuitem',{name:'Upload recording'}))
   expect(screen.getByText(/We recommend HHC CLI/)).toBeInTheDocument()
   expect(screen.getByRole('link',{name:'Download CLI'})).toHaveAttribute('href','https://github.com/HallelujahHomeChurch/hhc-cli/releases')
   expect(screen.getByLabelText('Select video')).toBeEnabled()

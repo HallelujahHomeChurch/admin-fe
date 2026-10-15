@@ -1,10 +1,8 @@
-import { NavLink } from 'react-router-dom'
-import { useLocale } from '../../preferences/locale-context'
-
-export function RecordingNavigation() {
-  const { locale } = useLocale()
-  return <nav className="recording-navigation" aria-label={locale === 'en' ? 'Video management' : '影音管理'}>
-    <NavLink to="/content/recordings" end>{locale === 'en' ? 'Recordings' : locale === 'zh-Hans' ? '录影' : '錄影'}</NavLink>
-    <NavLink to="/content/broadcasts" end>{locale === 'en' ? 'Broadcasts' : locale === 'zh-Hans' ? '直播场次' : '直播場次'}</NavLink>
-  </nav>
+import {Tabs} from '@hallelujahhomechurch/ui'
+import type {ReactNode} from 'react'
+import {useLocation,useNavigate} from 'react-router-dom'
+import {useLocale} from '../../preferences/locale-context'
+export function RecordingNavigation({children,actions}:{children:ReactNode;actions:ReactNode}){
+ const {locale}=useLocale(),{pathname}=useLocation(),navigate=useNavigate(),selected=pathname==='/content/broadcasts'?'live':'recordings'
+ return <div className="recording-library"><div className="recording-library-actions">{actions}</div><Tabs label={locale==='en'?'Video management':'影音管理'} selectedKey={selected} onSelectionChange={key=>navigate(key==='live'?'/content/broadcasts':'/content/recordings')} items={[{id:'recordings',label:locale==='en'?'Recordings':locale==='zh-Hans'?'录影':'錄影',content:selected==='recordings'?children:null},{id:'live',label:locale==='en'?'Live':'直播',content:selected==='live'?children:null}]}/></div>
 }

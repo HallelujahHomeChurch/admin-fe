@@ -1,4 +1,4 @@
-import {Button, Input, Label, Modal, TextField} from '@hallelujahhomechurch/ui'
+import {Button, Menu, Input, Label, Modal, TextField} from '@hallelujahhomechurch/ui'
 import {useEffect, useId, useRef, useState} from 'react'
 import {useAuth} from '../../auth/auth-context'
 import {CmsApiError, type RecordingRetentionPolicy, type RecordingRetentionPreview} from '../../lib/cms-api'
@@ -10,7 +10,7 @@ const labels={
  en:{title:'Retention',section:'Retention',days:'Retention days',preview:'Preview impact',confirm:'Confirm and apply',back:'Change days',rule:'Deleted videos cannot be restored.',impact:'recordings will expire and be scheduled for deletion',warning:'Size is estimated; processing videos use source size. Deletion is irreversible. This preview is valid for 5 minutes; the setting revision is checked again on confirmation.',error:'The action did not finish. Please retry.',conflict:'The setting or preview has expired. Preview again.'},
 }
 
-export function RecordingSettings({onSaved,onDirtyChange,confirmDiscard}:{onSaved:()=>void;onDirtyChange?:(dirty:boolean)=>void;confirmDiscard?:(action:()=>void,dirty?:boolean)=>void}) {
+export function RecordingSettings({onSaved,onDirtyChange,confirmDiscard,overflow=false}:{overflow?:boolean;onSaved:()=>void;onDirtyChange?:(dirty:boolean)=>void;confirmDiscard?:(action:()=>void,dirty?:boolean)=>void}) {
  const {cmsApi}=useAuth()
  const hintId=useId()
  const {locale,messages}=useLocale()
@@ -54,7 +54,7 @@ export function RecordingSettings({onSaved,onDirtyChange,confirmDiscard}:{onSave
   }finally{setBusy(false)}
  }
  return <>
-  <Button variant="secondary" onPress={()=>setOpen(true)}>{t.title}</Button>
+  {overflow?<Menu label={locale==='en'?'More video options':'更多影音選項'} trigger={<Button variant="tertiary" aria-label={locale==='en'?'More video options':'更多影音選項'}>⋯</Button>} items={[{id:'retention',label:t.title}]} onAction={()=>setOpen(true)}/>:<Button variant="secondary" onPress={()=>setOpen(true)}>{t.title}</Button>}
   <Modal isOpen={open} onOpenChange={value=>{if(!busy){if(value)setOpen(true);else close()}}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
    <Modal.Header><Modal.Heading>{t.title}</Modal.Heading></Modal.Header>
    <Modal.Body className="modal-form-grid">

@@ -243,7 +243,7 @@ export class CmsApi {
   listBulletinLearningRules(cursor?:string,signal?:AbortSignal) {return this.client.listBulletinLearningRules(cursor,signal)}
   getBulletinLearningRule(signature:string,signal?:AbortSignal) {return this.client.getBulletinLearningRule(signature,signal)}
   setBulletinLearningRuleEnabled(signature:string,version:number,enabled:boolean,signal?:AbortSignal) {return this.client.setBulletinLearningRuleEnabled(signature,version,enabled,signal)}
-  listRecordings(signal?: AbortSignal) { return this.client.listAdminRecordings(signal) }
+  listRecordings(signal?: AbortSignal, origin?: 'upload'|'live') { return this.client.listAdminRecordings(signal, origin) }
   getRecordingRetentionPolicy(signal?:AbortSignal) {return this.client.getRecordingRetentionPolicy(signal)}
   previewRecordingRetentionPolicy(days:number,signal?:AbortSignal) {return this.client.previewRecordingRetentionPolicy(days,signal)}
   updateRecordingRetentionPolicy(input:import('@hallelujahhomechurch/hhc-web-client').UpdateRecordingRetentionInput,key:string,signal?:AbortSignal) {return this.client.updateRecordingRetentionPolicy(input,key,signal)}
@@ -253,6 +253,19 @@ export class CmsApi {
   getBroadcastCoverContent(id:string,uploadId?:string,signal?:AbortSignal) {return this.client.getBroadcastCoverContent(id,uploadId,signal)}
   getBroadcastCapabilities(signal?:AbortSignal) {return this.client.getBroadcastCapabilities(signal)}
   listBroadcasts(options:Parameters<HhcWebClient['listBroadcasts']>[0]={}) {return this.client.listBroadcasts(options)}
+  getAdminRecordingMetrics(id:string,signal?:AbortSignal) {return this.client.getAdminRecordingMetrics(id,signal)}
+  listRecordingModeration(id:string,options:Parameters<HhcWebClient['listRecordingModeration']>[1]={}) {return this.client.listRecordingModeration(id,options)}
+  moderateRecordingComments(id:string,input:Parameters<HhcWebClient['moderateRecordingComments']>[1],signal?:AbortSignal) {return this.client.moderateRecordingComments(id,input,signal)}
+  assignStudioSource(id:string,input:Parameters<HhcWebClient['assignStudioSource']>[1],signal?:AbortSignal) {return this.client.assignStudioSource(id,input,signal)}
+  listStudioSources(signal?:AbortSignal) {return this.client.listStudioSources(signal)}
+  createStudioSource(input:Parameters<HhcWebClient['createStudioSource']>[0],signal?:AbortSignal) {return this.client.createStudioSource(input,signal)}
+  renameStudioSource(id:string,input:Parameters<HhcWebClient['renameStudioSource']>[1],signal?:AbortSignal) {return this.client.renameStudioSource(id,input,signal)}
+  deleteStudioSource(id:string,input:Parameters<HhcWebClient['deleteStudioSource']>[1],signal?:AbortSignal) {return this.client.deleteStudioSource(id,input,signal)}
+  setStudioSourceKey(id:string,input:Parameters<HhcWebClient['setStudioSourceKey']>[1],signal?:AbortSignal) {return this.client.setStudioSourceKey(id,input,signal)}
+  ensureDirectBroadcast(id:string,input:Parameters<HhcWebClient['ensureDirectBroadcast']>[1],signal?:AbortSignal) {return this.client.ensureDirectBroadcast(id,input,signal)}
+  prepareStudioSource(id:string,input:Parameters<HhcWebClient['prepareStudioSource']>[1],signal?:AbortSignal) {return this.client.prepareStudioSource(id,input,signal)}
+  getStudioBroadcast(id:string,signal?:AbortSignal) {return this.client.getStudioBroadcast(id,signal)}
+  createStudioSchedule(input:Parameters<HhcWebClient['createStudioSchedule']>[0],signal?:AbortSignal) {return this.client.createStudioSchedule(input,signal)}
   getBroadcastSource(signal?:AbortSignal) {return this.client.getBroadcastSource(signal)}
   setBroadcastSourceStreamKey(input:Parameters<HhcWebClient['setBroadcastSourceStreamKey']>[0],signal?:AbortSignal) {return this.client.setBroadcastSourceStreamKey(input,signal)}
   setBroadcastSourceTarget(input:Parameters<HhcWebClient['setBroadcastSourceTarget']>[0],signal?:AbortSignal) {return this.client.setBroadcastSourceTarget(input,signal)}

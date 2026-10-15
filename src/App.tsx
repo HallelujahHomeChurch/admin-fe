@@ -17,6 +17,7 @@ const ServicePrincipalsPage = lazy(() => import('./pages/ServicePrincipalsPage')
 const ServicePrincipalDetailPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalDetailPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
 const OnlineBulletinEditorPage = lazy(() => import('./pages/bulletins/OnlineBulletinEditorPage').then(module=>({default:module.OnlineBulletinEditorPage})))
+const BroadcastStudioPage = lazy(() => import('./pages/recordings/BroadcastStudioPage').then(module=>({default:module.BroadcastStudioPage})))
 const BroadcastListPage = lazy(() => import('./pages/recordings/BroadcastListPage').then(module=>({default:module.BroadcastListPage})))
 const BroadcastControlPage = lazy(() => import('./pages/recordings/BroadcastControlPage').then(module=>({default:module.BroadcastControlPage})))
 const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
@@ -142,6 +143,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/content/bulletins/:issueId/online/:series/:contentLocale" element={<Deferred><OnlineBulletinEditorPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/recordings']} />}>
+                <Route path="/content/studio/:mode" element={<Deferred><BroadcastStudioPage /></Deferred>} />
                 <Route path="/content/broadcasts" element={<Deferred><BroadcastListPage /></Deferred>} />
                 <Route path="/content/broadcasts/:recordingId" element={<Deferred><BroadcastControlPage /></Deferred>} />
                 <Route path="/content/recordings" element={<Deferred><RecordingListPage /></Deferred>} />
