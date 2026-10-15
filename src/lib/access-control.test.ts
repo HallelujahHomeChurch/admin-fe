@@ -105,6 +105,11 @@ describe('canonical Admin access control', () => {
     expect(hasPermission(profile(['*']), 'audit:read')).toBe(true)
   })
 
+  it.each(['dsr:read', 'dsr:manage'])('does not grant console access for retired %s', permission => {
+    expect(hasConsoleAccess(profile([permission]), {status: 'unavailable'})).toBe(false)
+    expect(firstAuthorizedAdminRoute(profile([permission]), {status: 'unavailable'})).toBeNull()
+  })
+
   it('selects the first authorized landing route without exposing siblings', () => {
     expect(firstAuthorizedAdminRoute(profile(['*']), { status: 'unavailable' })).toBe('/')
     expect(firstAuthorizedAdminRoute(profile(['cms:bulletins:read']), { status: 'unavailable' })).toBe('/content/bulletins')

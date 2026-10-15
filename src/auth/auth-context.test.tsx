@@ -68,7 +68,7 @@ it('keeps the refreshed token after focus revalidation', async () => {
   const meTokens: Array<string | null> = []
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null }, permissions: ['dsr:read'], permission_availability: { status: 'available' } })
+    if (url.endsWith('/session')) return json({ authenticated: true, user: { id: 'admin-1', email: 'admin@example.test', display_name: 'Admin', avatar_url: null }, permissions: ['audit:read'], permission_availability: { status: 'available' } })
     if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
     if (url.endsWith('/session/access-token')) return json({ access_token: 'expired-token', expires_in: 900 })
     if (url.endsWith('/refresh')) return json({ access_token: 'fresh-token', expires_in: 900 })

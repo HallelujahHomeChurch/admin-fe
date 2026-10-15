@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@hallelujahhomechurch/account-client':
-        specifier: 1.0.38
-        version: 1.0.38
+        specifier: 1.0.67
+        version: 1.0.67
       '@hallelujahhomechurch/donation-client':
         specifier: 1.0.37
         version: 1.0.37
@@ -291,11 +291,11 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@hallelujahhomechurch/account-client@1.0.38':
-    resolution: {integrity: sha512-jpzHovC8TPE2V6E+D1LPRxxp9kAK1F1PzyXymy/GeUeLXE6MGPMbmS2iyXmbQdnGS+oKRnzGAz986rJiOBf2Ig==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.38/d44d4bd20475e5a4a0b5b58b764834bbd1617165}
-
   '@hallelujahhomechurch/account-client@1.0.62':
     resolution: {integrity: sha512-2gA65fgD4CwRTFh2XPtolflN5KtMYCRpr1lEbE4mSPMYlEi+dfYVZvfPOKyRbswQRdn7q32uqtsbofahAm7zeQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.62/aeca4b7614fdf388ebb6c6298c64c70414c4d737}
+
+  '@hallelujahhomechurch/account-client@1.0.67':
+    resolution: {integrity: sha512-PzCF5mc0EDvmi8J3rP0Oy76sdQR3lX9gb7DIqZkYngHV/gCZmViM1AZIhnf0Nnzmym8c9K13aajlOwXOAsjVIQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/account-client/1.0.67/b6e8e917a387a1f7e4b2a4f24304a6999e9fa20c}
 
   '@hallelujahhomechurch/donation-client@1.0.37':
     resolution: {integrity: sha512-7IbfouX0ca1Ac4GgBB55YO3NH1/Xy4KT6TcigUzWs9SeTJ3juTOy3RU/VR3xB3eD0/o99oij20SLEJHxgJXNYw==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/donation-client/1.0.37/79deb09e81e528579cf0f086d9a7c139a2562e08}
@@ -2154,9 +2154,9 @@ snapshots:
   '@floating-ui/utils@0.2.12':
     optional: true
 
-  '@hallelujahhomechurch/account-client@1.0.38': {}
-
   '@hallelujahhomechurch/account-client@1.0.62': {}
+
+  '@hallelujahhomechurch/account-client@1.0.67': {}
 
   '@hallelujahhomechurch/donation-client@1.0.37':
     dependencies:
