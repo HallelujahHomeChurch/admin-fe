@@ -7,8 +7,8 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
-const api={listBroadcasts:vi.fn(),getBroadcastCoverContent:vi.fn()}
-beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api.listBroadcasts.mockResolvedValue({items:[],nextCursor:null});vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
+const api={listBroadcasts:vi.fn(),getBroadcastCoverContent:vi.fn(),listRecordingCovers:vi.fn(),getRecordingCoverContent:vi.fn()}
+beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api.listRecordingCovers.mockResolvedValue({items:[],selectedCoverId:null});api.listBroadcasts.mockResolvedValue({items:[],nextCursor:null});vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
 function show(){const router=createMemoryRouter([{path:'/content/broadcasts',element:<LocaleProvider><BroadcastListPage/></LocaleProvider>},{path:'/content/studio/:mode',element:<p>Studio</p>}],{initialEntries:['/content/broadcasts']});render(<RouterProvider router={router}/>);return router}
 it('lists archived live events with the same URL and sends reuse to the scheduled editor',async()=>{
  api.listBroadcasts.mockResolvedValue({items:[{recordingId:'old',title:'Last service',description:'Welcome',scheduledAt:null,phase:'archived'}],nextCursor:null})
@@ -38,7 +38,7 @@ it('presents replay status and explicitly labels available dates without inventi
 it('loads ready thumbnails through the authenticated cover API',async()=>{
  const create=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:replay');const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})
  api.getBroadcastCoverContent.mockResolvedValue(new Blob(['cover'],{type:'image/jpeg'}))
- api.listBroadcasts.mockResolvedValue({items:[{recordingId:'replay',title:'Covered replay',phase:'archived',cover:{coverState:'ready',revision:1}}],nextCursor:null})
+ api.listBroadcasts.mockResolvedValue({items:[{recordingId:'replay',title:'Covered replay',phase:'processing',cover:{coverState:'ready',revision:1}}],nextCursor:null})
  const router=show();await waitFor(()=>expect(document.querySelector('.studio-replay-thumbnail img')).toHaveAttribute('src','blob:replay'));expect(api.getBroadcastCoverContent).toHaveBeenCalledWith('replay',undefined,expect.any(AbortSignal))
  await router.navigate('/content/studio/direct');await waitFor(()=>expect(revoke).toHaveBeenCalledWith('blob:replay'));create.mockRestore();revoke.mockRestore()
 })
@@ -48,7 +48,7 @@ it('recovers a replay thumbnail after a transient missing-cover response',async(
  const create=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:recovered');const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})
  try{
   api.getBroadcastCoverContent.mockReset().mockRejectedValueOnce(new CmsApiError(404,'broadcast_not_found','Pending')).mockResolvedValue(new Blob(['cover'],{type:'image/jpeg'}))
-  api.listBroadcasts.mockResolvedValue({items:[{recordingId:'retry',title:'Retry replay',phase:'archived',cover:{coverState:'ready',revision:1}}],nextCursor:null})
+  api.listBroadcasts.mockResolvedValue({items:[{recordingId:'retry',title:'Retry replay',phase:'processing',cover:{coverState:'ready',revision:1}}],nextCursor:null})
   const router=show();await act(()=>vi.advanceTimersByTimeAsync(0))
   expect(document.querySelector('.studio-replay-thumbnail img')).toBeNull()
   await act(()=>vi.advanceTimersByTimeAsync(5000))
