@@ -57,7 +57,12 @@ No runtime changes made in this audit. Old direct publication recovery and deplo
 - Stream tabs: Settings, Analytics, Health; no Comments, raw capture IDs or internal reasons. Analytics empty state is explicit.
 - Frame geometry: at viewport widths 1280/1440/1920, waiting frames measured 973×547.3125, 1133×637.3125, 1613×907.3125 respectively (exact 16:9), no document horizontal overflow. Dark/light screenshots inspected.
 - Independent review found definitive-save-rejection lock and unchanged pending-cover blocking. Fixed and covered by focused regressions, including pending→ready prop updates without marking draft dirty.
-- Full local suite: 120 files / 1224 tests passed. Build and lint passed. Package candidate and production release checks are recorded separately in handoff.
+- Full local suite: 120 files / 1225 tests passed. Build and lint passed. Package candidate and production release checks are recorded separately in handoff.
 
 Limits: local mocks do not prove OBS preview decoding or backend concurrency; preserve existing backend exclusivity tests and Windows acceptance. Dates absent from the frozen BroadcastView are shown unavailable rather than fabricated. Published/scheduled timestamps are labelled by their actual meaning.
 - Additional browser-only local fixture exercised processing, archived and failed control-room renders: all retained 16:9; archive links to the same recording ID. No production fixture/state changed. Actual decoding remains Windows evidence.
+
+- Preview-access failure was also rendered through the real component using a local-only fixture: frame remained 16:9; loading and retry text stay within the frame. Video is absolutely contained so recovery controls cannot change its geometry.
+- Switching direct → scheduled now refreshes key names/revisions; regression covers a key renamed in the control room before opening the scheduling form.
+
+- Replay library thumbnails now reuse the existing authenticated JPEG preview with bounded transient-error recovery and object URL cleanup; regression covers temporary 404 → successful retry. Focused preview/list suite: 25 tests passed; build/lint passed.

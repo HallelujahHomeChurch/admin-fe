@@ -1,6 +1,7 @@
-import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {beforeEach,expect,it,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider} from 'react-router-dom'
+import {CmsApiError} from '../../lib/cms-api'
 import {BroadcastListPage} from './BroadcastListPage'
 import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
@@ -40,4 +41,20 @@ it('loads ready thumbnails through the authenticated cover API',async()=>{
  api.listBroadcasts.mockResolvedValue({items:[{recordingId:'replay',title:'Covered replay',phase:'archived',cover:{coverState:'ready',revision:1}}],nextCursor:null})
  const router=show();await waitFor(()=>expect(document.querySelector('.studio-replay-thumbnail img')).toHaveAttribute('src','blob:replay'));expect(api.getBroadcastCoverContent).toHaveBeenCalledWith('replay',undefined,expect.any(AbortSignal))
  await router.navigate('/content/studio/direct');await waitFor(()=>expect(revoke).toHaveBeenCalledWith('blob:replay'));create.mockRestore();revoke.mockRestore()
+})
+
+it('recovers a replay thumbnail after a transient missing-cover response',async()=>{
+ vi.useFakeTimers()
+ const create=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:recovered');const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})
+ try{
+  api.getBroadcastCoverContent.mockReset().mockRejectedValueOnce(new CmsApiError(404,'broadcast_not_found','Pending')).mockResolvedValue(new Blob(['cover'],{type:'image/jpeg'}))
+  api.listBroadcasts.mockResolvedValue({items:[{recordingId:'retry',title:'Retry replay',phase:'archived',cover:{coverState:'ready',revision:1}}],nextCursor:null})
+  const router=show();await act(()=>vi.advanceTimersByTimeAsync(0))
+  expect(document.querySelector('.studio-replay-thumbnail img')).toBeNull()
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  expect(document.querySelector('.studio-replay-thumbnail img')).toHaveAttribute('src','blob:recovered')
+  expect(api.getBroadcastCoverContent).toHaveBeenCalledTimes(2)
+  await act(()=>router.navigate('/content/studio/direct'))
+  expect(revoke).toHaveBeenCalledWith('blob:recovered')
+ }finally{vi.useRealTimers();create.mockRestore();revoke.mockRestore()}
 })
