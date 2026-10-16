@@ -81,6 +81,20 @@ export type ManagedContentTicketBatch = {
   unavailableItemIds: string[]
 }
 
+export const syncStates = ['received', 'processing', 'awaiting_scan', 'published', 'failed', 'cancelled', 'tombstoned'] as const
+export type SyncState = typeof syncStates[number]
+export type SyncFailure = 'source_unavailable' | 'rejected' | 'needs_review' | 'temporarily_unavailable'
+export type MediaSyncStatusPage = {
+  from: string
+  until: string
+  counts: Record<SyncState, number>
+  totalReceived: number
+  lastPublishedAt: string | null
+  items: { workId: string; mediaKind: 'image' | 'video' | 'audio' | 'file'; status: SyncState; receivedAt: string; updatedAt: string; failure: SyncFailure | null }[]
+  cursor?: string
+  hasMore: boolean
+}
+
 export class MediaSyncApi {
   private readonly baseUrl: string
   private readonly accountApiBaseUrl: string
@@ -101,6 +115,13 @@ export class MediaSyncApi {
     this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
     this.getAccessToken = options.getAccessToken
     this.refreshAccessToken = options.refreshAccessToken
+  }
+
+  async collectionStatus(collectionId: string, input: { from: string; until: string; cursor?: string; signal?: AbortSignal }): Promise<MediaSyncStatusPage> {
+    const query = new URLSearchParams({ from: input.from, until: input.until, limit: '25' })
+    if (input.cursor) query.set('cursor', input.cursor)
+    const value = await this.request<unknown>(`/line/media-sync/collections/${encodeURIComponent(requireOpaqueId(collectionId))}/status?${query}`, { signal: input.signal })
+    return requireStatusPage(value, input)
   }
 
   async listCollections(input: { cursor?: string; limit?: number } = {}) {
@@ -391,4 +412,19 @@ function invalidRequest() {
 
 function invalidResponse() {
   return new ApiError(502, 'Invalid media response.', 'invalid_response')
+}
+
+function requireStatusPage(value: unknown, window: { from: string; until: string }): MediaSyncStatusPage {
+  if (!isExactRecord(value, ['from', 'until', 'counts', 'totalReceived', 'lastPublishedAt', 'items', 'hasMore'], ['cursor']) || value.from !== window.from || value.until !== window.until || !isExactRecord(value.counts, [...syncStates]) || !Array.isArray(value.items) || value.items.length > 25 || typeof value.hasMore !== 'boolean' || (value.hasMore ? !isCursor(value.cursor) : value.cursor !== undefined) || (value.lastPublishedAt !== null && !isDate(value.lastPublishedAt))) throw invalidResponse()
+  const counts = value.counts
+  if (syncStates.some(state => !isNonNegativeInteger(counts[state])) || !isNonNegativeInteger(value.totalReceived) || syncStates.reduce((total, state) => total + Number(counts[state]), 0) !== value.totalReceived) throw invalidResponse()
+  const seen = new Set<string>()
+  for (const item of value.items) {
+    if (!isExactRecord(item, ['workId', 'mediaKind', 'status', 'receivedAt', 'updatedAt', 'failure']) || !isOpaqueId(item.workId) || seen.has(item.workId) || !['image', 'video', 'audio', 'file'].includes(String(item.mediaKind)) || !syncStates.includes(item.status as SyncState) || !isDate(item.receivedAt) || !isDate(item.updatedAt) || (item.failure !== null && !['source_unavailable', 'rejected', 'needs_review', 'temporarily_unavailable'].includes(String(item.failure)))) throw invalidResponse()
+    seen.add(item.workId)
+  }
+  return value as MediaSyncStatusPage
+}
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }

@@ -3,6 +3,69 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { getAdminLocaleCookie, getInitialAdminUiLocale, type AdminUiLocale } from './preferences'
 
+const syncMessages = {
+  "zh-Hant": {
+    "syncStatus": "同步狀態",
+    "syncWindow": "近 24 小時收到的媒體；不是 LINE 分享批次總數。",
+    "syncReceived": "已收到",
+    "syncLastPublished": "最後發布時間",
+    "syncRefresh": "重新整理",
+    "syncMore": "下一頁",
+    "syncError": "無法取得同步狀態，請稍後重新整理。",
+    "sync_received": "已收到",
+    "sync_processing": "處理中",
+    "sync_awaiting_scan": "掃描中",
+    "sync_published": "已發布",
+    "sync_failed": "失敗",
+    "sync_cancelled": "已取消",
+    "sync_tombstoned": "已收回",
+    "sync_source_unavailable": "來源已無法取得，請重新分享。",
+    "sync_rejected": "檔案未通過檢查或處理。",
+    "sync_needs_review": "發布結果待確認，請聯絡管理同工。",
+    "sync_temporarily_unavailable": "處理未完成，請稍後確認。"
+  },
+  "zh-Hans": {
+    "syncStatus": "同步状态",
+    "syncWindow": "近 24 小时收到的媒体；不是 LINE 分享批次总数。",
+    "syncReceived": "已收到",
+    "syncLastPublished": "最后发布时间",
+    "syncRefresh": "重新整理",
+    "syncMore": "下一页",
+    "syncError": "无法取得同步状态，请稍后重新整理。",
+    "sync_received": "已收到",
+    "sync_processing": "处理中",
+    "sync_awaiting_scan": "扫描中",
+    "sync_published": "已发布",
+    "sync_failed": "失败",
+    "sync_cancelled": "已取消",
+    "sync_tombstoned": "已收回",
+    "sync_source_unavailable": "来源已无法取得，请重新分享。",
+    "sync_rejected": "文件未通过检查或处理。",
+    "sync_needs_review": "发布结果待确认，请联系管理同工。",
+    "sync_temporarily_unavailable": "处理未完成，请稍后确认。"
+  },
+  "en": {
+    "syncStatus": "Sync status",
+    "syncWindow": "Media received in the last 24 hours; not a LINE sharing batch total.",
+    "syncReceived": "Received",
+    "syncLastPublished": "Last published",
+    "syncRefresh": "Refresh",
+    "syncMore": "Next page",
+    "syncError": "Sync status is unavailable. Please refresh later.",
+    "sync_received": "Received",
+    "sync_processing": "Processing",
+    "sync_awaiting_scan": "Scanning",
+    "sync_published": "Published",
+    "sync_failed": "Failed",
+    "sync_cancelled": "Cancelled",
+    "sync_tombstoned": "Withdrawn",
+    "sync_source_unavailable": "The source is unavailable. Please share it again.",
+    "sync_rejected": "The file did not pass validation or processing.",
+    "sync_needs_review": "Publication needs verification. Contact an administrator.",
+    "sync_temporarily_unavailable": "Processing is incomplete. Check again later."
+  }
+} as const
+
 const statementMessages = {
   "zh-Hant": {
     "churchStatement": "教會聲明",
@@ -103,6 +166,7 @@ const messages = {
   'zh-Hant': {
     donationSandbox: '奉獻付款 Sandbox',
     ...statementMessages['zh-Hant'],
+    ...syncMessages['zh-Hant'],
     ...operationsMessages['zh-Hant'],
     ...commonActionMessages['zh-Hant'],
     brand: 'HHC 管理中心',
@@ -799,6 +863,7 @@ const messages = {
   },
   'zh-Hans': {
     ...statementMessages['zh-Hans'],
+    ...syncMessages['zh-Hans'],
     donationSandbox: '奉献付款 Sandbox',
     ...operationsMessages['zh-Hans'],
     ...commonActionMessages['zh-Hans'],
@@ -1496,6 +1561,7 @@ const messages = {
   },
   en: {
     ...statementMessages['en'],
+    ...syncMessages['en'],
     donationSandbox: 'Donation payment Sandbox',
     ...operationsMessages.en,
     ...commonActionMessages.en,

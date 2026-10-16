@@ -15,7 +15,7 @@ const refreshAccessToken = vi.fn(async () => {
   return currentAccessToken
 })
 const operationsApi = {
-  listMeetings: vi.fn().mockResolvedValue([]),
+  listMeetingBindingSummaries: vi.fn().mockResolvedValue([]),
   listPublicMeetings: vi.fn().mockResolvedValue([]),
   getMeeting: vi.fn(),
 }
@@ -64,10 +64,11 @@ describe('MediaSyncPage', () => {
   beforeEach(() => {
     currentAccessToken = 'access-token'
     refreshAccessToken.mockClear()
-    operationsApi.listMeetings.mockReset().mockResolvedValue([])
+    operationsApi.listMeetingBindingSummaries.mockReset().mockResolvedValue([])
     operationsApi.listPublicMeetings.mockReset().mockResolvedValue([])
     operationsApi.getMeeting.mockReset()
     vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
+    vi.spyOn(MediaSyncApi.prototype, 'collectionStatus').mockImplementation(async (_id, input) => ({ from: input.from, until: input.until, counts: { received: 0, processing: 0, awaiting_scan: 0, published: 0, failed: 0, cancelled: 0, tombstoned: 0 }, totalReceived: 0, lastPublishedAt: null, items: [], hasMore: false }))
   })
 
   afterEach(() => {
@@ -119,7 +120,7 @@ describe('MediaSyncPage', () => {
 
   it('shows compact linked meetings and one collection quick sync window', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ collections: [{ collection: collection('collection-1', 'Sunday media'), acls: [], binding: null }], hasMore: false })))
-    operationsApi.listMeetings.mockResolvedValue([{ id: 'meeting-1', key: 'sunday', name: 'Sunday Service' }])
+    operationsApi.listMeetingBindingSummaries.mockResolvedValue([{ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', status: 'active', version: 1, collectionIds: ['collection-1'], nextOccurrence: { startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T03:00:00Z', status: 'scheduled' } }])
     operationsApi.getMeeting.mockResolvedValue({ id: 'meeting-1', key: 'sunday', name: 'Sunday Service', collectionIds: ['collection-1'], status: 'active', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T04:00:00Z', status: 'scheduled' } })
     operationsApi.listPublicMeetings.mockResolvedValue([{ key: 'sunday', nextOccurrence: { startsAt: '2026-09-06T02:00:00Z' } }])
 
@@ -517,7 +518,7 @@ describe('MediaSyncPage', () => {
     }))
 
     renderPage('/operations/media-sync/collection-1')
-    const aclList = await screen.findByRole('list')
+    const aclList = await screen.findByRole('list', { name: 'mediaSyncAcl' })
     await waitFor(() => expect(within(aclList).getByText('Ada Lovelace')).toBeInTheDocument())
     expect(within(aclList).queryByText('ada@example.com')).not.toBeInTheDocument()
     expect(within(aclList).queryByText(userId)).not.toBeInTheDocument()
@@ -718,10 +719,10 @@ describe('MediaSyncPage', () => {
     })
 
     renderPage('/operations/media-sync/collection-1')
-    await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'mediaSyncAcl' })).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'revoke mediaSyncUnavailableSubject' }))
     await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
-    expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'mediaSyncAcl' })).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument()
     await act(async () => resolveRevoke())
     expect(await screen.findByText('mediaSyncNoAcl')).toBeInTheDocument()
     expect(screen.queryByText('mediaSyncUnavailableSubject')).not.toBeInTheDocument()
@@ -756,11 +757,11 @@ describe('MediaSyncPage', () => {
     })
 
     renderPage('/operations/media-sync/collection-1')
-    await waitFor(() => expect(within(screen.getByRole('list')).getByText('Ada Lovelace')).toBeInTheDocument())
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'mediaSyncAcl' })).getByText('Ada Lovelace')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'revoke Grace Hopper' }))
     await userEvent.click(screen.getByRole('button', { name: 'revoke' }))
 
-    await waitFor(() => expect(within(screen.getByRole('list')).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'mediaSyncAcl' })).getByText('mediaSyncUnavailableSubject')).toBeInTheDocument())
     expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument()
   })
 

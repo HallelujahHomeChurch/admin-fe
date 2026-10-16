@@ -7,10 +7,10 @@ import { useAuth } from '../../auth/auth-context'
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ messages: new Proxy({}, { get: (_, key) => String(key) }) }) }))
 const meeting = { id: 'm1', name: 'Sunday', version: 3, collectionIds: ['other'], status: 'active', nextOccurrence: { startsAt: '2026-10-11T02:00:00Z', endsAt: '2026-10-11T04:00:00Z', status: 'scheduled' } }
-const api = { listMeetings: vi.fn(), getMeeting: vi.fn(), replaceMeetingCollectionBindings: vi.fn() }
+const api = { listMeetingBindingSummaries: vi.fn(), getMeeting: vi.fn(), replaceMeetingCollectionBindings: vi.fn() }
 beforeEach(() => {
   vi.resetAllMocks()
-  api.listMeetings.mockResolvedValue([meeting])
+  api.listMeetingBindingSummaries.mockResolvedValue([meeting])
   api.getMeeting.mockResolvedValue(meeting)
   api.replaceMeetingCollectionBindings.mockResolvedValue({ ...meeting, version: 4, collectionIds: ['other', 'current'] })
   vi.mocked(useAuth).mockReturnValue({ operationsApi: api, profile: { permissions: ['operations:meetings:write'] }, operationsAccess: { status: 'unavailable' } } as never)
@@ -43,7 +43,7 @@ it('does not allow binding edits without meeting write access', async () => {
 })
 it('limits scoped managers to their unit and descendants', async () => {
   vi.mocked(useAuth).mockReturnValue({ operationsApi: api, profile: { permissions: ['operations:meetings:read'] }, operationsAccess: { status: 'available', snapshot: { orgRoles: [{ role: 'meeting_manager', orgUnit: { id: 'unit-a' } }] } } } as never)
-  api.listMeetings.mockResolvedValue([{...meeting, churchUnitId:'unit-b'}, {...meeting,id:'m2',name:'Child',churchUnitId:'child-a'}])
+  api.listMeetingBindingSummaries.mockResolvedValue([{...meeting, churchUnitId:'unit-b'}, {...meeting,id:'m2',name:'Child',churchUnitId:'child-a'}])
   api.getMeeting.mockImplementation(async (id: string) => ({...meeting, id, name: id === 'm1' ? 'Sunday' : 'Child', churchUnitId: id === 'm1' ? 'unit-b' : 'child-a'}))
   Object.assign(api, { getOperationOptions: vi.fn().mockResolvedValue({orgUnits:[{id:'unit-a'}, {id:'unit-b'}, {id:'child-a',parentId:'unit-a'}]}) })
   render(<MemoryRouter><MeetingBindings collectionId="current" /></MemoryRouter>)
@@ -54,8 +54,8 @@ it('limits scoped managers to their unit and descendants', async () => {
 
 it('searches a dropdown, keeps compact name-only chips and shows one folder window', async () => {
   const later = { ...meeting, id: 'm2', name: 'Evening', collectionIds: ['current'], nextOccurrence: { ...meeting.nextOccurrence, startsAt: '2026-10-11T12:00:00Z', endsAt: '2026-10-11T14:00:00Z' } }
-  api.listMeetings.mockResolvedValue([meeting, later])
-  api.getMeeting.mockImplementation(async (id: string) => id === 'm2' ? later : { ...meeting, collectionIds: ['current'] })
+  api.listMeetingBindingSummaries.mockResolvedValue([meeting, later])
+  api.listMeetingBindingSummaries.mockResolvedValue([{ ...meeting, collectionIds: ['current'] }, later])
   render(<MemoryRouter><MeetingBindings collectionId="current" /></MemoryRouter>)
   const remove = await screen.findByRole('button', { name: 'remove Sunday' })
   expect(remove.closest('li')).toHaveTextContent(/^Sunday$/)
@@ -75,8 +75,25 @@ it('does not use unlinked, paused or cancelled meetings for the folder hint', as
     { ...meeting, id: 'paused', status: 'paused', collectionIds: ['current'] },
     { ...meeting, id: 'cancelled', collectionIds: ['current'], nextOccurrence: { ...meeting.nextOccurrence, status: 'cancelled' } },
   ]
-  api.listMeetings.mockResolvedValue(items)
+  api.listMeetingBindingSummaries.mockResolvedValue(items)
   api.getMeeting.mockImplementation(async (id: string) => items.find((item) => item.id === id))
   render(<MemoryRouter><MeetingBindings collectionId="current" /></MemoryRouter>)
   expect(await screen.findByText(/mediaSyncQuickWindow/)).toHaveTextContent('mediaSyncQuickWindow: —')
+})
+
+it('loads all meeting summaries without fetching every detail', async () => {
+  api.listMeetingBindingSummaries.mockResolvedValue(Array.from({ length: 100 }, (_, index) => ({ ...meeting, id: `m${index}`, name: `Meeting ${index}` })))
+  render(<MemoryRouter><MeetingBindings collectionId="current" /></MemoryRouter>)
+  await screen.findByRole('button', { name: 'meetings: meetings' })
+  expect(api.listMeetingBindingSummaries).toHaveBeenCalledOnce()
+  expect(api.getMeeting).not.toHaveBeenCalled()
+})
+it('keeps valid meetings visible when one projection is unavailable', async () => {
+  api.listMeetingBindingSummaries.mockResolvedValue([{ ...meeting, collectionIds: ['current'] }, { ...meeting, id: 'missing', name: 'Missing', collectionIds: undefined }])
+  render(<MemoryRouter><MeetingBindings collectionId="current" /></MemoryRouter>)
+  expect(await screen.findByRole('button', { name: 'remove Sunday' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('loadMeetingsError')
+  await userEvent.click(screen.getByRole('button', { name: 'meetings: meetings' }))
+  expect(await screen.findByRole('option', { name: 'Missing' })).toHaveAttribute('aria-disabled', 'true')
+  expect(api.getMeeting).not.toHaveBeenCalled()
 })

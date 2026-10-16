@@ -281,3 +281,18 @@ function json(body: unknown, status = 200) {
 function futureIso() {
   return new Date(Date.now() + 60_000).toISOString()
 }
+
+it('validates synchronization counts and window before exposing a read-only status response', async () => {
+  const window = { from: '2026-10-15T00:00:00.000Z', until: '2026-10-16T00:00:00.000Z' }
+  const data = { ...window, counts: { received: 0, processing: 0, awaiting_scan: 10, published: 40, failed: 10, cancelled: 0, tombstoned: 0 }, totalReceived: 60, lastPublishedAt: null, items: [], hasMore: false }
+  const fetcher = vi.fn().mockImplementation(async () => Response.json(data))
+  const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'synthetic-access' })
+  const controller = new AbortController()
+  await expect(api.collectionStatus('one', { ...window, signal: controller.signal })).resolves.toMatchObject({ totalReceived: 60 })
+  expect(fetcher.mock.calls).toHaveLength(1)
+  expect(fetcher.mock.calls[0]?.[0]).toContain('/line/media-sync/collections/one/status?')
+  fetcher.mockImplementation(async () => Response.json({ ...data, totalReceived: 61 }))
+  await expect(api.collectionStatus('one', window)).rejects.toThrow()
+  fetcher.mockImplementation(async () => Response.json({ ...data, from: '2026-10-14T00:00:00.000Z' }))
+  await expect(api.collectionStatus('one', window)).rejects.toThrow()
+})
