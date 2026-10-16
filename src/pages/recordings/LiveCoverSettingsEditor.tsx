@@ -84,8 +84,8 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,
   <Button variant="secondary" isPending={saving} isDisabled={disabled||!settings||!changed||working||saving||Boolean(pendingUpload)||choice.mode==='custom'&&!customReady} onPress={()=>void save()}>{t.save}</Button>
  </section>
 }
-export function LiveCoverPreview({api,scope,uploadId,selected,coverState,label}:{api:Api;scope:LiveCoverScope;uploadId?:string;selected:boolean;coverState?:string;label:string}){
- const [image,setImage]=useState<{api:Api;id:string;selected:boolean;url:string}|null>(null)
+export function LiveCoverPreview({api,scope,uploadId,selected,coverState,label}:{api:Pick<Api,'getLiveCoverContent'>;scope:LiveCoverScope;uploadId?:string;selected:boolean;coverState?:string;label:string}){
+ const [image,setImage]=useState<{api:Pick<Api,'getLiveCoverContent'>;id:string;selected:boolean;url:string}|null>(null)
  useEffect(()=>{if(!uploadId)return;const abort=new AbortController();let url='',timer=0,attempts=0
   const load=async()=>{
    attempts++

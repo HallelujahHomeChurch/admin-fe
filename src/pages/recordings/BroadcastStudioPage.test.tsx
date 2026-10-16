@@ -9,7 +9,7 @@ import {getAdminLocaleCookie} from '../../preferences/preferences'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BroadcastControlPage',()=>({BroadcastControlRoom:({recordingId}:{recordingId:string})=><p>Room {recordingId}</p>}))
 const source={id:'s1',name:'Main',configured:true,revision:3}
-const api={listStudioSources:vi.fn(),ensureDirectBroadcast:vi.fn(),createStudioSchedule:vi.fn(),listBroadcasts:vi.fn()}
+const api={listStudioSources:vi.fn(),ensureDirectBroadcast:vi.fn(),createStudioSchedule:vi.fn(),listBroadcasts:vi.fn(),getBroadcastCoverContent:vi.fn()}
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.resetAllMocks();api.listStudioSources.mockResolvedValue([source]);api.listBroadcasts.mockResolvedValue({items:[]});vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
 function show(mode:string){const router=createMemoryRouter([{path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>},{path:'/content/broadcasts/:id',element:<p>Created</p>}],{initialEntries:['/content/studio/'+mode]});render(<RouterProvider router={router}/>);return router}
 it('opens the current direct event without title or policy setup and retries an uncertain response with the same operation',async()=>{
@@ -20,7 +20,7 @@ it('opens the current direct event without title or policy setup and retries an 
 })
 it('creates a complete scheduled event without public policy toggles and preserves the intent after response loss',async()=>{
  api.createStudioSchedule.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValue({broadcast:{recordingId:'scheduled'}})
- const router=show('scheduled');fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));fireEvent.change(await screen.findByLabelText('Title'),{target:{value:'Sunday'}});expect(screen.getByRole('combobox')).toBeDisabled()
+ const router=show('scheduled');fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));fireEvent.change(await screen.findByLabelText('Title'),{target:{value:'Sunday'}});expect(screen.getByRole('combobox')).toBeEnabled()
  expect(screen.getByRole('button',{name:'Schedule stream'})).toBeDisabled();fireEvent.change(screen.getByLabelText('Scheduled time'),{target:{value:'2026-12-01T09:00'}})
  fireEvent.click(screen.getByRole('button',{name:'Schedule stream'}));await screen.findByRole('alert');expect(screen.getByLabelText('Title')).toHaveValue('Sunday');expect(screen.getByLabelText('Title')).toBeDisabled();expect(screen.getByRole('button',{name:'Start with new settings'})).toBeDisabled()
  fireEvent.click(screen.getByRole('button',{name:'Schedule stream'}));await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts/scheduled'))
@@ -44,4 +44,35 @@ it('uses horizontal mode tabs and a return link to the live library',async()=>{
  await waitFor(()=>expect(router.state.location.pathname).toBe('/content/studio/scheduled'))
  expect(screen.getByRole('tab',{name:'Scheduled'})).toHaveAttribute('aria-selected','true')
  expect(screen.queryByRole('navigation',{name:'Live control room'})).toBeNull()
+})
+
+it('lists scheduled events without keys and keeps key selection inside the form',async()=>{
+ api.listStudioSources.mockResolvedValue([])
+ api.listBroadcasts.mockResolvedValue({items:[{recordingId:'event',title:'Next service',scheduledAt:'2026-12-01T09:00:00Z',phase:'scheduled'}],nextCursor:null})
+ show('scheduled');await screen.findByRole('link',{name:'Next service'});expect(screen.queryByRole('combobox')).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Schedule stream'}));await screen.findByText('No stream keys yet');expect(screen.getByRole('button',{name:'Schedule stream'})).toBeDisabled()
+ fireEvent.click(screen.getByRole('button',{name:'Cancel'}));await screen.findByRole('link',{name:'Next service'})
+})
+it('shows history only for reuse and confirms discarding a cancelled draft',async()=>{
+ api.listBroadcasts.mockResolvedValue({items:[{recordingId:'old',title:'Old service',description:'Welcome',cover:{selection:{mode:'auto'}}}],nextCursor:null})
+ show('scheduled');fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));expect(screen.queryByLabelText('Previous stream')).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Reuse stream settings'}));await screen.findByLabelText('Previous stream');fireEvent.click(screen.getByRole('button',{name:'Copy selected settings'}));expect(screen.getByLabelText('Title')).toHaveValue('Old service')
+ fireEvent.click(screen.getByRole('button',{name:'Cancel'}));await screen.findByRole('alertdialog');fireEvent.click(screen.getByRole('button',{name:'Discard changes'}));await screen.findByText('No scheduled streams')
+})
+it('does not display an empty schedule list when loading fails',async()=>{
+ api.listBroadcasts.mockRejectedValue(new Error('unavailable'));show('scheduled');await screen.findByRole('alert');expect(screen.queryByText('No scheduled streams')).toBeNull()
+})
+it('defaults to automatic thumbnail and only shows upload when enabled',async()=>{
+ show('scheduled');fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));const toggle=screen.getByRole('switch',{name:'Upload custom thumbnail'});expect(toggle).not.toBeChecked();fireEvent.click(toggle);expect(toggle).toBeChecked();expect(screen.getByRole('button',{name:'Schedule stream'})).toBeDisabled()
+})
+
+it('keeps creation blocked when copying a custom thumbnail fails',async()=>{
+ api.listBroadcasts.mockResolvedValue({items:[{recordingId:'old',title:'Old service',description:'Welcome',cover:{selection:{mode:'custom',uploadId:'old-cover'}}}],nextCursor:null})
+ api.getBroadcastCoverContent.mockRejectedValue(new Error('unavailable'))
+ show('scheduled');fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));fireEvent.click(screen.getByRole('button',{name:'Reuse stream settings'}));await screen.findByLabelText('Previous stream');fireEvent.click(screen.getByRole('button',{name:'Copy selected settings'}));await screen.findByRole('alert')
+ fireEvent.change(screen.getByLabelText('Scheduled time'),{target:{value:'2026-12-01T09:00'}});expect(screen.getByRole('switch',{name:'Upload custom thumbnail'})).toBeChecked();expect(screen.getByRole('button',{name:'Schedule stream'})).toBeDisabled()
+})
+it('refreshes key names when switching from direct controls to scheduling',async()=>{
+ api.ensureDirectBroadcast.mockResolvedValue({recordingId:'existing'});show('direct');await screen.findByText('Room existing')
+ api.listStudioSources.mockResolvedValue([{...source,name:'Renamed',revision:4}]);fireEvent.click(screen.getByRole('tab',{name:'Scheduled'}));fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));expect(await screen.findByRole('option',{name:'Renamed'})).toBeInTheDocument();expect(screen.queryByRole('option',{name:'Main'})).toBeNull()
 })

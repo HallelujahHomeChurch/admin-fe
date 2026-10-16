@@ -1,0 +1,15 @@
+.studio-keys-dialog .studio-key-create,
+.studio-keys-dialog .studio-key-create > *,
+.studio-keys-dialog .studio-key-create input { width: 100%; }
+.studio-keys-dialog .studio-key-list { margin: 0; padding: 0; list-style: none; }
+.studio-keys-dialog .studio-key-list > li { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: 1rem 0; }
+.studio-keys-dialog .studio-key-list > li > div:first-child { min-width: 0; display: grid; gap: .35rem; }
+.studio-keys-dialog .studio-key-list strong,
+.studio-keys-dialog .studio-key-target a { overflow-wrap: anywhere; }
+.studio-keys-dialog .studio-key-row-actions { display: flex; align-items: center; gap: .25rem; flex-shrink: 0; }
+.studio-keys-dialog .studio-key-target { display: grid; gap: .25rem; font-size: .875rem; }
+.studio-keys-dialog .studio-key-suffix { font-size: .75rem; opacity: .7; }
+.studio-keys-dialog .studio-key-secret { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+@media (max-width: 480px) {
+ .studio-keys-dialog .studio-key-list > li { align-items: flex-start; flex-wrap: wrap; }
+}

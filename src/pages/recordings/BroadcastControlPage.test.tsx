@@ -218,5 +218,5 @@ it('keeps standalone scheduled control rooms on the same mode tabs with a visibl
  expect(screen.getByRole('link',{name:'Back to videos'})).toHaveAttribute('href','/content/broadcasts')
  expect(screen.getByRole('tab',{name:'Scheduled'})).toHaveAttribute('aria-selected','true')
  expect(screen.getByText('Replay duration：00:04:30')).toBeInTheDocument()
- fireEvent.click(screen.getByRole('tab',{name:'Stream health'}));expect(screen.getByText('Latest platform observations')).toBeInTheDocument();expect(screen.getByText(/Stream interrupted/)).toBeInTheDocument()
+ fireEvent.click(screen.getByRole('tab',{name:'Stream health'}));expect(screen.getByText('Stream activity')).toBeInTheDocument();expect(screen.getByText(/Stream interrupted/)).toBeInTheDocument()
 })

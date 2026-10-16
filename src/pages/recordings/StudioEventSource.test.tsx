@@ -18,5 +18,5 @@ it('does not infer idle or media signal from a failed source read',async()=>{api
 it('shows a prepared reservation without claiming received media',async()=>{api.listStudioSources.mockResolvedValue([{...source,targetRecordingId:'r1'}]);render(view());await screen.findByRole('button',{name:'Stream key: Main'});expect(screen.queryByText('Receiving')).toBeNull();expect(screen.queryByRole('button',{name:'Prepare stream'})).toBeNull()})
 
 it('blocks preparation while a key disclosure is pending',async()=>{
- api.revealStudioSourceKey.mockImplementation(()=>new Promise(()=>{}));render(view());await screen.findByRole('button',{name:'Stream key: Main'});fireEvent.click(screen.getByRole('button',{name:'Show key'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled());fireEvent.click(screen.getByRole('button',{name:'Prepare stream'}));expect(api.prepareStudioSource).not.toHaveBeenCalled();
+ api.revealStudioSourceKey.mockImplementation(()=>new Promise(()=>{}));render(view());await screen.findByRole('button',{name:'Stream key: Main'});fireEvent.click(screen.getByRole('button',{name:'Copy'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled());fireEvent.click(screen.getByRole('button',{name:'Prepare stream'}));expect(api.prepareStudioSource).not.toHaveBeenCalled();
 })
