@@ -12,7 +12,9 @@ describe('table sorting inventory', () => {
     const misses = tsxFiles(join(process.cwd(), 'src/pages')).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/<th(?=\s|>)[^>]*>/gu)]
       .filter(([tag]) => {
         const exclusion = tag.match(/data-sort-excluded="([^"]+)"/)?.[1]
-        return !exclusion || !allowedExclusions.has(exclusion)
+        // Email correction cursor pages retain the producer's verifiedAt/ID queue order.
+        const correctionQueue = file === join(process.cwd(), 'src/pages/DataRequestsPage.tsx') && exclusion === 'email-correction-queue-order'
+        return !correctionQueue && (!exclusion || !allowedExclusions.has(exclusion))
       })
       .map((match) => `${file.replace(`${process.cwd()}/`, '')}:${readFileSync(file, 'utf8').slice(0, match.index).split('\n').length}`))
     expect(misses).toEqual([])
