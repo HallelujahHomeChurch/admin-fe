@@ -1,15 +1,17 @@
 import type {StudioSource,StudioBroadcast} from '@hallelujahhomechurch/hhc-web-client'
 import {CmsApiError,type CmsApi} from './cms-api'
 import {mockBroadcasts} from './mock-broadcasts'
+const keys=new Map<string,string>()
 const sources=new Map<string,StudioSource>(),events=new Map<string,{sourceId:string;mode:'direct'|'scheduled'}>(),direct=new Map<string,string>()
 function get(id:string){const value=sources.get(id);if(!value)throw new CmsApiError(404,'broadcast_not_found','Source not found');return value}
 function check(id:string,revision:number|undefined){const s=get(id);if(s.revision!==revision)throw new CmsApiError(412,'broadcast_revision_conflict','Changed');return s}
 export const mockStudio={
+ revealStudioSourceKey:async(id:string)=>{get(id);const streamKey=keys.get(id);if(!streamKey)throw new CmsApiError(409,'stream_key_not_retained','Key not retained');return {streamKey}},
  listStudioSources:async()=>structuredClone([...sources.values()]),
- createStudioSource:async(input:Parameters<CmsApi['createStudioSource']>[0])=>{const id=crypto.randomUUID(),s:StudioSource={id,name:input.name??'Stream',revision:1,configured:true,suffix:input.streamKey?.slice(-4)??null,targetRecordingId:null,inputBusy:false,canRotate:true,directEnabled:false};sources.set(id,s);return structuredClone(s)},
+ createStudioSource:async(input:Parameters<CmsApi['createStudioSource']>[0])=>{const id=crypto.randomUUID(),s:StudioSource={id,name:input.name??'Stream',revision:1,configured:true,suffix:input.streamKey?.slice(-4)??null,targetRecordingId:null,inputBusy:false,canRotate:true,directEnabled:false};sources.set(id,s);keys.set(id,input.streamKey??'');return structuredClone(s)},
  renameStudioSource:async(id:string,input:Parameters<CmsApi['renameStudioSource']>[1])=>{const s=check(id,input.expectedRevision);s.name=input.name??s.name;s.revision++;return structuredClone(s)},
- deleteStudioSource:async(id:string,input:Parameters<CmsApi['deleteStudioSource']>[1])=>{const s=check(id,input.expectedRevision);if(s.inputBusy)throw new CmsApiError(409,'broadcast_source_busy','In use');sources.delete(id);return structuredClone(s)},
- setStudioSourceKey:async(id:string,input:Parameters<CmsApi['setStudioSourceKey']>[1])=>{const s=check(id,input.expectedRevision);if(s.inputBusy)throw new CmsApiError(409,'broadcast_source_busy','In use');s.suffix=input.streamKey?.slice(-4)??null;s.configured=true;s.revision++;return structuredClone(s)},
+ deleteStudioSource:async(id:string,input:Parameters<CmsApi['deleteStudioSource']>[1])=>{const s=check(id,input.expectedRevision);if(s.inputBusy)throw new CmsApiError(409,'broadcast_source_busy','In use');sources.delete(id);keys.delete(id);return structuredClone(s)},
+ setStudioSourceKey:async(id:string,input:Parameters<CmsApi['setStudioSourceKey']>[1])=>{const s=check(id,input.expectedRevision);if(s.inputBusy)throw new CmsApiError(409,'broadcast_source_busy','In use');s.suffix=input.streamKey?.slice(-4)??null;s.configured=true;keys.set(id,input.streamKey??'');s.revision++;return structuredClone(s)},
  ensureDirectBroadcast:async(id:string,input:Parameters<CmsApi['ensureDirectBroadcast']>[1])=>{
   const s=check(id,input.expectedRevision),prior=direct.get(id),previous=prior?await mockBroadcasts.getBroadcast(prior):null
   if(previous&&!['archived','cancelled','failed','processing'].includes(previous.phase))return previous

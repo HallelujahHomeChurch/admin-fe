@@ -261,6 +261,7 @@ export class CmsApi {
   createStudioSource(input:Parameters<HhcWebClient['createStudioSource']>[0],signal?:AbortSignal) {return this.client.createStudioSource(input,signal)}
   renameStudioSource(id:string,input:Parameters<HhcWebClient['renameStudioSource']>[1],signal?:AbortSignal) {return this.client.renameStudioSource(id,input,signal)}
   deleteStudioSource(id:string,input:Parameters<HhcWebClient['deleteStudioSource']>[1],signal?:AbortSignal) {return this.client.deleteStudioSource(id,input,signal)}
+  revealStudioSourceKey(id:string,signal?:AbortSignal) {return this.client.revealStudioSourceKey(id,signal)}
   setStudioSourceKey(id:string,input:Parameters<HhcWebClient['setStudioSourceKey']>[1],signal?:AbortSignal) {return this.client.setStudioSourceKey(id,input,signal)}
   ensureDirectBroadcast(id:string,input:Parameters<HhcWebClient['ensureDirectBroadcast']>[1],signal?:AbortSignal) {return this.client.ensureDirectBroadcast(id,input,signal)}
   prepareStudioSource(id:string,input:Parameters<HhcWebClient['prepareStudioSource']>[1],signal?:AbortSignal) {return this.client.prepareStudioSource(id,input,signal)}

@@ -15,21 +15,22 @@ import {studioLabels} from './studio-labels'
 
 export function BroadcastStudioPage(){
  const {mode='direct'}=useParams(),navigate=useNavigate(),{cmsApi,profile}=useAuth(),{locale}=useLocale(),t=studioLabels[locale]
+ const [params]=useSearchParams()
  const [keyBusy,setKeyBusy]=useState(false)
  const [childDirty,setChildDirty]=useState(false)
  const [sources,setSources]=useState<StudioSource[]>([]),[selected,setSelected]=useState(''),[error,setError]=useState(false),[reload,setReload]=useState(0)
- useEffect(()=>{const c=new AbortController();void cmsApi.listStudioSources(c.signal).then(v=>{if(c.signal.aborted)return;setSources(v);setSelected(old=>v.some(s=>s.id===old)?old:v.find(s=>s.configured)?.id??'');setError(false)}).catch(()=>{if(!c.signal.aborted)setError(true)});return()=>c.abort()},[cmsApi,reload])
+ useEffect(()=>{const c=new AbortController();void cmsApi.listStudioSources(c.signal).then(v=>{if(c.signal.aborted)return;setSources(v);setSelected(old=>v.some(s=>s.id===old)?old:v.find(s=>s.id===params.get('source')&&s.configured)?.id??v.find(s=>s.configured)?.id??'');setError(false)}).catch(()=>{if(!c.signal.aborted)setError(true)});return()=>c.abort()},[cmsApi,reload,params])
  if(!['direct','scheduled'].includes(mode))return <Navigate to="/content/studio/direct" replace/>
  const source=sources.find(s=>s.id===selected),canPublish=hasPermission(profile,'cms:recordings:write')&&hasPermission(profile,'cms:recordings:publish')
  const content=<div className="studio-content">
  {error?<p role="alert" className="error-notice">{t.error}</p>:null}
- <div className="studio-source-selector"><label>{t.selectKey} <select value={selected} onChange={e=>setSelected(e.target.value)} disabled={!canPublish||childDirty||keyBusy}><option value="">{t.selectKey}</option>{sources.filter(s=>s.configured).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><Button variant="tertiary" onPress={()=>setReload(v=>v+1)}>{t.retry}</Button></div>
+ {mode==='scheduled'?<div className="studio-source-selector"><label>{t.selectKey} <select value={selected} onChange={e=>setSelected(e.target.value)} disabled={!canPublish||childDirty||keyBusy}><option value="">{t.selectKey}</option>{sources.filter(s=>s.configured).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><Button variant="tertiary" onPress={()=>setReload(v=>v+1)}>{t.retry}</Button></div>:null}
  {!sources.length?<p>{t.empty}</p>:null}
- {source&&canPublish?(mode==='scheduled'?<StudioScheduled key={source.id} source={source} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>:<StudioDirect key={source.id} source={source} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>):<StudioNavigationGuard busy={keyBusy}/>}
+ {source&&canPublish?(mode==='scheduled'?<StudioScheduled key={source.id} source={source} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>:<StudioDirect key={source.id} source={source} onSelectSource={setSelected} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>):<StudioNavigationGuard busy={keyBusy}/>}
  </div>
- return <section className="page-stack"><header className="list-toolbar"><div className="studio-heading"><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{t.back}</Link><h1>{t.studio}</h1></div><StudioSourceSettings onBusyChange={setKeyBusy} onChanged={()=>setReload(v=>v+1)}/></header><Tabs label={t.studio} selectedKey={mode} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:t.direct,content:mode==='direct'?content:null},{id:'scheduled',label:t.scheduled,content:mode==='scheduled'?content:null}]}/></section>
+ return <section className="page-stack"><header className="list-toolbar"><div className="studio-heading"><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{t.back}</Link><h1>{t.studio}</h1></div><StudioSourceSettings trigger={open=>!source?<Button variant="secondary" onPress={()=>open(true)}>{t.newKey}</Button>:null} onBusyChange={setKeyBusy} onChanged={()=>setReload(v=>v+1)}/></header><Tabs label={t.studio} selectedKey={mode} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:t.direct,content:mode==='direct'?content:null},{id:'scheduled',label:t.scheduled,content:mode==='scheduled'?content:null}]}/></section>
 }
-function StudioDirect({source,onDirtyChange,navigationBusy}:{source:StudioSource;onDirtyChange:(v:boolean)=>void;navigationBusy:boolean}){
+function StudioDirect({source,onDirtyChange,navigationBusy,onSelectSource}:{onSelectSource:(id:string)=>void;source:StudioSource;onDirtyChange:(v:boolean)=>void;navigationBusy:boolean}){
  const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale]
  const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0)
  const intent=useRef({operationKey:crypto.randomUUID(),expectedRevision:source.revision}),conflicted=useRef(false)
@@ -39,7 +40,7 @@ function StudioDirect({source,onDirtyChange,navigationBusy}:{source:StudioSource
    const value=await cmsApi.ensureDirectBroadcast(source.id,intent.current,c.signal);if(!c.signal.aborted){setBroadcast(value);setError('')}
   }catch(e){if(!c.signal.aborted){conflicted.current=e instanceof HhcWebApiError&&[409,412].includes(e.status);setError(conflicted.current?t.conflict:t.error)}}
  };void load();return()=>c.abort()},[cmsApi,source.id,retry,t.conflict,t.error])
- if(broadcast)return <BroadcastControlRoom key={broadcast.recordingId} recordingId={broadcast.recordingId} onDirtyChange={onDirtyChange} navigationBusy={navigationBusy}/>
+ if(broadcast)return <BroadcastControlRoom key={broadcast.recordingId} recordingId={broadcast.recordingId} onSelectSource={onSelectSource} onDirtyChange={onDirtyChange} navigationBusy={navigationBusy}/>
  return <div role={error?'alert':'status'}><StudioNavigationGuard busy={navigationBusy}/>{error||t.loading}{error?<Button onPress={()=>setRetry(v=>v+1)}>{t.retry}</Button>:null}</div>
 }
 function StudioScheduled({source,onDirtyChange,navigationBusy}:{source:StudioSource;onDirtyChange:(v:boolean)=>void;navigationBusy:boolean}){

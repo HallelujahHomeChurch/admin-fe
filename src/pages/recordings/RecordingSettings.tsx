@@ -54,7 +54,7 @@ export function RecordingSettings({onSaved,onDirtyChange,confirmDiscard,overflow
   }finally{setBusy(false)}
  }
  return <>
-  {overflow?<Menu label={locale==='en'?'More video options':'更多影音選項'} trigger={<Button variant="tertiary" aria-label={locale==='en'?'More video options':'更多影音選項'}>⋯</Button>} items={[{id:'retention',label:t.title}]} onAction={()=>setOpen(true)}/>:<Button variant="secondary" onPress={()=>setOpen(true)}>{t.title}</Button>}
+  {overflow?<Menu label={locale==='en'?'More video options':'更多影音選項'} trigger={<Button variant="tertiary" aria-label={locale==='en'?'More video options':'更多影音選項'}>⋯</Button>} items={[{id:'retention',label:t.title}]} onAction={()=>setOpen(true)}/>:<Button variant="secondary" onPress={()=>setOpen(true)}>{locale==='en'?'Settings':locale==='zh-Hans'?'设置':'設定'}</Button>}
   <Modal isOpen={open} onOpenChange={value=>{if(!busy){if(value)setOpen(true);else close()}}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
    <Modal.Header><Modal.Heading>{t.title}</Modal.Heading></Modal.Header>
    <Modal.Body className="modal-form-grid">

@@ -99,6 +99,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
             </a>
           )}
           <HeaderSearch />
+          <div id="studio-header-actions" />
           <AccountMenu
             labels={{
               menu: messages.accountMenu,

@@ -16,3 +16,16 @@ it('lists archived live events with the same URL and sends reuse to the schedule
 })
 it('keeps the empty state hidden until loading finishes',async()=>{let resolve!:(value:unknown)=>void;api.listBroadcasts.mockImplementation(()=>new Promise(done=>{resolve=done}));show();expect(screen.getByRole('status')).toHaveTextContent('Loading');expect(screen.queryByText('No broadcasts yet.')).toBeNull();resolve({items:[],nextCursor:null});await screen.findByText('No broadcasts yet.')})
 it('does not expose Create to read-only staff',async()=>{vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read']}} as unknown as ReturnType<typeof useAuth>);show();await screen.findByText('No broadcasts yet.');expect(screen.queryByRole('button',{name:'Create'})).toBeNull()})
+
+it('keeps drafts and active streams out of the replay library',async()=>{
+ api.listBroadcasts.mockResolvedValue({items:[{recordingId:'draft',title:'Unused direct',phase:'draft'},{recordingId:'active',title:'Active stream',phase:'live'},{recordingId:'replay',title:'Finished stream',phase:'archived'}],nextCursor:null})
+ show();await screen.findByRole('link',{name:'Finished stream'});
+ expect(screen.queryByText('Unused direct')).toBeNull();expect(screen.queryByText('Active stream')).toBeNull();
+ expect(screen.queryByRole('button',{name:'More video options'})).toBeNull();
+ expect(screen.getByRole('button',{name:'Settings'})).toBeInTheDocument();
+})
+
+it('skips a draft-only page instead of presenting an empty replay library',async()=>{
+ api.listBroadcasts.mockResolvedValueOnce({items:[{recordingId:'draft',title:'Hidden draft',phase:'draft'}],nextCursor:'next'}).mockResolvedValueOnce({items:[{recordingId:'replay',title:'Older replay',phase:'archived'}],nextCursor:null})
+ show();await screen.findByRole('link',{name:'Older replay'});expect(api.listBroadcasts).toHaveBeenLastCalledWith(expect.objectContaining({cursor:'next'}));
+})
