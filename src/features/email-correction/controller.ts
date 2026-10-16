@@ -2,7 +2,7 @@ import type { createAccountDataRequestsClient, EmailCorrectionRequest } from '@h
 import type { DataRequestsPageProps } from '../../pages/DataRequestsPage'
 export type CorrectionClient = ReturnType<typeof createAccountDataRequestsClient>
 type State = Omit<DataRequestsPageProps, 'locale' | 'onAction'> & { signInRequired?: boolean }
-type Failure = { status?: number; code?: string; retryAfter?: string | null }
+type Failure = { status?: number; code?: string; retryAfter?: string | null; authRecovered?: boolean }
 export class AdminCorrectionController {
   private state: State = { view: 'loading', enabled: false }
   private listeners = new Set<() => void>()
@@ -22,7 +22,7 @@ export class AdminCorrectionController {
   dispose() { this.active = false; ++this.sequence; this.request = null }
   private fail(error: unknown) {
     const e = error as Failure
-    if (e.status === 429) { const delay = Number(e.retryAfter); this.retryAt = e.retryAfter && Number.isFinite(delay) ? Date.now() + Math.max(0, delay) * 1000 : Math.max(Date.now() + 30000, Date.parse(e.retryAfter ?? '') || 0) }
+    if (e.status === 429) { const delay = Number(e.retryAfter); this.retryAt = e.retryAfter && Number.isFinite(delay) ? Date.now() + Math.max(0, delay) * 1000 : Math.max(Date.now() + 30000, Date.parse(e.retryAfter ?? '') || 0); this.patch({ retryAt: this.retryAt }) }
     if (e.status === 401 || e.status === 403 && e.code !== 'ACC_CORRECTION_DISABLED') { this.request = null; this.patch({ view: 'forbidden', request: undefined, requests: [], error: undefined, signInRequired: e.status === 401 }); return }
     if (e.status === 404) { this.request = null; this.patch({ view: 'not_found', request: undefined }); return }
     if (e.code === 'ACC_CORRECTION_DISABLED') { this.patch({ enabled: false, error: undefined }); return }
@@ -66,9 +66,9 @@ export class AdminCorrectionController {
     catch (error) {
       if (seq !== this.sequence) return
       const e = error as Failure
-      if (!e.status || e.status >= 500 || e.status === 409) {
+      if (e.status === 401 && e.authRecovered || !e.status || e.status >= 500 || e.status === 409) {
         this.patch({ view: 'checking' })
-        try { const next = await this.api.adminRequest(row.id); if (seq === this.sequence) { this.accept(next); if (next.status === 'pending_approval') this.fail(error) } }
+        try { const next = await this.api.adminRequest(row.id); if (seq === this.sequence) { this.accept(next); if (next.status === 'pending_approval' && !e.authRecovered) this.fail(error) } }
         catch (readError) { if (seq === this.sequence) { this.patch({ view: 'detail' }); this.fail(readError) } }
       } else this.fail(error)
     } finally { this.writing = false; if (seq === this.sequence) this.patch({ busy: false }) }

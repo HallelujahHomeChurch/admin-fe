@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { AdminApi } from '../../lib/api'
 import { AdminCorrectionController, type CorrectionClient } from './controller'
 import { canReviewEmailCorrection } from '../../lib/access-control'
 import type { EmailCorrectionRequest } from '@hallelujahhomechurch/account-client'
@@ -34,4 +35,36 @@ it('does not approve when disabled even if a stale row advertises approval', asy
   let writes = 0
   const c = setup({ capability: async () => ({ dataRequests: { emailCorrection: { enabled: false } } }), approve: async () => { writes++; return row } })
   await c.load('request'); await c.approve(); expect(writes).toBe(0)
+})
+
+it('retains exact detail after actual transport recovery without replaying approval', async () => {
+  let token = 'old-token'; let writes = 0; const reads: Array<[string, string | null]> = []
+  const transport = new AdminApi({ baseUrl: '/api/account/v1', getAccessToken: () => token, setAccessToken: value => { token = value ?? '' }, refreshAfterUnauthorized: async () => 'fresh-token', fetcher: async (url, options) => {
+    let result: unknown = row; let status = 200
+    if (String(url).endsWith('/csrf-token')) result = { csrf_token: 'csrf' }
+    else if (options?.method === 'POST') { writes++; result = { errorCode: 'ACC_AUTH_TOKEN_INVALID' }; status = 401 }
+    else reads.push([String(url), new Headers(options?.headers).get('authorization')])
+    return new Response(JSON.stringify(result), { status })
+  } })
+  const c = setup({ approve: transport.dataRequests.approve, adminRequest: transport.dataRequests.adminRequest })
+  await c.load('request'); await c.approve()
+  expect(writes).toBe(1); expect(token).toBe('fresh-token')
+  expect(reads).toEqual([['/api/account/v1/admin/data-requests/requests/request', 'Bearer old-token'], ['/api/account/v1/admin/data-requests/requests/request', 'Bearer fresh-token']])
+  expect(c.getSnapshot()).toMatchObject({ view: 'detail', request: { id: 'request' } }); expect(c.getSnapshot().signInRequired).not.toBe(true)
+  c.dispose()
+})
+it('requires login after an unrecoverable approval 401', async () => {
+  const c = setup({ approve: async () => { throw { status: 401 } } })
+  await c.load('request'); await c.approve()
+  expect(c.getSnapshot()).toMatchObject({ view: 'forbidden', signInRequired: true, request: undefined }); c.dispose()
+})
+
+afterEach(() => vi.useRealTimers())
+it('exposes and enforces the server retry deadline while keeping known detail', async () => {
+  vi.useFakeTimers(); let calls = 0
+  const c = setup({ adminRequest: async () => { calls++; if (calls > 1) throw { status: 429, retryAfter: '45' }; return row } })
+  await c.load('request'); await c.load('request'); await c.load('request')
+  expect(calls).toBe(2)
+  expect(c.getSnapshot()).toMatchObject({ view: 'detail', retryAt: Date.now() + 45000 })
+  await vi.advanceTimersByTimeAsync(45000); await c.load('request'); expect(calls).toBe(3); c.dispose()
 })

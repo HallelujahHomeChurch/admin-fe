@@ -131,6 +131,8 @@ export class ApiError extends Error {
   code?: string
   data: unknown
   retryAfter?: string | null
+  // The original mutation was rejected; recovery succeeded but no write was replayed.
+  authRecovered = false
 
   constructor(status: number, message: string, code?: string, data?: unknown, retryAfter?: string | null) {
     super(message)
@@ -429,9 +431,16 @@ export class AdminApi {
       }
     }
 
+    let authRecovered = false
     if (response.status === 401 && options.auth !== false && options.recoverWithoutReplay) {
-      if (requestToken && this.refreshAfterUnauthorized) await this.refreshAfterUnauthorized(requestToken)
-      else await this.refreshAccessToken()
+      const token = requestToken && this.refreshAfterUnauthorized
+        ? await this.refreshAfterUnauthorized(requestToken)
+        : await this.refreshAccessToken()
+      const currentToken = this.getAccessToken?.() ?? null
+      if (token && (currentToken === requestToken || currentToken === token)) {
+        this.setAccessToken?.(token)
+        authRecovered = true
+      }
     }
 
     if (response.status === 401 && options.auth !== false && options.retry !== false) {
@@ -446,7 +455,9 @@ export class AdminApi {
     }
 
     if (!response.ok) {
-      throw await this.toApiError(response)
+      const error = await this.toApiError(response)
+      error.authRecovered = authRecovered
+      throw error
     }
 
     if (response.status === 204) return undefined as T

@@ -1,5 +1,6 @@
 export const emailCorrectionMessages = {
   "zh-Hant": {
+    "retryAvailableAt": "可於 {time} 後重試。",
     "emailChange": "更換 Email",
     "originalEmail": "原 Email",
     "newEmail": "更正 Email",
@@ -36,6 +37,7 @@ export const emailCorrectionMessages = {
     "adminHome": "返回管理首頁"
   },
   "zh-Hans": {
+    "retryAvailableAt": "可于 {time} 后重试。",
     "emailChange": "更换 Email",
     "originalEmail": "原 Email",
     "newEmail": "更正 Email",
@@ -72,6 +74,7 @@ export const emailCorrectionMessages = {
     "adminHome": "返回管理首页"
   },
   "en": {
+    "retryAvailableAt": "Try again after {time}.",
     "emailChange": "Change email",
     "originalEmail": "Original email",
     "newEmail": "New email",

@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DataRequestsPage, type DataRequestsPageProps } from './DataRequestsPage'
 const request = { id: 'request-1', applicantName: 'Grace Chen', applicantId: 'person-1', currentEmail: 'old@example.test', newEmail: 'new@example.test', verifiedAt: '2026-10-16T09:30:00Z', expiresAt: '2026-10-23T08:30:00Z', approvedBy: 'Peace Lin', completedAt: '2026-10-16T10:00:00Z' }
 const props: DataRequestsPageProps = { locale: 'en', view: 'detail', request, requests: [request], onAction: () => {} }
@@ -47,4 +47,17 @@ describe('Admin email correction presentation', () => {
     expect(screen.queryByText(request.newEmail)).not.toBeInTheDocument()
     expect(screen.queryByText(request.applicantName)).not.toBeInTheDocument()
   })
+})
+
+afterEach(() => vi.useRealTimers())
+it('shows the server retry time and disables retry until that deadline', async () => {
+  vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-16T00:00:00Z'))
+  render(<DataRequestsPage {...props}  error="unavailable" retryAt={Date.now() + 45000} />)
+  expect(screen.getByText(/^Try again after /)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled()
+  await act(() => vi.advanceTimersByTimeAsync(44999))
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled()
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(screen.getByRole('button', { name: 'Retry' })).not.toBeDisabled()
+  expect(screen.queryByText(/^Try again after /)).not.toBeInTheDocument()
 })
