@@ -95,6 +95,15 @@ export type MediaSyncStatusPage = {
   hasMore: boolean
 }
 
+export type MediaBindingMutation = { action: 'pause' | 'resume' | 'unbind'; bindingId: string; expectedVersion: number } | { action: 'revoke_code'; codeId: string }
+export type MediaBindingStatus = {
+  binding: { id: string; version: number; groupDisplayName: string; boundAt: string; state: 'active' | 'paused' | 'unbound' | 'admission_revoked' } | null
+  pendingCode: { id: string; expiresAt: string } | null
+  settling: { inFlight: number; uncertain: number }
+  blockedManualCount: number
+  controlsEnabled: boolean
+}
+
 export class MediaSyncApi {
   private readonly baseUrl: string
   private readonly accountApiBaseUrl: string
@@ -115,6 +124,30 @@ export class MediaSyncApi {
     this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
     this.getAccessToken = options.getAccessToken
     this.refreshAccessToken = options.refreshAccessToken
+  }
+
+  async retryWork(collectionId: string, workId: string, idempotencyKey: string): Promise<void> {
+    if (!isUuid(workId)) throw invalidRequest()
+    const result = await this.request<unknown>(`/line/media-sync/collections/${encodeURIComponent(requireOpaqueId(collectionId))}/work/${workId}/retry`, { method: 'POST', body: {}, idempotencyKey: requireIdempotencyKey(idempotencyKey) })
+    if (!isExactRecord(result, ['status']) || result.status !== 'updated') throw invalidResponse()
+  }
+
+  async bindingStatus(collectionId: string, signal?: AbortSignal): Promise<MediaBindingStatus> {
+    return validateBindingStatus(await this.request<unknown>(`/line/media-sync/collections/${encodeURIComponent(requireOpaqueId(collectionId))}/binding`, { signal }))
+  }
+
+  async mutateBinding(collectionId: string, mutation: MediaBindingMutation, idempotencyKey: string, signal?: AbortSignal): Promise<void> {
+    const path = `/line/media-sync/collections/${encodeURIComponent(requireOpaqueId(collectionId))}`
+    let body: { codeId: string } | { bindingId: string; expectedVersion: number }
+    if (mutation.action === 'revoke_code') {
+      if (!isUuid(mutation.codeId)) throw invalidRequest()
+      body = { codeId: mutation.codeId }
+    } else {
+      if (!['pause', 'resume', 'unbind'].includes(mutation.action) || !isUuid(mutation.bindingId) || !Number.isSafeInteger(mutation.expectedVersion) || mutation.expectedVersion < 1 || mutation.expectedVersion >= 2147483647) throw invalidRequest()
+      body = { bindingId: mutation.bindingId, expectedVersion: mutation.expectedVersion }
+    }
+    const value = await this.request<unknown>(path + (mutation.action === 'revoke_code' ? '/binding-code' : `/binding/${mutation.action}`), { method: mutation.action === 'revoke_code' ? 'DELETE' : 'POST', body, idempotencyKey: requireIdempotencyKey(idempotencyKey), signal })
+    if (!isExactRecord(value, ['status'], ['version']) || value.status !== 'updated' || (value.version !== undefined && (!isNonNegativeInteger(value.version) || value.version < 1))) throw invalidResponse()
   }
 
   async collectionStatus(collectionId: string, input: { from: string; until: string; cursor?: string; signal?: AbortSignal }): Promise<MediaSyncStatusPage> {
@@ -427,4 +460,17 @@ function requireStatusPage(value: unknown, window: { from: string; until: string
 }
 function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value)
+}
+function validateBindingStatus(value: unknown): MediaBindingStatus {
+  if (!isExactRecord(value, ['binding', 'pendingCode', 'settling', 'blockedManualCount', 'controlsEnabled']) || typeof value.controlsEnabled !== 'boolean' || !isNonNegativeInteger(value.blockedManualCount)) throw invalidResponse()
+  if (!isExactRecord(value.settling, ['inFlight', 'uncertain']) || !isNonNegativeInteger(value.settling.inFlight) || !isNonNegativeInteger(value.settling.uncertain)) throw invalidResponse()
+  const binding = value.binding
+  if (binding !== null && (!isExactRecord(binding, ['id', 'version', 'groupDisplayName', 'boundAt', 'state']) || !isUuid(binding.id) || !isNonNegativeInteger(binding.version) || binding.version < 1 || typeof binding.groupDisplayName !== 'string' || !isDate(binding.boundAt) || !['active', 'paused', 'unbound', 'admission_revoked'].includes(String(binding.state)))) throw invalidResponse()
+  const code = value.pendingCode
+  if (code !== null && (!isExactRecord(code, ['id', 'expiresAt']) || !isUuid(code.id) || !isDate(code.expiresAt))) throw invalidResponse()
+  return value as MediaBindingStatus
 }

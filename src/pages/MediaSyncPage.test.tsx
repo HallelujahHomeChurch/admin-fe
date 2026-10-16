@@ -67,6 +67,7 @@ describe('MediaSyncPage', () => {
     operationsApi.listMeetingBindingSummaries.mockReset().mockResolvedValue([])
     operationsApi.listPublicMeetings.mockReset().mockResolvedValue([])
     operationsApi.getMeeting.mockReset()
+    vi.spyOn(MediaSyncApi.prototype, 'bindingStatus').mockResolvedValue({ binding: null, pendingCode: null, settling: { inFlight: 0, uncertain: 0 }, blockedManualCount: 0, controlsEnabled: false })
     vi.spyOn(MediaSyncApi.prototype, 'listCollectionItems').mockResolvedValue({ items: [], hasMore: false })
     vi.spyOn(MediaSyncApi.prototype, 'collectionStatus').mockImplementation(async (_id, input) => ({ from: input.from, until: input.until, counts: { received: 0, processing: 0, awaiting_scan: 0, published: 0, failed: 0, cancelled: 0, tombstoned: 0 }, totalReceived: 0, lastPublishedAt: null, items: [], hasMore: false }))
   })

@@ -38,3 +38,18 @@ it('backs off polling and clears stale data when authorization becomes unavailab
   await act(async () => { await vi.advanceTimersByTimeAsync(60000) })
   expect(collectionStatus).toHaveBeenCalledTimes(3)
 })
+it('offers only individual recoverable retries and preserves the key after an unknown response', async () => {
+  const workId = '550e8400-e29b-41d4-a716-446655440000'
+  const item = { workId, mediaKind: 'image' as const, status: 'processing' as const, receivedAt: page.from, updatedAt: page.from, failure: 'temporarily_unavailable' as const }
+  const collectionStatus = vi.fn().mockResolvedValue({ ...page, hasMore: false, items: [item, { ...item, workId: '550e8400-e29b-41d4-a716-446655440001', failure: 'needs_review' }, { ...item, workId: '550e8400-e29b-41d4-a716-446655440002', failure: 'source_unavailable' }] })
+  const retryWork = vi.fn().mockRejectedValueOnce(new Error('response lost')).mockResolvedValue(undefined)
+  render(<SyncStatus collectionId="one" api={{ collectionStatus, retryWork } as unknown as MediaSyncApi} allowRetry />)
+  fireEvent.click(await screen.findByRole('button', { name: 'syncRetry' }))
+  expect(await screen.findByText('syncRetryUnknown')).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'syncRetry' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'syncRetry' }))
+  await waitFor(() => expect(retryWork).toHaveBeenCalledTimes(2))
+  expect(retryWork.mock.calls[0]).toEqual(retryWork.mock.calls[1])
+  expect(retryWork.mock.calls[0][0]).toBe('one')
+  expect(retryWork.mock.calls[0][1]).toBe(workId)
+})

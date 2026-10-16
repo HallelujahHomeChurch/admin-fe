@@ -4048,3 +4048,9 @@ textarea:focus-visible {
 .media-sync-status-items li { padding-block: 8px; border-bottom: 1px solid var(--color-line); }
 .media-sync-status-items time { color: var(--color-text-muted); }
 .media-sync-status-more { justify-self: start; }
+
+.media-sync-binding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
