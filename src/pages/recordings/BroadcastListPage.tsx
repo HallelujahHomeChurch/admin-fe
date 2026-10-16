@@ -1,6 +1,6 @@
 import {Button,DataTableFrame,StatusBadge,SortableColumnHeader} from '@hallelujahhomechurch/ui'
 import {type BroadcastView} from '@hallelujahhomechurch/hhc-web-client'
-import {useEffect,useMemo,useState} from 'react'
+import {useEffect,useState} from 'react'
 import {Link,useNavigate} from 'react-router-dom'
 import {useAuth} from '../../auth/auth-context'
 import {hasPermission} from '../../lib/access-control'
@@ -9,7 +9,7 @@ import {useLocale} from '../../preferences/locale-context'
 import {RecordingNavigation} from './RecordingNavigation'
 import {VideoCreateMenu} from './VideoCreateMenu'
 import {RecordingSettings} from './RecordingSettings'
-import {LiveCoverPreview} from './LiveCoverSettingsEditor'
+import {BroadcastCoverPreview} from './BroadcastCoverPreview'
 import {useUnsavedChanges} from '../../lib/use-unsaved-changes'
 import {broadcastLabels} from './broadcast-labels'
 import {Video} from 'lucide-react'
@@ -35,6 +35,5 @@ function replayDate(item:BroadcastView){
 }
 function ReplayThumbnail({item}:{item:BroadcastView}){
  const {cmsApi}=useAuth()
- const api=useMemo(()=>({getLiveCoverContent:(_scope:unknown,_id?:string,signal?:AbortSignal)=>cmsApi.getBroadcastCoverContent(item.recordingId,undefined,signal)}),[cmsApi,item.recordingId])
- return <span className="studio-replay-thumbnail" aria-hidden="true"><Video size={24}/>{item.cover?.coverState==='ready'?<LiveCoverPreview api={api} scope="defaults" uploadId={`${item.recordingId}:${item.cover.revision}`} selected coverState={item.cover.coverState} label=""/>:null}</span>
+ return <span className="studio-replay-thumbnail" aria-hidden="true"><Video size={24}/><BroadcastCoverPreview api={cmsApi} broadcast={item} label=""/></span>
 }

@@ -8,6 +8,7 @@ import {getAdminLocaleCookie} from '../../preferences/preferences'
 import {CmsApiError} from '../../lib/cms-api'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BroadcastSourceConnection',()=>({BroadcastSourceConnection:({onPrepared}:{onPrepared:()=>Promise<void>})=><button onClick={()=>void onPrepared()}>Test source preparation</button>}))
+vi.mock('./BroadcastCoverPreview',()=>({BroadcastCoverPreview:()=>null}))
 vi.mock('./LiveCoverSettingsEditor',()=>({LiveCoverSettingsEditor:()=>null,LiveCoverPreview:()=>null}))
 const view={recordingId:'r1',revision:3,phase:'preview',announced:true,scheduledAt:null,title:'Sunday worship',description:'Welcome',policy:{autoStart:false,autoEnd:true,autoPublish:true},cover:{revision:3,selection:{mode:'auto'},coverState:'waiting'},binding:{captureId:'a'.repeat(32),epoch:1,actorId:'staff'},boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'healthy',lastConfirmedAt:null,lastPublishedAt:null,verifiedEndSeconds:0,queuedObjects:0,reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
 let api:Record<string,ReturnType<typeof vi.fn>>
@@ -219,4 +220,10 @@ it('keeps standalone scheduled control rooms on the same mode tabs with a visibl
  expect(screen.getByRole('tab',{name:'Scheduled'})).toHaveAttribute('aria-selected','true')
  expect(screen.getByText('Replay duration：00:04:30')).toBeInTheDocument()
  fireEvent.click(screen.getByRole('tab',{name:'Stream health'}));expect(screen.getByText('Stream activity')).toBeInTheDocument();expect(screen.getByText(/Stream interrupted/)).toBeInTheDocument()
+})
+
+it('shows archived status instead of a current signal interruption after completion',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'archived',health:{state:'interrupted'}},mode:'direct',sourceId:null})
+ show();await screen.findByRole('button',{name:'Edit'});fireEvent.click(screen.getByRole('tab',{name:'Stream health'}))
+ const panel=screen.getByRole('tabpanel',{name:'Stream health'});expect(panel).toHaveTextContent('Archived');expect(panel).not.toHaveTextContent('Stream interrupted')
 })
