@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { recordingTraceEnabled } from '../../auth/runtime-config'
 import { hasPermission } from '../../lib/access-control'
-import type { MemberRecording } from '../../lib/cms-api'
+import type { AdminRecording } from '../../lib/cms-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
@@ -16,8 +16,11 @@ import { rememberRecordingFile } from './pending-file'
 import { RecordingNavigation } from './RecordingNavigation'
 import { RecordingSettings } from './RecordingSettings'
 import {VideoCreateMenu} from './VideoCreateMenu'
+import {RecordingThumbnail} from './RecordingThumbnail'
+import './recording-library.css'
 
-export function RecordingListPage() {
+export function RecordingListPage({origin='upload'}:{origin?:'upload'|'live'}) {
+  const live=origin==='live'
   const { cmsApi, profile } = useAuth()
   const { locale, messages } = useLocale()
   const labels = recordingLabels[locale]
@@ -29,10 +32,10 @@ export function RecordingListPage() {
   const canInvestigate = recordingTraceEnabled && hasPermission(profile, 'cms:recordings:investigate')
   const [retentionDirty, setRetentionDirty] = useState(false)
   const unsaved = useUnsavedChanges(retentionDirty)
-  const [records, setRecords] = useState<MemberRecording[]>([])
+  const [records, setRecords] = useState<AdminRecording[]>([])
   const createKey = useRef(crypto.randomUUID())
   const createPending = useRef(false)
-  const [creating, setCreating] = useState(searchParams.get('upload')==='1')
+  const [creating, setCreating] = useState(!live&&searchParams.get('upload')==='1')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -41,7 +44,8 @@ export function RecordingListPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    cmsApi.listRecordings(controller.signal, 'upload')
+    setLoading(true)
+    cmsApi.listRecordings(controller.signal, origin)
       .then((nextRecords) => {
         if (controller.signal.aborted) return
         setRecords(nextRecords)
@@ -49,10 +53,13 @@ export function RecordingListPage() {
       }).catch(() => { if (!controller.signal.aborted) setError(true) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [canWrite, cmsApi, retry])
+  }, [canWrite, cmsApi, retry, origin])
 
-  const newest = [...records].sort((a, b) => (b.uploadedAt??'').localeCompare(a.uploadedAt??'') || a.id.localeCompare(b.id))
-  const sorted = sort ? sortTableRows(newest, (item) => ({date: item.uploadedAt??'', name: item.title, status: item.status, expires: item.expiresAt??''})[sort.key], sort.direction, locale) : newest
+  const recordedAt=(record:AdminRecording)=>live?record.broadcastStartedAt:record.uploadedAt
+  const dateLabel=live?(locale==='en'?'Live started':locale==='zh-Hans'?'直播开始时间':'直播開始時間'):labels.uploadedAt
+  const missingDate=live?(locale==='en'?'Not recorded':locale==='zh-Hans'?'未记录':'未記錄'):t.pendingCompletion
+  const newest = [...records].sort((a, b) => (recordedAt(b)??'').localeCompare(recordedAt(a)??'') || a.id.localeCompare(b.id))
+  const sorted = sort ? sortTableRows(newest, (item) => ({date: recordedAt(item)??'', name: item.title, status: item.status, expires: item.expiresAt??''})[sort.key], sort.direction, locale) : newest
   const header = (key: 'date' | 'name' | 'status' | 'expires', label: string) => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, key === 'name' ? 'asc' : 'desc'))}>{label}</SortableColumnHeader>
   const create = async (file: File) => {
     if (createPending.current) return
@@ -74,12 +81,18 @@ export function RecordingListPage() {
     <RecordingNavigation actions={<>
       {canWrite ? <RecordingSettings onDirtyChange={setRetentionDirty} confirmDiscard={unsaved.confirmDiscard} onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
       {canInvestigate ? <Button variant="secondary" onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}
-      <VideoCreateMenu onUpload={()=>{setCreating(true);setSearchParams({})}}/>
+      <VideoCreateMenu onUpload={live?undefined:()=>{setCreating(true);setSearchParams({})}}/>
 
 </>}>
     {error ? <div className="error-notice" role="alert">{labels.loadError} <Button size="sm" variant="outline" onPress={() => {setLoading(true); setRetry((value) => value + 1)}}>{labels.reload}</Button></div> : null}
-    <DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('date', labels.uploadedAt)}{header('name', labels.name)}{header('status', labels.status)}{header('expires', labels.expires)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
-      {sorted.map((record) => <tr key={record.id}><td>{record.uploadedAt ? new Date(record.uploadedAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}) : t.pendingCompletion}</td><td data-column-kind="primary"><Link className="recording-title-link" to={`/content/recordings/${record.id}`}><strong>{record.title}</strong></Link></td><td><StatusBadge tone={record.status === 'published' ? 'success' : 'neutral'}>{record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now() ? t.expired : labels[record.status]}</StatusBadge></td><td>{record.expiresAt?new Date(record.expiresAt).toLocaleString(locale, {timeZone: 'Asia/Taipei'}):t.pendingCompletion}</td><td><Link className="table-row-action" to={`/content/recordings/${record.id}`}>{labels.open}</Link>{canInvestigate ? <Link className="table-row-action" to={`/content/recordings/investigations?recordingId=${encodeURIComponent(record.id)}`}>{messages.investigate}</Link> : null}</td></tr>)}
+    <DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('name', labels.name)}{header('date', dateLabel)}{header('status', labels.status)}{header('expires', labels.expires)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
+      {sorted.map((record) => <tr key={record.id}>
+        <td data-column-kind="primary"><Link className="recording-list-content" to={`/content/recordings/${record.id}`}><RecordingThumbnail record={record}/><strong>{record.title}</strong></Link></td>
+        <td>{recordedAt(record)?<time dateTime={recordedAt(record)!}>{new Date(recordedAt(record)!).toLocaleString(locale,{timeZone:'Asia/Taipei'})}</time>:missingDate}</td>
+        <td><StatusBadge tone={record.expiresAt&&Date.parse(record.expiresAt)<=Date.now()?'neutral':record.status==='published'?'success':'neutral'}>{record.expiresAt&&Date.parse(record.expiresAt)<=Date.now()?t.expired:labels[record.status]}</StatusBadge></td>
+        <td>{record.expiresAt?<time dateTime={record.expiresAt}>{new Date(record.expiresAt).toLocaleString(locale,{timeZone:'Asia/Taipei'})}</time>:t.pendingCompletion}</td>
+        <td><Link className="table-row-action" to={`/content/recordings/${record.id}`}>{labels.open}</Link>{canInvestigate?<Link className="table-row-action" to={`/content/recordings/investigations?recordingId=${encodeURIComponent(record.id)}`}>{messages.investigate}</Link>:null}</td>
+      </tr>)}
       {loading && !records.length ? <tr><td className="empty-table-cell" colSpan={5}><span role="status">{messages.loading}</span></td></tr> : null}
       {!loading && !error && !records.length ? <tr><td className="empty-table-cell" colSpan={5}>{labels.noRecords}</td></tr> : null}
     </tbody></table></DataTableFrame>
