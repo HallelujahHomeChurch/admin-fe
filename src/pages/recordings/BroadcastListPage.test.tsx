@@ -6,7 +6,7 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
-const api={listBroadcasts:vi.fn()}
+const api={listBroadcasts:vi.fn(),getBroadcastCoverContent:vi.fn()}
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api.listBroadcasts.mockResolvedValue({items:[],nextCursor:null});vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
 function show(){const router=createMemoryRouter([{path:'/content/broadcasts',element:<LocaleProvider><BroadcastListPage/></LocaleProvider>},{path:'/content/studio/:mode',element:<p>Studio</p>}],{initialEntries:['/content/broadcasts']});render(<RouterProvider router={router}/>);return router}
 it('lists archived live events with the same URL and sends reuse to the scheduled editor',async()=>{
@@ -28,4 +28,16 @@ it('keeps drafts and active streams out of the replay library',async()=>{
 it('skips a draft-only page instead of presenting an empty replay library',async()=>{
  api.listBroadcasts.mockResolvedValueOnce({items:[{recordingId:'draft',title:'Hidden draft',phase:'draft'}],nextCursor:'next'}).mockResolvedValueOnce({items:[{recordingId:'replay',title:'Older replay',phase:'archived'}],nextCursor:null})
  show();await screen.findByRole('link',{name:'Older replay'});expect(api.listBroadcasts).toHaveBeenLastCalledWith(expect.objectContaining({cursor:'next'}));
+})
+
+it('presents replay status and explicitly labels available dates without inventing recording dates',async()=>{
+ api.listBroadcasts.mockResolvedValue({items:[{recordingId:'planned',title:'Planned service',scheduledAt:'2026-10-15T01:00:00Z',phase:'archived'},{recordingId:'direct',title:'Direct service',scheduledAt:null,phase:'processing'}],nextCursor:null})
+ show();await screen.findByRole('link',{name:'Planned service'});expect(screen.getByText('Replay')).toBeInTheDocument();expect(screen.getByText('Processing')).toBeInTheDocument();expect(screen.getByText('Date unavailable')).toBeInTheDocument();expect(screen.getByText('Scheduled time')).toBeInTheDocument()
+})
+it('loads ready thumbnails through the authenticated cover API',async()=>{
+ const create=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:replay');const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})
+ api.getBroadcastCoverContent.mockResolvedValue(new Blob(['cover'],{type:'image/jpeg'}))
+ api.listBroadcasts.mockResolvedValue({items:[{recordingId:'replay',title:'Covered replay',phase:'archived',cover:{coverState:'ready',revision:1}}],nextCursor:null})
+ const router=show();await waitFor(()=>expect(document.querySelector('.studio-replay-thumbnail img')).toHaveAttribute('src','blob:replay'));expect(api.getBroadcastCoverContent).toHaveBeenCalledWith('replay',undefined,expect.any(AbortSignal))
+ await router.navigate('/content/studio/direct');await waitFor(()=>expect(revoke).toHaveBeenCalledWith('blob:replay'));create.mockRestore();revoke.mockRestore()
 })
