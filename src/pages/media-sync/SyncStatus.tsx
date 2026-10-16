@@ -4,7 +4,7 @@ import { type MediaSyncApi, type MediaSyncStatusPage, syncStates } from '../../l
 import { useLocale } from '../../preferences/locale-context'
 
 export function SyncStatus({ collectionId, api }: { collectionId: string; api: MediaSyncApi }) {
-  const { messages } = useLocale()
+  const { locale, messages } = useLocale()
   const [page, setPage] = useState<MediaSyncStatusPage | null>(null)
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -37,22 +37,24 @@ export function SyncStatus({ collectionId, api }: { collectionId: string; api: M
     return () => { controller.abort(); clearTimeout(timer) }
   }, [api, collectionId, refresh, continuation])
   return <Card className="media-sync-card">
-    <Card.Header><Card.Title>{messages.syncStatus}</Card.Title></Card.Header>
+    <Card.Header className="media-sync-status-heading">
+      <Card.Title>{messages.syncStatus}</Card.Title>
+      <Button variant="ghost" isDisabled={loading} onPress={() => { setContinuation(null); setRefresh(value => value + 1) }}>{messages.syncRefresh}</Button>
+    </Card.Header>
     <Card.Content className="media-sync-card-content">
       <p>{messages.syncWindow}</p>
-      <Button variant="ghost" isDisabled={loading} onPress={() => { setContinuation(null); setRefresh(value => value + 1) }}>{messages.syncRefresh}</Button>
       {error ? <p role="alert">{messages.syncError}</p> : null}
       {loading ? <p role="status">{messages.loading}</p> : null}
       {page ? <>
-        <p>{new Date(page.from).toLocaleString()} – {new Date(page.until).toLocaleString()}</p>
+        <p>{new Date(page.from).toLocaleString(locale)} – {new Date(page.until).toLocaleString(locale)}</p>
         <p>{messages.syncReceived}: {page.totalReceived}</p>
-        <dl>{syncStates.map(state => <div key={state}><dt>{messages[`sync_${state}`]}</dt><dd>{page.counts[state]}</dd></div>)}</dl>
-        <p>{messages.syncLastPublished}: {page.lastPublishedAt ? new Date(page.lastPublishedAt).toLocaleString() : '—'}</p>
-        <ul aria-label={messages.syncStatus}>{page.items.map(item => <li key={item.workId}>
-          <time dateTime={item.receivedAt}>{new Date(item.receivedAt).toLocaleString()}</time>{' · '}{messages[`sync_${item.status}`]}
+        <dl className="media-sync-status-counts">{syncStates.map(state => <div key={state}><dt>{messages[`sync_${state}`]}</dt><dd>{page.counts[state]}</dd></div>)}</dl>
+        <p>{messages.syncLastPublished}: {page.lastPublishedAt ? new Date(page.lastPublishedAt).toLocaleString(locale) : '—'}</p>
+        <ul className="media-sync-status-items" aria-label={messages.syncStatus}>{page.items.map(item => <li key={item.workId}>
+          <time dateTime={item.receivedAt}>{new Date(item.receivedAt).toLocaleString(locale)}</time>{' · '}{messages[`sync_${item.status}`]}
           {item.failure ? <p>{messages[`sync_${item.failure}`]}</p> : null}
         </li>)}</ul>
-        {page.hasMore && page.cursor ? <Button variant="ghost" isDisabled={loading} onPress={() => setContinuation({ from: page.from, until: page.until, cursor: page.cursor! })}>{messages.syncMore}</Button> : null}
+        {page.hasMore && page.cursor ? <Button className="media-sync-status-more" variant="ghost" isDisabled={loading} onPress={() => setContinuation({ from: page.from, until: page.until, cursor: page.cursor! })}>{messages.syncMore}</Button> : null}
       </> : null}
     </Card.Content>
   </Card>

@@ -4039,3 +4039,12 @@ textarea:focus-visible {
 .studio-icon-button { padding: .625rem; min-width: 2.5rem; }
 .studio-revealed-key { flex-basis: 100%; max-width: 28rem; }
 .studio-key-control .error-notice { max-width: 30rem; }
+
+.media-sync-status-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.media-sync-status-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 16px; margin: 0; }
+.media-sync-status-counts dt { color: var(--color-text-muted); font-size: .875rem; }
+.media-sync-status-counts dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.media-sync-status-items { display: grid; gap: 10px; max-height: 20rem; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.media-sync-status-items li { padding-block: 8px; border-bottom: 1px solid var(--color-line); }
+.media-sync-status-items time { color: var(--color-text-muted); }
+.media-sync-status-more { justify-self: start; }
