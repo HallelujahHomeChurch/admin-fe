@@ -22,6 +22,7 @@ export const routeCapabilities = {
   '/campaigns': 'campaigns:read',
   '/campaign-schedules': 'campaigns:read',
   '/users': 'users:read',
+  '/data-requests': '*',
   '/access': 'rbac:read',
   '/service-principals': 'iam:service-principals:read',
   '/oauth-clients': 'oauth:read',
@@ -92,4 +93,9 @@ export function firstAuthorizedAdminRoute(
   ] as Array<keyof typeof routeCapabilities>
   return routes.find((path) => hasCapability(profile, routeCapabilities[path], operations))
     ?? firstScopedOperationsRoute(operations)
+}
+
+// /me is the authenticated human user projection; missing eligibility fails closed.
+export function canReviewEmailCorrection(profile: Profile | null) {
+  return Boolean(profile?.is_active === true && profile.is_email_verified === true && profile.permissions?.includes('*'))
 }

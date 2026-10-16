@@ -1,3 +1,4 @@
+import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
 import { BookOpen, Building2, CalendarCheck, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -6,7 +7,7 @@ import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { readRuntimeConfig } from '../auth/runtime-config'
 import { displayAccountName } from '../lib/account-display'
-import { hasCapability, hasPermission, routeCapabilities } from '../lib/access-control'
+import { canReviewEmailCorrection, hasCapability, hasPermission, routeCapabilities } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
 import { adminUiLocales, localeMetadata, type AdminUiLocale } from '../preferences/preferences'
 import { mobileEditorTitleKey } from '../lib/admin-route-title'
@@ -25,6 +26,7 @@ const navGroups = [
     { to: '/campaign-schedules', label: 'schedules', icon: CalendarClock, capability: routeCapabilities['/campaign-schedules'] },
   ] },
   { label: 'accountAccess', collapsible: true, items: [
+    { to: '/data-requests', label: 'users', icon: FileText, capability: routeCapabilities['/data-requests'], feature: 'emailCorrection' },
     { to: '/users', label: 'users', icon: Users, capability: routeCapabilities['/users'] },
     { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, capability: routeCapabilities['/access'] },
     { to: '/service-principals', label: 'servicePrincipals', icon: ShieldCheck, capability: routeCapabilities['/service-principals'] },
@@ -202,13 +204,23 @@ function HeaderSearch() {
 }
 
 function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', onNavigate }: { className?: string; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
-  const { operationsAccess, profile, navigation } = useAuth()
+  const { api, operationsAccess, profile, navigation, status, authorizationStatus } = useAuth()
+  const [correctionEnabled, setCorrectionEnabled] = useState(false)
+  const correctionEligible = status === 'authenticated' && authorizationStatus === 'available' && canReviewEmailCorrection(profile)
+  useEffect(() => {
+    setCorrectionEnabled(false)
+    if (!correctionEligible || !('dataRequests' in api)) return
+    let active = true
+    void api.dataRequests.capability().then(result => { if (active) setCorrectionEnabled(result.dataRequests.emailCorrection.enabled) }).catch(() => {})
+    return () => { active = false }
+  }, [api, correctionEligible])
   const { messages } = useLocale()
   const location = useLocation()
+  const { locale } = useLocale()
   const groups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => (navigation ? Object.values(navigation.sources).some(source => source.ids.includes(item.to)) : (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess))) && (!('feature' in item) || donationSandboxEnabled)),
+      items: group.items.filter((item) => item.to === '/data-requests' ? correctionEnabled && correctionEligible && (!navigation || navigation.sources.account?.ids.includes(item.to) === true) : (navigation ? Object.values(navigation.sources).some(source => source.ids.includes(item.to)) : (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess))) && (!('feature' in item) || donationSandboxEnabled)),
     }))
     .filter((group) => group.items.length > 0)
 
@@ -219,7 +231,7 @@ function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', o
         return (
           <NavLink key={item.to} to={item.to} end={item.to === '/' || item.to === '/memberships'} onClick={onNavigate}>
             <Icon size={18} aria-hidden="true" />
-            <span>{messages[item.label]}</span>
+            <span>{item.to === '/data-requests' ? emailCorrectionMessages[locale].adminTitle : messages[item.label]}</span>
           </NavLink>
         )
       })}

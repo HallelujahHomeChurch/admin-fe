@@ -1,3 +1,4 @@
+import { CorrectionRoute } from './features/email-correction/CorrectionRoute'
 import { BrandLoadingScreen, Button, Skeleton, ToastProvider } from '@hallelujahhomechurch/ui'
 import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router-dom'
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
@@ -92,7 +93,8 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/donations/sandbox/result" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
               </Route>
               <Route path="/forbidden" element={<ForbiddenPage />} />
-              <Route path="/data-requests/*" element={<Navigate to="/forbidden" replace />} />
+              <Route path="/data-requests" element={<CorrectionRoute />} />
+              <Route path="/data-requests/:requestId" element={<CorrectionRoute />} />
               <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
                 <Route path="/users/:userId" element={<Deferred><UserDetailPage /></Deferred>} />

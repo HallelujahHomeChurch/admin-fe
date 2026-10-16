@@ -1,5 +1,6 @@
 import {
   AccountSessionError,
+  createAccountDataRequestsClient,
   isPermissionList,
   createAccountSessionClient,
   createRefreshCoordinator,
@@ -20,6 +21,8 @@ export type ServiceCredentialPage = { credentials: ServiceCredential[]; page: nu
 const refreshCoordinator = createRefreshCoordinator()
 
 export type Profile = {
+  is_active?: boolean
+  is_email_verified?: boolean
   id: string
   email: string
   nickname?: string
@@ -114,21 +117,30 @@ type RequestOptions = {
   auth?: boolean
   retry?: boolean
   csrfRetry?: boolean
+  csrf?: boolean
+  credentials?: RequestCredentials
+  redirect?: RequestRedirect
+  recoverWithoutReplay?: boolean
   form?: URLSearchParams
   signal?: AbortSignal
+  cache?: RequestCache
 }
 
 export class ApiError extends Error {
   status: number
   code?: string
   data: unknown
+  retryAfter?: string | null
+  // The original mutation was rejected; recovery succeeded but no write was replayed.
+  authRecovered = false
 
-  constructor(status: number, message: string, code?: string, data?: unknown) {
+  constructor(status: number, message: string, code?: string, data?: unknown, retryAfter?: string | null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.data = data
+    this.retryAfter = retryAfter
   }
 }
 
@@ -139,6 +151,11 @@ export class AdminApi {
   private readonly setAccessToken?: (token: string | null) => void
   private readonly refreshAfterUnauthorized?: (rejectedToken: string) => Promise<string | null>
   private csrfToken: string | null = null
+  readonly dataRequests = createAccountDataRequestsClient((path, options) => this.request<unknown>(path, {
+    ...options,
+    // Writes reconcile their nonce/version in the controller; never replay a lost response.
+    ...(options.method !== 'GET' ? { retry: false, csrfRetry: false, recoverWithoutReplay: options.auth !== false } : {}),
+  }))
 
   constructor(options: AdminApiOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
@@ -391,7 +408,7 @@ export class AdminApi {
       body = JSON.stringify(options.body)
     }
 
-    if (method !== 'GET' && !options.form) {
+    if (options.csrf !== false && method !== 'GET' && !options.form) {
       headers.set('X-CSRF-Token', await this.getCSRFToken())
     }
 
@@ -399,16 +416,30 @@ export class AdminApi {
       method,
       headers,
       body,
-      credentials: 'include',
+      credentials: options.credentials ?? 'include',
+      ...(options.redirect ? { redirect: options.redirect } : {}),
+      ...(options.cache ? { cache: options.cache } : {}),
       signal: options.signal,
     })
     recordRequestId(response)
 
-    if (response.status === 403 && method !== 'GET' && !options.form) {
+    if (response.status === 403 && options.csrf !== false && method !== 'GET' && !options.form) {
       const data = await response.clone().json().catch(() => undefined) as { error_code?: string } | undefined
       if (['ACC_AUTH_CSRF_INVALID', 'ACC_CSRF_TOKEN_INVALID', 'ACC_CSRF_TOKEN_MISSING'].includes(data?.error_code ?? '')) {
         this.csrfToken = null
         if (options.csrfRetry !== false) return this.request<T>(path, { ...options, csrfRetry: false })
+      }
+    }
+
+    let authRecovered = false
+    if (response.status === 401 && options.auth !== false && options.recoverWithoutReplay) {
+      const token = requestToken && this.refreshAfterUnauthorized
+        ? await this.refreshAfterUnauthorized(requestToken)
+        : await this.refreshAccessToken()
+      const currentToken = this.getAccessToken?.() ?? null
+      if (token && (currentToken === requestToken || currentToken === token)) {
+        this.setAccessToken?.(token)
+        authRecovered = true
       }
     }
 
@@ -424,7 +455,9 @@ export class AdminApi {
     }
 
     if (!response.ok) {
-      throw await this.toApiError(response)
+      const error = await this.toApiError(response)
+      error.authRecovered = authRecovered
+      throw error
     }
 
     if (response.status === 204) return undefined as T
@@ -456,8 +489,9 @@ export class AdminApi {
     return new ApiError(
       response.status,
       typeof record.message === 'string' ? record.message : response.statusText,
-      typeof record.error_code === 'string' ? record.error_code : undefined,
+      typeof record.errorCode === 'string' ? record.errorCode : typeof record.error_code === 'string' ? record.error_code : undefined,
       data,
+      response.headers.get('Retry-After'),
     )
   }
 }

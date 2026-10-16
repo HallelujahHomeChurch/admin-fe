@@ -1,0 +1,63 @@
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DataRequestsPage, type DataRequestsPageProps } from './DataRequestsPage'
+const request = { id: 'request-1', applicantName: 'Grace Chen', applicantId: 'person-1', currentEmail: 'old@example.test', newEmail: 'new@example.test', verifiedAt: '2026-10-16T09:30:00Z', expiresAt: '2026-10-23T08:30:00Z', approvedBy: 'Peace Lin', completedAt: '2026-10-16T10:00:00Z' }
+const props: DataRequestsPageProps = { locale: 'en', view: 'detail', request, requests: [request], onAction: () => {} }
+describe('Admin email correction presentation', () => {
+  it('uses table semantics and opens a separate detail without approving from the list', async () => {
+    const action = vi.fn()
+    render(<DataRequestsPage {...props} view="list" onAction={action} />)
+    expect(screen.getByRole('table')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Approve email change' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: /View request/ }))
+    expect(action).toHaveBeenCalledWith('view', request.id)
+  })
+  it('shows full emails and one approval action without a second dialog', async () => {
+    const action = vi.fn()
+    render(<DataRequestsPage {...props} onAction={action} />)
+    expect(screen.getByText(request.currentEmail)).toBeVisible()
+    expect(screen.getByText(request.newEmail)).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Approve email change' }))
+    expect(action).toHaveBeenCalledWith('approve', request.id)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it.each([{ self: true }, { enabled: false }, { view: 'completed' as const }, { view: 'forbidden' as const }, { view: 'checking' as const }])('does not expose approval for %j', state => {
+    render(<DataRequestsPage {...props} {...state} />)
+    expect(screen.queryByRole('button', { name: 'Approve email change' })).not.toBeInTheDocument()
+  })
+  it.each(['detail', 'completed'] as const)('labels the immutable original email accurately in %s', view => {
+    render(<DataRequestsPage {...props} view={view} />)
+    expect(screen.getByText('Original email').nextElementSibling).toHaveTextContent(request.currentEmail)
+    expect(screen.queryByText('Current email')).not.toBeInTheDocument()
+  })
+  it('keeps a failed read distinct from an empty queue', () => {
+    render(<DataRequestsPage {...props} view="error" />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load requests')
+    expect(screen.queryByText('There are no requests awaiting approval.')).not.toBeInTheDocument()
+  })
+  it('retains details on 503 and blocks approval until a successful refresh', () => {
+    render(<DataRequestsPage {...props} error="unavailable" />)
+    expect(screen.getByText(request.newEmail)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Approve email change' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible()
+  })
+  it.each(['cancelled', 'expired', 'superseded', 'invalidated'] as const)('shows only minimal terminal information for %s', view => {
+    render(<DataRequestsPage {...props} view={view} />)
+    expect(screen.queryByText(request.newEmail)).not.toBeInTheDocument()
+    expect(screen.queryByText(request.applicantName)).not.toBeInTheDocument()
+  })
+})
+
+afterEach(() => vi.useRealTimers())
+it('shows the server retry time and disables retry until that deadline', async () => {
+  vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-16T00:00:00Z'))
+  render(<DataRequestsPage {...props}  error="unavailable" retryAt={Date.now() + 45000} />)
+  expect(screen.getByText(/^Try again after /)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled()
+  await act(() => vi.advanceTimersByTimeAsync(44999))
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled()
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(screen.getByRole('button', { name: 'Retry' })).not.toBeDisabled()
+  expect(screen.queryByText(/^Try again after /)).not.toBeInTheDocument()
+})
