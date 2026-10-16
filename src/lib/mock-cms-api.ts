@@ -209,7 +209,11 @@ export class MockCmsApi {
   uploadBroadcastCover = mockBroadcasts.uploadBroadcastCover
   getBroadcastCoverUpload = mockBroadcasts.getBroadcastCoverUpload
   getBroadcastCoverContent = mockBroadcasts.getBroadcastCoverContent
-  listRecordings = mockRecordings.listRecordings
+  async listRecordings(_signal?:AbortSignal,origin?:'upload'|'live') {
+    const [records,{items}]=await Promise.all([mockRecordings.listRecordings(),mockBroadcasts.listBroadcasts()])
+    const broadcasts=new Map(items.map(value=>[value.recordingId,value]))
+    return records.filter(record=>!origin||(origin==='upload'?!broadcasts.has(record.id):['processing','archived'].includes(broadcasts.get(record.id)?.phase??'')))
+  }
   listRecordingCovers = mockRecordings.listRecordingCovers
   getLiveCoverSettings = mockRecordings.getLiveCoverSettings
   setLiveCoverSettings = mockRecordings.setLiveCoverSettings

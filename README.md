@@ -246,3 +246,16 @@ both recording write and publish permissions. These changes preserve B1/C1,
 cover workflows and legacy API compatibility. The final consumer dependency must
 be the published K2 Website client after CMS/Gateway producers are deployed;
 local candidate builds do not prove Windows end-to-end acceptance.
+
+## Completed live recordings
+
+The Live library uses recording metadata for processing/archived broadcasts. Its
+thumbnail/title and Open link go directly to recording settings; completed
+control-room links redirect there after any unsaved details are resolved. Back
+and delete return to the Live library. Publication and expiry are recording
+values, not a separate Replay state. Both libraries share the thumbnail row.
+
+Live dates use the first verified public-live observation supplied by CMS;
+unknown history is labelled Not recorded. The optional metadata requires
+hhc-web-client 1.0.71 and the corresponding CMS producer. OBS contracts and
+member watch URLs are unchanged. Drafts and active broadcasts remain in Studio.
