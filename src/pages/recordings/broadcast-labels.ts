@@ -1,5 +1,6 @@
 export const broadcastLabels={
   "en": {
+    "previewError": "Preview is unavailable. Try loading it again.",
     "readError": "Could not update the broadcast status. Retrying automatically.",
     "cancelBoundHint": "Stop the HHC stream output to cancel this private preview. Other OBS outputs can continue.",
     "publicationDisabled": "Automatic publication is off. Publish the recording from recording management.",
@@ -82,6 +83,7 @@ export const broadcastLabels={
     "archiveAttention": "The recording needs attention. Open technical details for the reason."
   },
   "zh-Hant": {
+    "previewError": "暫時無法顯示預覽，請重新載入。",
     "readError": "無法更新直播狀態，會自動重試。",
     "cancelBoundHint": "停止 HHC 串流輸出後，這場私密預覽會自動取消。OBS 的其他輸出可繼續。",
     "publicationDisabled": "未啟用自動發布，請至錄影管理發布。",
@@ -164,6 +166,7 @@ export const broadcastLabels={
     "archiveAttention": "錄影需要確認，請展開技術資訊查看原因。"
   },
   "zh-Hans": {
+    "previewError": "暂时无法显示预览，请重新加载。",
     "readError": "无法更新直播状态，会自动重试。",
     "cancelBoundHint": "停止 HHC 串流输出后，这场私密预览会自动取消。OBS 的其他输出可继续。",
     "publicationDisabled": "未启用自动发布，请至录像管理发布。",

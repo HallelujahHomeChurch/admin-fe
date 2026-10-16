@@ -2,7 +2,7 @@
 .studio-room .broadcast-monitor { position: relative; gap: 0; }
 .studio-room .broadcast-preview, .studio-room .broadcast-preview-empty { width: 100%; aspect-ratio: 16 / 9; min-height: 0; max-height: none; background: #111; border-radius: 12px; overflow: hidden; }
 .studio-room .broadcast-preview { display: grid; place-items: center; position: relative; }
-.studio-room .broadcast-preview video { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+.studio-room .broadcast-preview video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; }
 .studio-room .broadcast-preview-empty { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; padding: 72px 24px; box-sizing: border-box; }
 .studio-room .broadcast-preview-empty > .recording-cover-image { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .4; }
 .studio-room .broadcast-preview-empty > .recording-cover-image img { width: 100%; height: 100%; object-fit: contain; }
@@ -25,3 +25,5 @@
 .studio-details-dialog > .hhc-dialog__header,
 .studio-details-dialog > .hhc-dialog__footer { flex: 0 0 auto; }
 .studio-details-dialog > .hhc-dialog__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+.studio-room .broadcast-preview > :not(video) { position: relative; z-index: 1; color: white; }

@@ -129,7 +129,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
    <div className="recording-editor-main">
     <section className="bulletin-editor-section broadcast-monitor" aria-label={t.preview}>
      {studio&&studio.mode!=='legacy'?<div className="studio-monitor-key"><StudioEventSource onSelectDirect={onSelectSource??(id=>navigate(`/content/studio/direct?source=${encodeURIComponent(id)}`))} studio={{...studio,broadcast}} disabled={!canPublish||controlsDisabled||coverDirty||metadataDirty} onDirtyChange={setKeyDirty} onChanged={()=>refreshAfterPreparation(broadcast.revision)}/></div>:null}
-     {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview recordingId={recordingId} binding={broadcast.binding} label={t.preview} loadLabel={t.preparePreview} errorLabel={t.error} automatic={studio?.mode!=='legacy'}/>:<div className="broadcast-preview-empty">{broadcast.phase==='archived'?<LiveCoverPreview api={coverApi} scope="defaults" uploadId={broadcast.cover.coverId??undefined} selected coverState={broadcast.cover.coverState} label={t.thumbnail}/>:null}<p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:t.waiting}</p>{studio?.mode!=='legacy'&&broadcast.phase==='archived'?<Link to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}</div>}
+     {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview recordingId={recordingId} binding={broadcast.binding} label={t.preview} loadingLabel={t.loading} loadLabel={t.preparePreview} errorLabel={t.previewError} automatic={studio?.mode!=='legacy'}/>:<div className="broadcast-preview-empty">{broadcast.phase==='archived'?<LiveCoverPreview api={coverApi} scope="defaults" uploadId={broadcast.cover.coverId??undefined} selected coverState={broadcast.cover.coverState} label={t.thumbnail}/>:null}<p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:t.waiting}</p>{studio?.mode!=='legacy'&&broadcast.phase==='archived'?<Link to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}</div>}
      {!terminal&&broadcast.phase!=='processing'?<p className="broadcast-signal"><StatusBadge tone={broadcast.health.state==='healthy'?'success':'neutral'}>{broadcast.health.state==='healthy'?t.healthy:broadcast.health.state==='recovering'?t.recovering:broadcast.health.state==='waiting'?t.waiting:broadcast.health.state==='interrupted'?t.interrupted:t.unknownSignal}</StatusBadge></p>:null}
      {studio?.mode==='legacy'?(broadcast.announced?<BroadcastShare recordingId={recordingId}/>:<p className="form-hint">{immediateAutoStart?t.immediateArmHint:t.announceHint}</p>):null}
      {studio?.mode==='legacy'?<details className="broadcast-diagnostics"><summary>{t.diagnostics}</summary>
@@ -195,7 +195,7 @@ function BroadcastShare({recordingId}:{recordingId:string}){
 }
 
 function toLocal(iso:string){const date=new Date(iso);return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16)}
-function BroadcastPreview({recordingId,binding,label,loadLabel,errorLabel,automatic=false}:{recordingId:string;binding:NonNullable<BroadcastView['binding']>;label:string;loadLabel:string;errorLabel:string;automatic?:boolean}){
+function BroadcastPreview({recordingId,binding,label,loadingLabel,loadLabel,errorLabel,automatic=false}:{recordingId:string;binding:NonNullable<BroadcastView['binding']>;label:string;loadingLabel:string;loadLabel:string;errorLabel:string;automatic?:boolean}){
  const videoRef=useRef<HTMLVideoElement|null>(null)
  const {cmsApi}=useAuth(),[url,setUrl]=useState(''),[error,setError]=useState(false),[load,setLoad]=useState(automatic?1:0)
  useEffect(()=>{if(!load)return;const abort=new AbortController();let cookie='',timer=0;setUrl('');setError(false)
@@ -215,5 +215,5 @@ function BroadcastPreview({recordingId,binding,label,loadLabel,errorLabel,automa
   hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal)setError(true)})
   return()=>hls.destroy()
  },[url])
- return <section className="broadcast-preview">{!automatic?<h2>{label}</h2>:null}{!automatic||error?<Button variant="secondary" onPress={()=>setLoad(v=>v+1)}>{loadLabel}</Button>:null}{url?<video ref={videoRef} controls muted autoPlay playsInline crossOrigin="use-credentials" aria-label={label} style={{width:'100%',aspectRatio:'16/9'}}/>:null}{error?<p role="alert">{errorLabel}</p>:null}</section>
+ return <section className="broadcast-preview">{!automatic?<h2>{label}</h2>:null}{!automatic||error?<Button variant="secondary" onPress={()=>setLoad(v=>v+1)}>{loadLabel}</Button>:null}{automatic&&!url&&!error?<p role="status">{loadingLabel}</p>:null}{url?<video ref={videoRef} controls muted autoPlay playsInline crossOrigin="use-credentials" aria-label={label} style={{width:'100%',aspectRatio:'16/9'}}/>:null}{error?<p role="alert">{errorLabel}</p>:null}</section>
 }
