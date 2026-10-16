@@ -1,0 +1,5 @@
+.recording-list-content { display: flex; align-items: center; gap: 14px; min-width: 240px; }
+.recording-list-content strong { overflow-wrap: anywhere; }
+.recording-list-thumbnail { position: relative; display: grid; place-items: center; flex: 0 0 112px; width: 112px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: var(--color-cream); color: var(--color-muted); }
+.recording-list-thumbnail .recording-cover-image { position: absolute; inset: 0; margin: 0; }
+.recording-list-thumbnail img { width: 100%; height: 100%; object-fit: cover; }

@@ -78,7 +78,7 @@ function ChangeLocale() {
 }
 function show(path = '/content/recordings/r1') {
   const wrap = (element: React.ReactNode) => <LocaleProvider><ToastProvider dismissLabel="Close"><ChangeLocale />{element}</ToastProvider></LocaleProvider>
-  const router = createMemoryRouter([{path:'/content/recordings',element:wrap(<RecordingListPage />)}, {path:'/content/recordings/:recordingId',element:wrap(<RecordingDetailPage />)}], {initialEntries:[path]})
+  const router = createMemoryRouter([{path:'/content/broadcasts',element:<p>Live library</p>},{path:'/content/recordings',element:wrap(<RecordingListPage />)}, {path:'/content/recordings/:recordingId',element:wrap(<RecordingDetailPage />)}], {initialEntries:[path]})
   render(<RouterProvider router={router} />)
   return router
 }
@@ -571,4 +571,20 @@ it.each([401,503])('handles account refresh %s without treating it as a CMS erro
   expect(api.getRecording).toHaveBeenCalledTimes(status===503?3:2)
   if(status===503)expect(screen.queryByRole('button',{name:'Reload'})).toBeNull()
  }finally{vi.useRealTimers()}
+})
+
+it('returns completed live recordings to the Live library and hides ingest controls',async()=>{
+ api.getRecording.mockResolvedValue({...draft,isBroadcast:true,broadcastStartedAt:'2026-10-16T01:00:00Z',capture:{captureId:'capture',state:'validating',liveEnabled:true,autoPublish:{state:'pending'}}})
+ const router=show();await screen.findByDisplayValue('service')
+ expect(screen.queryByText('OBS capture')).toBeNull()
+ expect(document.querySelector('input[type="file"]')).toBeNull()
+ expect(api.getLiveCoverSettings).not.toHaveBeenCalled()
+ await userEvent.click(screen.getByRole('button',{name:'Back to list'}))
+ await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts'))
+})
+it('returns to the Live library after deleting a completed live recording',async()=>{
+ api.getRecording.mockResolvedValue({...draft,isBroadcast:true,readyAt:'2026-10-16T02:00:00Z'})
+ const router=show();await userEvent.click(await screen.findByRole('button',{name:'Delete'}))
+ await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Delete'}))
+ await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts'))
 })

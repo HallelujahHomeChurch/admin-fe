@@ -47,6 +47,7 @@ function getSource(id:string,sourceID:string) {
 }
 
 export const mockRecordings={
+  async createBroadcastRecording(title:string,key:string){const record=create(title,key);records.set(record.id,{...get(record.id),isBroadcast:true});return get(record.id)},
   async getLiveCoverSettings(scope:LiveCoverScope){return getLiveSettings(scope)},
   async setLiveCoverSettings(scope:LiveCoverScope,revision:number,selection:LiveCoverSettings['selection'],key:string){
     const target=liveScope(scope),payload=JSON.stringify({target,revision,selection}),previous=liveReceipts.get(key)

@@ -1,3 +1,4 @@
+import {ToastProvider} from '@hallelujahhomechurch/ui'
 import {fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {beforeEach,expect,it,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider} from 'react-router-dom'
@@ -19,6 +20,7 @@ function show(list=false){
   if(request.method==='GET'&&request.url.endsWith('/studio'))return Response.json({data:{broadcast:current,mode:'legacy',sourceId:null}})
   if(request.method==='GET'&&request.url.endsWith('/broadcast-source'))return Response.json({data:{configured:true,canRotate:true,inputBusy:false,revision:1,suffix:'ABcd',targetRecordingId:null}})
   if(request.method==='GET'&&request.url.endsWith('/stream-key'))return Response.json({data:{configured:false,canRotate:!current.binding,revision:current.revision,suffix:null}})
+  if(request.method==='GET'&&request.url.includes('/recordings'))return Response.json({data:[]})
   if(request.method==='GET')return Response.json({data:request.url.endsWith('/r1')?current:{items:[],nextCursor:null}})
   const body=await request.json() as Record<string,unknown>;mutations.push(body)
   const policy=body.policy as typeof view.policy|undefined
@@ -27,7 +29,7 @@ function show(list=false){
   return Response.json({data:{broadcast:current,receipt:{operationKey:body.operationKey}}})
  }})
  vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions}} as unknown as ReturnType<typeof useAuth>)
- const router=createMemoryRouter([{path:'/content/broadcasts',element:<LocaleProvider><BroadcastListPage/></LocaleProvider>},{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>}],{initialEntries:[list?'/content/broadcasts':'/content/broadcasts/r1']})
+ const router=createMemoryRouter([{path:'/content/broadcasts',element:<LocaleProvider><ToastProvider dismissLabel="Close"><BroadcastListPage/></ToastProvider></LocaleProvider>},{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>}],{initialEntries:[list?'/content/broadcasts':'/content/broadcasts/r1']})
  render(<RouterProvider router={router}/>);return router
 }
 it.each(['cms:recordings:write','cms:recordings:publish'])('disables the real thumbnail editor with only %s',async permission=>{
@@ -60,7 +62,7 @@ it('sends an edited safe policy for a write-only draft',async()=>{
  fireEvent.click(screen.getByRole('checkbox',{name:'Auto-stop'}));fireEvent.click(screen.getByRole('button',{name:'Save changes'}))
  await waitFor(()=>expect(mutations).toHaveLength(1));expect(mutations[0].policy).toEqual({autoStart:false,autoEnd:false,autoPublish:false});expect(screen.queryByRole('alert')).toBeNull()
 })
-it('does not create an automatically published Studio event for write-only staff',async()=>{show(true);await screen.findByText('No broadcasts yet.');expect(mutations).toHaveLength(0)})
+it('does not create an automatically published Studio event for write-only staff',async()=>{show(true);await screen.findByRole('columnheader',{name:/Live started/});expect(mutations).toHaveLength(0)})
 it('allows staff with both permissions to edit announced metadata and thumbnail selection',async()=>{
  permissions.push('cms:recordings:publish');current.announced=true;show()
  const title=await screen.findByLabelText('Title');expect(title).toBeEnabled()

@@ -37,6 +37,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const canWrite = hasPermission(profile, 'cms:recordings:write')
   const canPublish = hasPermission(profile, 'cms:recordings:publish')
   const [record, setRecord] = useState<AdminRecording | null>(null)
+  const libraryPath=record?.isBroadcast?'/content/broadcasts':'/content/recordings'
   const recordRef = useRef(record); recordRef.current = record
   const [source, setSource] = useState<RecordingSource | null>(null)
   const [mediaPackage, setMediaPackage] = useState<RecordingPackageStatus | null>(null)
@@ -73,10 +74,10 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const metadataDirty=titleDirty||descriptionDirty
   const dirty = metadataDirty || coverChoice!==null
   const dirtyRef = useRef(dirty); dirtyRef.current = dirty
-  const canResume = (source?.state === 'uploading' && Date.parse(source.expiresAt) > now)
-    || (record?.status === 'draft' && !record.sourceId && !record.packageId && !source && !mediaPackage)
+  const canResume = !record?.isBroadcast && ((source?.state === 'uploading' && Date.parse(source.expiresAt) > now)
+    || (record?.status === 'draft' && !record.sourceId && !record.packageId && !source && !mediaPackage))
   const blocker = useBlocker(({currentLocation,nextLocation}) => !deleted && (uploadActive || coverBusy || dirty || Boolean(busy)) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
-  useEffect(() => {if (deleted) navigate('/content/recordings', {replace:true})}, [deleted,navigate])
+  useEffect(() => {if (deleted) navigate(libraryPath, {replace:true})}, [deleted,navigate,libraryPath])
 
   const readMedia = useCallback(async (value: AdminRecording, signal: AbortSignal) => {
     if (hasReadyMedia(value) || value.processingProgress) return {source: null, mediaPackage: null}
@@ -280,7 +281,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   if (!record) return <section className="page-stack" aria-busy="true" />
   return <section className="page-stack recording-editor">
     <header className="editor-page-header">
-      <Button variant="ghost" aria-label={labels.back} onPress={()=>navigate('/content/recordings')}><ArrowLeft size={18}/></Button>
+      <Button variant="ghost" aria-label={labels.back} onPress={()=>navigate(libraryPath)}><ArrowLeft size={18}/></Button>
       <div className="editor-title-group"><h1>{record.title}</h1><StatusBadge tone={record.status==='published'&&!expired ? 'success':'neutral'}>{expired ? t.expired : labels[record.status]}</StatusBadge></div>
       <div className="editor-header-actions recording-header-actions">
         <span className="recording-save-status" role="status">{busy==='save' ? t.saving : saveFailed ? t.saveFailed : dirty ? t.unsaved : t.saved}</span>
@@ -305,10 +306,10 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
           <label className="content-field" htmlFor="recording-description"><span>{t.description}</span><textarea id="recording-description" rows={5} value={description} disabled={fieldsDisabled} aria-invalid={!validDescription} aria-describedby="recording-description-hint" onChange={event=>{setDescription(event.target.value);setSaveFailed(false)}}/></label>
           <p id="recording-description-hint" className="form-hint" role={!validDescription?'alert':undefined}>{t.descriptionHint} · {[...description].length} / 5000</p>
           {record.capture?.autoPublish==='pending'?<p className="form-hint">{t.captureEditHint}</p>:null}
-          {record.capture&&!ready&&record.capture.liveEnabled?<CaptureLiveCoverSettings key={record.capture.captureId} api={cmsApi} scope={{recordingId,captureId:record.capture.captureId}} disabled={!editable||!canPublish||Boolean(busy)} onDirtyChange={setLiveCoverDirty}/>:null}
+          {record.capture&&!record.isBroadcast&&!ready&&record.capture.liveEnabled?<CaptureLiveCoverSettings key={record.capture.captureId} api={cmsApi} scope={{recordingId,captureId:record.capture.captureId}} disabled={!editable||!canPublish||Boolean(busy)} onDirtyChange={setLiveCoverDirty}/>:null}
           <RecordingCoverEditor key={recordingId} api={cmsApi} id={recordingId} ready={ready} disabled={!editable||Boolean(busy)} value={coverChoice} onChange={setCoverChoice} onBusyChange={setVodCoverBusy} refreshKey={reload+record.version}/>
         </section>
-        {record.capture?<section className="bulletin-editor-section" aria-labelledby="recording-capture"><h2 id="recording-capture">{t.capture}</h2>
+        {record.capture&&!record.isBroadcast?<section className="bulletin-editor-section" aria-labelledby="recording-capture"><h2 id="recording-capture">{t.capture}</h2>
           <p role="status">{record.capture.liveEnabled?t[`live_${record.capture.liveState}`]:t.liveClosed} · {t[`auto_${record.capture.autoPublish}`]}</p>
           <div className="recording-header-actions">
             {canPublish&&record.capture.liveEnabled?<AlertDialog trigger={<Button variant="outline" isDisabled={Boolean(busy)}>{t.closeLive}</Button>} title={t.closeLive} description={t.closeLiveHint} confirmLabel={t.closeLive} cancelLabel={labels.cancel} onConfirm={()=>controlCapture('live')}/>:null}
@@ -329,8 +330,8 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         {canWrite && !expired && !uploadActive && canResume ? <div className="recording-file-picker"><RecordingFilePicker resumeOnly onFile={file=>void upload(file)} disabled={Boolean(busy)}/></div>:null}
         {source?.state==='failed' && source.retryUntil ? <p className="form-hint">{t.retryUntil} {formatDate(source.retryUntil)}</p>:null}
         {canWrite && source?.state==='failed' && source.failureCode==='retry' && Date.parse(source.retryUntil??'')>now ? <Button variant="outline" isPending={busy==='retry'} isDisabled={Boolean(busy)} onPress={()=>void retryProcessing()}><RotateCcw size={15}/>{t.retryProcessing}</Button>:null}
-        {!uploadActive && !canResume && ((!source && !mediaPackage && !record.sourceId && !record.packageId) || mediaState==='expired' || (mediaState==='failed' && !(source?.failureCode==='retry' && Date.parse(source.retryUntil??'')>now))) ? <p className="form-hint">{t.newRecordingHint}</p>:null}
-        <dl className="recording-summary"><div><dt>{labels.uploadedAt}</dt><dd>{record.uploadedAt?formatDate(record.uploadedAt):t.pendingCompletion}</dd></div><div><dt>{labels.expires}</dt><dd>{record.expiresAt?formatDate(record.expiresAt):t.pendingCompletion}</dd></div></dl>
+        {!record.isBroadcast && !uploadActive && !canResume && ((!source && !mediaPackage && !record.sourceId && !record.packageId) || mediaState==='expired' || (mediaState==='failed' && !(source?.failureCode==='retry' && Date.parse(source.retryUntil??'')>now))) ? <p className="form-hint">{t.newRecordingHint}</p>:null}
+        <dl className="recording-summary"><div><dt>{record.isBroadcast?(locale==='en'?'Live started':'直播開始時間'):labels.uploadedAt}</dt><dd>{record.isBroadcast?(record.broadcastStartedAt?formatDate(record.broadcastStartedAt):(locale==='en'?'Not recorded':'未記錄')):record.uploadedAt?formatDate(record.uploadedAt):t.pendingCompletion}</dd></div><div><dt>{labels.expires}</dt><dd>{record.expiresAt?formatDate(record.expiresAt):t.pendingCompletion}</dd></div></dl>
         {record.status!=='published' ? <p className="recording-publish-hint">{reason || <><Check size={16}/>{t.ready} · {t.draft}</>}</p>:null}
       </aside>
     </div>

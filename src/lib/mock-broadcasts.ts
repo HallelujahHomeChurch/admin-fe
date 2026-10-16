@@ -53,7 +53,7 @@ export const mockBroadcasts={
  getBroadcast:async(id:string)=>get(id),
  createBroadcast:async(input:Parameters<CmsApi['createBroadcast']>[0])=>{
   const prior=receipts.get(input.operationKey);if(prior)return structuredClone(prior.result)
-  const record=await mockRecordings.createRecording(input.title,input.operationKey)
+  const record=await mockRecordings.createBroadcastRecording(input.title,input.operationKey)
   const broadcast:BroadcastView={recordingId:record.id,revision:1,title:input.title,description:input.description,scheduledAt:input.scheduledAt,policy:input.policy,announced:false,phase:'draft',cover:{revision:1,selection:input.cover??{mode:'auto'},coverState:'waiting'},binding:null,boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'waiting',lastConfirmedAt:null,lastPublishedAt:null,verifiedEndSeconds:null,queuedObjects:0,reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
   const result:BroadcastMutationResult={broadcast,receipt:{operationKey:input.operationKey,operation:'create',state:'completed'}};broadcasts.set(record.id,broadcast);receipts.set(input.operationKey,{payload:JSON.stringify(input),result});return structuredClone(result)
  },
