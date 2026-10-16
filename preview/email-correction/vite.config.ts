@@ -10,13 +10,6 @@ export default defineConfig(({ command }) => {
     plugins: [{
       name: 'isolated-email-correction-fixtures', enforce: 'pre',
       resolveId(source) { if (source.endsWith('/auth/auth-context')) return fixture('auth.ts') },
-      transform(code, id) {
-        if (!id.endsWith('/src/components/AppLayout.tsx')) return
-        return code.replace("import { AccountMenu,", "import { emailCorrectionMessages } from '../features/email-correction/messages'\nimport { AccountMenu,")
-          .replace("{ label: 'accountAccess', collapsible: true, items: [", "{ label: 'accountAccess', collapsible: true, items: [\n    { to: '/data-requests', label: 'users', icon: FileText, globalOnly: true },")
-          .replaceAll('const { messages } = useLocale()', 'const { locale, messages } = useLocale()')
-          .replace('messages[item.label]', "item.to === '/data-requests' ? emailCorrectionMessages[locale].adminTitle : messages[item.label]")
-      },
       configureServer(server) {
         server.middlewares.use(async (request, response, next) => {
           if (request.url?.startsWith('/api/')) { response.statusCode = 403; response.end('No API in fixture preview'); return }

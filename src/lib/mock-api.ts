@@ -1,4 +1,4 @@
-import type { AccountSession } from '@hallelujahhomechurch/account-client'
+import { createAccountDataRequestsClient, type AccountSession } from '@hallelujahhomechurch/account-client'
 import type { ServicePrincipal, ServicePrincipalInput, ServiceCredential } from './api'
 import {
   ApiError,
@@ -106,6 +106,10 @@ const users: AdminUserDetail[] = [
 ]
 
 export class MockAdminApi {
+  readonly dataRequests = createAccountDataRequestsClient(async (path) => {
+    if (path === '/oauth-providers') return { dataRequests: { emailCorrection: { enabled: false } } }
+    throw new ApiError(503, 'Mock email correction unavailable', 'ACC_SERVICE_UNAVAILABLE')
+  })
   private servicePrincipals: ServicePrincipal[] = []
   private serviceCredentials = new Map<string, ServiceCredential[]>()
 

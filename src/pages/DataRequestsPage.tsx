@@ -21,6 +21,7 @@ export type DataRequestsPageProps = {
   requests?: CorrectionRequestSummary[]
   request?: CorrectionRequestSummary
   self?: boolean
+  canApprove?: boolean
   enabled?: boolean
   busy?: boolean
   hasMore?: boolean
@@ -28,11 +29,11 @@ export type DataRequestsPageProps = {
   onAction: (action: AdminCorrectionAction, requestId?: string) => void
 }
 
-export function DataRequestsPage({ locale, view, requests = [], request, self = false, enabled = true, busy = false, hasMore = false, error, onAction }: DataRequestsPageProps) {
+export function DataRequestsPage({ locale, view, requests = [], request, self = false, canApprove = true, enabled = true, busy = false, hasMore = false, error, onAction }: DataRequestsPageProps) {
   const t = emailCorrectionMessages[locale]
   const detail = ['detail', 'completed', 'checking'].includes(view)
   const terminal = ['cancelled', 'expired', 'superseded', 'invalidated'].includes(view)
-  const date = (value: string) => <time dateTime={value}>{new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'long' }).format(new Date(value))}</time>
+  const date = (value: string) => value ? <time dateTime={value}>{new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'long' }).format(new Date(value))}</time> : null
   return <section className="email-correction admin-corrections" aria-labelledby="data-requests-title">
     {detail || terminal || view === 'not_found' ? <Button variant="ghost" onPress={() => onAction('back')}>{t.backList}</Button> : null}
     <header className="page-header"><div><h1 id="data-requests-title">{detail || terminal ? t.emailChange : t.adminTitle}</h1>{view === 'list' || view === 'empty' ? <p>{t.approvalStep}</p> : null}</div>{view === 'list' || view === 'empty' ? <Button variant="secondary" isPending={busy} onPress={() => onAction('refresh')}>{t.refresh}</Button> : null}</header>
@@ -47,7 +48,7 @@ export function DataRequestsPage({ locale, view, requests = [], request, self = 
     </tr>)}</tbody></table></DataTableFrame>{hasMore ? <Button variant="secondary" isPending={busy} onPress={() => onAction('more')}>{t.more}</Button> : null}</> : null}
     {detail && request ? <Card><Card.Header><Card.Title>{view === 'completed' ? t.completed : t.approvalStep}</Card.Title></Card.Header><Card.Content className="correction-stack">
       <dl className="correction-summary"><div><dt>{t.applicant}</dt><dd>{request.applicantName}<span className="correction-account-id">{request.applicantId}</span></dd></div><div><dt>{t.originalEmail}</dt><dd dir="ltr">{request.currentEmail}</dd></div><div><dt>{t.newEmail}</dt><dd dir="ltr">{request.newEmail}</dd></div><div><dt>{t.verifiedAt}</dt><dd>{date(request.verifiedAt)}</dd></div><div><dt>{t.expires}</dt><dd>{date(request.expiresAt)}</dd></div>{view === 'completed' ? <><div><dt>{t.approvedBy}</dt><dd>{request.approvedBy}</dd></div>{request.completedAt ? <div><dt>{t.completedAt}</dt><dd>{date(request.completedAt)}</dd></div> : null}</> : null}</dl>
-      {view === 'checking' ? <p role="status">{t.checking}</p> : view === 'detail' ? self ? <p role="status">{t.self}</p> : enabled ? <><p>{t.approveHint}</p><Button isPending={busy} isDisabled={Boolean(error)} onPress={() => onAction('approve', request.id)}>{t.approve}</Button></> : null : null}
+      {view === 'checking' ? <p role="status">{t.checking}</p> : view === 'detail' ? self ? <p role="status">{t.self}</p> : enabled && canApprove ? <><p>{t.approveHint}</p><Button isPending={busy} isDisabled={Boolean(error)} onPress={() => onAction('approve', request.id)}>{t.approve}</Button></> : null : null}
     </Card.Content></Card> : null}
     {terminal ? <Card><Card.Header><Card.Title>{t[view as 'cancelled' | 'expired' | 'superseded' | 'invalidated']}</Card.Title></Card.Header><Card.Content><p role="status">{t.unchanged}</p></Card.Content></Card> : null}
   </section>

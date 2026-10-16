@@ -1,7 +1,7 @@
 import { createNavigationPresentation } from '@hallelujahhomechurch/account-client'
 import type { OperationsAccessState } from '@hallelujahhomechurch/operations-client'
 import type { Profile } from './api'
-import { hasCapability, hasGlobalConsoleAccess, hasPermission, routeCapabilities } from './access-control'
+import { canReviewEmailCorrection, hasCapability, hasGlobalConsoleAccess, hasPermission, routeCapabilities } from './access-control'
 
 const paths = Object.keys(routeCapabilities) as Array<keyof typeof routeCapabilities>
 export function createAdminNavigationPresentation() {
@@ -11,7 +11,7 @@ export function accountNavigation(profile: Profile): string[] {
   return [
     ...(hasGlobalConsoleAccess(profile) ? ['shell'] : []),
     ...(hasPermission(profile, '*') ? ['/'] : []),
-    ...paths.filter(path => hasCapability(profile, routeCapabilities[path])),
+    ...paths.filter(path => path === '/data-requests' ? canReviewEmailCorrection(profile) : hasCapability(profile, routeCapabilities[path])),
     ...(hasCapability(profile, routeCapabilities['/memberships']) ? ['/memberships/organization-units'] : []),
   ]
 }
