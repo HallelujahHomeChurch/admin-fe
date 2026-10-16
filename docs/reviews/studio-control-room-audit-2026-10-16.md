@@ -57,7 +57,7 @@ No runtime changes made in this audit. Old direct publication recovery and deplo
 - Stream tabs: Settings, Analytics, Health; no Comments, raw capture IDs or internal reasons. Analytics empty state is explicit.
 - Frame geometry: at viewport widths 1280/1440/1920, waiting frames measured 973×547.3125, 1133×637.3125, 1613×907.3125 respectively (exact 16:9), no document horizontal overflow. Dark/light screenshots inspected.
 - Independent review found definitive-save-rejection lock and unchanged pending-cover blocking. Fixed and covered by focused regressions, including pending→ready prop updates without marking draft dirty.
-- Full local suite: 120 files / 1225 tests passed. Build and lint passed. Package candidate and production release checks are recorded separately in handoff.
+- Full local suite: 120 files / 1226 tests passed (two workers; default parallel run was interrupted after resource-contention timeouts). Build and lint passed. Package candidate and production release checks are recorded separately in handoff.
 
 Limits: local mocks do not prove OBS preview decoding or backend concurrency; preserve existing backend exclusivity tests and Windows acceptance. Dates absent from the frozen BroadcastView are shown unavailable rather than fabricated. Published/scheduled timestamps are labelled by their actual meaning.
 - Additional browser-only local fixture exercised processing, archived and failed control-room renders: all retained 16:9; archive links to the same recording ID. No production fixture/state changed. Actual decoding remains Windows evidence.
@@ -66,3 +66,7 @@ Limits: local mocks do not prove OBS preview decoding or backend concurrency; pr
 - Switching direct → scheduled now refreshes key names/revisions; regression covers a key renamed in the control room before opening the scheduling form.
 
 - Replay library thumbnails now reuse the existing authenticated JPEG preview with bounded transient-error recovery and object URL cleanup; regression covers temporary 404 → successful retry. Focused preview/list suite: 25 tests passed; build/lint passed.
+
+- Follow-up browser check entered native datetime segments with real pointer/keyboard actions (year/month/day/hour/minute/AM): value 2026-10-17T10:30, native validity true. Full native popup calendar interaction remains outside this evidence.
+
+- Published UI 1.0.69 installed from registry after official release 38866394135. Final consumer verification: 120 files / 1226 tests, build, lint, CI/cache/release policy scripts and Bicep compile passed. No local tarball dependency remains.
