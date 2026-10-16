@@ -19,7 +19,7 @@ function setup(value=rule,writable=true){
  render(<MemoryRouter><LocaleProvider><BulletinLearningRules/></LocaleProvider></MemoryRouter>)
  return api
 }
-async function open(){await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await userEvent.click(await screen.findByRole('button',{name:rule.title}));await screen.findByRole('heading',{name:'學習來源'})}
+async function open(){await userEvent.click(screen.getByRole('button',{name:'分類學習紀錄'}));await userEvent.click(await screen.findByRole('button',{name:rule.title}));await screen.findByRole('heading',{name:'學習來源'})}
 
 it('loads lazily and shows identifiable rule and immutable source evidence',async()=>{
  const api=setup();expect(api.listBulletinLearningRules).not.toHaveBeenCalled()
@@ -61,7 +61,7 @@ it('allows read-only evidence inspection without mutation controls',async()=>{
 })
 it('retains rows after a failed cursor request and allows retry',async()=>{
  const api=setup();api.listBulletinLearningRules.mockResolvedValueOnce({items:[rule],nextCursor:rule.signature}).mockRejectedValueOnce(new TypeError('Offline')).mockResolvedValue({items:[]})
- await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await screen.findByRole('button',{name:rule.title})
+ await userEvent.click(screen.getByRole('button',{name:'分類學習紀錄'}));await screen.findByRole('button',{name:rule.title})
  await userEvent.click(screen.getByRole('button',{name:'載入更多'}));await screen.findByRole('alert')
  expect(screen.getByRole('button',{name:rule.title})).toBeVisible()
  await userEvent.click(screen.getByRole('button',{name:'載入更多'}))
@@ -70,20 +70,20 @@ it('retains rows after a failed cursor request and allows retry',async()=>{
 it('aborts reads on close and does not display an obsolete detail after reopening',async()=>{
  const api=setup();let resolve!:(value:BulletinLearningRuleDetail)=>void
  api.getBulletinLearningRule.mockImplementationOnce(()=>new Promise(done=>{resolve=done}))
- await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await userEvent.click(await screen.findByRole('button',{name:rule.title}))
+ await userEvent.click(screen.getByRole('button',{name:'分類學習紀錄'}));await userEvent.click(await screen.findByRole('button',{name:rule.title}))
  const signal=api.getBulletinLearningRule.mock.calls[0]![1]
  await userEvent.click(screen.getByRole('button',{name:'關閉'}));expect(signal?.aborted).toBe(true)
  await act(async()=>resolve(detail))
- await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await screen.findByRole('button',{name:rule.title})
+ await userEvent.click(screen.getByRole('button',{name:'分類學習紀錄'}));await screen.findByRole('button',{name:rule.title})
  expect(screen.queryByRole('heading',{name:'學習來源'})).not.toBeInTheDocument()
 })
 
 it('cannot skip page one after reopening and failing its initial read',async()=>{
  const api=setup()
  api.listBulletinLearningRules.mockResolvedValueOnce({items:[rule],nextCursor:rule.signature}).mockRejectedValueOnce(new TypeError('Offline')).mockResolvedValue({items:[rule],nextCursor:rule.signature})
- await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await screen.findByRole('button',{name:'載入更多'})
+ await userEvent.click(screen.getByRole('button',{name:'分類學習紀錄'}));await screen.findByRole('button',{name:'載入更多'})
  await userEvent.click(screen.getByRole('button',{name:'關閉'}))
- await userEvent.click(screen.getByRole('button',{name:'轉換規則'}));await screen.findByRole('alert')
+ await userEvent.click(screen.getByRole('button',{name:'分類學習紀錄'}));await screen.findByRole('alert')
  expect(screen.queryByRole('button',{name:'載入更多'})).not.toBeInTheDocument()
  await userEvent.click(screen.getByRole('button',{name:'重新載入'}));await screen.findByRole('button',{name:'載入更多'})
  expect(api.listBulletinLearningRules).toHaveBeenLastCalledWith(undefined,expect.any(AbortSignal))
