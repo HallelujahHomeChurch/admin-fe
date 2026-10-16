@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { recordingTraceEnabled } from '../../auth/runtime-config'
 import { hasPermission } from '../../lib/access-control'
-import type { MemberRecording } from '../../lib/cms-api'
+import type { AdminRecording } from '../../lib/cms-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
@@ -32,7 +32,7 @@ export function RecordingListPage({origin='upload'}:{origin?:'upload'|'live'}) {
   const canInvestigate = recordingTraceEnabled && hasPermission(profile, 'cms:recordings:investigate')
   const [retentionDirty, setRetentionDirty] = useState(false)
   const unsaved = useUnsavedChanges(retentionDirty)
-  const [records, setRecords] = useState<MemberRecording[]>([])
+  const [records, setRecords] = useState<AdminRecording[]>([])
   const createKey = useRef(crypto.randomUUID())
   const createPending = useRef(false)
   const [creating, setCreating] = useState(!live&&searchParams.get('upload')==='1')
@@ -55,7 +55,7 @@ export function RecordingListPage({origin='upload'}:{origin?:'upload'|'live'}) {
     return () => controller.abort()
   }, [canWrite, cmsApi, retry, origin])
 
-  const recordedAt=(record:MemberRecording)=>live?record.broadcastStartedAt:record.uploadedAt
+  const recordedAt=(record:AdminRecording)=>live?record.broadcastStartedAt:record.uploadedAt
   const dateLabel=live?(locale==='en'?'Live started':locale==='zh-Hans'?'直播开始时间':'直播開始時間'):labels.uploadedAt
   const missingDate=live?(locale==='en'?'Not recorded':locale==='zh-Hans'?'未记录':'未記錄'):t.pendingCompletion
   const newest = [...records].sort((a, b) => (recordedAt(b)??'').localeCompare(recordedAt(a)??'') || a.id.localeCompare(b.id))

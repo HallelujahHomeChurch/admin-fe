@@ -22,7 +22,7 @@ function getLiveSettings(scope:LiveCoverScope){
  return structuredClone(liveSettings.get(id)!)
 }
 function get(id:string) {const value=records.get(id);if(!value) throw new Error('Recording not found');return structuredClone(value)}
-function update(id:string,version:number,patch:Partial<MemberRecording>) {const value=get(id);if(value.version!==version)throw new Error('Version conflict');const next={...value,...patch,version:version+1};records.set(id,next);return structuredClone(next)}
+function update(id:string,version:number,patch:Partial<AdminRecording>) {const value=get(id);if(value.version!==version)throw new Error('Version conflict');const next={...value,...patch,version:version+1};records.set(id,next);return structuredClone(next)}
 function create(title:string,key:string) {
   if(keys.has(key))return get(keys.get(key)!)
   if(!title.trim())throw new Error('Title required')

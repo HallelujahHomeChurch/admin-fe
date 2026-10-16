@@ -588,3 +588,15 @@ it('returns to the Live library after deleting a completed live recording',async
  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Delete'}))
  await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts'))
 })
+
+it('retains read-only broadcast origin after a metadata mutation returns the frozen recording shape',async()=>{
+ api.getRecording.mockResolvedValue({...draft,isBroadcast:true,broadcastStartedAt:'2026-10-16T01:00:00Z'})
+ const router=show()
+ const field=await screen.findByRole('textbox',{name:'Recording title'})
+ fireEvent.change(field,{target:{value:'Changed live title'}})
+ await waitFor(()=>expect(api.updateRecordingTitle).toHaveBeenCalled())
+ await screen.findByText('Details saved')
+ expect(screen.getByText('Live started')).toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button',{name:'Back to list'}))
+ await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts'))
+})

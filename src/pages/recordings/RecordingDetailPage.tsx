@@ -95,7 +95,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   }, [cmsApi,recordingId])
   const applyMetadata = useCallback((value: AdminRecording) => {
     const current = recordRef.current
-    const merged = {...value,sourceId:value.sourceId??current?.sourceId,packageId:value.packageId??current?.packageId}
+    const merged = {...value,isBroadcast:value.isBroadcast??current?.isBroadcast,broadcastStartedAt:value.broadcastStartedAt??current?.broadcastStartedAt,sourceId:value.sourceId??current?.sourceId,packageId:value.packageId??current?.packageId}
     if (current?.readyAt && !value.readyAt) Object.assign(merged,{readyAt:current.readyAt,uploadedAt:current.uploadedAt,expiresAt:current.expiresAt})
     recordRef.current = merged; setRecord(merged)
     return merged

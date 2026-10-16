@@ -1,11 +1,11 @@
 import {useMemo} from 'react'
 import {Video} from 'lucide-react'
-import type {MemberRecording} from '../../lib/cms-api'
+import type {AdminRecording} from '../../lib/cms-api'
 import {CmsApiError} from '../../lib/cms-api'
 import {useAuth} from '../../auth/auth-context'
 import {LiveCoverPreview} from './LiveCoverSettingsEditor'
 
-export function RecordingThumbnail({record}:{record:MemberRecording}){
+export function RecordingThumbnail({record}:{record:AdminRecording}){
  const {cmsApi}=useAuth()
  const api=useMemo(()=>({getLiveCoverContent:async(_scope:unknown,_id?:string,signal?:AbortSignal)=>{
   if(record.isBroadcast&&!record.readyAt)return cmsApi.getBroadcastCoverContent(record.id,undefined,signal)
