@@ -72,3 +72,7 @@ it('keeps creation blocked when copying a custom thumbnail fails',async()=>{
  show('scheduled');fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));fireEvent.click(screen.getByRole('button',{name:'Reuse stream settings'}));await screen.findByLabelText('Previous stream');fireEvent.click(screen.getByRole('button',{name:'Copy selected settings'}));await screen.findByRole('alert')
  fireEvent.change(screen.getByLabelText('Scheduled time'),{target:{value:'2026-12-01T09:00'}});expect(screen.getByRole('switch',{name:'Upload custom thumbnail'})).toBeChecked();expect(screen.getByRole('button',{name:'Schedule stream'})).toBeDisabled()
 })
+it('refreshes key names when switching from direct controls to scheduling',async()=>{
+ api.ensureDirectBroadcast.mockResolvedValue({recordingId:'existing'});show('direct');await screen.findByText('Room existing')
+ api.listStudioSources.mockResolvedValue([{...source,name:'Renamed',revision:4}]);fireEvent.click(screen.getByRole('tab',{name:'Scheduled'}));fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));expect(await screen.findByRole('option',{name:'Renamed'})).toBeInTheDocument();expect(screen.queryByRole('option',{name:'Main'})).toBeNull()
+})

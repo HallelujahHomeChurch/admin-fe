@@ -21,7 +21,7 @@ export function BroadcastStudioPage(){
  const [,setChildDirty]=useState(false)
  const [sourcesLoading,setSourcesLoading]=useState(true)
  const [sources,setSources]=useState<StudioSource[]>([]),[selected,setSelected]=useState(''),[error,setError]=useState(false),[reload,setReload]=useState(0)
- useEffect(()=>{const c=new AbortController();setSourcesLoading(true);void cmsApi.listStudioSources(c.signal).then(v=>{if(c.signal.aborted)return;setSources(v);setSelected(old=>v.some(s=>s.id===old)?old:v.find(s=>s.id===params.get('source')&&s.configured)?.id??v.find(s=>s.configured)?.id??'');setError(false)}).catch(()=>{if(!c.signal.aborted)setError(true)}).finally(()=>{if(!c.signal.aborted)setSourcesLoading(false)});return()=>c.abort()},[cmsApi,reload,params])
+ useEffect(()=>{const c=new AbortController();setSourcesLoading(true);void cmsApi.listStudioSources(c.signal).then(v=>{if(c.signal.aborted)return;setSources(v);setSelected(old=>v.some(s=>s.id===old)?old:v.find(s=>s.id===params.get('source')&&s.configured)?.id??v.find(s=>s.configured)?.id??'');setError(false)}).catch(()=>{if(!c.signal.aborted)setError(true)}).finally(()=>{if(!c.signal.aborted)setSourcesLoading(false)});return()=>c.abort()},[cmsApi,reload,params,mode])
  if(!['direct','scheduled'].includes(mode))return <Navigate to="/content/studio/direct" replace/>
  const source=sources.find(s=>s.id===selected),canPublish=hasPermission(profile,'cms:recordings:write')&&hasPermission(profile,'cms:recordings:publish')
  const content=<div className="studio-content">
