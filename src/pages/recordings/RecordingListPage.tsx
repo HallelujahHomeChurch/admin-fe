@@ -15,7 +15,6 @@ import { RecordingFilePicker } from './RecordingFilePicker'
 import { rememberRecordingFile } from './pending-file'
 import { RecordingNavigation } from './RecordingNavigation'
 import { RecordingSettings } from './RecordingSettings'
-import {StudioSourceSettings} from './StudioSourceSettings'
 import {VideoCreateMenu} from './VideoCreateMenu'
 
 export function RecordingListPage() {
@@ -29,8 +28,7 @@ export function RecordingListPage() {
   const canWrite = hasPermission(profile, 'cms:recordings:write')
   const canInvestigate = recordingTraceEnabled && hasPermission(profile, 'cms:recordings:investigate')
   const [retentionDirty, setRetentionDirty] = useState(false)
- const [keyBusy,setKeyBusy]=useState(false)
-  const unsaved = useUnsavedChanges(retentionDirty,keyBusy)
+  const unsaved = useUnsavedChanges(retentionDirty)
   const [records, setRecords] = useState<MemberRecording[]>([])
   const createKey = useRef(crypto.randomUUID())
   const createPending = useRef(false)
@@ -74,9 +72,9 @@ export function RecordingListPage() {
     {unsaved.dialog}
     <h1 className="sr-only">{labels.title}</h1>
     <RecordingNavigation actions={<>
-      {canWrite ? <RecordingSettings overflow onDirtyChange={setRetentionDirty} confirmDiscard={unsaved.confirmDiscard} onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
+      {canWrite ? <RecordingSettings onDirtyChange={setRetentionDirty} confirmDiscard={unsaved.confirmDiscard} onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
       {canInvestigate ? <Button variant="secondary" onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}
-      <StudioSourceSettings onBusyChange={setKeyBusy}/><VideoCreateMenu onUpload={()=>{setCreating(true);setSearchParams({})}}/>
+      <VideoCreateMenu onUpload={()=>{setCreating(true);setSearchParams({})}}/>
 
 </>}>
     {error ? <div className="error-notice" role="alert">{labels.loadError} <Button size="sm" variant="outline" onPress={() => {setLoading(true); setRetry((value) => value + 1)}}>{labels.reload}</Button></div> : null}

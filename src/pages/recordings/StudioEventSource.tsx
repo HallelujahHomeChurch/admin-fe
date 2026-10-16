@@ -1,25 +1,29 @@
-import {Button} from '@hallelujahhomechurch/ui'
+import {Button,Menu} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type StudioSource,type StudioBroadcast,type StudioSourceAssignment,type BroadcastSourceTargetInput} from '@hallelujahhomechurch/hhc-web-client'
 import {useEffect,useRef,useState} from 'react'
 import {useAuth} from '../../auth/auth-context'
-import {Link} from 'react-router-dom'
+import {StudioSourceSettings} from './StudioSourceSettings'
+import {StudioKeyActions} from './StudioKeyActions'
+import {ChevronDown} from 'lucide-react'
 import {useLocale} from '../../preferences/locale-context'
 import {studioLabels} from './studio-labels'
-export function StudioEventSource({studio,disabled,onChanged,onDirtyChange}:{studio:StudioBroadcast;disabled:boolean;onChanged:()=>Promise<void>;onDirtyChange:(v:boolean)=>void}){
+export function StudioEventSource({studio,disabled,onChanged,onDirtyChange,onSelectDirect}:{onSelectDirect?:(id:string)=>void;studio:StudioBroadcast;disabled:boolean;onChanged:()=>Promise<void>;onDirtyChange:(v:boolean)=>void}){
  const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale]
- const [loading,setLoading]=useState(true),[readError,setReadError]=useState(false),[sources,setSources]=useState<StudioSource[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0)
+ const [loading,setLoading]=useState(true),[readError,setReadError]=useState(false),[sources,setSources]=useState<StudioSource[]>([]),[childBusy,setChildBusy]=useState(false),[keyBusy,setKeyBusy]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0)
  const intent=useRef<{kind:'assign';input:StudioSourceAssignment}|{kind:'prepare';id:string;input:BroadcastSourceTargetInput}|null>(null),pending=useRef(false),request=useRef<AbortController|null>(null)
  useEffect(()=>()=>request.current?.abort(),[])
- useEffect(()=>{onDirtyChange(busy||Boolean(intent.current));return()=>onDirtyChange(false)},[busy,error,onDirtyChange])
+ useEffect(()=>{onDirtyChange(busy||childBusy||keyBusy||Boolean(intent.current));return()=>onDirtyChange(false)},[busy,childBusy,keyBusy,error,onDirtyChange])
  useEffect(()=>{const c=new AbortController();setLoading(true);void cmsApi.listStudioSources(c.signal).then(v=>{if(!c.signal.aborted){setSources(v);setReadError(false)}}).catch(()=>{if(!c.signal.aborted)setReadError(true)}).finally(()=>{if(!c.signal.aborted)setLoading(false)});return()=>c.abort()},[cmsApi,reload,t.error,studio.broadcast.revision])
  const selected=sources.find(s=>s.id===studio.sourceId)
  const submit=async(id?:string)=>{
-  if(pending.current||disabled)return
+  if(pending.current||disabled||childBusy||keyBusy)return
   if(!intent.current){const source=sources.find(s=>s.id===(id??studio.sourceId));if(!source)return;intent.current=id?{kind:'assign',input:{operationKey:crypto.randomUUID(),expectedRevision:studio.broadcast.revision,sourceId:id,expectedSourceRevision:source.revision}}:{kind:'prepare',id:source.id,input:{operationKey:crypto.randomUUID(),expectedRevision:studio.broadcast.revision,recordingId:studio.broadcast.recordingId,expectedSourceRevision:source.revision}}}
   const value=intent.current,c=new AbortController();request.current=c;pending.current=true;setBusy(true);setError('')
   try{if(value.kind==='assign')await cmsApi.assignStudioSource(studio.broadcast.recordingId,value.input,c.signal);else await cmsApi.prepareStudioSource(value.id,value.input,c.signal);if(c.signal.aborted)return;intent.current=null;await onChanged();setReload(v=>v+1)}catch(e){if(!c.signal.aborted){const terminal=e instanceof HhcWebApiError&&[400,401,403,404,409,412].includes(e.status);if(terminal)intent.current=null;setError(terminal?t.conflict:t.error)}}finally{pending.current=false;if(!c.signal.aborted)setBusy(false)}
  }
- return <section className="bulletin-editor-section"><h2>{t.key}</h2><div className="studio-source-selector"><label>{t.selectKey} <select value={studio.sourceId??''} disabled={disabled||busy||Boolean(intent.current)||studio.mode!=='scheduled'||Boolean(studio.broadcast.binding)} onChange={e=>void submit(e.target.value)}><option value="">{t.selectKey}</option>{sources.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></label><span>{loading?t.loading:readError||!selected?t.unavailable:selected.inputBusy?t.occupied:selected.targetRecordingId?t.prepared:t.unassigned}</span>{!loading&&!readError&&selected?.targetRecordingId?<Link to={`/content/broadcasts/${selected.targetRecordingId}`}>{t.target}: {selected.targetRecordingId.slice(0,8)}</Link>:null}</div>
- {studio.mode==='scheduled'&&!studio.broadcast.binding&&selected?.targetRecordingId!==studio.broadcast.recordingId?<Button isDisabled={disabled||busy||loading||readError||Boolean(intent.current)||!selected?.configured||sources.some(s=>s.inputBusy)} onPress={()=>void submit()}>{t.prepare}</Button>:null}
+ return <section className="studio-key-control" aria-label={t.key}><StudioSourceSettings onBusyChange={setChildBusy} onChanged={()=>setReload(v=>v+1)} trigger={open=><Menu label={t.selectKey} trigger={<Button variant="secondary" isDisabled={busy||childBusy||keyBusy||Boolean(intent.current)}>{t.key}: {selected?.name??t.loading}<ChevronDown size={16} aria-hidden="true"/></Button>} items={[{id:'create',label:t.newKey,isDisabled:disabled},{id:'manage',label:t.manageKeys},...sources.map(s=>({id:s.id,label:s.name,isDisabled:disabled||studio.mode==='legacy'||Boolean(studio.broadcast.binding)||s.id===studio.sourceId}))]} onAction={id=>id==='create'?open(true):id==='manage'?open():studio.mode==='direct'?onSelectDirect?.(String(id)):void submit(String(id))}/>}/>
+ {selected?<StudioKeyActions key={selected.id} source={selected} disabled={disabled||busy||childBusy||Boolean(intent.current)} onChanged={()=>setReload(v=>v+1)} onBusyChange={setKeyBusy}/>:null}
+ {loading||readError||!selected?<span role="status">{loading?t.loading:t.unavailable}</span>:null}
+ {studio.mode==='scheduled'&&!studio.broadcast.binding&&selected?.targetRecordingId!==studio.broadcast.recordingId?<Button isDisabled={disabled||busy||childBusy||keyBusy||loading||readError||Boolean(intent.current)||!selected?.configured||sources.some(s=>s.inputBusy)} onPress={()=>void submit()}>{t.prepare}</Button>:null}
  {error||readError||intent.current?<div role="alert" className="error-notice">{error||t.error}<Button isDisabled={disabled||busy} onPress={()=>intent.current?void submit():setReload(v=>v+1)}>{t.retry}</Button></div>:null}</section>
 }

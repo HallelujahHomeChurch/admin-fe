@@ -181,6 +181,7 @@ export class MockCmsApi {
   createStudioSource = mockStudio.createStudioSource
   renameStudioSource = mockStudio.renameStudioSource
   deleteStudioSource = mockStudio.deleteStudioSource
+  revealStudioSourceKey = mockStudio.revealStudioSourceKey
   setStudioSourceKey = mockStudio.setStudioSourceKey
   ensureDirectBroadcast = mockStudio.ensureDirectBroadcast
   prepareStudioSource = mockStudio.prepareStudioSource
