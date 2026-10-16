@@ -1,6 +1,9 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AdminApi } from '../lib/api'
+import { AdminCorrectionController } from '../features/email-correction/controller'
+import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { DataRequestsPage, type DataRequestsPageProps } from './DataRequestsPage'
 const request = { id: 'request-1', applicantName: 'Grace Chen', applicantId: 'person-1', currentEmail: 'old@example.test', newEmail: 'new@example.test', verifiedAt: '2026-10-16T09:30:00Z', expiresAt: '2026-10-23T08:30:00Z', approvedBy: 'Peace Lin', completedAt: '2026-10-16T10:00:00Z' }
 const props: DataRequestsPageProps = { locale: 'en', view: 'detail', request, requests: [request], onAction: () => {} }
@@ -60,4 +63,35 @@ it('shows the server retry time and disables retry until that deadline', async (
   await act(() => vi.advanceTimersByTimeAsync(1))
   expect(screen.getByRole('button', { name: 'Retry' })).not.toBeDisabled()
   expect(screen.queryByText(/^Try again after /)).not.toBeInTheDocument()
+})
+
+it.each(['zh-Hant', 'zh-Hans', 'en'] as const)('renders scrubbed completed and pending wire bodies through AdminApi/controller in %s', async locale => {
+  for (const status of ['completed', 'pending_approval'] as const) {
+    const terminal = status === 'completed'
+    const wire = { id: '019a0000-0000-7000-8000-000000000001', kind: 'email_change', status, requestVersion: 3, expiresAt: request.expiresAt, serverTime: request.completedAt, allowedActions: terminal ? [] : ['approve'], applicantId: request.applicantId, applicantName: request.applicantName, verifiedAt: request.verifiedAt,
+      ...(terminal ? { approvedBy: request.approvedBy, completedAt: request.completedAt } : { currentEmail: request.currentEmail, newEmail: request.newEmail }) }
+    const api = new AdminApi({ baseUrl: '/api/account/v1', fetcher: async url => Response.json(String(url).endsWith('/oauth-providers') ? { dataRequests: { emailCorrection: { enabled: true } } } : wire) })
+    const controller = new AdminCorrectionController(api.dataRequests, 'reviewer')
+    try {
+      await controller.load(wire.id)
+      expect(controller.getSnapshot().view).toBe(terminal ? 'completed' : 'detail')
+      const rendered = render(<DataRequestsPage {...controller.getSnapshot()} locale={locale} onAction={() => {}} />)
+      const t = emailCorrectionMessages[locale]
+      expect(screen.getByText(request.applicantName)).toBeVisible()
+      expect(screen.getByText(request.applicantId)).toBeVisible()
+      expect(screen.getByText(t.verifiedAt).nextElementSibling?.querySelector('time')).toHaveAttribute('dateTime', request.verifiedAt)
+      if (terminal) {
+        expect(screen.queryByText(t.originalEmail)).not.toBeInTheDocument()
+        expect(screen.queryByText(t.newEmail)).not.toBeInTheDocument()
+        expect(screen.getByText(t.completed)).toBeVisible()
+        expect(screen.getByText(request.approvedBy)).toBeVisible()
+        expect(screen.getByText(t.completedAt).nextElementSibling?.querySelector('time')).toHaveAttribute('dateTime', request.completedAt)
+      } else {
+        expect(screen.getByText(t.originalEmail).nextElementSibling).toHaveTextContent(request.currentEmail)
+        expect(screen.getByText(t.newEmail).nextElementSibling).toHaveTextContent(request.newEmail)
+        expect(screen.getByRole('button', { name: t.approve })).toBeVisible()
+      }
+      rendered.unmount()
+    } finally { controller.dispose() }
+  }
 })
