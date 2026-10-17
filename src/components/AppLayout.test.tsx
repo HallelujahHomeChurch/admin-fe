@@ -11,7 +11,7 @@ it.each([true,false])('shows only authorized small groups (%s) in the ordered pr
  vi.mocked(useAuth).mockReturnValue({status:'authenticated',authorizationStatus:'available',isBootstrapping:false,profile:{id:'one',email:'member@example.test',permissions:['*']},logout:vi.fn(),operationsAccess:{status:'available',snapshot:{churchMembership:allowed?{membershipId:'member'}:undefined,responsibilities:allowed?[{responsibilityId:'r'}]:[],orgRoles:[],entitlements:[],memberships:[],version:'1'}}} as never)
  render(<MemoryRouter><AppLayout><p>Fixture</p></AppLayout></MemoryRouter>)
  await userEvent.click(screen.getByRole('button',{name:'Account menu'}))
- await waitFor(()=>expect(screen.getAllByRole('menuitem').map(x=>x.textContent)).toEqual(['Official site','Projection system','Account',...(allowed?['Small group']:[]),'Sign out']))
+ await waitFor(()=>expect(screen.getAllByRole('menuitem').map(x=>x.textContent)).toEqual(['Official site','Account',...(allowed?['Small group']:[]),'Sign out']))
  expect(screen.queryByRole('menuitem',{name:'Admin'})).not.toBeInTheDocument()
 })
 

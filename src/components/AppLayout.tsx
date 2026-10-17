@@ -110,7 +110,6 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
             }}
             links={[
               { id: 'official-site', label: messages.officialSite, href: `${runtimeConfig.publicSiteUrl}/${locale}` },
-              { id: 'projection', label: messages.projectionSystem, href: 'https://client.alive.org.tw/', newWindow: { label: messages.projectionWindowLabel, blockedMessage: messages.projectionPopupBlocked } },
               { id: 'account', label: messages.menuAccount, href: `${runtimeConfig.accountSiteUrl}/profile` },
               ...(canManageOrganizations ? [{ id: 'organizations', label: messages.menuOrganizations, href: `${runtimeConfig.accountSiteUrl}/organizations` }] : []),
             ]}
