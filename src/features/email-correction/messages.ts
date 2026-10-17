@@ -2,6 +2,7 @@ export const emailCorrectionMessages = {
   "zh-Hant": {
     "retryAvailableAt": "可於 {time} 後重試。",
     "emailChange": "更換 Email",
+    "requestType": "申請項目",
     "originalEmail": "原 Email",
     "newEmail": "更正 Email",
     "checking": "正在確認送出結果",
@@ -39,6 +40,7 @@ export const emailCorrectionMessages = {
   "zh-Hans": {
     "retryAvailableAt": "可于 {time} 后重试。",
     "emailChange": "更换 Email",
+    "requestType": "申请项目",
     "originalEmail": "原 Email",
     "newEmail": "更正 Email",
     "checking": "正在确认提交结果",
@@ -76,6 +78,7 @@ export const emailCorrectionMessages = {
   "en": {
     "retryAvailableAt": "Try again after {time}.",
     "emailChange": "Change email",
+    "requestType": "Request type",
     "originalEmail": "Original email",
     "newEmail": "New email",
     "checking": "Checking the submission result",
