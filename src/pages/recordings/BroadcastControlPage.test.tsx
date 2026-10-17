@@ -6,6 +6,14 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 import {CmsApiError} from '../../lib/cms-api'
+const previewPlayers=vi.hoisted(()=>[] as {fatal:()=>void}[])
+vi.mock('hls.js',()=>({default:class {
+ static Events={ERROR:'error'};static isSupported(){return true}
+ callback:((_event:string,data:{fatal:boolean})=>void)|undefined
+ constructor(){previewPlayers.push({fatal:()=>this.callback?.('error',{fatal:true})})}
+ attachMedia(){}loadSource(){}stopLoad(){}destroy(){}
+ on(_event:string,callback:(_event:string,data:{fatal:boolean})=>void){this.callback=callback}
+}}))
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BroadcastSourceConnection',()=>({BroadcastSourceConnection:({onPrepared}:{onPrepared:()=>Promise<void>})=><button onClick={()=>void onPrepared()}>Test source preparation</button>}))
 vi.mock('./BroadcastCoverPreview',()=>({BroadcastCoverPreview:()=>null}))
@@ -216,4 +224,38 @@ it('keeps standalone scheduled control rooms on the same mode tabs with a visibl
 it('does not show completed signal history as a current interruption',async()=>{
  api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'archived',health:{state:'interrupted'}},mode:'direct',sourceId:null})
  show();await screen.findByText('Recording settings');expect(screen.queryByText('Stream interrupted')).toBeNull()
+})
+
+it('waits for preview readiness automatically without a load button or false error',async()=>{
+ vi.useFakeTimers()
+ api.getStudioBroadcast.mockImplementation(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'direct',sourceId:null}))
+ api.getBroadcastPreviewAccess.mockRejectedValue(new CmsApiError(409,'capture_conflict','Not ready'))
+ await act(async()=>show())
+ expect(screen.queryByRole('button',{name:'Load preview'})).toBeNull()
+ expect(screen.queryByText('Preview is temporarily unavailable.')).toBeNull()
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(api.getBroadcastPreviewAccess.mock.calls.length).toBeGreaterThan(1)
+})
+it('does not loop preview requests after access is denied',async()=>{
+ vi.useFakeTimers()
+ api.getStudioBroadcast.mockImplementation(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'direct',sourceId:null}))
+ api.getBroadcastPreviewAccess.mockRejectedValue(new CmsApiError(403,'forbidden','Denied'))
+ await act(async()=>show())
+ await act(()=>vi.advanceTimersByTimeAsync(30000))
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledOnce()
+})
+
+it('recovers separated preview failures after successful playback without exhausting a lifetime budget',async()=>{
+ vi.useFakeTimers();previewPlayers.length=0
+ api.getStudioBroadcast.mockImplementation(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'direct',sourceId:null}))
+ api.getBroadcastPreviewAccess.mockResolvedValue({recordingId:'r1',captureId:'a'.repeat(32),epoch:1,purpose:'staff-preview',playbackScopeId:'scope',mediaUrl:`https://media-test.alive.org.tw/videos/r1/captures/${'a'.repeat(32)}/previews/scope/master.m3u8`,exchangeCredential:'fixture',expiresAt:new Date(Date.now()+600000).toISOString()})
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true}))
+ const {container,unmount}=await act(async()=>show())
+ for(let i=0;i<4;i++){
+  await act(async()=>fireEvent.playing(container.querySelector('video')!))
+  await act(async()=>previewPlayers.at(-1)!.fatal())
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  expect(previewPlayers).toHaveLength(i+2)
+ }
+ unmount();vi.unstubAllGlobals()
 })
