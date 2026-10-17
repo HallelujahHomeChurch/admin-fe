@@ -10,7 +10,7 @@ import {newBlock} from './online-content'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 const getState=vi.fn(),queue=vi.fn()
 const document:OnlineBulletinDocument={issueId:'i',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:'a'.repeat(64),assets:[],pages:[]}}
-const source={issueId:'i',contentLocale:'zh-Hant',version:3,confirmed:true,local:{revision:2,document},layout:{status:'ready'}} as OnlineBulletinState
+const source={issueId:'i',contentLocale:'zh-Hant',version:3,publishedRevision:2,confirmed:true,local:{revision:2,document},layout:{status:'ready'}} as OnlineBulletinState
 beforeEach(()=>{vi.resetAllMocks();getState.mockRejectedValue({status:404});vi.mocked(useAuth).mockReturnValue({cmsApi:{onlineBulletins:{getOnlineBulletinState:getState}}} as never)})
 afterEach(()=>vi.useRealTimers())
 it('offers manual recovery only after automatic generation times out without a queued target',async()=>{
@@ -31,10 +31,10 @@ it('allows refreshing a long-running target without enqueueing duplicate convers
   expect(queue).not.toHaveBeenCalled()
   expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
 })
-it('automatically waits for Simplified when the unconfirmed source has no issues and a ready proof',async()=>{
-  const current:OnlineBulletinState={...source,confirmed:false,local:{...source.local!,reviewIssues:[],document:{...document,layoutManifest:{...document.layoutManifest,layoutValidationHash:'a'.repeat(64)}}}}
+it('waits for publication even when the unconfirmed source has no issues and a ready proof',async()=>{
+  const current:OnlineBulletinState={...source,publishedRevision:null,confirmed:false,local:{...source.local!,reviewIssues:[],document:{...document,layoutManifest:{...document.layoutManifest,layoutValidationHash:'a'.repeat(64)}}}}
   render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={current} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
-  await screen.findByText('Generating automatically')
+  await screen.findByText('Waiting for Traditional publication')
   expect(queue).not.toHaveBeenCalled()
 })
 it('locates failed Simplified layout in the matching Traditional source without allowing acceptance',async()=>{
@@ -57,7 +57,7 @@ it.each([{stale:true,sourceRevision:2},{stale:false,sourceRevision:1}])('does no
 function show(disabled=false){return render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={source} disabled={disabled} onQueue={queue}/></LocaleProvider></MemoryRouter>)}
 it('shows automatic generation without asking the administrator to queue an absent edition',async()=>{
   show()
-  await screen.findByText('Generating automatically')
+  await screen.findByText('Converting and publishing automatically')
   expect(screen.queryByRole('button',{name:'Convert to Simplified'})).not.toBeInTheDocument()
   expect(queue).not.toHaveBeenCalled()
 })
@@ -66,9 +66,9 @@ it('does not mistake a failed target lookup for an absent edition',async()=>{
   await screen.findByRole('alert')
   expect(screen.queryByRole('button',{name:'Convert to Simplified'})).not.toBeInTheDocument()
 })
-it('rejects conversion while the source review is incomplete',async()=>{
-  render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={{...source,confirmed:false}} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
-  expect(await screen.findByText('Waiting for Traditional review')).toBeInTheDocument()
+it('waits while the source remains unpublished',async()=>{
+  render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={{...source,publishedRevision:null,confirmed:false}} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
+  expect(await screen.findByText('Waiting for Traditional publication')).toBeInTheDocument()
   expect(screen.queryByRole('button',{name:'Convert to Simplified'})).not.toBeInTheDocument()
 })
 it('offers retry after conversion failure while retaining the existing target link',async()=>{
@@ -93,4 +93,15 @@ it('offers layout-only retry for a current converted draft and disables it while
   await waitFor(()=>expect(queue).toHaveBeenCalledWith(target))
   await screen.findByText('Converting…')
   expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
+})
+
+it('keeps published-source automation available when a newer draft is unreviewed',async()=>{
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',conversion:{status:'failed'},derivation:{stale:false}})
+  render(<MemoryRouter><LocaleProvider><SimplifiedDraftControls state={{...source,confirmed:false,incomingRevision:4,local:{...source.local!,revision:3}}} disabled={false} onQueue={queue}/></LocaleProvider></MemoryRouter>)
+  expect(await screen.findByRole('button',{name:'Retry conversion'})).toBeEnabled()
+})
+it('shows published after automatic publication',async()=>{
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',derivation:{stale:false}})
+  show()
+  await screen.findByText('Published')
 })
