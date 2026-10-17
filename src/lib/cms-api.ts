@@ -237,9 +237,6 @@ export class CmsApi {
   }
 
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
-  getBulletinTemplateSettings(signal?:AbortSignal) {return this.client.getBulletinTemplateSettings(signal)}
-  saveBulletinTemplateSettings(version:number,input:import('@hallelujahhomechurch/hhc-web-client').BulletinTemplateText,signal?:AbortSignal) {return this.client.saveBulletinTemplateSettings(version,input,signal)}
-  listBulletinTemplateSettingsRevisions(signal?:AbortSignal) {return this.client.listBulletinTemplateSettingsRevisions(signal)}
   listBulletinLearningRules(cursor?:string,signal?:AbortSignal) {return this.client.listBulletinLearningRules(cursor,signal)}
   getBulletinLearningRule(signature:string,signal?:AbortSignal) {return this.client.getBulletinLearningRule(signature,signal)}
   setBulletinLearningRuleEnabled(signature:string,version:number,enabled:boolean,signal?:AbortSignal) {return this.client.setBulletinLearningRuleEnabled(signature,version,enabled,signal)}
