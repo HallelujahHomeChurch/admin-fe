@@ -266,6 +266,15 @@ it('direct live has no manual start or end action',async()=>{
  expect(screen.queryByRole('button',{name:'Start broadcast'})).toBeNull()
  expect(screen.queryByRole('button',{name:'End broadcast'})).toBeNull()
 })
+it.each([null,'signal_grace'])('shows a pending direct public end instead of stale signal health (%s)',async reason=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'end_pending',health:{...view.health,state:'healthy',reason},boundaries:{startSequence:0,endSequenceExclusive:12,revision:2}},mode:'direct',sourceId:'s1'})
+ const {container}=show();await screen.findByRole('button',{name:'Edit'})
+ expect(container.querySelector('.broadcast-signal')).toHaveTextContent('Ending')
+ expect(container.querySelector('.broadcast-signal')).toHaveAttribute('data-state','interrupted')
+ expect(screen.queryByText('No stream signal. Waiting to reconnect…')).toBeNull()
+ expect(screen.queryByRole('dialog',{name:'Stream ended'})).toBeNull()
+ expect(api.endBroadcast).not.toHaveBeenCalled()
+})
 it('scheduled start lives after share in the global header',async()=>{
  const target=document.createElement('div');target.id='studio-header-actions';document.body.append(target)
  try {
@@ -284,6 +293,7 @@ it('acknowledges a direct public end on the original page without ending or publ
  api.getStudioBroadcast.mockResolvedValue({broadcast:{...live,revision:4,phase:'processing',boundaries:{...live.boundaries,endSequenceExclusive:12}},mode:'direct',sourceId:'s1'})
  await act(()=>vi.advanceTimersByTimeAsync(5000))
  expect(screen.getByRole('dialog',{name:'Stream ended'})).toBeVisible()
+ expect(document.querySelector('.broadcast-signal')).toHaveAttribute('data-state','ended')
  expect(router.state.location.pathname).toBe('/content/broadcasts/r1')
  await act(()=>vi.advanceTimersByTimeAsync(5000))
  expect(screen.getAllByRole('dialog')).toHaveLength(1)
