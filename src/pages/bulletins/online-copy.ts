@@ -2,6 +2,10 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  extractionResultUnknown:'This server has not reported the conversion result. Refresh after the service update; existing content is retained.',fixedLayoutRepair:'This fixed template area requires a system correction. After the corrected conversion version is available, convert the PDF again and compare the new candidate. Editing body text or accepting this issue cannot fix it.',fixed_visionMission:'Vision and mission',fixed_visionFellowship:'Fellowship',fixed_visionCommitment:'Commitment',extractionBlocked:'Conversion blocked',extractionBlockedHint:'This conversion did not produce a new editable draft. These are conversion diagnostics, not items you can approve. Download the original and check the bulletin details; after correcting the source or updating conversion rules, retry extraction.',retryExtraction:'Retry conversion',
+  issue_source_metadata_confirmation:'Confirm the issue details against the original',hint_source_metadata_confirmation:'These details are drawn as artwork in the PDF. Compare the displayed title, subtitle, date and issue number with this original page. Accept only if they match; otherwise correct the bulletin details and convert again.',
+  issue_unsupported_cover_structure:'The cover could not be converted',issue_unsupported_body_structure:'The article structure could not be converted',issue_unsupported_hymn_structure:'The hymn structure could not be converted',issue_unsupported_back_structure:'The back-cover structure could not be converted',
+
   reviewHistory:'Review history',automaticSimplified:'Generating automatically',waitingTraditional:'Waiting for Traditional review',simplifiedReady:'Ready',waitingComparison:'Waiting for PDF comparison',
   backCover:'Back cover',
   bodyGroup:'Body',
@@ -72,7 +76,7 @@ const en = {
   chooseVersion:'Choose a version',
   cover:'Cover', bodySection:'Body section', hymnLyrics:'Worship lyrics', backSummary:'Summary', announcements:'Announcements', victoriesAndPrayers:'Victories and prayers', welcome:'Welcome', worship:'Worship', work:'Work', wordQuestions:'Word questions', weeklyVerses:'Weekly verses',
   paragraph:'Paragraph', sentence:'Sentence', span:'Text run', font:'Font role', body:'Body', scripture:'Scripture', emphasis:'Emphasis', reference:'Reference', foreignText:'Foreign text', symbol:'Symbol', split:'Split sentence', splitAt:'Split after character', merge:'Merge with next sentence', add:'Add', remove:'Remove', up:'Move up', down:'Move down',
-  heading:'Title', subtitle:'Subtitle', contributors:'Contributors', speaker:'Speaker', transcriber:'Transcriber', editor:'Editor', author:'Author', lectureDate:'Lecture date', kind:'Kind', sermon:'Sermon', testimony:'Testimony', teaching:'Teaching', reflection:'Reflection', unknown:'Needs classification', verse:'Verse', chorus:'Chorus', bridge:'Bridge', number:'Number', source:'Source',
+  heading:'Title', subtitle:'Subtitle', contributors:'Contributors', speaker:'Speaker', transcriber:'Transcriber', editor:'Editor', author:'Author', lectureDate:'Lecture date', kind:'Category (optional)', sermon:'Sermon', testimony:'Testimony', teaching:'Teaching', reflection:'Reflection', unknown:'Unclassified', verse:'Verse', chorus:'Chorus', bridge:'Bridge', number:'Number', source:'Source',
   indent:'Indent (em)', firstIndent:'First-line indent (em)', align:'Alignment', left:'Left', center:'Center', right:'Right', justify:'Justify', spacing:'Paragraph spacing (em)',
   save:'Save draft', saving:'Saving…', saved:'Saved', dirty:'Unsaved changes', pending:'Layout validation pending', provisional:'Reflow preview only. Desktop/iPad pagination is available after saving and successful layout validation.', extract:'Extract current PDF', retry:'Retry', confirm:'Confirm reviewed version', publish:'Publish online', unpublish:'Unpublish online', history:'Revision history', restore:'Restore as new draft',
   error:'The operation failed. Your edits are retained; check the current status before retrying.', conflict:'Another change was saved. Your edits are retained. Compare with the latest version before saving.', loadError:'Unable to load online reading.', unsupported:'Online editing currently supports the general Traditional Chinese bulletin only.',
@@ -81,6 +85,9 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  extractionResultUnknown:'服務尚未提供本次轉換結果，請於服務更新後重新載入；既有內容仍保留。',fixedLayoutRepair:'此固定模板區域需要系統修正。修復版本可用後，請重新轉換 PDF 並比對新候選；修改正文或勾選接受無法修復此問題。',fixed_visionMission:'異象使命',fixed_visionFellowship:'團契行動',fixed_visionCommitment:'堅持理想',extractionBlocked:'轉換受阻',extractionBlockedHint:'本次轉換尚未產生新的可編輯草稿。以下是轉換診斷，無法由勾選審核解決。請下載原稿並核對週報資料；修正原稿或更新轉換規則後，可重新轉換。',retryExtraction:'重新轉換',
+  issue_source_metadata_confirmation:'核對原稿中的本期期數與標題',hint_source_metadata_confirmation:'PDF 將這些資訊繪製成圖樣。請將畫面上的標題、副標題、日期與期數對照此頁原稿，確認一致後再接受；若不同，請先修正週報資料並重新轉換。',
+  issue_unsupported_cover_structure:'封面結構無法完成轉換',issue_unsupported_body_structure:'文章結構無法完成轉換',issue_unsupported_hymn_structure:'詩歌結構無法完成轉換',issue_unsupported_back_structure:'封底結構無法完成轉換',
   reviewHistory:'審閱紀錄',automaticSimplified:'自動產生中',waitingTraditional:'等待繁中確認',simplifiedReady:'已就緒',waitingComparison:'等待新版 PDF 比對',
   backCover:'封底',
   bodyGroup:'內文',
@@ -150,7 +157,7 @@ const zhHant: typeof en = {
   chooseVersion:'請選擇保留的版本',
   cover:'封面',bodySection:'內文段落',hymnLyrics:'敬拜歌詞',backSummary:'摘要',announcements:'公布欄',victoriesAndPrayers:'得勝與代求',welcome:'歡迎',worship:'敬拜',work:'工作',wordQuestions:'話語問題',weeklyVerses:'金句',
   paragraph:'段落',sentence:'句子',span:'文字區段',font:'字型角色',body:'正文',scripture:'經文',emphasis:'重點',reference:'出處',foreignText:'外文',symbol:'符號',split:'拆分句子',splitAt:'於第幾字後拆分',merge:'與下一句合併',add:'新增',remove:'移除',up:'上移',down:'下移',
-  heading:'標題',subtitle:'副標題',contributors:'撰稿資訊',speaker:'講員',transcriber:'謄稿',editor:'完稿',author:'作者',lectureDate:'講道日期',kind:'類型',sermon:'講道',testimony:'見證',teaching:'教導',reflection:'分享',unknown:'待分類',verse:'主歌',chorus:'副歌',bridge:'橋段',number:'編號',source:'來源',
+  heading:'標題',subtitle:'副標題',contributors:'撰稿資訊',speaker:'講員',transcriber:'謄稿',editor:'完稿',author:'作者',lectureDate:'講道日期',kind:'分類（選填）',sermon:'講道',testimony:'見證',teaching:'教導',reflection:'分享',unknown:'未分類',verse:'主歌',chorus:'副歌',bridge:'橋段',number:'編號',source:'來源',
   fontSize:'字級（pt）',lineHeight:'行高（pt）',letterSpacing:'字距（em）',spaceBefore:'段前間距（em）',inherited:'繼承',role:'身分',
   indent:'縮排（em）',firstIndent:'首行縮排（em）',align:'對齊',left:'靠左',center:'置中',right:'靠右',justify:'左右對齊',spacing:'段落間距（em）',
   save:'儲存草稿',saving:'儲存中…',saved:'已儲存',dirty:'尚未儲存',pending:'等待版面驗證',provisional:'目前為重排預覽；儲存並通過版面驗證後，才能查看桌機／iPad 分頁。',extract:'擷取目前 PDF',retry:'重試',confirm:'確認已審閱版本',publish:'發布線上版',unpublish:'下架線上版',history:'版本紀錄',restore:'還原為新草稿',
