@@ -40,9 +40,9 @@ function StudioDirect({source,onDirtyChange,navigationBusy,onSelectSource}:{onSe
   try{
    if(conflicted.current){const sources=await cmsApi.listStudioSources(c.signal);if(c.signal.aborted)return;const fresh=sources.find(s=>s.id===source.id);if(!fresh)throw new Error('Source unavailable');intent.current={operationKey:crypto.randomUUID(),expectedRevision:fresh.revision};conflicted.current=false}
    const value=await cmsApi.ensureDirectBroadcast(source.id,intent.current,c.signal);if(!c.signal.aborted){setBroadcast(value);setError('')}
-  }catch(e){if(!c.signal.aborted){conflicted.current=e instanceof HhcWebApiError&&[409,412].includes(e.status);setError(conflicted.current?t.conflict:t.error)}}
+  }catch(e){if(!c.signal.aborted){conflicted.current=conflicted.current||e instanceof HhcWebApiError&&[409,412].includes(e.status);setError(conflicted.current?t.conflict:t.error)}}
  };void load();return()=>c.abort()},[cmsApi,source.id,retry,t.conflict,t.error])
- if(broadcast)return <BroadcastControlRoom key={broadcast.recordingId} recordingId={broadcast.recordingId} onSelectSource={onSelectSource} onDirtyChange={onDirtyChange} navigationBusy={navigationBusy}/>
+ if(broadcast)return <BroadcastControlRoom key={broadcast.recordingId} recordingId={broadcast.recordingId} onDirectComplete={()=>{conflicted.current=true;setBroadcast(null);setRetry(v=>v+1)}} onSelectSource={onSelectSource} onDirtyChange={onDirtyChange} navigationBusy={navigationBusy}/>
  return <div role={error?'alert':'status'}><StudioNavigationGuard busy={navigationBusy}/>{error||t.loading}{error?<Button onPress={()=>setRetry(v=>v+1)}>{t.retry}</Button>:null}</div>
 }
 type ScheduleSourcesProps={sources:StudioSource[];sourcesLoading:boolean;sourcesError:boolean;onReloadSources:()=>void}
