@@ -140,3 +140,10 @@ it('preserves the specific final-binding code from a real conflict response', as
   const api = new OperationsApi({ raw } as never)
   await expect(api.removeOrgMembership('binding-1', 2)).rejects.toMatchObject({ status: 409, code: 'last_binding_requires_membership_end' })
 })
+
+it('sends responsible-person filtering with member search and pagination', async () => {
+  const raw = { GET: vi.fn().mockReturnValue({ data: { items: [], page: 2 }, response: new Response(null, { status: 200 }) }) }
+  const api = new OperationsApi({ raw } as never)
+  await api.listCurrentUnitMembers('unit', 2, 'Alice', undefined, undefined, undefined, true)
+  expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members', expect.objectContaining({ params: { path: { id: 'unit' }, query: { page: 2, limit: 50, q: 'Alice', sort: undefined, direction: undefined, responsibilityOnly: true } } }))
+})

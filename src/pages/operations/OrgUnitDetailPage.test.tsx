@@ -57,12 +57,12 @@ it('shows direct units and current-unit members in one table without descendant 
   expect(within(table).getAllByRole('row').map((row) => row.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('North Family'), expect.stringContaining('Member')]))
   expect(within(table).getByText('North Family').closest('tr')!.compareDocumentPosition(within(table).getByText('Member').closest('tr')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(within(table).getByRole('link', { name: 'Edit Member' })).toHaveAttribute('href', '/memberships/member?returnTo=%2Fmemberships%2Forganization-units%2Fchurch')
-  expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 1, undefined, undefined, undefined)
+  expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 1, undefined, undefined, undefined, undefined, false)
 })
 
 it('searches the full account directory before member paging and hints on one character', async () => {
   mount('/memberships/organization-units/church?q=member')
-  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 1, 'member', undefined, undefined))
+  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 1, 'member', undefined, undefined, undefined, false))
 })
 
 it('shows a hint instead of a false empty member search for one character', async () => {
@@ -167,7 +167,7 @@ it('pages the current-unit roster with the shared table footer', async () => {
   expect(screen.queryByRole('heading', { name: 'Unit settings' })).not.toBeInTheDocument()
   expect(screen.getByText('Member page 1')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))
-  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 2, undefined, undefined, undefined))
+  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledWith('church', 2, undefined, undefined, undefined, undefined, false))
 })
 
 it('opens icon edit and saves the current unit name', async () => {
@@ -265,4 +265,41 @@ it('links church batch access only when server options authorize that church', a
   operationsApi.getEntitlementBatchOptions.mockResolvedValue({ global: false, entitlementCodes: ['video.meeting-recordings.access'], audienceKinds: ['church', 'members'], units: [{ id: 'church', kind: 'church', name: 'Main Church', entitlementCodes: ['video.meeting-recordings.access'] }] })
   mount()
   expect(await screen.findByRole('button', { name: 'Grant feature' })).toBeInTheDocument()
+})
+
+it('labels responsible members without duplicating them and keeps membership actions', async () => {
+  operationsApi.listCurrentUnitMembers.mockResolvedValue({ items: [{ id: 'member', isResponsible: true, account: { displayName: 'Alice', email: 'alice@example.test' } }], page: 1 })
+  mount()
+  const row = (await screen.findByText('alice@example.test')).closest('tr')!
+  expect(within(row).getByText('Responsible person')).toBeInTheDocument()
+  expect(screen.getAllByText('alice@example.test')).toHaveLength(1)
+  expect(within(row).getByRole('link', { name: 'Edit Alice' })).toHaveAttribute('href', expect.stringContaining('/memberships/member?'))
+})
+
+it('requests the complete responsible-person page and hides units', async () => {
+  operationsApi.listCurrentUnitMembers.mockImplementation((_unit, _page, _query, _sort, _direction, _signal, responsibilityOnly) => Promise.resolve({ items: responsibilityOnly ? [{ id: 'leader', isResponsible: true, account: { displayName: 'Leader from another page', email: 'leader@example.test' } }] : [], page: 1 }))
+  mount('/memberships/organization-units/church?type=responsibility')
+  expect(await screen.findByText('leader@example.test')).toBeInTheDocument()
+  expect(screen.queryByText('North Family')).not.toBeInTheDocument()
+  expect(screen.queryByText('member@example.test')).not.toBeInTheDocument()
+})
+
+it('keeps responsible people in the member filter and accepts search', async () => {
+  operationsApi.listCurrentUnitMembers.mockResolvedValue({ items: [{ id: 'member', isResponsible: true, account: { displayName: 'Alice', email: 'alice@example.test' } }], page: 1 })
+  mount('/memberships/organization-units/church?type=member&q=Alice')
+  const row = (await screen.findByText('alice@example.test')).closest('tr')!
+  expect(within(row).getByText('Responsible person')).toBeInTheDocument()
+  expect(within(row).queryByRole('button', { name: 'Revoke Alice' })).not.toBeInTheDocument()
+  expect(screen.queryByText('North Family')).not.toBeInTheDocument()
+  expect(operationsApi.listCurrentUnitMembers).toHaveBeenLastCalledWith('church', 1, 'Alice', undefined, undefined, undefined, false)
+})
+
+it('does not show stale ordinary members after responsible-person filtering fails', async () => {
+  operationsApi.listCurrentUnitMembers.mockImplementation((_unit, _page, _query, _sort, _direction, _signal, responsibilityOnly) => responsibilityOnly ? Promise.reject(new Error('Unavailable')) : Promise.resolve({ items: [{ id: 'member', account: { displayName: 'Alice', email: 'alice@example.test' } }], page: 1 }))
+  mount()
+  await screen.findByText('alice@example.test')
+  await userEvent.click(screen.getByRole('button', { name: /Type/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Responsible person' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load organization unit')
+  expect(screen.queryByText('alice@example.test')).not.toBeInTheDocument()
 })
