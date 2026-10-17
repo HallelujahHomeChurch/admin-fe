@@ -247,7 +247,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   },[sourceDocument,mode,state?.documentId,local?.revision])
   const layoutReady=state?.layout?.status==='ready'&&Boolean(local?.document.layoutManifest.layoutValidationHash)
   const reviewReady=Boolean(local)&&canConfirm(issues,layoutReady,!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty)&&issues.every(issue=>accepted.has(reviewKey(issue)))
-  const publishReady=canPublish&&Boolean(local)&&Boolean(state?.confirmed)&&layoutReady&&(contentLocale==='zh-Hans'||state?.pdfStatus==='published')&&!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty
+  const reviewedDraftReady=canPublish&&Boolean(local)&&Boolean(state?.confirmed)&&layoutReady&&!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty
+  const pdfPublicationRequired=reviewedDraftReady&&!derived&&state?.pdfStatus!=='published'
+  const publishReady=reviewedDraftReady&&(derived||state?.pdfStatus==='published')
   const current=content.find(component=>component.id===selected)
   const processingJob=[state?.extraction,state?.conversion,state?.layout].find(job=>activeJob(job??null))
   const extractionBlocked=!derived&&state?.extraction?.status==='review_ready'&&'resultRevision' in state.extraction&&state.extraction.resultRevision===null
@@ -266,6 +268,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     </div></header>
     {local&&state&&<div className="online-toolbar"><StatusBadge>{statusLabel(state.draftStatus)}</StatusBadge>{issues.length>0&&<Button size="sm" variant="ghost" onPress={()=>setMode('review')}>{pendingIssueCount?c.reviewSummary:c.reviewHistory} · {pendingIssueCount||issues.length}</Button>}<div className="online-toolbar-actions">{extractButton}{!derived&&<Button size="sm" variant="ghost" onPress={()=>void loadHistory()}><History size={16} aria-hidden="true"/>{c.history}</Button>}{canPublish&&state.publishedRevision!==null&&<Button size="sm" variant="ghost" isDisabled={busy||dirty} onPress={()=>setPublication('unpublish')}>{c.unpublish}</Button>}</div></div>}
     </div>
+    {pdfPublicationRequired&&<p role="status">{c.pdfPublicationRequired} <Link to={`/content/bulletins/${issueId}`}>{c.backToIssue}</Link></p>}
     {state?.incomingRevision&&!derived&&<div className="online-candidate-notice"><div><strong>{activeJob(state.extraction??null)?c.previousCandidate:c.candidateReady} · v{state.incomingRevision}</strong><span>{c.currentReview}: {pendingIssueCount}{state.extraction?.status==='review_ready'&&<> · {c.candidateFindings}: {uniqueIssues(state.extraction.reviewIssues??[]).length}</>}</span></div><Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void loadRevision(state.incomingRevision!,true)}>{activeJob(state.extraction??null)?c.previousCandidateReview:c.candidateReview}</Button><Button size="sm" variant="ghost" onPress={()=>setMode('compare')}>{c.compare}</Button></div>}
     {historical&&<div className="online-historical-notice"><strong>{c.readOnlyRevision} · v{historical.revision}</strong><Button size="sm" variant="outline" onPress={()=>{setHistorical(null);setSourcePageRequest(undefined)}}>{c.savedPreview}</Button></div>}
     {error&&!publication&&!history&&<div role="alert" className="error-notice">{error==='load'?c.loadError:error==='conflict'?c.conflict:c.error}<Button variant="outline" size="sm" isDisabled={busy||comparisonDirty} onPress={()=>dirty?void compareConflict():void run(async()=>{})}>{error==='conflict'?c.compare:c.retry}</Button></div>}
