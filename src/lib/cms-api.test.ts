@@ -3,6 +3,28 @@ import { describe, expect, it, vi } from 'vitest'
 import { CmsApi, CmsApiError } from './cms-api'
 
 describe('CmsApi', () => {
+  it.each([
+    ['5', 5],
+    ['Sun, 18 Oct 2026 00:00:05 GMT', 5],
+    ['Sun, 18 Oct 2026 00:00:00 GMT', 0],
+    ['invalid', undefined],
+    [null, undefined],
+  ])('preserves a recording DELETE 429 Retry-After %s without automatically retrying', async (header, expected) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-18T00:00:00Z'))
+    try {
+      const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({error:'Too Many Requests'}), {
+        status:429, headers:header === null ? {} : {'Retry-After':header},
+      }))
+      const api = new CmsApi({baseUrl:'https://admin.alive.org.tw/api',fetcher,getAccessToken:()=>'token'})
+      const failure = await api.deleteRecording('recording-1', 7).catch((error:unknown) => error)
+      expect(failure).toBeInstanceOf(CmsApiError)
+      expect(failure).toMatchObject({status:429})
+      expect((failure as {retryAfterSeconds?:number}).retryAfterSeconds).toBe(expected)
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      expect((fetcher.mock.calls[0][0] as Request).headers.get('If-Match')).toBe('"7"')
+    } finally { clock.mockRestore() }
+  })
+
   it('normalizes an empty content revision response to an empty list', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: null, meta: {}, error: null }), { status: 200 }))
     const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })

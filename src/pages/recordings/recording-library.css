@@ -1,5 +1,26 @@
+.recording-library .hhc-tabs__panel { display: grid; gap: 12px; min-width: 0; }
 .recording-list-content { display: flex; align-items: center; gap: 14px; min-width: 240px; }
 .recording-list-content strong { overflow-wrap: anywhere; }
 .recording-list-thumbnail { position: relative; display: grid; place-items: center; flex: 0 0 112px; width: 112px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: var(--color-cream); color: var(--color-muted); }
 .recording-list-thumbnail .recording-cover-image { position: absolute; inset: 0; margin: 0; }
 .recording-list-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+.data-table th.recording-select-cell,
+.data-table td.recording-select-cell { width: 44px; min-width: 44px; max-width: 44px; padding-inline: 12px 6px; text-align: center; }
+.recording-select-checkbox { display: inline-block; width: 18px; height: 18px; margin: 0; vertical-align: middle; accent-color: var(--color-primary); cursor: pointer; }
+.recording-select-checkbox:disabled { cursor: not-allowed; opacity: 0.45; }
+.recording-list-page .data-table tbody tr.is-selected { background: var(--color-primary-soft); }
+.recording-batch-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-width: 0; padding: 10px 14px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-paper); }
+.recording-batch-bar-left,
+.recording-batch-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.recording-batch-count { font-weight: 650; font-variant-numeric: tabular-nums; }
+.recording-batch-delete-button { color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 36%, var(--color-line)); background: var(--color-paper-raised); }
+.recording-batch-delete-button[data-hovered]:not([data-disabled]) { color: var(--color-danger); border-color: var(--color-danger); background: var(--color-danger-soft); }
+.recording-batch-result { display: grid; gap: 8px; align-items: stretch; }
+.recording-batch-result-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.recording-batch-failure-list { display: grid; gap: 4px; margin: 0; padding-left: 20px; }
+.recording-batch-failure-list strong { display: inline; overflow-wrap: anywhere; }
+.recording-delete-confirm-list { display: grid; gap: 8px; max-height: min(240px, 40dvh); overflow-y: auto; margin: 0; padding: 10px 12px; list-style: none; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-paper); }
+.recording-delete-confirm-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.recording-delete-confirm-list strong { min-width: 0; overflow-wrap: anywhere; }
+.recording-confirm-checkbox { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; cursor: pointer; }
+.recording-confirm-checkbox input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: var(--color-primary); }

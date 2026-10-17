@@ -84,6 +84,7 @@ function show(path = '/content/recordings/r1') {
 }
 beforeEach(() => {
   vi.clearAllMocks(); sessionStorage.clear(); localStorage.clear()
+  api.deleteRecording.mockReset().mockResolvedValue(undefined)
   api.closeRecordingLive.mockReset();api.cancelRecordingAutoPublish.mockReset()
   document.cookie = getAdminLocaleCookie('en')
   api.getRecordingSource.mockReset(); api.getRecordingPackage.mockReset(); api.retryRecordingSource.mockReset()
@@ -599,4 +600,406 @@ it('retains read-only broadcast origin after a metadata mutation returns the fro
  expect(screen.getByText('Live started')).toBeInTheDocument()
  await userEvent.click(screen.getByRole('button',{name:'Back to list'}))
  await waitFor(()=>expect(router.state.location.pathname).toBe('/content/broadcasts'))
+})
+
+it('shows the batch toolbar only when recordings are selected, preserves ID selection across sorting, and clears on scope changes', async () => {
+  const rows = [
+    { ...draft, id: 'r1', title: 'Beta service', uploadedAt: '2026-10-10T01:00:00Z', version: 2 },
+    { ...draft, id: 'r2', title: 'Alpha service', uploadedAt: '2026-10-11T01:00:00Z', status: 'published' as const, version: 5 },
+  ]
+  api.listRecordings.mockResolvedValue(rows)
+  show('/content/recordings')
+
+  const selectAll = await screen.findByRole('checkbox', { name: 'Select all deletable recordings' })
+  expect(screen.queryByRole('toolbar', { name: 'Delete selected' })).not.toBeInTheDocument()
+  expect(selectAll).not.toBeChecked()
+
+  const betaCheckbox = screen.getByRole('checkbox', { name: 'Select Beta service' })
+  await userEvent.click(betaCheckbox)
+  expect(screen.getByRole('toolbar', { name: 'Delete selected' })).toHaveTextContent('1 selected')
+  expect(selectAll).toHaveAttribute('aria-checked', 'mixed')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Title' }))
+  expect(screen.getByRole('checkbox', { name: 'Select Beta service' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select Alpha service' })).not.toBeChecked()
+
+  await userEvent.click(selectAll)
+  expect(screen.getByRole('toolbar', { name: 'Delete selected' })).toHaveTextContent('2 selected')
+  expect(selectAll).toBeChecked()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
+  expect(screen.queryByRole('toolbar', { name: 'Delete selected' })).not.toBeInTheDocument()
+})
+
+it('hides selection controls without write permission and excludes published recordings when publish permission is missing', async () => {
+  const expiredPublished = {
+    ...draft,
+    id: 'r-pub-expired',
+    title: 'Expired published service',
+    status: 'published' as const,
+    uploadedAt: '2026-09-01T01:00:00Z',
+    expiresAt: '2026-09-15T01:00:00Z',
+    version: 3,
+  }
+  const editableDraft = {
+    ...draft,
+    id: 'r-draft',
+    title: 'Draft prayer meeting',
+    status: 'draft' as const,
+    uploadedAt: '2026-10-12T01:00:00Z',
+    version: 1,
+  }
+  api.listRecordings.mockResolvedValue([expiredPublished, editableDraft])
+
+  vi.mocked(useAuth).mockReturnValue({
+    cmsApi: api,
+    profile: { permissions: ['cms:recordings:read'] },
+  } as unknown as ReturnType<typeof useAuth>)
+  const { unmount } = render(
+    <LocaleProvider>
+      <ToastProvider dismissLabel="Close">
+        <RouterProvider
+          router={createMemoryRouter([{ path: '/content/recordings', element: <RecordingListPage /> }], {
+            initialEntries: ['/content/recordings'],
+          })}
+        />
+      </ToastProvider>
+    </LocaleProvider>,
+  )
+  await screen.findByText('Draft prayer meeting')
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  expect(screen.queryByRole('toolbar', { name: 'Delete selected' })).not.toBeInTheDocument()
+  unmount()
+
+  vi.mocked(useAuth).mockReturnValue({
+    cmsApi: api,
+    profile: { permissions: ['cms:recordings:read', 'cms:recordings:write'] },
+  } as unknown as ReturnType<typeof useAuth>)
+  show('/content/recordings')
+
+  const pubCheckbox = await screen.findByRole('checkbox', { name: 'Select Expired published service' })
+  const draftCheckbox = screen.getByRole('checkbox', { name: 'Select Draft prayer meeting' })
+  const selectAll = screen.getByRole('checkbox', { name: 'Select all deletable recordings' })
+
+  expect(pubCheckbox).toBeDisabled()
+  expect(pubCheckbox).toHaveAttribute('title', 'Publish permission is required to delete published recordings')
+  expect(draftCheckbox).toBeEnabled()
+
+  await userEvent.click(selectAll)
+  expect(draftCheckbox).toBeChecked()
+  expect(pubCheckbox).not.toBeChecked()
+  expect(screen.getByRole('toolbar', { name: 'Delete selected' })).toHaveTextContent('1 selected')
+})
+
+it('requires irreversible-action acknowledgment before deleting, cancels without API calls, and invalidates open confirmation on reload', async () => {
+  const rows = [
+    { ...draft, id: 'r1', title: 'Morning service', uploadedAt: '2026-10-12T01:00:00Z', version: 4 },
+    { ...draft, id: 'r2', title: 'Evening service', uploadedAt: '2026-10-11T01:00:00Z', status: 'published' as const, version: 7 },
+  ]
+  api.listRecordings.mockResolvedValue(rows)
+  show('/content/recordings')
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select all deletable recordings' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 2 recordings?' })
+  expect(dialog).toHaveTextContent('Morning service')
+  expect(dialog).toHaveTextContent('Evening service')
+  const confirmButton = within(dialog).getByRole('button', { name: 'Delete 2 recordings' })
+  const ackCheckbox = within(dialog).getByRole('checkbox', { name: 'I understand this action cannot be undone' })
+  expect(confirmButton).toBeDisabled()
+
+  await userEvent.click(ackCheckbox)
+  expect(confirmButton).toBeEnabled()
+
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog', { name: 'Delete 2 recordings?' })).not.toBeInTheDocument()
+  expect(api.deleteRecording).not.toHaveBeenCalled()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+  expect(await screen.findByRole('dialog', { name: 'Delete 2 recordings?' })).toBeInTheDocument()
+
+  api.listRecordings.mockResolvedValue([rows[0]])
+  vi.mocked(useAuth).mockReturnValue({
+    cmsApi: { ...api },
+    profile: { permissions: ['cms:recordings:read', 'cms:recordings:write', 'cms:recordings:publish'] },
+  } as unknown as ReturnType<typeof useAuth>)
+  fireEvent.click(screen.getByRole('button', { name: 'Change language', hidden: true }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('toolbar', { name: '刪除所選' })).toHaveTextContent('已選 1 部'))
+  expect(screen.queryByText('Evening service')).not.toBeInTheDocument()
+})
+
+it('executes deletions sequentially from the confirmed snapshot, blocks duplicate submission and navigation while running, and cleans localStorage keys safely', async () => {
+  const rows = [
+    { ...draft, id: 'r1', title: 'First video', uploadedAt: '2026-10-12T01:00:00Z', version: 2 },
+    { ...draft, id: 'r2', title: 'Second video', uploadedAt: '2026-10-11T01:00:00Z', version: 9 },
+  ]
+  api.listRecordings.mockResolvedValue(rows)
+  localStorage.setItem('hhc-recording-source:r1', 'resume-1')
+  localStorage.setItem('hhc-recording-source:r1:source', 'source-1')
+  localStorage.setItem('hhc-recording-source:r2', 'resume-2')
+
+  const callOrder: string[] = []
+  let finishFirst!: () => void
+  let finishSecond!: () => void
+  api.deleteRecording.mockImplementation((id: string, version: number) => {
+    callOrder.push(`${id}@${version}`)
+    if (id === 'r1') {
+      return new Promise<void>((resolve) => {
+        finishFirst = resolve
+      })
+    }
+    return new Promise<void>((resolve) => {
+      finishSecond = resolve
+    })
+  })
+
+  const router = show('/content/recordings')
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select all deletable recordings' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 2 recordings?' })
+  await userEvent.click(within(dialog).getByRole('checkbox', { name: 'I understand this action cannot be undone' }))
+  const confirmButton = within(dialog).getByRole('button', { name: 'Delete 2 recordings' })
+
+  fireEvent.click(confirmButton)
+  fireEvent.click(confirmButton)
+
+  await waitFor(() => expect(api.deleteRecording).toHaveBeenCalledTimes(1))
+  expect(callOrder).toEqual(['r1@2'])
+  expect(screen.getByRole('toolbar', { name: 'Delete selected' })).toHaveTextContent('Deleting 1 / 2')
+
+  const unloadEvent = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(unloadEvent)
+  expect(unloadEvent.defaultPrevented).toBe(true)
+
+  await act(async () => {
+    void router.navigate('/content/broadcasts')
+  })
+  expect(router.state.location.pathname).toBe('/content/recordings')
+
+  const originalRemoveItem = Storage.prototype.removeItem
+  const removeSpy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (this: Storage, key: string) {
+    if (key === 'hhc-recording-source:r2') {
+      throw new DOMException('QuotaExceededError')
+    }
+    originalRemoveItem.call(this, key)
+  })
+
+  try {
+    await act(async () => {
+      finishFirst()
+    })
+    await waitFor(() => expect(api.deleteRecording).toHaveBeenCalledTimes(2))
+    expect(callOrder).toEqual(['r1@2', 'r2@9'])
+    expect(screen.getByRole('toolbar', { name: 'Delete selected' })).toHaveTextContent('Deleting 2 / 2')
+
+    await act(async () => {
+      finishSecond()
+    })
+  } finally {
+    removeSpy.mockRestore()
+  }
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Deleted 2 recordings. Video files are scheduled for deletion.')
+  expect(screen.queryByRole('toolbar', { name: 'Delete selected' })).not.toBeInTheDocument()
+  expect(screen.queryByText('First video')).not.toBeInTheDocument()
+  expect(screen.queryByText('Second video')).not.toBeInTheDocument()
+  expect(localStorage.getItem('hhc-recording-source:r1')).toBeNull()
+  expect(localStorage.getItem('hhc-recording-source:r1:source')).toBeNull()
+  expect(api.deleteRecording).toHaveBeenCalledTimes(2)
+})
+
+it('reports partial successes and specific failure reasons without retrying 412 with a newer version', async () => {
+  const rows = [
+    { ...draft, id: 'r-ok', title: 'Succeeded video', uploadedAt: '2026-10-14T01:00:00Z', version: 1 },
+    { ...draft, id: 'r-412', title: 'Conflicted video', uploadedAt: '2026-10-13T01:00:00Z', version: 3 },
+    { ...draft, id: 'r-404', title: 'Missing video', uploadedAt: '2026-10-12T01:00:00Z', version: 2 },
+    { ...draft, id: 'r-net', title: 'Network video', uploadedAt: '2026-10-11T01:00:00Z', version: 4 },
+  ]
+  api.listRecordings.mockResolvedValue(rows)
+  api.deleteRecording.mockImplementation(async (id: string) => {
+    if (id === 'r-ok') return
+    if (id === 'r-412') throw new CmsApiError(412, 'version_conflict', 'Version mismatch')
+    if (id === 'r-404') throw new CmsApiError(404, 'recording_not_found', 'Not found')
+    throw new TypeError('Failed to fetch')
+  })
+
+  show('/content/recordings')
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select all deletable recordings' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 4 recordings?' })
+  await userEvent.click(within(dialog).getByRole('checkbox', { name: 'I understand this action cannot be undone' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Delete 4 recordings' }))
+
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('Deleted 1, failed 3')
+  expect(alert).toHaveTextContent('Conflicted video: Recording changed. Reload and confirm again.')
+  expect(alert).toHaveTextContent('Missing video: Recording not found. Reload to check current status.')
+  expect(alert).toHaveTextContent('Network video: Could not confirm result due to a network error. Reload before retrying.')
+
+  expect(screen.queryByText('Succeeded video')).not.toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select Conflicted video' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select Missing video' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select Network video' })).toBeChecked()
+  expect(screen.getByRole('toolbar', { name: 'Delete selected' })).toHaveTextContent('3 selected')
+  expect(api.getRecording).not.toHaveBeenCalled()
+  expect(api.deleteRecording).toHaveBeenCalledTimes(4)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
+  expect(screen.queryByRole('toolbar', { name: 'Delete selected' })).not.toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('Deleted 1, failed 3')
+})
+
+it('stops remaining deletions when session or permission scope becomes invalid mid-batch', async () => {
+  const rows = [
+    { ...draft, id: 'r1', title: 'Video 1', uploadedAt: '2026-10-13T01:00:00Z', version: 1 },
+    { ...draft, id: 'r2', title: 'Video 2', uploadedAt: '2026-10-12T01:00:00Z', version: 1 },
+    { ...draft, id: 'r3', title: 'Video 3', uploadedAt: '2026-10-11T01:00:00Z', version: 1 },
+  ]
+  api.listRecordings.mockResolvedValue(rows)
+  api.deleteRecording.mockImplementation(async (id: string) => {
+    if (id === 'r1') return
+    if (id === 'r2') throw new CmsApiError(401, 'unauthorized', 'Session expired')
+  })
+
+  show('/content/recordings')
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select all deletable recordings' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 3 recordings?' })
+  await userEvent.click(within(dialog).getByRole('checkbox', { name: 'I understand this action cannot be undone' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Delete 3 recordings' }))
+
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('Deleted 1, failed 1, 1 not processed')
+  expect(alert).toHaveTextContent('Video 2: Authorization expired. Remaining deletions were stopped.')
+  expect(api.deleteRecording).toHaveBeenCalledTimes(2)
+  expect(api.deleteRecording).not.toHaveBeenCalledWith('r3', 1)
+})
+
+
+it('reloads and settles the list when publish permission changes during loading', async () => {
+  let finishLoad!: (value: unknown) => void
+  api.listRecordings.mockImplementation(() => new Promise(resolve => { finishLoad = resolve }))
+  vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{id:'reviewer',email:'reviewer@example.test',permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
+  show('/content/recordings')
+  await waitFor(() => expect(api.listRecordings).toHaveBeenCalledTimes(1))
+  vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{id:'reviewer',email:'reviewer@example.test',permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)
+  await userEvent.click(screen.getByRole('button', {name:'Change language', hidden:true}))
+  await act(async () => { finishLoad([{...draft,title:'Loaded after permission refresh'}]) })
+  expect(api.listRecordings).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('table')).toHaveAttribute('aria-busy','false')
+  expect(screen.getByText('Loaded after permission refresh')).toBeInTheDocument()
+})
+
+it('stops the remaining batch on the real CMS forbidden response', async () => {
+  api.listRecordings.mockResolvedValue([
+    {...draft,id:'r1',title:'First',uploadedAt:'2026-10-13T01:00:00Z'},
+    {...draft,id:'r2',title:'Second',uploadedAt:'2026-10-12T01:00:00Z'},
+  ])
+  api.deleteRecording.mockRejectedValue(new CmsApiError(403,'forbidden','The required capability is missing.'))
+  show('/content/recordings')
+  await userEvent.click(await screen.findByRole('checkbox',{name:'Select all deletable recordings'}))
+  await userEvent.click(screen.getByRole('button',{name:'Delete selected'}))
+  const dialog=await screen.findByRole('dialog',{name:'Delete 2 recordings?'})
+  await userEvent.click(within(dialog).getByRole('checkbox',{name:'I understand this action cannot be undone'}))
+  await userEvent.click(within(dialog).getByRole('button',{name:'Delete 2 recordings'}))
+  await screen.findByRole('alert')
+  expect(api.deleteRecording).toHaveBeenCalledTimes(1)
+})
+
+async function prepareRateLimitedDeletion() {
+  api.listRecordings.mockResolvedValue([
+    {...draft, id:'r1', title:'First', version:7, uploadedAt:'2026-10-13T01:00:00Z'},
+    {...draft, id:'r2', title:'Second', version:3, uploadedAt:'2026-10-12T01:00:00Z'},
+  ])
+  const router = show('/content/recordings')
+  await userEvent.click(await screen.findByRole('checkbox', {name:'Select all deletable recordings'}))
+  await userEvent.click(screen.getByRole('button', {name:'Delete selected'}))
+  const dialog = await screen.findByRole('dialog', {name:'Delete 2 recordings?'})
+  await userEvent.click(within(dialog).getByRole('checkbox', {name:'I understand this action cannot be undone'}))
+  return {router, confirm:within(dialog).getByRole('button', {name:'Delete 2 recordings'})}
+}
+
+it('waits for Retry-After before retrying the same recording version and starting the next item', async () => {
+  const {confirm} = await prepareRateLimitedDeletion()
+  api.deleteRecording.mockRejectedValueOnce(Object.assign(new CmsApiError(429,'request_failed',''), {retryAfterSeconds:5}))
+  vi.useFakeTimers()
+  try {
+    await act(async () => { fireEvent.click(confirm) })
+    expect(api.deleteRecording.mock.calls).toEqual([['r1',7]])
+    expect(screen.getByRole('toolbar')).toHaveTextContent('Retrying in 5 seconds')
+    expect(screen.getByRole('button', {name:'Settings'})).toBeDisabled()
+    expect(screen.getByRole('button', {name:'Create'})).toBeDisabled()
+    await act(() => vi.advanceTimersByTimeAsync(4999))
+    expect(api.deleteRecording).toHaveBeenCalledTimes(1)
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(api.deleteRecording.mock.calls).toEqual([['r1',7],['r1',7],['r2',3]])
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted 2 recordings')
+  } finally { vi.useRealTimers() }
+})
+
+it.each(['cms','account'])('stops the batch after two %s rate-limit retries and retains unsuccessful selections', async (source) => {
+  const {confirm} = await prepareRateLimitedDeletion()
+  api.deleteRecording.mockRejectedValue(source === 'cms' ? new CmsApiError(429,'request_failed','') : new AccountSessionError(429,'rate_limited'))
+  vi.useFakeTimers()
+  try {
+    await act(async () => { fireEvent.click(confirm) })
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(api.deleteRecording).toHaveBeenCalledTimes(2)
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(api.deleteRecording.mock.calls).toEqual([['r1',7],['r1',7],['r1',7]])
+    expect(screen.getByRole('alert')).toHaveTextContent('Deleted 0, failed 1, 1 not processed')
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many requests')
+    expect(screen.getByRole('checkbox', {name:'Select First'})).toBeChecked()
+    expect(screen.getByRole('checkbox', {name:'Select Second'})).toBeChecked()
+  } finally { vi.useRealTimers() }
+})
+
+it('does not truncate a long Retry-After or start another item', async () => {
+  const {confirm} = await prepareRateLimitedDeletion()
+  api.deleteRecording.mockRejectedValue(Object.assign(new CmsApiError(429,'request_failed',''), {retryAfterSeconds:60}))
+  vi.useFakeTimers()
+  try {
+    await act(async () => { fireEvent.click(confirm) })
+    expect(api.deleteRecording.mock.calls).toEqual([['r1',7]])
+    expect(screen.getByRole('alert')).toHaveTextContent('1 not processed')
+    await act(() => vi.advanceTimersByTimeAsync(60000))
+    expect(api.deleteRecording).toHaveBeenCalledTimes(1)
+  } finally { vi.useRealTimers() }
+})
+
+it('cancels a pending cooldown when publish permission is revoked without sending another delete', async () => {
+  const {confirm} = await prepareRateLimitedDeletion()
+  api.deleteRecording.mockRejectedValue(Object.assign(new CmsApiError(429,'request_failed',''), {retryAfterSeconds:5}))
+  vi.useFakeTimers()
+  try {
+    await act(async () => { fireEvent.click(confirm) })
+    vi.mocked(useAuth).mockReturnValue({cmsApi:api, profile:{permissions:['cms:recordings:read','cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)
+    await act(async () => { fireEvent.click(screen.getByRole('button', {name:'Change language',hidden:true})) })
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(api.deleteRecording.mock.calls).toEqual([['r1',7]])
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('尚未處理 2 部')
+  } finally { vi.useRealTimers() }
+})
+
+it('ignores a late delete response after an account switch and never sends the next item', async () => {
+  const {confirm} = await prepareRateLimitedDeletion()
+  let finish!: () => void
+  api.deleteRecording.mockImplementationOnce(() => new Promise<void>((resolve) => {finish=resolve}))
+  await act(async () => {fireEvent.click(confirm)})
+  api.listRecordings.mockResolvedValue([{...draft, id:'new-account-record', title:'New account library'}])
+  vi.mocked(useAuth).mockReturnValue({cmsApi:api, profile:{id:'new-account',permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
+  await userEvent.click(screen.getByRole('button', {name:'Change language',hidden:true}))
+  await screen.findByText('New account library')
+  await act(async () => {finish()})
+  expect(api.deleteRecording.mock.calls).toEqual([['r1',7]])
+  expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  expect(document.querySelector('.recording-batch-result')).toBeNull()
+  expect(screen.queryByText('First')).not.toBeInTheDocument()
 })

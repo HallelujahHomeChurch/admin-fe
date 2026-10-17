@@ -10,7 +10,7 @@ const labels={
  en:{title:'Retention',section:'Retention',days:'Retention days',preview:'Preview impact',confirm:'Confirm and apply',back:'Change days',rule:'Deleted videos cannot be restored.',impact:'recordings will expire and be scheduled for deletion',warning:'Size is estimated; processing videos use source size. Deletion is irreversible. This preview is valid for 5 minutes; the setting revision is checked again on confirmation.',error:'The action did not finish. Please retry.',conflict:'The setting or preview has expired. Preview again.'},
 }
 
-export function RecordingSettings({onSaved,onDirtyChange,confirmDiscard,overflow=false}:{overflow?:boolean;onSaved:()=>void;onDirtyChange?:(dirty:boolean)=>void;confirmDiscard?:(action:()=>void,dirty?:boolean)=>void}) {
+export function RecordingSettings({onSaved,onDirtyChange,confirmDiscard,overflow=false,isDisabled=false}:{isDisabled?:boolean;overflow?:boolean;onSaved:()=>void;onDirtyChange?:(dirty:boolean)=>void;confirmDiscard?:(action:()=>void,dirty?:boolean)=>void}) {
  const {cmsApi}=useAuth()
  const hintId=useId()
  const {locale,messages}=useLocale()
@@ -54,7 +54,7 @@ export function RecordingSettings({onSaved,onDirtyChange,confirmDiscard,overflow
   }finally{setBusy(false)}
  }
  return <>
-  {overflow?<Menu label={locale==='en'?'More video options':'更多影音選項'} trigger={<Button variant="tertiary" aria-label={locale==='en'?'More video options':'更多影音選項'}>⋯</Button>} items={[{id:'retention',label:t.title}]} onAction={()=>setOpen(true)}/>:<Button variant="secondary" onPress={()=>setOpen(true)}>{locale==='en'?'Settings':locale==='zh-Hans'?'设置':'設定'}</Button>}
+  {overflow?<Menu label={locale==='en'?'More video options':'更多影音選項'} trigger={<Button isDisabled={isDisabled} variant="tertiary" aria-label={locale==='en'?'More video options':'更多影音選項'}>⋯</Button>} items={[{id:'retention',label:t.title}]} onAction={()=>{if(!isDisabled)setOpen(true)}}/>:<Button isDisabled={isDisabled} variant="secondary" onPress={()=>setOpen(true)}>{locale==='en'?'Settings':locale==='zh-Hans'?'设置':'設定'}</Button>}
   <Modal isOpen={open} onOpenChange={value=>{if(!busy){if(value)setOpen(true);else close()}}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
    <Modal.Header><Modal.Heading>{t.title}</Modal.Heading></Modal.Header>
    <Modal.Body className="modal-form-grid">

@@ -101,7 +101,7 @@ export const mockRecordings={
     if(!blob)throw new Error('Cover not found')
     return blob
   },
-  async deleteRecording(id:string,version:number){const value=get(id);if(value.version!==version)throw new Error('Version changed');records.delete(id);if(value.sourceId)sources.delete(value.sourceId);if(value.packageId)packages.delete(value.packageId)},
+  async deleteRecording(id:string,version:number){const value=records.get(id);if(!value)throw new CmsApiError(404,'recording_not_found','Recording not found');if(value.version!==version)throw new CmsApiError(412,'version_conflict','Version changed');records.delete(id);if(value.sourceId)sources.delete(value.sourceId);if(value.packageId)packages.delete(value.packageId)},
   async listRecordings(){return [...records.values()].map(value=>structuredClone(value))},
   async closeRecordingLive(id:string){const value=get(id);if(!value.capture)throw new Error('Capture unavailable');value.capture.liveEnabled=false;records.set(id,value);return {capture:value.capture}},
   async cancelRecordingAutoPublish(id:string){const value=get(id);if(!value.capture)throw new Error('Capture unavailable');value.capture.autoPublish='cancelled';records.set(id,value);return {capture:value.capture}},
