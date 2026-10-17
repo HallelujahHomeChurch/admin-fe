@@ -259,6 +259,20 @@ local candidate builds do not prove Windows end-to-end acceptance.
 
 ## Completed live recordings
 
+Both recording libraries support selection and confirmed multi-delete. The batch
+toolbar appears only with a selection or while deleting. Select all includes only
+loaded, deletable recordings; published items require publish permission as well
+as write. Each delete preserves its confirmed version. Successful items leave the
+list; failures and unprocessed items remain selected with a persistent result.
+
+Deletion is sequential. A 429 pauses the entire batch for Retry-After (seconds or
+HTTP date), retrying the same ID/version at most twice. Missing/invalid headers use
+one- and two-second backoff; cooldowns over 30 seconds stop for a later user action.
+Authorization denial or exhausted rate-limit retries stop remaining items. Account
+and permission changes invalidate confirmation and stop further requests, including
+pending cooldowns. Navigation is blocked while running; browser closure does not
+continue the batch. CMS success schedules media cleanup, not immediate byte removal.
+
 The Live library uses recording metadata for processing/archived broadcasts. Its
 thumbnail/title and Open link go directly to recording settings; completed
 control-room links redirect there after any unsaved details are resolved. Back
