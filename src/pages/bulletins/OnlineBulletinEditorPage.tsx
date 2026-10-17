@@ -184,7 +184,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     }catch(nextError){if(operation.current===controller)setError(typeof nextError==='object'&&nextError!==null&&'status' in nextError&&nextError.status===409?'conflict':'operation');return false}
     finally{clearTimeout(timeout);if(operation.current===controller){operation.current=null;setBusy(false)}}
   }
-  function retryDerivedLayout(){
+  function retryDerived(){
     if(!state)return
     void run(async signal=>{
       const source=await api.getOnlineBulletinState({...edition,contentLocale:'zh-Hant'},signal)
@@ -277,7 +277,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     {discardChoices&&<AlertDialog isOpen title={c.discardChoices} description={c.discardChoicesHint} confirmLabel={c.discardChoices} cancelLabel={c.stay} onOpenChange={setDiscardChoices} onConfirm={()=>{setCompareChoices({});clearComparisonRecovery(recoveryIdentity);setDiscardChoices(false)}}/>}
     {recoveryError&&<p role="alert">{c.recoveryUnavailable}</p>}
     {state?.metadataSyncPending&&<p role="status">{c.metadataPending}</p>}
-    {state&&derived&&<div className="online-derived-notice"><span>{state.derivation?.stale?c.sourceStale:c.derivedHint}</span><Link to={`/content/bulletins/${issueId}/online/general/zh-Hant`}>{c.openTraditional}</Link>{state.local&&state.conversion?.status==='review_ready'&&state.layout?.status==='failed'&&!state.derivation?.stale&&!state.incomingRevision&&<Button variant="outline" isDisabled={!canWrite||busy||needsPolling} onPress={retryDerivedLayout}>{c.retryLayout}</Button>}</div>}
+    {state&&derived&&<div className="online-derived-notice"><span>{state.derivation?.stale?c.sourceStale:c.derivedHint}</span><Link to={`/content/bulletins/${issueId}/online/general/zh-Hant`}>{c.openTraditional}</Link>{state.local&&(state.conversion?.status==='failed'||state.conversion?.status==='review_ready'&&state.layout?.status==='failed')&&!state.derivation?.stale&&!state.incomingRevision&&<Button variant="outline" isDisabled={!canWrite||busy||needsPolling} onPress={retryDerived}>{state.conversion?.status==='failed'?c.retryConversion:c.retryLayout}</Button>}</div>}
     {derived&&conversionIssues.length>0&&<ReviewIssueList issues={conversionIssues} accepted={new Set()} onAccept={setAccepted} disabled/>}
     {recovery&&<section className="online-recovery"><h2>{c.recovery}</h2><p>{recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion?c.unsavedHint:c.staleRecovery}</p><Button variant="outline" onPress={()=>{if(recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion){setContent(recovery.components);setRecovery(null)}else if(state)beginLocalCompare(recovery,state)}}>{recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion?c.recover:c.compare}</Button><Button variant="ghost" onPress={()=>discardRecovery()}>{c.discard}</Button></section>}
     {state&&<>
