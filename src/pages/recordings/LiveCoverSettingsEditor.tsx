@@ -1,6 +1,6 @@
-import {AccountSessionError} from '@hallelujahhomechurch/account-client'
+import {usePrivateCover} from '../../lib/use-private-cover'
 import {AlertDialog,Button} from '@hallelujahhomechurch/ui'
-import {useEffect,useId,useMemo,useRef,useState} from 'react'
+import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react'
 import {CmsApiError,type CmsApi,type LiveCoverScope,type LiveCoverSelection,type LiveCoverSettings} from '../../lib/cms-api'
 import {useLocale} from '../../preferences/locale-context'
 import {RecordingCoverUploadField} from './RecordingCoverUploadField'
@@ -84,22 +84,13 @@ export function LiveCoverSettingsEditor({api,scope,disabled,onDirtyChange,label,
   <Button variant="secondary" isPending={saving} isDisabled={disabled||!settings||!changed||working||saving||Boolean(pendingUpload)||choice.mode==='custom'&&!customReady} onPress={()=>void save()}>{t.save}</Button>
  </section>
 }
-export function LiveCoverPreview({api,scope,uploadId,selected,coverState,label}:{api:Pick<Api,'getLiveCoverContent'>;scope:LiveCoverScope;uploadId?:string;selected:boolean;coverState?:string;label:string}){
- const [image,setImage]=useState<{api:Pick<Api,'getLiveCoverContent'>;id:string;selected:boolean;url:string}|null>(null)
- useEffect(()=>{if(!uploadId)return;const abort=new AbortController();let url='',timer=0,attempts=0
-  const load=async()=>{
-   attempts++
-   try{
-    const blob=await api.getLiveCoverContent(scope,uploadId,abort.signal,selected)
-    if(abort.signal.aborted||blob.type!=='image/jpeg'||blob.size<1||blob.size>(1<<20))return
-    url=URL.createObjectURL(blob);setImage({api,id:uploadId,selected,url})
-   }catch(failure){
-    const retryable=failure instanceof TypeError||(failure instanceof CmsApiError||failure instanceof AccountSessionError)&&([408,429].includes(failure.status)||failure.status>=500)||failure instanceof CmsApiError&&[404,409].includes(failure.status)
-    if(!abort.signal.aborted&&retryable&&attempts<12)timer=window.setTimeout(()=>void load(),5000)
-   }
-  }
-  setImage(null);void load()
-  return()=>{abort.abort();window.clearTimeout(timer);if(url)URL.revokeObjectURL(url)}
- },[api,scope,uploadId,selected,coverState])
- return image?.api===api&&image.id===uploadId&&image.selected===selected?<div className="recording-cover-image"><img src={image.url} alt={label} width={1280} height={720}/></div>:null
+export function LiveCoverPreview({api,scope,uploadId,selected,coverState,label,cacheResource,cacheRevision,expiresAt}:{api:Pick<Api,'getLiveCoverContent'>;scope:LiveCoverScope;uploadId?:string;selected:boolean;coverState?:string;label:string;cacheResource?:string;cacheRevision?:string;expiresAt?:string|null}){
+ const load=useCallback(async(signal:AbortSignal)=>{
+  const blob=await api.getLiveCoverContent(scope,uploadId,signal,selected)
+  if(blob.type!=='image/jpeg'||blob.size<1||blob.size>(1<<20))throw new Error('Invalid private cover')
+  return blob
+ },[api,scope,uploadId,selected])
+ const owner=scope==='defaults'?'defaults':`${scope.recordingId}:${scope.captureId}`
+ const image=usePrivateCover({scope:api,resource:cacheResource??`live-cover:${owner}:${selected?'selected':uploadId}`,revision:cacheRevision??`${uploadId}:${coverState??''}`,expiresAt:expiresAt?Date.parse(expiresAt):undefined,enabled:Boolean(uploadId),retry:true,load})
+ return image?<div className="recording-cover-image"><img src={image} alt={label} width={1280} height={720}/></div>:null
 }

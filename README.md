@@ -9,8 +9,18 @@ or extends its expiry. Pending processing and unsaved selections participate in
 the existing navigation guard. Selection retries preserve the operation key and
 version. Published recordings additionally require publication permission.
 
-Cover previews use authenticated API reads and temporary object URLs, never
-public image URLs or the generic Blob/scan upload path. Demo mode is local only.
+Cover previews use authenticated API reads and private object URLs, never public
+image URLs or the generic Blob/scan upload path. After current account/permission
+and resource metadata checks, the recordings/live libraries and cover editors
+reuse account-bound JPEGs in memory and IndexedDB. Account, resource and cover
+revision isolate entries; reopening the browser restores unchanged images without
+re-downloading them. HTTP responses remain no-store.
+
+Reusable cache entries are bounded to 64 images / 32 MiB and seven days, capped
+by known recording expiry. Mounted viewers retain URLs through cache eviction.
+Logout, account change and authorization denial invalidate private images;
+persisted epochs fence late writes from other tabs. Disabled/full storage falls
+back to memory. Demo mode is local only.
 
 React/Vite admin console for `admin.alive.org.tw`.
 
@@ -148,7 +158,7 @@ Automatic capture is once per event. Fixed JPEG/PNG uses the existing 16:9 crop
 and upload processing, then requires an explicit ready-state save. Changes require
 both recording write and publish permissions. Revision conflicts preserve the draft
 until an explicit reload; response-loss retries preserve the save operation key.
-Image previews use abortable private Blobs and revoke URLs on scope changes/unmount.
+Image previews use the private cover cache; temporary uncached URLs are revoked on scope changes/unmount.
 Selected previews retry temporary unavailability at most 12 times and reload when
 cover readiness changes. Recording status polling recovers temporary failures
 with backoff and stops after six consecutive failures, retaining edited metadata.

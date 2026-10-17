@@ -17,6 +17,9 @@ import { CmsApi } from '../lib/cms-api'
 import { MockAdminApi } from '../lib/mock-api'
 import { MockCmsApi } from '../lib/mock-cms-api'
 import { OperationsApi } from '../lib/operations-api'
+import {PrivateCoverProvider} from '../lib/use-private-cover'
+import {privateCoverCache} from '../lib/private-cover-cache'
+import {hasPermission} from '../lib/access-control'
 import { syncOnlineRecoveryAccount } from '../lib/online-bulletin-recovery'
 import { accountAuthorizeBaseUrl, readRuntimeConfig, type RuntimeConfig } from './runtime-config'
 
@@ -313,6 +316,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     revisionRef.current += 1
     patchState({ logoutError: null })
     try {
+      await privateCoverCache.setAccount(null)
       if (config.mockApi) await api.logoutAll()
       else await authRuntime.signOut()
       authRuntime.clear()
@@ -331,7 +335,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     refreshProfile, retrySession, redirectToPublicSite,
   }), [navigation, api, auditApi, cmsApi, completeOAuthCallback, getAccessToken, logout, operationsApi, redirectToPublicSite, refreshAccessToken, refreshProfile, retrySession, signIn, state])
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={value}><PrivateCoverProvider accountId={state.status==='anonymous'?null:state.status==='authenticated'&&state.authorizationStatus==='available'?(hasPermission(state.profile,'cms:recordings:read')?state.profile?.id:null):undefined}>{children}</PrivateCoverProvider></AuthContext.Provider>
 }
 
 function callbackReturnTo(clientId: string) {
