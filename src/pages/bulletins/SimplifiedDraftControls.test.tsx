@@ -105,3 +105,9 @@ it('shows published after automatic publication',async()=>{
   show()
   await screen.findByText('Published')
 })
+
+it('offers immediate recovery when the prior Simplified edition belongs to an older source',async()=>{
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',conversion:{status:'failed'},derivation:{stale:true,sourceRevision:1}})
+  show()
+  expect(await screen.findByRole('button',{name:'Retry conversion'})).toBeEnabled()
+})

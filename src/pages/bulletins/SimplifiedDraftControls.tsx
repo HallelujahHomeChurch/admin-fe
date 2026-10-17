@@ -32,7 +32,7 @@ export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourc
     lock.current=true;setWorking(true)
     try{await onQueue(target)}finally{lock.current=false;setWorking(false);setRetry(value=>value+1)}
   }
-  const failed=target?.conversion?.status==='failed'&&!target.derivation?.stale
+  const failed=target?.conversion?.status==='failed'
   const layoutFailed=target?.conversion?.status==='review_ready'&&target.layout?.status==='failed'&&!target.derivation?.stale&&!target.incomingRevision
   const legacyIncoming=Boolean(target?.incomingRevision)
   const recovery=timedOut&&sourceReady&&!pending(target)&&(!target?.local||target.derivation?.stale)
@@ -43,7 +43,7 @@ export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourc
       {timedOut&&pending(target)&&<Button size="sm" variant="outline" onPress={()=>setRetry(value=>value+1)}>{c.retry}</Button>}
       {(failed||layoutFailed||legacyIncoming||recovery)&&<Button size="sm" variant="outline" isDisabled={!loaded||disabled||working||pending(target)||!sourceReady} onPress={()=>void queue()}>{layoutFailed?c.retryLayout:failed?c.retryConversion:c.updateSimplified}</Button>}
     </>}
-    {failed&&state.local&&target.derivation?.sourceRevision===state.local.revision&&Boolean(target.conversion?.reviewIssues?.length)&&<ReviewIssueList issues={target.conversion!.reviewIssues!} document={state.local.document} accepted={new Set()} onAccept={()=>{}} onSelect={disabled?undefined:onSelect} onSourcePage={disabled?undefined:onSourcePage} disabled/>}
+    {failed&&!target.derivation?.stale&&state.local&&target.derivation?.sourceRevision===state.local.revision&&Boolean(target.conversion?.reviewIssues?.length)&&<ReviewIssueList issues={target.conversion!.reviewIssues!} document={state.local.document} accepted={new Set()} onAccept={()=>{}} onSelect={disabled?undefined:onSelect} onSourcePage={disabled?undefined:onSourcePage} disabled/>}
     {target?.documentId&&<Link to={`/content/bulletins/${state.issueId}/online/general/zh-Hans`}>{c.openSimplified}</Link>}
   </section>
 }

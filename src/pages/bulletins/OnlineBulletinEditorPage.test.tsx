@@ -324,11 +324,11 @@ describe('online bulletin editor',()=>{
     expect(screen.getByRole('checkbox')).not.toBeChecked()
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
   })
-  it.each(['layout','publication'])('retries Simplified %s against the published source and saved target without editing content',async failure=>{
-    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:failure==='publication'?'failed':'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},derivation:{stale:false}}
+  it.each(['layout','publication','stale-publication','first-conversion'])('retries Simplified %s against the published source and saved target without editing content',async failure=>{
+    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:failure!=='layout'?'failed':'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},local:failure==='first-conversion'?null:structuredClone(state).local,derivation:{stale:failure==='stale-publication'}}
     api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?{...structuredClone(state),confirmed:false,publishedRevision:1,local:{...structuredClone(state).local!,revision:2}}:target))
     render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
-    fireEvent.click(await screen.findByRole('button',{name:failure==='publication'?'Retry conversion':'Retry layout'}))
+    fireEvent.click(await screen.findByRole('button',{name:failure!=='layout'?'Retry conversion':'Retry layout'}))
     await waitFor(()=>expect(api.startOnlineBulletinConversion).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hans'},7,{canonicalVersion:5,sourceOnlineVersion:3,sourceRevision:1,retry:true},expect.any(AbortSignal)))
     expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
   })
