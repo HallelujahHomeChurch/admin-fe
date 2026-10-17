@@ -1,6 +1,6 @@
 import {AlertDialog,Button,Input,Label,Modal,StatusBadge,Tabs,TextField} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type BroadcastView,type StudioBroadcast,type BroadcastMutationResult,type BroadcastUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import Hls from 'hls.js'
 import {previewMediaUrls} from './broadcast-preview'
 import {createPortal} from 'react-dom'
@@ -107,7 +107,12 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
 
     </div></section>
     <section><h2>{t.thumbnail}</h2>{studio?.mode==='legacy'?<LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={t.thumbnail} disabled={!canPublish||metadataDisabled||keyDirty} onDirtyChange={setCoverDirty}/>:<BroadcastThumbnailField recordingId={recordingId} initial={broadcast.cover} api={coverApi} disabled={!canPublish||fieldsDisabled||keyDirty} onDraftChange={updateCoverDraft}/>}</section></div>
- return <section className={`page-stack recording-editor broadcast-editor ${studio?.mode!=='legacy'?'studio-room':''}`}>{unsaved.dialog}{studio?.mode!=='legacy'?<StudioShare recordingId={recordingId}/>:null}
+ const publicActions=studio?.mode==='direct'?null:<>
+  {broadcast.announced&&canPublish&&['preview','start_pending'].includes(broadcast.phase)?<Button variant="primary" isPending={busy==='start'||broadcast.phase==='start_pending'} isDisabled={controlsDisabled||dirty||broadcast.phase==='start_pending'} onPress={()=>void mutate('start',(input,signal)=>cmsApi.startBroadcast(recordingId,input,signal))}>{t.start}</Button>:null}
+  {canPublish&&['live','end_pending'].includes(broadcast.phase)?<AlertDialog trigger={<Button variant="danger" isPending={busy==='end'||broadcast.phase==='end_pending'} isDisabled={controlsDisabled||dirty||broadcast.phase==='end_pending'}>{t.end}</Button>} title={t.end} description={t.endConfirm} confirmLabel={t.end} cancelLabel={t.keepWatching} onConfirm={()=>mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}/>:null}
+  {unconfirmed&&canPublish?<Button isDisabled={controlsDisabled} onPress={()=>void mutate('cancel-start',(input,signal)=>cmsApi.cancelBroadcastCommand(recordingId,broadcast.pendingCommand!.commandId,input,signal))}>{t.cancelStart}</Button>:null}
+ </>
+ return <section className={`page-stack recording-editor broadcast-editor ${studio?.mode!=='legacy'?'studio-room':''}`}>{unsaved.dialog}{studio?.mode!=='legacy'?<StudioShare recordingId={recordingId} actions={publicActions}/>:null}
   {studio?.mode!=='legacy'?<Modal isOpen={editing} onOpenChange={value=>{if(!value)closeEditor()}}><Modal.Backdrop className="modal-backdrop"><Modal.Container placement="center" className="modal-container studio-details-container"><Modal.Dialog className="modal-dialog studio-details-dialog"><Modal.Header><Modal.Heading>{t.details}</Modal.Heading></Modal.Header><Modal.Body>{metadataEditor}{conflict||error?<div className="error-notice" role="alert">{conflict?t.conflict:error}{conflict?<Button variant="tertiary" onPress={()=>unsaved.confirmDiscard(()=>{setEditing(false);setConflict(false);setError('');setCoverDirty(false);setCoverDraft(undefined);coverDraftRef.current=undefined;intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button>:null}</div>:null}</Modal.Body><Modal.Footer><Button variant="secondary" isDisabled={Boolean(busy)||intents.current.has('save')} onPress={closeEditor}>{messages.cancel}</Button>{saveButton}</Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
   {!onDirtyChange?<><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{studioLabels[locale].back}</Link>{studio?.mode!=='legacy'?<Tabs label={studioLabels[locale].studio} selectedKey={studio?.mode==='direct'?'direct':'scheduled'} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:studioLabels[locale].direct,content:null},{id:'scheduled',label:studioLabels[locale].scheduled,content:null}]}/>:null}</>:null}
   <header className="editor-page-header">
@@ -115,9 +120,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
    <div className="toolbar-actions">
     {studio?.mode==='legacy'?saveButton:null}
     {!broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('announce',(input,signal)=>cmsApi.announceBroadcast(recordingId,input,signal))}>{immediateAutoStart?t.enableAutoStart:t.announce}</Button>:null}
-    {studio?.mode!=='direct'&&broadcast.phase==='preview'&&broadcast.announced&&canPublish?<Button isDisabled={controlsDisabled||dirty} onPress={()=>void mutate('start',(input,signal)=>cmsApi.startBroadcast(recordingId,input,signal))}>{t.start}</Button>:null}
-    {broadcast.phase==='live'&&canPublish?<AlertDialog trigger={<Button isDisabled={controlsDisabled||dirty}>{t.end}</Button>} title={t.end} description={t.endConfirm} confirmLabel={t.end} cancelLabel={t.keepWatching} onConfirm={()=>mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}/>:null}
-    {unconfirmed&&canPublish?<Button isDisabled={controlsDisabled} onPress={()=>void mutate('cancel-start',(input,signal)=>cmsApi.cancelBroadcastCommand(recordingId,broadcast.pendingCommand!.commandId,input,signal))}>{t.cancelStart}</Button>:null}
+    {studio?.mode==='legacy'?publicActions:null}
     {(studio?.mode==='legacy'||broadcast.phase==='processing')&&['processing','archived'].includes(broadcast.phase)?<Link className="broadcast-recording-link" to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}
    </div>
   </header>
@@ -178,13 +181,13 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
   </details>:null}
  </section>
 }
-function StudioShare({recordingId}:{recordingId:string}){
+function StudioShare({recordingId,actions}:{recordingId:string;actions:ReactNode}){
  const {locale}=useLocale(),t=broadcastLabels[locale]
  const [open,setOpen]=useState(false),[copied,setCopied]=useState(false),[failed,setFailed]=useState(false)
  const target=document.getElementById('studio-header-actions')
  const url=`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`
  if(!target)return null
- return createPortal(<><Button className="studio-share-button" variant="tertiary" aria-label={t.share} onPress={()=>setOpen(true)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M14 4v4C8 8 4 11 4 18c2-3 5-5 10-5v4l7-6.5L14 4Z"/></svg></Button><Modal isOpen={open} onOpenChange={setOpen}><Modal.Backdrop><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{t.share}</Modal.Heading></Modal.Header><Modal.Body><TextField value={url} isReadOnly><Label>{t.share}</Label><Input onFocus={e=>e.target.select()}/></TextField>{copied||failed?<p role="status">{copied?t.copied:t.copyFailed}</p>:null}</Modal.Body><Modal.Footer><Button onPress={()=>void navigator.clipboard.writeText(url).then(()=>{setCopied(true);setFailed(false)}).catch(()=>setFailed(true))}>{t.copyLink}</Button><Button variant="secondary" onPress={()=>setOpen(false)}>{locale==='en'?'Close':'關閉'}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal></>,target)
+ return createPortal(<><Button className="studio-share-button" variant="tertiary" aria-label={t.share} onPress={()=>setOpen(true)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M14 4v4C8 8 4 11 4 18c2-3 5-5 10-5v4l7-6.5L14 4Z"/></svg></Button>{actions}<Modal isOpen={open} onOpenChange={setOpen}><Modal.Backdrop><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{t.share}</Modal.Heading></Modal.Header><Modal.Body><TextField value={url} isReadOnly><Label>{t.share}</Label><Input onFocus={e=>e.target.select()}/></TextField>{copied||failed?<p role="status">{copied?t.copied:t.copyFailed}</p>:null}</Modal.Body><Modal.Footer><Button onPress={()=>void navigator.clipboard.writeText(url).then(()=>{setCopied(true);setFailed(false)}).catch(()=>setFailed(true))}>{t.copyLink}</Button><Button variant="secondary" onPress={()=>setOpen(false)}>{locale==='en'?'Close':'關閉'}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal></>,target)
 }
 function BroadcastShare({recordingId}:{recordingId:string}){
  const {locale}=useLocale(),t=broadcastLabels[locale]

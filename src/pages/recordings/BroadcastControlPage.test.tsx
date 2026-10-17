@@ -259,3 +259,19 @@ it('recovers separated preview failures after successful playback without exhaus
  }
  unmount();vi.unstubAllGlobals()
 })
+
+it('direct live has no manual start or end action',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'live'},mode:'direct',sourceId:'s1'})
+ show();await screen.findByRole('button',{name:'Edit'})
+ expect(screen.queryByRole('button',{name:'Start broadcast'})).toBeNull()
+ expect(screen.queryByRole('button',{name:'End broadcast'})).toBeNull()
+})
+it('scheduled start lives after share in the global header',async()=>{
+ const target=document.createElement('div');target.id='studio-header-actions';document.body.append(target)
+ try {
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'preview'},mode:'scheduled',sourceId:'s1'})
+ show();await screen.findByRole('button',{name:'Edit'})
+ expect(within(target).getByRole('button',{name:'Start broadcast'})).toBeInTheDocument()
+ const buttons=within(target).getAllByRole('button');expect(buttons[0]).toHaveAttribute('aria-label','Share')
+ } finally {target.remove()}
+})
