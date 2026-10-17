@@ -1,3 +1,7 @@
+import {Blob as NodeBlob} from 'node:buffer'
+import {IDBFactory} from 'fake-indexeddb'
+import {PrivateCoverCache} from '../../lib/private-cover-cache'
+import {PrivateCoverProvider} from '../../lib/use-private-cover'
 import {render,screen,waitFor} from '@testing-library/react'
 import {afterEach,expect,it,vi} from 'vitest'
 import type {BroadcastView} from '@hallelujahhomechurch/hhc-web-client'
@@ -19,4 +23,19 @@ it('keeps active streams on the live thumbnail endpoint',async()=>{
  vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:live');vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})
  const api={getBroadcastCoverContent:vi.fn().mockResolvedValue(new Blob(['jpeg'],{type:'image/jpeg'})),listRecordingCovers:vi.fn(),getRecordingCoverContent:vi.fn()}
  render(<BroadcastCoverPreview api={api} broadcast={{...archived,phase:'live',cover:{...archived.cover,coverState:'ready'}}} label="Live cover"/>);await screen.findByRole('img',{name:'Live cover'});expect(api.getBroadcastCoverContent).toHaveBeenCalled();expect(api.listRecordingCovers).not.toHaveBeenCalled()
+})
+it('checks the current archived selection before reusing persistent cover bytes',async()=>{
+ vi.stubGlobal('indexedDB',new IDBFactory())
+ vi.spyOn(URL,'createObjectURL').mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:second').mockReturnValue('blob:redundant')
+ vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{})
+ const cache=new PrivateCoverCache()
+ const selection=(id:string)=>({selectedCoverId:id,items:[{id,state:'ready'}]})
+ const api={getBroadcastCoverContent:vi.fn(),listRecordingCovers:vi.fn().mockResolvedValueOnce(selection('first')).mockResolvedValue(selection('second')),getRecordingCoverContent:vi.fn().mockResolvedValue(new NodeBlob(['jpeg'],{type:'image/jpeg'}))}
+ const show=()=>render(<PrivateCoverProvider accountId="staff" cache={cache}><BroadcastCoverPreview api={api} broadcast={archived} label="Archived cover"/></PrivateCoverProvider>)
+ try{
+  let page=show();await waitFor(()=>expect(screen.getByRole('img',{name:'Archived cover'})).toHaveAttribute('src','blob:first'));page.unmount()
+  page=show();await waitFor(()=>expect(screen.getByRole('img',{name:'Archived cover'})).toHaveAttribute('src','blob:second'));page.unmount()
+  page=show();await waitFor(()=>expect(screen.getByRole('img',{name:'Archived cover'})).toHaveAttribute('src','blob:second'));page.unmount()
+  expect(api.listRecordingCovers).toHaveBeenCalledTimes(3);expect(api.getRecordingCoverContent).toHaveBeenCalledTimes(2)
+ }finally{vi.unstubAllGlobals()}
 })

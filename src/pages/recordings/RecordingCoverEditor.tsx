@@ -1,3 +1,4 @@
+import {usePrivateCover} from '../../lib/use-private-cover'
 import {Button} from '@hallelujahhomechurch/ui'
 import {ImageIcon} from 'lucide-react'
 import {useCallback,useEffect,useState} from 'react'
@@ -64,15 +65,7 @@ export function RecordingCoverEditor({api,id,ready,disabled,value,onChange,onBus
  </div>
 }
 function CoverImage({api,recordingId,coverId,label}:{api:CoverApi;recordingId:string;coverId?:string;label:string}) {
- const [image,setImage]=useState<{id:string;url:string}|null>(null)
- useEffect(()=>{
-  if(!coverId)return
-  const abort=new AbortController();let url=''
-  void api.getRecordingCoverContent(recordingId,coverId,abort.signal).then(blob=>{
-   if(abort.signal.aborted)return
-   url=URL.createObjectURL(blob);setImage({id:coverId,url})
-  }).catch(()=>{})
-  return()=>{abort.abort();if(url)URL.revokeObjectURL(url)}
- },[api,recordingId,coverId])
- return <div className="recording-cover-image">{image && image.id===coverId?<img src={image.url} alt={label} width={1280} height={720}/>:<ImageIcon aria-hidden="true" size={24}/>}</div>
+ const load=useCallback((signal:AbortSignal)=>api.getRecordingCoverContent(recordingId,coverId!,signal),[api,recordingId,coverId])
+ const image=usePrivateCover({scope:api,resource:`recording-cover:${recordingId}:${coverId}`,revision:coverId,enabled:Boolean(coverId),load})
+ return <div className="recording-cover-image">{image?<img src={image} alt={label} width={1280} height={720}/>:<ImageIcon aria-hidden="true" size={24}/>}</div>
 }
