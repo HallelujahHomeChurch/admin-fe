@@ -20,3 +20,10 @@ it('shows a prepared reservation without claiming received media',async()=>{api.
 it('blocks preparation while a key disclosure is pending',async()=>{
  api.revealStudioSourceKey.mockImplementation(()=>new Promise(()=>{}));render(view());await screen.findByRole('button',{name:'Stream key: Main'});fireEvent.click(screen.getByRole('button',{name:'Copy'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled());fireEvent.click(screen.getByRole('button',{name:'Prepare stream'}));expect(api.prepareStudioSource).not.toHaveBeenCalled();
 })
+
+it('reports an occupied previous input and clears it after a fresh source read',async()=>{
+ const onInputBusy=vi.fn();api.listStudioSources.mockResolvedValueOnce([{...source,inputBusy:true}]).mockResolvedValue([source]);
+ const renderSource=(revision:number)=><MemoryRouter><LocaleProvider><StudioEventSource studio={{...studio,broadcast:{...studio.broadcast,revision}}} disabled={false} onChanged={changed} onDirtyChange={dirty} onInputBusy={onInputBusy}/></LocaleProvider></MemoryRouter>;
+ const ui=render(renderSource(2));await waitFor(()=>expect(onInputBusy).toHaveBeenLastCalledWith(true));expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled();
+ ui.rerender(renderSource(3));await waitFor(()=>expect(onInputBusy).toHaveBeenLastCalledWith(false));expect(screen.getByRole('button',{name:'Prepare stream'})).toBeEnabled();
+})

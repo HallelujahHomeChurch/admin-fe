@@ -7,13 +7,13 @@ import {StudioKeyActions} from './StudioKeyActions'
 import {ChevronDown} from 'lucide-react'
 import {useLocale} from '../../preferences/locale-context'
 import {studioLabels} from './studio-labels'
-export function StudioEventSource({studio,disabled,onChanged,onDirtyChange,onSelectDirect}:{onSelectDirect?:(id:string)=>void;studio:StudioBroadcast;disabled:boolean;onChanged:()=>Promise<void>;onDirtyChange:(v:boolean)=>void}){
+export function StudioEventSource({studio,disabled,onChanged,onDirtyChange,onSelectDirect,onInputBusy}:{onInputBusy?:(busy:boolean)=>void;onSelectDirect?:(id:string)=>void;studio:StudioBroadcast;disabled:boolean;onChanged:()=>Promise<void>;onDirtyChange:(v:boolean)=>void}){
  const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale]
  const [loading,setLoading]=useState(true),[readError,setReadError]=useState(false),[sources,setSources]=useState<StudioSource[]>([]),[childBusy,setChildBusy]=useState(false),[keyBusy,setKeyBusy]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0)
  const intent=useRef<{kind:'assign';input:StudioSourceAssignment}|{kind:'prepare';id:string;input:BroadcastSourceTargetInput}|null>(null),pending=useRef(false),request=useRef<AbortController|null>(null)
  useEffect(()=>()=>request.current?.abort(),[])
  useEffect(()=>{onDirtyChange(busy||childBusy||keyBusy||Boolean(intent.current));return()=>onDirtyChange(false)},[busy,childBusy,keyBusy,error,onDirtyChange])
- useEffect(()=>{const c=new AbortController();setLoading(true);void cmsApi.listStudioSources(c.signal).then(v=>{if(!c.signal.aborted){setSources(v);setReadError(false)}}).catch(()=>{if(!c.signal.aborted)setReadError(true)}).finally(()=>{if(!c.signal.aborted)setLoading(false)});return()=>c.abort()},[cmsApi,reload,t.error,studio.broadcast.revision])
+ useEffect(()=>{const c=new AbortController();let timer=0;setLoading(true);void cmsApi.listStudioSources(c.signal).then(v=>{if(!c.signal.aborted){setSources(v);setReadError(false);const occupied=v.some(s=>s.inputBusy);onInputBusy?.(occupied);if(occupied&&!studio.broadcast.binding)timer=window.setTimeout(()=>setReload(n=>n+1),5000)}}).catch(()=>{if(!c.signal.aborted)setReadError(true)}).finally(()=>{if(!c.signal.aborted)setLoading(false)});return()=>{c.abort();window.clearTimeout(timer)}},[cmsApi,reload,t.error,studio.broadcast.revision,studio.broadcast.binding,onInputBusy])
  const selected=sources.find(s=>s.id===studio.sourceId)
  const submit=async(id?:string)=>{
   if(pending.current||disabled||childBusy||keyBusy)return

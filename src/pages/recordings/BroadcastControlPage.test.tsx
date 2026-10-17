@@ -275,3 +275,17 @@ it('scheduled start lives after share in the global header',async()=>{
  const buttons=within(target).getAllByRole('button');expect(buttons[0]).toHaveAttribute('aria-label','Share')
  } finally {target.remove()}
 })
+
+it('acknowledges a direct public end on the original page without ending or publishing again',async()=>{
+ vi.useFakeTimers()
+ const live={...view,phase:'live',boundaries:{startSequence:0,endSequenceExclusive:null,revision:2}}
+ api.getStudioBroadcast.mockResolvedValue({broadcast:live,mode:'direct',sourceId:'s1'})
+ const {router}=show();await act(async()=>{})
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...live,revision:4,phase:'processing',boundaries:{...live.boundaries,endSequenceExclusive:12}},mode:'direct',sourceId:'s1'})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByRole('dialog',{name:'Stream ended'})).toBeVisible()
+ expect(router.state.location.pathname).toBe('/content/broadcasts/r1')
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getAllByRole('dialog')).toHaveLength(1)
+ expect(api.endBroadcast).not.toHaveBeenCalled()
+})
