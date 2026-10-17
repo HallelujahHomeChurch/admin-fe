@@ -370,6 +370,15 @@ describe('online bulletin editor',()=>{
     expect(api.startOnlineBulletinExtraction).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
   })
+  it('explains how to publish a completed Traditional draft whose PDF is unpublished',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),pdfStatus:'draft',confirmed:true})
+    renderPage()
+    const notice=await screen.findByText('Online conversion is complete. Publish the matching Traditional Chinese PDF before publishing this online version.')
+    expect(notice).toHaveAttribute('role','status')
+    expect(within(notice).getByRole('link',{name:'Back to bulletin'})).toHaveAttribute('href','/content/bulletins/issue')
+    expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
   it('supports independently publishable Simplified drafts without a PDF',async()=>{
     writeOnlineRecovery({accountId:'admin',issueId:'issue',series:'general',contentLocale:'zh-Hans',documentId:'hans',revision:1,canonicalVersion:5,components:state.local!.document.components,baseComponents:state.local!.document.components})
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',pdfStatus:'draft',confirmed:true})
@@ -380,6 +389,7 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByRole('button',{name:'Save draft'})).not.toBeInTheDocument()
     expect(screen.queryByRole('tab',{name:'Compare new version'})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Publish online'})).toBeEnabled()
+    expect(screen.queryByText('Online conversion is complete. Publish the matching Traditional Chinese PDF before publishing this online version.')).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Recover draft'})).not.toBeInTheDocument()
     expect(Object.keys(localStorage).some(key=>key.includes('zh-Hans'))).toBe(true)
