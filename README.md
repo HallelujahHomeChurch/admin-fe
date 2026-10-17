@@ -269,3 +269,12 @@ Live dates use the first verified public-live observation supplied by CMS;
 unknown history is labelled Not recorded. The optional metadata requires
 hhc-web-client 1.0.71 and the corresponding CMS producer. OBS contracts and
 member watch URLs are unchanged. Drafts and active broadcasts remain in Studio.
+
+## Simplified online publication
+
+Published Traditional online content is the source for automatic Simplified
+conversion, native layout validation and publication. The editor waits for
+Traditional publication and polls automatic work; it offers recovery for genuine
+failures and keeps legacy manual confirmation available. A newer unpublished
+Traditional draft does not block or become the source. This consumer requires
+the source-bound publication producer in hhc-web-api before release.
