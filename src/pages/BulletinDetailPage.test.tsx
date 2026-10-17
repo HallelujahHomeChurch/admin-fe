@@ -6,7 +6,7 @@ import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/auth-context'
-import type { BulletinIssue } from '../lib/cms-api'
+import { CmsApiError, type BulletinIssue } from '../lib/cms-api'
 import { LocaleProvider } from '../preferences/locale-context'
 import { BulletinDetailPage } from './BulletinDetailPage'
 import { CmsPage } from './CmsPage'
@@ -344,9 +344,9 @@ describe('weekly bulletin routes', () => {
     expect(await screen.findByText('replacement.pdf')).toBeInTheDocument()
   })
 
-  it('retries only the attach step after an optimistic version conflict', async () => {
+  it.each([409, 412])('retries only the attach step after an optimistic version conflict (%s)', async (status) => {
     cmsApi.completeBulletinUpload
-      .mockRejectedValueOnce({ status: 409 })
+      .mockRejectedValueOnce(new CmsApiError(status, status === 412 ? 'version_conflict' : 'conflict', 'The resource changed. Reload and try again.'))
       .mockResolvedValueOnce({ ...issue, version: 4, versions: [{ ...issue.versions[0], pdfAssetId: 'asset-2', pdfFileName: 'replacement.pdf', version: 2 }] })
     cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3 })
     renderDetail()
@@ -360,8 +360,65 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.completeBulletinUpload.mock.calls[1][2]).toBe(3)
   })
 
+  it('attaches the Simplified PDF after another language changes without uploading the file again', async () => {
+    const latest = { ...issue, version: 3, versions: [{ ...issue.versions[0], version: 2, title: 'Updated Traditional title' }] }
+    cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce(latest)
+    cmsApi.completeBulletinUpload
+      .mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.'))
+      .mockResolvedValueOnce({ ...latest, version: 4, versions: [...latest.versions, { ...issue.versions[0], id: 'version-hans', locale: 'zh-Hans', pdfAssetId: 'asset-2', pdfFileName: 'simplified.pdf' }] })
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 简体中文' }))
+    await userEvent.upload(screen.getByLabelText('PDF file'), new File(['simplified'], 'simplified.pdf', { type: 'application/pdf' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Upload weekly bulletin' })).not.toBeInTheDocument())
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(2)
+    expect(cmsApi.completeBulletinUpload.mock.calls[1].slice(0, 3)).toEqual(['issue-1', 'asset-2', 3])
+    expect(cmsApi.completeBulletinUpload.mock.calls[1][3]).toEqual(expect.objectContaining({ series: 'general', locale: 'zh-Hans' }))
+    expect(cmsApi.createBulletinUpload).toHaveBeenCalledTimes(1)
+    expect(cmsApi.uploadFile).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('simplified.pdf')).toBeInTheDocument()
+  })
+
+  it('preserves the uploaded file when a second version conflict interrupts the automatic retry', async () => {
+    cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3 }).mockResolvedValueOnce({ ...issue, version: 4 })
+    cmsApi.completeBulletinUpload
+      .mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.'))
+      .mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.'))
+      .mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.'))
+      .mockResolvedValueOnce({ ...issue, version: 5, versions: [{ ...issue.versions[0], pdfAssetId: 'asset-2', pdfFileName: 'replacement.pdf', version: 2 }] })
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
+    await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('The upload could not be completed. Your selection is preserved so you can retry.')
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(2)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Upload weekly bulletin' })).not.toBeInTheDocument())
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(4)
+    expect(cmsApi.completeBulletinUpload.mock.calls[3].slice(0, 3)).toEqual(['issue-1', 'asset-2', 4])
+    expect(cmsApi.createBulletinUpload).toHaveBeenCalledTimes(1)
+    expect(cmsApi.uploadFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not treat an asset service failure as a version conflict', async () => {
+    cmsApi.completeBulletinUpload.mockRejectedValueOnce(new CmsApiError(503, 'asset_service_unavailable', 'Asset uploads are unavailable.'))
+    renderDetail()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
+    await userEvent.upload(screen.getByLabelText('PDF file'), new File(['replacement'], 'replacement.pdf', { type: 'application/pdf' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and attach' }))
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('The upload could not be completed. Your selection is preserved so you can retry.')
+    expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Replace latest PDF' })).not.toBeInTheDocument()
+  })
+
   it('requires confirmation before replacing a concurrently changed edition and reuses the uploaded asset', async () => {
-    cmsApi.completeBulletinUpload.mockRejectedValueOnce({ status: 409 })
+    cmsApi.completeBulletinUpload.mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.'))
     cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3, versions: [{ ...issue.versions[0], version: 2, pdfAssetId: 'other-asset', pdfFileName: 'other-admin.pdf' }] })
     renderDetail()
     await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
@@ -378,7 +435,7 @@ describe('weekly bulletin routes', () => {
   })
 
   it('requires a fresh confirmation when the edition changes again after confirmation', async () => {
-    cmsApi.completeBulletinUpload.mockRejectedValueOnce({ status: 409 }).mockRejectedValueOnce({ status: 409 })
+    cmsApi.completeBulletinUpload.mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.')).mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.'))
     cmsApi.getBulletin.mockResolvedValueOnce(issue)
       .mockResolvedValueOnce({ ...issue, version: 3, versions: [{ ...issue.versions[0], version: 2, pdfFileName: 'second.pdf' }] })
       .mockResolvedValueOnce({ ...issue, version: 4, versions: [{ ...issue.versions[0], version: 3, pdfFileName: 'third.pdf' }] })
@@ -397,7 +454,7 @@ describe('weekly bulletin routes', () => {
   })
 
   it('does not attach automatically when publication status changed during upload', async () => {
-    cmsApi.completeBulletinUpload.mockRejectedValueOnce({ status: 409 })
+    cmsApi.completeBulletinUpload.mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.'))
     cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3, status: 'published' })
     renderDetail()
     await userEvent.click(await screen.findByRole('button', { name: 'Upload PDF for General bulletin 繁體中文' }))
