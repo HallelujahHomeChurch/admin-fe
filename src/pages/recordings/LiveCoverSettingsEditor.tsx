@@ -91,6 +91,6 @@ export function LiveCoverPreview({api,scope,uploadId,selected,coverState,label,c
   return blob
  },[api,scope,uploadId,selected])
  const owner=scope==='defaults'?'defaults':`${scope.recordingId}:${scope.captureId}`
- const image=usePrivateCover({scope:api,resource:cacheResource??`live-cover:${owner}:${selected?'selected':uploadId}`,revision:cacheRevision??`${uploadId}:${coverState??''}`,expiresAt:expiresAt?Date.parse(expiresAt):undefined,enabled:Boolean(uploadId),retry:true,load})
+ const image=usePrivateCover({scope:api,resource:cacheResource??`live-cover:${owner}:${selected?'selected':uploadId}`,revision:cacheRevision??`${uploadId}:${coverState??''}`,expiresAt:expiresAt?Date.parse(expiresAt):undefined,enabled:Boolean(uploadId),keepPrevious:true,retry:true,load})
  return image?<div className="recording-cover-image"><img src={image} alt={label} width={1280} height={720}/></div>:null
 }

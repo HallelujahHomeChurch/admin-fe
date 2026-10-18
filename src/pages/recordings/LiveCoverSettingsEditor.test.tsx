@@ -1,7 +1,7 @@
 import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
-import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
+import {LiveCoverSettingsEditor,LiveCoverPreview} from './LiveCoverSettingsEditor'
 import {LocaleProvider,useLocale} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 import {CmsApiError} from '../../lib/cms-api'
@@ -213,4 +213,21 @@ it('recovers a preview when account refresh temporarily fails',async()=>{
  await act(async()=>{})
  await act(()=>vi.advanceTimersByTimeAsync(5000))
  expect(screen.getByRole('img',{name:'Current thumbnail'})).toBeInTheDocument()
+})
+
+it('retains the ready live image during a refresh and clears it on authorization denial',async()=>{
+ let finish!:(blob:Blob)=>void
+ const client={getLiveCoverContent:vi.fn().mockResolvedValueOnce(new Blob(['first'],{type:'image/jpeg'})).mockImplementationOnce(()=>new Promise<Blob>(resolve=>{finish=resolve})).mockRejectedValueOnce(new CmsApiError(403,'forbidden','Denied'))}
+ vi.mocked(URL.createObjectURL).mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:second')
+ const view=render(<LiveCoverPreview api={client} scope="defaults" uploadId="first" selected label="Current thumbnail" cacheResource="broadcast:one" cacheRevision="1"/>)
+ await screen.findByRole('img',{name:'Current thumbnail'})
+ view.rerender(<LiveCoverPreview api={client} scope="defaults" uploadId="second" selected label="Current thumbnail" cacheResource="broadcast:one" cacheRevision="2"/>)
+ expect(screen.getByRole('img',{name:'Current thumbnail'})).toHaveAttribute('src','blob:first')
+ expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:first')
+ await act(async()=>finish(new Blob(['second'],{type:'image/jpeg'})))
+ expect(screen.getByRole('img',{name:'Current thumbnail'})).toHaveAttribute('src','blob:second')
+ expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:first')
+ view.rerender(<LiveCoverPreview api={client} scope="defaults" uploadId="denied" selected label="Current thumbnail" cacheResource="broadcast:one" cacheRevision="3"/>)
+ await waitFor(()=>expect(screen.queryByRole('img',{name:'Current thumbnail'})).toBeNull())
+ expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:second')
 })
