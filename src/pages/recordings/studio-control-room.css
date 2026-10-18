@@ -2,6 +2,9 @@
 .studio-room .broadcast-monitor { position: relative; gap: 0; width: min(100%, clamp(560px, calc((100dvh - 360px) * 16 / 9), 854px)); justify-self: start; }
 .studio-room .broadcast-preview, .studio-room .broadcast-preview-empty { width: 100%; aspect-ratio: 16 / 9; min-height: 0; max-height: none; background: #111; border-radius: 12px; overflow: hidden; }
 .studio-room .broadcast-preview { display: grid; place-items: center; position: relative; }
+.broadcast-preview > .hhc-player-player { width: 100%; }
+.studio-room .broadcast-preview > .hhc-player-player { grid-area: 1 / 1; }
+.studio-room .broadcast-preview > .broadcast-preview-message { grid-area: 1 / 1; align-self: center; }
 .studio-room .broadcast-preview video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; }
 .studio-room .broadcast-preview-empty { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; padding: 72px 24px; box-sizing: border-box; }
 .studio-room .broadcast-preview-empty > .recording-cover-image { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .4; }

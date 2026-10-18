@@ -27,3 +27,22 @@ it('reports an occupied previous input and clears it after a fresh source read',
  const ui=render(renderSource(2));await waitFor(()=>expect(onInputBusy).toHaveBeenLastCalledWith(true));expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled();
  ui.rerender(renderSource(3));await waitFor(()=>expect(onInputBusy).toHaveBeenLastCalledWith(false));expect(screen.getByRole('button',{name:'Prepare stream'})).toBeEnabled();
 })
+
+it('does not reload the key controls for an unchanged binding returned by polling',async()=>{
+ const bound={...studio,broadcast:{...studio.broadcast,binding:{captureId:'capture',epoch:1,actorId:'staff'}}}
+ const ui=render(view(bound));await screen.findByRole('button',{name:'Stream key: Main'})
+ ui.rerender(view({...bound,broadcast:{...bound.broadcast,binding:{...bound.broadcast.binding}}}))
+ expect(api.listStudioSources).toHaveBeenCalledOnce()
+})
+
+it('keeps background refresh status out of the key controls layout',async()=>{
+ const ui=render(view());const key=await screen.findByRole('button',{name:'Stream key: Main'})
+ const buttons=screen.getAllByRole('button').slice()
+ api.listStudioSources.mockImplementationOnce(()=>new Promise(()=>{}))
+ ui.rerender(view({...studio,broadcast:{...studio.broadcast,revision:3}}))
+ await waitFor(()=>expect(api.listStudioSources).toHaveBeenCalledTimes(2))
+ expect(screen.getByRole('button',{name:'Stream key: Main'})).toBe(key)
+ expect(screen.getAllByRole('button')).toEqual(buttons)
+ expect(screen.getByRole('status')).toHaveClass('sr-only')
+ expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled()
+})

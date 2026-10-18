@@ -1,8 +1,7 @@
 import {AlertDialog,Button,Input,Label,Modal,StatusBadge,Tabs,TextField} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type BroadcastView,type StudioBroadcast,type BroadcastMutationResult,type BroadcastUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
-import Hls from 'hls.js'
-import {previewMediaUrls} from './broadcast-preview'
+import {BroadcastPreview} from './BroadcastPreview'
 import {createPortal} from 'react-dom'
 import {ArrowLeft} from 'lucide-react'
 import {Link,useNavigate,useParams} from 'react-router-dom'
@@ -146,7 +145,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
    <div className="recording-editor-main">
     <section className="bulletin-editor-section broadcast-monitor" aria-label={t.preview}>
      {studio&&studio.mode!=='legacy'?<div className="studio-monitor-key"><StudioEventSource onInputBusy={setInputBusy} onSelectDirect={onSelectSource??(id=>navigate(`/content/studio/direct?source=${encodeURIComponent(id)}`))} studio={{...studio,broadcast}} disabled={!canPublish||controlsDisabled||coverDirty||metadataDirty} onDirtyChange={setKeyDirty} onChanged={()=>refreshAfterPreparation(broadcast.revision)}/></div>:null}
-     {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview recordingId={recordingId} binding={broadcast.binding} label={t.preview} loadingLabel={t.previewWaiting} loadLabel={t.preparePreview} errorLabel={t.previewError} automatic={studio?.mode!=='legacy'}/>:<div className="broadcast-preview-empty">{broadcast.phase==='archived'?<BroadcastCoverPreview api={cmsApi} broadcast={broadcast} label={t.thumbnail}/>:null}<p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:studio?.mode==='direct'&&inputBusy&&!broadcast.binding?signalText.waitingPrevious:t.connectEncoder}</p>{studio?.mode!=='legacy'&&broadcast.phase==='archived'?<Link to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}</div>}
+     {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview key={`${profile?.id}:${recordingId}:${broadcast.binding.captureId}:${broadcast.binding.epoch}`} recordingId={recordingId} binding={broadcast.binding} health={broadcast.health} ended={broadcast.boundaries.endSequenceExclusive!==null} label={t.preview} loadingLabel={t.previewWaiting} loadLabel={t.preparePreview} errorLabel={t.previewError} automatic={studio?.mode!=='legacy'}/>:<div className="broadcast-preview-empty">{broadcast.phase==='archived'?<BroadcastCoverPreview api={cmsApi} broadcast={broadcast} label={t.thumbnail}/>:null}<p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:studio?.mode==='direct'&&inputBusy&&!broadcast.binding?signalText.waitingPrevious:t.connectEncoder}</p>{studio?.mode!=='legacy'&&broadcast.phase==='archived'?<Link to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}</div>}
      {acknowledgeEnd||!terminal&&broadcast.phase!=='processing'?<p role="status" className="broadcast-signal" data-state={acknowledgeEnd?'ended':directEnding||inGrace?'interrupted':broadcast.phase==='live'&&broadcast.health.state==='healthy'?'live':broadcast.health.state}><span className="broadcast-signal-dot" aria-hidden="true"/>{broadcast.phase==='live'&&broadcast.health.state==='healthy'&&!inGrace?phases.live:signalLabel}</p>:null}
      {studio?.mode==='legacy'?(broadcast.announced?<BroadcastShare recordingId={recordingId}/>:<p className="form-hint">{immediateAutoStart?t.immediateArmHint:t.announceHint}</p>):null}
      {studio?.mode==='legacy'?<details className="broadcast-diagnostics"><summary>{t.diagnostics}</summary>
@@ -213,44 +212,3 @@ function BroadcastShare({recordingId}:{recordingId:string}){
 }
 
 function toLocal(iso:string){const date=new Date(iso);return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16)}
-function BroadcastPreview({recordingId,binding,label,loadingLabel,loadLabel,errorLabel,automatic=false}:{recordingId:string;binding:NonNullable<BroadcastView['binding']>;label:string;loadingLabel:string;loadLabel:string;errorLabel:string;automatic?:boolean}){
- const videoRef=useRef<HTMLVideoElement|null>(null),recoveryAttempts=useRef(0)
- const {cmsApi}=useAuth(),[url,setUrl]=useState(''),[error,setError]=useState(false),[load,setLoad]=useState(automatic?1:0),[mediaRetry,setMediaRetry]=useState(0)
- useEffect(()=>{if(!load)return;const abort=new AbortController();let cookie='',timer=0,failures=0,inFlight=false;setUrl('');setError(false)
-  const acquire=async()=>{
-   if(abort.signal.aborted||inFlight)return
-   inFlight=true;window.clearTimeout(timer)
-   try{
-    const grant=await cmsApi.getBroadcastPreviewAccess(recordingId,{captureId:binding.captureId,epoch:binding.epoch},abort.signal)
-    if(abort.signal.aborted)return
-    const urls=previewMediaUrls(grant,recordingId,{captureId:binding.captureId,epoch:binding.epoch});cookie=urls.cookie
-    const response=await fetch(cookie,{method:'POST',credentials:'include',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({credential:grant.exchangeCredential}),signal:abort.signal})
-    if(!response.ok)throw new HhcWebApiError(response.status,'preview_exchange_failed','Preview unavailable')
-    if(abort.signal.aborted)return
-    failures=0;setError(false);setUrl(urls.rendition)
-    timer=window.setTimeout(()=>void acquire(),Math.max(1000,Date.parse(grant.expiresAt)-Date.now()-30000))
-   }catch(failure){
-    if(abort.signal.aborted)return
-    const waiting=failure instanceof HhcWebApiError&&failure.status===409
-    const denied=failure instanceof HhcWebApiError&&[400,401,403,404].includes(failure.status)
-    setError(!waiting)
-    if(!denied&&(waiting||++failures<=5))timer=window.setTimeout(()=>void acquire(),waiting?5000:Math.min(30000,5000*2**(failures-1)))
-   }finally{inFlight=false}
-  }
-  void acquire()
-  return()=>{abort.abort();window.clearTimeout(timer);if(cookie)void fetch(cookie,{method:'DELETE',credentials:'include',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'}).catch(()=>{})}
- },[cmsApi,recordingId,binding.captureId,binding.epoch,load])
- useEffect(()=>{recoveryAttempts.current=0},[url])
- useEffect(()=>{const video=videoRef.current;if(!video||!url)return
-  let retry=0
-  const failed=()=>{setError(true);if(!retry&&recoveryAttempts.current<3){recoveryAttempts.current++;retry=window.setTimeout(()=>setMediaRetry(v=>v+1),5000)}}
-  const playing=()=>{recoveryAttempts.current=0;setError(false)}
-  video.muted=true;video.addEventListener('playing',playing)
-  if(video.canPlayType('application/vnd.apple.mpegurl')){video.src=url;video.addEventListener('error',failed);return()=>{window.clearTimeout(retry);video.removeEventListener('playing',playing);video.removeEventListener('error',failed);video.removeAttribute('src');video.load()}}
-  if(!Hls.isSupported()){setError(true);video.removeEventListener('playing',playing);return}
-  const hls=new Hls({xhrSetup:xhr=>{xhr.withCredentials=true}});hls.attachMedia(video);hls.loadSource(url)
-  hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal){hls.stopLoad();failed()}})
-  return()=>{window.clearTimeout(retry);video.removeEventListener('playing',playing);hls.destroy()}
- },[url,mediaRetry])
- return <section className="broadcast-preview">{!automatic?<><h2>{label}</h2><Button variant="secondary" onPress={()=>setLoad(v=>v+1)}>{loadLabel}</Button></>:null}{automatic&&!url&&!error?<p role="status">{loadingLabel}</p>:null}{url?<video ref={videoRef} controls muted autoPlay playsInline crossOrigin="use-credentials" aria-label={label} style={{width:'100%',aspectRatio:'16/9'}}/>:null}{error?<p className="broadcast-preview-message" role="alert">{errorLabel}</p>:null}</section>
-}
