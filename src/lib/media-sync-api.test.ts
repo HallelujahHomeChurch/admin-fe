@@ -19,9 +19,9 @@ const role = {
 }
 
 describe('MediaSyncApi', () => {
-  it('exposes collection deletion without a separate binding deletion API', () => {
+  it('keeps collection deletion separate from exact-version binding mutations', () => {
     expect(Object.hasOwn(MediaSyncApi.prototype, 'deleteCollection')).toBe(true)
-    expect(Object.hasOwn(MediaSyncApi.prototype, 'unbind')).toBe(false)
+    expect(Object.hasOwn(MediaSyncApi.prototype, 'mutateBinding')).toBe(true)
   })
 
   it('uses only the media-sync Gateway routes with bearer, request ID, CSRF, and idempotency headers', async () => {
@@ -281,3 +281,54 @@ function json(body: unknown, status = 200) {
 function futureIso() {
   return new Date(Date.now() + 60_000).toISOString()
 }
+
+it('validates synchronization counts and window before exposing a read-only status response', async () => {
+  const window = { from: '2026-10-15T00:00:00.000Z', until: '2026-10-16T00:00:00.000Z' }
+  const data = { ...window, counts: { received: 0, processing: 0, awaiting_scan: 10, published: 40, failed: 10, cancelled: 0, tombstoned: 0 }, totalReceived: 60, lastPublishedAt: null, items: [], hasMore: false }
+  const fetcher = vi.fn().mockImplementation(async () => Response.json(data))
+  const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', fetcher, getAccessToken: () => 'synthetic-access' })
+  const controller = new AbortController()
+  await expect(api.collectionStatus('one', { ...window, signal: controller.signal })).resolves.toMatchObject({ totalReceived: 60 })
+  expect(fetcher.mock.calls).toHaveLength(1)
+  expect(fetcher.mock.calls[0]?.[0]).toContain('/line/media-sync/collections/one/status?')
+  fetcher.mockImplementation(async () => Response.json({ ...data, totalReceived: 61 }))
+  await expect(api.collectionStatus('one', window)).rejects.toThrow()
+  fetcher.mockImplementation(async () => Response.json({ ...data, from: '2026-10-14T00:00:00.000Z' }))
+  await expect(api.collectionStatus('one', window)).rejects.toThrow()
+})
+
+describe('media binding lifecycle API', () => {
+  const id = '550e8400-e29b-41d4-a716-446655440000'
+  const state = { binding: { id, version: 2, groupDisplayName: 'Synthetic group', boundAt: '2026-10-17T00:00:00+00:00', state: 'paused' }, pendingCode: null, settling: { inFlight: 1, uncertain: 2 }, blockedManualCount: 1, controlsEnabled: true }
+  it('validates the current binding projection and rejects leaked or malformed fields', async () => {
+    for (const value of [state, { ...state, rawGroupId: 'unexpected' }, { ...state, settling: { inFlight: -1, uncertain: 0 } }, { ...state, binding: { ...state.binding, version: '2' } }]) {
+      const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', getAccessToken: () => 'token', fetcher: vi.fn().mockResolvedValue(new Response(JSON.stringify(value))) })
+      if (value === state) await expect(api.bindingStatus('collection-1')).resolves.toEqual(state)
+      else await expect(api.bindingStatus('collection-1')).rejects.toBeInstanceOf(MediaSyncApiError)
+    }
+  })
+  it.each(['pause', 'resume', 'unbind', 'revoke_code'] as const)('sends exact %s proof with CSRF and a stable idempotency identity', async action => {
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: 'csrf' }))).mockImplementation(async () => new Response(JSON.stringify({ status: 'updated', version: 3 })))
+    const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', getAccessToken: () => 'token', fetcher })
+    const mutation = action === 'revoke_code' ? { action, codeId: id } : { action, bindingId: id, expectedVersion: 2 }
+    await api.mutateBinding('collection-1', mutation, 'same-key')
+    await api.mutateBinding('collection-1', mutation, 'same-key')
+    for (const [url, options] of fetcher.mock.calls.slice(1)) {
+      expect(url).toBe('/api/line/media-sync/collections/collection-1/' + (action === 'revoke_code' ? 'binding-code' : `binding/${action}`))
+      const request = options as RequestInit
+      expect(request.method).toBe(action === 'revoke_code' ? 'DELETE' : 'POST')
+      expect(new Headers(request.headers).get('Idempotency-Key')).toBe('same-key')
+      expect(new Headers(request.headers).get('X-CSRF-Token')).toBe('csrf')
+      expect(JSON.parse(request.body as string)).toEqual(action === 'revoke_code' ? { codeId: id } : { bindingId: id, expectedVersion: 2 })
+    }
+  })
+})
+it('nudges one work item without accepting arbitrary retry payloads', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: 'csrf' }))).mockResolvedValueOnce(new Response(JSON.stringify({ status: 'updated' })))
+  const api = new MediaSyncApi({ baseUrl: '/api', accountApiBaseUrl: '/api/account/v1', getAccessToken: () => 'token', fetcher })
+  await api.retryWork('collection-1', '550e8400-e29b-41d4-a716-446655440000', 'retry-one')
+  expect(fetcher.mock.calls[1][0]).toBe('/api/line/media-sync/collections/collection-1/work/550e8400-e29b-41d4-a716-446655440000/retry')
+  expect((fetcher.mock.calls[1][1] as RequestInit).body).toBe('{}')
+  await expect(api.retryWork('collection-1', 'wrong-work', 'retry-one')).rejects.toBeInstanceOf(MediaSyncApiError)
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})

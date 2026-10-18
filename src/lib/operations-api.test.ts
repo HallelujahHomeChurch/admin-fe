@@ -141,6 +141,16 @@ it('preserves the specific final-binding code from a real conflict response', as
   await expect(api.removeOrgMembership('binding-1', 2)).rejects.toMatchObject({ status: 409, code: 'last_binding_requires_membership_end' })
 })
 
+
+it('reads binding summaries in one request and leaves malformed or older projections unavailable', async () => {
+  const raw = { GET: vi.fn().mockReturnValue(result([{ id: 'one', collectionIds: ['a'] }, { id: 'two' }, { id: 'three', collectionIds: [2] }])) }
+  const api = new OperationsApi({ raw } as never)
+  const signal = new AbortController().signal
+  expect(await api.listMeetingBindingSummaries(signal)).toEqual([{ id: 'one', collectionIds: ['a'] }, { id: 'two', collectionIds: undefined }, { id: 'three', collectionIds: undefined }])
+  expect(raw.GET).toHaveBeenCalledOnce()
+  expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/meetings', expect.objectContaining({ signal, params: { query: { includeArchived: true } } }))
+})
+
 it('sends responsible-person filtering with member search and pagination', async () => {
   const raw = { GET: vi.fn().mockReturnValue({ data: { items: [], page: 2 }, response: new Response(null, { status: 200 }) }) }
   const api = new OperationsApi({ raw } as never)

@@ -1,0 +1,57 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { BindingControls } from './BindingControls'
+import { MediaSyncApiError, type MediaBindingStatus, type MediaSyncApi } from '../../lib/media-sync-api'
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ messages: new Proxy({}, { get: (_, key) => String(key) }) }) }))
+const state: MediaBindingStatus = { binding: { id: '550e8400-e29b-41d4-a716-446655440000', version: 7, groupDisplayName: 'Synthetic group', boundAt: '2026-10-17T00:00:00Z', state: 'active' }, pendingCode: null, settling: { inFlight: 1, uncertain: 2 }, blockedManualCount: 1, controlsEnabled: true }
+afterEach(() => vi.useRealTimers())
+it('shows settling work and reuses the same exact operation after an unknown result', async () => {
+  const mutateBinding = vi.fn().mockRejectedValueOnce(new Error('response lost')).mockResolvedValue(undefined)
+  const bindingStatus = vi.fn().mockResolvedValue(state)
+  const onChanged = vi.fn()
+  render(<BindingControls collectionId="one" api={{ bindingStatus, mutateBinding } as unknown as MediaSyncApi} onChanged={onChanged} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'bindingPause' }))
+  const retry = await screen.findByRole('button', { name: 'bindingRetry' })
+  expect(screen.getByRole('button', { name: 'bindingPause' })).toBeDisabled()
+  expect(screen.getByText('bindingInFlight: 1 · bindingUncertain: 2')).toBeInTheDocument()
+  fireEvent.click(retry)
+  await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
+  expect(mutateBinding).toHaveBeenCalledTimes(2)
+  expect(mutateBinding.mock.calls[0]).toEqual(mutateBinding.mock.calls[1])
+  expect(mutateBinding.mock.calls[0][1]).toEqual({ action: 'pause', bindingId: state.binding!.id, expectedVersion: 7 })
+})
+it('refreshes a stale version conflict and does not blindly retry', async () => {
+  const mutateBinding = vi.fn().mockRejectedValue(new MediaSyncApiError(409, 'Conflict'))
+  const bindingStatus = vi.fn().mockResolvedValueOnce(state).mockResolvedValue({ ...state, binding: { ...state.binding!, state: 'paused', version: 8 } })
+  render(<BindingControls collectionId="one" api={{ bindingStatus, mutateBinding } as unknown as MediaSyncApi} onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'bindingPause' }))
+  expect(await screen.findByRole('button', { name: 'bindingResume' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('bindingConflict')
+  expect(screen.queryByRole('button', { name: 'bindingRetry' })).not.toBeInTheDocument()
+  expect(mutateBinding).toHaveBeenCalledOnce()
+})
+it('disables controls during rollout and clears stale authority on a failed refresh', async () => {
+  vi.useFakeTimers()
+  const bindingStatus = vi.fn().mockResolvedValueOnce({ ...state, controlsEnabled: false }).mockRejectedValue(new Error('forbidden'))
+  const view = render(<BindingControls collectionId="one" api={{ bindingStatus } as unknown as MediaSyncApi} onChanged={vi.fn()} />)
+  await act(async () => { await Promise.resolve() })
+  expect(screen.getByRole('button', { name: 'bindingPause' })).toBeDisabled()
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+  expect(screen.queryByRole('button', { name: 'bindingPause' })).not.toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('bindingLoadError')
+  const signal = bindingStatus.mock.calls[1][1] as AbortSignal
+  view.unmount()
+  expect(signal.aborted).toBe(true)
+})
+it('closes an open unbind confirmation when the binding revision changes', async () => {
+  vi.useFakeTimers()
+  const bindingStatus = vi.fn().mockResolvedValueOnce(state).mockResolvedValue({ ...state, binding: { ...state.binding!, version: 8 } })
+  const mutateBinding = vi.fn()
+  render(<BindingControls collectionId="one" api={{ bindingStatus, mutateBinding } as unknown as MediaSyncApi} onChanged={vi.fn()} />)
+  await act(async () => { await Promise.resolve() })
+  fireEvent.click(screen.getByRole('button', { name: 'bindingUnbind' }))
+  expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  expect(mutateBinding).not.toHaveBeenCalled()
+})

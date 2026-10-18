@@ -41,6 +41,7 @@ export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock']
 export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput']
 export type Meeting = Schemas['Meeting']
 export type MeetingDetail = Schemas['MeetingDetail']
+export type MeetingBindingSummary = Meeting & { collectionIds?: string[] }
 export type MeetingInput = Schemas['MeetingInput']
 export type PublicMeeting = Schemas['PublicMeeting']
 export type MeetingOccurrenceOverrideInput = Schemas['OccurrenceOverrideInput']
@@ -181,6 +182,14 @@ export class OperationsApi {
       params: { query: { includeArchived: params.includeArchived } },
       signal: params.signal,
     }))
+  }
+
+  async listMeetingBindingSummaries(signal?: AbortSignal): Promise<MeetingBindingSummary[]> {
+    const items = await this.listMeetings({ includeArchived: true, signal })
+    return items.map((item) => {
+      const bindings: unknown = 'collectionIds' in item ? item.collectionIds : undefined
+      return { ...item, collectionIds: Array.isArray(bindings) && bindings.every((id): id is string => typeof id === 'string' && id.length > 0) ? bindings : undefined }
+    })
   }
 
   getMeeting(id: string, signal?: AbortSignal) {

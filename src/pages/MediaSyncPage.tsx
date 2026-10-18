@@ -33,6 +33,8 @@ import { roleLabel } from '../lib/rbac-catalog'
 import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
 import { MediaLibrarySection } from './media-sync/MediaLibrarySection'
+import { SyncStatus } from './media-sync/SyncStatus'
+import { BindingControls } from './media-sync/BindingControls'
 import { MeetingBindings } from './media-sync/MeetingBindings'
 
 type DialogState =
@@ -559,6 +561,8 @@ function MediaSyncDetail({
   onSubjectQuery,
   query,
 }: MediaSyncDetailProps) {
+  const [controlsEnabled, setControlsEnabled] = useState(false)
+
   if (loading && !item) return <section className="page-stack" aria-busy="true" />
   if (error && !item) {
     return (
@@ -663,6 +667,7 @@ function MediaSyncDetail({
               <Button onPress={() => onIssueCode(item)}>{messages.issueBindingCode}</Button>
             </div>
           )}
+          <BindingControls key={item.collection.id} collectionId={item.collection.id} api={mediaApi} onChanged={onRetry} onControlsEnabled={setControlsEnabled} />
           <div className={`media-sync-retention-section${item.binding ? ' media-sync-retention-section--bound' : ''}`}>
             <CollectionRetention
               key={item.collection.id}
@@ -723,7 +728,7 @@ function MediaSyncDetail({
             </div>
           ) : null}
           {activeAcls.length ? (
-            <ul className="media-sync-acl-chips">
+            <ul className="media-sync-acl-chips" aria-label={messages.mediaSyncAcl}>
               {activeAcls.map((acl) => {
                 const subject = subjectLabels[subjectKey(acl.subjectType, acl.subjectId)]
                 const role = acl.subjectType === 'role' ? roleLabel(messages, acl.subjectId) : ''
@@ -758,6 +763,7 @@ function MediaSyncDetail({
           )}
           </Card.Content>
         </Card>
+        <SyncStatus key={`status:${item.collection.id}`} collectionId={item.collection.id} api={mediaApi} allowRetry={controlsEnabled} />
         <MeetingBindings key={item.collection.id} collectionId={item.collection.id} />
         </div>
         <MediaLibrarySection

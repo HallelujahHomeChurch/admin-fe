@@ -304,6 +304,9 @@ unknown history is labelled Not recorded. The optional metadata requires
 hhc-web-client 1.0.71 and the corresponding CMS producer. OBS contracts and
 member watch URLs are unchanged. Drafts and active broadcasts remain in Studio.
 
+Media synchronization status and bounded meeting-binding loading are documented in
+[Media sync status](docs/media-sync-status.md), including producer rollout order.
+
 ## Simplified online publication
 
 Published Traditional online content is the source for automatic Simplified

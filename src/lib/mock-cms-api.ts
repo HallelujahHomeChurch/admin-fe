@@ -295,6 +295,7 @@ export class MockCmsApi {
   async createEntitlementAssignment(_input: EntitlementAssignmentInput, _key: string): Promise<EntitlementAssignment> { throw new Error('Mock entitlement creation is unavailable') }
   async revokeEntitlementAssignment(_id: string, _version: number): Promise<EntitlementAssignment> { throw new Error('Entitlement not found') }
   async setOperationsResourceStatus(id: string, version: number, action: OperationsStatusAction) { const item = findOperationsResource(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
+  async listMeetingBindingSummaries(_signal?: AbortSignal) { return structuredClone(meetings.map(({ overrides: _overrides, ...item }) => item)) }
   async listMeetings(params: { includeArchived?: boolean; signal?: AbortSignal } = {}): Promise<Meeting[]> { return structuredClone(meetings.filter((item) => params.includeArchived || item.status !== 'archived').map(({ overrides: _overrides, collectionIds: _collectionIds, ...item }) => item)) }
   async getMeeting(id: string, _signal?: AbortSignal) { return structuredClone(findMeeting(id)) }
   async createMeeting(input: MeetingInput) { const item: MeetingDetail = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1, overrides: [], collectionIds: [] }; meetings.unshift(item); return structuredClone(item) }
