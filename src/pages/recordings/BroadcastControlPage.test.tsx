@@ -1,3 +1,4 @@
+import type {HlsPlayerProps,PlayerBookmark} from '@hallelujahhomechurch/ui/player'
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider} from 'react-router-dom'
@@ -6,6 +7,15 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 import {CmsApiError} from '../../lib/cms-api'
+const previewPlayers=vi.hoisted(()=>[] as {props:HlsPlayerProps;fatal:(bookmark?:PlayerBookmark)=>void}[])
+vi.mock('@hallelujahhomechurch/ui/player',async()=>{
+ const {useEffect,useRef}=await import('react')
+ return {HlsPlayer:(props:HlsPlayerProps)=>{
+  const instance=useRef({props,fatal:(bookmark?:PlayerBookmark)=>props.onError(bookmark)});instance.current.props=props
+  useEffect(()=>{previewPlayers.push(instance.current)},[])
+  return <video ref={props.videoRef} aria-label={props.title} onPlaying={()=>props.onPlayingChange?.(true)}/>
+ }}
+})
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BroadcastSourceConnection',()=>({BroadcastSourceConnection:({onPrepared}:{onPrepared:()=>Promise<void>})=><button onClick={()=>void onPrepared()}>Test source preparation</button>}))
 vi.mock('./BroadcastCoverPreview',()=>({BroadcastCoverPreview:()=>null}))
@@ -13,7 +23,7 @@ vi.mock('./LiveCoverSettingsEditor',()=>({LiveCoverSettingsEditor:()=>null,LiveC
 const view={recordingId:'r1',revision:3,phase:'preview',announced:true,scheduledAt:null,title:'Sunday worship',description:'Welcome',policy:{autoStart:false,autoEnd:true,autoPublish:true},cover:{revision:3,selection:{mode:'auto'},coverState:'waiting'},binding:{captureId:'a'.repeat(32),epoch:1,actorId:'staff'},boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'healthy',lastConfirmedAt:null,lastPublishedAt:null,verifiedEndSeconds:0,queuedObjects:0,reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
 let api:Record<string,ReturnType<typeof vi.fn>>
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={getBroadcastPreviewAccess:vi.fn().mockRejectedValue(new CmsApiError(404,'preview_unavailable','No media')),listStudioSources:vi.fn().mockResolvedValue([]),getBroadcast:vi.fn().mockResolvedValue(view),updateBroadcast:vi.fn(),startBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'start_pending',pendingCommand:{commandId:'cmd',kind:'start',requestedAt:new Date().toISOString(),status:'pending'}}}),endBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'end_pending'}})};api.getStudioBroadcast=vi.fn(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'legacy',sourceId:null}));vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
-afterEach(()=>vi.useRealTimers())
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()})
 function show(){const router=createMemoryRouter([{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>},{path:'/content/recordings/:recordingId',element:<p>Recording settings</p>}],{initialEntries:['/content/broadcasts/r1']});return {...render(<RouterProvider router={router}/>),router}}
 it('rendersPendingUntilMarkerAndMediaReady',async()=>{show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'Start broadcast'}));expect(await screen.findByText('Preparing to go live…')).toBeInTheDocument();expect(screen.queryByText('Live')).not.toBeInTheDocument()})
 it('explainsEndDoesNotStopOBS and pending is still live',async()=>{api.getBroadcast.mockResolvedValue({...view,phase:'live'});show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'End broadcast'}));expect(api.endBroadcast).not.toHaveBeenCalled();expect(screen.getByRole('alertdialog')).toHaveTextContent('Other OBS outputs will continue.');fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'End broadcast'}));expect(await screen.findByText('Ending the broadcast…')).toBeInTheDocument();expect(screen.queryByText('Stop this capture in the OBS plugin to finish the recording.')).toBeNull()})
@@ -216,4 +226,209 @@ it('keeps standalone scheduled control rooms on the same mode tabs with a visibl
 it('does not show completed signal history as a current interruption',async()=>{
  api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'archived',health:{state:'interrupted'}},mode:'direct',sourceId:null})
  show();await screen.findByText('Recording settings');expect(screen.queryByText('Stream interrupted')).toBeNull()
+})
+
+it('waits for preview readiness automatically without a load button or false error',async()=>{
+ vi.useFakeTimers()
+ api.getStudioBroadcast.mockImplementation(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'direct',sourceId:null}))
+ api.getBroadcastPreviewAccess.mockRejectedValue(new CmsApiError(409,'capture_conflict','Not ready'))
+ await act(async()=>show())
+ expect(screen.queryByRole('button',{name:'Load preview'})).toBeNull()
+ expect(screen.queryByText('Preview is temporarily unavailable.')).toBeNull()
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(api.getBroadcastPreviewAccess.mock.calls.length).toBeGreaterThan(1)
+})
+it('does not loop preview requests after access is denied',async()=>{
+ vi.useFakeTimers()
+ api.getStudioBroadcast.mockImplementation(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'direct',sourceId:null}))
+ api.getBroadcastPreviewAccess.mockRejectedValue(new CmsApiError(403,'forbidden','Denied'))
+ await act(async()=>show())
+ await act(()=>vi.advanceTimersByTimeAsync(30000))
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledOnce()
+})
+
+it('recovers separated preview failures after successful playback without exhausting a lifetime budget',async()=>{
+ vi.useFakeTimers();previewPlayers.length=0
+ api.getStudioBroadcast.mockImplementation(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'direct',sourceId:null}))
+ api.getBroadcastPreviewAccess.mockResolvedValue({recordingId:'r1',captureId:'a'.repeat(32),epoch:1,purpose:'staff-preview',playbackScopeId:'scope',mediaUrl:`https://media-test.alive.org.tw/videos/r1/captures/${'a'.repeat(32)}/previews/scope/master.m3u8`,exchangeCredential:'fixture',expiresAt:new Date(Date.now()+600000).toISOString()})
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true}))
+ const {container,unmount}=await act(async()=>show())
+ for(let i=0;i<4;i++){
+  await act(async()=>fireEvent.playing(container.querySelector('video')!))
+  await act(async()=>previewPlayers.at(-1)!.fatal())
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  expect(previewPlayers).toHaveLength(i+2)
+ }
+ unmount();vi.unstubAllGlobals()
+})
+
+it('direct live has no manual start or end action',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'live'},mode:'direct',sourceId:'s1'})
+ show();await screen.findByRole('button',{name:'Edit'})
+ expect(screen.queryByRole('button',{name:'Start broadcast'})).toBeNull()
+ expect(screen.queryByRole('button',{name:'End broadcast'})).toBeNull()
+})
+it.each([null,'signal_grace'])('shows a pending direct public end instead of stale signal health (%s)',async reason=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'end_pending',health:{...view.health,state:'healthy',reason},boundaries:{startSequence:0,endSequenceExclusive:12,revision:2}},mode:'direct',sourceId:'s1'})
+ const {container}=show();await screen.findByRole('button',{name:'Edit'})
+ expect(container.querySelector('.broadcast-signal')).toHaveTextContent('Ending')
+ expect(container.querySelector('.broadcast-signal')).toHaveAttribute('data-state','interrupted')
+ expect(screen.queryByText('No stream signal. Waiting to reconnect…')).toBeNull()
+ expect(screen.queryByRole('dialog',{name:'Stream ended'})).toBeNull()
+ expect(api.endBroadcast).not.toHaveBeenCalled()
+})
+it('scheduled start lives after share in the global header',async()=>{
+ const target=document.createElement('div');target.id='studio-header-actions';document.body.append(target)
+ try {
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'preview'},mode:'scheduled',sourceId:'s1'})
+ show();await screen.findByRole('button',{name:'Edit'})
+ expect(within(target).getByRole('button',{name:'Start broadcast'})).toBeInTheDocument()
+ const buttons=within(target).getAllByRole('button');expect(buttons[0]).toHaveAttribute('aria-label','Share')
+ } finally {target.remove()}
+})
+
+it('acknowledges a direct public end on the original page without ending or publishing again',async()=>{
+ vi.useFakeTimers()
+ const live={...view,phase:'live',boundaries:{startSequence:0,endSequenceExclusive:null,revision:2}}
+ api.getStudioBroadcast.mockResolvedValue({broadcast:live,mode:'direct',sourceId:'s1'})
+ const {router}=show();await act(async()=>{})
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...live,revision:4,phase:'processing',boundaries:{...live.boundaries,endSequenceExclusive:12}},mode:'direct',sourceId:'s1'})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByRole('dialog',{name:'Stream ended'})).toBeVisible()
+ expect(document.querySelector('.broadcast-signal')).toHaveAttribute('data-state','ended')
+ expect(router.state.location.pathname).toBe('/content/broadcasts/r1')
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getAllByRole('dialog')).toHaveLength(1)
+ expect(api.endBroadcast).not.toHaveBeenCalled()
+})
+
+function preparePreview(){
+ const grant={recordingId:'r1',captureId:view.binding.captureId,epoch:1,purpose:'staff-preview',playbackScopeId:'scope',mediaUrl:`https://media-test.alive.org.tw/videos/r1/captures/${view.binding.captureId}/previews/scope/master.m3u8`,exchangeCredential:'fixture-staff-credential',expiresAt:new Date(Date.now()+600000).toISOString()}
+ api.getStudioBroadcast.mockImplementation(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'direct',sourceId:null}))
+ api.getBroadcastPreviewAccess.mockResolvedValue(grant)
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true}))
+ previewPlayers.length=0
+ return grant
+}
+it('gives the shared player a muted live master after the staff-only cookie exchange',async()=>{
+ const grant=preparePreview();api.getBroadcast.mockResolvedValue({...view,health:{...view.health,verifiedEndSeconds:120.12}})
+ show();await waitFor(()=>expect(previewPlayers).toHaveLength(1))
+ expect(fetch).toHaveBeenCalledWith(grant.mediaUrl.replace('master.m3u8','cookie'),expect.objectContaining({method:'POST',credentials:'include',redirect:'error',referrerPolicy:'no-referrer',body:JSON.stringify({credential:grant.exchangeCredential})}))
+ expect(previewPlayers[0].props).toMatchObject({playbackUrl:grant.mediaUrl,playbackMode:'live',muted:true,availableQualities:['480p','720p','1080p'],live:{verifiedEnd:120.12,canFollow:true}})
+ expect(previewPlayers[0].props.watermark).toBeUndefined()
+ expect(previewPlayers[0].props.onBookmark).toEqual(expect.any(Function))
+ expect(document.body.textContent).not.toContain(grant.exchangeCredential)
+})
+it('bounds consecutive media recoveries to three attempts',async()=>{
+ vi.useFakeTimers();preparePreview();await act(async()=>show())
+ for(let i=0;i<4;i++){
+  await act(async()=>previewPlayers.at(-1)!.fatal())
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+ }
+ expect(previewPlayers).toHaveLength(4)
+ expect(screen.getByRole('alert')).toHaveTextContent('Preview is temporarily unavailable.')
+})
+it('ignores media errors from an old preview after capture and epoch change',async()=>{
+ vi.useFakeTimers();const grant=preparePreview();await act(async()=>show());const old=previewPlayers[0]
+ const binding={...view.binding,captureId:'b'.repeat(32),epoch:2}
+ api.getBroadcast.mockResolvedValue({...view,revision:4,binding})
+ api.getBroadcastPreviewAccess.mockResolvedValue({...grant,captureId:binding.captureId,epoch:2,mediaUrl:grant.mediaUrl.replace(view.binding.captureId,binding.captureId)})
+ await act(()=>vi.advanceTimersByTimeAsync(5000));expect(previewPlayers).toHaveLength(2)
+ await act(async()=>old.fatal());await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers).toHaveLength(2)
+ expect(screen.queryByText('Preview is temporarily unavailable.')).toBeNull()
+ expect(fetch).toHaveBeenCalledWith(grant.mediaUrl.replace('master.m3u8','cookie'),expect.objectContaining({method:'DELETE',credentials:'include'}))
+})
+it.each([
+ {captureId:'b'.repeat(32)},
+ {epoch:2},
+ {purpose:'member-live'},
+])('does not exchange a credential for a mismatched preview grant %j',async mismatch=>{
+ const grant=preparePreview();api.getBroadcastPreviewAccess.mockResolvedValue({...grant,...mismatch})
+ show();await screen.findByText('Preview is temporarily unavailable.')
+ expect(fetch).not.toHaveBeenCalled();expect(previewPlayers).toHaveLength(0)
+})
+it('updates live health through polls without restarting the player or cookie exchange',async()=>{
+ vi.useFakeTimers();preparePreview();await act(async()=>show())
+ api.getBroadcast.mockResolvedValue({...view,revision:4,health:{...view.health,verifiedEndSeconds:150.15,state:'interrupted'}})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers).toHaveLength(1)
+ expect(previewPlayers[0].props.live).toMatchObject({verifiedEnd:150.15,canFollow:false,ended:false})
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledOnce()
+ api.getBroadcast.mockResolvedValue({...view,revision:5,phase:'end_pending',boundaries:{...view.boundaries,endSequenceExclusive:20}})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers[0].props.live).toMatchObject({canFollow:false,ended:true})
+})
+it('renews the staff cookie before expiry and stops playback after renewal denial',async()=>{
+ vi.useFakeTimers();const grant=preparePreview();api.getBroadcastPreviewAccess.mockResolvedValue({...grant,expiresAt:new Date(Date.now()+35000).toISOString()})
+ const {container}=await act(async()=>show());expect(container.querySelector('video')).not.toBeNull()
+ api.getBroadcastPreviewAccess.mockRejectedValue(new CmsApiError(403,'forbidden','Denied'))
+ await act(()=>vi.advanceTimersByTimeAsync(5000));expect(container.querySelector('video')).toBeNull()
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
+ await act(()=>vi.advanceTimersByTimeAsync(30000));expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
+})
+it('aborts an old account preview grant before exchanging its credential',async()=>{
+ vi.useFakeTimers();const grant=preparePreview();let finish!:(value:typeof grant)=>void
+ api.getBroadcastPreviewAccess.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
+ await act(async()=>show())
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{id:'next-staff',permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
+ await act(()=>vi.advanceTimersByTimeAsync(1000))
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
+ expect(api.getBroadcastPreviewAccess.mock.calls[0][2].aborted).toBe(true)
+ await act(async()=>finish({...grant,exchangeCredential:'OLD-ACCOUNT-ONLY'}))
+ expect(fetch).toHaveBeenCalledTimes(1)
+ expect(vi.mocked(fetch).mock.calls[0][1]?.body).toBe(JSON.stringify({credential:grant.exchangeCredential}))
+ expect(previewPlayers).toHaveLength(1)
+})
+
+const pausedPreview:PlayerBookmark={time:45,paused:true,rate:1.5,quality:'720p',intent:'dvr'}
+it('preserves a paused DVR position, speed and quality when renewing a new staff scope',async()=>{
+ vi.useFakeTimers();const grant=preparePreview()
+ api.getBroadcastPreviewAccess.mockResolvedValueOnce({...grant,expiresAt:new Date(Date.now()+35000).toISOString()}).mockResolvedValue({...grant,playbackScopeId:'renewed',mediaUrl:grant.mediaUrl.replace('/scope/','/renewed/')})
+ await act(async()=>show());const old=previewPlayers[0]
+ old.props.onBookmark?.(pausedPreview)
+ expect(fetch).toHaveBeenCalledTimes(1)
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers).toHaveLength(2)
+ expect(previewPlayers[1].props.resume).toEqual(pausedPreview)
+ expect(previewPlayers[1].props.playbackUrl).toContain('/previews/renewed/')
+ old.props.onBookmark?.({...pausedPreview,time:99})
+ await act(async()=>previewPlayers[1].fatal())
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers[2].props.resume).toEqual(pausedPreview)
+})
+it('resumes the last error bookmark after bounded media recovery',async()=>{
+ vi.useFakeTimers();preparePreview();await act(async()=>show())
+ await act(async()=>previewPlayers[0].fatal(pausedPreview))
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers[1].props.resume).toEqual(pausedPreview)
+ expect(screen.queryByText('Preview is temporarily unavailable.')).toBeNull()
+})
+it.each(['capture','account','client'])('clears preview bookmarks when the %s scope changes',async scope=>{
+ vi.useFakeTimers();const grant=preparePreview();await act(async()=>show());const old=previewPlayers[0]
+ old.props.onBookmark?.(pausedPreview)
+ if(scope==='capture'){
+  const binding={...view.binding,epoch:2};api.getBroadcast.mockResolvedValue({...view,revision:4,binding})
+  api.getBroadcastPreviewAccess.mockResolvedValue({...grant,epoch:2})
+ }else{
+  vi.mocked(useAuth).mockReturnValue({cmsApi:scope==='client'?{...api}:api,profile:{id:scope==='account'?'next-staff':undefined,permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
+ }
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers).toHaveLength(2)
+ expect(previewPlayers[1].props.resume).toBeUndefined()
+ old.props.onBookmark?.(pausedPreview)
+ await act(async()=>previewPlayers[1].fatal())
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers[2].props.resume).toBeUndefined()
+})
+it('does not let buffered playing from a failed generation cancel or reset bounded recovery',async()=>{
+ vi.useFakeTimers();preparePreview();const {container}=await act(async()=>show())
+ for(let i=0;i<4;i++){
+  const old=previewPlayers.at(-1)!
+  await act(async()=>old.fatal())
+  await act(async()=>fireEvent.playing(container.querySelector('video')!))
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  expect(previewPlayers).toHaveLength(Math.min(i+2,4))
+ }
+ expect(screen.getByRole('alert')).toHaveTextContent('Preview is temporarily unavailable.')
 })

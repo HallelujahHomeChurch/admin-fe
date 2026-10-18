@@ -9,8 +9,18 @@ or extends its expiry. Pending processing and unsaved selections participate in
 the existing navigation guard. Selection retries preserve the operation key and
 version. Published recordings additionally require publication permission.
 
-Cover previews use authenticated API reads and temporary object URLs, never
-public image URLs or the generic Blob/scan upload path. Demo mode is local only.
+Cover previews use authenticated API reads and private object URLs, never public
+image URLs or the generic Blob/scan upload path. After current account/permission
+and resource metadata checks, the recordings/live libraries and cover editors
+reuse account-bound JPEGs in memory and IndexedDB. Account, resource and cover
+revision isolate entries; reopening the browser restores unchanged images without
+re-downloading them. HTTP responses remain no-store.
+
+Reusable cache entries are bounded to 64 images / 32 MiB and seven days, capped
+by known recording expiry. Mounted viewers retain URLs through cache eviction.
+Logout, account change and authorization denial invalidate private images;
+persisted epochs fence late writes from other tabs. Disabled/full storage falls
+back to memory. Demo mode is local only.
 
 React/Vite admin console for `admin.alive.org.tw`.
 
@@ -58,6 +68,16 @@ corepack pnpm test:run
 corepack pnpm lint
 corepack pnpm build
 ```
+
+## CI and documentation changes
+
+The required `verify` check always scans dependencies and validates workflow/release
+policies and Bicep. Same-repository PRs and ordinary `main` pushes containing only
+regular, non-executable `README.md` or human Markdown under `docs/` skip application
+install/test/lint/build; documentation-only pushes also skip deployment. Generated,
+fixture, contract, schema, snapshot and test paths, renames, symlinks, mixed changes,
+unknown/malformed events and manual releases use full verification. Production
+still builds its own artifact with production configuration before publishing.
 
 ## Scope
 
@@ -148,7 +168,7 @@ Automatic capture is once per event. Fixed JPEG/PNG uses the existing 16:9 crop
 and upload processing, then requires an explicit ready-state save. Changes require
 both recording write and publish permissions. Revision conflicts preserve the draft
 until an explicit reload; response-loss retries preserve the save operation key.
-Image previews use abortable private Blobs and revoke URLs on scope changes/unmount.
+Image previews use the private cover cache; temporary uncached URLs are revoked on scope changes/unmount.
 Selected previews retry temporary unavailability at most 12 times and reload when
 cover readiness changes. Recording status polling recovers temporary failures
 with backoff and stops after six consecutive failures, retaining edited metadata.
@@ -186,6 +206,16 @@ This is intentionally narrower than YouTube's reuse-all-settings action.
 These Admin changes do not alter B1/C1 contracts, OBS commands, segment validation,
 CLI uploads, or feature flags. Preview/real playback, normal-stop boundaries and
 reconnect/DVR behavior still require Windows end-to-end acceptance after release.
+
+Staff preview uses the shared UI player with Auto quality, muted autoplay and
+verified live timing. Renewal and bounded recovery preserve the current staff
+preview's DVR position, pause, speed and quality; changing account, client or
+capture resets that state. Its staff-only grant exchange, cookie renewal and bounded
+media retries remain in Admin; member grants and member viewing telemetry are
+not used. Source polling retains the key controls while refreshing their status.
+This integration requires the published `@hallelujahhomechurch/ui/player` entry
+point before its consumer dependency can be finalized. Local packed builds are
+verification only and do not prove registry CI or deployed playback.
 
 ## Member feature grants
 
@@ -249,6 +279,20 @@ local candidate builds do not prove Windows end-to-end acceptance.
 
 ## Completed live recordings
 
+Both recording libraries support selection and confirmed multi-delete. The batch
+toolbar appears only with a selection or while deleting. Select all includes only
+loaded, deletable recordings; published items require publish permission as well
+as write. Each delete preserves its confirmed version. Successful items leave the
+list; failures and unprocessed items remain selected with a persistent result.
+
+Deletion is sequential. A 429 pauses the entire batch for Retry-After (seconds or
+HTTP date), retrying the same ID/version at most twice. Missing/invalid headers use
+one- and two-second backoff; cooldowns over 30 seconds stop for a later user action.
+Authorization denial or exhausted rate-limit retries stop remaining items. Account
+and permission changes invalidate confirmation and stop further requests, including
+pending cooldowns. Navigation is blocked while running; browser closure does not
+continue the batch. CMS success schedules media cleanup, not immediate byte removal.
+
 The Live library uses recording metadata for processing/archived broadcasts. Its
 thumbnail/title and Open link go directly to recording settings; completed
 control-room links redirect there after any unsaved details are resolved. Back
@@ -262,3 +306,12 @@ member watch URLs are unchanged. Drafts and active broadcasts remain in Studio.
 
 Media synchronization status and bounded meeting-binding loading are documented in
 [Media sync status](docs/media-sync-status.md), including producer rollout order.
+
+## Simplified online publication
+
+Published Traditional online content is the source for automatic Simplified
+conversion, native layout validation and publication. The editor waits for
+Traditional publication and polls automatic work; it offers recovery for genuine
+failures and keeps legacy manual confirmation available. A newer unpublished
+Traditional draft does not block or become the source. This consumer requires
+the source-bound publication producer in hhc-web-api before release.

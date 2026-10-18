@@ -1,0 +1,8 @@
+import type {PlayerLabels} from '@hallelujahhomechurch/ui/player'
+import type {AdminUiLocale} from '../../preferences/preferences'
+
+export const previewPlayerLabels={
+ en:{quality:'Quality',auto:'Auto',play:'Play',pause:'Pause',mute:'Mute',unmute:'Unmute',seek:'Playback position',volume:'Volume',fullscreen:'Fullscreen',exitFullscreen:'Exit fullscreen',fullscreenError:'Could not exit fullscreen. Try again.',playbackSpeed:'Playback speed',settings:'Settings',settingsBack:'Back',togglePlayback:'Play or pause',privateCopy:'Staff preview',buffering:'Loading preview',theaterMode:'Theater mode',exitTheaterMode:'Exit theater mode',tapToPlay:'Tap to play',live:'Live',ended:'Stream ended',interrupted:'Signal interrupted',backToLive:'Back to live'},
+ 'zh-Hant':{quality:'畫質',auto:'自動',play:'播放',pause:'暫停',mute:'靜音',unmute:'取消靜音',seek:'播放進度',volume:'音量',fullscreen:'全螢幕',exitFullscreen:'離開全螢幕',fullscreenError:'無法離開全螢幕，請再試一次。',playbackSpeed:'播放速度',settings:'設定',settingsBack:'返回',togglePlayback:'播放或暫停',privateCopy:'工作人員預覽',buffering:'正在載入預覽',theaterMode:'劇院模式',exitTheaterMode:'離開劇院模式',tapToPlay:'點一下播放',live:'直播',ended:'串流已結束',interrupted:'訊號中斷',backToLive:'回到直播'},
+ 'zh-Hans':{quality:'画质',auto:'自动',play:'播放',pause:'暂停',mute:'静音',unmute:'取消静音',seek:'播放进度',volume:'音量',fullscreen:'全屏',exitFullscreen:'退出全屏',fullscreenError:'无法退出全屏，请重试。',playbackSpeed:'播放速度',settings:'设置',settingsBack:'返回',togglePlayback:'播放或暂停',privateCopy:'工作人员预览',buffering:'正在加载预览',theaterMode:'影院模式',exitTheaterMode:'退出影院模式',tapToPlay:'点按播放',live:'直播',ended:'推流已结束',interrupted:'信号中断',backToLive:'回到直播'},
+} satisfies Record<AdminUiLocale,PlayerLabels&{live:string;ended:string;interrupted:string;backToLive:string}>

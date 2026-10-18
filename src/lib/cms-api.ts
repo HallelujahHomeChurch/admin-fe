@@ -237,9 +237,6 @@ export class CmsApi {
   }
 
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
-  getBulletinTemplateSettings(signal?:AbortSignal) {return this.client.getBulletinTemplateSettings(signal)}
-  saveBulletinTemplateSettings(version:number,input:import('@hallelujahhomechurch/hhc-web-client').BulletinTemplateText,signal?:AbortSignal) {return this.client.saveBulletinTemplateSettings(version,input,signal)}
-  listBulletinTemplateSettingsRevisions(signal?:AbortSignal) {return this.client.listBulletinTemplateSettingsRevisions(signal)}
   listBulletinLearningRules(cursor?:string,signal?:AbortSignal) {return this.client.listBulletinLearningRules(cursor,signal)}
   getBulletinLearningRule(signature:string,signal?:AbortSignal) {return this.client.getBulletinLearningRule(signature,signal)}
   setBulletinLearningRuleEnabled(signature:string,version:number,enabled:boolean,signal?:AbortSignal) {return this.client.setBulletinLearningRuleEnabled(signature,version,enabled,signal)}
@@ -494,7 +491,13 @@ export class CmsApi {
     const response = await this.fetcher(new Request(`${this.baseUrl}${path}`, { ...init, headers }))
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as {error?: {code?:string;message?:string}} | null
-      throw new HhcWebApiError(response.status, payload?.error?.code ?? 'request_failed', payload?.error?.message ?? `Request failed with status ${response.status}`)
+      const error = new HhcWebApiError(response.status, payload?.error?.code ?? 'request_failed', payload?.error?.message ?? `Request failed with status ${response.status}`)
+      const retryAfter = response.headers.get('Retry-After')?.trim()
+      if (response.status === 429 && retryAfter) {
+        const seconds = /^\d+$/.test(retryAfter) ? Number(retryAfter) : (Date.parse(retryAfter) - Date.now()) / 1000
+        if (Number.isFinite(seconds)) Object.assign(error, { retryAfterSeconds: Math.max(0, Math.ceil(seconds)) })
+      }
+      throw error
     }
     if (response.status === 204) return undefined as T
     const payload = await response.json() as { data: T }

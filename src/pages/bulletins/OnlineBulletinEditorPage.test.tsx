@@ -168,13 +168,32 @@ describe('online bulletin editor',()=>{
     expect(screen.getByText('Shared preview')).toHaveAttribute('data-selected-block',block.id)
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
   })
-  it('shows extraction blockers when no editable document could be generated',async()=>{
-    api.getOnlineBulletinState.mockResolvedValue({...state,local:null,incomingRevision:null,draftStatus:'reviewRequired',layout:null,extraction:{id:'extraction',status:'review_ready',attempts:1,errorCode:'',reviewIssues:[{code:'unsupported_source_structure',blocking:true}]}})
+  it('does not offer approval or assume a retry when an older producer omits the job result',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...state,local:null,incomingRevision:null,layout:null,draftStatus:'reviewRequired',extraction:{id:'old-job',status:'review_ready',attempts:1,errorCode:'',reviewIssues:[{code:'unmapped_fixed_template',componentId:'cover',blocking:true}]}})
     renderPage()
-    expect(await screen.findByText('Source structure is unsupported; check the uploaded PDF')).toBeVisible()
-    expect(screen.queryByText('Extract the uploaded PDF to start editing.')).not.toBeInTheDocument()
+    expect(await screen.findByText(/This server has not reported the conversion result/)).toBeVisible()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Extract current PDF'})).toBeDisabled()
     expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
   })
+
+  it.each([false,true])('recovers a result-less job while preserving existing Local: %s',async hasLocal=>{
+    api.getOnlineBulletinState.mockResolvedValue({...state,local:hasLocal?state.local:null,incomingRevision:hasLocal?state.incomingRevision:null,draftStatus:'reviewRequired',layout:null,extraction:{id:'extraction',status:'review_ready',attempts:1,errorCode:'',resultRevision:null,reviewIssues:[{code:'unsupported_body_structure',sourcePage:7,blocking:true},{code:'unmapped_fixed_template',componentId:'cover',blocking:true}]}})
+    renderPage()
+    const alert=await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Conversion blocked')
+    if(!hasLocal)expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByText(/no longer matches the current content/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Download original PDF'})).toBeEnabled()
+    fireEvent.click(within(alert).getByText('Support details'))
+    expect(within(alert).getByText(/The article structure could not be converted/)).toBeVisible()
+    expect(within(alert).getByText(/Original PDF 7/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Retry conversion'}))
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,retry:true},expect.any(AbortSignal)))
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+
   it.each(['v1','v6','v7','v8'] as const)('distinguishes %s incoming findings and reviews the candidate without accepting or saving it',async rendererVersion=>{
     const next=structuredClone(state)
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blocking:true}]
@@ -305,11 +324,11 @@ describe('online bulletin editor',()=>{
     expect(screen.getByRole('checkbox')).not.toBeChecked()
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
   })
-  it('retries Simplified layout against the saved source and target versions without editing content',async()=>{
-    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},derivation:{stale:false}}
-    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?{...structuredClone(state),confirmed:true}:target))
+  it.each(['layout','publication','stale-publication','first-conversion'])('retries Simplified %s against the published source and saved target without editing content',async failure=>{
+    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:failure!=='layout'?'failed':'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},local:failure==='first-conversion'?null:structuredClone(state).local,derivation:{stale:failure==='stale-publication'}}
+    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?{...structuredClone(state),confirmed:false,publishedRevision:1,local:{...structuredClone(state).local!,revision:2}}:target))
     render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
-    fireEvent.click(await screen.findByRole('button',{name:'Retry layout'}))
+    fireEvent.click(await screen.findByRole('button',{name:failure!=='layout'?'Retry conversion':'Retry layout'}))
     await waitFor(()=>expect(api.startOnlineBulletinConversion).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hans'},7,{canonicalVersion:5,sourceOnlineVersion:3,sourceRevision:1,retry:true},expect.any(AbortSignal)))
     expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
   })
@@ -351,6 +370,15 @@ describe('online bulletin editor',()=>{
     expect(api.startOnlineBulletinExtraction).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
   })
+  it('explains how to publish a completed Traditional draft whose PDF is unpublished',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),pdfStatus:'draft',confirmed:true})
+    renderPage()
+    const notice=await screen.findByText('Online conversion is complete. Publish the matching Traditional Chinese PDF before publishing this online version.')
+    expect(notice).toHaveAttribute('role','status')
+    expect(within(notice).getByRole('link',{name:'Back to bulletin'})).toHaveAttribute('href','/content/bulletins/issue')
+    expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
   it('supports independently publishable Simplified drafts without a PDF',async()=>{
     writeOnlineRecovery({accountId:'admin',issueId:'issue',series:'general',contentLocale:'zh-Hans',documentId:'hans',revision:1,canonicalVersion:5,components:state.local!.document.components,baseComponents:state.local!.document.components})
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',pdfStatus:'draft',confirmed:true})
@@ -361,6 +389,7 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByRole('button',{name:'Save draft'})).not.toBeInTheDocument()
     expect(screen.queryByRole('tab',{name:'Compare new version'})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Publish online'})).toBeEnabled()
+    expect(screen.queryByText('Online conversion is complete. Publish the matching Traditional Chinese PDF before publishing this online version.')).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Recover draft'})).not.toBeInTheDocument()
     expect(Object.keys(localStorage).some(key=>key.includes('zh-Hans'))).toBe(true)

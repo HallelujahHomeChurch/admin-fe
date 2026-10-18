@@ -1,5 +1,6 @@
 .admin-corrections { display: grid; gap: 1.5rem; min-width: 0; }
 .admin-corrections > .button { justify-self: start; }
+.correction-item-heading { display: grid; gap: .4rem; }
 .correction-stack { display: grid; gap: 1.5rem; min-width: 0; }
 .correction-summary { display: grid; gap: 1.25rem; margin: 0; min-width: 0; }
 .correction-summary > div { display: grid; gap: .4rem; min-width: 0; }

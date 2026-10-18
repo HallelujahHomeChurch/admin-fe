@@ -17,13 +17,13 @@ export type OperationsResourceInput = Schemas['ResourceInput']
 export type OperationOptions = Schemas['OperationOptions']
 export type AccountReference = Schemas['AccountReference']
 export type Member = Schemas['Member']
-export type MemberView = Schemas['MemberView']
+export type MemberView = Schemas['MemberView'] & { isResponsible?: boolean }
 export type MemberBatchInput = Schemas['MemberBatchInput']
 export type MemberBatchResult = Schemas['MemberBatchResult']
 export type EntitlementCode = Schemas['ManagedEntitlementBatchInput']['entitlementCode']
 // Additive admission projection, compatible with the currently published SDK.
 export type JoinCandidatePage = Schemas['JoinCandidatePage'] & { grantableEntitlementCodes?: EntitlementCode[] }
-export type UnitMemberPage = Schemas['UnitMemberPage']
+export type UnitMemberPage = Omit<Schemas['UnitMemberPage'], 'items'> & { items: MemberView[] }
 export type ChurchMembership = Schemas['ChurchMembership']
 export type OrgMembership = Schemas['OrgMembership']
 export type OrgMembershipInput = Schemas['OrgMembershipInput']
@@ -132,9 +132,10 @@ export class OperationsApi {
     }))
   }
 
-  listCurrentUnitMembers(id: string, page = 1, q?: string, sort?: 'displayName' | 'email' | 'created', direction?: 'asc' | 'desc', signal?: AbortSignal) {
+  listCurrentUnitMembers(id: string, page = 1, q?: string, sort?: 'displayName' | 'email' | 'created', direction?: 'asc' | 'desc', signal?: AbortSignal, responsibilityOnly = false) {
+    const query = { page, limit: 50, q, sort, direction, ...(responsibilityOnly ? { responsibilityOnly: true } : {}) }
     return unwrap<UnitMemberPage>(this.client.raw.GET('/api/admin/operations/org-units/{id}/members', {
-      params: { path: { id }, query: { page, limit: 50, q, sort, direction } }, signal,
+      params: { path: { id }, query }, signal,
     }))
   }
 

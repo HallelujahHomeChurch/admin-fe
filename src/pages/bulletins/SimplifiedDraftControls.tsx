@@ -13,7 +13,7 @@ export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourc
   const {cmsApi}=useAuth(),c=useOnlineCopy()
   const [target,setTarget]=useState<OnlineBulletinState|null>(null),[loaded,setLoaded]=useState(false),[error,setError]=useState(false),[timedOut,setTimedOut]=useState(false),[retry,setRetry]=useState(0),[working,setWorking]=useState(false)
   const lock=useRef(false)
-  const sourceReady=Boolean(state.local)&&state.layout?.status==='ready'&&(state.confirmed||state.local?.reviewIssues?.length===0&&Boolean(state.local.document.layoutManifest.layoutValidationHash))&&!state.incomingRevision
+  const sourceReady=Boolean(state.publishedRevision)
   useEffect(()=>{
     setLoaded(false);setError(false);setTimedOut(false)
     return startBoundedPolling({poll:async signal=>{
@@ -32,18 +32,18 @@ export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourc
     lock.current=true;setWorking(true)
     try{await onQueue(target)}finally{lock.current=false;setWorking(false);setRetry(value=>value+1)}
   }
-  const failed=target?.conversion?.status==='failed'&&!target.derivation?.stale
+  const failed=target?.conversion?.status==='failed'
   const layoutFailed=target?.conversion?.status==='review_ready'&&target.layout?.status==='failed'&&!target.derivation?.stale&&!target.incomingRevision
   const legacyIncoming=Boolean(target?.incomingRevision)
   const recovery=timedOut&&sourceReady&&!pending(target)&&(!target?.local||target.derivation?.stale)
-  const status=!loaded?c.loading:state.incomingRevision?c.waitingComparison:!sourceReady?c.waitingTraditional:pending(target)?c.converting:failed||layoutFailed?c.conversionFailed:recovery?c.updateSimplified:!target?.local||target.derivation?.stale?c.automaticSimplified:c.simplifiedReady
+  const status=!loaded?c.loading:!sourceReady?c.waitingTraditional:pending(target)?c.converting:failed||layoutFailed?c.conversionFailed:recovery?c.updateSimplified:!target?.local||target.derivation?.stale?c.automaticSimplified:target.publishedRevision===target.local.revision?c.published:c.simplifiedReady
   return <section className="online-conversion" aria-label={c.simplified}>
     <div className="online-conversion-summary"><h2>{c.simplified}</h2><p role="status">{status}</p></div>
     {error?<div role="alert">{c.conversionLoadError}<Button size="sm" variant="outline" onPress={()=>setRetry(value=>value+1)}>{c.retry}</Button></div>:<>
       {timedOut&&pending(target)&&<Button size="sm" variant="outline" onPress={()=>setRetry(value=>value+1)}>{c.retry}</Button>}
       {(failed||layoutFailed||legacyIncoming||recovery)&&<Button size="sm" variant="outline" isDisabled={!loaded||disabled||working||pending(target)||!sourceReady} onPress={()=>void queue()}>{layoutFailed?c.retryLayout:failed?c.retryConversion:c.updateSimplified}</Button>}
     </>}
-    {failed&&state.local&&target.derivation?.sourceRevision===state.local.revision&&Boolean(target.conversion?.reviewIssues?.length)&&<ReviewIssueList issues={target.conversion!.reviewIssues!} document={state.local.document} accepted={new Set()} onAccept={()=>{}} onSelect={disabled?undefined:onSelect} onSourcePage={disabled?undefined:onSourcePage} disabled/>}
+    {failed&&!target.derivation?.stale&&state.local&&target.derivation?.sourceRevision===state.local.revision&&Boolean(target.conversion?.reviewIssues?.length)&&<ReviewIssueList issues={target.conversion!.reviewIssues!} document={state.local.document} accepted={new Set()} onAccept={()=>{}} onSelect={disabled?undefined:onSelect} onSourcePage={disabled?undefined:onSourcePage} disabled/>}
     {target?.documentId&&<Link to={`/content/bulletins/${state.issueId}/online/general/zh-Hans`}>{c.openSimplified}</Link>}
   </section>
 }

@@ -25,6 +25,7 @@ export function PublicationDialog({state,edition,api,busy,error,onClose,onPublis
   const hasNew=after.some(sentence=>!previousIds.has(sentence.id))
   return <Modal isOpen onOpenChange={open=>{if(!open&&!busy)onClose()}}><Modal.Backdrop isDismissable={!busy}><Modal.Container className="online-publication-modal"><Modal.Dialog role="alertdialog"><Modal.Header><Modal.Heading>{c.publish}</Modal.Heading></Modal.Header><Modal.Body>
     <p>{c.publishHint}</p>
+    {edition.contentLocale==='zh-Hant'&&<p>{c.publishTraditionalHint}</p>}
     {error&&<p role="alert">{error}</p>}
     {loading&&<p role="status">{c.loading}</p>}
     {failed&&<div role="alert">{c.loadError}<Button variant="outline" onPress={()=>setRetry(n=>n+1)}>{c.retry}</Button></div>}

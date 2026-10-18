@@ -28,24 +28,11 @@ beforeEach(() => {
   cmsApi.saveBulletinTemplateSettings.mockReset()
 })
 
-it('cannot discard a pending settings save through browser Back',async()=>{
-  let finish!:(value:unknown)=>void
-  cmsApi.saveBulletinTemplateSettings.mockImplementation(()=>new Promise(resolve=>{finish=resolve}))
-  const router=mount()
-  await userEvent.click(screen.getByRole('button',{name:'Shared cover settings'}))
-  const input=await screen.findByRole('textbox',{name:'Vision and mission'})
-  await waitFor(()=>expect(input).toHaveValue('Mission'))
-  await userEvent.type(input,' changed')
-  await userEvent.click(screen.getByRole('button',{name:'Save settings'}))
-  await act(async()=>{void router.navigate(-1)})
-  if(screen.queryByRole('button',{name:'Discard changes'})) await userEvent.click(screen.getByRole('button',{name:'Discard changes'}))
-  expect(router.state.location.pathname).toBe('/content/bulletins')
-  expect(screen.getByRole('dialog',{name:'Shared cover settings'})).toBeInTheDocument()
-  expect(cmsApi.saveBulletinTemplateSettings).toHaveBeenCalledTimes(1)
-  expect(cmsApi.saveBulletinTemplateSettings.mock.calls[0]![2].aborted).toBe(false)
-  await act(async()=>finish({version:8,visionMission:'Mission changed',visionFellowship:'Fellowship',visionCommitment:'Commitment'}))
-  await act(async()=>{void router.navigate(-1)})
-  expect(await screen.findByRole('heading',{name:'Other page'})).toBeInTheDocument()
+it('keeps shared cover settings owned by the backend',async()=>{
+  mount()
+  await waitFor(()=>expect(cmsApi.listBulletins).toHaveBeenCalled())
+  expect(screen.queryByRole('button',{name:'Shared cover settings'})).not.toBeInTheDocument()
+  expect(cmsApi.getBulletinTemplateSettings).not.toHaveBeenCalled()
 })
 
 async function openDraft() {

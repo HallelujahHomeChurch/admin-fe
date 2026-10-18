@@ -443,7 +443,6 @@ describe('App', () => {
     const productLinks = screen.getAllByRole('menuitem')
     expect(productLinks.map((item) => item.textContent)).toEqual([
       'Official site',
-      'Projection system',
       'Account',
       'Sign out',
     ])
@@ -451,7 +450,7 @@ describe('App', () => {
       'href',
       'https://www.alive.org.tw/en',
     )
-    expect(screen.getByRole('menuitem', { name: 'Projection system（Open in a new window）' }).querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.queryByRole('menuitem', { name: /Projection system/ })).not.toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Account' })).toHaveAttribute(
       'href',
       'http://localhost:5173/profile',

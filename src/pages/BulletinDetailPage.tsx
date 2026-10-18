@@ -438,6 +438,6 @@ function bulletinSeriesLabel(series: BulletinSeries, messages: ReturnType<typeof
 function bulletinStatusLabel(status: BulletinStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }
-function isVersionConflict(error: unknown) { return typeof error === 'object' && error !== null && 'status' in error && error.status === 409 }
+function isVersionConflict(error: unknown) { return typeof error === 'object' && error !== null && 'status' in error && (error.status === 409 || error.status === 412) }
 function isTimeoutError(error: unknown) { return error instanceof DOMException && error.name === 'TimeoutError' }
 function uploadStageLabel(stage: Exclude<UploadStage, 'idle'>, messages: ReturnType<typeof useLocale>['messages']) { return stage === 'preparing' ? messages.preparingPdf : stage === 'uploading' ? messages.uploadingPdf : messages.attachingPdf }

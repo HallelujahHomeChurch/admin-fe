@@ -123,3 +123,22 @@ it('keeps immutable PDF evidence when the unsaved draft deletes the matching blo
   expect(onSourcePage).toHaveBeenCalledWith(7)
   expect(onSelect).not.toHaveBeenCalled()
 })
+
+ it('shows unreadable source metadata and opens the exact original page for a human decision',()=>{
+  const onSourcePage=vi.fn(),onAccept=vi.fn()
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'source_metadata_confirmation',sourcePage:2,blocking:true}]} canonicalMetadata={{title:'This issue title',subtitle:'This issue subtitle',date:'2026-10-18',issueNumber:1743}} accepted={new Set()} onAccept={onAccept} onSourcePage={onSourcePage} disabled={false}/></LocaleProvider>)
+  expect(screen.getByText(/This issue title/)).toHaveTextContent('This issue subtitle')
+  fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+  expect(onSourcePage).toHaveBeenCalledWith(2)
+  fireEvent.click(screen.getByRole('checkbox'))
+  expect(onAccept).toHaveBeenCalledWith(expect.any(Set))
+ })
+
+it('identifies a fixed cover layout failure and requires system repair without a waiver',()=>{
+ const issue={code:'layout_validation_failed',sourcePage:1,fixedElement:'visionMission',blocking:true}
+ render(<LocaleProvider><ReviewIssueList issues={[issue]} accepted={new Set()} onAccept={vi.fn()} onSourcePage={vi.fn()} disabled={false}/></LocaleProvider>)
+ expect(screen.getByRole('heading',{name:/Vision and mission/})).toBeVisible()
+ expect(screen.getByRole('alert')).toHaveTextContent('requires a system correction')
+ expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+ expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+})

@@ -30,8 +30,8 @@ importers:
         specifier: 1.0.37
         version: 1.0.37
       '@hallelujahhomechurch/ui':
-        specifier: 1.0.69
-        version: 1.0.69(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 1.0.76
+        version: 1.0.76(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@internationalized/date':
         specifier: 3.12.3
         version: 3.12.3
@@ -114,6 +114,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.0.3
         version: 6.0.4(vite@8.1.5(@types/node@24.13.3)(jiti@2.7.0))
+      fake-indexeddb:
+        specifier: 6.2.5
+        version: 6.2.5
       jsdom:
         specifier: 29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -321,8 +324,8 @@ packages:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@hallelujahhomechurch/ui@1.0.69':
-    resolution: {integrity: sha512-HQQFCfU1woN97Ma/+JsWRZUvHoo9K2URMAqKzJU75RmaeMTnwpReHtPt9hkVJ/FeVpVl+HjxaVB9c7KuquXL4w==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.0.69/25ad8ad40a4aab70b3aa4641ea4a77c2b747256d}
+  '@hallelujahhomechurch/ui@1.0.76':
+    resolution: {integrity: sha512-fb5wA59dpUbx8KQdpkA4T2ijbGYyClViGdfrDnozjRgyXs23vNZskOZmh3ctMM0X5Bz2U0wI1o9PW4DzY9CMXQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.0.76/8dbb0d0031fd297b7294f97561aa17a66b5ca34f}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -1245,6 +1248,10 @@ packages:
   expect-type@1.4.0:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
+
+  fake-indexeddb@6.2.5:
+    resolution: {integrity: sha512-CGnyrvbhPlWYMngksqrSSUT1BAVP49dZocrHuK0SvtR0D5TMs5wP0o3j7jexDJW01KSadjBp1M/71o/KR3nD1w==}
+    engines: {node: '>=18'}
 
   fast-equals@5.4.2:
     resolution: {integrity: sha512-Ywe6jodPTWOTL9/k0bV7gdfP8twKL5Y8I8CZ933fAY5gBekICZSUQTbyH6ut2NZCNyB05mSUwAuEqdEIaOOlDQ==}
@@ -2189,9 +2196,10 @@ snapshots:
       react-aria-components: 1.21.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react-dom: 19.2.7(react@19.2.7)
 
-  '@hallelujahhomechurch/ui@1.0.69(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@hallelujahhomechurch/ui@1.0.76(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@internationalized/date': 3.12.3
+      hls.js: 1.7.3
       input-otp: 1.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       lucide-react: 1.47.0(react@19.2.7)
       react: 19.2.7
@@ -2980,6 +2988,8 @@ snapshots:
       '@types/estree': 1.0.9
 
   expect-type@1.4.0: {}
+
+  fake-indexeddb@6.2.5: {}
 
   fast-equals@5.4.2: {}
 

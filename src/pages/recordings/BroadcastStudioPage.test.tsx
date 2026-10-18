@@ -7,7 +7,7 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
-vi.mock('./BroadcastControlPage',()=>({BroadcastControlRoom:({recordingId}:{recordingId:string})=><p>Room {recordingId}</p>}))
+vi.mock('./BroadcastControlPage',()=>({BroadcastControlRoom:({recordingId,onDirectComplete}:{recordingId:string;onDirectComplete?:()=>void})=><><p>Room {recordingId}</p><button onClick={onDirectComplete}>Confirm ended</button></>}))
 const source={id:'s1',name:'Main',configured:true,revision:3}
 const api={listStudioSources:vi.fn(),ensureDirectBroadcast:vi.fn(),createStudioSchedule:vi.fn(),listBroadcasts:vi.fn(),getBroadcastCoverContent:vi.fn()}
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.resetAllMocks();api.listStudioSources.mockResolvedValue([source]);api.listBroadcasts.mockResolvedValue({items:[]});vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
@@ -75,4 +75,15 @@ it('keeps creation blocked when copying a custom thumbnail fails',async()=>{
 it('refreshes key names when switching from direct controls to scheduling',async()=>{
  api.ensureDirectBroadcast.mockResolvedValue({recordingId:'existing'});show('direct');await screen.findByText('Room existing')
  api.listStudioSources.mockResolvedValue([{...source,name:'Renamed',revision:4}]);fireEvent.click(screen.getByRole('tab',{name:'Scheduled'}));fireEvent.click(await screen.findByRole('button',{name:'Schedule stream'}));expect(await screen.findByRole('option',{name:'Renamed'})).toBeInTheDocument();expect(screen.queryByRole('option',{name:'Main'})).toBeNull()
+})
+
+it('refreshes source again after confirm-next refresh failure and never replays the old event intent',async()=>{
+ api.ensureDirectBroadcast.mockResolvedValueOnce({recordingId:'old'}).mockResolvedValue({recordingId:'next'})
+ show('direct');await screen.findByText('Room old')
+ const oldIntent=api.ensureDirectBroadcast.mock.calls[0][1]
+ api.listStudioSources.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([{...source,revision:5}])
+ fireEvent.click(screen.getByRole('button',{name:'Confirm ended'}));await screen.findByRole('alert')
+ fireEvent.click(screen.getByRole('button',{name:'Reload'}));await screen.findByText('Room next')
+ expect(api.ensureDirectBroadcast.mock.calls[1][1]).toMatchObject({expectedRevision:5})
+ expect(api.ensureDirectBroadcast.mock.calls[1][1].operationKey).not.toBe(oldIntent.operationKey)
 })

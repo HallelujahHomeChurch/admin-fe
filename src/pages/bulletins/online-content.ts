@@ -6,7 +6,7 @@ export type Component = components['schemas']['OnlineBulletinComponent']
 export type Sentence = components['schemas']['OnlineBulletinSentence']
 export type Item = components['schemas']['OnlineBulletinItem']
 export type ReviewIssue = components['schemas']['OnlineBulletinReviewIssue']
-export const reviewKey=(issue:ReviewIssue)=>JSON.stringify([issue.code,issue.componentId??'',issue.blockId??'',issue.sentenceId??'',issue.sourcePage??null])
+export const reviewKey=(issue:ReviewIssue)=>JSON.stringify([issue.code,issue.componentId??'',issue.blockId??'',issue.sentenceId??'',issue.sourcePage??null,'fixedElement' in issue?issue.fixedElement:null])
 
 export function componentSourcePages(document:OnlineBulletinDocument|undefined,componentId?:string):number[] {
   if(!document)return []
@@ -90,7 +90,7 @@ export function changedWords(base: string, value: string): {text:string;changed:
   return after.map((text,index)=>({text,changed:index>=start && index<after.length-end}))
 }
 
-const reviewable = new Set(['ambiguous_body_heading','ambiguous_inline_speaker','inferred_inline_speaker_geometry','inferred_body_art_geometry','inferred_body_header_geometry','non_uniform_source_tracking','unexpected_cover_item_count','unknown_font_role','unknown_source_image','unmapped_fixed_template','unmapped_back_decoration','unmapped_vertical_template','missing_source_page_number','fixed_template_text_variant'])
+const reviewable = new Set(['source_metadata_confirmation','ambiguous_body_heading','ambiguous_inline_speaker','inferred_inline_speaker_geometry','inferred_body_art_geometry','inferred_body_header_geometry','non_uniform_source_tracking','unexpected_cover_item_count','unknown_font_role','unknown_source_image','unmapped_fixed_template','unmapped_back_decoration','unmapped_vertical_template','missing_source_page_number','fixed_template_text_variant'])
 
 export function uniqueIssues(issues:ReviewIssue[]):ReviewIssue[] {
   return [...new Map(issues.map(issue=>[reviewKey(issue),issue])).values()]
