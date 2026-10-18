@@ -46,3 +46,9 @@ it('keeps background refresh status out of the key controls layout',async()=>{
  expect(screen.getByRole('status')).toHaveClass('sr-only')
  expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled()
 })
+it('uses only the key selector label for visible initial loading',()=>{
+ api.listStudioSources.mockImplementationOnce(()=>new Promise(()=>{}))
+ render(view())
+ expect(screen.getByRole('button',{name:'Stream key: Loading…'})).toBeInTheDocument()
+ expect(screen.getByRole('status')).toHaveClass('sr-only')
+})
