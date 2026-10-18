@@ -17,20 +17,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
           registry-url: https://npm.pkg.github.com
           package-manager-cache: false
-      - run: corepack enable
+      - name: Classify documentation-only change
+        id: changes
+        run: node scripts/docs-only.mjs
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: corepack enable
       - name: Configure pnpm store
+        if: steps.changes.outputs.docs_only != 'true'
         run: corepack pnpm config set store-dir "$RUNNER_TEMP/pnpm-store"
       - name: Cache pnpm store
+        if: steps.changes.outputs.docs_only != 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/pnpm-store
           key: pnpm-store-v1-${{ runner.os }}-${{ runner.arch }}-node22-${{ github.event_name == 'pull_request' && 'pr' || 'production' }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
-      - run: corepack pnpm install --frozen-lockfile
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: corepack pnpm install --frozen-lockfile
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Scan dependencies
@@ -43,9 +52,13 @@ jobs:
             ghcr.io/aquasecurity/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
             fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
             --skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace
-      - run: corepack pnpm test:run
-      - run: corepack pnpm lint
-      - run: corepack pnpm build
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: corepack pnpm test:run
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: corepack pnpm lint
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: corepack pnpm build
+      - run: node --test scripts/test-docs-only.mjs scripts/test-publish-static-site.mjs
       - run: ./scripts/test-ci-concurrency.sh
       - run: ./scripts/test-pnpm-cache-policy.sh
       - run: ./scripts/test-release-policy.sh

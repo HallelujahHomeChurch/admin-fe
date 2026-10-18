@@ -69,6 +69,16 @@ corepack pnpm lint
 corepack pnpm build
 ```
 
+## CI and documentation changes
+
+The required `verify` check always scans dependencies and validates workflow/release
+policies and Bicep. Same-repository PRs and ordinary `main` pushes containing only
+regular, non-executable `README.md` or human Markdown under `docs/` skip application
+install/test/lint/build; documentation-only pushes also skip deployment. Generated,
+fixture, contract, schema, snapshot and test paths, renames, symlinks, mixed changes,
+unknown/malformed events and manual releases use full verification. Production
+still builds its own artifact with production configuration before publishing.
+
 ## Scope
 
 The console includes:
