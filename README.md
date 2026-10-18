@@ -207,6 +207,16 @@ These Admin changes do not alter B1/C1 contracts, OBS commands, segment validati
 CLI uploads, or feature flags. Preview/real playback, normal-stop boundaries and
 reconnect/DVR behavior still require Windows end-to-end acceptance after release.
 
+Staff preview uses the shared UI player with Auto quality, muted autoplay and
+verified live timing. Renewal and bounded recovery preserve the current staff
+preview's DVR position, pause, speed and quality; changing account, client or
+capture resets that state. Its staff-only grant exchange, cookie renewal and bounded
+media retries remain in Admin; member grants and member viewing telemetry are
+not used. Source polling retains the key controls while refreshing their status.
+This integration requires the published `@hallelujahhomechurch/ui/player` entry
+point before its consumer dependency can be finalized. Local packed builds are
+verification only and do not prove registry CI or deployed playback.
+
 ## Member feature grants
 
 Membership management and authorized church pages open the shared **Grant feature**
