@@ -69,6 +69,12 @@ corepack pnpm lint
 corepack pnpm build
 ```
 
+Tests use jsdom and the shared DOM cleanup by default. Reviewed pure helpers opt
+into the Node project with `*.node.test.ts`, avoiding browser setup they do not
+use. UI, storage, API integration, and browser File/Blob tests retain jsdom. Both
+projects keep file isolation and run together through `pnpm test:run`; moving a
+test to Node must preserve its assertions and audit its runtime imports.
+
 ## CI and documentation changes
 
 The required `verify` check always scans dependencies and validates workflow/release

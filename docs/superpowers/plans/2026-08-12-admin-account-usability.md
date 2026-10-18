@@ -121,7 +121,7 @@
 - Modify: `admin-fe/package.json`
 - Modify: `admin-fe/pnpm-lock.yaml`
 - Create: `admin-fe/src/lib/schedule-time.ts`
-- Test: `admin-fe/src/lib/schedule-time.test.ts`
+- Test: `admin-fe/src/lib/schedule-time.node.test.ts`
 - Modify: `admin-fe/src/pages/CampaignSchedulePages.tsx`
 - Modify: `admin-fe/src/pages/CampaignSchedulePages.test.tsx`
 - Modify: `admin-fe/src/preferences/locale-context.tsx`
