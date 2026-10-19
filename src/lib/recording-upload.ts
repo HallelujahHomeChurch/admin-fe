@@ -84,6 +84,7 @@ export async function uploadRecording(
   onProgress('uploading', completed / count)
   const partsController = new AbortController()
   const partsSignal = AbortSignal.any([signal, partsController.signal])
+  let signing = Promise.resolve()
   const worker = async () => {
     while (nextPart <= count) {
       partsSignal.throwIfAborted()
@@ -93,7 +94,13 @@ export async function uploadRecording(
       let uploaded = false
       for (let attempt = 0; attempt < maxAttempts && !uploaded; attempt++) {
         partsSignal.throwIfAborted()
-        const targets = await api.signRecordingSource(recordingId, source.sourceId, [number], partsSignal)
+        // Asset serializes signatures per source; Blob PUTs can still overlap.
+        const signed = signing.then(() => {
+          partsSignal.throwIfAborted()
+          return api.signRecordingSource(recordingId, source.sourceId, [number], partsSignal)
+        })
+        signing = signed.then(() => undefined, error => {partsController.abort(error)})
+        const targets = await signed
         const target = targets[0]
         if (targets.length !== 1 || target.number !== number || target.method !== 'PUT' || !(Date.parse(target.expiresAt) > Date.now())) throw new Error('Invalid upload target.')
         const url = new URL(target.url)
