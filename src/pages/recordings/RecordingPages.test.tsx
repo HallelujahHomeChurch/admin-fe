@@ -98,6 +98,15 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({cmsApi:api, profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)
   vi.mocked(uploadRecording).mockImplementation(async (_api, _id, _file, progress, signal) => {progress('uploading',0.4); return new Promise((_resolve,reject) => signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError'))))})
 })
+it.each([false,true])('does not claim a captured recording finished uploading or show stale verification after ready=%s',async(ready)=>{
+ const at=new Date().toISOString()
+ api.getRecording.mockResolvedValue({...draft,isBroadcast:true,capture:{captureId:'a'.repeat(32),liveEnabled:true,liveState:'interrupted',autoPublish:'pending'},...(ready?{packageId:'b'.repeat(32),readyAt:at,uploadedAt:at,expiresAt:new Date(Date.now()+86400000).toISOString()}:{})})
+ show()
+ await screen.findByDisplayValue('service')
+ expect(screen.queryByText(/^Upload complete/)).not.toBeInTheDocument()
+ const hint=screen.queryByText('The video is awaiting platform verification. You can leave this page after saving.')
+ if(ready)expect(hint).not.toBeInTheDocument();else expect(hint).toBeInTheDocument()
+})
 it('confirms irreversible deletion in the page header and returns to the list', async()=>{
  const router=show()
  const button=await screen.findByRole('button',{name:'Delete'})
