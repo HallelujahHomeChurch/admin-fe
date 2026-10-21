@@ -1,29 +1,18 @@
 /// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite'
-import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { defineConfig } from 'vite'
 import { configDefaults } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
-const uploadSourceMaps = Boolean(
-  process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT,
-)
+const buildSourceMaps = process.env.SENTRY_BUILD_SOURCEMAPS === 'true'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    uploadSourceMaps && sentryVitePlugin({
-      authToken: process.env.SENTRY_AUTH_TOKEN,
-      org: process.env.SENTRY_ORG,
-      project: process.env.SENTRY_PROJECT,
-      release: { name: process.env.VITE_SENTRY_RELEASE },
-      sourcemaps: { filesToDeleteAfterUpload: ['./dist/**/*.map'] },
-      errorHandler: (error) => { throw error },
-    }),
   ],
-  build: { sourcemap: uploadSourceMaps ? 'hidden' : false },
+  build: { sourcemap: buildSourceMaps ? 'hidden' : false },
   server: {
     proxy: {
       '/assets/weekly/': process.env.HHC_BULLETIN_ASSET_ORIGIN ?? 'http://127.0.0.1:3000',

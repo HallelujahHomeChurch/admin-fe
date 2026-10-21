@@ -80,7 +80,12 @@ jobs:
       - if: steps.changes.outputs.docs_only != 'true'
         run: corepack pnpm lint
       - if: steps.changes.outputs.docs_only != 'true'
-        run: corepack pnpm build
+        run: |
+          SENTRY_BUILD_SOURCEMAPS=true corepack pnpm build
+          corepack pnpm exec sentry-cli sourcemaps inject dist
+          test -n "$(find dist -type f -name '*.map' -print -quit)"
+          find dist -type f -name '*.map' -delete
+          test -z "$(find dist -type f -name '*.map' -print -quit)"
       - run: node --test scripts/test-docs-only.mjs scripts/test-publish-static-site.mjs
       - run: ./scripts/test-ci-concurrency.sh
       - run: ./scripts/test-pnpm-cache-policy.sh
