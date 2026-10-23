@@ -341,3 +341,9 @@ field unchanged. Unknown/expired/denied scope responses stop playback without
 silently acquiring a replacement. Fatal media recovery and capture changes still
 recreate the player. Grant expiry and live holdback are unchanged; this does not
 prove the cause of every observed production reload.
+
+## Online bulletin review
+
+Issue review distinguishes corrections that cannot be waived from visual checks that staff can accept after comparing the original. Metadata findings show current issue values and open bulletin details; published PDF titles/subtitles are read-only until that edition is unpublished, corrected and republished. Extract the PDF again after a correction. This recovery requires the canonical-metadata extraction refresh in hhc-web-api; old completed evidence must not be reused for changed values.
+
+The review summary shows the next action above the findings. Checkboxes remain temporary until **Confirm reviewed version** persists the exact saved, layout-validated revision. Editing content requires another review. Confirmed checks remain checked and read-only; online publication is still a separate action requiring a matching published PDF and publication permission. Unknown and hard findings remain fail-closed.

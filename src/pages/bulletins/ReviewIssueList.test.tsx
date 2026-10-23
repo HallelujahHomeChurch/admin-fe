@@ -5,6 +5,26 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {newBlock,reviewKey,type ReviewIssue} from './online-content'
 import {ReviewIssueList} from './ReviewIssueList'
 
+it('routes a canonical mismatch to bulletin details instead of unrelated body editing',()=>{
+  const title=newBlock(),paragraph=newBlock();paragraph.sentences[0]!.spans[0]!.text='Unrelated cover content'
+  const document={components:[{id:'cover',type:'bodySection',bodySection:{kind:'sermon',title,blocks:[paragraph]}}]} as OnlineBulletinDocument
+  const onMetadata=vi.fn(),onSelect=vi.fn()
+  render(<LocaleProvider><ReviewIssueList document={document} canonicalMetadata={{title:'Current title',subtitle:'Current subtitle',date:'2026-10-25',issueNumber:1744}} issues={[{code:'canonical_source_mismatch',componentId:'cover',sourcePage:1,blocking:true}]} accepted={new Set()} onAccept={vi.fn()} onSelect={onSelect} onMetadata={onMetadata} disabled={false}/></LocaleProvider>)
+  expect(screen.getByText(/Current subtitle/)).toBeVisible()
+  expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+  expect(screen.queryByText('Unrelated cover content')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'Edit bulletin details'}))
+  expect(onMetadata).toHaveBeenCalledOnce()
+  expect(onSelect).not.toHaveBeenCalled()
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+})
+
+it('shows persisted review completion without offering a fresh unchecked approval',()=>{
+  render(<LocaleProvider><ReviewIssueList issues={[{code:'unknown_font_role',sourcePage:10,blocking:true}]} accepted={new Set()} onAccept={vi.fn()} disabled={false} confirmed/></LocaleProvider>)
+  expect(screen.getByRole('checkbox')).toBeChecked()
+  expect(screen.getByRole('checkbox')).toBeDisabled()
+})
+
 it('locates a V6 inferred cover in the original without accepting a readonly proposal',()=>{
   const welcome=newBlock()
   const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:8,components:[{id:'cover',type:'cover',cover:{welcome:[welcome],worship:[],work:[],wordQuestions:[],weeklyVerses:[]}}],pages:[],layoutManifest:{templateVersion:'v1',rendererVersion:'v6',rendererArtifactSha256:'142cdc601bfb33e2715b46efea7823bac8ee89b1b9620f5186599e34a4363d27',assets:[],pages:[]}}

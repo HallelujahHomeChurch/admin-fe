@@ -348,6 +348,7 @@ export function BulletinDetailPage() {
                 const language = `${bulletinSeriesLabel(edition.series, messages)} ${localeLabel}`
                 const version = issue.versions.find((item) => matchesEdition(item, edition))
                 const assetStatus = version?.pdfAssetId ? assetStatuses[version.pdfAssetId] : undefined
+                const metadataLocked = Boolean(version && !['draft','unpublished'].includes(version.status))
                 const canPublishVersion = assetStatus?.scanStatus === 'clean' && (assetStatus.processingStatus === 'ready' || assetStatus.processingStatus === 'not_required')
                 return (
                   <section className="cms-locale-row" key={key}>
@@ -356,7 +357,8 @@ export function BulletinDetailPage() {
                       {version ? <IssueStatus status={version.status} label={bulletinStatusLabel(version.status, messages)} /> : <StatusBadge>{messages.notUploaded}</StatusBadge>}
                     </div>
                     <div className="cms-locale-main">
-                      <div className="cms-locale-fields"><label className="content-field"><span>{messages.title}</span><input value={titles[key] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [key]: event.target.value }))} /></label><label className="content-field"><span>{messages.subtitle}</span><input value={subtitles[key] ?? ''} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setSubtitles((current) => ({ ...current, [key]: event.target.value }))} /></label></div>
+                      <div className="cms-locale-fields"><label className="content-field"><span>{messages.title}</span><input value={titles[key] ?? ''} readOnly={metadataLocked} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setTitles((current) => ({ ...current, [key]: event.target.value }))} /></label><label className="content-field"><span>{messages.subtitle}</span><input value={subtitles[key] ?? ''} readOnly={metadataLocked} disabled={!version || !canWrite || isPublicationPending(issue.status)} placeholder={messages.optional} onChange={(event) => setSubtitles((current) => ({ ...current, [key]: event.target.value }))} /></label></div>
+                      {canWrite&&metadataLocked&&<p className="cms-file-status-hint">{onlineCopy.publishedMetadataLocked}</p>}
                       <div className="cms-file-meta">
                         <FileText size={16} aria-hidden="true" />
                         <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
