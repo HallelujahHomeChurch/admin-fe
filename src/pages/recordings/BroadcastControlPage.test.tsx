@@ -334,6 +334,7 @@ it('ignores media errors from an old preview after capture and epoch change',asy
  api.getBroadcast.mockResolvedValue({...view,revision:4,binding})
  api.getBroadcastPreviewAccess.mockResolvedValue({...grant,captureId:binding.captureId,epoch:2,mediaUrl:grant.mediaUrl.replace(view.binding.captureId,binding.captureId)})
  await act(()=>vi.advanceTimersByTimeAsync(5000));expect(previewPlayers).toHaveLength(2)
+ expect(api.getBroadcastPreviewAccess.mock.calls.at(-1)![1]).not.toHaveProperty('playbackScopeId')
  await act(async()=>old.fatal());await act(()=>vi.advanceTimersByTimeAsync(5000))
  expect(previewPlayers).toHaveLength(2)
  expect(screen.queryByText('Preview is temporarily unavailable.')).toBeNull()
@@ -431,4 +432,70 @@ it('does not let buffered playing from a failed generation cancel or reset bound
   expect(previewPlayers).toHaveLength(Math.min(i+2,4))
  }
  expect(screen.getByRole('alert')).toHaveTextContent('Preview is temporarily unavailable.')
+})
+
+it('preserves the preview player through a successful scheduled renewal',async()=>{
+ vi.useFakeTimers();const grant=preparePreview()
+ let generation=0,issuance=0
+ api.getBroadcastPreviewAccess.mockImplementation(async(_id,input)=>{
+  const scope=input.playbackScopeId??`scope-${++generation}`
+  return {...grant,playbackScopeId:scope,exchangeCredential:`fixture-${++issuance}`,mediaUrl:grant.mediaUrl.replace('/scope/',`/${scope}/`),expiresAt:new Date(Date.now()+300000).toISOString()}
+ })
+ await act(async()=>show())
+ const first=previewPlayers[0]
+ await act(()=>vi.advanceTimersByTimeAsync(269999))
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(1)
+ await act(()=>vi.advanceTimersByTimeAsync(1))
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
+ expect(previewPlayers).toHaveLength(1)
+ expect(previewPlayers[0]).toBe(first)
+ expect(api.getBroadcastPreviewAccess.mock.calls[1][1]).toMatchObject({playbackScopeId:'scope-1'})
+ expect(fetch).toHaveBeenCalledTimes(2)
+ expect(vi.mocked(fetch).mock.calls[1][0]).toBe(vi.mocked(fetch).mock.calls[0][0])
+ expect(vi.mocked(fetch).mock.calls[1][1]?.body).toBe(JSON.stringify({credential:'fixture-2'}))
+})
+
+it('keeps the current player while a renewal response is delayed',async()=>{
+ vi.useFakeTimers();const grant=preparePreview()
+ api.getBroadcastPreviewAccess.mockResolvedValueOnce({...grant,expiresAt:new Date(Date.now()+300000).toISOString()})
+ let finish!:(value:unknown)=>void
+ api.getBroadcastPreviewAccess.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
+ await act(async()=>show())
+ await act(()=>vi.advanceTimersByTimeAsync(270000))
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
+ expect(previewPlayers).toHaveLength(1)
+ await act(()=>vi.advanceTimersByTimeAsync(15000))
+ expect(previewPlayers).toHaveLength(1)
+ await act(async()=>finish({...grant,expiresAt:new Date(Date.now()+300000).toISOString()}))
+ expect(previewPlayers).toHaveLength(1)
+})
+
+it('delays renewal after a transient failure without remounting or changing scope',async()=>{
+ vi.useFakeTimers();const grant=preparePreview()
+ api.getBroadcastPreviewAccess.mockResolvedValueOnce({...grant,expiresAt:new Date(Date.now()+300000).toISOString()})
+ api.getBroadcastPreviewAccess.mockRejectedValueOnce(new CmsApiError(503,'unavailable','Retry'))
+ api.getBroadcastPreviewAccess.mockImplementationOnce(async()=>({...grant,expiresAt:new Date(Date.now()+300000).toISOString()}))
+ await act(async()=>show())
+ await act(()=>vi.advanceTimersByTimeAsync(270000))
+ expect(previewPlayers).toHaveLength(1)
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(previewPlayers).toHaveLength(1)
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(3)
+ expect(api.getBroadcastPreviewAccess.mock.calls[2][1]).toMatchObject({playbackScopeId:'scope'})
+})
+
+it('does not replace an expired renewal scope with an untracked new preview',async()=>{
+ vi.useFakeTimers();const grant=preparePreview()
+ api.getBroadcastPreviewAccess.mockResolvedValueOnce({...grant,expiresAt:new Date(Date.now()+300000).toISOString()})
+ api.getBroadcastPreviewAccess.mockRejectedValueOnce(new CmsApiError(404,'not_found','Expired'))
+ const {container}=await act(async()=>show())
+ // Browser scheduling can resume well after the wall-clock expiry.
+ vi.setSystemTime(Date.now()+600000)
+ await act(()=>vi.advanceTimersByTimeAsync(270000))
+ expect(container.querySelector('video')).toBeNull()
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
+ expect(api.getBroadcastPreviewAccess.mock.calls[1][1]).toMatchObject({playbackScopeId:'scope'})
+ await act(()=>vi.advanceTimersByTimeAsync(300000))
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
 })

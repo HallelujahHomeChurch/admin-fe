@@ -17,17 +17,19 @@ export function BroadcastPreview({recordingId,binding,health,ended,label,loading
  const active=useRef({url,mediaRetry,client:cmsApi,mounted:true});active.current.url=url;active.current.mediaRetry=mediaRetry;active.current.client=cmsApi
  useEffect(()=>{bookmark.current=undefined;recoveryAttempts.current=0},[cmsApi])
  useEffect(()=>{const state=active.current;state.mounted=true;return()=>{state.mounted=false}},[])
- useEffect(()=>{if(!load)return;const abort=new AbortController();let cookie='',timer=0,failures=0,inFlight=false;setPlayback(null);setError(false)
+ useEffect(()=>{if(!load)return;const abort=new AbortController();let cookie='',playbackScopeId='',timer=0,failures=0,inFlight=false;setPlayback(null);setError(false)
   const acquire=async()=>{
    if(abort.signal.aborted||inFlight)return
    inFlight=true;window.clearTimeout(timer)
    try{
-    const grant=await cmsApi.getBroadcastPreviewAccess(recordingId,{captureId:binding.captureId,epoch:binding.epoch},abort.signal)
+    const input={captureId:binding.captureId,epoch:binding.epoch,...(playbackScopeId?{playbackScopeId}:{})}
+    const grant=await cmsApi.getBroadcastPreviewAccess(recordingId,input,abort.signal)
     if(abort.signal.aborted)return
     const urls=previewMediaUrls(grant,recordingId,{captureId:binding.captureId,epoch:binding.epoch});cookie=urls.cookie
     const response=await fetch(cookie,{method:'POST',credentials:'include',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'content-type':'application/json'},body:JSON.stringify({credential:grant.exchangeCredential}),signal:abort.signal})
     if(!response.ok)throw new HhcWebApiError(response.status,'preview_exchange_failed','Preview unavailable')
     if(abort.signal.aborted)return
+    playbackScopeId=grant.playbackScopeId
     failures=0;setError(false);setPlayback({url:urls.media,client:cmsApi})
     timer=window.setTimeout(()=>void acquire(),Math.max(1000,Date.parse(grant.expiresAt)-Date.now()-30000))
    }catch(failure){
