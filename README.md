@@ -332,3 +332,12 @@ release. Provider failure stays visible as a failed job after website deployment
 retry that job alone without rebuilding or publishing the site. No public GitHub
 artifact, new Azure resource or RBAC change is used. Private retry artifacts are
 retained; no retention or cost-saving claim is made by this change.
+
+Staff preview renewals reuse the successfully exchanged scope within one
+account/capture/epoch binding. This keeps the media URL and cookie path stable so
+normal renewal does not recreate the player. Requires CMS support for optional
+`playbackScopeId` before deploying this consumer; the existing SDK forwards the
+field unchanged. Unknown/expired/denied scope responses stop playback without
+silently acquiring a replacement. Fatal media recovery and capture changes still
+recreate the player. Grant expiry and live holdback are unchanged; this does not
+prove the cause of every observed production reload.
