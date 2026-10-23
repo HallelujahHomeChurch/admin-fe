@@ -24,3 +24,14 @@
 .recording-delete-confirm-list strong { min-width: 0; overflow-wrap: anywhere; }
 .recording-confirm-checkbox { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; cursor: pointer; }
 .recording-confirm-checkbox input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: var(--color-primary); }
+
+/* The tabs must pass the bounded desktop height through to the table scroll body. */
+@media (min-width: 961px) {
+ .recording-list-page > .recording-library,
+ .recording-list-page .recording-library > .hhc-tabs,
+ .recording-list-page .recording-library .hhc-tabs__panel {
+  display: flex; flex: 1; flex-direction: column; min-height: 0;
+ }
+ .recording-list-page .hhc-tabs__list { flex-shrink: 0; }
+ .recording-list-page .hhc-tabs__panel > .cms-list-frame { flex: 1; }
+}

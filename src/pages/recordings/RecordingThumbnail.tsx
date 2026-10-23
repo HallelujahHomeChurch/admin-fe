@@ -14,5 +14,5 @@ export function RecordingThumbnail({record}:{record:AdminRecording}){
   if(covers.selectedCoverId&&covers.items.some(item=>item.id===covers.selectedCoverId&&item.state==='ready'))return cmsApi.getRecordingCoverContent(record.id,covers.selectedCoverId,signal)
   throw new CmsApiError(404,'cover_not_ready','Cover not ready')
  }}),[cmsApi,record.id,record.isBroadcast,record.readyAt,record.selectedCoverId])
- return <span className="recording-list-thumbnail" aria-hidden="true"><Video size={24}/><LiveCoverPreview api={api} scope="defaults" uploadId={`${record.id}:${record.version}:${record.selectedCoverId??''}`} selected label="" cacheResource={`recording:${record.id}`} cacheRevision={record.selectedCoverId||String(record.version)} expiresAt={record.expiresAt}/></span>
+ return <span className="recording-list-thumbnail" aria-hidden="true"><Video size={24}/>{(record.isBroadcast||record.readyAt)?<LiveCoverPreview api={api} scope="defaults" uploadId={`${record.id}:${record.version}:${record.selectedCoverId??''}`} selected label="" cacheResource={`recording:${record.id}`} cacheRevision={record.selectedCoverId||String(record.version)} expiresAt={record.expiresAt}/>:null}</span>
 }
