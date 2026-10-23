@@ -16,10 +16,38 @@ Element.prototype.scrollIntoView=vi.fn()
 const block=newBlock();block.sentences[0]!.spans[0]!.text='Original paragraph'
 const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1740,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
 const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
-function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
+function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/content/bulletins/:issueId',element:<h1>Bulletin details</h1>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 async function openEditing(){fireEvent.click(await screen.findByRole('tab',{name:'Content editing'}));return findTextEditor('Original paragraph')}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('explains a hard metadata blocker and navigates to bulletin details',async()=>{
+    const source={...structuredClone(state),incomingRevision:null,local:{...structuredClone(state.local!),reviewIssues:[{code:'canonical_source_mismatch',componentId:'body',sourcePage:1,blocking:true}]}}
+    api.getOnlineBulletinState.mockResolvedValue(source)
+    const router=renderPage()
+    expect(await screen.findByText('Resolve the required corrections first. These cannot be accepted.')).toBeVisible()
+    expect(screen.getByRole('button',{name:'Confirm reviewed version'})).toBeDisabled()
+    expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
+    fireEvent.click(screen.getByRole('button',{name:'Edit bulletin details'}))
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/content/bulletins/issue'))
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('distinguishes temporary checkboxes from persisted confirmation and enables publication afterward',async()=>{
+    const source={...structuredClone(state),incomingRevision:null,local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_font_role',componentId:'body',sourcePage:1,blocking:true}]}}
+    let confirmed=false
+    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hans'?{...source,contentLocale:'zh-Hans',local:null}:{...source,confirmed}))
+    api.confirmOnlineBulletin.mockImplementation(async()=>{confirmed=true})
+    renderPage()
+    expect(await screen.findByText('Checkboxes are temporary until you confirm this version. Editing the draft requires a new review.')).toBeVisible()
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(screen.getByText('All checks are selected. Confirm this reviewed version to save your decisions.')).toBeVisible()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+    expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
+    fireEvent.click(screen.getByRole('button',{name:'Confirm reviewed version'}))
+    expect(await screen.findByText('This saved version has been reviewed. You can publish it when the matching PDF is published.')).toBeVisible()
+    expect(screen.getByRole('checkbox')).toBeChecked()
+    expect(screen.getByRole('checkbox')).toBeDisabled()
+    expect(screen.getByRole('button',{name:'Publish online'})).toBeEnabled()
+  })
   it('opens pending checks first with their source page aligned',async()=>{
     const next=structuredClone(state);next.local!.document.sourcePageCount=8
     next.local!.reviewIssues=[{code:'unknown_body_kind',componentId:'body',sourcePage:7,blocking:true}]

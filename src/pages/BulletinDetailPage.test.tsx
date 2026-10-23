@@ -504,13 +504,17 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
 
-  it('disables bulletin unpublish while published metadata is dirty', async () => {
+  it('explains why published edition metadata is read-only and keeps unpublish available', async () => {
     cmsApi.getBulletin.mockResolvedValue({ ...issue, status: 'published', versions: [{ ...issue.versions[0], status: 'published' }] })
     renderDetail()
 
     const row = await editionRow('General bulletin', '繁體中文')
+    expect(within(row).getAllByRole('textbox')[0]).toHaveAttribute('readonly')
+    expect(within(row).getAllByRole('textbox')[1]).toHaveAttribute('readonly')
     await userEvent.type(within(row).getAllByRole('textbox')[0], ' dirty')
-    expect(within(row).getByRole('button', { name: 'Unpublish General bulletin 繁體中文' })).toBeDisabled()
+    expect(within(row).getByText(/Unpublish this edition before changing its title or subtitle/)).toBeVisible()
+    expect(within(row).getByRole('button', { name: 'Unpublish General bulletin 繁體中文' })).toBeEnabled()
+    expect(cmsApi.updateBulletinVersion).not.toHaveBeenCalled()
   })
 
   it.each([false,true])('only unpublishes Online when explicitly selected: %s',async(paired)=>{
