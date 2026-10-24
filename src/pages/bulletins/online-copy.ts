@@ -17,7 +17,7 @@ const en = {
   reviewHistory:'Review history',automaticSimplified:'Converting and publishing automatically',waitingTraditional:'Waiting for Traditional publication',simplifiedReady:'Ready',waitingComparison:'Waiting for PDF comparison',
   backCover:'Back cover',
   bodyGroup:'Body',
-  hint_unknown_body_kind:'The section type is uncertain. Its text is retained; this information does not block publication.',
+  hint_unknown_body_kind:'Locate the content, choose its section type, then save and wait for layout validation.',
   hint_unknown_font_role:'Compare the source text and choose Body, Scripture or Emphasis if the role is wrong. Save changes before review. If it is already correct, accept this check without editing.',
   hint_fixed_template_source_mismatch:'Compare the fixed information with the original PDF. Correct the source or template and extract again; this mismatch cannot be accepted.',
   hint_review:'Compare the located content with the original PDF. If it cannot be located or corrected, retain the check for the service maintainer.',

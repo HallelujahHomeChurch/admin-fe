@@ -36,7 +36,7 @@ export function ReviewIssueList({issues,document,canonicalMetadata,currentCompon
     const component=components.find(component=>component.id===componentId)
     const canLocate=Boolean(component)&&(!(issue.blockId||issue.sentenceId)||evidence.length>0)
     const title=fixedFailure?(c[`fixed_${fixedElement}` as keyof typeof c]??c.systemIssue):component?.type==='bodySection'?blockText(component.bodySection.title):component?c[component.type]:issue.sourcePage?c.original:c.systemIssue
-    const guidance=fixedFailure||issue.code==='fixed_template_text_variant'?undefined:c[`hint_${issue.code}` as keyof typeof c]??c.hint_review
+    const guidance=reviewAction(issue)==='info'||fixedFailure||issue.code==='fixed_template_text_variant'?undefined:c[`hint_${issue.code}` as keyof typeof c]??c.hint_review
     return <section key={key} className="online-review-issue" tabIndex={-1} data-review-index={index} data-review-key={key} hidden={guided&&key!==currentKey} data-reviewed={confirmed||accepted.has(key)||undefined}>
       <h3>{title}{pages.length>0&&<> · {c.sourcePages}: {pages.join(', ')}</>}</h3>
       <p className="online-review-action"><strong>{reviewAction(issue)==='info'?c.information:waivable?c.visualReview:c.repairRequired}</strong></p>

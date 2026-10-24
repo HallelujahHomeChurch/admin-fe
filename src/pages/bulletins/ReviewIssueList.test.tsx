@@ -132,7 +132,7 @@ it('shows the affected sentence and source page and keeps distinct paragraph fin
   expect(onSelect).toHaveBeenCalledWith('body',second.sentences[0]!.id,second.id)
 })
 it.each([
-  ['unknown_body_kind','Choose the section type, then save'],
+  ['unknown_body_kind','Locate the content, choose its section type'],
   ['ambiguous_body_heading','Check the title inside the frame'],
   ['ambiguous_inline_speaker','Check the name after'],
   ['unmapped_fixed_template','Check the indicated PDF area'],
@@ -144,6 +144,7 @@ it.each([
   render(<LocaleProvider><ReviewIssueList issues={[{code,componentId:'body',blocking:true}]} accepted={new Set()} onAccept={accept} disabled={false}/></LocaleProvider>)
   expect(screen.getByText(guidance,{exact:false})).toBeVisible()
   expect(accept).not.toHaveBeenCalled()
+  if(code==='unknown_body_kind')expect(screen.queryByText(/does not block publication/)).not.toBeInTheDocument()
   if(code==='fixed_template_source_mismatch')expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
 })
 
