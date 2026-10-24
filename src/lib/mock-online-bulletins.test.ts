@@ -29,3 +29,19 @@ it('keeps Simplified content derived from Traditional and retains immutable hist
   expect((await api.getOnlineBulletinRevision(target,previousRevision)).revision).toBe(previousRevision)
   expect((await api.getOnlineBulletinState(source)).local!.document.contentLocale).toBe('zh-Hant')
 })
+
+it('exercises source restoration, text saves and removal without erasing published content',async()=>{
+ const api=createMockOnlineBulletins(()=>({id:'issue',version:1,issueNumber:1743,issueDate:'2026-10-18',versions:[{series:'general',locale:'zh-Hant',title:'信息',subtitle:'',status:'published'}]} as BulletinIssue))
+ const edition={issueId:'issue',series:'general',contentLocale:'zh-Hant'} as const
+ await api.startOnlineBulletinExtraction(edition,0,{canonicalVersion:1,retry:false})
+ let state=await api.getOnlineBulletinState(edition),catalog=await api.getOnlineBulletinSourceParts(edition)
+ await api.repairOnlineBulletinSource(edition,state.version,{canonicalVersion:1,revision:catalog.revision,sourceChecksum:catalog.sourceChecksum,partId:catalog.parts[0].id,componentId:'body',alt:'Synthetic image'})
+ state=await api.getOnlineBulletinState(edition)
+ expect(state.confirmed).toBe(false);expect(state.local!.document.layoutManifest.rendererVersion).toBe('v11')
+ const components=state.local!.document.components.map(({illustrations:_pictures,...component})=>component)
+ await api.saveOnlineBulletinDraft(edition,state.version,{canonicalVersion:1,components})
+ state=await api.getOnlineBulletinState(edition);catalog=await api.getOnlineBulletinSourceParts(edition)
+ expect(state.local!.document.components.find(component=>component.id==='body')?.illustrations).toHaveLength(1)
+ await api.repairOnlineBulletinSource(edition,state.version,{canonicalVersion:1,revision:catalog.revision,sourceChecksum:catalog.sourceChecksum,partId:catalog.parts[0].id,componentId:'body',remove:true})
+ expect((await api.getOnlineBulletinState(edition)).local!.document.components.find(component=>component.id==='body')?.illustrations).toEqual([])
+})

@@ -12,7 +12,7 @@ import {useOnlineCopy} from './online-copy'
 GlobalWorkerOptions.workerSrc=workerUrl
 type SourcePDF={bytes:ArrayBuffer;checksum:string;canonicalVersion:number}
 
-export function BulletinPagePreview({document:content,sourceDocument,canonicalMetadata,loadSource,dirty=false,unsaved=dirty,onReview,onSelect,selectedComponent,selectedSentence,selectedBlock,sourcePageRequest}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;unsaved?:boolean;onReview?:()=>void;onSelect?:(componentId:string,sentenceId?:string)=>void;selectedComponent?:string;selectedSentence?:string;selectedBlock?:string;sourcePageRequest?:{page:number}}) {
+export function BulletinPagePreview({document:content,sourceDocument,canonicalMetadata,loadSource,dirty=false,unsaved=dirty,onReview,onSelect,selectedComponent,selectedSentence,selectedBlock,sourcePageRequest}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;unsaved?:boolean;onReview?:()=>void;onSelect?:(componentId:string,sentenceId?:string)=>void;selectedComponent?:string;selectedSentence?:string;selectedBlock?:string;sourcePageRequest?:{page:number;view?:'online'}}) {
   const c=useOnlineCopy()
   const sourceLabel=content.contentLocale==='zh-Hans'?c.traditionalSource:c.currentPdf
   const [mode,setMode]=useState<'online'|'original'|'overlay'>('online')
@@ -29,7 +29,7 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
   const selectionKey=useRef('')
   useEffect(()=>{
     if(!sourcePageRequest||!Number.isInteger(sourcePageRequest.page)||sourcePageRequest.page<1||sourcePageRequest.page>content.sourcePageCount)return
-    setMode('original');setPage(sourcePageRequest.page-1)
+    setMode(sourcePageRequest.view??'original');setPage(sourcePageRequest.page-1)
   },[sourcePageRequest,content.sourcePageCount])
   useEffect(()=>{
     if(sourcePageRequest)return
