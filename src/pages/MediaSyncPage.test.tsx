@@ -76,6 +76,48 @@ describe('MediaSyncPage', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
+  it.each(['create', 'rename'] as const)('guards duplicate %s submissions and retries the exact uncertain intent', async kind => {
+    vi.spyOn(MediaSyncApi.prototype, 'listAllCollections').mockResolvedValue(kind === 'create' ? [] : [managedCollection([])])
+    const write = kind === 'create'
+      ? vi.spyOn(MediaSyncApi.prototype, 'createCollection')
+      : vi.spyOn(MediaSyncApi.prototype, 'renameCollection')
+    write.mockRejectedValueOnce(new Error('acknowledgement lost')).mockResolvedValue(collection('collection-1', 'Saved'))
+    renderPage(kind === 'create' ? '/operations/media-sync' : '/operations/media-sync/collection-1')
+    await userEvent.click(await screen.findByRole('button', {name: kind === 'create' ? 'createFirstMediaCollection' : 'rename'}))
+    const input = screen.getByLabelText('mediaCollectionName')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'Saved')
+    const form = input.closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('alert')).toHaveTextContent('saveMediaSyncError')
+    await userEvent.click(screen.getByRole('button', {name: 'save'}))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(write.mock.calls[1]).toEqual(write.mock.calls[0])
+  })
+
+  it('does not let a completed cancelled create close a replacement dialog', async () => {
+    const list = vi.spyOn(MediaSyncApi.prototype, 'listAllCollections').mockResolvedValue([])
+    let resolveCreate!: (value: ReturnType<typeof collection>) => void
+    const write = vi.spyOn(MediaSyncApi.prototype, 'createCollection').mockImplementation(() => new Promise(resolve => { resolveCreate = resolve }))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', {name: 'createFirstMediaCollection'}))
+    await userEvent.type(screen.getByLabelText('mediaCollectionName'), 'First')
+    await userEvent.click(screen.getByRole('button', {name: 'save'}))
+    expect(screen.getByLabelText('mediaCollectionName')).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', {name: 'cancel'}))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'discardChanges'}))
+    await userEvent.click(screen.getByRole('button', {name: 'createFirstMediaCollection'}))
+    await act(async () => resolveCreate(collection('collection-1', 'First')))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('mediaCollectionName')).toHaveValue('')
+    expect(screen.getByLabelText('mediaCollectionName')).toBeEnabled()
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
   it('loads collections and opens the focused collection creation flow', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ collections: [{ collection: {
