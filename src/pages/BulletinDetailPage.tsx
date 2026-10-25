@@ -315,7 +315,8 @@ export function BulletinDetailPage() {
   }
 
   const hasPublishedVersion = issue?.versions.some((version) => version.status === 'published') ?? false
-  const canEditMetadata = canWrite && !hasPublishedVersion && !isPublicationPending(issue?.status ?? 'draft')
+  const hasLockedIssueMetadata = issue?.versions.some((version) => ['published', 'publishing', 'unpublishing', 'unpublish_failed'].includes(version.status)) ?? false
+  const canEditMetadata = canWrite && !hasLockedIssueMetadata && !isPublicationPending(issue?.status ?? 'draft')
   const canSave = Boolean(issue && Number.isInteger(Number(issueNumber)) && Number(issueNumber) > 0 && issueDate && (metadataDirty || versionsDirty))
 
   return (
@@ -336,6 +337,7 @@ export function BulletinDetailPage() {
               <div><dt>{messages.issueNumber}</dt><dd>{issue.issueNumber ?? messages.none}</dd></div>
               <div><dt>{messages.issueDate}</dt><dd>{issue.issueDate}</dd></div>
             </dl>}
+            {canWrite && hasLockedIssueMetadata && <p className="cms-file-status-hint">{onlineCopy.publishedIssueMetadataLocked}</p>}
           </section>
           <section className="bulletin-editor-section" aria-labelledby="bulletin-versions-title">
             <h2 id="bulletin-versions-title">{messages.pdfVersions}</h2>
