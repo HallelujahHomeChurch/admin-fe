@@ -101,9 +101,27 @@ it('keeps published-source automation available when a newer draft is unreviewed
   expect(await screen.findByRole('button',{name:'Retry conversion'})).toBeEnabled()
 })
 it('shows published after automatic publication',async()=>{
-  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',derivation:{stale:false}})
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',derivation:{stale:false,sourceRevision:source.publishedRevision}})
   show()
   await screen.findByText('Published')
+})
+
+it('keeps the prior edition visible without claiming the current language release is complete',async()=>{
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',conversion:{status:'failed'},derivation:{stale:true,sourceRevision:1}})
+  show()
+  expect(await screen.findByText(/previous Simplified edition remains available/)).toBeVisible()
+  expect(screen.getByText('Not yet published from the current Traditional edition')).toBeVisible()
+  expect(screen.getByRole('button',{name:'Retry conversion'})).toBeEnabled()
+  expect(queue).not.toHaveBeenCalled()
+})
+
+it('reports a failed retry without an unhandled promise or losing the retry control',async()=>{
+  queue.mockRejectedValue(new TypeError('network unavailable'))
+  getState.mockResolvedValue({...source,contentLocale:'zh-Hans',conversion:{status:'failed'},derivation:{stale:false}})
+  show()
+  fireEvent.click(await screen.findByRole('button',{name:'Retry conversion'}))
+  expect(await screen.findByText(/retry result is not confirmed/)).toBeVisible()
+  expect(screen.getByRole('button',{name:'Retry conversion'})).toBeEnabled()
 })
 
 it('offers immediate recovery when the prior Simplified edition belongs to an older source',async()=>{

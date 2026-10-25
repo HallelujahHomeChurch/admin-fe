@@ -37,7 +37,7 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hans'?{...source,contentLocale:'zh-Hans',local:null}:{...source,confirmed}))
     api.confirmOnlineBulletin.mockImplementation(async()=>{confirmed=true})
     renderPage()
-    expect(await screen.findByText('Checkboxes are temporary until you confirm this version. Editing the draft requires a new review.')).toBeVisible()
+    expect(await screen.findByText('Choices are saved in this browser for this exact version. Confirm the reviewed version to save the completed review to the server.')).toBeVisible()
     fireEvent.click(screen.getByRole('checkbox'))
     expect(screen.getByText('All checks are selected. Confirm this reviewed version to save your decisions.')).toBeVisible()
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()

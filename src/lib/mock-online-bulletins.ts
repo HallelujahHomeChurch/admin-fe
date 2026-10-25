@@ -1,5 +1,5 @@
 import {createHhcWebClient,type BulletinIssue,type OnlineBulletinState,type OnlineBulletinDocument,type components} from '@hallelujahhomechurch/hhc-web-client'
-import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V2_DIGEST,bulletinBlocks} from '@hallelujahhomechurch/ui'
+import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V2_DIGEST,BULLETIN_RENDERER_V11_DIGEST,bulletinBlocks} from '@hallelujahhomechurch/ui'
 
 import {tw2s} from './zh-hans'
 
@@ -30,6 +30,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
     if(request.method==='GET') {
       if(state.derivation)state.derivation.stale=state.derivation.sourceRevision!==states.get(`${issueId}:zh-Hant`)?.local?.revision
       if(!suffix)return response(state)
+      if(suffix==='/source-parts'&&locale==='zh-Hant'&&state.local)return response({documentId:state.documentId,version:state.version,revision:state.local.revision,canonicalVersion:state.canonicalVersion,sourceChecksum:state.local.document.sourceAssetChecksum,parts:[{id:'c'.repeat(64),kind:'image',page:2,available:true,box:{x:.1,y:.65,width:.3,height:.15},png:mockPNG},{id:'d'.repeat(64),kind:'text',page:2,available:true,box:{x:.1,y:.55,width:.8,height:.04},text:'這是從示範原稿補回的文字。'}]})
       if(suffix==='/source-pdf')return response(null,404)
       if(suffix==='/revisions'){const before=Number(new URL(request.url).searchParams.get('before'))||Infinity;const items=[...(revisions.get(state.documentId)?.values()??[])].filter(row=>row.revision<before).sort((a,b)=>b.revision-a.revision).slice(0,20);return response({documentId:state.documentId,items:items.map(row=>({revision:row.revision,createdBy:row.createdBy,createdAt:row.createdAt,sourceAssetChecksum:row.document.sourceAssetChecksum,layoutValidated:true})),nextBefore:items.length===20?items.at(-1)!.revision:null})}
       if(/^\/revisions\/\d+$/.test(suffix!)){const value=revisions.get(state.documentId)?.get(Number(suffix!.split('/')[2]));return response(value??null,value?200:404)}
@@ -44,7 +45,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
       if(state.derivation?.sourceRevision===source.local.revision&&!state.incomingRevision)return response({documentId:state.documentId,version:state.version,job:state.conversion})
       const document=structuredClone(source.local.document)
       for(const {block} of bulletinBlocks(document))for(const sentence of block.sentences)for(const span of sentence.spans)span.text=tw2s(span.text)
-      document.contentLocale='zh-Hans';document.templateVersion='v2';document.layoutManifest.templateVersion='v2';document.layoutManifest.rendererVersion='v2';document.layoutManifest.rendererArtifactSha256=BULLETIN_RENDERER_V2_DIGEST
+      document.contentLocale='zh-Hans';document.templateVersion='v2';document.layoutManifest.templateVersion='v2';document.layoutManifest.rendererVersion=document.components.some(component=>component.illustrations?.length)?'v11':'v2';document.layoutManifest.rendererArtifactSha256=document.layoutManifest.rendererVersion==='v11'?BULLETIN_RENDERER_V11_DIGEST:BULLETIN_RENDERER_V2_DIGEST
       const convertedMetadata={...source.canonicalMetadata,title:tw2s(source.canonicalMetadata.title),subtitle:tw2s(source.canonicalMetadata.subtitle)}
       if(!state.local&&!edition)state.canonicalMetadata=convertedMetadata
       state.documentId=`mock-${issueId}-zh-Hans`;composeMock(document)
@@ -63,10 +64,25 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
       return response({documentId:state.documentId,version:state.version,job:state.extraction})
     }
     if(!state.local)return response(null,409)
+    if(suffix==='/source-repairs'&&locale==='zh-Hant') {
+      if(body.revision!==state.local.revision||body.sourceChecksum!==state.local.document.sourceAssetChecksum||!['c'.repeat(64),'d'.repeat(64)].includes(body.partId))return response(null,409)
+      const document=structuredClone(state.local.document),component=document.components.find(component=>component.id===body.componentId)
+      if(!component)return response(null,409)
+      if(body.partId==='c'.repeat(64)){
+        component.illustrations=component.illustrations?.filter(picture=>picture.id!==body.partId)??[]
+        if(!body.remove)component.illustrations.push({id:body.partId,componentId:component.id,pageId:'page-body',...(body.afterBlockId?{afterBlockId:body.afterBlockId}:{}),box:{x:.1,y:.65,width:.3,height:.15},alt:body.alt,sha256:'e'.repeat(64),sizeBytes:68,png:mockPNG})
+        document.layoutManifest.rendererVersion='v11';document.layoutManifest.rendererArtifactSha256=BULLETIN_RENDERER_V11_DIGEST
+        document.templateSnapshot={version:1,visionMission:'使命',visionFellowship:'同行',visionCommitment:'回應'}
+      }else if(component.type==='bodySection'){
+        const template=structuredClone(component.bodySection.blocks[0]);template.id='restored-text';template.sentences=[{id:'restored-sentence',spans:[{text:'這是從示範原稿補回的文字。',fontRole:'body'}]}];component.bodySection.blocks.push(template)
+      }else return response(null,409)
+      composeMock(document);state.local=save(state,document);state.version++;state.confirmed=false;state.draftStatus='reviewRequired';state.layout={id:'mock-layout',status:'ready',attempts:1,errorCode:''}
+      return response({status:'saved',draft:{documentId:state.documentId,version:state.version,revision:state.local.revision,layoutJobId:'mock-layout'}})
+    }
     if(suffix==='/draft'||suffix==='/compare'||/^\/revisions\/\d+\/restore$/.test(suffix!)) {
       if(locale==='zh-Hans')return response(null,409)
       let document=structuredClone(state.local.document)
-      if(suffix==='/draft')document.components=body.components
+      if(suffix==='/draft')document.components=body.components.map((component:OnlineBulletinDocument['components'][number])=>({...component,illustrations:document.components.find(saved=>saved.id===component.id)?.illustrations}))
       else if(suffix==='/compare') {
         const incoming=revisions.get(state.documentId)!.get(state.incomingRevision!)!
         for(const choice of body.choices??[]) {const selected=choice.choice==='manual'?choice.value:choice.choice==='incoming'?incoming.document.components.find(c=>c.id===choice.componentId):document.components.find(c=>c.id===choice.componentId);document.components=document.components.filter(c=>c.id!==choice.componentId);if(selected)document.components.push(selected)}
@@ -82,6 +98,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
   }})
 }
 
+const mockPNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2uoAAAAASUVORK5CYII='
 function mockDocument(issueId:string):OnlineBulletinDocument {
   let id=0
   const block=(text:string):components['schemas']['OnlineBulletinBlock']=>({id:`b${++id}`,style:{fontSize:16,lineHeight:24,indent:0,firstLineIndent:0,spaceBefore:0,spaceAfter:0},sentences:[{id:`s${id}`,spans:[{text,fontRole:'body'}]}]})
