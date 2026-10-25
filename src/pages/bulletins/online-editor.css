@@ -1,4 +1,20 @@
 .online-editor { container-type:inline-size; min-width:0; --online-shell-top:0px; gap:0; }
+.online-production-progress { padding:16px 0; border-bottom:1px solid var(--color-line); }
+.online-production-progress ol { display:flex; flex-wrap:wrap; gap:12px 24px; list-style:none; margin:0; padding:0; }
+.online-production-progress li { display:flex; align-items:center; gap:8px; color:var(--color-muted); font-size:.875rem; }
+.online-production-progress li > span { display:grid; place-items:center; width:24px; height:24px; border:1px solid var(--color-line); border-radius:50%; font-variant-numeric:tabular-nums; }
+.online-production-progress li[aria-current] { color:var(--color-primary); font-weight:600; }
+.online-production-progress li[aria-current] > span { background:var(--color-primary); color:white; border-color:var(--color-primary); }
+.online-production-progress p { margin:12px 0 0; }
+.online-return-task { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--color-line); }
+.online-return-task p { margin:0; }
+.online-review-tasks { display:grid; gap:4px; margin-block:16px; }
+.online-review-tasks > button { display:flex; gap:12px; justify-content:start; text-align:start; white-space:normal; height:auto; padding:12px; }
+.online-review-tasks > button > span:nth-child(2) { flex:1; }
+.online-review-tasks small { display:block; font-size:.75rem; font-weight:400; }
+.online-language-status { display:flex; flex-wrap:wrap; gap:12px 32px; margin-block:16px; }
+.online-language-status dt { font-size:.8rem; color:var(--color-muted); }
+.online-language-status dd { margin:4px 0 0; font-size:.875rem; }
 .online-editor-chrome { position:sticky; top:var(--online-shell-top); z-index:5; isolation:isolate; background:var(--color-canvas); padding-bottom:12px; }
 .online-editor-chrome::before { content:""; position:absolute; inset:-24px -1px 0; z-index:-1; background:var(--color-canvas); pointer-events:none; }
 .online-editor-header { background:var(--color-canvas); padding-block:16px; }
@@ -160,3 +176,11 @@
 .online-review-summary p { margin-block:8px; }
 .online-review-action { color:var(--color-muted); font-size:.875rem; }
 .online-publication-hint { margin-block:8px; }
+
+.online-source-repair {width:min(58rem,calc(100vw - 2rem));max-height:90dvh;overflow:auto;}
+.online-source-parts {display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:12px;max-height:40dvh;overflow:auto;padding:8px;}
+.online-source-parts label {display:grid;grid-template-columns:auto 1fr;gap:8px;padding:12px;border:1px solid var(--color-line);border-radius:8px;}
+.online-source-parts label[data-selected] {outline:2px solid var(--color-primary);}
+.online-source-parts img,.online-source-parts q,.online-source-parts small {grid-column:1/-1;max-width:100%;max-height:12rem;object-fit:contain;overflow:auto;}
+.online-source-placement {display:grid;gap:12px;margin-block:16px;}
+.online-source-placement label {display:grid;gap:8px;}

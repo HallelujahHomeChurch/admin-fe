@@ -1,11 +1,38 @@
 import {bulletinBlocks,type BulletinDocument} from '@hallelujahhomechurch/ui'
-import type {OnlineBulletinComponent,OnlineBulletinComparison,OnlineBulletinCompareInput} from '@hallelujahhomechurch/hhc-web-client'
+import type {OnlineBulletinComponent,OnlineBulletinComparison,OnlineBulletinCompareInput,OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
 
 export type RecoveryIdentity={accountId:string;issueId:string;series:'general';contentLocale:'zh-Hant'|'zh-Hans';documentId:string}
 export type OnlineRecovery=RecoveryIdentity&{revision:number;canonicalVersion:number;components:OnlineBulletinComponent[];baseComponents:OnlineBulletinComponent[]}
 const prefix='hhc:online-recovery:'
 const editionKey=(scope:RecoveryIdentity)=>`${prefix}${[scope.accountId,scope.issueId,scope.series,scope.contentLocale,scope.documentId].map(encodeURIComponent).join(':')}:`
 type CompareChoices=Record<string,NonNullable<OnlineBulletinCompareInput['choices']>[number]>
+
+type ReviewEvidence=Pick<OnlineBulletinState,'canonicalVersion'|'local'>
+function reviewEvidence(state:ReviewEvidence) {
+  return JSON.stringify([state.canonicalVersion,state.local?.revision,state.local?.document.layoutManifest.layoutValidationHash,state.local?.reviewIssues])
+}
+
+// A browser-restored choice is never confirmation/publication authority. The
+// server still checks the complete exact-version review and immutable proof.
+export function readReviewRecovery(scope:RecoveryIdentity,state:ReviewEvidence):Set<string> {
+  try {
+    const raw=localStorage.getItem(`${editionKey(scope)}review`)
+    if(!raw||raw.length>512*1024)return new Set()
+    const value:unknown=JSON.parse(raw)
+    if(!value||typeof value!=='object'||!('evidence' in value)||value.evidence!==reviewEvidence(state)||!('keys' in value)||!Array.isArray(value.keys)||value.keys.length>4096||!value.keys.every(key=>typeof key==='string'&&key.length<=4096))return new Set()
+    return new Set(value.keys)
+  }catch{return new Set()}
+}
+
+export function writeReviewRecovery(scope:RecoveryIdentity,state:ReviewEvidence,keys:Set<string>):boolean {
+  try {
+    if(!state.local||keys.size>4096)return false
+    const raw=JSON.stringify({evidence:reviewEvidence(state),keys:[...keys]})
+    if(raw.length>512*1024)return false
+    localStorage.setItem(`${editionKey(scope)}review`,raw)
+    return true
+  }catch{return false}
+}
 
 export function writeComparisonRecovery(scope:RecoveryIdentity,comparison:OnlineBulletinComparison,choices:CompareChoices):boolean {
   try{

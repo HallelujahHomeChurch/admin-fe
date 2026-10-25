@@ -43,7 +43,7 @@ export function withSourceEvidence(document:OnlineBulletinDocument,evidence?:Onl
 
 // JSON domain payloads only; keep the existing serialization semantics.
 export function withoutSource<T>(value:T):T {
-  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' ? undefined : entry)) as T
+  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' || key === 'illustrations' ? undefined : entry)) as T
 }
 
 export function editableComponents(value: Component[]): Component[] {
@@ -92,11 +92,15 @@ export function changedWords(base: string, value: string): {text:string;changed:
 
 const reviewable = new Set(['source_metadata_confirmation','ambiguous_body_heading','ambiguous_inline_speaker','inferred_inline_speaker_geometry','inferred_body_art_geometry','inferred_body_header_geometry','non_uniform_source_tracking','unexpected_cover_item_count','unknown_font_role','unknown_source_image','unmapped_fixed_template','unmapped_back_decoration','unmapped_vertical_template','missing_source_page_number','fixed_template_text_variant'])
 
+export function reviewAction(issue:ReviewIssue):'fix'|'verify'|'info' {
+  return issue.code==='unknown_body_kind'&&!issue.blocking?'info':reviewable.has(issue.code)?'verify':'fix'
+}
+
 export function uniqueIssues(issues:ReviewIssue[]):ReviewIssue[] {
   return [...new Map(issues.map(issue=>[reviewKey(issue),issue])).values()]
 }
 export function canConfirm(issues: ReviewIssue[], layoutReady: boolean, saved: boolean) {
-  return layoutReady && saved && issues.every(issue=>reviewable.has(issue.code))
+  return layoutReady && saved && issues.every(issue=>reviewAction(issue)!=='fix')
 }
 export function blockText(block: Block) { return block.sentences.flatMap(sentence=>sentence.spans.map(span=>span.text)).join('') }
 export function newBlock(sample?: Block): Block {

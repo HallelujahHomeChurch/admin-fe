@@ -12,6 +12,7 @@ const pending=(state:OnlineBulletinState|null)=>['queued','converting','validati
 export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourcePage}:{state:OnlineBulletinState;disabled:boolean;onQueue:(target:OnlineBulletinState|null)=>Promise<unknown>;onSelect?:(id:string,sentenceId?:string,blockId?:string)=>void;onSourcePage?:(page:number)=>void}) {
   const {cmsApi}=useAuth(),c=useOnlineCopy()
   const [target,setTarget]=useState<OnlineBulletinState|null>(null),[loaded,setLoaded]=useState(false),[error,setError]=useState(false),[timedOut,setTimedOut]=useState(false),[retry,setRetry]=useState(0),[working,setWorking]=useState(false)
+  const [queueError,setQueueError]=useState(false)
   const lock=useRef(false)
   const sourceReady=Boolean(state.publishedRevision)
   useEffect(()=>{
@@ -29,16 +30,21 @@ export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourc
   },[cmsApi.onlineBulletins,state.issueId,state.version,state.canonicalVersion,sourceReady,retry])
   async function queue(){
     if(lock.current)return
-    lock.current=true;setWorking(true)
-    try{await onQueue(target)}finally{lock.current=false;setWorking(false);setRetry(value=>value+1)}
+    lock.current=true;setWorking(true);setQueueError(false)
+    try{await onQueue(target);setRetry(value=>value+1)}catch{setQueueError(true)}finally{lock.current=false;setWorking(false)}
   }
   const failed=target?.conversion?.status==='failed'
   const layoutFailed=target?.conversion?.status==='review_ready'&&target.layout?.status==='failed'&&!target.derivation?.stale&&!target.incomingRevision
   const legacyIncoming=Boolean(target?.incomingRevision)
   const recovery=timedOut&&sourceReady&&!pending(target)&&(!target?.local||target.derivation?.stale)
-  const status=!loaded?c.loading:!sourceReady?c.waitingTraditional:pending(target)?c.converting:failed||layoutFailed?c.conversionFailed:recovery?c.updateSimplified:!target?.local||target.derivation?.stale?c.automaticSimplified:target.publishedRevision===target.local.revision?c.published:c.simplifiedReady
+  const currentPublished=loaded&&!error&&sourceReady&&Boolean(target?.publishedRevision)&&target?.publishedRevision===target?.local?.revision&&!target?.derivation?.stale&&target?.derivation?.sourceRevision===state.publishedRevision&&!pending(target)&&!failed&&!layoutFailed
+  const olderPublished=loaded&&!error&&Boolean(target?.publishedRevision)&&!currentPublished
+  const status=!loaded?c.loading:!sourceReady?c.waitingTraditional:pending(target)?c.converting:failed||layoutFailed?c.conversionFailed:recovery?c.updateSimplified:!target?.local||target.derivation?.stale?c.automaticSimplified:currentPublished?c.published:olderPublished?c.languageIncomplete:c.simplifiedReady
   return <section className="online-conversion" aria-label={c.simplified}>
+    <dl className="online-language-status"><div><dt>{c.traditional}</dt><dd>{sourceReady?<>{c.published} · v{state.publishedRevision}</>:c.waitingTraditional}</dd></div><div><dt>{c.simplified}</dt><dd>{!loaded||error?c.loading:currentPublished?<>{c.published} · v{target?.publishedRevision}</>:c.languageIncomplete}</dd></div></dl>
     <div className="online-conversion-summary"><h2>{c.simplified}</h2><p role="status">{status}</p></div>
+    {olderPublished&&<p role="status">{c.olderSimplifiedKept} · v{target?.publishedRevision}</p>}
+    {queueError&&<p role="alert">{c.conversionRetryError}</p>}
     {error?<div role="alert">{c.conversionLoadError}<Button size="sm" variant="outline" onPress={()=>setRetry(value=>value+1)}>{c.retry}</Button></div>:<>
       {timedOut&&pending(target)&&<Button size="sm" variant="outline" onPress={()=>setRetry(value=>value+1)}>{c.retry}</Button>}
       {(failed||layoutFailed||legacyIncoming||recovery)&&<Button size="sm" variant="outline" isDisabled={!loaded||disabled||working||pending(target)||!sourceReady} onPress={()=>void queue()}>{layoutFailed?c.retryLayout:failed?c.retryConversion:c.updateSimplified}</Button>}

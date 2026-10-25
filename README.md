@@ -347,3 +347,25 @@ prove the cause of every observed production reload.
 Issue review distinguishes corrections that cannot be waived from visual checks that staff can accept after comparing the original. Metadata findings show current issue values and open bulletin details; published PDF titles/subtitles are read-only until that edition is unpublished, corrected and republished. Extract the PDF again after a correction. This recovery requires the canonical-metadata extraction refresh in hhc-web-api; old completed evidence must not be reused for changed values.
 
 The review summary shows the next action above the findings. Checkboxes remain temporary until **Confirm reviewed version** persists the exact saved, layout-validated revision. Editing content requires another review. Confirmed checks remain checked and read-only; online publication is still a separate action requiring a matching published PDF and publication permission. Unknown and hard findings remain fail-closed.
+
+## Guided online bulletin production
+
+Online editing now groups work into actual corrections, permitted PDF comparison
+and informational findings. Staff can restore allowed source text/images from an
+exact saved extraction, choose its section/reading position, provide image alt
+text and revalidate a new draft. Missing image bytes keep authoring available for
+removal; publication is still a server decision against the matching saved proof.
+Successful correction returns to the affected online preview and review task.
+
+Review choices survive browser navigation only for their exact account, issue,
+source/canonical/local revision and layout evidence. Server confirmation remains
+required. Zero-finding drafts direct staff to check/confirm the saved preview,
+without inventing a checkbox task. Traditional and Simplified status/retry stay
+separate; failures retain existing publications and report an older Simplified
+edition honestly.
+
+This is a dependent source PR: publish the reviewed shared UI/SDK through its
+normal authorized workflow, then pin actual registry versions/locks here before
+merge. Packed local candidates and mock smoke are development evidence only.
+Previous-issue, held-out source, independent staff and real-device acceptance are
+separate gates; no production data or publication changes are included.

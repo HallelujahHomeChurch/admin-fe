@@ -1,9 +1,34 @@
 import {fireEvent,render,screen} from '@testing-library/react'
+import {useState} from 'react'
 import {expect,it,vi} from 'vitest'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {newBlock,reviewKey,type ReviewIssue} from './online-content'
 import {ReviewIssueList} from './ReviewIssueList'
+
+it('guides required corrections first without turning them into acceptance tasks',()=>{
+  const onMetadata=vi.fn()
+  render(<LocaleProvider><ReviewIssueList guided issues={[{code:'unknown_font_role',sourcePage:2,blocking:true},{code:'canonical_source_mismatch',sourcePage:1,blocking:true}]} accepted={new Set()} onAccept={vi.fn()} onMetadata={onMetadata} disabled={false}/></LocaleProvider>)
+  const tasks=screen.getByRole('navigation',{name:'Issues to resolve'})
+  expect(tasks.querySelector('[aria-current="step"]')).toHaveTextContent('Must fix')
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'Edit bulletin details'}))
+  expect(onMetadata).toHaveBeenCalledOnce()
+})
+
+it('moves to the next unreviewed task and aligns its source after acceptance',()=>{
+  const onSourcePage=vi.fn()
+  function Controlled(){
+    const [accepted,onAccept]=useState(new Set<string>())
+    return <ReviewIssueList guided issues={[{code:'unknown_font_role',sourcePage:2,blocking:true},{code:'unknown_font_role',sourcePage:9,blocking:true}]} accepted={accepted} onAccept={onAccept} onSourcePage={onSourcePage} disabled={false}/>
+  }
+  render(<LocaleProvider><Controlled/></LocaleProvider>)
+  expect(screen.getByRole('heading')).toHaveTextContent('2')
+  fireEvent.click(screen.getByRole('checkbox'))
+  expect(screen.getByRole('heading')).toHaveTextContent('9')
+  expect(screen.getByRole('checkbox')).not.toBeChecked()
+  expect(onSourcePage).toHaveBeenCalledWith(9)
+})
 
 it('routes a canonical mismatch to bulletin details instead of unrelated body editing',()=>{
   const title=newBlock(),paragraph=newBlock();paragraph.sentences[0]!.spans[0]!.text='Unrelated cover content'
@@ -107,7 +132,7 @@ it('shows the affected sentence and source page and keeps distinct paragraph fin
   expect(onSelect).toHaveBeenCalledWith('body',second.sentences[0]!.id,second.id)
 })
 it.each([
-  ['unknown_body_kind','Choose the section type, then save'],
+  ['unknown_body_kind','Locate the content, choose its section type'],
   ['ambiguous_body_heading','Check the title inside the frame'],
   ['ambiguous_inline_speaker','Check the name after'],
   ['unmapped_fixed_template','Check the indicated PDF area'],
@@ -119,6 +144,7 @@ it.each([
   render(<LocaleProvider><ReviewIssueList issues={[{code,componentId:'body',blocking:true}]} accepted={new Set()} onAccept={accept} disabled={false}/></LocaleProvider>)
   expect(screen.getByText(guidance,{exact:false})).toBeVisible()
   expect(accept).not.toHaveBeenCalled()
+  if(code==='unknown_body_kind')expect(screen.queryByText(/does not block publication/)).not.toBeInTheDocument()
   if(code==='fixed_template_source_mismatch')expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
 })
 
@@ -161,4 +187,11 @@ it('identifies a fixed cover layout failure and requires system repair without a
  expect(screen.getByRole('alert')).toHaveTextContent('requires a system correction')
  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
  expect(screen.queryByRole('button',{name:'Locate content'})).not.toBeInTheDocument()
+})
+
+it('shows optional classification as information without an acceptance checkbox or blocking alert',()=>{
+ render(<LocaleProvider><ReviewIssueList guided issues={[{code:'unknown_body_kind',blocking:false}]} accepted={new Set()} onAccept={vi.fn()} disabled={false}/></LocaleProvider>)
+ expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+ expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+ expect(screen.getByText('This does not block publication. No acceptance is needed.')).toBeVisible()
 })
