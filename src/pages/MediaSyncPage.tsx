@@ -34,6 +34,7 @@ import { nextSort, sortTableRows, type SortDirection } from '../lib/table-sort'
 import { useLocale, type AdminMessages } from '../preferences/locale-context'
 import { MediaLibrarySection } from './media-sync/MediaLibrarySection'
 import { SyncStatus } from './media-sync/SyncStatus'
+import { resolveAclSubjectLabels, subjectKey, type SubjectLabel } from './media-sync/acl-subject-labels'
 import { BindingControls } from './media-sync/BindingControls'
 import { MeetingBindings } from './media-sync/MeetingBindings'
 
@@ -41,10 +42,6 @@ type DialogState =
   | { kind: 'create' }
   | { kind: 'rename' | 'binding'; item: MediaSyncManagedCollection }
   | null
-
-function subjectKey(type: 'user' | 'role', id: string) {
-  return `${type}:${id}`
-}
 
 export function MediaSyncPage() {
   const { getAccessToken, refreshAccessToken } = useAuth()
@@ -75,13 +72,21 @@ export function MediaSyncPage() {
   const unsaved = useUnsavedChanges(dialogDirty || Object.values(nestedDirty).some(Boolean))
   const [subjectQuery, setSubjectQuery] = useState('')
   const [subjectSuggestions, setSubjectSuggestions] = useState<MediaSyncAclSubjectPage['subjects']>([])
-  const [subjectLabels, setSubjectLabels] = useState<Record<string, { displayName: string; email?: string }>>({})
+  const [subjectLabels, setSubjectLabels] = useState<Record<string, SubjectLabel>>({})
   const [subjectSearchState, setSubjectSearchState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [subjectSearchOpen, setSubjectSearchOpen] = useState(false)
   const [subjectSearchRetry, setSubjectSearchRetry] = useState(0)
   const [bindingCode, setBindingCode] = useState<{ command: string; expiresAt: string } | null>(null)
   const [issuingCode, setIssuingCode] = useState(false)
-  useEffect(() => { setNestedDirty({}); setDialog(null); setName('') }, [collectionId])
+  const [collectionWritePending, setCollectionWritePending] = useState(false)
+  const collectionWriting = useRef(false)
+  const collectionWriteIntent = useRef<{ signature: string; key: string } | null>(null)
+  const dialogRevision = useRef(0)
+  useEffect(() => {
+    dialogRevision.current++
+    collectionWriteIntent.current = null
+    setNestedDirty({}); setDialog(null); setName('')
+  }, [collectionId, mediaApi])
   const active = useRef(true)
 
   useLayoutEffect(() => {
@@ -124,21 +129,52 @@ export function MediaSyncPage() {
   }
 
   function closeDialog() {
+    dialogRevision.current++
+    collectionWriteIntent.current = null
     setDialog(null)
     setName('')
     setBindingCode(null)
     setActionError(null)
   }
 
+  function openDialog(next: Exclude<DialogState, null>) {
+    dialogRevision.current++
+    collectionWriteIntent.current = null
+    setDialog(next)
+  }
+
+  async function saveCollection() {
+    if (!dialog || dialog.kind === 'binding' || collectionWriting.current || !name.trim()) return
+    const target = dialog
+    const submittedName = name.trim()
+    const signature = JSON.stringify([target.kind, target.kind === 'rename' ? target.item.collection.id : null, submittedName])
+    if (collectionWriteIntent.current?.signature !== signature) collectionWriteIntent.current = { signature, key: newKey() }
+    const key = collectionWriteIntent.current.key
+    const revision = dialogRevision.current
+    collectionWriting.current = true
+    setCollectionWritePending(true)
+    setActionError(null)
+    try {
+      if (target.kind === 'create') await mediaApi.createCollection(submittedName, key)
+      else await mediaApi.renameCollection(target.item.collection.id, submittedName, key)
+      if (!active.current || revision !== dialogRevision.current) return
+      if (await load('action') && active.current && revision === dialogRevision.current) closeDialog()
+    } catch {
+      if (active.current && revision === dialogRevision.current) setActionError(messages.saveMediaSyncError)
+    } finally {
+      collectionWriting.current = false
+      if (active.current) setCollectionWritePending(false)
+    }
+  }
+
   async function mutate(
     operation: () => Promise<unknown>,
-    options: { closeDialog?: boolean; after?: () => void } = {},
+    options: { after?: () => void } = {},
   ) {
     setActionError(null)
     try {
       await operation()
       if (await load('action')) {
-        if (options.closeDialog !== false) closeDialog()
         options.after?.()
       }
     } catch (cause) {
@@ -217,29 +253,9 @@ export function MediaSyncPage() {
       return { type: key.slice(0, separator) as 'user' | 'role', id: key.slice(separator + 1) }
     })
     const controller = new AbortController()
-    void Promise.all(
-      activeSubjects.map((subject) =>
-        mediaApi.searchAclSubjects(
-          { subjectType: subject.type, query: subject.id, page: 1, perPage: 6 },
-          controller.signal,
-        ),
-      ),
-    ).then((pages) => {
-      if (controller.signal.aborted) return
-      const labels: Record<string, { displayName: string; email?: string }> = {}
-      for (const [index, page] of pages.entries()) {
-        const expected = activeSubjects[index]
-        const subject = page.subjects.find((candidate) =>
-          candidate.type === expected.type && candidate.id === expected.id)
-        if (subject) {
-          labels[subjectKey(subject.type, subject.id)] = {
-            displayName: subject.displayName,
-            ...(subject.type === 'user' && subject.email ? { email: subject.email } : {}),
-          }
-        }
-      }
-      setSubjectLabels(labels)
-    }).catch(() => undefined)
+    void resolveAclSubjectLabels(mediaApi, activeSubjects, controller.signal)
+      .then(labels => { if (!controller.signal.aborted) setSubjectLabels(labels) })
+      .catch(() => undefined)
     return () => controller.abort()
   }, [activeSubjectsKey, collectionId, mediaApi])
 
@@ -305,19 +321,18 @@ export function MediaSyncPage() {
               { subjectType: subject.type, subjectId: subject.id },
               newKey(),
             ),
-          { closeDialog: false, after: () => setSubjectQuery('') },
+          { after: () => setSubjectQuery('') },
         )
       }
       onDelete={(item) =>
         void mutate(() => mediaApi.deleteCollection(item.collection.id, newKey()), {
-          closeDialog: false,
           after: () => navigate('/operations/media-sync'),
         })
       }
-      onIssueCode={(item) => setDialog({ kind: 'binding', item })}
+      onIssueCode={(item) => openDialog({ kind: 'binding', item })}
       onRename={(item) => {
         setName(item.collection.name)
-        setDialog({ kind: 'rename', item })
+        openDialog({ kind: 'rename', item })
       }}
       onRetentionChange={(saved) => {
         setCollections((current) => current.map((candidate) => candidate.collection.id === saved.id
@@ -325,9 +340,7 @@ export function MediaSyncPage() {
           : candidate))
       }}
       onRevokeAcl={(item, aclId) =>
-        void mutate(() => mediaApi.revokeAcl(item.collection.id, aclId, newKey()), {
-          closeDialog: false,
-        })
+        void mutate(() => mediaApi.revokeAcl(item.collection.id, aclId, newKey()))
       }
       onRetry={() => void load()}
       onRetrySubjectSearch={() => setSubjectSearchRetry((value) => value + 1)}
@@ -344,7 +357,7 @@ export function MediaSyncPage() {
       locale={locale}
       loading={loading}
       messages={messages}
-      onCreate={() => setDialog({ kind: 'create' })}
+      onCreate={() => openDialog({ kind: 'create' })}
       onManage={(item) => {
         void load().then((loaded) => {
           if (active.current && loaded) navigate(`/operations/media-sync/${encodeURIComponent(item.collection.id)}`)
@@ -363,6 +376,7 @@ export function MediaSyncPage() {
         bindingCode={bindingCode}
         dialog={dialog}
         issuingCode={issuingCode}
+        collectionWritePending={collectionWritePending}
         messages={messages}
         name={name}
         onClose={() => unsaved.confirmDiscard(closeDialog, dialogDirty)}
@@ -371,11 +385,9 @@ export function MediaSyncPage() {
             ?.writeText(value)
             .then(() => toast.add({ message: messages.bindingCodeCopied, tone: 'success' }))
         }
-        onCreate={() => void mutate(() => mediaApi.createCollection(name.trim(), newKey()))}
+        onCreate={() => void saveCollection()}
         onIssueCode={(item) => void issueCode(item)}
-        onRename={(item) =>
-          void mutate(() => mediaApi.renameCollection(item.collection.id, name.trim(), newKey()))
-        }
+        onRename={() => void saveCollection()}
         onSetName={setName}
       />
     </>
@@ -521,7 +533,7 @@ type MediaSyncDetailProps = {
   mediaApi: MediaSyncApi
   subjectQuery: string
   subjectItems: SearchableSelectItem[]
-  subjectLabels: Record<string, { displayName: string; email?: string }>
+  subjectLabels: Record<string, SubjectLabel>
   subjectSearchState: 'idle' | 'loading' | 'ready' | 'error'
   onAddAcl: (item: MediaSyncManagedCollection, subject: MediaSyncAclSubjectPage['subjects'][number]) => void
   onDelete: (item: MediaSyncManagedCollection) => void
@@ -860,6 +872,7 @@ type MediaSyncDialogProps = {
   bindingCode: { command: string; expiresAt: string } | null
   dialog: DialogState
   issuingCode: boolean
+  collectionWritePending: boolean
   messages: AdminMessages
   name: string
   onClose: () => void
@@ -875,6 +888,7 @@ function MediaSyncDialog({
   bindingCode,
   dialog,
   issuingCode,
+  collectionWritePending,
   messages,
   name,
   onClose,
@@ -918,7 +932,7 @@ function MediaSyncDialog({
                     else onRename(item!)
                   }}
                 >
-                  <TextField isRequired value={name} onChange={onSetName}>
+                  <TextField isRequired isDisabled={collectionWritePending} value={name} onChange={onSetName}>
                     <Label>{messages.mediaCollectionName}</Label>
                     <Input autoFocus maxLength={120} />
                   </TextField>
@@ -926,7 +940,7 @@ function MediaSyncDialog({
                     <Button variant="ghost" onPress={onClose}>
                       {messages.cancel}
                     </Button>
-                    <Button type="submit"><Save size={16} aria-hidden="true" />{messages.save}</Button>
+                    <Button type="submit" isPending={collectionWritePending} isDisabled={collectionWritePending}><Save size={16} aria-hidden="true" />{messages.save}</Button>
                   </Modal.Footer>
                 </Form>
               ) : bindingCode ? (
