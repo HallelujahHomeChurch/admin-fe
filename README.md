@@ -135,6 +135,10 @@ rotation are documented in [Service account operations](docs/service-accounts.md
 `/content/legal/common` captures all five published public privacy/terms
 translations into a versioned immutable publication. Edit common copy through
 the existing CMS pages first, then capture and save the reviewed pair.
+The legal page editor can translate the current Traditional Chinese draft into
+the selected language before or after saving. It replaces that language's
+document with the source's current section structure, including removals, and
+requires a separate draft save. Translation never publishes either document.
 `/content/legal/verified-member` reuses the legal editor for private supplements;
 its drafts and publications never enter public projections. Permissions remain
 `cms:pages:read`, `cms:pages:write`, and `cms:pages:publish`. Publication requires a

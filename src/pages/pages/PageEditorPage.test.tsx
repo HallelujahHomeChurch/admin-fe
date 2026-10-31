@@ -441,17 +441,78 @@ describe('PageEditorPage', () => {
     expect(api.updatePage).not.toHaveBeenCalled()
   })
 
-  it('translates only the changed source paragraph into the selected locale', async () => {
+  it('translates a saved legal page, replaces stale target structure and waits for an explicit save', async () => {
     const item = pageItem('privacy-policy')
+    const target = item.translations.find((t) => t.locale === 'zh-Hans')!.bodyJson!
+    if (!('template' in target) || target.template !== 'legal.v1') throw new Error('Expected legal content')
+    target.data.sections.push({ title: 'Removed clause', body: ['Obsolete translation'] })
     renderEditor(item)
     const source = await screen.findByRole('group', { name: '繁中' })
-    await userEvent.clear(within(source).getAllByLabelText('Paragraph 1')[0])
-    await userEvent.type(within(source).getAllByLabelText('Paragraph 1')[0], 'Changed paragraph')
+    api.previewContentTranslation.mockResolvedValue({ sourceVersion: item.version, targetLocale: 'zh-Hans', translation: {
+      heroTitle: '隐私权', heroSubtitle: '法律说明', updatedAtLabel: '更新日期', updatedAt: '2026-08-28', intro: '简介',
+      'sections.0.title': '第一节', 'sections.0.body.0': '已翻译段落', 'sections.0.body.1': '第二段',
+      'sections.1.title': '第二节', 'sections.1.body.0': '第三段',
+    } })
 
+    expect(screen.getByRole('button', { name: 'Translate' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
 
-    await waitFor(() => expect(api.previewContentTranslation).toHaveBeenCalledWith('pages', item.id, item.version, 'zh-Hans', true, { 'sections.0.body.0': 'Changed paragraph' }))
-    expect(within(await screen.findByRole('group', { name: '簡中' })).getAllByLabelText('Paragraph 1')[0]).toHaveValue('已翻譯段落')
+    await waitFor(() => expect(api.previewContentTranslation).toHaveBeenCalledWith('pages', item.id, item.version, 'zh-Hans', true, {
+      heroTitle: 'Privacy policy', heroSubtitle: 'Legal subtitle', updatedAtLabel: 'Updated', updatedAt: '2026-08-28', intro: 'Legal intro',
+      'sections.0.title': 'First section', 'sections.0.body.0': 'First paragraph', 'sections.0.body.1': 'Second paragraph',
+      'sections.1.title': 'Second section', 'sections.1.body.0': 'Third paragraph',
+    }))
+    const translated = await screen.findByRole('group', { name: '簡中' })
+    await waitFor(() => expect(within(translated).getAllByLabelText('Paragraph 1')[0]).toHaveValue('已翻译段落'))
+    expect(within(translated).getAllByRole('group', { name: /Legal section/ })).toHaveLength(2)
+    expect(screen.queryByDisplayValue('Obsolete translation')).not.toBeInTheDocument()
+    expect(within(source).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
+    expect(api.updatePage).not.toHaveBeenCalled()
+    expect(api.publishContent).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(api.updatePage).toHaveBeenCalled())
+    const saved = api.updatePage.mock.calls[0][2]
+    expect(saved.translations.find((t: {locale: string}) => t.locale === 'zh-Hant').bodyJson).toEqual(legalContent)
+    expect(saved.translations.find((t: {locale: string}) => t.locale === 'en').bodyJson).toEqual(legalContent)
+  })
+
+  it('keeps the existing translation after an incomplete or stale preview', async () => {
+    const item = pageItem('privacy-policy')
+    renderEditor(item)
+    await screen.findByRole('group', { name: '繁中' })
+    await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('incomplete')
+    expect(within(screen.getByRole('group', { name: '簡中' })).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
+    expect(api.updatePage).not.toHaveBeenCalled()
+    api.previewContentTranslation.mockResolvedValue({ sourceVersion: item.version - 1, targetLocale: 'zh-Hans', translation: {} })
+    await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('source'))
+    expect(within(screen.getByRole('group', { name: '簡中' })).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
+  })
+
+  it('does not offer translation writes to a read-only viewer', async () => {
+    renderEditor(pageItem('privacy-policy'), ['cms:pages:read'])
+    expect(await screen.findByRole('button', { name: 'Translate' })).toBeDisabled()
+    expect(api.previewContentTranslation).not.toHaveBeenCalled()
+  })
+
+  it('locks edits and publication while translating and preserves corrections on failure', async () => {
+    renderEditor(pageItem('privacy-policy'))
+    const source = await screen.findByRole('group', { name: '繁中' })
+    const paragraph = within(source).getAllByLabelText('Paragraph 1')[0]
+    fireEvent.change(paragraph, { target: { value: 'Unsaved source correction' } })
+    let rejectPreview!: (error: Error) => void
+    api.previewContentTranslation.mockReturnValue(new Promise((_resolve, reject) => { rejectPreview = reject }))
+    await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
+    expect(paragraph).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
+    rejectPreview(new Error('Translation service unavailable'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Translation service unavailable')
+    expect(paragraph).toBeEnabled()
+    expect(paragraph).toHaveValue('Unsaved source correction')
+    expect(api.updatePage).not.toHaveBeenCalled()
+    expect(api.publishContent).not.toHaveBeenCalled()
   })
 
   it('validates, crops, uploads, retries status, and preserves dirty Home fields across the returned version', async () => {

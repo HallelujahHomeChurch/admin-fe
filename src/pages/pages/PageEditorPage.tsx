@@ -72,7 +72,7 @@ export function PageEditorPage() {
     if (!pageId) return
     const controller = new AbortController()
     const sequence = ++loadSequence.current
-    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setSelectedLocale('zh-Hans'); setBannerStatus(undefined); setGroupLoading(true); setGroupReady(false); setLoading(true)
+    setItem(null); setDraft(null); setBaseline(null); setError(null); setRevisions([]); setLoadingRevisions(false); setPending(false); setTranslating(false); setSelectedLocale('zh-Hans'); setBannerStatus(undefined); setGroupLoading(true); setGroupReady(false); setLoading(true)
     void cmsApi.getContent('pages', pageId, controller.signal).then((next) => {
       if (!controller.signal.aborted && sequence === loadSequence.current) replaceItem(next)
     }).catch((nextError) => {
@@ -205,26 +205,27 @@ export function PageEditorPage() {
   const sourceTranslation = draft?.translations.find((current) => current.locale === 'zh-Hant')
   const translation = draft?.translations.find((current) => current.locale === selectedLocale)
   const updateContent = (locale: ContentLocale, bodyJson: PageBody) => setDraft((current) => current ? { ...current, translations: current.translations.map((value) => value.locale === locale ? { ...value, bodyJson } : value) } as PageWriteInput : current)
-  const translateLegalDiff = async () => {
-    if (!item || !draft || draft.pageTemplate !== 'legal.v1' || !baseline || baseline.pageTemplate !== 'legal.v1' || selectedLocale === 'zh-Hant') return
+  const translateLegal = async () => {
+    if (!canEdit || pending || translating || !item || !draft || draft.pageTemplate !== 'legal.v1' || selectedLocale === 'zh-Hant') return
     const source = draft.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson
-    const saved = baseline.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson
-    const fields = legalTranslationFields(saved, source)
+    const fields = legalTranslationFields(source)
     if (Object.keys(fields).length === 0) return
+    const sequence = loadSequence.current
     setTranslating(true); setError(null)
     try {
       const preview = await cmsApi.previewContentTranslation('pages', item.id, item.version, selectedLocale, true, fields)
+      if (sequence !== loadSequence.current) return
       if (preview.sourceVersion !== item.version) throw new Error(messages.translationSourceChanged)
-      setDraft((current) => current?.pageTemplate === 'legal.v1' ? { ...current, translations: current.translations.map((translation) => translation.locale === selectedLocale ? { ...translation, bodyJson: applyLegalTranslation(translation.bodyJson, preview.translation) } : translation) } : current)
-    } catch (nextError) { setError(errorMessage(nextError, messages.translationPreviewError)) }
-    finally { setTranslating(false) }
+      const translated = applyLegalTranslation(source, preview.translation)
+      setDraft((current) => current?.pageTemplate === 'legal.v1' ? { ...current, translations: current.translations.map((translation) => translation.locale === selectedLocale ? { ...translation, bodyJson: translated } : translation) } : current)
+    } catch (nextError) { if (sequence === loadSequence.current) setError(errorMessage(nextError, messages.translationPreviewError)) }
+    finally { if (sequence === loadSequence.current) setTranslating(false) }
   }
 
   if (loading) return <p>{messages.loadingContent}</p>
   if (!item || !draft || !sourceTranslation || !translation) return <div className="error-notice" role="alert">{error ?? messages.loadContentItemError.replace('{module}', messages.pages)}</div>
 
   const title = fixedPageTitle(item, messages)
-  const legalFields = draft.pageTemplate === 'legal.v1' && baseline?.pageTemplate === 'legal.v1' ? legalTranslationFields(baseline.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson, draft.translations.find((translation) => translation.locale === 'zh-Hant')!.bodyJson) : {}
   const localeLabels = { 'zh-Hant': '繁中', 'zh-Hans': '簡中', en: 'EN', ja: '日本語', ko: '한국어' } as const
   const localeItems = contentLocales.filter((locale) => locale !== 'zh-Hant').map((locale) => ({ id: locale, label: localeLabels[locale] }))
   const outline = outlineItems(draft, sourceTranslation.bodyJson, messages)
@@ -241,11 +242,11 @@ export function PageEditorPage() {
       <div className="editor-title-group"><h1>{title}</h1><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></div>
       <div className="locale-comparison-selector"><LocaleTabs label={messages.contentLocale} items={localeItems} selectedKey={selectedLocale} onSelectionChange={(key) => setSelectedLocale(key as ContentLocale)} /></div>
       <div className="editor-header-actions">
-        {draft.pageTemplate === 'legal.v1' ? <Button type="button" variant="secondary" isDisabled={translating || selectedLocale === 'zh-Hant' || Object.keys(legalFields).length === 0} onPress={() => void translateLegalDiff()}>{messages.translateLocale.replace('{language}', '')}</Button> : null}
-        <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions} type="button" variant="ghost" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{loadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canEdit ? <Button aria-label={`Restore revision ${revision.version}`} variant="secondary" isDisabled={pending || isDirty} onPress={() => void restore(revision.version)}>{messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog>
-        {canEdit ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="page-editor-form" isDisabled={pending || !isDirty}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
-        {canPublish && !isLegacyHome && !isPublicationPending(item.status) && item.status !== 'published' ? <AlertDialog trigger={<Button aria-label={messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={pending || isDirty || !publishReady}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button>} title={item.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={groupDescription} confirmLabel={item.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
-        {canPublish && !isLegacyHome && item.isPublished && !isPublicationPending(item.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={pending || isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
+        {draft.pageTemplate === 'legal.v1' ? <Button type="button" variant="secondary" isDisabled={!canEdit || pending || translating || selectedLocale === 'zh-Hant'} onPress={() => void translateLegal()}>{messages.translateLocale.replace('{language}', '')}</Button> : null}
+        <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions} type="button" variant="ghost" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{loadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canEdit ? <Button aria-label={`Restore revision ${revision.version}`} variant="secondary" isDisabled={pending || translating || isDirty} onPress={() => void restore(revision.version)}>{messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog>
+        {canEdit ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="page-editor-form" isDisabled={pending || translating || !isDirty}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
+        {canPublish && !isLegacyHome && !isPublicationPending(item.status) && item.status !== 'published' ? <AlertDialog trigger={<Button aria-label={messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={pending || translating || isDirty || !publishReady}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button>} title={item.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={groupDescription} confirmLabel={item.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
+        {canPublish && !isLegacyHome && item.isPublished && !isPublicationPending(item.status) ? <AlertDialog trigger={<Button aria-label={messages.unpublish} className="mobile-icon-action" type="button" variant="danger" isDisabled={pending || translating || isDirty}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button>} title={messages.unpublishLiveTitle} description={messages.unpublishLiveDescription} confirmLabel={messages.unpublish} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => changePublication('unpublish')} /> : null}
       </div>
     </header>
     {error ? <div className="error-notice" role="alert">{error}</div> : null}
@@ -254,7 +255,7 @@ export function PageEditorPage() {
     <div className="fixed-editor-body">
       <EditorOutline items={outline} />
       <form id="page-editor-form" className="fixed-editor-content" onSubmit={(event) => void save(event)}>
-        <fieldset disabled={!canEdit || pending}>
+        <fieldset disabled={!canEdit || pending || translating}>
           <div aria-labelledby={localeTabID(selectedLocale)} id={localePanelID(selectedLocale)} role="tabpanel">
             <TemplateFields sourceValue={sourceTranslation.bodyJson} value={translation.bodyJson} draft={draft} locale={selectedLocale} sourceLabel={localeLabels['zh-Hant']} targetLabel={localeLabels[selectedLocale]} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={item.version} uploadingBanner={uploadingBanner} canUpload={canUpload} groupContent={groupContent} onSourceChange={(value) => updateContent('zh-Hant', value)} onChange={(value) => updateContent(selectedLocale, value)} onDraftChange={setDraft} onUploadBanner={uploadBanner} onRetryBanner={retryBanner} onError={setError} />
           </div>
