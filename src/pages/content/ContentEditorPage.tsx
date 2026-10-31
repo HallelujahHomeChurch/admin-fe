@@ -1,3 +1,4 @@
+import { translationErrorMessage } from '../../lib/translation-previews'
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Field, ProgressBar, StatusBadge, Tabs, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, ExternalLink, LoaderCircle, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -677,16 +678,6 @@ function applyContentPreview(module: GenericContentModule, draft: Draft, preview
   return { ...draft, translations: draft.translations.map((value) => value.locale === preview.targetLocale ? { ...value, ...allowed } : value) }
 }
 function translationRetryAfter(error: unknown) { return error instanceof CmsApiError && 'retryAfterSeconds' in error && typeof error.retryAfterSeconds === 'number' ? Math.max(0, Math.ceil(error.retryAfterSeconds)) : 0 }
-function translationErrorMessage(error: unknown, messages: ReturnType<typeof useLocale>['messages']) {
-  if (!(error instanceof CmsApiError)) return messages.translationPreviewError
-  if (error.code === 'translation_content_filtered') return messages.translationContentFiltered
-  if (error.status === 412) return messages.translationSourceChanged
-  if (error.status === 429) return messages.translationRateLimited
-  if (error.status === 503 && error.code === 'translation_disabled') return messages.translationUnavailable
-  if (error.status === 504) return messages.translationTimeout
-  if (error.status === 502 || error.status === 503) return messages.translationProviderError
-  return messages.translationPreviewError
-}
 function contentStatusLabel(status: ContentStatus, messages: ReturnType<typeof useLocale>['messages']) { return { draft: messages.draftStatus, publishing: messages.publishingStatus, published: messages.publishedStatus, publish_failed: messages.publishFailedStatus, unpublishing: messages.unpublishingStatus, unpublish_failed: messages.unpublishFailedStatus, unpublished: messages.unpublishedStatus, pending_removal: messages.pendingRemovalStatus }[status] }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
 async function sha256(file: File) { const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('') }

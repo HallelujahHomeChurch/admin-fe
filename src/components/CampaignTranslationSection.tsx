@@ -1,3 +1,4 @@
+import { translationErrorMessage } from '../lib/translation-previews'
 import { AlertDialog, Button, Field, Select, StatusBadge, Tabs } from '@hallelujahhomechurch/ui'
 import { LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -59,7 +60,7 @@ export function CampaignTranslationSection({
       if (error instanceof CmsApiError && error.status === 412) setStale(true)
       const retryAfter = error instanceof CmsApiError && 'retryAfterSeconds' in error && typeof error.retryAfterSeconds === 'number' ? Math.ceil(error.retryAfterSeconds) : 0
       if (retryAfter > 0) setCooldownSeconds(retryAfter)
-      setStates((values) => ({ ...values, [locale]: { status: 'error', message: translationError(error, messages), replaceExisting, retryable: !(error instanceof CmsApiError && error.code === 'translation_content_filtered') } }))
+      setStates((values) => ({ ...values, [locale]: { status: 'error', message: translationErrorMessage(error, messages), replaceExisting, retryable: !(error instanceof CmsApiError && error.code === 'translation_content_filtered') } }))
     }
   }
 
@@ -115,13 +116,3 @@ function hasText(value?: CampaignTranslation) { return Boolean(value?.subject.tr
 function localeLabel(locale: ContentLocale) { return localeMetadata.find((item) => item.code === locale)!.nativeLabel }
 function actionLabel(messages: ReturnType<typeof useLocale>['messages'], loading: boolean, seconds: number) { return loading ? messages.generatingTranslations : seconds > 0 ? formatMessage(messages.translationRetryAfter, { seconds: String(seconds) }) : messages.generateMissingTranslations }
 function formatMessage(template: string, values: Record<string, string>) { return Object.entries(values).reduce((message, [key, value]) => message.replace(`{${key}}`, value), template) }
-function translationError(error: unknown, messages: ReturnType<typeof useLocale>['messages']) {
-  if (!(error instanceof CmsApiError)) return messages.translationPreviewError
-  if (error.code === 'translation_content_filtered') return messages.translationContentFiltered
-  if (error.status === 412) return messages.translationSourceChanged
-  if (error.status === 429) return messages.translationRateLimited
-  if (error.status === 503 && error.code === 'translation_disabled') return messages.translationUnavailable
-  if (error.status === 504) return messages.translationTimeout
-  if (error.status === 502 || error.status === 503) return messages.translationProviderError
-  return messages.translationPreviewError
-}

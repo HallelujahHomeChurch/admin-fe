@@ -7,6 +7,8 @@ import { useAuth } from '../../auth/auth-context'
 import { LocaleTabs } from '../../components/LocaleTabs'
 import { hasPermission } from '../../lib/access-control'
 import { startBoundedPolling } from '../../lib/bounded-polling'
+import { translationErrorMessage } from '../../lib/translation-previews'
+import { CmsApiError } from '../../lib/cms-api'
 import type { AssetStatus, ContentItem, ContentRevision, HomePageWriteInputV2, PageWriteInput } from '../../lib/cms-api'
 import { useLocale } from '../../preferences/locale-context'
 import { contentLocales, type ContentLocale } from '../../preferences/preferences'
@@ -218,7 +220,8 @@ export function PageEditorPage() {
       if (preview.sourceVersion !== item.version) throw new Error(messages.translationSourceChanged)
       const translated = applyLegalTranslation(source, preview.translation)
       setDraft((current) => current?.pageTemplate === 'legal.v1' ? { ...current, translations: current.translations.map((translation) => translation.locale === selectedLocale ? { ...translation, bodyJson: translated } : translation) } : current)
-    } catch (nextError) { if (sequence === loadSequence.current) setError(errorMessage(nextError, messages.translationPreviewError)) }
+      toast.add({ message: `${localeLabels[selectedLocale]} · ${messages.generatedPreviewNotSaved}`, tone: 'success' })
+    } catch (nextError) { if (sequence === loadSequence.current) setError(nextError instanceof CmsApiError ? translationErrorMessage(nextError, messages) : errorMessage(nextError, messages.translationPreviewError)) }
     finally { if (sequence === loadSequence.current) setTranslating(false) }
   }
 
@@ -242,7 +245,7 @@ export function PageEditorPage() {
       <div className="editor-title-group"><h1>{title}</h1><StatusBadge tone={item.isPublished ? 'success' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></div>
       <div className="locale-comparison-selector"><LocaleTabs label={messages.contentLocale} items={localeItems} selectedKey={selectedLocale} onSelectionChange={(key) => setSelectedLocale(key as ContentLocale)} /></div>
       <div className="editor-header-actions">
-        {draft.pageTemplate === 'legal.v1' ? <Button type="button" variant="secondary" isDisabled={!canEdit || pending || translating || selectedLocale === 'zh-Hant'} onPress={() => void translateLegal()}>{messages.translateLocale.replace('{language}', '')}</Button> : null}
+        {draft.pageTemplate === 'legal.v1' ? <Button type="button" variant="secondary" isDisabled={!canEdit || pending || translating || selectedLocale === 'zh-Hant'} onPress={() => void translateLegal()}>{translating ? messages.generatingTranslations : messages.translateLocale.replace('{language}', '')}</Button> : null}
         <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions} type="button" variant="ghost" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{loadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{canEdit ? <Button aria-label={`Restore revision ${revision.version}`} variant="secondary" isDisabled={pending || translating || isDirty} onPress={() => void restore(revision.version)}>{messages.restore}</Button> : null}</div>) : <p>{messages.noRevisions}</p>}</Dialog>
         {canEdit ? <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="page-editor-form" isDisabled={pending || translating || !isDirty}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
         {canPublish && !isLegacyHome && !isPublicationPending(item.status) && item.status !== 'published' ? <AlertDialog trigger={<Button aria-label={messages.publish} className="mobile-icon-action" type="button" variant="secondary" isDisabled={pending || translating || isDirty || !publishReady}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button>} title={item.isPublished ? messages.publishChangesTitle : messages.publishContentTitle} description={groupDescription} confirmLabel={item.isPublished ? messages.publishChanges : messages.publish} cancelLabel={messages.cancel} onConfirm={() => changePublication('publish')} /> : null}
