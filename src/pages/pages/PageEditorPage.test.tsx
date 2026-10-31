@@ -94,6 +94,11 @@ function childItem(module: 'history' | 'videos', overrides: Partial<ContentItem>
   } as ContentItem
 }
 
+// Legal fields render as source/target rows, so each locale has one group per row.
+function localeFields(locale: string, label: string) {
+  return screen.getAllByRole('group', { name: locale }).flatMap((group) => within(group).queryAllByLabelText(label))
+}
+
 const api = {
   getContent: vi.fn(), updatePage: vi.fn(), publishContent: vi.fn(), unpublishContent: vi.fn(), previewContentTranslation: vi.fn(),
   listContent: vi.fn(),
@@ -344,28 +349,74 @@ describe('PageEditorPage', () => {
     expect(screen.getByDisplayValue('Second source card')).toBeInTheDocument()
   })
 
+  it('pairs every Legal source field with its translation so structure controls never offset the target column', async () => {
+    renderEditor(pageItem('privacy-policy'))
+
+    const sources = await screen.findAllByRole('group', { name: '繁中' })
+    const targets = screen.getAllByRole('group', { name: '簡中' })
+    expect(sources).toHaveLength(targets.length)
+    sources.forEach((source, index) => expect(source.parentElement).toBe(targets[index].parentElement))
+    for (const name of [/^Remove/, 'Add paragraph', 'Add section']) {
+      for (const button of screen.getAllByRole('button', { name })) expect(button.closest('[aria-label="繁中"], [aria-label="簡中"]')).toBeNull()
+    }
+    const [sourceParagraph, targetParagraph] = within(screen.getAllByRole('group', { name: /Legal section/ })[0]).getAllByLabelText('Paragraph 2')
+    expect(sourceParagraph.closest('.translation-field-pair')).toBe(targetParagraph.closest('.translation-field-pair'))
+  })
+
+  it('keeps a stale Legal translation structure visible, aligned and editable', async () => {
+    const item = pageItem('privacy-policy')
+    const target = item.translations.find((t) => t.locale === 'zh-Hans')!.bodyJson!
+    if (!('template' in target) || target.template !== 'legal.v1') throw new Error('Expected legal content')
+    target.data.sections[0].body = ['Only target paragraph']
+    target.data.sections.push({ title: 'Removed clause', body: ['Obsolete translation'] })
+    renderEditor(item)
+
+    await screen.findAllByRole('group', { name: '繁中' })
+    const sections = screen.getAllByRole('group', { name: /Legal section/ })
+    expect(sections).toHaveLength(3)
+    expect(within(sections[2]).getAllByLabelText('Section title').map((field) => (field as HTMLInputElement).value)).toEqual(['', 'Removed clause'])
+    expect(screen.getByDisplayValue('Obsolete translation')).toBeInTheDocument()
+    const [sourceParagraph, targetParagraph] = within(sections[0]).getAllByLabelText('Paragraph 2')
+    expect(sourceParagraph).toHaveValue('Second paragraph')
+    expect(targetParagraph).toHaveValue('')
+    expect(sourceParagraph.closest('.translation-field-pair')).toBe(targetParagraph.closest('.translation-field-pair'))
+
+    await userEvent.type(targetParagraph, 'New target paragraph')
+    expect(targetParagraph).toHaveValue('New target paragraph')
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(api.updatePage).toHaveBeenCalled())
+    const saved = api.updatePage.mock.calls[0][2]
+    expect(saved.translations.find((t: { locale: string }) => t.locale === 'zh-Hans').bodyJson.data.sections).toEqual([
+      { title: 'First section', body: ['Only target paragraph', 'New target paragraph'] },
+      { title: 'Second section', body: ['Third paragraph'] },
+      { title: 'Removed clause', body: ['Obsolete translation'] },
+    ])
+    expect(saved.translations.find((t: { locale: string }) => t.locale === 'zh-Hant').bodyJson).toEqual(legalContent)
+  })
+
   it('adds paragraphs and confirms removal of a nonempty legal section without corrupting siblings', async () => {
     renderEditor(pageItem('privacy-policy'))
 
-    const target = await screen.findByRole('group', { name: '繁中' })
+    await screen.findAllByRole('group', { name: '繁中' })
     const ids = [...document.querySelectorAll<HTMLElement>('[id]')].map((element) => element.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(within(target).getByLabelText('Page title')).toHaveValue('Privacy policy')
-    expect(within(target).getByRole('heading', { name: 'Page information' })).toBeInTheDocument()
-    const sections = within(target).getAllByRole('group', { name: /Legal section/ })
+    expect(localeFields('繁中', 'Page title')[0]).toHaveValue('Privacy policy')
+    expect(screen.getByRole('heading', { name: 'Page information' })).toBeInTheDocument()
+    const sections = screen.getAllByRole('group', { name: /Legal section/ })
     expect(sections).toHaveLength(2)
-    expect(within(sections[0]).getByDisplayValue('First section')).toHaveAccessibleName('Section title')
+    expect(within(sections[0]).getAllByLabelText('Section title').map((field) => (field as HTMLInputElement).value)).toEqual(['First section', 'First section'])
     expect(within(sections[0]).getByText('Paragraph 1')).toBeInTheDocument()
     const addParagraph = within(sections[0]).getByRole('button', { name: 'Add paragraph' })
     addParagraph.focus()
     await userEvent.keyboard('{Enter}')
-    expect(within(sections[0]).getByLabelText('Paragraph 3')).toBeInTheDocument()
+    expect(within(sections[0]).getAllByLabelText('Paragraph 3')).toHaveLength(2)
+    await waitFor(() => expect(within(sections[0]).getAllByLabelText('Paragraph 3')[0]).toHaveFocus())
 
     const removeParagraph = within(sections[0]).getByRole('button', { name: 'Remove paragraph 1' })
     expect(removeParagraph).toHaveTextContent('Remove')
     removeParagraph.focus()
     await userEvent.keyboard('{Enter}')
-    expect(within(sections[0]).getByLabelText('Paragraph 1')).toHaveValue('Second paragraph')
+    expect(within(sections[0]).getAllByLabelText('Paragraph 1').map((field) => (field as HTMLTextAreaElement).value)).toEqual(['Second paragraph', 'Second paragraph'])
 
     const removeSection = within(sections[0]).getByRole('button', { name: 'Remove section' })
     expect(removeSection).toHaveTextContent('Remove')
@@ -373,23 +424,23 @@ describe('PageEditorPage', () => {
     await userEvent.keyboard('{Enter}')
     expect(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).toBeInTheDocument()
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
-    expect(within(target).getAllByRole('group', { name: /Legal section/ })).toHaveLength(1)
-    expect(within(target).getByLabelText('Section title')).toHaveValue('Second section')
+    expect(screen.getAllByRole('group', { name: /Legal section/ })).toHaveLength(1)
+    expect(screen.getAllByLabelText('Section title').map((field) => (field as HTMLInputElement).value)).toEqual(['Second section', 'Second section'])
     expect(screen.getByRole('link', { name: 'Second section' })).toBeInTheDocument()
-    await userEvent.click(within(target).getByRole('button', { name: 'Remove section' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove section' }))
     await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Remove this nonempty section?' })).getByRole('button', { name: 'Remove' }))
-    expect(within(target).getByRole('button', { name: 'Add section' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add section' })).toBeInTheDocument()
   })
 
   it('updates the Legal outline immediately when a section is renamed', async () => {
     renderEditor(pageItem('privacy-policy'))
-    const target = await screen.findByRole('group', { name: '繁中' })
-    const title = within(target).getAllByLabelText('Section title')[0]
+    await screen.findAllByRole('group', { name: '繁中' })
+    const title = localeFields('繁中', 'Section title')[0]
     await userEvent.clear(title)
     await userEvent.type(title, 'New privacy section')
     await userEvent.click(screen.getByRole('link', { name: 'New privacy section' }))
     expect(screen.getByRole('link', { name: 'New privacy section' })).toHaveAttribute('aria-current', 'location')
-    expect(screen.getByRole('link', { name: 'New privacy section' })).toHaveAttribute('href', '#source-legal-section-0')
+    expect(screen.getByRole('link', { name: 'New privacy section' })).toHaveAttribute('href', '#legal-section-0')
   })
 
   it('uses reduced-motion scrolling and tracks the selected outline item', async () => {
@@ -430,11 +481,12 @@ describe('PageEditorPage', () => {
 
   it('blocks saving empty legal section titles and paragraphs', async () => {
     renderEditor(pageItem('privacy-policy'))
-    const source = await screen.findByRole('group', { name: '繁中' })
-    const target = await screen.findByRole('group', { name: '簡中' })
-    await userEvent.click(within(source).getByRole('button', { name: 'Add section' }))
-    expect(within(target).queryByRole('button', { name: 'Add section' })).not.toBeInTheDocument()
-    expect(within(target).getAllByRole('group', { name: /Legal section/ })).toHaveLength(3)
+    await screen.findAllByRole('group', { name: '繁中' })
+    await userEvent.click(screen.getByRole('button', { name: 'Add section' }))
+    expect(screen.getAllByRole('button', { name: 'Add section' })).toHaveLength(1)
+    const sections = screen.getAllByRole('group', { name: /Legal section/ })
+    expect(sections).toHaveLength(3)
+    expect(within(sections[2]).getAllByLabelText('Section title').map((field) => (field as HTMLInputElement).value)).toEqual(['', ''])
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Every legal section title and paragraph is required.')
@@ -447,7 +499,7 @@ describe('PageEditorPage', () => {
     if (!('template' in target) || target.template !== 'legal.v1') throw new Error('Expected legal content')
     target.data.sections.push({ title: 'Removed clause', body: ['Obsolete translation'] })
     renderEditor(item)
-    const source = await screen.findByRole('group', { name: '繁中' })
+    await screen.findAllByRole('group', { name: '繁中' })
     api.previewContentTranslation.mockResolvedValue({ sourceVersion: item.version, targetLocale: 'zh-Hans', translation: {
       heroTitle: '隐私权', heroSubtitle: '法律说明', updatedAtLabel: '更新日期', updatedAt: '2026-08-28', intro: '简介',
       'sections.0.title': '第一节', 'sections.0.body.0': '已翻译段落', 'sections.0.body.1': '第二段',
@@ -462,11 +514,10 @@ describe('PageEditorPage', () => {
       'sections.0.title': 'First section', 'sections.0.body.0': 'First paragraph', 'sections.0.body.1': 'Second paragraph',
       'sections.1.title': 'Second section', 'sections.1.body.0': 'Third paragraph',
     }))
-    const translated = await screen.findByRole('group', { name: '簡中' })
-    await waitFor(() => expect(within(translated).getAllByLabelText('Paragraph 1')[0]).toHaveValue('已翻译段落'))
-    expect(within(translated).getAllByRole('group', { name: /Legal section/ })).toHaveLength(2)
+    await waitFor(() => expect(localeFields('簡中', 'Paragraph 1')[0]).toHaveValue('已翻译段落'))
+    expect(screen.getAllByRole('group', { name: /Legal section/ })).toHaveLength(2)
     expect(screen.queryByDisplayValue('Obsolete translation')).not.toBeInTheDocument()
-    expect(within(source).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
+    expect(localeFields('繁中', 'Paragraph 1')[0]).toHaveValue('First paragraph')
     expect(api.updatePage).not.toHaveBeenCalled()
     expect(api.publishContent).not.toHaveBeenCalled()
     expect(await screen.findByText('簡中 · AI-generated preview · Not saved')).toBeInTheDocument()
@@ -485,12 +536,12 @@ describe('PageEditorPage', () => {
     [504, 'translation_timeout', 'Translation timed out. Try again.'],
   ])('explains failed translation %s and allows immediate retry without changing the target', async (status, code, message) => {
     renderEditor(pageItem('privacy-policy'))
-    await screen.findByRole('group', { name: '繁中' })
+    await screen.findAllByRole('group', { name: '繁中' })
     api.previewContentTranslation.mockRejectedValue(new CmsApiError(status, code, 'Translation preview unavailable.'))
     await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
     expect(screen.getByRole('button', { name: 'Translate' })).toBeEnabled()
-    expect(within(screen.getByRole('group', { name: '簡中' })).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
+    expect(localeFields('簡中', 'Paragraph 1')[0]).toHaveValue('First paragraph')
     expect(api.updatePage).not.toHaveBeenCalled()
     expect(api.publishContent).not.toHaveBeenCalled()
   })
@@ -498,15 +549,15 @@ describe('PageEditorPage', () => {
   it('keeps the existing translation after an incomplete or stale preview', async () => {
     const item = pageItem('privacy-policy')
     renderEditor(item)
-    await screen.findByRole('group', { name: '繁中' })
+    await screen.findAllByRole('group', { name: '繁中' })
     await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('incomplete')
-    expect(within(screen.getByRole('group', { name: '簡中' })).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
+    expect(localeFields('簡中', 'Paragraph 1')[0]).toHaveValue('First paragraph')
     expect(api.updatePage).not.toHaveBeenCalled()
     api.previewContentTranslation.mockResolvedValue({ sourceVersion: item.version - 1, targetLocale: 'zh-Hans', translation: {} })
     await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('source'))
-    expect(within(screen.getByRole('group', { name: '簡中' })).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
+    expect(localeFields('簡中', 'Paragraph 1')[0]).toHaveValue('First paragraph')
   })
 
   it('does not offer translation writes to a read-only viewer', async () => {
@@ -517,8 +568,8 @@ describe('PageEditorPage', () => {
 
   it('locks edits and publication while translating and preserves corrections on failure', async () => {
     renderEditor(pageItem('privacy-policy'))
-    const source = await screen.findByRole('group', { name: '繁中' })
-    const paragraph = within(source).getAllByLabelText('Paragraph 1')[0]
+    await screen.findAllByRole('group', { name: '繁中' })
+    const paragraph = localeFields('繁中', 'Paragraph 1')[0]
     fireEvent.change(paragraph, { target: { value: 'Unsaved source correction' } })
     let rejectPreview!: (error: Error) => void
     api.previewContentTranslation.mockReturnValue(new Promise((_resolve, reject) => { rejectPreview = reject }))
