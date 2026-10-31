@@ -518,7 +518,7 @@ function readTranslationPreview(payload: unknown): TranslationPreview | null {
   const { sourceLocale, targetLocale, sourceVersion, translation, retryAfterSeconds, bodyJson, sourceHash } = data as Record<string, unknown>
   if (sourceLocale !== 'zh-Hant' || !['zh-Hans', 'en', 'ja', 'ko'].includes(String(targetLocale)) || typeof sourceVersion !== 'number' || !translation || typeof translation !== 'object') return null
   if (Object.values(translation).some((value) => typeof value !== 'string')) return null
-  if (retryAfterSeconds !== undefined && (!Number.isInteger(retryAfterSeconds) || Number(retryAfterSeconds) < 1)) return null
+  if (retryAfterSeconds !== undefined && (!Number.isInteger(retryAfterSeconds) || Number(retryAfterSeconds) < 0)) return null
   if (bodyJson !== undefined && (!bodyJson || typeof bodyJson !== 'object' || (bodyJson as {schemaVersion?: unknown}).schemaVersion !== 1)) return null
   if (sourceHash !== undefined && (typeof sourceHash !== 'string' || !/^[0-9a-f]{64}$/u.test(sourceHash))) return null
   return { sourceLocale, targetLocale: targetLocale as TranslationTargetLocale, sourceVersion, translation: translation as Record<string, string>, ...(bodyJson === undefined ? {} : {bodyJson: bodyJson as StatementDocument}), ...(sourceHash === undefined ? {} : {sourceHash}), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds: Number(retryAfterSeconds) }) }

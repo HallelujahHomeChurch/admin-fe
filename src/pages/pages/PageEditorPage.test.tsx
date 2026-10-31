@@ -469,11 +469,30 @@ describe('PageEditorPage', () => {
     expect(within(source).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
     expect(api.updatePage).not.toHaveBeenCalled()
     expect(api.publishContent).not.toHaveBeenCalled()
+    expect(await screen.findByText('簡中 · AI-generated preview · Not saved')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
+    await waitFor(() => expect(api.previewContentTranslation).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: 'Translate' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await waitFor(() => expect(api.updatePage).toHaveBeenCalled())
     const saved = api.updatePage.mock.calls[0][2]
     expect(saved.translations.find((t: {locale: string}) => t.locale === 'zh-Hant').bodyJson).toEqual(legalContent)
     expect(saved.translations.find((t: {locale: string}) => t.locale === 'en').bodyJson).toEqual(legalContent)
+  })
+
+  it.each([
+    [429, 'translation_rate_limited', 'Too many translation requests. Try again later.'],
+    [504, 'translation_timeout', 'Translation timed out. Try again.'],
+  ])('explains failed translation %s and allows immediate retry without changing the target', async (status, code, message) => {
+    renderEditor(pageItem('privacy-policy'))
+    await screen.findByRole('group', { name: '繁中' })
+    api.previewContentTranslation.mockRejectedValue(new CmsApiError(status, code, 'Translation preview unavailable.'))
+    await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByRole('button', { name: 'Translate' })).toBeEnabled()
+    expect(within(screen.getByRole('group', { name: '簡中' })).getAllByLabelText('Paragraph 1')[0]).toHaveValue('First paragraph')
+    expect(api.updatePage).not.toHaveBeenCalled()
+    expect(api.publishContent).not.toHaveBeenCalled()
   })
 
   it('keeps the existing translation after an incomplete or stale preview', async () => {
@@ -504,6 +523,7 @@ describe('PageEditorPage', () => {
     let rejectPreview!: (error: Error) => void
     api.previewContentTranslation.mockReturnValue(new Promise((_resolve, reject) => { rejectPreview = reject }))
     await userEvent.click(screen.getByRole('button', { name: 'Translate' }))
+    expect(screen.getByRole('button', { name: 'Generating translations' })).toBeDisabled()
     expect(paragraph).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
