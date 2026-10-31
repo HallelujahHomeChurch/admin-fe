@@ -15,8 +15,7 @@ import { contentLocales, type ContentLocale } from '../../preferences/preference
 import { ContentModulePage } from '../content/ContentModulePage'
 import { AboutFields } from './AboutFields'
 import { HomeFields } from './HomeFields'
-import { LegalFields } from './LegalFields'
-import { TranslationPair } from './TranslationPair'
+import { LegalTranslationFields } from './LegalTranslationFields'
 import { applyLegalTranslation, legalTranslationFields } from './page-translation'
 
 type PageBody = PageWriteInput['translations'][number]['bodyJson']
@@ -293,7 +292,7 @@ function TemplateFields({ sourceValue, value, draft, locale, sourceLabel, target
   if (value.template === 'home.v2' && sourceValue.template === 'home.v2' && draft.pageTemplate === 'home.v2') return <HomeFields sourceValue={sourceValue} value={value} draft={draft} locale={locale} sourceLabel={sourceLabel} targetLabel={targetLabel} bannerStatus={bannerStatus} bannerImageUrl={bannerImageUrl} bannerPreviewRevision={bannerPreviewRevision} uploading={uploadingBanner} disabled={!canUpload} kingdomJoyContent={groupContent} onSourceChange={onSourceChange} onChange={onChange} onDraftChange={onDraftChange} onUploadBanner={onUploadBanner} onRetryBanner={onRetryBanner} onError={onError} />
   if (value.template === 'home.v1' && sourceValue.template === 'home.v1') return <LegacyHomeFields value={sourceValue} />
   if (value.template === 'about.v1' && sourceValue.template === 'about.v1') return <AboutFields sourceValue={sourceValue} value={value} sourceLabel={sourceLabel} targetLabel={targetLabel} historyContent={groupContent} onSourceChange={onSourceChange} onChange={onChange} />
-  if (value.template === 'legal.v1' && sourceValue.template === 'legal.v1') return <div className="translation-document-pair"><TranslationPair sourceLabel={sourceLabel} targetLabel={targetLabel} source={<LegalFields idPrefix="source-" value={sourceValue} onChange={onSourceChange} onAddSection={() => onDraftChange(updateLegalSections(draft, (sections) => [...sections, { title: '', body: [''] }]))} onRemoveSection={(index) => onDraftChange(updateLegalSections(draft, (sections) => sections.filter((_, current) => current !== index)))} onAddParagraph={(index) => onDraftChange(updateLegalSections(draft, (sections) => sections.map((section, current) => current === index ? { ...section, body: [...section.body, ''] } : section)))} onRemoveParagraph={(sectionIndex, paragraphIndex) => onDraftChange(updateLegalSections(draft, (sections) => sections.map((section, current) => current === sectionIndex ? { ...section, body: section.body.filter((_, paragraph) => paragraph !== paragraphIndex) } : section)))} />} target={<LegalFields value={value} onChange={onChange} showStructureActions={false} />} /></div>
+  if (value.template === 'legal.v1' && sourceValue.template === 'legal.v1') return <LegalTranslationFields sourceValue={sourceValue} value={value} sourceLabel={sourceLabel} targetLabel={targetLabel} onSourceChange={onSourceChange} onChange={onChange} onAddSection={() => onDraftChange(updateLegalSections(draft, (sections) => [...sections, { title: '', body: [''] }]))} onRemoveSection={(index) => onDraftChange(updateLegalSections(draft, (sections) => sections.filter((_, current) => current !== index)))} onAddParagraph={(index) => onDraftChange(updateLegalSections(draft, (sections) => sections.map((section, current) => current === index ? { ...section, body: [...section.body, ''] } : section)))} onRemoveParagraph={(sectionIndex, paragraphIndex) => onDraftChange(updateLegalSections(draft, (sections) => sections.map((section, current) => current === sectionIndex ? { ...section, body: section.body.filter((_, paragraph) => paragraph !== paragraphIndex) } : section)))} />
   return null
 }
 
@@ -321,7 +320,7 @@ function outlineItems(draft: PageWriteInput, value: PageBody, messages: ReturnTy
   if (draft.pageTemplate === 'home.v1') return [{ id: 'home-banner', label: messages.banner }]
   if (draft.pageTemplate === 'about.v1') return [{ id: 'about-page-header', label: messages.contentPageTitle }, { id: 'about-vision', label: messages.visionIntro }, { id: 'about-scripture', label: messages.scriptureQuote.replace(' {number}', '') }, { id: 'about-history', label: messages.history }]
   if (value.template !== 'legal.v1') return []
-  return [{ id: 'source-legal-page-header', label: messages.pageInformation }, ...value.data.sections.map((section, index) => ({ id: `source-legal-section-${index}`, label: section.title || messages.legalSection.replace('{number}', String(index + 1)) }))]
+  return [{ id: 'legal-page-header', label: messages.pageInformation }, ...value.data.sections.map((section, index) => ({ id: `legal-section-${index}`, label: section.title || messages.legalSection.replace('{number}', String(index + 1)) }))]
 }
 
 function pageDraft(item: ContentItem): PageWriteInput {

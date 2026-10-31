@@ -1351,7 +1351,6 @@ textarea:focus-visible {
 }
 
 .translation-field-pair > [role="group"] { min-width: 0; }
-.translation-document-pair > .translation-field-pair { align-items: start; }
 
 .home-settings-fields,
 .translation-fields {
