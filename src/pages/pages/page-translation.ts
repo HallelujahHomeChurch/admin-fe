@@ -2,24 +2,24 @@ import type { PageContent } from '../../lib/cms-api'
 
 type LegalContent = Extract<PageContent, { template: 'legal.v1' }>
 
-export function legalTranslationFields(baseline: LegalContent, current: LegalContent) {
+export function legalTranslationFields(current: LegalContent) {
   const fields: Record<string, string> = {}
   for (const key of ['heroTitle', 'heroSubtitle', 'updatedAtLabel', 'updatedAt', 'intro'] as const) {
     const value = current.data[key]
-    if (baseline.data[key] !== value && value?.trim()) fields[key] = value
+    if (value?.trim()) fields[key] = value
   }
   current.data.sections.forEach((section, sectionIndex) => {
-    const previous = baseline.data.sections[sectionIndex]
-    if (previous?.title !== section.title && section.title.trim()) fields[`sections.${sectionIndex}.title`] = section.title
+    if (section.title.trim()) fields[`sections.${sectionIndex}.title`] = section.title
     section.body.forEach((paragraph, paragraphIndex) => {
-      const previousParagraph = previous?.body[paragraphIndex]
-      if (previousParagraph !== paragraph && paragraph.trim()) fields[`sections.${sectionIndex}.body.${paragraphIndex}`] = paragraph
+      if (paragraph.trim()) fields[`sections.${sectionIndex}.body.${paragraphIndex}`] = paragraph
     })
   })
   return fields
 }
 
 export function applyLegalTranslation(value: LegalContent, fields: Record<string, string>) {
+  const expected = Object.keys(legalTranslationFields(value))
+  if (Object.keys(fields).length !== expected.length || expected.some((key) => !fields[key]?.trim())) throw new Error('The translation is incomplete. Please try again.')
   const data = structuredClone(value.data)
   for (const [path, translation] of Object.entries(fields)) {
     if (path in data && path !== 'sections') { (data as Record<string, unknown>)[path] = translation; continue }
