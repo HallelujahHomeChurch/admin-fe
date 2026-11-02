@@ -119,3 +119,8 @@ describe('canonical Admin access control', () => {
     expect(firstAuthorizedAdminRoute(profile(['dsr:read']), { status: 'unavailable' }, true)).toBeNull()
   })
 })
+
+ it('restricts helper search settings to full administrators, not media managers', () => {
+   expect(hasCapability(profile(['presenter:line:manage']), routeCapabilities['/operations/helper-search'])).toBe(false)
+   expect(hasCapability(profile(['*']), routeCapabilities['/operations/helper-search'])).toBe(true)
+ })

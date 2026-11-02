@@ -389,3 +389,9 @@ Ordinary LINE entries load only the branded browser handoff before the normal
 application, router, session or telemetry bootstrap. Cancel/Escape leave that page
 with retry/manual guidance; external links preserve the original URL. Existing
 OAuth callback and one-time-token entry safeguards remain separate.
+
+### Helper public-search settings
+
+Full Account administrators can open **會務管理 → 小哈搜尋設定** (`/operations/helper-search`). The page controls public-search enablement and daily defaults (60 per direct user, 300 shared per group; Asia/Taipei midnight), without changing ordinary conversation or writing. Limits accept 0–10,000; 0 disables that source type. Saves use the current revision, preserve Redis usage, and append a PostgreSQL audit record. Conflicts or uncertain saves require reload before another write.
+
+`GET/PATCH /api/line/search-settings` is bearer-authenticated on the admin host only. The LINE backend rechecks current Account administrator permission for every request. Release Account authorization, LINE settings, and the gateway route before this UI. No new frontend secret is required.
