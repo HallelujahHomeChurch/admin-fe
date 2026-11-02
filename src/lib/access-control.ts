@@ -13,6 +13,7 @@ type ScopedCapability = { global: string; grantRoles?: readonly ScopedRole[]; re
 export type AdminCapability = string | ScopedCapability
 
 export const routeCapabilities = {
+  '/operations/helper-search': '*',
   '/content/bulletins': 'cms:bulletins:read',
   '/content/recordings': 'cms:recordings:read',
   '/content/recordings/investigations': 'cms:recordings:investigate',
