@@ -382,3 +382,10 @@ normal authorized workflow, then pin actual registry versions/locks here before
 merge. Packed local candidates and mock smoke are development evidence only.
 Previous-issue, held-out source, independent staff and real-device acceptance are
 separate gates; no production data or publication changes are included.
+
+## LINE browser handoff
+
+Ordinary LINE entries load only the branded browser handoff before the normal
+application, router, session or telemetry bootstrap. Cancel/Escape leave that page
+with retry/manual guidance; external links preserve the original URL. Existing
+OAuth callback and one-time-token entry safeguards remain separate.

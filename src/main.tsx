@@ -1,14 +1,4 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import '@hallelujahhomechurch/ui/styles.css'
-import App from './App'
-import { initObservability, reportReactError } from './observability'
+import { shouldOfferLineHandoff } from './lib/line-browser-handoff'
 
-initObservability()
-
-createRoot(document.getElementById('root')!, { onCaughtError: reportReactError }).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+if (shouldOfferLineHandoff()) void import('./line-browser-entry')
+else void import('./admin-entry')

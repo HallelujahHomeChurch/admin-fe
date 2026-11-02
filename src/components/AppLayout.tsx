@@ -11,7 +11,6 @@ import { canReviewEmailCorrection, hasCapability, hasPermission, routeCapabiliti
 import { useLocale } from '../preferences/locale-context'
 import { adminUiLocales, localeMetadata, type AdminUiLocale } from '../preferences/preferences'
 import { mobileEditorTitleKey } from '../lib/admin-route-title'
-import { LineBrowserNotice } from './LineBrowserNotice'
 
 const navGroups = [
   { label: 'overview', collapsible: false, items: [{ to: '/', label: 'overview', icon: LayoutDashboard, globalOnly: true }] },
@@ -122,7 +121,6 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
           />
 					{logoutError ? <div className="auth-error-toast"><Toast tone="danger">{logoutError}</Toast></div> : null}
         </header>
-        <LineBrowserNotice />
         <main className="workspace">
           {children ?? <Outlet />}
         </main>

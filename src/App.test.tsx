@@ -152,29 +152,6 @@ describe('App', () => {
 		expect(fetcher).toHaveBeenCalledTimes(1)
 	})
 
-	it('offers LINE users the original Admin deep link before starting the existing sign-in', async () => {
-		vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 LINE/15.0.0')
-		const fetcher = vi.fn().mockResolvedValueOnce(jsonResponse({ authenticated: false }))
-		vi.stubGlobal('fetch', fetcher)
-		const assign = vi.fn()
-		vi.stubGlobal('location', { href: 'http://localhost:5175/users?page=2#detail', origin: 'http://localhost:5175', pathname: '/users', search: '?page=2', hash: '#detail', assign })
-		window.history.pushState({}, '', '/users?page=2#detail')
-
-		render(<StrictMode><App config={{ mockApi: false, redirectUri: 'http://localhost:5175/oauth/callback' }} navigateExternal={vi.fn()} /></StrictMode>)
-
-		const link = await screen.findByRole('link', { name: 'Open in default browser' })
-		const url = new URL(link.getAttribute('href')!)
-		expect(url.pathname).toBe('/users')
-		expect(url.searchParams.get('page')).toBe('2')
-		expect(url.searchParams.get('openExternalBrowser')).toBe('1')
-		expect(url.hash).toBe('#detail')
-		expect(assign).not.toHaveBeenCalled()
-
-		await userEvent.click(screen.getByRole('button', { name: 'Close browser notice and continue sign-in' }))
-		await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
-		expect(new URL(assign.mock.calls[0][0]).pathname).toBe('/api/account/v1/oauth/authorize')
-	})
-
 	it('shows a recoverable login_required callback instead of starting a redirect loop', async () => {
 		const transaction = await createOAuthTransaction('/users?page=3')
 		saveOAuthTransaction(transaction)
