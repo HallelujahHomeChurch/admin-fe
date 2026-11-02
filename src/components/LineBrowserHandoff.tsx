@@ -1,15 +1,14 @@
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { useLocale } from '../preferences/locale-context'
 import { externalBrowserHref } from '../lib/line-browser-handoff'
 
 export function LineBrowserHandoff() {
   const { messages: copy } = useLocale()
-  const retry = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   useEffect(() => {
-    retry.current?.focus()
+    document.getElementById('line-browser-retry')?.focus()
     setOpen(true)
   }, [])
 
@@ -21,7 +20,7 @@ export function LineBrowserHandoff() {
       <img className="line-browser-handoff__logo" src="/assets/brand/logo.png" alt="" width={80} height={80} />
       <h1 id="line-browser-brand">{copy.pageTitle}</h1>
       <p>{description}</p>
-      <Dialog title={copy.lineBrowserTitle} isOpen={open} onOpenChange={setOpen} isDismissable={false} closeLabel={copy.lineBrowserClose} trigger={<Button ref={retry} variant="secondary">{copy.lineBrowserRetry}</Button>}>
+      <Dialog title={copy.lineBrowserTitle} isOpen={open} onOpenChange={setOpen} isDismissable={false} closeLabel={copy.lineBrowserClose} trigger={<Button id="line-browser-retry" variant="secondary">{copy.lineBrowserRetry}</Button>}>
         <p>{description}</p>
         <div className="line-browser-handoff-actions">
           <Button variant="secondary" onPress={() => setOpen(false)}>{copy.lineBrowserCancel}</Button>
