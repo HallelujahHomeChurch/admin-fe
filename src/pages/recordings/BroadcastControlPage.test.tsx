@@ -22,7 +22,7 @@ vi.mock('./BroadcastCoverPreview',()=>({BroadcastCoverPreview:()=>null}))
 vi.mock('./LiveCoverSettingsEditor',()=>({LiveCoverSettingsEditor:()=>null,LiveCoverPreview:()=>null}))
 const view={recordingId:'r1',revision:3,phase:'preview',announced:true,scheduledAt:null,title:'Sunday worship',description:'Welcome',policy:{autoStart:false,autoEnd:true,autoPublish:true},cover:{revision:3,selection:{mode:'auto'},coverState:'waiting'},binding:{captureId:'a'.repeat(32),epoch:1,actorId:'staff'},boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'healthy',lastConfirmedAt:null,lastPublishedAt:null,verifiedEndSeconds:0,queuedObjects:0,reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
 let api:Record<string,ReturnType<typeof vi.fn>>
-beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={getBroadcastPreviewAccess:vi.fn().mockRejectedValue(new CmsApiError(404,'preview_unavailable','No media')),listStudioSources:vi.fn().mockResolvedValue([]),getBroadcast:vi.fn().mockResolvedValue(view),updateBroadcast:vi.fn(),startBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'start_pending',pendingCommand:{commandId:'cmd',kind:'start',requestedAt:new Date().toISOString(),status:'pending'}}}),endBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'end_pending'}})};api.getStudioBroadcast=vi.fn(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'legacy',sourceId:null}));vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
+beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={getRecording:vi.fn().mockResolvedValue({id:'r1',publicId:'Ab_012-xyzQ'}),getBroadcastPreviewAccess:vi.fn().mockRejectedValue(new CmsApiError(404,'preview_unavailable','No media')),listStudioSources:vi.fn().mockResolvedValue([]),getBroadcast:vi.fn().mockResolvedValue(view),updateBroadcast:vi.fn(),startBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'start_pending',pendingCommand:{commandId:'cmd',kind:'start',requestedAt:new Date().toISOString(),status:'pending'}}}),endBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'end_pending'}})};api.getStudioBroadcast=vi.fn(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'legacy',sourceId:null}));vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()})
 function show(){const router=createMemoryRouter([{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>},{path:'/content/recordings/:recordingId',element:<p>Recording settings</p>}],{initialEntries:['/content/broadcasts/r1']});return {...render(<RouterProvider router={router}/>),router}}
 it('rendersPendingUntilMarkerAndMediaReady',async()=>{show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'Start broadcast'}));expect(await screen.findByText('Preparing to go live…')).toBeInTheDocument();expect(screen.queryByText('Live')).not.toBeInTheDocument()})
@@ -51,10 +51,10 @@ it('copies the stable member URL and offers a selectable fallback if denied',asy
  const writeText=vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'))
  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}})
  show();await screen.findByDisplayValue('Sunday worship')
- expect(screen.getByRole('link',{name:'Open watch page'})).toHaveAttribute('href','https://www.alive.org.tw/en/member-videos/r1')
+ expect(screen.getByRole('link',{name:'Open watch page'})).toHaveAttribute('href','https://www.alive.org.tw/video/Ab_012-xyzQ')
  fireEvent.click(screen.getByRole('button',{name:'Copy link'}));await screen.findByText('Link copied')
- expect(writeText).toHaveBeenCalledWith('https://www.alive.org.tw/en/member-videos/r1')
- fireEvent.click(screen.getByRole('button',{name:'Copy link'}));expect(await screen.findByLabelText('Share',{selector:'input'})).toHaveValue('https://www.alive.org.tw/en/member-videos/r1')
+ expect(writeText).toHaveBeenCalledWith('https://www.alive.org.tw/video/Ab_012-xyzQ')
+ fireEvent.click(screen.getByRole('button',{name:'Copy link'}));expect(await screen.findByLabelText('Share',{selector:'input'})).toHaveValue('https://www.alive.org.tw/video/Ab_012-xyzQ')
 })
 it('separates the unpublished announcement from going live',async()=>{
  api.getBroadcast.mockResolvedValue({...view,phase:'draft',announced:false,binding:null})
@@ -498,4 +498,44 @@ it('does not replace an expired renewal scope with an untracked new preview',asy
  expect(api.getBroadcastPreviewAccess.mock.calls[1][1]).toMatchObject({playbackScopeId:'scope'})
  await act(()=>vi.advanceTimersByTimeAsync(300000))
  expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(2)
+})
+it('keeps live controls usable while the canonical share link loads',async()=>{
+ let resolve!:(value:{publicId:string})=>void
+ api.getRecording.mockReturnValue(new Promise(done=>{resolve=done}))
+ show();await screen.findByDisplayValue('Sunday worship')
+ expect(screen.getByRole('button',{name:'Start broadcast'})).toBeEnabled()
+ expect(screen.queryByRole('link',{name:'Open watch page'})).toBeNull()
+ expect(screen.queryByRole('button',{name:'Copy link'})).toBeNull()
+ await act(async()=>resolve({publicId:'Ab_012-xyzQ'}))
+ expect(await screen.findByRole('link',{name:'Open watch page'})).toHaveAttribute('href','https://www.alive.org.tw/video/Ab_012-xyzQ')
+})
+it.each([undefined,'short','../private/path'])('does not invent a share URL for invalid publicId %s',async publicId=>{
+ api.getRecording.mockResolvedValue({publicId})
+ show();await screen.findByDisplayValue('Sunday worship')
+ expect(screen.queryByRole('link',{name:'Open watch page'})).toBeNull()
+ expect(screen.queryByRole('button',{name:'Copy link'})).toBeNull()
+ expect(screen.getByRole('button',{name:'Start broadcast'})).toBeEnabled()
+})
+it('keeps stream controls independent of share metadata failure',async()=>{
+ api.getRecording.mockRejectedValue(new Error('unavailable'))
+ show();await screen.findByDisplayValue('Sunday worship')
+ expect(screen.queryByRole('link',{name:'Open watch page'})).toBeNull()
+ expect(screen.getByRole('button',{name:'Start broadcast'})).toBeEnabled()
+})
+it('uses the same canonical URL in the studio header',async()=>{
+ const target=document.createElement('div');target.id='studio-header-actions';document.body.append(target)
+ try {
+  api.getStudioBroadcast.mockResolvedValue({broadcast:view,mode:'scheduled',sourceId:'s1'})
+  show();fireEvent.click(await screen.findByRole('button',{name:'Share'}))
+  expect(await screen.findByLabelText('Share',{selector:'input'})).toHaveValue('https://www.alive.org.tw/video/Ab_012-xyzQ')
+ } finally {target.remove()}
+})
+it('ignores a previous room share request after navigating to another recording',async()=>{
+ let resolve!:(value:{publicId:string})=>void
+ api.getRecording.mockImplementation((id:string)=>id==='r1'?new Promise(done=>{resolve=done}):Promise.resolve({publicId:'Bb_012-xyzQ'}))
+ const {router}=show();await screen.findByDisplayValue('Sunday worship')
+ await act(async()=>router.navigate('/content/broadcasts/r2'))
+ expect(await screen.findByRole('link',{name:'Open watch page'})).toHaveAttribute('href','https://www.alive.org.tw/video/Bb_012-xyzQ')
+ await act(async()=>resolve({publicId:'Ab_012-xyzQ'}))
+ expect(screen.getByRole('link',{name:'Open watch page'})).toHaveAttribute('href','https://www.alive.org.tw/video/Bb_012-xyzQ')
 })

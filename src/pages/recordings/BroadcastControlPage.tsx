@@ -38,6 +38,14 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const coverDraftRef=useRef<BroadcastUpdateInput['cover']>(undefined)
  const updateCoverDraft=useCallback((draft:ThumbnailDraft)=>{const next=draft.changed?draft.selection:undefined;if(JSON.stringify(next)!==JSON.stringify(coverDraftRef.current))intents.current.delete('save');coverDraftRef.current=next;setCoverDraft(next);setCoverDirty(draft.changed||draft.blocked);setCoverBlocked(draft.blocked)},[])
  const [monitorTab,setMonitorTab]=useState('settings')
+ const [share,setShare]=useState<{recordingId:string;url:string}|null>(null)
+ useEffect(()=>{
+  const abort=new AbortController()
+  void cmsApi.getRecording(recordingId,abort.signal).then(recording=>{if(!abort.signal.aborted)setShare({recordingId,url:recording.publicId&&/^[A-Za-z0-9_-]{11}$/.test(recording.publicId)?`https://www.alive.org.tw/video/${recording.publicId}`:''})}).catch(()=>{if(!abort.signal.aborted)setShare({recordingId,url:''})})
+  return()=>abort.abort()
+ },[cmsApi,recordingId])
+ const shareUrl=share?.recordingId===recordingId?share.url:''
+ const sharePending=share?.recordingId!==recordingId
  const [studio,setStudio]=useState<StudioBroadcast|null>(null)
  const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[title,setTitle]=useState(''),[description,setDescription]=useState(''),[scheduledAt,setScheduledAt]=useState(''),[policy,setPolicy]=useState({autoStart:false,autoEnd:true,autoPublish:true})
  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[readError,setReadError]=useState(false),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[keyDirty,setKeyDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
@@ -120,7 +128,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  </>
  return <section className={`page-stack recording-editor broadcast-editor ${studio?.mode!=='legacy'?'studio-room':''}`}>{unsaved.dialog}
   {acknowledgeEnd?<Modal isOpen onOpenChange={()=>{}}><Modal.Backdrop className="modal-backdrop" isDismissable={false}><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{signalText.ended}</Modal.Heading></Modal.Header><Modal.Body><p>{signalText.description}</p></Modal.Body><Modal.Footer><Button variant="primary" isDisabled={Boolean(busy)||navigationBusy} onPress={()=>{const next=()=>{if(onDirectComplete)onDirectComplete();else navigate(`/content/studio/direct${studio?.sourceId?`?source=${encodeURIComponent(studio.sourceId)}`:''}`,{replace:true})};if(dirty)unsaved.confirmDiscard(next);else next()}}>{signalText.confirm}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
-  {studio?.mode!=='legacy'?<StudioShare recordingId={recordingId} actions={publicActions}/>:null}
+  {studio?.mode!=='legacy'?<StudioShare url={shareUrl} pending={sharePending} actions={publicActions}/>:null}
   {studio?.mode!=='legacy'?<Modal isOpen={editing} onOpenChange={value=>{if(!value)closeEditor()}}><Modal.Backdrop className="modal-backdrop"><Modal.Container placement="center" className="modal-container studio-details-container"><Modal.Dialog className="modal-dialog studio-details-dialog"><Modal.Header><Modal.Heading>{t.details}</Modal.Heading></Modal.Header><Modal.Body>{metadataEditor}{conflict||error?<div className="error-notice" role="alert">{conflict?t.conflict:error}{conflict?<Button variant="tertiary" onPress={()=>unsaved.confirmDiscard(()=>{setEditing(false);setConflict(false);setError('');setCoverDirty(false);setCoverDraft(undefined);coverDraftRef.current=undefined;intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button>:null}</div>:null}</Modal.Body><Modal.Footer><Button variant="secondary" isDisabled={Boolean(busy)||intents.current.has('save')} onPress={closeEditor}>{messages.cancel}</Button>{saveButton}</Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
   {!onDirtyChange?<><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{studioLabels[locale].back}</Link>{studio?.mode!=='legacy'?<Tabs label={studioLabels[locale].studio} selectedKey={studio?.mode==='direct'?'direct':'scheduled'} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:studioLabels[locale].direct,content:null},{id:'scheduled',label:studioLabels[locale].scheduled,content:null}]}/>:null}</>:null}
   <header className="editor-page-header">
@@ -147,7 +155,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
      {studio&&studio.mode!=='legacy'?<div className="studio-monitor-key"><StudioEventSource onInputBusy={setInputBusy} onSelectDirect={onSelectSource??(id=>navigate(`/content/studio/direct?source=${encodeURIComponent(id)}`))} studio={{...studio,broadcast}} disabled={!canPublish||controlsDisabled||coverDirty||metadataDirty} onDirtyChange={setKeyDirty} onChanged={()=>refreshAfterPreparation(broadcast.revision)}/></div>:null}
      {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview key={`${profile?.id}:${recordingId}:${broadcast.binding.captureId}:${broadcast.binding.epoch}`} recordingId={recordingId} binding={broadcast.binding} health={broadcast.health} ended={broadcast.boundaries.endSequenceExclusive!==null} label={t.preview} loadingLabel={t.previewWaiting} loadLabel={t.preparePreview} errorLabel={t.previewError} automatic={studio?.mode!=='legacy'}/>:<div className="broadcast-preview-empty">{broadcast.phase==='archived'?<BroadcastCoverPreview api={cmsApi} broadcast={broadcast} label={t.thumbnail}/>:null}<p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:studio?.mode==='direct'&&inputBusy&&!broadcast.binding?signalText.waitingPrevious:t.connectEncoder}</p>{studio?.mode!=='legacy'&&broadcast.phase==='archived'?<Link to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}</div>}
      {acknowledgeEnd||!terminal&&broadcast.phase!=='processing'?<p role="status" className="broadcast-signal" data-state={acknowledgeEnd?'ended':directEnding||inGrace?'interrupted':broadcast.phase==='live'&&broadcast.health.state==='healthy'?'live':broadcast.health.state}><span className="broadcast-signal-dot" aria-hidden="true"/>{broadcast.phase==='live'&&broadcast.health.state==='healthy'&&!inGrace?phases.live:signalLabel}</p>:null}
-     {studio?.mode==='legacy'?(broadcast.announced?<BroadcastShare recordingId={recordingId}/>:<p className="form-hint">{immediateAutoStart?t.immediateArmHint:t.announceHint}</p>):null}
+     {studio?.mode==='legacy'?(broadcast.announced?<BroadcastShare url={shareUrl} pending={sharePending}/>:<p className="form-hint">{immediateAutoStart?t.immediateArmHint:t.announceHint}</p>):null}
      {studio?.mode==='legacy'?<details className="broadcast-diagnostics"><summary>{t.diagnostics}</summary>
       {broadcast.binding?<p className="broadcast-binding">{t.bound}: {broadcast.binding.captureId}</p>:null}
       <p>{t.health}: {broadcast.health.state}</p>
@@ -190,18 +198,18 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
   </details>:null}
  </section>
 }
-function StudioShare({recordingId,actions}:{recordingId:string;actions:ReactNode}){
+function StudioShare({url,pending,actions}:{url:string;pending:boolean;actions:ReactNode}){
  const {locale}=useLocale(),t=broadcastLabels[locale]
  const [open,setOpen]=useState(false),[copied,setCopied]=useState(false),[failed,setFailed]=useState(false)
  const target=document.getElementById('studio-header-actions')
- const url=`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`
  if(!target)return null
+ if(!url)return createPortal(<><span role="status">{pending?t.loading:t.readError}</span>{actions}</>,target)
  return createPortal(<><Button className="studio-share-button" variant="tertiary" aria-label={t.share} onPress={()=>setOpen(true)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M14 4v4C8 8 4 11 4 18c2-3 5-5 10-5v4l7-6.5L14 4Z"/></svg></Button>{actions}<Modal isOpen={open} onOpenChange={setOpen}><Modal.Backdrop><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{t.share}</Modal.Heading></Modal.Header><Modal.Body><TextField value={url} isReadOnly><Label>{t.share}</Label><Input onFocus={e=>e.target.select()}/></TextField>{copied||failed?<p role="status">{copied?t.copied:t.copyFailed}</p>:null}</Modal.Body><Modal.Footer><Button onPress={()=>void navigator.clipboard.writeText(url).then(()=>{setCopied(true);setFailed(false)}).catch(()=>setFailed(true))}>{t.copyLink}</Button><Button variant="secondary" onPress={()=>setOpen(false)}>{locale==='en'?'Close':'關閉'}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal></>,target)
 }
-function BroadcastShare({recordingId}:{recordingId:string}){
+function BroadcastShare({url,pending}:{url:string;pending:boolean}){
  const {locale}=useLocale(),t=broadcastLabels[locale]
  const [copyState,setCopyState]=useState<'idle'|'copied'|'failed'>('idle')
- const url=`https://www.alive.org.tw/${locale}/member-videos/${recordingId}`
+ if(!url)return <p role="status">{pending?t.loading:t.readError}</p>
  const copy=async()=>{try{await navigator.clipboard.writeText(url);setCopyState('copied')}catch{setCopyState('failed')}}
  return <section className="broadcast-share" aria-label={t.share}>
   <div className="toolbar-actions"><Button variant="secondary" onPress={()=>void copy()}>{t.copyLink}</Button><a className="broadcast-recording-link" href={url} target="_blank" rel="noopener noreferrer">{t.openWatch}</a></div>
