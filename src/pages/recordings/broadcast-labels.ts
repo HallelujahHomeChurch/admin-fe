@@ -1,5 +1,7 @@
 export const broadcastLabels={
   "en": {
+    "shareLinkError": "Could not load the share link. Try again.",
+    "shareRetry": "Try again",
     "previewError": "Preview is temporarily unavailable.",
     "previewWaiting": "Preparing the preview…",
     "connectEncoder": "Connect your encoder to go live",
@@ -85,6 +87,8 @@ export const broadcastLabels={
     "archiveAttention": "The recording needs attention. Open technical details for the reason."
   },
   "zh-Hant": {
+    "shareLinkError": "無法取得分享網址，請重試。",
+    "shareRetry": "重試",
     "previewError": "暫時無法顯示預覽。",
     "previewWaiting": "正在準備預覽畫面…",
     "connectEncoder": "連結編碼器即可直播",
@@ -170,6 +174,8 @@ export const broadcastLabels={
     "archiveAttention": "錄影需要確認，請展開技術資訊查看原因。"
   },
   "zh-Hans": {
+    "shareLinkError": "无法取得分享网址，请重试。",
+    "shareRetry": "重试",
     "previewError": "暂时无法显示预览。",
     "previewWaiting": "正在准备预览画面…",
     "connectEncoder": "连接编码器即可直播",

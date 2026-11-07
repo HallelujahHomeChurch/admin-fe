@@ -46,3 +46,7 @@
 .studio-share-button { width: 40px; min-width: 40px; height: 40px; padding: 8px; border-radius: 50%; }
 
 .studio-signal-notice { margin: 0; padding: 12px 16px; border: 1px solid var(--color-line); border-radius: 10px; font-size: .875rem; }
+
+.broadcast-share-preview figure {margin:12px 0;}
+.broadcast-share-preview img {display:block;max-width:100%;height:auto;border-radius:8px;}
+.broadcast-share-preview figcaption {margin-top:8px;overflow-wrap:anywhere;}
