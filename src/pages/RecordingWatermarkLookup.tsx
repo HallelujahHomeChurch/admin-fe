@@ -16,6 +16,12 @@ const labels = {
 } as const
 
 export function RecordingWatermarkLookup() {
+  const {profile} = useAuth()
+  const scope = `${profile?.id ?? ''}:${hasPermission(profile,'cms:recordings:investigate')}:${hasPermission(profile,'users:read')}`
+  return <ScopedRecordingWatermarkLookup key={scope}/>
+}
+
+function ScopedRecordingWatermarkLookup() {
   const {cmsApi, api, profile} = useAuth()
   const {locale} = useLocale(), copy = labels[locale]
   const navigate = useNavigate(), [params] = useSearchParams()
@@ -26,7 +32,6 @@ export function RecordingWatermarkLookup() {
   const controller = useRef<AbortController | null>(null)
   const canLookup = hasPermission(profile,'cms:recordings:investigate'), canReadAccount = hasPermission(profile,'users:read')
   useEffect(() => () => controller.current?.abort(), [])
-  useEffect(() => {controller.current?.abort();setResult(null);setAccount(null);setBusy(false)}, [canLookup, canReadAccount])
   function change(setter: (value:string)=>void, value:string) {
     controller.current?.abort();setBusy(false);setResult(null);setAccount(null);setError('');setter(value)
   }

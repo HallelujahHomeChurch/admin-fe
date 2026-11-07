@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {beforeEach, expect, it, vi} from 'vitest'
 import {MemoryRouter} from 'react-router-dom'
 import {useAuth} from '../auth/auth-context'
@@ -53,3 +53,20 @@ it('does not render lookup controls with only editing or weekly investigation pe
   render(view())
   expect(screen.queryByRole('button',{name:'查核'})).not.toBeInTheDocument()
 })
+
+
+it('clears a prior account result and code when another investigator becomes active',async()=>{
+ auth(['cms:recordings:investigate','users:read']);const ui=render(view());fireEvent.change(screen.getByLabelText('浮水印碼'),{target:{value:'01234ABCDE'}});fireEvent.click(screen.getByRole('button',{name:'查核'}));await screen.findByText('會員甲');
+ vi.mocked(useAuth).mockReturnValue({cmsApi:{lookupRecordingWatermark:lookup},api:{getUser},profile:{id:'actor-B',permissions:['cms:recordings:investigate','users:read']}} as never);ui.rerender(view());
+ expect(screen.queryByText('member-uuid')).toBeNull();expect(screen.queryByText('會員甲')).toBeNull();expect(screen.getByLabelText('浮水印碼')).toHaveValue('');
+});
+
+it('aborts a previous investigator lookup and ignores its late receipt',async()=>{
+ let finish!:(value:typeof result)=>void;lookup.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));const ui=render(view());fireEvent.change(screen.getByLabelText('浮水印碼'),{target:{value:'01234ABCDE'}});fireEvent.click(screen.getByRole('button',{name:'查核'}));const signal=lookup.mock.calls[0][1] as AbortSignal;
+ vi.mocked(useAuth).mockReturnValue({cmsApi:{lookupRecordingWatermark:lookup},api:{getUser},profile:{id:'actor-B',permissions:['cms:recordings:investigate']}} as never);ui.rerender(view());expect(signal.aborted).toBe(true);
+ await act(async()=>finish(result));expect(screen.queryByText('member-uuid')).toBeNull();expect(getUser).not.toHaveBeenCalled();
+});
+
+it.each([[403,'無法執行查核'],[429,'查核過於頻繁'],[503,'查核暫時無法使用']] as const)('classifies a synthetic %i lookup failure without exposing a receipt',async(status,message)=>{
+ lookup.mockRejectedValueOnce({status});render(view());fireEvent.change(screen.getByLabelText('浮水印碼'),{target:{value:'01234ABCDE'}});fireEvent.click(screen.getByRole('button',{name:'查核'}));expect(await screen.findByRole('alert')).toHaveTextContent(message);expect(screen.queryByText('member-uuid')).toBeNull();expect(getUser).not.toHaveBeenCalled();
+});
