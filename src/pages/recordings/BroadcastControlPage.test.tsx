@@ -22,7 +22,7 @@ vi.mock('./BroadcastCoverPreview',()=>({BroadcastCoverPreview:()=>null}))
 vi.mock('./LiveCoverSettingsEditor',()=>({LiveCoverSettingsEditor:()=>null,LiveCoverPreview:()=>null}))
 const view={recordingId:'r1',revision:3,phase:'preview',announced:true,scheduledAt:null,title:'Sunday worship',description:'Welcome',policy:{autoStart:false,autoEnd:true,autoPublish:true},cover:{revision:3,selection:{mode:'auto'},coverState:'waiting'},binding:{captureId:'a'.repeat(32),epoch:1,actorId:'staff'},boundaries:{startSequence:null,endSequenceExclusive:null,revision:1},health:{state:'healthy',lastConfirmedAt:null,lastPublishedAt:null,verifiedEndSeconds:0,queuedObjects:0,reason:null},pendingCommand:null,archive:{state:'none',reason:null}}
 let api:Record<string,ReturnType<typeof vi.fn>>
-beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');api={getRecording:vi.fn().mockResolvedValue({id:'r1',publicId:'Ab_012-xyzQ'}),getBroadcastPreviewAccess:vi.fn().mockRejectedValue(new CmsApiError(404,'preview_unavailable','No media')),listStudioSources:vi.fn().mockResolvedValue([]),getBroadcast:vi.fn().mockResolvedValue(view),updateBroadcast:vi.fn(),startBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'start_pending',pendingCommand:{commandId:'cmd',kind:'start',requestedAt:new Date().toISOString(),status:'pending'}}}),endBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'end_pending'}})};api.getStudioBroadcast=vi.fn(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'legacy',sourceId:null}));vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
+beforeEach(()=>{vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('{}',{status:404})));document.cookie=getAdminLocaleCookie('en');api={getRecording:vi.fn().mockResolvedValue({id:'r1',publicId:'Ab_012-xyzQ'}),getBroadcastPreviewAccess:vi.fn().mockRejectedValue(new CmsApiError(404,'preview_unavailable','No media')),listStudioSources:vi.fn().mockResolvedValue([]),getBroadcast:vi.fn().mockResolvedValue(view),updateBroadcast:vi.fn(),startBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'start_pending',pendingCommand:{commandId:'cmd',kind:'start',requestedAt:new Date().toISOString(),status:'pending'}}}),endBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'end_pending'}})};api.getStudioBroadcast=vi.fn(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'legacy',sourceId:null}));vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()})
 function show(){const router=createMemoryRouter([{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>},{path:'/content/recordings/:recordingId',element:<p>Recording settings</p>}],{initialEntries:['/content/broadcasts/r1']});return {...render(<RouterProvider router={router}/>),router}}
 it('rendersPendingUntilMarkerAndMediaReady',async()=>{show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'Start broadcast'}));expect(await screen.findByText('Preparing to go live…')).toBeInTheDocument();expect(screen.queryByText('Live')).not.toBeInTheDocument()})
@@ -538,4 +538,40 @@ it('ignores a previous room share request after navigating to another recording'
  expect(await screen.findByRole('link',{name:'Open watch page'})).toHaveAttribute('href','https://www.alive.org.tw/video/Bb_012-xyzQ')
  await act(async()=>resolve({publicId:'Ab_012-xyzQ'}))
  expect(screen.getByRole('link',{name:'Open watch page'})).toHaveAttribute('href','https://www.alive.org.tw/video/Bb_012-xyzQ')
+})
+
+it.each(['legacy','scheduled'])('verifies the public preview in the %s share entry',async mode=>{
+ const target=document.createElement('div');target.id='studio-header-actions';document.body.append(target)
+ try{
+  api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'scheduled',binding:null},mode,sourceId:'s1'})
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{title:'Public saved title'}}))))
+  show();if(mode==='scheduled')fireEvent.click(await screen.findByRole('button',{name:'Share'}))
+  const image=await screen.findByRole('img',{name:'Public saved title'})
+  expect(screen.queryByText('Public preview is ready.')).toBeNull()
+  fireEvent.load(image);expect(screen.getByText('Public preview is ready.')).toBeVisible()
+ }finally{target.remove()}
+})
+it('retries a failed share URL lookup independently of live controls',async()=>{
+ api.getRecording.mockRejectedValueOnce(new Error('offline'))
+ show();await screen.findByText('Could not load the share link. Try again.')
+ expect(screen.getByRole('button',{name:'Start broadcast'})).toBeEnabled()
+ api.getRecording.mockResolvedValue({publicId:'Ab_012-xyzQ'})
+ fireEvent.click(screen.getByRole('button',{name:'Try again'}))
+ expect(await screen.findByRole('link',{name:'Open watch page'})).toHaveAttribute('href','https://www.alive.org.tw/video/Ab_012-xyzQ')
+})
+
+it('does not refresh a ready share preview for health-only revisions',async()=>{
+ vi.useFakeTimers()
+ const fetcher=vi.fn().mockImplementation(()=>Promise.resolve(new Response(JSON.stringify({data:{title:'Saved title'}}))))
+ vi.stubGlobal('fetch',fetcher)
+ await act(async()=>{show()})
+ fireEvent.load(screen.getByRole('img',{name:'Saved title'}))
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,revision:4,health:{...view.health,lastConfirmedAt:'2026-11-07T08:00:00Z'}},mode:'legacy',sourceId:null})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(fetcher).toHaveBeenCalledTimes(1)
+ expect(screen.getByText('Public preview is ready.')).toBeVisible()
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,revision:5,title:'Updated saved title'},mode:'legacy',sourceId:null})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(fetcher).toHaveBeenCalledTimes(2)
+ expect(screen.queryByText('Public preview is ready.')).toBeNull()
 })

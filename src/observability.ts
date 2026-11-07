@@ -76,7 +76,8 @@ export function initObservability() {
       sendDefaultPii: false,
       integrations: [Sentry.browserTracingIntegration()],
       tracesSampleRate: 0.1,
-      tracePropagationTargets: [/^\/api\//, /^https:\/\/(?:www|account|admin)\.alive\.org\.tw\/api\//],
+      // Public share previews are anonymous simple CORS reads, without tracing preflights.
+      tracePropagationTargets: [/^\/api\//, /^https:\/\/(?:account|admin)\.alive\.org\.tw\/api\//, /^https:\/\/www\.alive\.org\.tw\/api\/(?!(?:video-previews|recording-previews)(?:\/|$))/],
       beforeSend: (event) => sanitizeSentryEvent(event as unknown as Record<string, unknown>) as unknown as typeof event,
       beforeSendTransaction: (event) => sanitizeSentryEvent(event as unknown as Record<string, unknown>) as unknown as typeof event,
       beforeBreadcrumb: (breadcrumb) => sanitizeValue(breadcrumb) as Breadcrumb,

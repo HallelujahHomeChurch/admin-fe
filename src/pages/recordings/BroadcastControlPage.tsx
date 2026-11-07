@@ -2,6 +2,7 @@ import {AlertDialog,Button,Input,Label,Modal,StatusBadge,Tabs,TextField} from '@
 import {HhcWebApiError,type BroadcastView,type StudioBroadcast,type BroadcastMutationResult,type BroadcastUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {BroadcastPreview} from './BroadcastPreview'
+import {BroadcastSharePreview} from './BroadcastSharePreview'
 import {createPortal} from 'react-dom'
 import {ArrowLeft} from 'lucide-react'
 import {Link,useNavigate,useParams} from 'react-router-dom'
@@ -38,12 +39,14 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const coverDraftRef=useRef<BroadcastUpdateInput['cover']>(undefined)
  const updateCoverDraft=useCallback((draft:ThumbnailDraft)=>{const next=draft.changed?draft.selection:undefined;if(JSON.stringify(next)!==JSON.stringify(coverDraftRef.current))intents.current.delete('save');coverDraftRef.current=next;setCoverDraft(next);setCoverDirty(draft.changed||draft.blocked);setCoverBlocked(draft.blocked)},[])
  const [monitorTab,setMonitorTab]=useState('settings')
+ const [shareRetry,setShareRetry]=useState(0)
+ const retryShare=()=>{setShare(null);setShareRetry(value=>value+1)}
  const [share,setShare]=useState<{recordingId:string;url:string}|null>(null)
  useEffect(()=>{
   const abort=new AbortController()
   void cmsApi.getRecording(recordingId,abort.signal).then(recording=>{if(!abort.signal.aborted)setShare({recordingId,url:recording.publicId&&/^[A-Za-z0-9_-]{11}$/.test(recording.publicId)?`https://www.alive.org.tw/video/${recording.publicId}`:''})}).catch(()=>{if(!abort.signal.aborted)setShare({recordingId,url:''})})
   return()=>abort.abort()
- },[cmsApi,recordingId])
+ },[cmsApi,recordingId,shareRetry])
  const shareUrl=share?.recordingId===recordingId?share.url:''
  const sharePending=share?.recordingId!==recordingId
  const [studio,setStudio]=useState<StudioBroadcast|null>(null)
@@ -121,6 +124,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
 
     </div></section>
     <section><h2>{t.thumbnail}</h2>{studio?.mode==='legacy'?<LiveCoverSettingsEditor api={coverApi} scope="defaults" isEvent label={t.thumbnail} disabled={!canPublish||metadataDisabled||keyDirty} onDirtyChange={setCoverDirty}/>:<BroadcastThumbnailField recordingId={recordingId} initial={broadcast.cover} api={coverApi} disabled={!canPublish||fieldsDisabled||keyDirty} onDraftChange={updateCoverDraft}/>}</section></div>
+ const shareRevision=JSON.stringify([broadcast.title,broadcast.announced,broadcast.phase,broadcast.cover])
  const publicActions=studio?.mode==='direct'?null:<>
   {broadcast.announced&&canPublish&&['preview','start_pending'].includes(broadcast.phase)?<Button variant="primary" isPending={busy==='start'||broadcast.phase==='start_pending'} isDisabled={controlsDisabled||dirty||broadcast.phase==='start_pending'} onPress={()=>void mutate('start',(input,signal)=>cmsApi.startBroadcast(recordingId,input,signal))}>{t.start}</Button>:null}
   {canPublish&&['live','end_pending'].includes(broadcast.phase)?<AlertDialog trigger={<Button variant="danger" isPending={busy==='end'||broadcast.phase==='end_pending'} isDisabled={controlsDisabled||dirty||broadcast.phase==='end_pending'}>{t.end}</Button>} title={t.end} description={t.endConfirm} confirmLabel={t.end} cancelLabel={t.keepWatching} onConfirm={()=>mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}/>:null}
@@ -128,7 +132,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  </>
  return <section className={`page-stack recording-editor broadcast-editor ${studio?.mode!=='legacy'?'studio-room':''}`}>{unsaved.dialog}
   {acknowledgeEnd?<Modal isOpen onOpenChange={()=>{}}><Modal.Backdrop className="modal-backdrop" isDismissable={false}><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{signalText.ended}</Modal.Heading></Modal.Header><Modal.Body><p>{signalText.description}</p></Modal.Body><Modal.Footer><Button variant="primary" isDisabled={Boolean(busy)||navigationBusy} onPress={()=>{const next=()=>{if(onDirectComplete)onDirectComplete();else navigate(`/content/studio/direct${studio?.sourceId?`?source=${encodeURIComponent(studio.sourceId)}`:''}`,{replace:true})};if(dirty)unsaved.confirmDiscard(next);else next()}}>{signalText.confirm}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
-  {studio?.mode!=='legacy'?<StudioShare url={shareUrl} pending={sharePending} actions={publicActions}/>:null}
+  {studio?.mode!=='legacy'?<StudioShare url={shareUrl} pending={sharePending} retry={retryShare} actions={publicActions} preview={<BroadcastSharePreview url={shareUrl} revision={shareRevision} dirty={dirty} locale={locale}/>}/>:null}
   {studio?.mode!=='legacy'?<Modal isOpen={editing} onOpenChange={value=>{if(!value)closeEditor()}}><Modal.Backdrop className="modal-backdrop"><Modal.Container placement="center" className="modal-container studio-details-container"><Modal.Dialog className="modal-dialog studio-details-dialog"><Modal.Header><Modal.Heading>{t.details}</Modal.Heading></Modal.Header><Modal.Body>{metadataEditor}{conflict||error?<div className="error-notice" role="alert">{conflict?t.conflict:error}{conflict?<Button variant="tertiary" onPress={()=>unsaved.confirmDiscard(()=>{setEditing(false);setConflict(false);setError('');setCoverDirty(false);setCoverDraft(undefined);coverDraftRef.current=undefined;intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button>:null}</div>:null}</Modal.Body><Modal.Footer><Button variant="secondary" isDisabled={Boolean(busy)||intents.current.has('save')} onPress={closeEditor}>{messages.cancel}</Button>{saveButton}</Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
   {!onDirtyChange?<><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{studioLabels[locale].back}</Link>{studio?.mode!=='legacy'?<Tabs label={studioLabels[locale].studio} selectedKey={studio?.mode==='direct'?'direct':'scheduled'} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:studioLabels[locale].direct,content:null},{id:'scheduled',label:studioLabels[locale].scheduled,content:null}]}/>:null}</>:null}
   <header className="editor-page-header">
@@ -155,7 +159,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
      {studio&&studio.mode!=='legacy'?<div className="studio-monitor-key"><StudioEventSource onInputBusy={setInputBusy} onSelectDirect={onSelectSource??(id=>navigate(`/content/studio/direct?source=${encodeURIComponent(id)}`))} studio={{...studio,broadcast}} disabled={!canPublish||controlsDisabled||coverDirty||metadataDirty} onDirtyChange={setKeyDirty} onChanged={()=>refreshAfterPreparation(broadcast.revision)}/></div>:null}
      {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview key={`${profile?.id}:${recordingId}:${broadcast.binding.captureId}:${broadcast.binding.epoch}`} recordingId={recordingId} binding={broadcast.binding} health={broadcast.health} ended={broadcast.boundaries.endSequenceExclusive!==null} label={t.preview} loadingLabel={t.previewWaiting} loadLabel={t.preparePreview} errorLabel={t.previewError} automatic={studio?.mode!=='legacy'}/>:<div className="broadcast-preview-empty">{broadcast.phase==='archived'?<BroadcastCoverPreview api={cmsApi} broadcast={broadcast} label={t.thumbnail}/>:null}<p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:studio?.mode==='direct'&&inputBusy&&!broadcast.binding?signalText.waitingPrevious:t.connectEncoder}</p>{studio?.mode!=='legacy'&&broadcast.phase==='archived'?<Link to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}</div>}
      {acknowledgeEnd||!terminal&&broadcast.phase!=='processing'?<p role="status" className="broadcast-signal" data-state={acknowledgeEnd?'ended':directEnding||inGrace?'interrupted':broadcast.phase==='live'&&broadcast.health.state==='healthy'?'live':broadcast.health.state}><span className="broadcast-signal-dot" aria-hidden="true"/>{broadcast.phase==='live'&&broadcast.health.state==='healthy'&&!inGrace?phases.live:signalLabel}</p>:null}
-     {studio?.mode==='legacy'?(broadcast.announced?<BroadcastShare url={shareUrl} pending={sharePending}/>:<p className="form-hint">{immediateAutoStart?t.immediateArmHint:t.announceHint}</p>):null}
+     {studio?.mode==='legacy'?(broadcast.announced?<BroadcastShare url={shareUrl} pending={sharePending} retry={retryShare} preview={<BroadcastSharePreview url={shareUrl} revision={shareRevision} dirty={dirty} locale={locale}/>}/>:<p className="form-hint">{immediateAutoStart?t.immediateArmHint:t.announceHint}</p>):null}
      {studio?.mode==='legacy'?<details className="broadcast-diagnostics"><summary>{t.diagnostics}</summary>
       {broadcast.binding?<p className="broadcast-binding">{t.bound}: {broadcast.binding.captureId}</p>:null}
       <p>{t.health}: {broadcast.health.state}</p>
@@ -198,22 +202,23 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
   </details>:null}
  </section>
 }
-function StudioShare({url,pending,actions}:{url:string;pending:boolean;actions:ReactNode}){
+function StudioShare({url,pending,actions,preview,retry}:{url:string;pending:boolean;actions:ReactNode;preview:ReactNode;retry:()=>void}){
  const {locale}=useLocale(),t=broadcastLabels[locale]
  const [open,setOpen]=useState(false),[copied,setCopied]=useState(false),[failed,setFailed]=useState(false)
  const target=document.getElementById('studio-header-actions')
  if(!target)return null
- if(!url)return createPortal(<><span role="status">{pending?t.loading:t.readError}</span>{actions}</>,target)
- return createPortal(<><Button className="studio-share-button" variant="tertiary" aria-label={t.share} onPress={()=>setOpen(true)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M14 4v4C8 8 4 11 4 18c2-3 5-5 10-5v4l7-6.5L14 4Z"/></svg></Button>{actions}<Modal isOpen={open} onOpenChange={setOpen}><Modal.Backdrop><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{t.share}</Modal.Heading></Modal.Header><Modal.Body><TextField value={url} isReadOnly><Label>{t.share}</Label><Input onFocus={e=>e.target.select()}/></TextField>{copied||failed?<p role="status">{copied?t.copied:t.copyFailed}</p>:null}</Modal.Body><Modal.Footer><Button onPress={()=>void navigator.clipboard.writeText(url).then(()=>{setCopied(true);setFailed(false)}).catch(()=>setFailed(true))}>{t.copyLink}</Button><Button variant="secondary" onPress={()=>setOpen(false)}>{locale==='en'?'Close':'關閉'}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal></>,target)
+ if(!url)return createPortal(<><span role="status">{pending?t.loading:t.shareLinkError}</span>{!pending?<Button variant="secondary" onPress={retry}>{t.shareRetry}</Button>:null}{actions}</>,target)
+ return createPortal(<><Button className="studio-share-button" variant="tertiary" aria-label={t.share} onPress={()=>setOpen(true)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M14 4v4C8 8 4 11 4 18c2-3 5-5 10-5v4l7-6.5L14 4Z"/></svg></Button>{actions}<Modal isOpen={open} onOpenChange={setOpen}><Modal.Backdrop><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{t.share}</Modal.Heading></Modal.Header><Modal.Body>{open?preview:null}<TextField value={url} isReadOnly><Label>{t.share}</Label><Input onFocus={e=>e.target.select()}/></TextField>{copied||failed?<p role="status">{copied?t.copied:t.copyFailed}</p>:null}</Modal.Body><Modal.Footer><Button onPress={()=>void navigator.clipboard.writeText(url).then(()=>{setCopied(true);setFailed(false)}).catch(()=>setFailed(true))}>{t.copyLink}</Button><Button variant="secondary" onPress={()=>setOpen(false)}>{locale==='en'?'Close':'關閉'}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal></>,target)
 }
-function BroadcastShare({url,pending}:{url:string;pending:boolean}){
+function BroadcastShare({url,pending,preview,retry}:{url:string;pending:boolean;preview:ReactNode;retry:()=>void}){
  const {locale}=useLocale(),t=broadcastLabels[locale]
  const [copyState,setCopyState]=useState<'idle'|'copied'|'failed'>('idle')
- if(!url)return <p role="status">{pending?t.loading:t.readError}</p>
+ if(!url)return <div><p role="status">{pending?t.loading:t.shareLinkError}</p>{!pending?<Button variant="secondary" onPress={retry}>{t.shareRetry}</Button>:null}</div>
  const copy=async()=>{try{await navigator.clipboard.writeText(url);setCopyState('copied')}catch{setCopyState('failed')}}
  return <section className="broadcast-share" aria-label={t.share}>
   <div className="toolbar-actions"><Button variant="secondary" onPress={()=>void copy()}>{t.copyLink}</Button><a className="broadcast-recording-link" href={url} target="_blank" rel="noopener noreferrer">{t.openWatch}</a></div>
   <p className="form-hint">{t.membersOnly}</p>
+  {preview}
   {copyState!=='idle'?<p role="status">{copyState==='copied'?t.copied:t.copyFailed}</p>:null}
   {copyState==='failed'?<TextField value={url} isReadOnly><Label>{t.share}</Label><Input onFocus={event=>event.target.select()}/></TextField>:null}
  </section>
