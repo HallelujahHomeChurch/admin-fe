@@ -3,7 +3,7 @@ import type {OnlineBulletinDocument,OnlineBulletinState} from '@hallelujahhomech
 import {blockText} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
-export function OnlineBulletinOverview({state,document,dirty,onEdit}:{state:OnlineBulletinState;document:OnlineBulletinDocument;dirty:boolean;onEdit?:(id:string)=>void}) {
+export function OnlineBulletinOverview({state,document,sourceDocument=document,dirty,onEdit}:{state:OnlineBulletinState;document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;dirty:boolean;onEdit?:(id:string)=>void}) {
   const c=useOnlineCopy()
   const published=Boolean(state.local&&state.publishedRevision===state.local.revision&&!dirty&&!state.metadataSyncPending)
   // Preserve the original article order so staff can check it against the PDF.
@@ -14,7 +14,8 @@ export function OnlineBulletinOverview({state,document,dirty,onEdit}:{state:Onli
     {articles.length>0&&<table className="online-article-table"><caption>{c.articleOverview} <span>{articles.length}</span></caption><thead><tr><th data-sort-excluded="organization-order" scope="col">{c.heading}</th><th data-sort-excluded="organization-order" scope="col">{c.articlePerson}</th><th data-sort-excluded="organization-order" scope="col">{c.articlePage}</th>{onEdit&&<th data-sort-excluded="action" scope="col"><span className="sr-only">{c.edit}</span></th>}</tr></thead><tbody>{articles.map(component=>{
       const article=component.bodySection,title=blockText(article.title)||c.bodySection
       const people=(article.contributors??[]).filter(person=>person.role==='speaker'||person.role==='author').map(person=>blockText(person.name)).filter(Boolean)
-      const page=article.title.sentences.find(sentence=>sentence.source)?.source?.page
+      const original=sourceDocument.components.find(source=>source.id===component.id)
+      const page=original?.type==='bodySection'?original.bodySection.title.sentences.find(sentence=>sentence.source)?.source?.page:undefined
       return <tr key={component.id}><th data-sort-excluded="organization-order" scope="row">{title}</th><td>{people.join('、')||c.personNotListed}</td><td>{page??'—'}</td>{onEdit&&<td><Button size="sm" variant="ghost" aria-label={`${c.correctArticle} ${title}`} onPress={()=>onEdit(component.id)}>{c.correctArticle}</Button></td>}</tr>
     })}</tbody></table>}
   </section>

@@ -554,6 +554,37 @@ describe('online bulletin editor',()=>{
 })
 
 describe('automatic bulletin overview',()=>{
+  it('does not open publication for a newer draft returned after confirming the requested revision',async()=>{
+    const draft={...structuredClone(state),incomingRevision:null}
+    api.getOnlineBulletinRevision.mockResolvedValue({documentId:draft.documentId,revision:1,document:draft.local!.document,canonicalMetadata:draft.canonicalMetadata,reviewIssues:[]})
+    let changed=false
+    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hans'?{...draft,contentLocale:'zh-Hans',local:null}:changed?{...draft,confirmed:true,version:5,local:{...draft.local!,revision:2}}:draft))
+    api.confirmOnlineBulletin.mockImplementation(async()=>{changed=true})
+    renderPage()
+    fireEvent.click(await screen.findByRole('button',{name:'Publish online'}))
+    await screen.findByText('Another change was saved. Your edits are retained. Compare with the latest version before saving.')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('tracks publication when the first read is already a confirmed extraction result',async()=>{
+    vi.useFakeTimers()
+    try{
+      const ready={...structuredClone(state),incomingRevision:null,confirmed:true,extraction:{id:'llm-job',status:'review_ready' as const,attempts:1,errorCode:'',resultRevision:1}}
+      let published=false,reads=0
+      api.getOnlineBulletinState.mockImplementation(edition=>{
+        if(edition.contentLocale==='zh-Hans')return Promise.resolve({...ready,contentLocale:'zh-Hans',local:null})
+        reads++;return Promise.resolve({...ready,publishedRevision:published?1:null})
+      })
+      await act(async()=>{renderPage()})
+      expect(screen.getByText('Finishing publication')).toBeVisible()
+      published=true
+      await act(async()=>vi.advanceTimersByTimeAsync(10000))
+      expect(screen.getByRole('link',{name:'Open online reading'})).toBeVisible()
+      expect(reads).toBeGreaterThan(1)
+      expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+    }finally{vi.useRealTimers()}
+  })
+
   it('keeps tracking a long extraction through the publication handoff without resubmitting',async()=>{
     vi.useFakeTimers()
     try{
@@ -588,6 +619,8 @@ describe('automatic bulletin overview',()=>{
     const body=published.local!.document.components[0]!
     if(body.type!=='bodySection')throw new Error('fixture')
     body.bodySection.title.sentences[0]!.spans[0]!.text='Weekly message'
+    published.local!.document.sourcePageCount=6
+    body.bodySection.title.sentences[0]={...body.bodySection.title.sentences[0]!,source:{page:6,box:{x:.1,y:.1,width:.8,height:.1}}}
     const name=newBlock();name.sentences[0]!.spans[0]!.text='Ada'
     body.bodySection.contributors=[{role:'speaker',name}]
     api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hans'?{...published,contentLocale:'zh-Hans',local:null,publishedRevision:null}:published))
@@ -596,6 +629,7 @@ describe('automatic bulletin overview',()=>{
     const articles=screen.getByRole('table',{name:/^Articles and speakers/})
     expect(within(articles).getByText('Weekly message')).toBeVisible()
     expect(within(articles).getByText('Ada')).toBeVisible()
+    expect(within(articles).getByRole('cell',{name:'6'})).toBeVisible()
     expect(screen.getByRole('link',{name:'Open online reading'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/literature-ministry/1740/read/general/zh-Hant')
     expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Save draft'})).not.toBeInTheDocument()
