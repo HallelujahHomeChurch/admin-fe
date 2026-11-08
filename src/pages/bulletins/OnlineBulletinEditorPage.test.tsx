@@ -74,7 +74,7 @@ describe('online bulletin editor',()=>{
   it('opens editing for confirmed findings rather than treating them as pending',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),confirmed:true,local:{...structuredClone(state.local!),reviewIssues:[{code:'unknown_font_role',componentId:'body',blocking:true}]}})
     renderPage()
-    await findTextEditor('Original paragraph')
+    await openEditing()
     expect(screen.getByRole('tab',{name:'Content editing'})).toHaveAttribute('aria-selected','true')
     expect(screen.queryByRole('button',{name:/Unresolved conversion checks/})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:/Review history · 1/})).toBeInTheDocument()
@@ -130,7 +130,7 @@ describe('online bulletin editor',()=>{
   })
   it('keeps the saved draft editable when a subsequent extraction fails',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),extraction:{id:'failed-job',status:'failed',attempts:3,errorCode:'unsupported_source'}})
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     expect(await screen.findByRole('alert')).toHaveTextContent('The PDF could not be parsed')
     expect(screen.getByText('Your existing draft is unchanged.')).toBeVisible()
     replaceEditorText(textEditor('Original paragraph'),'Retained edit')
@@ -175,7 +175,7 @@ describe('online bulletin editor',()=>{
   })
   it('labels the retained candidate as previous while a new extraction is running',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),extraction:{id:'new-extraction',status:'parsing',attempts:1,errorCode:''}})
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     expect(screen.getByText('Previous extraction · v2')).toBeVisible()
     expect(screen.queryByText('New extraction ready · v2')).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Review previous extraction'})).toBeVisible()
@@ -249,7 +249,7 @@ describe('online bulletin editor',()=>{
   })
   it('reports candidate preview failures while retaining the saved draft',async()=>{
     api.getOnlineBulletinRevision.mockRejectedValue(new Error('network'))
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     fireEvent.click(screen.getByRole('button',{name:'Review new extraction'}))
     expect(await screen.findByRole('alert')).toHaveTextContent('operation failed')
     expect(screen.queryByText(/Read-only revision/)).not.toBeInTheDocument()
@@ -291,7 +291,7 @@ describe('online bulletin editor',()=>{
     const next=structuredClone(state);next.local!.revision=3;next.incomingRevision=null
     api.getOnlineBulletinState.mockImplementation(async()=>structuredClone(next))
     api.getOnlineBulletinRevision.mockRejectedValueOnce(new Error('network')).mockResolvedValue({documentId:'document',revision:1,document:next.local!.document})
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     const alert=await screen.findByRole('alert')
     fireEvent.click(within(alert).getByRole('button',{name:'Retry'}))
     await waitFor(()=>expect(api.getOnlineBulletinRevision).toHaveBeenCalledTimes(2))
@@ -301,7 +301,7 @@ describe('online bulletin editor',()=>{
     const next=structuredClone(state);next.local!.revision=3;next.incomingRevision=null
     api.getOnlineBulletinState.mockResolvedValue(next)
     api.getOnlineBulletinRevision.mockImplementation(()=>new Promise(()=>{}))
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     await waitFor(()=>expect(api.getOnlineBulletinRevision).toHaveBeenCalledOnce())
     const signal=api.getOnlineBulletinRevision.mock.calls[0]![2] as AbortSignal
     fireEvent.click(screen.getByText('Other page'))
@@ -431,7 +431,7 @@ describe('online bulletin editor',()=>{
   })
   it('preserves comparison decisions across tabs and protects navigation',async()=>{
     api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[{componentId:'body',blockId:'',base:null,local:state.local!.document.components[0],incoming:null,suggestion:'conflict'}]})
-    const router=renderPage();await findTextEditor('Original paragraph')
+    const router=renderPage();await openEditing()
     fireEvent.click(screen.getByRole('tab',{name:'Compare new version'}))
     fireEvent.click(await screen.findByRole('radio',{name:'Keep Local'}))
     expect(screen.getByRole('heading',{name:'1 · Body section'})).toBeVisible()
@@ -451,7 +451,7 @@ describe('online bulletin editor',()=>{
   })
   it('locks editing while fetching the conflict base',async()=>{
     api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     replaceEditorText(textEditor('Original paragraph'),'My correction')
     fireEvent.click(screen.getByRole('button',{name:'Save draft'}))
     const alert=await screen.findByRole('alert')
@@ -462,7 +462,7 @@ describe('online bulletin editor',()=>{
   it('does not confirm the current draft while showing historical content',async()=>{
     api.listOnlineBulletinRevisions.mockResolvedValue({items:[{revision:1,createdAt:'2026-10-01'}],nextBefore:null})
     api.getOnlineBulletinRevision.mockResolvedValue({documentId:'document',document:state.local!.document,revision:1,canonicalMetadata:state.canonicalMetadata})
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     fireEvent.click(screen.getByRole('button',{name:'Revision history'}))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Preview'}))
     await screen.findByRole('button',{name:'Saved layout'})
@@ -472,7 +472,7 @@ describe('online bulletin editor',()=>{
   it('does not close revision history after a failed restore',async()=>{
     api.listOnlineBulletinRevisions.mockResolvedValue({items:[{revision:1,createdAt:'2026-10-01'}],nextBefore:null})
     api.restoreOnlineBulletinRevision.mockRejectedValue({status:503})
-    renderPage();await findTextEditor('Original paragraph')
+    renderPage();await openEditing()
     fireEvent.click(screen.getByRole('button',{name:'Revision history'}))
     const dialog=await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button',{name:'Restore as new draft'}))
@@ -481,7 +481,7 @@ describe('online bulletin editor',()=>{
     await waitFor(()=>expect(screen.getByRole('dialog')).toBeVisible())
   })
   it('requires explicit mapping when a removed sentence has new candidates',async()=>{
-    const next=structuredClone(state);next.confirmed=true;next.publishedRevision=1
+    const next=structuredClone(state);next.confirmed=true;next.publishedRevision=1;next.local!.revision=2
     const old=structuredClone(next.local!.document)
     const body=old.components[0]!
     if(body.type!=='bodySection')throw new Error('invalid test fixture')
@@ -489,8 +489,8 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockResolvedValue(next)
     api.getOnlineBulletinRevision.mockResolvedValue({document:old})
     api.publishOnlineBulletin.mockRejectedValue({status:503})
-    renderPage();await findTextEditor('Original paragraph')
-    fireEvent.click(screen.getByRole('button',{name:'Publish online'}))
+    renderPage();await openEditing()
+    fireEvent.click(screen.getByRole('button',{name:'Publish correction'}))
     const dialog=await screen.findByRole('alertdialog')
     const select=await within(dialog).findByRole('combobox')
     expect(within(dialog).getByRole('button',{name:'Publish online'})).toBeDisabled()
@@ -499,15 +499,15 @@ describe('online bulletin editor',()=>{
     await waitFor(()=>expect(api.publishOnlineBulletin).toHaveBeenCalledWith(expect.anything(),3,expect.objectContaining({mappings:[{fromSentenceId:'old-anchor',status:'removed',toSentenceIds:[]}]}),expect.any(AbortSignal)))
   })
   it('does not request mapping for retained anchors after text or whitespace corrections',async()=>{
-    const next=structuredClone(state);next.confirmed=true;next.publishedRevision=1
+    const next=structuredClone(state);next.confirmed=true;next.publishedRevision=1;next.local!.revision=2
     const old=structuredClone(next.local!.document)
     const body=old.components[0]!
     if(body.type!=='bodySection')throw new Error('invalid test fixture')
     body.bodySection.blocks[0]!.sentences[0]!.spans[0]!.text='Original paragraph '
     api.getOnlineBulletinState.mockResolvedValue(next)
     api.getOnlineBulletinRevision.mockResolvedValue({document:old})
-    renderPage();await findTextEditor('Original paragraph')
-    fireEvent.click(screen.getByRole('button',{name:'Publish online'}))
+    renderPage();await openEditing()
+    fireEvent.click(screen.getByRole('button',{name:'Publish correction'}))
     const dialog=await screen.findByRole('alertdialog')
     await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Publish online'})).toBeEnabled())
     expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
@@ -517,7 +517,7 @@ describe('online bulletin editor',()=>{
   it('offers three modes, explicit save, and protects dirty navigation and conflict input',async()=>{
     api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
     const router=renderPage()
-    await findTextEditor('Original paragraph')
+    await openEditing()
     expect(screen.getByRole('tab',{name:'Content editing'})).toBeVisible()
     expect(screen.getByRole('tab',{name:'Issue review'})).toBeVisible()
     expect(screen.getByRole('tab',{name:'Compare new version'})).toBeVisible()
@@ -530,10 +530,11 @@ describe('online bulletin editor',()=>{
     await screen.findByRole('alertdialog')
     expect(router.state.location.pathname).toContain('/online/')
   })
-  it('requires exact saved validation and confirmation before publication',async()=>{
+  it('requires exact saved validation and explicit confirmation before publication',async()=>{
     renderPage()
-    await findTextEditor('Original paragraph')
-    expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
+    await openEditing()
+    expect(screen.getByRole('button',{name:'Publish online'})).toBeEnabled()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('tab',{name:'Issue review'}))
     fireEvent.click(screen.getByRole('button',{name:'Confirm reviewed version'}))
     await waitFor(()=>expect(api.confirmOnlineBulletin).toHaveBeenCalledWith(expect.objectContaining({issueId:'issue'}),3,{canonicalVersion:5,revision:1,pageCount:1,layoutValidationHash:'b'.repeat(64),acceptedIssues:[]},expect.any(AbortSignal)))
@@ -543,11 +544,78 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),confirmed:true})
     api.publishOnlineBulletin.mockRejectedValue({status:503})
     renderPage()
-    await findTextEditor('Original paragraph')
+    await openEditing()
     fireEvent.click(screen.getByRole('button',{name:'Publish online'}))
     const dialog=await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button',{name:'Publish online'}))
     await within(dialog).findByText('The operation failed. Your edits are retained; check the current status before retrying.')
     expect(screen.getByRole('alertdialog')).toBeVisible()
+  })
+})
+
+describe('automatic bulletin overview',()=>{
+  it('keeps tracking a long extraction through the publication handoff without resubmitting',async()=>{
+    vi.useFakeTimers()
+    try{
+      const working={...structuredClone(state),local:null,incomingRevision:null,layout:null,extraction:{id:'llm-job',status:'parsing' as const,attempts:1,errorCode:''}}
+      const ready={...structuredClone(state),incomingRevision:null,confirmed:true}
+      let phase=0,reads=0
+      api.getOnlineBulletinState.mockImplementation(edition=>{
+        if(edition.contentLocale==='zh-Hans')return Promise.resolve({...working,contentLocale:'zh-Hans'})
+        reads++
+        return Promise.resolve(phase===0?working:phase===1?ready:{...ready,publishedRevision:1})
+      })
+      await act(async()=>{renderPage()})
+      await act(async()=>vi.advanceTimersByTimeAsync(130000))
+      expect(reads).toBeGreaterThan(10)
+      expect(screen.queryByText('Processing is taking longer than expected')).not.toBeInTheDocument()
+      phase=1
+      await act(async()=>vi.advanceTimersByTimeAsync(10000))
+      expect(screen.getByText('Finishing publication')).toBeVisible()
+      phase=2
+      await act(async()=>vi.advanceTimersByTimeAsync(10000))
+      expect(screen.getByRole('link',{name:'Open online reading'})).toBeVisible()
+      const finishedReads=reads
+      await act(async()=>vi.advanceTimersByTimeAsync(20000))
+      expect(reads).toBe(finishedReads)
+      expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+      expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+    }finally{vi.useRealTimers()}
+  })
+
+  it('opens published content as an article/person overview without redundant publication controls',async()=>{
+    const published=structuredClone(state);published.incomingRevision=null;published.publishedRevision=1;published.confirmed=true
+    const body=published.local!.document.components[0]!
+    if(body.type!=='bodySection')throw new Error('fixture')
+    body.bodySection.title.sentences[0]!.spans[0]!.text='Weekly message'
+    const name=newBlock();name.sentences[0]!.spans[0]!.text='Ada'
+    body.bodySection.contributors=[{role:'speaker',name}]
+    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hans'?{...published,contentLocale:'zh-Hans',local:null,publishedRevision:null}:published))
+    renderPage()
+    expect(await screen.findByRole('tab',{name:'Overview'})).toHaveAttribute('aria-selected','true')
+    const articles=screen.getByRole('table',{name:/^Articles and speakers/})
+    expect(within(articles).getByText('Weekly message')).toBeVisible()
+    expect(within(articles).getByText('Ada')).toBeVisible()
+    expect(screen.getByRole('link',{name:'Open online reading'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/literature-ministry/1740/read/general/zh-Hant')
+    expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Save draft'})).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Extract current PDF'})).not.toBeVisible()
+    expect(screen.getByText('Advanced handling').closest('details')).not.toHaveAttribute('open')
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('confirms a clean draft only after explicit publication intent and keeps the publication dialog',async()=>{
+    const draft=structuredClone(state);draft.incomingRevision=null
+    let confirmed=false
+    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hans'?{...draft,contentLocale:'zh-Hans',local:null}:{...draft,confirmed,version:confirmed?4:3}))
+    api.confirmOnlineBulletin.mockImplementation(async()=>{confirmed=true})
+    renderPage()
+    const publish=await screen.findByRole('button',{name:'Publish online'})
+    expect(publish).toBeEnabled()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+    fireEvent.click(publish)
+    expect(await screen.findByRole('alertdialog')).toBeVisible()
+    expect(api.confirmOnlineBulletin).toHaveBeenCalledWith(expect.objectContaining({issueId:'issue'}),3,expect.objectContaining({canonicalVersion:5,revision:1,layoutValidationHash:'b'.repeat(64),acceptedIssues:[]}),expect.any(AbortSignal))
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
   })
 })

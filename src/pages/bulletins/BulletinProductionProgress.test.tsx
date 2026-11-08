@@ -9,7 +9,7 @@ const initial:OnlineBulletinState={issueId:'issue',series:'general',contentLocal
 it('keeps the workflow on corrections when a published revision has unsaved edits',()=>{
   const state=structuredClone(initial)
   render(<LocaleProvider><BulletinProductionProgress state={state} dirty comparisonPending={false}/></LocaleProvider>)
-  expect(screen.getByLabelText('Publication steps').querySelector('[aria-current="step"]')).toHaveTextContent('Resolve and review')
+  expect(screen.getByLabelText('Publication steps').querySelector('[aria-current="step"]')).toHaveTextContent('Processing')
   expect(screen.getByText('The existing online edition remains available while you prepare this draft.')).toBeVisible()
   expect(screen.getByRole('status')).toHaveTextContent('Save your changes')
 })
@@ -18,11 +18,12 @@ it('directs a failed layout to correction rather than telling staff to wait fore
   const state={...structuredClone(initial),confirmed:false,local:{...initial.local!,revision:8},layout:{...initial.layout!,status:'failed' as const}}
   render(<LocaleProvider><BulletinProductionProgress state={state} dirty={false} comparisonPending={false}/></LocaleProvider>)
   expect(screen.getByRole('status')).toHaveTextContent('Correct it and save')
-  expect(screen.getByLabelText('Publication steps').querySelector('[aria-current="step"]')).toHaveTextContent('Resolve and review')
+  expect(screen.getByLabelText('Publication steps').querySelector('[aria-current="step"]')).toHaveTextContent('Processing')
 })
 
-it('offers saved-preview confirmation when there are no checkbox tasks',()=>{
+it('keeps the normal overview free of a separate confirmation step',()=>{
  const state={...structuredClone(initial),confirmed:false,publishedRevision:null}
  render(<LocaleProvider><BulletinProductionProgress state={state} dirty={false} comparisonPending={false}/></LocaleProvider>)
- expect(screen.getByRole('status')).toHaveTextContent('No outstanding findings. Check the preview and confirm this saved version.')
+ expect(screen.getByRole('status')).toHaveTextContent('Saved corrections remain a draft until you publish them.')
+ expect(screen.getByLabelText('Publication steps').querySelectorAll('li')).toHaveLength(3)
 })
