@@ -178,7 +178,7 @@ export class OperationsApi {
   }
 
   listMeetings(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) {
-    return unwrap<Meeting[]>(this.client.raw.GET('/api/admin/operations/meetings', {
+    return unwrap<Schemas['AdminMeetingList']>(this.client.raw.GET('/api/admin/operations/meetings', {
       params: { query: { includeArchived: params.includeArchived } },
       signal: params.signal,
     }))
@@ -187,7 +187,8 @@ export class OperationsApi {
   async listMeetingBindingSummaries(signal?: AbortSignal): Promise<MeetingBindingSummary[]> {
     const items = await this.listMeetings({ includeArchived: true, signal })
     return items.map((item) => {
-      const bindings: unknown = 'collectionIds' in item ? item.collectionIds : undefined
+      // Old producers can omit bindings during the rollback window.
+      const bindings: unknown = item.collectionIds
       return { ...item, collectionIds: Array.isArray(bindings) && bindings.every((id): id is string => typeof id === 'string' && id.length > 0) ? bindings : undefined }
     })
   }

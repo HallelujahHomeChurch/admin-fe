@@ -405,3 +405,9 @@ OAuth callback and one-time-token entry safeguards remain separate.
 Full Account administrators can open **會務管理 → 小哈搜尋設定** (`/operations/helper-search`). The page controls public-search enablement and daily defaults (60 per direct user, 300 shared per group; Asia/Taipei midnight), without changing ordinary conversation or writing. Limits accept 0–10,000; 0 disables that source type. Saves use the current revision, preserve Redis usage, and append a PostgreSQL audit record. Conflicts or uncertain saves require reload before another write.
 
 `GET/PATCH /api/line/search-settings` is bearer-authenticated on the admin host only. The LINE backend rechecks current Account administrator permission for every request. Release Account authorization, LINE settings, and the gateway route before this UI. No new frontend secret is required.
+
+## Operations SDK candidate integration
+
+The Admin list uses the generated `AdminMeetingList` DTO from frontend-platform candidate `d27e9ea0a265f477ed42dae3d4b321b5ca4a546e` (Operations tarball SHA-256 `a4f0cb5742058bfe4df6b8f1817a613ae15cadac8596c329f0d63b75ebac49cf`). Runtime validation still treats missing/malformed collection IDs as unavailable during old-producer rollback and rereads detail/version before editing.
+
+The committed registry pin remains the previously published version, so the new DTO is deliberately not available in the release dependency graph yet. Do not merge until F1 is published, the exact registry pin/lockfile is updated and all required CI plus render smoke pass. Local tarball validation is candidate evidence only; no local/file/branch dependency may ship.
