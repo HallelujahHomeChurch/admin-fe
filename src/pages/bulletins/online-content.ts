@@ -1,5 +1,19 @@
-import type {components,OnlineBulletinComparison,OnlineBulletinCompareInput,OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
+import type {OnlineBulletinState,components,OnlineBulletinComparison,OnlineBulletinCompareInput,OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {bulletinBlocks} from '@hallelujahhomechurch/ui'
+
+export const activeBulletinJob=(job:{status:string}|null|undefined)=>Boolean(job&&['queued','parsing','planning','converting','validating'].includes(job.status))
+
+export function bulletinProductionFailed(state:OnlineBulletinState|null):boolean {
+  if(!state)return false
+  return [state.extraction,state.conversion,state.layout,state.automation?.autoPublish?state.automation.update:null].some(job=>job?.status==='failed')||Boolean(state.pdfStatus?.endsWith('failed'))||Boolean(state.extraction?.status==='review_ready'&&state.extraction.resultRevision===null)
+}
+
+export function bulletinProductionPending(state:OnlineBulletinState|null):boolean {
+  if(!state)return false
+  if([state.extraction,state.conversion,state.layout,state.automation?.update].some(activeBulletinJob))return true
+  if(bulletinProductionFailed(state))return false
+  return Boolean(state.automation?.autoPublish&&(!state.local||state.publishedRevision!==state.local.revision||state.metadataSyncPending||state.pdfStatus==='publishing'))
+}
 
 export type Block = components['schemas']['OnlineBulletinBlock']
 export type Component = components['schemas']['OnlineBulletinComponent']

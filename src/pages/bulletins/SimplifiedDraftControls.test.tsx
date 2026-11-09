@@ -129,3 +129,14 @@ it('offers immediate recovery when the prior Simplified edition belongs to an ol
   show()
   expect(await screen.findByRole('button',{name:'Retry conversion'})).toBeEnabled()
 })
+
+it('keeps polling a measured derived draft until automatic publication completes',async()=>{
+  vi.useFakeTimers()
+  const target={...source,contentLocale:'zh-Hans',publishedRevision:null,conversion:{status:'review_ready'},layout:{status:'ready'},derivation:{stale:false,sourceRevision:2}}
+  getState.mockResolvedValueOnce(target).mockResolvedValue({...target,publishedRevision:2})
+  await act(async()=>{show()})
+  await act(async()=>vi.advanceTimersByTimeAsync(2100))
+  expect(getState).toHaveBeenCalledTimes(2)
+  expect(screen.queryByText('Ready to review')).not.toBeInTheDocument()
+  expect(queue).not.toHaveBeenCalled()
+})

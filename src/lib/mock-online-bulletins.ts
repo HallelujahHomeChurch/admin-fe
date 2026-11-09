@@ -1,10 +1,10 @@
-import {createHhcWebClient,type BulletinIssue,type OnlineBulletinState,type OnlineBulletinDocument,type components} from '@hallelujahhomechurch/hhc-web-client'
+import {createHhcWebClient,type HhcWebClient,type BulletinIssue,type OnlineBulletinState,type OnlineBulletinDocument,type components} from '@hallelujahhomechurch/hhc-web-client'
 import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V2_DIGEST,BULLETIN_RENDERER_V11_DIGEST,bulletinBlocks} from '@hallelujahhomechurch/ui'
 
 import {tw2s} from './zh-hans'
 
 // Synthetic UI demo only. Production layout authority lives exclusively in the worker.
-export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
+export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue,publishPDF:(id:string)=>Promise<void>) {
   const states=new Map<string,OnlineBulletinState>()
   const revisions=new Map<string,Map<number,components['schemas']['OnlineBulletinHistoricalRevision']>>()
   const response=(data:unknown,status=200)=>new Response(JSON.stringify({data,meta:{},error:status>=400?{code:status===409?'version_conflict':'not_found',message:'Mock operation unavailable'}:null}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
@@ -15,7 +15,8 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
     history.set(revision,snapshot)
     return snapshot
   }
-  return createHhcWebClient({baseUrl:'/api',getAccessToken:()=>null,fetcher:async input=>{
+  const publish=(state:OnlineBulletinState)=>{if(!state.local)return;state.confirmed=true;state.publishedRevision=state.local.revision;state.publishedMetadata=state.canonicalMetadata;state.draftStatus='published'}
+  const client:HhcWebClient=createHhcWebClient({baseUrl:'/api',getAccessToken:()=>null,fetcher:async input=>{
     const request=input as Request,match=new URL(request.url).pathname.match(/^\/api\/admin\/bulletins\/([^/]+)\/online\/general\/(zh-Hant|zh-Hans)(.*)$/)
     if(!match)return response(null,404)
     const [,issueId,locale,suffix]=match,issue=getIssue(issueId!),edition=issue.versions.find(value=>value.series==='general'&&value.locale===locale)
@@ -26,6 +27,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
     const metadata={title:sourceEdition.title,subtitle:sourceEdition.subtitle,issueNumber:issue.issueNumber!,date:issue.issueDate}
     let state=states.get(key)
     if(!state){state={issueId:issueId!,series:'general',contentLocale:locale as 'zh-Hant'|'zh-Hans',canonicalVersion:issue.version,canonicalMetadata:metadata,pdfStatus:edition?.status??'draft',documentId:'',version:0,draftStatus:'notStarted',baseRevision:null,incomingRevision:null,publishedRevision:null,metadataSyncPending:false,confirmed:false,publishedMetadata:null,local:null,extraction:null,layout:null};states.set(key,state)}
+    if(locale==='zh-Hant'&&!state.automation)state.automation={autoPublish:false,update:null,summary:'',changeKind:''}
     state.canonicalVersion=issue.version;if(edition)state.canonicalMetadata=metadata;state.pdfStatus=edition?.status??'draft'
     if(request.method==='GET') {
       if(state.derivation)state.derivation.stale=state.derivation.sourceRevision!==states.get(`${issueId}:zh-Hant`)?.local?.revision
@@ -57,13 +59,25 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
     }
     if(suffix==='/extractions'&&locale==='zh-Hant') {
       state.documentId=`mock-${issueId}`
-      const document=mockDocument(issueId!)
+      const document=body.autoPublish&&state.local?structuredClone(state.local.document):mockDocument(issueId!)
       const revision=save(state,document)
       if(!state.local){state.local=revision;state.baseRevision=revision.revision}else state.incomingRevision=revision.revision
       state.version++;state.draftStatus='reviewRequired';state.confirmed=false;state.extraction={id:'mock-extraction',status:'ready',attempts:1,errorCode:''};state.layout={id:'mock-layout',status:'ready',attempts:1,errorCode:''}
+      state.automation={autoPublish:Boolean(body.autoPublish),update:null,summary:'',changeKind:''}
+      if(body.autoPublish){
+        if(state.pdfStatus!=='published')await publishPDF(issueId!)
+        state.canonicalVersion=getIssue(issueId!).version;state.pdfStatus='published';state.local=revision;state.baseRevision=revision.revision;state.incomingRevision=null
+        publish(state)
+        state.automation={autoPublish:true,summary:'已更新示範週報內容。',changeKind:'correction',update:{id:'mock-update',status:'ready',attempts:2,errorCode:'',resultRevision:revision.revision}}
+        const target={issueId:issueId!,series:'general',contentLocale:'zh-Hans'} as const
+        const previous=states.get(`${issueId}:zh-Hans`)
+        await client.startOnlineBulletinConversion(target,previous?.version??0,{canonicalVersion:state.canonicalVersion,sourceOnlineVersion:state.version,sourceRevision:revision.revision,retry:false})
+        publish(states.get(`${issueId}:zh-Hans`)!)
+      }
       return response({documentId:state.documentId,version:state.version,job:state.extraction})
     }
     if(!state.local)return response(null,409)
+    if(state.automation)state.automation.autoPublish=false
     if(suffix==='/source-repairs'&&locale==='zh-Hant') {
       if(body.revision!==state.local.revision||body.sourceChecksum!==state.local.document.sourceAssetChecksum||!['c'.repeat(64),'d'.repeat(64)].includes(body.partId))return response(null,409)
       const document=structuredClone(state.local.document),component=document.components.find(component=>component.id===body.componentId)
@@ -96,6 +110,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue) {
     if(suffix==='/unpublish'){state.publishedRevision=null;state.publishedMetadata=null;state.version++;return response({documentId:state.documentId,version:state.version})}
     return response(null,404)
   }})
+  return client
 }
 
 const mockPNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2uoAAAAASUVORK5CYII='

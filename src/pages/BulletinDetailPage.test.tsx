@@ -103,6 +103,59 @@ describe('weekly bulletin routes', () => {
     } as never)
   })
 
+  it.each([true,false])('captures automatic publication or explicit draft on an eligible upload (%s)', async automatic => {
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1746})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
+    const choice=screen.getByRole('checkbox',{name:'Publish automatically after conversion'})
+    expect(choice).toBeChecked()
+    if(!automatic)await userEvent.click(choice)
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('button',{name:automatic?'Upload and publish automatically':'Upload and attach'}))
+    await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-2',2,expect.objectContaining({autoPublish:automatic,notifySubscribers:false}),expect.any(AbortSignal)))
+  })
+
+  it('keeps write-only uploads as drafts without a publication choice',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1746})
+    vi.mocked(useAuth).mockReturnValue({cmsApi,profile:{permissions:['cms:bulletins:read','cms:bulletins:write']}} as never)
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
+    expect(screen.queryByRole('checkbox',{name:'Publish automatically after conversion'})).not.toBeInTheDocument()
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload and attach'}))
+    await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-2',2,expect.objectContaining({autoPublish:false}),expect.any(AbortSignal)))
+  })
+
+  it('refreshes PDF state after asynchronous automatic publication and retains unsaved metadata',async()=>{
+    let current:BulletinIssue={...issue,issueNumber:1746}
+    let phase:'planning'|'publishing'|'published'='planning'
+    cmsApi.getBulletin.mockImplementation(async()=>structuredClone(current))
+    cmsApi.completeBulletinUpload.mockImplementation(async()=>{
+      current={...current,version:3,versions:[{...current.versions[0]!,pdfAssetId:'asset-2'}]}
+      return structuredClone(current)
+    })
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementation(async()=>{
+      if(current.version===2)return {version:1,documentId:'online',publishedRevision:null,local:null}
+      if(phase!=='planning')current={...current,status:phase,version:phase==='published'?5:4,versions:[{...current.versions[0]!,status:phase}]}
+      return {version:phase==='planning'?2:3,canonicalVersion:current.version,documentId:'online',pdfStatus:current.versions[0]!.status,publishedRevision:phase==='published'?1:null,local:{revision:1},automation:{autoPublish:true,update:{status:phase==='planning'?'planning':'ready'}},metadataSyncPending:false}
+    })
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload and publish automatically'}))
+    await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const traditional=await editionRow('General bulletin','繁體中文')
+    const subtitle=within(traditional).getAllByRole('textbox')[1]!
+    await userEvent.type(subtitle,'Unsaved subtitle')
+    phase='publishing'
+    await waitFor(()=>expect(cmsApi.getBulletin.mock.calls.length).toBeGreaterThanOrEqual(3),{timeout:4000})
+    expect(subtitle).toHaveValue('Unsaved subtitle')
+    phase='published'
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Unpublish General bulletin 繁體中文'})).toBeVisible(),{timeout:4000})
+    expect(subtitle).toHaveValue('Unsaved subtitle')
+    expect(screen.queryByRole('button',{name:'Publish General bulletin 繁體中文'})).not.toBeInTheDocument()
+  })
+
   it('renders a full-width list with a manage link', async () => {
     render(<RouterProvider router={createMemoryRouter([{ path: '/content/bulletins', element: <Providers><CmsPage /></Providers> }], { initialEntries: ['/content/bulletins?status=draft&page_size=50'] })} />)
 

@@ -653,3 +653,65 @@ describe('automatic bulletin overview',()=>{
     expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
   })
 })
+
+
+describe('automatic bulletin operations',()=>{
+  function automaticState(enabled=false):OnlineBulletinState{return {...structuredClone(state),incomingRevision:null,automation:{autoPublish:enabled,update:null,summary:'',changeKind:''}}}
+  it('queues one authorized update without manual confirmation',async()=>{
+    const source=automaticState();api.getOnlineBulletinState.mockResolvedValue(source)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button',{name:'Update and publish automatically'}))
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith(expect.objectContaining({contentLocale:'zh-Hant'}),3,{canonicalVersion:5,retry:false,autoPublish:true,notifySubscribers:false},expect.any(AbortSignal)))
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('saves corrections and queues publication using the returned current version',async()=>{
+    let current=automaticState();api.getOnlineBulletinState.mockImplementation(()=>Promise.resolve(structuredClone(current)))
+    api.saveOnlineBulletinDraft.mockImplementation(async(_edition,_version,input)=>{current={...current,version:4,local:{...current.local!,revision:2,document:{...current.local!.document,components:input.components}}};return {documentId:'document',version:4,revision:2,layoutJobId:'layout'}})
+    renderPage();await replaceEditorText(await openEditing(),'Corrected paragraph')
+    fireEvent.click(await screen.findByRole('button',{name:'Save and update automatically'}))
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith(expect.any(Object),4,expect.objectContaining({autoPublish:true,canonicalVersion:5}),expect.any(AbortSignal)))
+    expect(api.saveOnlineBulletinDraft).toHaveBeenCalledTimes(1);expect(api.confirmOnlineBulletin).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('keeps the saved version fence when another edit follows the save',async()=>{
+    let current=automaticState();api.getOnlineBulletinState.mockImplementation(()=>Promise.resolve(structuredClone(current)))
+    api.saveOnlineBulletinDraft.mockImplementation(async()=>{current={...current,version:5};return {documentId:'document',version:4,revision:2,layoutJobId:'layout'}})
+    api.startOnlineBulletinExtraction.mockRejectedValue({status:412})
+    renderPage();await replaceEditorText(await openEditing(),'Corrected paragraph')
+    fireEvent.click(await screen.findByRole('button',{name:'Save and update automatically'}))
+    await screen.findByRole('alert')
+    expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith(expect.any(Object),4,expect.objectContaining({canonicalVersion:5,autoPublish:true}),expect.any(AbortSignal))
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('does not queue publication after an unknown save outcome',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue(automaticState());api.saveOnlineBulletinDraft.mockRejectedValue(new Error('unknown outcome'))
+    renderPage();await replaceEditorText(await openEditing(),'Corrected paragraph')
+    fireEvent.click(await screen.findByRole('button',{name:'Save and update automatically'}))
+    await screen.findByRole('alert');expect(api.saveOnlineBulletinDraft).toHaveBeenCalledTimes(1);expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+  })
+  it('refreshes an unknown queue outcome without repeating the write',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue(automaticState());api.startOnlineBulletinExtraction.mockRejectedValue(new Error('unknown outcome'))
+    renderPage();fireEvent.click(await screen.findByRole('button',{name:'Update and publish automatically'}))
+    await screen.findByRole('alert');fireEvent.click(screen.getByRole('button',{name:'Retry'}))
+    await waitFor(()=>expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(api.startOnlineBulletinExtraction).toHaveBeenCalledTimes(1)
+  })
+  it('keeps processing through the PDF publication gap without prompting review',async()=>{
+    const source=automaticState(true);source.pdfStatus='publishing';source.automation!.update={id:'update',status:'ready',attempts:1,errorCode:'',resultRevision:1}
+    api.getOnlineBulletinState.mockResolvedValue(source);renderPage()
+    expect(await screen.findByRole('button',{name:'Update and publish automatically'})).toBeDisabled()
+    expect((await screen.findAllByText('Checking and publishing automatically')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button',{name:'Confirm reviewed version'})).not.toBeInTheDocument()
+  })
+  it('labels the semantic planning stage while the automatic update runs',async()=>{
+    const source=automaticState(true);source.automation!.update={id:'update',status:'planning',attempts:1,errorCode:'',resultRevision:null}
+    api.getOnlineBulletinState.mockResolvedValue(source);renderPage()
+    expect((await screen.findAllByText('Checking the update')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
+  })
+  it('does not offer automatic publication to a write-only editor',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue(automaticState())
+    vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write']},cmsApi:{onlineBulletins:api}} as never)
+    renderPage();await screen.findByRole('heading',{name:'Weekly'})
+    expect(screen.queryByRole('button',{name:'Update and publish automatically'})).not.toBeInTheDocument()
+  })
+})

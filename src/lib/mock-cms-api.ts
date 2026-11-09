@@ -152,7 +152,11 @@ export class MockCmsApi {
   listBulletinLearningRules = this.learning.listBulletinLearningRules
   getBulletinLearningRule = this.learning.getBulletinLearningRule
   setBulletinLearningRuleEnabled = this.learning.setBulletinLearningRuleEnabled
-  readonly onlineBulletins = createMockOnlineBulletins(id => structuredClone(bulletins.find(issue=>issue.id===id)!))
+  readonly onlineBulletins = createMockOnlineBulletins(id => structuredClone(findBulletin(id)),async id=>{
+    const issue=findBulletin(id),edition=issue.versions.find(value=>value.series==='general'&&value.locale==='zh-Hant')
+    if(!edition)throw new Error('not_publishable')
+    edition.status='published';edition.workflowStatus=undefined;edition.workflowError=undefined;edition.version++;issue.status='published';issue.version++
+  })
   private retentionPolicy = {retentionDays:30,revision:1,activatedAt:null as string|null}
   getRecordingRetentionPolicy: CmsApi['getRecordingRetentionPolicy'] = async () => ({...this.retentionPolicy})
   previewRecordingRetentionPolicy: CmsApi['previewRecordingRetentionPolicy'] = async (retentionDays) => ({previewId:crypto.randomUUID(),retentionDays,revision:this.retentionPolicy.revision,evaluatedAt:new Date().toISOString(),affectedCount:0,affectedBytes:0})
@@ -414,6 +418,11 @@ export class MockCmsApi {
     issue.versions = [...issue.versions.filter((item) => item.series !== input.series || item.locale !== input.locale), next]
     issue.status = 'draft'
     issue.version++
+    if(input.series==='general'&&input.locale==='zh-Hant'&&(issue.issueNumber??0)>=1739){
+      const selector={issueId:id,series:'general',contentLocale:'zh-Hant'} as const
+      const state=await this.onlineBulletins.getOnlineBulletinState(selector)
+      await this.onlineBulletins.startOnlineBulletinExtraction(selector,state.version,{canonicalVersion:issue.version,retry:false,autoPublish:input.autoPublish??false,notifySubscribers:false})
+    }
     return structuredClone(issue)
   }
   async updateBulletinVersion(id: string, edition: BulletinEdition, version: number, title: string, subtitle: string) {

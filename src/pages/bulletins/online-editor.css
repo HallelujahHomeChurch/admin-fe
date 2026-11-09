@@ -215,3 +215,7 @@
   .online-article-table th:nth-child(3) { width:14%; }
   .online-article-table th:nth-child(4) { width:16%; }
 }
+
+.online-header-more > summary { cursor:pointer; padding:8px; font-size:.875rem; }
+.online-header-more > .online-toolbar-actions { margin-top:8px; flex-wrap:wrap; }
+.online-automatic-summary { max-width:70ch; overflow-wrap:anywhere; }

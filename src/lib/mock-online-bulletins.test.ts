@@ -3,7 +3,7 @@ import {createMockOnlineBulletins} from './mock-online-bulletins'
 import type {BulletinIssue} from '@hallelujahhomechurch/hhc-web-client'
 
 it('keeps Simplified content derived from Traditional and retains immutable history',async()=>{
-  const api=createMockOnlineBulletins(()=>({id:'issue',version:1,issueNumber:1740,issueDate:'2026-09-27',versions:[{series:'general',locale:'zh-Hant',title:'信息',subtitle:'',status:'published'}]} as BulletinIssue))
+  const api=createMockOnlineBulletins(()=>({id:'issue',version:1,issueNumber:1740,issueDate:'2026-09-27',versions:[{series:'general',locale:'zh-Hant',title:'信息',subtitle:'',status:'published'}]} as BulletinIssue),async()=>{})
   const source={issueId:'issue',series:'general',contentLocale:'zh-Hant'} as const
   const target={...source,contentLocale:'zh-Hans'} as const
   await api.startOnlineBulletinExtraction(source,0,{canonicalVersion:1,retry:false})
@@ -31,7 +31,7 @@ it('keeps Simplified content derived from Traditional and retains immutable hist
 })
 
 it('exercises source restoration, text saves and removal without erasing published content',async()=>{
- const api=createMockOnlineBulletins(()=>({id:'issue',version:1,issueNumber:1743,issueDate:'2026-10-18',versions:[{series:'general',locale:'zh-Hant',title:'信息',subtitle:'',status:'published'}]} as BulletinIssue))
+ const api=createMockOnlineBulletins(()=>({id:'issue',version:1,issueNumber:1743,issueDate:'2026-10-18',versions:[{series:'general',locale:'zh-Hant',title:'信息',subtitle:'',status:'published'}]} as BulletinIssue),async()=>{})
  const edition={issueId:'issue',series:'general',contentLocale:'zh-Hant'} as const
  await api.startOnlineBulletinExtraction(edition,0,{canonicalVersion:1,retry:false})
  let state=await api.getOnlineBulletinState(edition),catalog=await api.getOnlineBulletinSourceParts(edition)
@@ -44,4 +44,27 @@ it('exercises source restoration, text saves and removal without erasing publish
  expect(state.local!.document.components.find(component=>component.id==='body')?.illustrations).toHaveLength(1)
  await api.repairOnlineBulletinSource(edition,state.version,{canonicalVersion:1,revision:catalog.revision,sourceChecksum:catalog.sourceChecksum,partId:catalog.parts[0].id,componentId:'body',remove:true})
  expect((await api.getOnlineBulletinState(edition)).local!.document.components.find(component=>component.id==='body')?.illustrations).toEqual([])
+})
+
+it('models automatic publication and keeps saved corrections on a subsequent update',async()=>{
+  const issue={id:'automatic',version:1,issueNumber:1746,issueDate:'2026-11-08',versions:[{series:'general',locale:'zh-Hant',title:'示範週報',subtitle:'',status:'draft'}]} as BulletinIssue
+  const api=createMockOnlineBulletins(()=>structuredClone(issue),async()=>{issue.versions[0].status='published';issue.version++})
+  const edition={issueId:issue.id,series:'general',contentLocale:'zh-Hant'} as const
+  await api.startOnlineBulletinExtraction(edition,0,{canonicalVersion:1,autoPublish:true,retry:false})
+  let current=await api.getOnlineBulletinState(edition)
+  expect(current.automation?.autoPublish).toBe(true)
+  expect(current.publishedRevision).toBe(current.local?.revision)
+  expect(current.pdfStatus).toBe('published')
+  const components=structuredClone(current.local!.document.components)
+  if(components[0].type!=='cover')throw new Error('fixture')
+  components[0].cover.welcome[0].sentences[0].spans[0].text='保留的管理員修訂'
+  await api.saveOnlineBulletinDraft(edition,current.version,{canonicalVersion:current.canonicalVersion,components})
+  current=await api.getOnlineBulletinState(edition)
+  expect(current.automation?.autoPublish).toBe(false)
+  await api.startOnlineBulletinExtraction(edition,current.version,{canonicalVersion:current.canonicalVersion,autoPublish:true,retry:false})
+  current=await api.getOnlineBulletinState(edition)
+  expect(current.local!.document.components[0]).toEqual(components[0])
+  expect(current.publishedRevision).toBe(current.local?.revision)
+  const hans=await api.getOnlineBulletinState({...edition,contentLocale:'zh-Hans'})
+  expect(hans.publishedRevision).toBe(hans.local?.revision)
 })
