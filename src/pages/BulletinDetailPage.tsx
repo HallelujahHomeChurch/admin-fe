@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import type {OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
 import {useOnlineCopy} from './bulletins/online-copy'
+import {bulletinProductionPending,bulletinProductionFailed} from './bulletins/online-content'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
@@ -41,6 +42,7 @@ export function BulletinDetailPage() {
   const [publicationDialog, setPublicationDialog] = useState<PublicationDialog>(null)
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadSubtitle, setUploadSubtitle] = useState('')
+  const [uploadAutomatic,setUploadAutomatic]=useState(true)
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [uploadStage, setUploadStage] = useState<UploadStage>('idle')
   const [uploadedAsset, setUploadedAsset] = useState<{ id: string; checksum: string; baseline: BulletinIssue } | null>(null)
@@ -60,6 +62,7 @@ export function BulletinDetailPage() {
   const pollingIssueID = issue?.id
   const pollingIssueStatus = issue?.status
   const assetPollingKey = issue?.versions.filter(isBulletinEdition).map((version) => version.pdfAssetId).filter(Boolean).sort().join(',') ?? ''
+  const automaticUploadEligible=canPublish&&Boolean(issue&&(issue.issueNumber??0)>=1739&&uploadDialog?.edition.series==='general'&&uploadDialog.edition.locale==='zh-Hant')
   const conflictingEdition = uploadConflict?.versions.find(item => uploadDialog && matchesEdition(item, uploadDialog.edition))
   const metadataDirty = Boolean(issue && issueDate && (Number(issueNumber) !== issue.issueNumber || issueDate !== issue.issueDate))
   const versionsDirty = issue?.versions.some((version) => isBulletinEdition(version) && ((titles[editionKey(version)]?.trim() ?? '') !== version.title || (subtitles[editionKey(version)]?.trim() ?? '') !== version.subtitle)) ?? false
@@ -73,9 +76,17 @@ export function BulletinDetailPage() {
 
   useEffect(()=>{
     if(!issue?.versions.some(version=>version.series==='general'&&version.locale==='zh-Hant'))return
-    const controller=new AbortController()
-    void cmsApi.onlineBulletins.getOnlineBulletinState({issueId:issue.id,series:'general',contentLocale:'zh-Hant'},controller.signal).then(value=>{if(!controller.signal.aborted)setOnline(value)}).catch(()=>{if(!controller.signal.aborted)setOnline(null)})
-    return()=>controller.abort()
+    return startBoundedPolling({poll:async signal=>{
+      const value=await cmsApi.onlineBulletins.getOnlineBulletinState({issueId:issue.id,series:'general',contentLocale:'zh-Hant'},signal)
+      if(signal.aborted)return false
+      setOnline(value)
+      const source=issue.versions.find(version=>version.series==='general'&&version.locale==='zh-Hant')
+      if(value.automation?.autoPublish&&(value.canonicalVersion>issue.version||Boolean(value.pdfStatus&&value.pdfStatus!==source?.status))){
+        const next=await cmsApi.getBulletin(issue.id,signal)
+        if(!signal.aborted)replaceIssue(next,{preserveDraft:true})
+      }
+      return bulletinProductionPending(value)
+    },onError:()=>setOnline(null)})
   },[cmsApi,issue?.id,issue?.version,issue?.versions])
 
   useEffect(() => {
@@ -104,7 +115,7 @@ export function BulletinDetailPage() {
     return startBoundedPolling({
       poll: async (signal) => {
         const next = await cmsApi.getBulletin(pollingIssueID, signal)
-        replaceIssue(next)
+        if(!signal.aborted)replaceIssue(next,{preserveDraft:true})
         setError((current) => current === messages.refreshPublicationError ? null : current)
         return isPublicationPending(next.status)
       },
@@ -137,6 +148,7 @@ export function BulletinDetailPage() {
     const source = { title: titles[sourceKey] ?? sourceVersion?.title ?? '', subtitle: subtitles[sourceKey] ?? sourceVersion?.subtitle ?? '' }
     const metadata = edition.locale === 'zh-Hans' ? fillBlankZhHans(source, { title: titles[key] ?? version?.title ?? '', subtitle: subtitles[key] ?? version?.subtitle ?? '' }, ['title', 'subtitle']) : { title: titles[key] ?? version?.title ?? '', subtitle: subtitles[key] ?? version?.subtitle ?? '' }
     setUploadDialog({ edition })
+    setUploadAutomatic(canPublish&&edition.series==='general'&&edition.locale==='zh-Hant'&&(issue?.issueNumber??0)>=1739)
     setUploadTitle(metadata.title)
     setUploadSubtitle(metadata.subtitle)
     setUploadFile(null)
@@ -159,7 +171,7 @@ export function BulletinDetailPage() {
       const sourceVersion = issue.versions.find((item) => matchesEdition(item, sourceEdition))
       const source = { title: titles[sourceKey] ?? sourceVersion?.title ?? '', subtitle: subtitles[sourceKey] ?? sourceVersion?.subtitle ?? '' }
       const metadata = uploadDialog.edition.locale === 'zh-Hans' ? fillBlankZhHans(source, { title: uploadTitle, subtitle: uploadSubtitle }, ['title', 'subtitle']) : { title: uploadTitle, subtitle: uploadSubtitle }
-      const input = { ...uploadDialog.edition, title: metadata.title.trim(), subtitle: metadata.subtitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf' as const, sizeBytes: uploadFile.size, checksumSha256 }
+      const input = { ...uploadDialog.edition, title: metadata.title.trim(), subtitle: metadata.subtitle.trim(), fileName: uploadFile.name, mimeType: 'application/pdf' as const, sizeBytes: uploadFile.size, checksumSha256, autoPublish:automaticUploadEligible&&uploadAutomatic, notifySubscribers:false }
       let assetId = uploadedAsset?.id
       if (!assetId) {
         const created = await cmsApi.createBulletinUpload(issue.id, { ...uploadDialog.edition, fileName: uploadFile.name, mimeType: 'application/pdf', sizeBytes: uploadFile.size }, crypto.randomUUID(), AbortSignal.timeout(API_UPLOAD_TIMEOUT_MS))
@@ -366,6 +378,7 @@ export function BulletinDetailPage() {
                         <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
                         {assetStatus ? <StatusBadge tone={assetStatusTone(assetStatus)}>{assetStatusLabel(assetStatus, messages)}</StatusBadge> : version ? <span>{messages.checkingAssetStatus}</span> : null}
                       </div>
+                      {edition.series==='general'&&edition.locale==='zh-Hant'&&online?.automation?.autoPublish&&<p role="status" className="cms-file-status-hint">{bulletinProductionPending(online)?onlineCopy.automaticProcessing:bulletinProductionFailed(online)?onlineCopy.automaticStopped:online.local&&online.publishedRevision===online.local.revision&&!online.metadataSyncPending?onlineCopy.onlineAvailable:onlineCopy.automaticStopped}</p>}
                       {assetStatus && isAssetActive(assetStatus) ? <span className="cms-file-status-hint">{messages.scanUsuallyCompletesSoon}</span> : null}
                     </div>
                     <div className="cms-locale-actions">
@@ -393,11 +406,12 @@ export function BulletinDetailPage() {
               <TextField isRequired isDisabled={uploadStage !== 'idle'} value={uploadTitle} onChange={setUploadTitle}><Label>{messages.title}</Label><Input autoFocus /></TextField>
               <TextField isDisabled={uploadStage !== 'idle'} value={uploadSubtitle} onChange={setUploadSubtitle}><Label>{messages.subtitle}</Label><Input /></TextField>
               <label className="cms-file-field"><span>{messages.pdfFile}</span><input disabled={uploadStage !== 'idle'} aria-label={messages.pdfFile} accept="application/pdf,.pdf" type="file" onChange={(event) => { setUploadFile(event.target.files?.[0] ?? null); setUploadedAsset(null); setUploadConflict(null) }} /><span className="cms-file-picker"><FileText size={17} aria-hidden="true" />{uploadFile?.name ?? messages.choosePdf}</span></label>
+              {automaticUploadEligible&&<><label className="content-checkbox"><input type="checkbox" checked={uploadAutomatic} disabled={uploadStage!=='idle'} aria-describedby="bulletin-auto-upload-hint" onChange={event=>setUploadAutomatic(event.target.checked)}/><span>{onlineCopy.autoUpload}</span></label><p id="bulletin-auto-upload-hint" className="cms-file-status-hint">{onlineCopy.autoUploadHint}</p></>}
               {uploadConflict && <div role="alert"><p>{messages.uploadPdfConflict}</p><strong>{conflictingEdition?.pdfFileName ?? messages.noPdfAttached}</strong><p>{conflictingEdition?.title} {conflictingEdition?.subtitle}</p><p>{uploadConflict.issueNumber} · {uploadConflict.issueDate}</p></div>}
               {error && <p role="alert">{error}</p>}
               {uploadStage !== 'idle' ? <div className="upload-progress"><ProgressBar isIndeterminate aria-label={uploadStageLabel(uploadStage, messages)} size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar><span>{uploadStageLabel(uploadStage, messages)}</span></div> : null}
             </Modal.Body>
-            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary" isDisabled={uploadStage !== 'idle'}>{messages.cancel}</Button><Button type="submit" isPending={uploadStage !== 'idle'} isDisabled={!uploadFile || !uploadTitle.trim()}>{uploadConflict ? messages.replaceLatestPdf : messages.uploadAndAttach}</Button></Modal.Footer>
+            <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary" isDisabled={uploadStage !== 'idle'}>{messages.cancel}</Button><Button type="submit" isPending={uploadStage !== 'idle'} isDisabled={!uploadFile || !uploadTitle.trim()}>{uploadConflict ? messages.replaceLatestPdf : automaticUploadEligible&&uploadAutomatic?onlineCopy.uploadAndPublish:messages.uploadAndAttach}</Button></Modal.Footer>
           </Form>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
       </Modal>

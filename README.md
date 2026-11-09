@@ -63,6 +63,16 @@ The Vite dev server proxies `/api/account/*` to `http://127.0.0.1:8080`.
 
 ## Verification
 
+For general Traditional Chinese bulletins from issue 1739, publishers upload a
+PDF with automatic publication selected by default. Clearing the checkbox keeps
+the result as a draft. The online editor uses the same automatic update and
+publication flow; saved corrections are authorized using the returned draft
+version. Conflicts and uncertain responses require a read-only refresh before a
+new action. Manual comparison, publication and recovery remain under advanced
+actions. Simplified Chinese status follows the derived publication through to
+completion. Backend permissions and source/version proofs remain authoritative;
+the mock flow is only local UI verification.
+
 ```bash
 corepack pnpm test:run
 corepack pnpm lint
