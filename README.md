@@ -406,8 +406,8 @@ Full Account administrators can open **會務管理 → 小哈搜尋設定** (`/
 
 `GET/PATCH /api/line/search-settings` is bearer-authenticated on the admin host only. The LINE backend rechecks current Account administrator permission for every request. Release Account authorization, LINE settings, and the gateway route before this UI. No new frontend secret is required.
 
-## Operations SDK candidate integration
+## Operations SDK integration
 
-The Admin list uses the generated `AdminMeetingList` DTO from frontend-platform candidate `d27e9ea0a265f477ed42dae3d4b321b5ca4a546e` (Operations tarball SHA-256 `a4f0cb5742058bfe4df6b8f1817a613ae15cadac8596c329f0d63b75ebac49cf`). Runtime validation still treats missing/malformed collection IDs as unavailable during old-producer rollback and rereads detail/version before editing.
+The Admin list uses the generated `AdminMeetingList` DTO from the published Operations client `1.1.35`. Runtime validation still treats missing/malformed collection IDs as unavailable during old-producer rollback and rereads detail/version before editing.
 
-The committed registry pin remains the previously published version, so the new DTO is deliberately not available in the release dependency graph yet. Do not merge until F1 is published, the exact registry pin/lockfile is updated and all required CI plus render smoke pass. Local tarball validation is candidate evidence only; no local/file/branch dependency may ship.
+The committed registry pin and lockfile use the official [frontend-platform v1.1.35 release](https://github.com/HallelujahHomeChurch/frontend-platform/actions/runs/42758270490) from commit `258c1275e3d8f9e20e76e957f04734bc51686d93`. Required CI and render smoke verify this consumer before merge; deployment and authenticated production acceptance remain separate checks.
