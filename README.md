@@ -405,3 +405,9 @@ OAuth callback and one-time-token entry safeguards remain separate.
 Full Account administrators can open **會務管理 → 小哈搜尋設定** (`/operations/helper-search`). The page controls public-search enablement and daily defaults (60 per direct user, 300 shared per group; Asia/Taipei midnight), without changing ordinary conversation or writing. Limits accept 0–10,000; 0 disables that source type. Saves use the current revision, preserve Redis usage, and append a PostgreSQL audit record. Conflicts or uncertain saves require reload before another write.
 
 `GET/PATCH /api/line/search-settings` is bearer-authenticated on the admin host only. The LINE backend rechecks current Account administrator permission for every request. Release Account authorization, LINE settings, and the gateway route before this UI. No new frontend secret is required.
+
+## Operations SDK integration
+
+The Admin list uses the generated `AdminMeetingList` DTO from the published Operations client `1.1.35`. Runtime validation still treats missing/malformed collection IDs as unavailable during old-producer rollback and rereads detail/version before editing.
+
+The committed registry pin and lockfile use the official [frontend-platform v1.1.35 release](https://github.com/HallelujahHomeChurch/frontend-platform/actions/runs/42758270490) from commit `258c1275e3d8f9e20e76e957f04734bc51686d93`. Required CI and render smoke verify this consumer before merge; deployment and authenticated production acceptance remain separate checks.
