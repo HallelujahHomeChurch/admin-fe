@@ -17,6 +17,7 @@ const DonationSandboxPage = lazy(() => import('./pages/DonationSandboxPage').the
 const ServicePrincipalsPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalsPage })))
 const ServicePrincipalDetailPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalDetailPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
+const LineHarnessPage = lazy(() => import('./pages/LineHarnessPage').then(m=>({default:m.LineHarnessPage})))
 const SearchSettingsPage = lazy(() => import('./pages/SearchSettingsPage').then(module => ({ default: module.SearchSettingsPage })))
 const OnlineBulletinEditorPage = lazy(() => import('./pages/bulletins/OnlineBulletinEditorPage').then(module=>({default:module.OnlineBulletinEditorPage})))
 const BroadcastStudioPage = lazy(() => import('./pages/recordings/BroadcastStudioPage').then(module=>({default:module.BroadcastStudioPage})))
@@ -92,6 +93,10 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
               <Route element={<RequireCapability capability={routeCapabilities['/donations/sandbox']} />}>
                 <Route path="/donations/sandbox" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
                 <Route path="/donations/sandbox/result" element={<Deferred><DonationSandboxPage enabled={donationSandboxEnabled} /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/line-harness']} />}>
+                <Route path="/line-harness" element={<Deferred><LineHarnessPage /></Deferred>} />
+                <Route path="/line-harness/setup" element={<Deferred><LineHarnessPage /></Deferred>} />
               </Route>
               <Route path="/forbidden" element={<ForbiddenPage />} />
               <Route path="/data-requests" element={<CorrectionRoute />} />
