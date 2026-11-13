@@ -48,6 +48,7 @@ const copy = {
     none: '尚無讀者',
     name: '新資料集名稱',
     create: '建立空資料集',
+    retryCreate: '確認建立結果',
     invalidName:
       '名稱不可空白、含控制字元或超過 UTF-8 120 bytes（中文字通常最多 40 字），請修正後重試。',
     more: '載入更多資料集',
@@ -108,6 +109,7 @@ const copy = {
     none: 'No readers yet',
     name: 'New collection name',
     create: 'Create empty collection',
+    retryCreate: 'Check creation result',
     invalidName:
       'Use a nonempty name without control characters, within 120 bytes of UTF-8. Correct the name and retry.',
     more: 'Load more collections',
@@ -176,11 +178,32 @@ function readConfirmation(key: string): Confirmation | null {
     return null
   }
 }
+type CollectionCreation = { id: string; name: string }
+function readCreation(key: string): CollectionCreation | null {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+    if (!value || typeof value !== 'object') return null
+    const p = value as Record<string, unknown>
+    if (
+      typeof p.id !== 'string' ||
+      !/^[0-9a-f-]{36}$/.test(p.id) ||
+      typeof p.name !== 'string' ||
+      !p.name.trim() ||
+      new TextEncoder().encode(p.name).length > 120 ||
+      /[\x00-\x1f]/.test(p.name)
+    )
+      return null
+    return { id: p.id, name: p.name }
+  } catch {
+    return null
+  }
+}
 function HarnessPanel({ intent }: { intent: string }) {
   const auth = useAuth()
   const { locale } = useLocale()
   const t = locale.startsWith('zh') ? copy.zh : copy.en
-  const recoveryKey = `hhc-line-harness-confirm:${auth.profile?.id}:${intent}`
+  const recoveryKey = `hhc-line-harness-confirm:${auth.profile?.id}`
+  const creationKey = `hhc-line-harness-create:${auth.profile?.id}`
   const api = useMemo(
     () =>
       createLineHarnessApi({
@@ -198,7 +221,7 @@ function HarnessPanel({ intent }: { intent: string }) {
     [hasMore, setHasMore] = useState(false)
   const [sharing, setSharing] = useState(false),
     [collection, setCollection] = useState(''),
-    [name, setName] = useState(''),
+    [name, setName] = useState(() => readCreation(creationKey)?.name ?? ''),
     [preview, setPreview] = useState<Confirmation | null>(() =>
       readConfirmation(recoveryKey),
     ),
@@ -219,7 +242,7 @@ function HarnessPanel({ intent }: { intent: string }) {
     group: string
     readers: { id: string; type: 'user' | 'role'; subjectId: string }[]
   } | null>(null)
-  const creation = useRef<{ id: string; name: string } | null>(null)
+  const creation = useRef<CollectionCreation | null>(readCreation(creationKey))
   useEffect(() => {
     try {
       if (preview?.attempted)
@@ -229,18 +252,6 @@ function HarnessPanel({ intent }: { intent: string }) {
       /* Recovery remains available in this mounted page. */
     }
   }, [preview, recoveryKey])
-  useEffect(
-    () => () => {
-      // Account/flow changes or in-app navigation discard the old local receipt.
-      // A browser reload retains sessionStorage; all retries still require live server authority.
-      try {
-        sessionStorage.removeItem(recoveryKey)
-      } catch {
-        /* Storage may be unavailable. */
-      }
-    },
-    [recoveryKey],
-  )
 
   function failed(e: unknown) {
     if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
@@ -327,7 +338,7 @@ function HarnessPanel({ intent }: { intent: string }) {
     return () => {
       current = false
     }
-    // The panel is remounted on account or opaque-flow changes; no approval survives either.
+    // Unsubmitted approvals are discarded on account/flow changes. Submitted receipts remain actor-scoped for recovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, intent, reload])
   async function run(action: () => Promise<void>) {
@@ -385,18 +396,33 @@ function HarnessPanel({ intent }: { intent: string }) {
         name: name.trim(),
       }
       creation.current = op
+      try {
+        sessionStorage.setItem(creationKey, JSON.stringify(op))
+      } catch {
+        /* Retain the in-page operation when storage is unavailable. */
+      }
       let c: { id: string; name: string }
       try {
         c = await api.createCollection(op.id, op.name)
       } catch (e) {
         if (e instanceof ApiError && e.status === 400) {
           creation.current = null
+          try {
+            sessionStorage.removeItem(creationKey)
+          } catch {
+            /* Storage may be unavailable. */
+          }
           setError(t.invalidName)
           return
         }
         throw e
       }
       creation.current = null
+      try {
+        sessionStorage.removeItem(creationKey)
+      } catch {
+        /* Storage may be unavailable. */
+      }
       setCollections((old) => [...old.filter((x) => x.id !== c.id), c])
       setCollection(c.id)
       setName('')
@@ -573,7 +599,7 @@ function HarnessPanel({ intent }: { intent: string }) {
                         isDisabled={busy || !name.trim()}
                         onPress={() => void create()}
                       >
-                        {t.create}
+                        {creation.current ? t.retryCreate : t.create}
                       </Button>
                     </>
                   ) : null}
@@ -616,7 +642,7 @@ function HarnessPanel({ intent }: { intent: string }) {
           </Button>
           <Button
             variant="ghost"
-            isDisabled={busy}
+            isDisabled={busy || preview.attempted}
             onPress={() => setPreview(null)}
           >
             {t.cancel}
@@ -654,7 +680,7 @@ function HarnessPanel({ intent }: { intent: string }) {
                         {r.type === 'role' ? t.role : t.user} {r.subjectId}{' '}
                         <Button
                           variant="outline"
-                          isDisabled={busy}
+                          isDisabled={busy || preview?.attempted}
                           onPress={() =>
                             void run(async () =>
                               setPreview(
@@ -679,7 +705,7 @@ function HarnessPanel({ intent }: { intent: string }) {
               <>
                 <Button
                   variant="outline"
-                  isDisabled={busy}
+                  isDisabled={busy || preview?.attempted}
                   onPress={() =>
                     void run(async () =>
                       setPreview(
@@ -692,7 +718,7 @@ function HarnessPanel({ intent }: { intent: string }) {
                 </Button>
                 <Button
                   variant="outline"
-                  isDisabled={busy}
+                  isDisabled={busy || preview?.attempted}
                   onPress={() =>
                     void run(async () =>
                       setPreview(
