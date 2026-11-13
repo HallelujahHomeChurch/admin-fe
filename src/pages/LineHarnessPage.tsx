@@ -59,6 +59,9 @@ const copy = {
     pause: '預覽暫停',
     delete: '預覽刪除',
     confirm: '確認執行',
+    retryConfirm: '重試確認結果',
+    setupUnavailable: '此設定連結目前無法使用；已註冊群組仍可管理。',
+    collectionsUnavailable: '資料集暫時無法載入；已註冊群組仍可管理。',
     cancel: '取消',
     saved: '操作已完成，狀態已重新確認。',
     failed:
@@ -117,6 +120,11 @@ const copy = {
     pause: 'Preview pause',
     delete: 'Preview deletion',
     confirm: 'Confirm operation',
+    retryConfirm: 'Retry confirmation result',
+    setupUnavailable:
+      'This setup link is unavailable. Registered groups can still be managed.',
+    collectionsUnavailable:
+      'Collections are unavailable. Registered groups can still be managed.',
     cancel: 'Cancel',
     saved: 'Operation completed and status refreshed.',
     failed:
@@ -143,10 +151,36 @@ export function LineHarnessPage() {
   const intent = new URLSearchParams(location.hash.slice(1)).get('intent') ?? ''
   return <HarnessPanel key={`${auth.profile?.id}:${intent}`} intent={intent} />
 }
+type Confirmation = HarnessPreview & { attempted?: boolean }
+function readConfirmation(key: string): Confirmation | null {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+    if (!value || typeof value !== 'object') return null
+    const p = value as Record<string, unknown>
+    if (
+      p.attempted !== true ||
+      typeof p.id !== 'string' ||
+      !/^[0-9a-f-]{36}$/.test(p.id) ||
+      typeof p.token !== 'string' ||
+      !p.token ||
+      p.token.length > 256 ||
+      !['pause', 'delete', 'acl_revoke'].includes(String(p.action)) ||
+      typeof p.text !== 'string' ||
+      p.text.length > 5000 ||
+      typeof p.expiresAt !== 'string' ||
+      !Number.isFinite(Date.parse(p.expiresAt))
+    )
+      return null
+    return value as Confirmation
+  } catch {
+    return null
+  }
+}
 function HarnessPanel({ intent }: { intent: string }) {
   const auth = useAuth()
   const { locale } = useLocale()
   const t = locale.startsWith('zh') ? copy.zh : copy.en
+  const recoveryKey = `hhc-line-harness-confirm:${auth.profile?.id}:${intent}`
   const api = useMemo(
     () =>
       createLineHarnessApi({
@@ -165,8 +199,12 @@ function HarnessPanel({ intent }: { intent: string }) {
   const [sharing, setSharing] = useState(false),
     [collection, setCollection] = useState(''),
     [name, setName] = useState(''),
-    [preview, setPreview] = useState<HarnessPreview | null>(null),
+    [preview, setPreview] = useState<Confirmation | null>(() =>
+      readConfirmation(recoveryKey),
+    ),
     [error, setError] = useState(''),
+    [setupError, setSetupError] = useState(''),
+    [collectionError, setCollectionError] = useState(''),
     [status, setStatus] = useState(''),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0)
@@ -182,6 +220,28 @@ function HarnessPanel({ intent }: { intent: string }) {
     readers: { id: string; type: 'user' | 'role'; subjectId: string }[]
   } | null>(null)
   const creation = useRef<{ id: string; name: string } | null>(null)
+  useEffect(() => {
+    try {
+      if (preview?.attempted)
+        sessionStorage.setItem(recoveryKey, JSON.stringify(preview))
+      else sessionStorage.removeItem(recoveryKey)
+    } catch {
+      /* Recovery remains available in this mounted page. */
+    }
+  }, [preview, recoveryKey])
+  useEffect(
+    () => () => {
+      // Account/flow changes or in-app navigation discard the old local receipt.
+      // A browser reload retains sessionStorage; all retries still require live server authority.
+      try {
+        sessionStorage.removeItem(recoveryKey)
+      } catch {
+        /* Storage may be unavailable. */
+      }
+    },
+    [recoveryKey],
+  )
+
   function failed(e: unknown) {
     if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
       setSetup(null)
@@ -204,35 +264,66 @@ function HarnessPanel({ intent }: { intent: string }) {
     let current = true
     setBusy(true)
     setError('')
-    setPreview(null)
+    setSetupError('')
+    setCollectionError('')
+    setPreview((current) => (current?.attempted ? current : null))
     setSetup(null)
+    setCollections([])
     setGroups([])
     setCurrentReaders(null)
     setReaders([])
     setReader(null)
-    Promise.all([
-      api.groups(),
-      api.collections(),
-      intent ? api.setup(intent) : Promise.resolve(null),
-    ])
-      .then(([g, c, s]) => {
-        if (!current) return
+    let denied = false
+    const authorityFailure = (e: unknown) =>
+      e instanceof ApiError && [401, 403].includes(e.status)
+    api
+      .groups()
+      .then((g) => {
+        if (!current || denied) return
         setGroups(g.groups)
         setMoreGroups(g.groups.length === 100)
-        setCollections(c.collections)
-        setCursor(c.cursor ?? '')
-        setHasMore(c.hasMore)
-        setSetup(s)
-        setSharing(s?.sharing ?? false)
-        setCollection(s?.collectionId ?? '')
-        setReader(s?.addReader ?? null)
       })
       .catch((e) => {
-        if (current) failed(e)
+        if (!current) return
+        denied ||= authorityFailure(e)
+        failed(e)
       })
       .finally(() => {
         if (current) setBusy(false)
       })
+    if (intent) {
+      api
+        .collections()
+        .then((c) => {
+          if (!current || denied) return
+          setCollections(c.collections)
+          setCursor(c.cursor ?? '')
+          setHasMore(c.hasMore)
+        })
+        .catch((e) => {
+          if (!current || denied) return
+          if (authorityFailure(e)) {
+            denied = true
+            failed(e)
+          } else setCollectionError(t.collectionsUnavailable)
+        })
+      api
+        .setup(intent)
+        .then((s) => {
+          if (!current || denied) return
+          setSetup(s)
+          setSharing(s.sharing ?? false)
+          setCollection(s.collectionId ?? '')
+          setReader(s.addReader ?? null)
+        })
+        .catch((e) => {
+          if (!current || denied) return
+          if (authorityFailure(e)) {
+            denied = true
+            failed(e)
+          } else setSetupError(t.setupUnavailable)
+        })
+    }
     return () => {
       current = false
     }
@@ -313,6 +404,7 @@ function HarnessPanel({ intent }: { intent: string }) {
   }
   async function confirm() {
     if (!preview) return
+    setPreview({ ...preview, attempted: true })
     await run(async () => {
       await api.confirm(preview.id, preview.token)
       setPreview(null)
@@ -338,6 +430,8 @@ function HarnessPanel({ intent }: { intent: string }) {
       {busy ? <p role="status">{t.loading}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {status ? <p role="status">{status}</p> : null}
+      {setupError ? <p role="alert">{setupError}</p> : null}
+      {collectionError ? <p role="alert">{collectionError}</p> : null}
       {setup ? (
         <Card>
           <h2>{t.setup}</h2>
@@ -511,10 +605,14 @@ function HarnessPanel({ intent }: { intent: string }) {
           </h2>
           <p>{preview.text}</p>
           <Button
-            isDisabled={busy || Date.parse(preview.expiresAt) <= Date.now()}
+            isDisabled={
+              busy ||
+              (!preview.attempted &&
+                Date.parse(preview.expiresAt) <= Date.now())
+            }
             onPress={() => void confirm()}
           >
-            {t.confirm}
+            {preview.attempted ? t.retryConfirm : t.confirm}
           </Button>
           <Button
             variant="ghost"
