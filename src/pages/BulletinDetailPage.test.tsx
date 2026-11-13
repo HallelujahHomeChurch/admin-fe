@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import type { ReactNode } from 'react'
@@ -73,6 +73,7 @@ function renderDetail() {
     { path: '/content/bulletins/:issueId', element: <Providers><Link to="/other">Other navigation</Link><BulletinDetailPage /></Providers> },
     { path: '/content/bulletins', element: <h1>Bulletin list</h1> },
     { path: '/other', element: <h1>Other page</h1> },
+    { path: '/content/bulletins/:issueId/online/general/zh-Hant', element: <h1>Online editor</h1> },
   ], { initialEntries: ['/content/bulletins/issue-1'] })
   render(<RouterProvider router={router} />)
   return router
@@ -154,6 +155,68 @@ describe('weekly bulletin routes', () => {
     await waitFor(()=>expect(screen.getByRole('button',{name:'Unpublish General bulletin 繁體中文'})).toBeVisible(),{timeout:4000})
     expect(subtitle).toHaveValue('Unsaved subtitle')
     expect(screen.queryByRole('button',{name:'Publish General bulletin 繁體中文'})).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['ready', null, 'ready', 'Online reading: Layout ready; not published'],
+    ['published', 2, 'ready', 'Online reading: Published'],
+    ['failed', null, 'failed', 'Online reading: Checks need attention'],
+  ])('shows independent PDF and online outcomes with automation disabled (%s)', async (_name,publishedRevision,layoutStatus,label) => {
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,status:'published',versions:[{...issue.versions[0],status:'published'}]})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:3,documentId:'online',local:{revision:2},publishedRevision,layout:{status:layoutStatus},automation:{autoPublish:false,update:null},metadataSyncPending:false})
+    const router=renderDetail()
+    const row=await editionRow('General bulletin','繁體中文')
+    expect(await within(row).findByText(label)).toBeVisible()
+    expect(within(row).getByText('PDF')).toBeVisible()
+    expect(within(row).getByText('Published',{exact:true})).toBeVisible()
+    expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument()
+    if(layoutStatus==='ready'&&publishedRevision===null){
+      expect(within(row).getByText('Automatic online publication is not enabled. Review the saved draft to publish it.')).toBeVisible()
+      await userEvent.click(within(row).getByRole('button',{name:'Review online publication'}))
+      expect(router.state.location.pathname).toBe('/content/bulletins/issue-1/online/general/zh-Hant')
+      expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
+      expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+    }
+  })
+
+  it('explains that publishing the PDF preserves existing automatic online publication',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:3,documentId:'online',local:{revision:2},publishedRevision:null,layout:{status:'validating'},automation:{autoPublish:true,update:{status:'ready'}},metadataSyncPending:false})
+    renderDetail()
+    await screen.findByText('Online reading: Processing')
+    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
+    expect(within(screen.getByRole('dialog')).getByText('Publish the PDF now. The existing automatic online publication will continue after its content and layout checks pass.')).toBeVisible()
+  })
+
+  it('retains the last confirmed channel status when refresh fails and offers a status-only retry',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({version:3,documentId:'online',local:null,publishedRevision:null,extraction:{status:'parsing'},automation:{autoPublish:true,update:null}}).mockRejectedValue(new Error('offline'))
+    renderDetail()
+    await screen.findByText('Online reading: Processing')
+    expect(await screen.findByText('Could not refresh online status. The last confirmed status is shown; background work may continue.',{},{timeout:4000})).toBeVisible()
+    expect(screen.getByText('Online reading: Processing')).toBeVisible()
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:4,documentId:'online',local:{revision:2},publishedRevision:2,metadataSyncPending:false})
+    await userEvent.click(screen.getByRole('button',{name:'Refresh status'}))
+    await screen.findByText('Online reading: Published')
+    expect(screen.queryByText(/Could not refresh online status/)).not.toBeInTheDocument()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it.each(['issue','account'])('never shows another %s snapshot after the new scope status request fails',async(change)=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({version:3,documentId:'online-a',local:{revision:2},publishedRevision:2,metadataSyncPending:false}).mockRejectedValue(new Error('unavailable'))
+    const router=renderDetail()
+    await screen.findByText('Online reading: Published')
+    if(change==='issue'){
+      cmsApi.getBulletin.mockResolvedValue({...issue,id:'issue-2',issueNumber:1748})
+      await act(()=>router.navigate('/content/bulletins/issue-2'))
+    }else{
+      vi.mocked(useAuth).mockReturnValue({cmsApi,profile:{id:'different-account',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']}} as never)
+      await act(()=>router.navigate('/content/bulletins/issue-1'))
+    }
+    expect(await screen.findByText('Could not load online status. Refresh to check background work.')).toBeVisible()
+    expect(screen.queryByText('Online reading: Published')).not.toBeInTheDocument()
+    expect(screen.queryByText(/last confirmed status is shown/)).not.toBeInTheDocument()
   })
 
   it('renders a full-width list with a manage link', async () => {

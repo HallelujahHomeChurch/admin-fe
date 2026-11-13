@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import type {OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
 import {useOnlineCopy} from './bulletins/online-copy'
-import {bulletinProductionPending,bulletinProductionFailed} from './bulletins/online-content'
+import {bulletinProductionPending,bulletinProductionFailed,bulletinOnlineStatus} from './bulletins/online-content'
 
 import { useAuth } from '../auth/auth-context'
 import { hasPermission } from '../lib/access-control'
@@ -27,7 +27,12 @@ export function BulletinDetailPage() {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
   const onlineCopy=useOnlineCopy()
-  const [online,setOnline]=useState<OnlineBulletinState|null>(null)
+  const onlineScope=JSON.stringify([profile?.id??null,issueId??null])
+  const [onlineSnapshot,setOnlineSnapshot]=useState<{scope:string;value:OnlineBulletinState}|null>(null)
+  const online=onlineSnapshot?.scope===onlineScope?onlineSnapshot.value:null
+  const [onlineErrorScope,setOnlineErrorScope]=useState<string|null>(null)
+  const onlineStatusError=onlineErrorScope===onlineScope
+  const [onlinePollingRevision,setOnlinePollingRevision]=useState(0)
   const [unpublishOnline,setUnpublishOnline]=useState(false)
   const toast = useToast()
   const canWrite = hasPermission(profile, 'cms:bulletins:write')
@@ -75,19 +80,20 @@ export function BulletinDetailPage() {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
 
   useEffect(()=>{
-    if(!issue?.versions.some(version=>version.series==='general'&&version.locale==='zh-Hant'))return
+    if(issue?.id!==issueId||!issue?.versions.some(version=>version.series==='general'&&version.locale==='zh-Hant'))return
     return startBoundedPolling({poll:async signal=>{
       const value=await cmsApi.onlineBulletins.getOnlineBulletinState({issueId:issue.id,series:'general',contentLocale:'zh-Hant'},signal)
       if(signal.aborted)return false
-      setOnline(value)
+      setOnlineSnapshot({scope:onlineScope,value})
+      setOnlineErrorScope(null)
       const source=issue.versions.find(version=>version.series==='general'&&version.locale==='zh-Hant')
       if(value.automation?.autoPublish&&(value.canonicalVersion>issue.version||Boolean(value.pdfStatus&&value.pdfStatus!==source?.status))){
         const next=await cmsApi.getBulletin(issue.id,signal)
         if(!signal.aborted)replaceIssue(next,{preserveDraft:true})
       }
       return bulletinProductionPending(value)
-    },onError:()=>setOnline(null)})
-  },[cmsApi,issue?.id,issue?.version,issue?.versions])
+    },onError:()=>setOnlineErrorScope(onlineScope),onTimeout:()=>setOnlineErrorScope(onlineScope)})
+  },[cmsApi,issue?.id,issue?.version,issue?.versions,issueId,onlineScope,onlinePollingRevision])
 
   useEffect(() => {
     if (!issueId) { setError(messages.loadBulletinsError); setLoading(false); return }
@@ -368,6 +374,7 @@ export function BulletinDetailPage() {
                   <section className="cms-locale-row" key={key}>
                     <div className="cms-locale-heading">
                       <strong>{localeLabel}</strong>
+                      <span>{onlineCopy.pdfEdition}</span>
                       {version ? <IssueStatus status={version.status} label={bulletinStatusLabel(version.status, messages)} /> : <StatusBadge>{messages.notUploaded}</StatusBadge>}
                     </div>
                     <div className="cms-locale-main">
@@ -378,7 +385,17 @@ export function BulletinDetailPage() {
                         <span className="cms-file-name" title={version?.pdfFileName}>{version?.pdfFileName ?? messages.noPdfAttached}</span>
                         {assetStatus ? <StatusBadge tone={assetStatusTone(assetStatus)}>{assetStatusLabel(assetStatus, messages)}</StatusBadge> : version ? <span>{messages.checkingAssetStatus}</span> : null}
                       </div>
-                      {edition.series==='general'&&edition.locale==='zh-Hant'&&online?.automation?.autoPublish&&<p role="status" className="cms-file-status-hint">{bulletinProductionPending(online)?onlineCopy.automaticProcessing:bulletinProductionFailed(online)?onlineCopy.automaticStopped:online.local&&online.publishedRevision===online.local.revision&&!online.metadataSyncPending?onlineCopy.onlineAvailable:onlineCopy.automaticStopped}</p>}
+                      {edition.series==='general'&&edition.locale==='zh-Hant'&&<>
+                        {online&&<p role="status" className="cms-file-status-hint">{onlineCopy[bulletinOnlineStatus(online)]}</p>}
+                        {online?.automation?.autoPublish&&bulletinProductionPending(online)&&<p className="cms-file-status-hint">{onlineCopy.automaticProcessing}</p>}
+                        {online?.automation?.autoPublish&&bulletinProductionFailed(online)&&<p className="cms-file-status-hint">{onlineCopy.automaticStopped}</p>}
+                        {online?.local&&online.publishedRevision!==online.local.revision&&!bulletinProductionPending(online)&&<>
+                          {online.automation&&!online.automation.autoPublish&&<p className="cms-file-status-hint">{onlineCopy.onlineAutomaticOff}</p>}
+                          <p className="cms-file-status-hint">{onlineCopy.onlineRecoveryHint}</p>
+                          <Button size="sm" variant="outline" onPress={()=>navigate(`/content/bulletins/${issue.id}/online/general/zh-Hant`)}>{onlineCopy.onlineReviewPublication}</Button>
+                        </>}
+                        {onlineStatusError&&<div className="cms-file-status-hint"><p role="status">{online?onlineCopy.onlineStatusRefreshError:onlineCopy.onlineStatusUnavailable}</p><Button size="sm" variant="outline" onPress={()=>setOnlinePollingRevision(value=>value+1)}>{onlineCopy.refreshStatus}</Button></div>}
+                      </>}
                       {assetStatus && isAssetActive(assetStatus) ? <span className="cms-file-status-hint">{messages.scanUsuallyCompletesSoon}</span> : null}
                     </div>
                     <div className="cms-locale-actions">
@@ -421,6 +438,7 @@ export function BulletinDetailPage() {
           <Modal.Header><Modal.Heading>{publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: `${bulletinSeriesLabel(publicationDialog.edition.series, messages)} ${bulletinLocaleLabel(publicationDialog.edition, messages)}` }) : ''}</Modal.Heading></Modal.Header>
           <Modal.Body className="modal-form-grid">
             <p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p>
+            {publicationDialog?.action==='publish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&<p className="modal-copy">{online?.automation?.autoPublish?onlineCopy.pdfPublishContinueHint:onlineCopy.pdfPublishSeparateHint}</p>}
             {publicationDialog?.action==='unpublish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&online?.publishedRevision!=null&&<label className="content-field"><span><input type="checkbox" checked={unpublishOnline} onChange={event=>setUnpublishOnline(event.target.checked)}/> {onlineCopy.unpublish}</span></label>}
           </Modal.Body>
           <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : messages.publish}</Button></Modal.Footer>
