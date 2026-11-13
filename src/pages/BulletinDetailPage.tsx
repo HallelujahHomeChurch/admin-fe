@@ -26,7 +26,7 @@ const MAX_PDF_SIZE = 20 << 20
 const API_UPLOAD_TIMEOUT_MS = 15_000
 const FILE_UPLOAD_TIMEOUT_MS = 120_000
 type UploadDialog = { edition: BulletinEdition } | null
-type PublicationDialog = { edition: BulletinEdition; action: 'publish' | 'unpublish'; scope:string; canonicalVersion:number; onlineVersion:number; documentId:string; mode:'ordinary'|'early'|'pdf_only' } | null
+type PublicationDialog = { edition: BulletinEdition; action: 'publish' | 'unpublish'; scope:string; canonicalVersion:number; onlineVersion:number; documentId:string; mode:'ordinary'|'early'|'pdf_only'; preservePDF:boolean } | null
 type UploadStage = 'idle' | 'preparing' | 'uploading' | 'attaching'
 
 export function BulletinDetailPage() {
@@ -326,8 +326,9 @@ export function BulletinDetailPage() {
   }
 
   function canUsePlan(mode:'early'|'pdf_only'){
-    if(!canPublish||!issue||isDirty||isSaving||onlineObservation.current.error||pendingUploadRef.current.packet||pendingUploadRef.current.unavailable||uploadAuthority.current?.scope===onlineScope)return false
+    if(!canPublish||!issue||isPublicationPending(issue.status)||isDirty||isSaving||onlineObservation.current.error||pendingUploadRef.current.packet||pendingUploadRef.current.unavailable||uploadAuthority.current?.scope===onlineScope)return false
     const version=issue.versions.find(item=>item.series==='general'&&item.locale==='zh-Hant'),asset=assetStatuses[version?.pdfAssetId??'']
+    if(version?.status!==onlineObservation.current.value?.pdfStatus)return false
     const ready=asset?.scanStatus==='clean'&&(asset.processingStatus==='ready'||asset.processingStatus==='not_required')
     const source={issueId:issue.id,canonicalVersion:issue.version,assetId:version?.pdfAssetId??''}
     return mode==='early'?canOfferEarlyPDF(onlineObservation.current.value,source,ready):canChangePDFPlan(onlineObservation.current.value,source,ready)
@@ -344,7 +345,7 @@ export function BulletinDetailPage() {
     setSaving(true)
     setError(null)
     try {
-      if (action === 'publish') await cmsApi.publishBulletin(issue.id, publicationDialog.canonicalVersion, edition, publicationDialog.mode==='early'?{notifySubscribers:false,onlinePublication:'continue_automatic'}:publicationDialog.mode==='pdf_only'?{notifySubscribers:true,onlinePublication:'pdf_only',onlineVersion:publicationDialog.onlineVersion}:{notifySubscribers:true})
+      if (action === 'publish') await cmsApi.publishBulletin(issue.id, publicationDialog.canonicalVersion, edition, publicationDialog.mode==='early'?{notifySubscribers:false,onlinePublication:'continue_automatic'}:publicationDialog.mode==='pdf_only'?{notifySubscribers:!publicationDialog.preservePDF,onlinePublication:'pdf_only',onlineVersion:publicationDialog.onlineVersion}:{notifySubscribers:true})
       else if(unpublishOnline&&online) await cmsApi.unpublishBulletin(issue.id,issue.version,edition,{unpublishOnline:true,onlineVersion:publicationDialog.onlineVersion})
       else await cmsApi.unpublishBulletin(issue.id, issue.version, edition)
       if(currentScope.current!==onlineScope)return
@@ -352,7 +353,7 @@ export function BulletinDetailPage() {
       if(currentScope.current!==onlineScope)return
       replaceIssue(refreshed)
       setPublicationDialog(null)
-      toast.add({ message: action === 'publish' ? messages.publicationStarted : messages.unpublishingStarted, tone: 'success' })
+      toast.add({ message: action === 'publish' ? publicationDialog.preservePDF?controlsCopy.planStopped:messages.publicationStarted : messages.unpublishingStarted, tone: 'success' })
     } catch {
       if(currentScope.current!==onlineScope)return
       if(action==='publish'&&sourceGateApplies(edition)){onlineObservation.current.error=true;setOnlineErrorScope(onlineScope);setOnlinePollingRevision(value=>value+1)}
@@ -366,7 +367,7 @@ export function BulletinDetailPage() {
     if (isDirty||(action==='publish'&&mode==='ordinary'&&sourceGateApplies(edition)&&publicationGate())||(mode!=='ordinary'&&!canUsePlan(mode))) return
     setUnpublishOnline(false)
     if(!issue||issue.id!==issueId)return
-    setPublicationDialog({ edition, action,mode,scope:onlineScope,canonicalVersion:issue.version,onlineVersion:onlineObservation.current.value?.version??0,documentId:onlineObservation.current.value?.documentId??'' })
+    setPublicationDialog({ edition, action,mode,preservePDF:mode==='pdf_only'&&issue.versions.find(version=>matchesEdition(version,edition))?.status==='published',scope:onlineScope,canonicalVersion:issue.version,onlineVersion:onlineObservation.current.value?.version??0,documentId:onlineObservation.current.value?.documentId??'' })
   }
 
   async function saveDraft() {
@@ -563,16 +564,16 @@ export function BulletinDetailPage() {
 
       <Modal isOpen={Boolean(publicationDialog)} onOpenChange={(open) => !open && setPublicationDialog(null)}>
         <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
-          <Modal.Header><Modal.Heading>{publicationDialog?.mode==='early'?controlsCopy.earlyTitle:publicationDialog?.mode==='pdf_only'?controlsCopy.pdfOnlyTitle:publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: `${bulletinSeriesLabel(publicationDialog.edition.series, messages)} ${bulletinLocaleLabel(publicationDialog.edition, messages)}` }) : ''}</Modal.Heading></Modal.Header>
+          <Modal.Header><Modal.Heading>{publicationDialog?.mode==='early'?controlsCopy.earlyTitle:publicationDialog?.mode==='pdf_only'?publicationDialog.preservePDF?controlsCopy.stopOnlineTitle:controlsCopy.pdfOnlyTitle:publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: `${bulletinSeriesLabel(publicationDialog.edition.series, messages)} ${bulletinLocaleLabel(publicationDialog.edition, messages)}` }) : ''}</Modal.Heading></Modal.Header>
           <Modal.Body className="modal-form-grid">
             {error&&<p role="alert">{error}</p>}
-            <p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p>
+            <p className="modal-copy">{publicationDialog?.preservePDF?controlsCopy.stopOnlineHint:publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p>
             {publicationDialog?.mode==='early'&&<p className="modal-copy">{controlsCopy.earlyHint}</p>}
-            {publicationDialog?.mode==='pdf_only'&&<p className="modal-copy">{controlsCopy.pdfOnlyHint}</p>}
+            {publicationDialog?.mode==='pdf_only'&&!publicationDialog.preservePDF&&<p className="modal-copy">{controlsCopy.pdfOnlyHint}</p>}
             {publicationDialog?.action==='publish'&&publicationDialog.mode==='ordinary'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&<p className="modal-copy">{onlineCopy.pdfPublishSeparateHint}</p>}
             {publicationDialog?.action==='unpublish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&online?.publishedRevision!=null&&<label className="content-field"><span><input type="checkbox" checked={unpublishOnline} onChange={event=>setUnpublishOnline(event.target.checked)}/> {onlineCopy.unpublish}</span></label>}
           </Modal.Body>
-          <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : publicationDialog?.mode==='early'?controlsCopy.earlyConfirm:publicationDialog?.mode==='pdf_only'?controlsCopy.pdfOnlyConfirm:messages.publish}</Button></Modal.Footer>
+          <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : publicationDialog?.mode==='early'?controlsCopy.earlyConfirm:publicationDialog?.mode==='pdf_only'?publicationDialog.preservePDF?controlsCopy.stopOnlineConfirm:controlsCopy.pdfOnlyConfirm:messages.publish}</Button></Modal.Footer>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
       </Modal>
       <AlertDialog

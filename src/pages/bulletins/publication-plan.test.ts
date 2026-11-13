@@ -14,8 +14,9 @@ describe('separate early PDF and plan-change actions',()=>{
   expect(canOfferEarlyPDF(earlier,expected,true)).toBe(true)
   expect(canOfferEarlyPDF({...earlier,automation:{...earlier.automation!,disposition:{...earlier.automation!.disposition!,canonicalVersion:2,sourceAssetId:'asset'}}},expected,true)).toBe(false)
  })
- it('retains deliberate PDF-only plan changes when automatic publication is inactive',()=>{
-  expect(canChangePDFPlan({...state,automation:{...state.automation!,autoPublish:false}},expected,true)).toBe(true)
+ it('offers plan changes only for an active plan, including a published PDF',()=>{
+  expect(canChangePDFPlan({...state,automation:{...state.automation!,autoPublish:false}},expected,true)).toBe(false)
+  expect(canChangePDFPlan({...state,pdfStatus:'published'},expected,false)).toBe(true)
   expect(canChangePDFPlan({...state,pdfStatus:'unpublished'},expected,true)).toBe(true)
   expect(canOfferEarlyPDF({...state,pdfStatus:'unpublished'},expected,true)).toBe(false)
   expect(canChangePDFPlan({...state,capabilities:undefined},expected,true)).toBe(false)

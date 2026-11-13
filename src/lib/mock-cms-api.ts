@@ -454,6 +454,11 @@ export class MockCmsApi {
     const localized = issue.versions.find((item) => item.series === edition.series && item.locale === edition.locale)
     if (!localized) throw new Error('not_publishable')
     if(_options?.onlinePublication==='pdf_only')await this.onlineBulletins.cancelPendingAutomaticPublication(id,_options.onlineVersion)
+    if(_options?.onlinePublication==='pdf_only'&&localized.status==='published'){
+      // Synthetic completed outcome only; production verifies historical workflow proof transactionally.
+      issue.version++
+      return {id:`workflow-${id}-${edition.series}-${edition.locale}`,status:'completed'}
+    }
     issue.version++
     issue.status = 'publishing'
     localized.status = 'publishing'

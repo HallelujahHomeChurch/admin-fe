@@ -396,6 +396,26 @@ describe('weekly bulletin routes', () => {
     await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1',2,expect.objectContaining({series:'general',locale:'zh-Hant'}),mode==='pdf_only'?{notifySubscribers:true,onlinePublication:'pdf_only',onlineVersion:7}:{notifySubscribers:false,onlinePublication:'continue_automatic'}))
   })
 
+  it('changes an active plan after PDF publication without republishing or requesting another notice',async()=>{
+    const published={...issue,issueNumber:1747,status:'published',versions:[{...issue.versions[0],status:'published'}]}
+    let current=published,automatic=true
+    cmsApi.getBulletin.mockImplementation(async()=>structuredClone(current))
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementation(async()=>({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:current.version,version:automatic?7:8,documentId:'online',pdfStatus:'published',local:null,publishedRevision:1,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false},automation:{autoPublish:automatic,update:{status:automatic?'planning':'ready'}}}))
+    cmsApi.publishBulletin.mockImplementation(async()=>{current={...current,version:3};automatic=false;return {id:'existing-completed',status:'completed',aggregateVersion:1}})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Change publication plan'}))
+    const dialog=screen.getByRole('dialog')
+    expect(within(dialog).getByRole('heading')).toHaveTextContent('Keep the published PDF and stop pending online automation?')
+    expect(within(dialog).getByText(/The PDF is not republished and no additional notification/)).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button',{name:'Stop pending online automation'}))
+    await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1',2,expect.objectContaining({series:'general',locale:'zh-Hant'}),{notifySubscribers:false,onlinePublication:'pdf_only',onlineVersion:7}))
+    expect(await screen.findByText('Pending online automatic publication was stopped. The published PDF remains available.')).toBeVisible()
+    expect(cmsApi.getBulletin).toHaveBeenCalledWith('issue-1')
+    await waitFor(()=>expect(screen.queryByRole('button',{name:'Change publication plan'})).not.toBeInTheDocument())
+    expect(screen.getByRole('button',{name:'Unpublish General bulletin 繁體中文'})).toBeVisible()
+    expect(cmsApi.publishBulletin).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['early','pdf_only'])('refuses a stale %s confirmation after online CAS advances',async(mode)=>{
     vi.useFakeTimers()
     try{
