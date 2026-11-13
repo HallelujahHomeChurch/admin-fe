@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { pasteText } from '../test/paste-text'
+
 import { useAuth } from '../auth/auth-context'
 import { convertCampaignZhHans, fillBlankCampaignZhHans } from '../lib/campaign-click-behavior'
 import { CmsApiError } from '../lib/cms-api'
@@ -84,14 +86,16 @@ describe('notification composer', () => {
     vi.mocked(useAuth).mockReturnValue({ cmsApi: { submitCustomNotifications }, api: {}, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] } } as never)
     renderEditor('/campaigns/new?template=custom')
 
-    await userEvent.type(screen.getByLabelText('Notification name'), 'Sunday reminder')
-    await userEvent.type(screen.getByLabelText('Subject'), 'Worship starts soon')
-    await userEvent.type(screen.getByLabelText('Body'), 'Join us at 10:00.')
+    await pasteText(screen.getByLabelText('Notification name'), 'Sunday reminder')
+    await pasteText(screen.getByLabelText('Subject'), 'Worship starts soon')
+    await pasteText(screen.getByLabelText('Body'), 'Join us at 10:00.')
     await userEvent.click(screen.getByRole('button', { name: 'Send newsletter' }))
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Send newsletter' }))
 
     await waitFor(() => expect(submitCustomNotifications).toHaveBeenCalledTimes(1))
     const [input, key] = submitCustomNotifications.mock.calls[0]
+    expect(input.name).toBe('Sunday reminder')
+    for(const notification of input.notifications)expect(notification.translations['zh-Hant']).toMatchObject({subject:'Worship starts soon',body:'Join us at 10:00.'})
     expect(key).toMatch(/^[0-9a-f-]{36}$/)
     expect(input.notifications.map((item: { channel: string; audienceType: string }) => [item.channel, item.audienceType])).toEqual([['email', 'newsletter'], ['web_push', 'all']])
   })
