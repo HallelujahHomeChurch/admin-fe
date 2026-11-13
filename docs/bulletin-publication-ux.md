@@ -1,0 +1,13 @@
+# Bulletin publication controls
+
+This registry-compatible slice chooses a conservative default while an automatic plan owns the current General Traditional Chinese source. It is a product default, not a claim that publishing the PDF early is inherently unsafe.
+
+The ordinary PDF Publish button waits for a fresh actor/issue/current canonical projection. Automatic authority, missing status and uncertain upload completion prevent that ordinary action. A failed job does not prove the plan was cancelled. The page shows the plan, separate channel outcomes, progress/attention, review and refresh actions, and explains that leaving the page is safe. Unknown upload results require fresh reconciliation rather than resubmitting a publication or reuploading the file.
+
+Advanced handling retains an explicit **Review and publish this version myself** action for a qualified saved online version. It explains that successful publication ends pending automatic intent, retains the existing server-owned review/layout evidence and exact canonical/online/revision CAS, and closes a confirmation if that tuple changes. The ordinary automatic view does not present a second competing Publish action. This is distinct from the dependent candidate's separately authorized early-PDF and PDF-only plan-change actions.
+
+The browser is advisory: the producer must serialize ordinary PDF publication and automatic intent under the same lock/CAS. No UI guard replaces server authorization. This slice uses published SDK 1.1.34 and introduces no wire fields or custom client.
+
+An uncertain automatic attachment retains only the original actor/issue/asset/CAS and typed completion metadata in session storage, bounded to 32 KiB with readback before the POST. No PDF bytes, access token or private-media grant is stored. Explicit retry sends that exact packet; it never uploads again or substitutes a newer CAS. A higher current issue version fences the original CAS. A matching current asset is shown as currently attached; a different or removed source is shown as changed. Neither observation is an immutable receipt of the original request.
+
+Unreadable recovery metadata stays fenced. A separately confirmed local reset replaces only this actor/issue’s unusable data with a small reset marker. It reads fresh issue plus online facts, then removes that marker and verifies removal before ordinary publication can become available. Reload or failed reads retain the marker and the fence. It neither cancels server work nor establishes the original outcome. If storage remains unavailable, status refresh, Advanced review and unrelated edition uploads remain available; the lost original payload cannot be reconstructed from status alone.
