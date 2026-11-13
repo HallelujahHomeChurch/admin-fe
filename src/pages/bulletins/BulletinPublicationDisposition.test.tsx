@@ -17,6 +17,6 @@ it('does not invent a cancellation reason for legacy false flags',()=>{
 it('labels an intent from older canonical details as earlier source history',()=>{
  const state={canonicalVersion:4,automation:{autoPublish:false,disposition:{intentId:'intent',epoch:2,status:'superseded',reasonCode:'source_replaced',changedAt:'2026-11-13T12:00:00Z',canonicalVersion:3,sourceAssetId:'asset',sourceChecksum:'a'.repeat(64)}}} as OnlineBulletinState
  render(<LocaleProvider><BulletinPublicationDisposition state={state}/></LocaleProvider>)
- expect(screen.getByText('Earlier source intent')).toBeVisible()
+ expect(screen.getByText('Earlier captured intent')).toBeVisible()
  expect(screen.getByText('The source PDF was replaced.')).toBeVisible()
 })
