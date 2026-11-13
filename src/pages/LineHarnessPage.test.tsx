@@ -146,3 +146,41 @@ it('failed authority refresh clears old management controls', async () => {
   ).not.toBeInTheDocument()
   expect(calls.length).toBeGreaterThan(0)
 })
+
+it('collection name validation and definite rejection allow correction; unknown outcomes retain the operation', async () => {
+  fixture()
+  const original = vi.mocked(fetch).getMockImplementation()!
+  const creations: { id: string; name: string }[] = []
+  vi.mocked(fetch).mockImplementation(async (...args) => {
+    const [url, init] = args
+    if (String(url).endsWith('/collections')) {
+      const body = JSON.parse(String(init?.body)); creations.push(body)
+      if (creations.length === 1) return new Response('', { status: 400 })
+      if (creations.length === 2) throw new TypeError('unknown network result')
+      return Response.json({ id: 'asset-collection', name: body.name })
+    }
+    return original(...args)
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('帳號已綁定；群組等待確認')
+  fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
+  const name = screen.getByRole('textbox', { name: '新資料集名稱' })
+  const create = screen.getByRole('button', { name: '建立空資料集' })
+  fireEvent.change(name, { target: { value: '中'.repeat(41) } })
+  fireEvent.click(create)
+  expect(await screen.findByRole('alert')).toHaveTextContent('120 bytes')
+  expect(creations).toHaveLength(0)
+  expect(name).toBeEnabled()
+  fireEvent.change(name, { target: { value: '第一個名稱' } })
+  fireEvent.click(create)
+  expect(await screen.findByRole('alert')).toHaveTextContent('120 bytes')
+  expect(name).toBeEnabled()
+  fireEvent.change(name, { target: { value: '修正名稱' } })
+  fireEvent.click(create)
+  expect(await screen.findByRole('alert')).toHaveTextContent('無法確認結果')
+  expect(name).toBeDisabled()
+  fireEvent.click(create)
+  await screen.findAllByText('修正名稱')
+  expect(creations[1]).toEqual(creations[2])
+  expect(creations[0].id).not.toBe(creations[1].id)
+})

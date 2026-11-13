@@ -47,6 +47,7 @@ const copy = {
     none: '尚無讀者',
     name: '新資料集名稱',
     create: '建立空資料集',
+    invalidName: '名稱不可空白、含控制字元或超過 UTF-8 120 bytes（中文字通常最多 40 字），請修正後重試。',
     more: '載入更多資料集',
     groups: '已註冊群組',
     moreGroups: '載入更多群組',
@@ -100,6 +101,7 @@ const copy = {
     none: 'No readers yet',
     name: 'New collection name',
     create: 'Create empty collection',
+    invalidName: 'Use a nonempty name without control characters, within 120 bytes of UTF-8. Correct the name and retry.',
     more: 'Load more collections',
     groups: 'Registered groups',
     moreGroups: 'Load more groups',
@@ -272,13 +274,27 @@ function HarnessPanel({ intent }: { intent: string }) {
     })
   }
   async function create() {
+    if (!creation.current && (!name.trim() || new TextEncoder().encode(name.trim()).length > 120 || Array.from(name).some((char) => char.charCodeAt(0) < 32))) {
+      setError(t.invalidName)
+      return
+    }
     await run(async () => {
       const op = creation.current ?? {
         id: crypto.randomUUID(),
         name: name.trim(),
       }
       creation.current = op
-      const c = await api.createCollection(op.id, op.name)
+      let c: { id: string; name: string }
+      try {
+        c = await api.createCollection(op.id, op.name)
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 400) {
+          creation.current = null
+          setError(t.invalidName)
+          return
+        }
+        throw e
+      }
       creation.current = null
       setCollections((old) => [...old.filter((x) => x.id !== c.id), c])
       setCollection(c.id)
