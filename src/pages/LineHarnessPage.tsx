@@ -36,6 +36,7 @@ const copy = {
     save: '儲存並回群組預覽',
     back: '請回原群組按「預覽群組設定」，核對公告後按「確認並公告」。設定儲存不代表原件已保存或媒體已可用。',
     audience: '已選分享對象',
+    pendingAudience: '請儲存後確認所選資料集的分享對象，並回原群組核對公告。',
     readerType: '新增讀者類型',
     user: '使用者',
     role: '角色',
@@ -47,7 +48,8 @@ const copy = {
     none: '尚無讀者',
     name: '新資料集名稱',
     create: '建立空資料集',
-    invalidName: '名稱不可空白、含控制字元或超過 UTF-8 120 bytes（中文字通常最多 40 字），請修正後重試。',
+    invalidName:
+      '名稱不可空白、含控制字元或超過 UTF-8 120 bytes（中文字通常最多 40 字），請修正後重試。',
     more: '載入更多資料集',
     groups: '已註冊群組',
     moreGroups: '載入更多群組',
@@ -90,6 +92,8 @@ const copy = {
     save: 'Save and preview in the group',
     back: 'Return to the original group, select Preview group settings, review the notice, then confirm. Saving settings does not mean files are saved or media is available.',
     audience: 'Selected audience',
+    pendingAudience:
+      'Save to confirm this collection’s audience, then review the notice in the original group.',
     readerType: 'New reader type',
     user: 'User',
     role: 'Role',
@@ -101,7 +105,8 @@ const copy = {
     none: 'No readers yet',
     name: 'New collection name',
     create: 'Create empty collection',
-    invalidName: 'Use a nonempty name without control characters, within 120 bytes of UTF-8. Correct the name and retry.',
+    invalidName:
+      'Use a nonempty name without control characters, within 120 bytes of UTF-8. Correct the name and retry.',
     more: 'Load more collections',
     groups: 'Registered groups',
     moreGroups: 'Load more groups',
@@ -274,7 +279,12 @@ function HarnessPanel({ intent }: { intent: string }) {
     })
   }
   async function create() {
-    if (!creation.current && (!name.trim() || new TextEncoder().encode(name.trim()).length > 120 || Array.from(name).some((char) => char.charCodeAt(0) < 32))) {
+    if (
+      !creation.current &&
+      (!name.trim() ||
+        new TextEncoder().encode(name.trim()).length > 120 ||
+        Array.from(name).some((char) => char.charCodeAt(0) < 32))
+    ) {
       setError(t.invalidName)
       return
     }
@@ -384,7 +394,9 @@ function HarnessPanel({ intent }: { intent: string }) {
                         </Button>
                       ) : null}
                       <p>
-                        {t.audience}：{setup.audience?.join('、') || t.none}
+                        {collection !== setup.collectionId
+                          ? t.pendingAudience
+                          : `${t.audience}：${setup.audience?.join('、') || t.none}`}
                       </p>
                       <Select
                         label={t.readerType}

@@ -154,14 +154,19 @@ it('collection name validation and definite rejection allow correction; unknown 
   vi.mocked(fetch).mockImplementation(async (...args) => {
     const [url, init] = args
     if (String(url).endsWith('/collections')) {
-      const body = JSON.parse(String(init?.body)); creations.push(body)
+      const body = JSON.parse(String(init?.body))
+      creations.push(body)
       if (creations.length === 1) return new Response('', { status: 400 })
       if (creations.length === 2) throw new TypeError('unknown network result')
       return Response.json({ id: 'asset-collection', name: body.name })
     }
     return original(...args)
   })
-  render(<MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
   await screen.findByText('帳號已綁定；群組等待確認')
   fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
   const name = screen.getByRole('textbox', { name: '新資料集名稱' })
@@ -183,4 +188,42 @@ it('collection name validation and definite rejection allow correction; unknown 
   await screen.findAllByText('修正名稱')
   expect(creations[1]).toEqual(creations[2])
   expect(creations[0].id).not.toBe(creations[1].id)
+})
+
+it('changing destination never presents the old collection audience as the new audience', async () => {
+  fixture()
+  const original = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (...args) => {
+    const [url] = args
+    if (String(url).includes('/setups/'))
+      return Response.json({
+        id,
+        state: 'draft',
+        revision: 1,
+        sharing: true,
+        collectionId: 'collection-a',
+        audience: ['role:old-reader'],
+        expiresAt: '2099-01-01T00:00:00Z',
+      })
+    if (String(url).endsWith('/collections/search'))
+      return Response.json({
+        collections: [{ id: 'collection-a', name: '資料集 A' }],
+        hasMore: false,
+      })
+    if (String(url).endsWith('/collections'))
+      return Response.json({ id: 'collection-b', name: '資料集 B' })
+    return original(...args)
+  })
+  render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  await screen.findByText(/role:old-reader/)
+  fireEvent.change(screen.getByRole('textbox', { name: '新資料集名稱' }), {
+    target: { value: '資料集 B' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '建立空資料集' }))
+  await screen.findByText(/儲存後確認所選資料集的分享對象/)
+  expect(screen.queryByText(/role:old-reader/)).not.toBeInTheDocument()
 })
