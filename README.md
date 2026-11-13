@@ -422,7 +422,7 @@ publication and exact registry pin/lock update. Do not merge this source draft o
 transfer the successful CI of the earlier compatible Admin slice to it.
 
 Reproduce local candidate verification with supported Node/pnpm and normal package
-registry access (the script never reads credentials):
+registry access (the script never reads credentials). In a separate SDK checkout at the exact commit above, use frontend-platform’s supported `pnpm build` and `pnpm pack:packages` to reproduce the tarball. Stop if its SHA differs; do not change the verifier pin to accept another artifact. The tarball is a development artifact, not a published registry package:
 
 ```sh
 node --test scripts/test-verify-bulletin-candidate-sdk.mjs

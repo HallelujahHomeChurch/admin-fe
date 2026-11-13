@@ -4,7 +4,7 @@ import type {OnlineBulletinState,OnlineBulletinPublishInput,OnlineBulletinSelect
 import {resolvePublicationMappings,type MappingChoice} from './publication-mappings'
 import {useOnlineCopy} from './online-copy'
 
-export function PublicationDialog({state,edition,api,busy,error,onClose,onPublish}:{state:OnlineBulletinState;edition:OnlineBulletinSelector;api:HhcWebClient;busy:boolean;error?:string;onClose:()=>void;onPublish:(mappings:NonNullable<OnlineBulletinPublishInput['mappings']>)=>Promise<unknown>}) {
+export function PublicationDialog({takeover=false,state,edition,api,busy,error,onClose,onPublish}:{takeover?:boolean;state:OnlineBulletinState;edition:OnlineBulletinSelector;api:HhcWebClient;busy:boolean;error?:string;onClose:()=>void;onPublish:(mappings:NonNullable<OnlineBulletinPublishInput['mappings']>)=>Promise<unknown>}) {
   const c=useOnlineCopy(),[previous,setPrevious]=useState<components['schemas']['OnlineBulletinDocument']|null>(null)
   const [loading,setLoading]=useState(state.publishedRevision!==null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0)
   const [choices,setChoices]=useState<Record<string,MappingChoice>>({}),[query,setQuery]=useState(''),[targetQuery,setTargetQuery]=useState(''),[showAll,setShowAll]=useState(false),[page,setPage]=useState(0)
@@ -24,7 +24,7 @@ export function PublicationDialog({state,edition,api,busy,error,onClose,onPublis
   const previousIds=new Set(before.map(sentence=>sentence.id))
   const hasNew=after.some(sentence=>!previousIds.has(sentence.id))
   return <Modal isOpen onOpenChange={open=>{if(!open&&!busy)onClose()}}><Modal.Backdrop isDismissable={!busy}><Modal.Container className="online-publication-modal"><Modal.Dialog role="alertdialog"><Modal.Header><Modal.Heading>{c.publish}</Modal.Heading></Modal.Header><Modal.Body>
-    <p>{c.publishHint}</p>
+    <p>{takeover?c.manualTakeoverHint:c.publishHint}</p>
     {edition.contentLocale==='zh-Hant'&&<p>{c.publishTraditionalHint}</p>}
     {error&&<p role="alert">{error}</p>}
     {loading&&<p role="status">{c.loading}</p>}

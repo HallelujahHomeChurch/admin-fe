@@ -8,17 +8,19 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {OnlineBulletinEditorPage} from './OnlineBulletinEditorPage'
 import {newBlock} from './online-content'
 import {textEditor,findTextEditor,replaceEditorText} from './rich-text-test-utils'
+import {capturePublicationRecovery,storePublicationRecovery} from './publication-recovery'
 import {writeOnlineRecovery} from '../../lib/online-bulletin-recovery'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BulletinPagePreview',()=>({BulletinPagePreview:({selectedSentence,selectedBlock,sourcePageRequest}:{selectedSentence?:string;selectedBlock?:string;sourcePageRequest?:{page:number}})=> <div data-selected-sentence={selectedSentence} data-selected-block={selectedBlock} data-source-page={sourcePageRequest?.page}>Shared preview</div>}))
 Element.prototype.scrollIntoView=vi.fn()
 const block=newBlock();block.sentences[0]!.spans[0]!.text='Original paragraph'
-const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1740,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
+// This legacy manual fixture predates automatic publication; modern authority tests set issue 1740 explicitly.
+const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1738,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
 const api={recoverOnlineBulletinPublication:vi.fn(),startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/content/bulletins/:issueId',element:<h1>Bulletin details</h1>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 async function openEditing(){fireEvent.click(await screen.findByRole('tab',{name:'Content editing'}));return findTextEditor('Original paragraph')}
-beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});api.getOnlineBulletinRevision.mockResolvedValue({documentId:state.documentId,revision:1,document:structuredClone(state.local!.document),canonicalMetadata:state.canonicalMetadata,reviewIssues:[],createdBy:'test',createdAt:'2026-11-13T00:00:00Z'});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
+beforeEach(()=>{vi.resetAllMocks();localStorage.clear();sessionStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});api.getOnlineBulletinRevision.mockResolvedValue({documentId:state.documentId,revision:1,document:structuredClone(state.local!.document),canonicalMetadata:state.canonicalMetadata,reviewIssues:[],createdBy:'test',createdAt:'2026-11-13T00:00:00Z'});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
   it('rejects an initial state belonging to a different issue',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),issueId:'different-issue'})
@@ -29,6 +31,37 @@ describe('online bulletin editor',()=>{
     expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
   })
 
+  it.each(['active','unknown'])('offers explicit Advanced saved-version takeover without a competing ordinary action (%s)',async(authority)=>{
+    const source={...structuredClone(state),incomingRevision:null,confirmed:true,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1740},automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'auto',status:'ready',attempts:1,errorCode:'',resultRevision:1}}}
+    api.getOnlineBulletinState.mockResolvedValue(authority==='active'?source:{...source,automation:undefined})
+    renderPage()
+    const takeover=await screen.findByRole('button',{name:'Review and publish this version myself'})
+    expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
+    fireEvent.click(takeover)
+    const dialog=await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/Publishing it ends any pending automatic publication plan/)).toBeVisible()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button',{name:'Publish online'}))
+    await waitFor(()=>expect(api.publishOnlineBulletin).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,revision:1,mappings:[]},expect.any(AbortSignal)))
+  })
+  it('closes an explicit takeover confirmation when the exact online version changes',async()=>{
+    let current={...structuredClone(state),incomingRevision:null,confirmed:true,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1740},automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'auto',status:'planning',attempts:1,errorCode:'',resultRevision:1}}}
+    api.getOnlineBulletinState.mockImplementation(async()=>structuredClone(current))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button',{name:'Review and publish this version myself'}))
+    expect(await screen.findByRole('alertdialog')).toBeVisible()
+    current={...current,version:4}
+    await waitFor(()=>expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),{timeout:4000})
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('rejects another issue snapshot before exposing advanced publication or restoring its recovery',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),issueId:'other',automation:{autoPublish:true,summary:'',changeKind:'first',update:null}})
+    renderPage()
+    await waitFor(()=>expect(api.getOnlineBulletinState).toHaveBeenCalled())
+    expect(screen.queryByRole('button',{name:'Review and publish this version myself'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
   it('explains a hard metadata blocker and navigates to bulletin details',async()=>{
     const source={...structuredClone(state),incomingRevision:null,local:{...structuredClone(state.local!),reviewIssues:[{code:'canonical_source_mismatch',componentId:'body',sourcePage:1,blocking:true}]}}
     api.getOnlineBulletinState.mockResolvedValue(source)
@@ -456,7 +489,7 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockReturnValue(new Promise(()=>{}))
     renderPage()
     expect(screen.queryByText('Saved')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Loading')
+    expect(screen.getAllByRole('status').some(element=>element.textContent?.includes('Loading'))).toBe(true)
   })
   it.each(['wrong_scope','stale'])('retains dirty content and avoids storage/compare side effects for %s conflict reads',async(kind)=>{
     api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
@@ -474,10 +507,24 @@ describe('online bulletin editor',()=>{
       expect(writes).not.toHaveBeenCalled()
     }finally{writes.mockRestore()}
   })
+  it('keeps original-request reconciliation visible after source replacement removes Local in the automatic view',async()=>{
+    const original={...structuredClone(state),incomingRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}}
+    const pending=capturePublicationRecovery('admin',original)!
+    expect(storePublicationRecovery(pending)).toBe(true)
+    api.getOnlineBulletinState.mockResolvedValue({...original,canonicalVersion:6,version:4,documentId:'new-source',local:null,canonicalMetadata:{...original.canonicalMetadata,issueNumber:1740},automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'new-auto',status:'planning',attempts:1,errorCode:'',resultRevision:null}}})
+    api.recoverOnlineBulletinPublication.mockRejectedValue(new Error('result still unknown'))
+    renderPage()
+    const reconcile=await screen.findByRole('button',{name:'Confirm previous operation result'})
+    expect(screen.queryByRole('button',{name:'Publish qualified saved draft'})).not.toBeInTheDocument()
+    fireEvent.click(reconcile)
+    await waitFor(()=>expect(api.recoverOnlineBulletinPublication).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},pending.onlineVersion,{canonicalVersion:pending.canonicalVersion,revision:pending.revision,layoutValidationHash:pending.layoutValidationHash},pending.key,expect.any(AbortSignal)))
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+  })
   it('requires returning to the current draft before recovery from a historical preview',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),incomingRevision:null,local:{...structuredClone(state.local!),revision:2},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}})
     api.listOnlineBulletinRevisions.mockResolvedValue({items:[{revision:1,createdAt:'2026-10-01'}],nextBefore:null})
-    renderPage();await screen.findByRole('button',{name:'Publish qualified saved draft'})
+    renderPage();await screen.findByText('Weekly',{selector:'h1'});screen.getAllByText('Advanced handling')[0]!.closest('details')!.open=true;fireEvent(screen.getAllByText('Advanced handling')[0]!.closest('details')!,new Event('toggle'))
+    await screen.findByRole('button',{name:'Publish qualified saved draft'})
     fireEvent.click(screen.getByRole('button',{name:'Revision history'}))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Preview'}))
     await screen.findByRole('button',{name:'Saved layout'})
@@ -489,7 +536,7 @@ describe('online bulletin editor',()=>{
   it('keeps recovery closed while comparing local corrections with the server draft',async()=>{
     const current={...structuredClone(state),version:4,incomingRevision:null,local:{...structuredClone(state.local!),revision:2},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}}
     api.getOnlineBulletinState.mockResolvedValue(current);api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
-    renderPage();await openEditing();await replaceEditorText(textEditor('Original paragraph'),'My correction')
+    renderPage();await openEditing();const advanced=screen.getAllByText('Advanced handling')[0]!.closest('details')!;advanced.open=true;fireEvent(advanced,new Event('toggle'));await replaceEditorText(textEditor('Original paragraph'),'My correction')
     fireEvent.click(screen.getByRole('button',{name:'Save draft'}));const alert=await screen.findByRole('alert')
     api.getOnlineBulletinState.mockResolvedValue({...current,version:5,local:{...current.local,revision:3}})
     fireEvent.click(within(alert).getByRole('button',{name:'Compare new version'}))
@@ -679,7 +726,7 @@ describe('automatic bulletin overview',()=>{
     expect(within(articles).getByText('Weekly message')).toBeVisible()
     expect(within(articles).getByText('Ada')).toBeVisible()
     expect(within(articles).getByRole('cell',{name:'6'})).toBeVisible()
-    expect(screen.getByRole('link',{name:'Open online reading'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/literature-ministry/1740/read/general/zh-Hant')
+    expect(screen.getByRole('link',{name:'Open online reading'})).toHaveAttribute('href',`https://www.alive.org.tw/zh-Hant/literature-ministry/${state.canonicalMetadata.issueNumber}/read/general/zh-Hant`)
     expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Save draft'})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Extract current PDF'})).not.toBeVisible()

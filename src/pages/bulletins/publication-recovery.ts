@@ -3,6 +3,7 @@ export type PendingPublicationRecovery=OnlineBulletinRecoveryInput&{accountId:st
 const hash=/^[a-f0-9]{64}$/
 export const recoveryStorageKey=(accountId:string,issueId:string)=>`hhc:publication-recovery:${JSON.stringify([accountId,issueId])}`
 const sourceIdentity=(state:OnlineBulletinState)=>state.production?.sourceIdentity??state.local?.document.sourceAssetChecksum??''
+export const publicationRecoveryScope=(state:OnlineBulletinState)=>JSON.stringify([state.issueId,state.series,state.contentLocale,state.documentId,state.canonicalVersion,state.version,state.local?.revision,sourceIdentity(state),state.local?.document.layoutManifest.layoutValidationHash])
 export function canCapturePublicationRecovery(accountId:string,state:OnlineBulletinState){
  const proof=state.local?.document.layoutManifest.layoutValidationHash
  if(!accountId||state.contentLocale!=='zh-Hant'||state.capabilities?.qualifiedDraftRecovery!==true||!state.documentId||state.version<1||state.canonicalVersion<1||!state.local||!proof||!hash.test(proof)||state.layout?.status!=='ready'||state.pdfStatus!=='published'||state.incomingRevision!==null||state.publishedRevision===state.local.revision||state.local.reviewIssues.some(issue=>issue.blocking))return false
@@ -14,7 +15,10 @@ export function capturePublicationRecovery(accountId:string,state:OnlineBulletin
  return {accountId,issueId:state.issueId,documentId:state.documentId,sourceIdentity:sourceIdentity(state),onlineVersion:state.version,canonicalVersion:state.canonicalVersion,revision:state.local!.revision,layoutValidationHash:proof,key:crypto.randomUUID()}
 }
 export function recoveryMatchesSource(pending:PendingPublicationRecovery,accountId:string,state:OnlineBulletinState){
- return pending.accountId===accountId&&pending.issueId===state.issueId&&pending.documentId===state.documentId&&pending.sourceIdentity===sourceIdentity(state)&&pending.canonicalVersion===state.canonicalVersion&&pending.revision===state.local?.revision&&pending.layoutValidationHash===state.local.document.layoutManifest.layoutValidationHash&&state.version>=pending.onlineVersion
+ return recoveryBelongsToActorIssue(pending,accountId,state.issueId)&&pending.documentId===state.documentId&&pending.sourceIdentity===sourceIdentity(state)&&pending.canonicalVersion===state.canonicalVersion&&pending.revision===state.local?.revision&&pending.layoutValidationHash===state.local.document.layoutManifest.layoutValidationHash&&state.version===pending.onlineVersion
+}
+export function recoveryBelongsToActorIssue(pending:PendingPublicationRecovery,accountId:string,issueId:string){
+ return pending.accountId===accountId&&pending.issueId===issueId
 }
 export function recoveryReceiptMatches(pending:PendingPublicationRecovery,result:OnlineBulletinRecoveryResult){
  const r=result.receipt,p=result.publication
@@ -22,7 +26,7 @@ export function recoveryReceiptMatches(pending:PendingPublicationRecovery,result
 }
 export function readPublicationRecovery(accountId:string,issueId:string):PendingPublicationRecovery|'invalid'|null{
  try{
-  const raw=sessionStorage.getItem(recoveryStorageKey(accountId,issueId));if(!raw)return null
+  const raw=sessionStorage.getItem(recoveryStorageKey(accountId,issueId));if(raw===null)return null
   const value:unknown=JSON.parse(raw)
   if(!value||typeof value!=='object')return 'invalid'
   const p=value as Record<string,unknown>

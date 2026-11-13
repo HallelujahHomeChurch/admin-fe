@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ToastProvider } from '@hallelujahhomechurch/ui'
+import { ToastProvider,BULLETIN_RENDERER_V1_DIGEST } from '@hallelujahhomechurch/ui'
+import type {OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
 import type { ReactNode } from 'react'
 import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +10,7 @@ import { useAuth } from '../auth/auth-context'
 import { CmsApiError, type BulletinIssue } from '../lib/cms-api'
 import { LocaleProvider } from '../preferences/locale-context'
 import { BulletinDetailPage } from './BulletinDetailPage'
+import {writePendingUpload,type PendingBulletinUpload} from './bulletins/pending-bulletin-upload'
 import { CmsPage } from './CmsPage'
 
 vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -38,6 +40,8 @@ const issue = {
     updatedAt: '2026-07-13T00:00:00Z',
   }],
 }
+
+const savedOnlineLocal=(revision:number):NonNullable<OnlineBulletinState['local']>=>({revision,reviewIssues:[],document:{issueId:'issue-1',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}})
 
 const cmsApi = {
   onlineBulletins: {getOnlineBulletinState:vi.fn()},
@@ -86,8 +90,9 @@ async function editionRow(series: 'General bulletin' | "Children's bulletin", lo
 
 describe('weekly bulletin routes', () => {
   beforeEach(() => {
+    sessionStorage.clear()
     for (const method of Object.values(cmsApi)) if(typeof method==='function')method.mockReset()
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockReset().mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',publishedRevision:null,local:null})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockReset().mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,automation:{autoPublish:false,update:null},version:0,documentId:'',publishedRevision:null,local:null})
     cmsApi.getAdminBulletinAccess.mockResolvedValue({ requestedEnabled: true, effectiveEnabled: true, status: 'enabled', version: 1, operationId: null, completed: 0, total: 0 })
     cmsApi.listBulletins.mockResolvedValue({ data: [issue], meta: { page: 1, pageSize: 20, total: 1 } })
     cmsApi.listCampaigns.mockResolvedValue({items:[],page:1,perPage:20,total:0})
@@ -100,7 +105,7 @@ describe('weekly bulletin routes', () => {
     cmsApi.listBulletinWatermarkInvestigations.mockResolvedValue({items: []})
     vi.mocked(useAuth).mockReturnValue({
       cmsApi,
-      profile: { permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:publish'] },
+      profile: {id:'admin', permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:publish'] },
     } as never)
   })
 
@@ -138,7 +143,7 @@ describe('weekly bulletin routes', () => {
     cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementation(async()=>{
       if(current.version===2)return {issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:1,documentId:'online',publishedRevision:null,local:null}
       if(phase!=='planning')current={...current,status:phase,version:phase==='published'?5:4,versions:[{...current.versions[0]!,status:phase}]}
-      return {issueId:'issue-1',series:'general',contentLocale:'zh-Hant',version:phase==='planning'?2:3,canonicalVersion:current.version,documentId:'online',pdfStatus:current.versions[0]!.status,publishedRevision:phase==='published'?1:null,local:{revision:1},automation:{autoPublish:true,update:{status:phase==='planning'?'planning':'ready'}},metadataSyncPending:false}
+      return {issueId:'issue-1',series:'general',contentLocale:'zh-Hant',version:phase==='planning'?2:3,canonicalVersion:current.version,documentId:'online',pdfStatus:current.versions[0]!.status,publishedRevision:phase==='published'?1:null,local:savedOnlineLocal(1),automation:{autoPublish:true,update:{status:phase==='planning'?'planning':'ready'}},metadataSyncPending:false}
     })
     renderDetail()
     await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
@@ -163,7 +168,7 @@ describe('weekly bulletin routes', () => {
     ['failed', null, 'failed', 'Online reading: Checks need attention'],
   ])('shows independent PDF and online outcomes with automation disabled (%s)', async (_name,publishedRevision,layoutStatus,label) => {
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,status:'published',versions:[{...issue.versions[0],status:'published'}]})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:{revision:2},publishedRevision,layout:{status:layoutStatus},automation:{autoPublish:false,update:null},metadataSyncPending:false})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:savedOnlineLocal(2),publishedRevision,layout:{status:layoutStatus},automation:{autoPublish:false,update:null},metadataSyncPending:false})
     const router=renderDetail()
     const row=await editionRow('General bulletin','繁體中文')
     expect(await within(row).findByText(label)).toBeVisible()
@@ -179,13 +184,171 @@ describe('weekly bulletin routes', () => {
     }
   })
 
-  it('explains that publishing the PDF preserves existing automatic online publication',async()=>{
+  it.each([true,false])('reconciles a lost automatic attach response without old false authority or a permanent lock (%s)',async(autoPublish)=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:{revision:2},publishedRevision:null,layout:{status:'validating'},automation:{autoPublish:true,update:{status:'ready'}},metadataSyncPending:false})
+    const fresh={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:1,documentId:'online',local:null,publishedRevision:null,automation:{autoPublish:false,update:null}}
+    let rejectAttach!:(reason:Error)=>void
+    cmsApi.completeBulletinUpload.mockImplementation(()=>new Promise((_,reject)=>{rejectAttach=reject}))
     renderDetail()
-    await screen.findByText('Online reading: Processing')
-    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
-    expect(within(screen.getByRole('dialog')).getByText('Publish the PDF now. The existing automatic online publication will continue after its content and layout checks pass.')).toBeVisible()
+    const publish=await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})
+    await waitFor(()=>expect(publish).toBeEnabled())
+    await userEvent.click(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    let resolveFresh!:(value:unknown)=>void
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementation(()=>new Promise(resolve=>{resolveFresh=resolve}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload and publish automatically'}))
+    await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1))
+    expect(publish).toBeDisabled()
+    await act(async()=>rejectAttach(new Error('response lost')))
+    expect(await screen.findByRole('button',{name:'Retry original attachment with original settings'})).toBeVisible()
+    expect(publish).toBeDisabled()
+    await waitFor(()=>expect(resolveFresh).toBeTypeOf('function'))
+    await act(async()=>resolveFresh({...fresh,automation:{autoPublish,update:{status:'failed'}}}))
+    await waitFor(()=>expect(publish).toBeDisabled())
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it.each(['attached','fenced','deleted','unknown'])('restores the original attach packet after reload and retries exact CAS without another upload (%s)',async(outcome)=>{
+    const packet:PendingBulletinUpload={accountId:'admin',issueId:'issue-1',assetId:'asset-original',version:2,input:{series:'general',locale:'zh-Hant',title:'Original settings',subtitle:'Original subtitle',fileName:'original.pdf',mimeType:'application/pdf',sizeBytes:12,checksumSha256:'c'.repeat(64),autoPublish:true,notifySubscribers:false}}
+    writePendingUpload(packet)
+    let current={...issue,issueNumber:1747}
+    cmsApi.getBulletinAssetStatus.mockImplementation(async(_issueId,assetId)=>({id:assetId,uploadStatus:'completed',scanStatus:'clean',processingStatus:'not_required',retryable:false}))
+    cmsApi.getBulletin.mockImplementation(async()=>structuredClone(current))
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementation(async()=>({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:current.version,version:3,documentId:'online',local:null,publishedRevision:null,automation:{autoPublish:false,update:null}}))
+    cmsApi.completeBulletinUpload.mockImplementation(async()=>{
+      if(outcome==='unknown')throw new Error('reply lost again')
+      current={...current,version:3,versions:outcome==='deleted'?[]:[{...current.versions[0]!,pdfAssetId:outcome==='attached'?'asset-original':'asset-newer'}]}
+      throw new CmsApiError(412,'version_conflict','changed')
+    })
+    renderDetail()
+    const retry=await screen.findByRole('button',{name:'Retry original attachment with original settings'})
+    const publish=screen.getByRole('button',{name:'Publish General bulletin 繁體中文'})
+    expect(publish).toBeDisabled()
+    await userEvent.click(retry)
+    await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-original',2,packet.input,expect.any(AbortSignal)))
+    expect(cmsApi.createBulletinUpload).not.toHaveBeenCalled();expect(cmsApi.uploadFile).not.toHaveBeenCalled()
+    if(outcome==='unknown'){
+      await waitFor(()=>expect(retry).toBeEnabled())
+      expect(publish).toBeDisabled();expect(sessionStorage.length).toBe(1)
+    }else{
+      if(outcome==='deleted')await waitFor(()=>expect(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'})).toBeEnabled())
+      else await waitFor(()=>expect(publish).toBeEnabled())
+      expect(screen.getByText(outcome==='attached'?/intended asset is currently attached/:/source version has changed/)).toBeVisible()
+      expect(sessionStorage.length).toBe(0)
+    }
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails closed for damaged original settings without disabling unrelated uploads or advanced review',async()=>{
+    writePendingUpload({accountId:'admin',issueId:'issue-1',assetId:'asset-original',version:2,input:{series:'general',locale:'zh-Hant',title:'Original',subtitle:'',fileName:'original.pdf',mimeType:'application/pdf',sizeBytes:12,checksumSha256:'c'.repeat(64),autoPublish:true,notifySubscribers:false}})
+    sessionStorage.setItem(sessionStorage.key(0)!,'{damaged')
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    const router=renderDetail()
+    expect(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})).toBeDisabled()
+    expect(screen.getByText(/original attachment settings could not be restored/)).toBeVisible()
+    expect(screen.getByRole('button',{name:"Upload PDF for Children's bulletin English"})).toBeEnabled()
+    await userEvent.click(screen.getAllByRole('button',{name:'Review online publication'})[0]!)
+    expect(router.state.location.pathname).toBe('/content/bulletins/issue-1/online/general/zh-Hant')
+    expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
+  })
+
+  it('requires explicit local reset and fresh issue plus online facts before unlocking damaged recovery settings',async()=>{
+    writePendingUpload({accountId:'admin',issueId:'issue-1',assetId:'asset-original',version:2,input:{series:'general',locale:'zh-Hant',title:'Original',subtitle:'',fileName:'original.pdf',mimeType:'application/pdf',sizeBytes:12,checksumSha256:'c'.repeat(64),autoPublish:true,notifySubscribers:false}})
+    sessionStorage.setItem(sessionStorage.key(0)!,'{damaged')
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    renderDetail()
+    const publish=await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})
+    expect(publish).toBeDisabled()
+    await userEvent.click(screen.getByRole('button',{name:'Clear unusable local recovery settings'}))
+    const confirmation=screen.getByRole('alertdialog')
+    expect(within(confirmation).getByText(/This does not cancel server work/)).toBeVisible()
+    let resolveCurrent!:(value:unknown)=>void
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementationOnce(()=>new Promise(resolve=>{resolveCurrent=resolve})).mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:1,documentId:'',local:null,publishedRevision:null,automation:{autoPublish:false,update:null}})
+    await userEvent.click(within(confirmation).getByRole('button',{name:'Clear unusable local recovery settings'}))
+    await waitFor(()=>expect(resolveCurrent).toBeTypeOf('function'))
+    expect(publish).toBeDisabled()
+    expect(sessionStorage.length).toBe(1) // Reset-in-progress survives a reload before the fresh-read boundary.
+    await act(async()=>resolveCurrent({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:1,documentId:'',local:null,publishedRevision:null,automation:{autoPublish:false,update:null}}))
+    await waitFor(()=>expect(publish).toBeEnabled())
+    expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it('retains the reset fence after leaving and returning before fresh status finishes',async()=>{
+    writePendingUpload({accountId:'admin',issueId:'issue-1',assetId:'asset-original',version:2,input:{series:'general',locale:'zh-Hant',title:'Original',subtitle:'',fileName:'original.pdf',mimeType:'application/pdf',sizeBytes:12,checksumSha256:'c'.repeat(64),autoPublish:true,notifySubscribers:false}})
+    sessionStorage.setItem(sessionStorage.key(0)!,'{damaged')
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    const router=renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Clear unusable local recovery settings'}))
+    let resolveOld!:(value:unknown)=>void
+    const fresh={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:1,documentId:'',local:null,publishedRevision:null,automation:{autoPublish:false,update:null}}
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementationOnce(()=>new Promise(resolve=>{resolveOld=resolve})).mockResolvedValue(fresh)
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Clear unusable local recovery settings'}))
+    await waitFor(()=>expect(resolveOld).toBeTypeOf('function'))
+    await act(()=>router.navigate('/other'))
+    await act(()=>router.navigate('/content/bulletins/issue-1'))
+    const publish=await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})
+    await act(async()=>resolveOld(fresh))
+    expect(publish).toBeDisabled()
+    expect(screen.getByText(/original attachment settings could not be restored/)).toBeVisible()
+    expect(sessionStorage.length).toBe(1)
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it('does not send automatic attachment when original settings cannot be durably stored',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    const storage=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('storage unavailable')})
+    try{
+      await userEvent.click(screen.getByRole('button',{name:'Upload and publish automatically'}))
+      expect(await within(screen.getByRole('dialog')).findByText(/No attachment request was sent/)).toBeVisible()
+      expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
+    }finally{storage.mockRestore()}
+  })
+
+  it.each(['parsing','validating','ready','failed'])('blocks PDF publication and keyboard activation while automatic authority owns the source (%s)',async(status)=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:savedOnlineLocal(2),publishedRevision:null,layout:{status},automation:{autoPublish:true,update:{status:'ready'}},metadataSyncPending:false})
+    renderDetail()
+    const publish=await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})
+    expect(publish).toBeDisabled()
+    await userEvent.click(publish)
+    publish.focus();await userEvent.keyboard('{Enter} ')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+    expect(await screen.findByText(status==='failed'?/still owns this source and needs attention/:/Automatic publication is enabled for this source/)).toBeVisible()
+  })
+
+  it('waits for fresh authority on reload and closes an old publish dialog when automatic ownership arrives',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    let resolveStatus!:(value:unknown)=>void
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementationOnce(()=>new Promise(resolve=>{resolveStatus=resolve}))
+    renderDetail()
+    const publish=await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})
+    expect(publish).toBeDisabled()
+    const fresh={extraction:{status:'parsing'},issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:null,publishedRevision:null,automation:{autoPublish:false,update:null}}
+    await act(async()=>resolveStatus(fresh))
+    await waitFor(()=>expect(publish).toBeEnabled())
+    await userEvent.click(publish)
+    expect(screen.getByRole('dialog')).toBeVisible()
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({...fresh,automation:{autoPublish:true,update:{status:'planning'}}})
+    await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),{timeout:4000})
+    expect(publish).toBeDisabled()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it.each(['scope','version'])('locks a prior false authority after rejecting a later %s snapshot',async(kind)=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    const fresh={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:null,publishedRevision:null,extraction:{status:'parsing'},automation:{autoPublish:false,update:null}}
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce(fresh).mockResolvedValue(kind==='scope'?{...fresh,issueId:'other'}:{...fresh,version:2})
+    renderDetail()
+    const publish=await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})
+    await waitFor(()=>expect(publish).toBeEnabled())
+    await waitFor(()=>expect(publish).toBeDisabled(),{timeout:4000})
+    expect(screen.getByText(/Checking automatic publication authority/)).toBeVisible()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
 
   it('retains the last confirmed channel status when refresh fails and offers a status-only retry',async()=>{
@@ -195,7 +358,7 @@ describe('weekly bulletin routes', () => {
     await screen.findByText('Online reading: Processing')
     expect(await screen.findByText('Could not refresh online status. The last confirmed status is shown; background work may continue.',{},{timeout:4000})).toBeVisible()
     expect(screen.getByText('Online reading: Processing')).toBeVisible()
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:4,documentId:'online',local:{revision:2},publishedRevision:2,metadataSyncPending:false})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:4,documentId:'online',local:savedOnlineLocal(2),publishedRevision:2,metadataSyncPending:false})
     await userEvent.click(screen.getByRole('button',{name:'Refresh status'}))
     await screen.findByText('Online reading: Published')
     expect(screen.queryByText(/Could not refresh online status/)).not.toBeInTheDocument()
@@ -204,7 +367,7 @@ describe('weekly bulletin routes', () => {
 
   it.each(['issue','account'])('never shows another %s snapshot after the new scope status request fails',async(change)=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online-a',local:{revision:2},publishedRevision:2,metadataSyncPending:false}).mockRejectedValue(new Error('unavailable'))
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online-a',local:savedOnlineLocal(2),publishedRevision:2,metadataSyncPending:false}).mockRejectedValue(new Error('unavailable'))
     const router=renderDetail()
     await screen.findByText('Online reading: Published')
     if(change==='issue'){
@@ -219,25 +382,57 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByText(/last confirmed status is shown/)).not.toBeInTheDocument()
   })
 
-  it.each(['continue_automatic','pdf_only'])('uses capability-gated explicit PDF intent %s with captured versions',async(choice)=>{
+  it.each(['early','pdf_only'])('offers a separate deliberate %s action with exact settings instead of ordinary radios',async(mode)=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false},automation:{autoPublish:true,update:null}})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',pdfStatus:'draft',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false},automation:{autoPublish:true,update:{status:'planning'}}})
     cmsApi.publishBulletin.mockResolvedValue({id:'workflow',status:'waiting_asset_scan'})
     renderDetail()
-    await screen.findByText('Online reading: Not prepared')
-    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
+    expect(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})).toBeDisabled()
+    await userEvent.click(await screen.findByRole('button',{name:mode==='early'?'Publish PDF early; keep automatic online plan':'Change publication plan'}))
     const dialog=screen.getByRole('dialog')
-    expect(within(dialog).getByRole('radio',{name:'Continue existing automatic online publication'})).toBeChecked()
-    await userEvent.click(within(dialog).getByRole('radio',{name:choice==='pdf_only'?'Publish PDF only; stop pending automatic online publication':'Continue existing automatic online publication'}))
-    await userEvent.click(within(dialog).getByRole('button',{name:'Publish'}))
-    await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1',2,expect.objectContaining({series:'general',locale:'zh-Hant'}),choice==='pdf_only'?{notifySubscribers:true,onlinePublication:'pdf_only',onlineVersion:7}:{notifySubscribers:true,onlinePublication:'continue_automatic'}))
+    expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('heading')).toHaveTextContent(mode==='early'?'Publish PDF before online checks finish?':'Publish PDF only and stop pending online automation?')
+    await userEvent.click(within(dialog).getByRole('button',{name:mode==='early'?'Publish PDF early':'Publish PDF only'}))
+    await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1',2,expect.objectContaining({series:'general',locale:'zh-Hant'}),mode==='pdf_only'?{notifySubscribers:true,onlinePublication:'pdf_only',onlineVersion:7}:{notifySubscribers:false,onlinePublication:'continue_automatic'}))
   })
 
-  it.each([undefined,false])('keeps explicit publication choices unavailable with capability %s',async(enabled)=>{
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,capabilities:enabled===undefined?undefined:{explicitOnlinePublication:enabled,qualifiedDraftRecovery:false}})
+  it.each(['early','pdf_only'])('refuses a stale %s confirmation after online CAS advances',async(mode)=>{
+    vi.useFakeTimers()
+    try{
+      cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+      const current={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',pdfStatus:'draft',local:null,publishedRevision:null,extraction:{status:'parsing'},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false},automation:{autoPublish:true,update:{status:'planning'}}}
+      cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce(current).mockResolvedValue({...current,version:8})
+      renderDetail();await act(async()=>{})
+      fireEvent.click(screen.getByRole('button',{name:mode==='early'?'Publish PDF early; keep automatic online plan':'Change publication plan'}))
+      await act(()=>vi.advanceTimersByTimeAsync(2000))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:mode==='early'?'Publish PDF early':'Publish PDF only'}))
+      expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+      expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Publication details changed')
+    }finally{vi.useRealTimers()}
+  })
+
+  it('refreshes a rejected early request without falling back or silently retrying publication',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',pdfStatus:'draft',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false},automation:{autoPublish:true,update:{status:'planning'}}})
+    cmsApi.publishBulletin.mockRejectedValue(new CmsApiError(409,'automatic_pdf_workflow_unavailable','review current plan'))
     renderDetail()
-    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
-    expect(within(screen.getByRole('dialog')).queryByRole('radio')).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button',{name:'Publish PDF early; keep automatic online plan'}))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Publish PDF early'}))
+    await within(screen.getByRole('dialog')).findByRole('alert')
+    await waitFor(()=>expect(cmsApi.onlineBulletins.getOnlineBulletinState.mock.calls.length).toBeGreaterThanOrEqual(2))
+    expect(cmsApi.publishBulletin).toHaveBeenCalledTimes(1)
+    expect(cmsApi.publishBulletin.mock.calls[0]![3]).toEqual({notifySubscribers:false,onlinePublication:'continue_automatic'})
+    expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined,false])('fails closed for separate plan actions with capability %s',async(enabled)=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',pdfStatus:'draft',local:null,publishedRevision:null,automation:{autoPublish:true,update:null},capabilities:enabled===undefined?undefined:{explicitOnlinePublication:enabled,qualifiedDraftRecovery:false}})
+    renderDetail()
+    expect(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})).toBeDisabled()
+    expect(screen.queryByRole('button',{name:'Publish PDF early; keep automatic online plan'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Change publication plan'})).not.toBeInTheDocument()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
 
   it('rejects a first online response for another issue before enabling actions',async()=>{
@@ -246,25 +441,24 @@ describe('weekly bulletin routes', () => {
     renderDetail()
     await screen.findByText('Could not load online status. Refresh to check background work.')
     expect(screen.queryByText('Online reading: Not prepared')).not.toBeInTheDocument()
-    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
-    expect(within(screen.getByRole('dialog')).queryByRole('radio')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})).toBeDisabled()
+    expect(screen.queryByRole('button',{name:'Change publication plan'})).not.toBeInTheDocument()
   })
   it.each(['issue','account'])('rejects an old PDF dialog after %s changes with equal versions',async(change)=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false}})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',local:null,publishedRevision:null,automation:{autoPublish:false,update:null},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false}})
     const router=renderDetail();await screen.findByText('Online reading: Not prepared')
     await userEvent.click(screen.getByRole('button',{name:'Publish General bulletin 繁體中文'}))
     if(change==='issue'){
       cmsApi.getBulletin.mockResolvedValue({...issue,id:'issue-2',issueNumber:1748})
-      cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-2',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false}})
+      cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-2',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',local:null,publishedRevision:null,automation:{autoPublish:false,update:null},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false}})
       await act(()=>router.navigate('/content/bulletins/issue-2'))
     }else{
       vi.mocked(useAuth).mockReturnValue({cmsApi,profile:{id:'other-account',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']}} as never)
       await act(()=>router.navigate('/content/bulletins/issue-1'))
     }
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Publish'}))
+    await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
-    expect(await screen.findByText('Publication details changed. Close this dialog, refresh status and review the current versions.')).toBeVisible()
   })
 
   it('restores server progress after leaving and keeps extraction assembly separate from semantic checks',async()=>{
@@ -341,7 +535,7 @@ describe('weekly bulletin routes', () => {
 
   it('links to the independent Online editor and preserves metadata editing with Online history',async()=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1739})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online-1',publishedRevision:1,local:{revision:2},metadataSyncPending:true})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online-1',publishedRevision:1,local:savedOnlineLocal(2),metadataSyncPending:true})
     renderDetail()
     expect((await screen.findByRole('button',{name:'Online reading'})).className).toBe(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}).className)
     await waitFor(()=>expect(screen.getByRole('button',{name:'Remove'})).toBeDisabled())
@@ -681,6 +875,25 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.uploadFile).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['account','unmount'])('never retries an upload conflict under a different %s scope',async(change)=>{
+    let rejectAttach!:(error:Error)=>void
+    cmsApi.completeBulletinUpload.mockImplementationOnce(()=>new Promise((_,reject)=>{rejectAttach=reject}))
+    const router=renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload and attach'}))
+    await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1))
+    if(change==='account'){
+      const auth=vi.mocked(useAuth).mock.results.at(-1)!.value
+      vi.mocked(useAuth).mockReturnValue({...auth,profile:{...auth.profile,id:'other-actor'}})
+      await act(()=>router.navigate('/content/bulletins/issue-1?account=other'))
+    }else await act(()=>router.navigate('/other'))
+    const reads=cmsApi.getBulletin.mock.calls.length
+    await act(async()=>rejectAttach(new CmsApiError(412,'version_conflict','changed')))
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
+    expect(cmsApi.getBulletin).toHaveBeenCalledTimes(reads)
+  })
+
   it('does not attach automatically when publication status changed during upload', async () => {
     cmsApi.completeBulletinUpload.mockRejectedValueOnce(new CmsApiError(412, 'version_conflict', 'The resource changed. Reload and try again.'))
     cmsApi.getBulletin.mockResolvedValueOnce(issue).mockResolvedValueOnce({ ...issue, version: 3, status: 'published' })
@@ -721,6 +934,20 @@ describe('weekly bulletin routes', () => {
     expect(await screen.findByText('Publication started.')).toBeInTheDocument()
   })
 
+  it('does not read or apply a late publication result after leaving the page',async()=>{
+    let resolvePublish!:(value:unknown)=>void
+    cmsApi.publishBulletin.mockImplementation(()=>new Promise(resolve=>{resolvePublish=resolve}))
+    const router=renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Publish'}))
+    await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledTimes(1))
+    const reads=cmsApi.getBulletin.mock.calls.length
+    await act(()=>router.navigate('/other'))
+    await act(async()=>resolvePublish(issue))
+    expect(cmsApi.getBulletin).toHaveBeenCalledTimes(reads)
+    expect(screen.getByRole('heading',{name:'Other page'})).toBeVisible()
+  })
+
   it('guards the bulletin publish handler if metadata becomes dirty after the modal opens', async () => {
     renderDetail()
 
@@ -747,7 +974,7 @@ describe('weekly bulletin routes', () => {
 
   it.each([false,true])('only unpublishes Online when explicitly selected: %s',async(paired)=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,status:'published',versions:[{...issue.versions[0],status:'published'}]})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',publishedRevision:1,local:{revision:1}})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',publishedRevision:1,local:savedOnlineLocal(1)})
     cmsApi.unpublishBulletin.mockResolvedValue(undefined)
     renderDetail()
     const row=await editionRow('General bulletin','繁體中文')
