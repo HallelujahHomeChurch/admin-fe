@@ -3,6 +3,11 @@ import { ArrowLeft, CloudOff, Send, FileText, RotateCcw, Save, Trash2, Upload, X
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import type {OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
+import {BulletinDurableProgress} from './bulletins/BulletinDurableProgress'
+import {acceptBulletinSnapshot} from './bulletins/bulletin-durable-progress'
+import {QualifiedPublicationRecovery} from './bulletins/QualifiedPublicationRecovery'
+import {BulletinPublicationDisposition} from './bulletins/BulletinPublicationDisposition'
+import {usePublicationControlsCopy} from './bulletins/publication-controls-copy'
 import {useOnlineCopy} from './bulletins/online-copy'
 import {bulletinProductionPending,bulletinProductionFailed,bulletinOnlineStatus} from './bulletins/online-content'
 
@@ -18,7 +23,7 @@ const MAX_PDF_SIZE = 20 << 20
 const API_UPLOAD_TIMEOUT_MS = 15_000
 const FILE_UPLOAD_TIMEOUT_MS = 120_000
 type UploadDialog = { edition: BulletinEdition } | null
-type PublicationDialog = { edition: BulletinEdition; action: 'publish' | 'unpublish' } | null
+type PublicationDialog = { edition: BulletinEdition; action: 'publish' | 'unpublish'; accountId:string|null; issueId:string; canonicalVersion:number; onlineVersion:number; documentId:string; explicit:boolean } | null
 type UploadStage = 'idle' | 'preparing' | 'uploading' | 'attaching'
 
 export function BulletinDetailPage() {
@@ -27,7 +32,13 @@ export function BulletinDetailPage() {
   const { cmsApi, profile } = useAuth()
   const { messages } = useLocale()
   const onlineCopy=useOnlineCopy()
+  const controlsCopy=usePublicationControlsCopy()
+  const [onlinePublicationChoice,setOnlinePublicationChoice]=useState<'continue_automatic'|'pdf_only'>('continue_automatic')
   const onlineScope=JSON.stringify([profile?.id??null,issueId??null])
+  const currentScope=useRef<string|null>(onlineScope)
+  currentScope.current=onlineScope
+  useEffect(()=>{currentScope.current=onlineScope;return()=>{if(currentScope.current===onlineScope)currentScope.current=null}},[onlineScope])
+  const acceptedOnline=useRef<{scope:string;value:OnlineBulletinState}|null>(null)
   const [onlineSnapshot,setOnlineSnapshot]=useState<{scope:string;value:OnlineBulletinState}|null>(null)
   const online=onlineSnapshot?.scope===onlineScope?onlineSnapshot.value:null
   const [onlineErrorScope,setOnlineErrorScope]=useState<string|null>(null)
@@ -80,10 +91,14 @@ export function BulletinDetailPage() {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && isDirty && currentLocation.pathname !== nextLocation.pathname)
 
   useEffect(()=>{
-    if(issue?.id!==issueId||!issue?.versions.some(version=>version.series==='general'&&version.locale==='zh-Hant'))return
+    if(isSaving||issue?.id!==issueId||!issue?.versions.some(version=>version.series==='general'&&version.locale==='zh-Hant'))return
     return startBoundedPolling({poll:async signal=>{
       const value=await cmsApi.onlineBulletins.getOnlineBulletinState({issueId:issue.id,series:'general',contentLocale:'zh-Hant'},signal)
       if(signal.aborted)return false
+      const previous=acceptedOnline.current?.scope===onlineScope?acceptedOnline.current.value:null
+      if(value.issueId!==issue.id||value.series!=='general'||value.contentLocale!=='zh-Hant'){setOnlineErrorScope(onlineScope);return previous?bulletinProductionPending(previous):true}
+      if(acceptBulletinSnapshot(previous,value)!==value)return previous?bulletinProductionPending(previous):false
+      acceptedOnline.current={scope:onlineScope,value}
       setOnlineSnapshot({scope:onlineScope,value})
       setOnlineErrorScope(null)
       const source=issue.versions.find(version=>version.series==='general'&&version.locale==='zh-Hant')
@@ -93,7 +108,7 @@ export function BulletinDetailPage() {
       }
       return bulletinProductionPending(value)
     },onError:()=>setOnlineErrorScope(onlineScope),onTimeout:()=>setOnlineErrorScope(onlineScope)})
-  },[cmsApi,issue?.id,issue?.version,issue?.versions,issueId,onlineScope,onlinePollingRevision])
+  },[cmsApi,issue?.id,issue?.version,issue?.versions,issueId,onlineScope,onlinePollingRevision,isSaving])
 
   useEffect(() => {
     if (!issueId) { setError(messages.loadBulletinsError); setLoading(false); return }
@@ -216,16 +231,26 @@ export function BulletinDetailPage() {
   async function changePublication() {
     if (!canPublish || !issue || !publicationDialog || isDirty) return
     const { edition, action } = publicationDialog
+    const requestScope=onlineScope
+    if(publicationDialog.issueId!==issue.id||publicationDialog.issueId!==issueId||publicationDialog.accountId!==(profile?.id??null)||issue.version!==publicationDialog.canonicalVersion||action==='unpublish'&&unpublishOnline&&(onlineStatusError||online?.version!==publicationDialog.onlineVersion||online.documentId!==publicationDialog.documentId)){setError(controlsCopy.changed);return}
     setSaving(true)
     setError(null)
     try {
-      if (action === 'publish') await cmsApi.publishBulletin(issue.id, issue.version, edition, { notifySubscribers: true })
-      else if(unpublishOnline&&online) await cmsApi.unpublishBulletin(issue.id,issue.version,edition,{unpublishOnline:true,onlineVersion:online.version})
-      else await cmsApi.unpublishBulletin(issue.id, issue.version, edition)
-      replaceIssue(await cmsApi.getBulletin(issue.id))
+      if (action === 'publish') {
+        if(issue.version!==publicationDialog.canonicalVersion||publicationDialog.explicit&&(onlineStatusError||online?.capabilities?.explicitOnlinePublication!==true||online.version!==publicationDialog.onlineVersion||online.documentId!==publicationDialog.documentId)){setError(controlsCopy.changed);return}
+        const options=publicationDialog.explicit?(onlinePublicationChoice==='pdf_only'?{notifySubscribers:true,onlinePublication:'pdf_only' as const,onlineVersion:publicationDialog.onlineVersion}:{notifySubscribers:true,onlinePublication:'continue_automatic' as const}):{notifySubscribers:true}
+        await cmsApi.publishBulletin(issue.id,publicationDialog.canonicalVersion,edition,options)
+      }
+      else if(unpublishOnline&&online) await cmsApi.unpublishBulletin(issue.id,publicationDialog.canonicalVersion,edition,{unpublishOnline:true,onlineVersion:publicationDialog.onlineVersion})
+      else await cmsApi.unpublishBulletin(issue.id,publicationDialog.canonicalVersion,edition)
+      if(currentScope.current!==requestScope)return
+      const refreshed=await cmsApi.getBulletin(issue.id)
+      if(currentScope.current!==requestScope)return
+      replaceIssue(refreshed)
       setPublicationDialog(null)
       toast.add({ message: action === 'publish' ? messages.publicationStarted : messages.unpublishingStarted, tone: 'success' })
     } catch {
+      if(currentScope.current!==requestScope)return
       setError(action === 'publish' ? messages.publishBulletinError : messages.unpublishBulletinError)
     } finally {
       setSaving(false)
@@ -235,7 +260,8 @@ export function BulletinDetailPage() {
   function openPublication(edition: BulletinEdition, action: 'publish' | 'unpublish') {
     if (isDirty) return
     setUnpublishOnline(false)
-    setPublicationDialog({ edition, action })
+    setOnlinePublicationChoice('continue_automatic')
+    setPublicationDialog({edition,action,accountId:profile?.id??null,issueId:issue!.id,canonicalVersion:issue!.version,onlineVersion:online?.version??0,documentId:online?.documentId??'',explicit:edition.series==='general'&&edition.locale==='zh-Hant'&&!onlineStatusError&&online?.capabilities?.explicitOnlinePublication===true})
   }
 
   async function saveDraft() {
@@ -394,6 +420,9 @@ export function BulletinDetailPage() {
                           <p className="cms-file-status-hint">{onlineCopy.onlineRecoveryHint}</p>
                           <Button size="sm" variant="outline" onPress={()=>navigate(`/content/bulletins/${issue.id}/online/general/zh-Hant`)}>{onlineCopy.onlineReviewPublication}</Button>
                         </>}
+                        {online&&<BulletinPublicationDisposition state={online}/>}
+                        {online?.production&&<BulletinDurableProgress state={online} assetStatus={assetStatus}/>}
+                        {online&&canPublish&&profile?.id&&<QualifiedPublicationRecovery accountId={profile.id} state={online} api={cmsApi.onlineBulletins} disabled={isSaving||isDirty||onlineStatusError} onRefresh={()=>setOnlinePollingRevision(value=>value+1)} onReview={()=>navigate(`/content/bulletins/${issue.id}/online/general/zh-Hant`)}/>}
                         {onlineStatusError&&<div className="cms-file-status-hint"><p role="status">{online?onlineCopy.onlineStatusRefreshError:onlineCopy.onlineStatusUnavailable}</p><Button size="sm" variant="outline" onPress={()=>setOnlinePollingRevision(value=>value+1)}>{onlineCopy.refreshStatus}</Button></div>}
                       </>}
                       {assetStatus && isAssetActive(assetStatus) ? <span className="cms-file-status-hint">{messages.scanUsuallyCompletesSoon}</span> : null}
@@ -438,7 +467,8 @@ export function BulletinDetailPage() {
           <Modal.Header><Modal.Heading>{publicationDialog ? formatMessage(publicationDialog.action === 'publish' ? messages.publishBulletinTitle : messages.unpublishBulletinTitle, { language: `${bulletinSeriesLabel(publicationDialog.edition.series, messages)} ${bulletinLocaleLabel(publicationDialog.edition, messages)}` }) : ''}</Modal.Heading></Modal.Header>
           <Modal.Body className="modal-form-grid">
             <p className="modal-copy">{publicationDialog?.action === 'publish' ? messages.publishBulletinDescription : messages.unpublishBulletinDescription}</p>
-            {publicationDialog?.action==='publish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&<p className="modal-copy">{online?.automation?.autoPublish?onlineCopy.pdfPublishContinueHint:onlineCopy.pdfPublishSeparateHint}</p>}
+            {publicationDialog?.action==='publish'&&!publicationDialog.explicit&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&<p className="modal-copy">{online?.automation?.autoPublish?onlineCopy.pdfPublishContinueHint:onlineCopy.pdfPublishSeparateHint}</p>}
+            {publicationDialog?.action==='publish'&&publicationDialog.explicit&&<fieldset className="content-editor-fields" disabled={isSaving}><legend>{controlsCopy.intentHeading}</legend><label className="content-checkbox"><input type="radio" name="online-publication" checked={onlinePublicationChoice==='continue_automatic'} onChange={()=>setOnlinePublicationChoice('continue_automatic')}/>{controlsCopy.continueChoice}</label><label className="content-checkbox"><input type="radio" name="online-publication" checked={onlinePublicationChoice==='pdf_only'} onChange={()=>setOnlinePublicationChoice('pdf_only')}/>{controlsCopy.pdfOnlyChoice}</label><p>{controlsCopy.choiceHint}</p></fieldset>}
             {publicationDialog?.action==='unpublish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&online?.publishedRevision!=null&&<label className="content-field"><span><input type="checkbox" checked={unpublishOnline} onChange={event=>setUnpublishOnline(event.target.checked)}/> {onlineCopy.unpublish}</span></label>}
           </Modal.Body>
           <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : messages.publish}</Button></Modal.Footer>

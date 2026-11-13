@@ -87,7 +87,7 @@ async function editionRow(series: 'General bulletin' | "Children's bulletin", lo
 describe('weekly bulletin routes', () => {
   beforeEach(() => {
     for (const method of Object.values(cmsApi)) if(typeof method==='function')method.mockReset()
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockReset().mockResolvedValue({version:0,documentId:'',publishedRevision:null,local:null})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockReset().mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',publishedRevision:null,local:null})
     cmsApi.getAdminBulletinAccess.mockResolvedValue({ requestedEnabled: true, effectiveEnabled: true, status: 'enabled', version: 1, operationId: null, completed: 0, total: 0 })
     cmsApi.listBulletins.mockResolvedValue({ data: [issue], meta: { page: 1, pageSize: 20, total: 1 } })
     cmsApi.listCampaigns.mockResolvedValue({items:[],page:1,perPage:20,total:0})
@@ -136,9 +136,9 @@ describe('weekly bulletin routes', () => {
       return structuredClone(current)
     })
     cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementation(async()=>{
-      if(current.version===2)return {version:1,documentId:'online',publishedRevision:null,local:null}
+      if(current.version===2)return {issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:1,documentId:'online',publishedRevision:null,local:null}
       if(phase!=='planning')current={...current,status:phase,version:phase==='published'?5:4,versions:[{...current.versions[0]!,status:phase}]}
-      return {version:phase==='planning'?2:3,canonicalVersion:current.version,documentId:'online',pdfStatus:current.versions[0]!.status,publishedRevision:phase==='published'?1:null,local:{revision:1},automation:{autoPublish:true,update:{status:phase==='planning'?'planning':'ready'}},metadataSyncPending:false}
+      return {issueId:'issue-1',series:'general',contentLocale:'zh-Hant',version:phase==='planning'?2:3,canonicalVersion:current.version,documentId:'online',pdfStatus:current.versions[0]!.status,publishedRevision:phase==='published'?1:null,local:{revision:1},automation:{autoPublish:true,update:{status:phase==='planning'?'planning':'ready'}},metadataSyncPending:false}
     })
     renderDetail()
     await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
@@ -163,7 +163,7 @@ describe('weekly bulletin routes', () => {
     ['failed', null, 'failed', 'Online reading: Checks need attention'],
   ])('shows independent PDF and online outcomes with automation disabled (%s)', async (_name,publishedRevision,layoutStatus,label) => {
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,status:'published',versions:[{...issue.versions[0],status:'published'}]})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:3,documentId:'online',local:{revision:2},publishedRevision,layout:{status:layoutStatus},automation:{autoPublish:false,update:null},metadataSyncPending:false})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:{revision:2},publishedRevision,layout:{status:layoutStatus},automation:{autoPublish:false,update:null},metadataSyncPending:false})
     const router=renderDetail()
     const row=await editionRow('General bulletin','繁體中文')
     expect(await within(row).findByText(label)).toBeVisible()
@@ -181,7 +181,7 @@ describe('weekly bulletin routes', () => {
 
   it('explains that publishing the PDF preserves existing automatic online publication',async()=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:3,documentId:'online',local:{revision:2},publishedRevision:null,layout:{status:'validating'},automation:{autoPublish:true,update:{status:'ready'}},metadataSyncPending:false})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:{revision:2},publishedRevision:null,layout:{status:'validating'},automation:{autoPublish:true,update:{status:'ready'}},metadataSyncPending:false})
     renderDetail()
     await screen.findByText('Online reading: Processing')
     await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
@@ -190,12 +190,12 @@ describe('weekly bulletin routes', () => {
 
   it('retains the last confirmed channel status when refresh fails and offers a status-only retry',async()=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({version:3,documentId:'online',local:null,publishedRevision:null,extraction:{status:'parsing'},automation:{autoPublish:true,update:null}}).mockRejectedValue(new Error('offline'))
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:null,publishedRevision:null,extraction:{status:'parsing'},automation:{autoPublish:true,update:null}}).mockRejectedValue(new Error('offline'))
     renderDetail()
     await screen.findByText('Online reading: Processing')
     expect(await screen.findByText('Could not refresh online status. The last confirmed status is shown; background work may continue.',{},{timeout:4000})).toBeVisible()
     expect(screen.getByText('Online reading: Processing')).toBeVisible()
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:4,documentId:'online',local:{revision:2},publishedRevision:2,metadataSyncPending:false})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:4,documentId:'online',local:{revision:2},publishedRevision:2,metadataSyncPending:false})
     await userEvent.click(screen.getByRole('button',{name:'Refresh status'}))
     await screen.findByText('Online reading: Published')
     expect(screen.queryByText(/Could not refresh online status/)).not.toBeInTheDocument()
@@ -204,7 +204,7 @@ describe('weekly bulletin routes', () => {
 
   it.each(['issue','account'])('never shows another %s snapshot after the new scope status request fails',async(change)=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({version:3,documentId:'online-a',local:{revision:2},publishedRevision:2,metadataSyncPending:false}).mockRejectedValue(new Error('unavailable'))
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online-a',local:{revision:2},publishedRevision:2,metadataSyncPending:false}).mockRejectedValue(new Error('unavailable'))
     const router=renderDetail()
     await screen.findByText('Online reading: Published')
     if(change==='issue'){
@@ -219,6 +219,116 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByText(/last confirmed status is shown/)).not.toBeInTheDocument()
   })
 
+  it.each(['continue_automatic','pdf_only'])('uses capability-gated explicit PDF intent %s with captured versions',async(choice)=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false},automation:{autoPublish:true,update:null}})
+    cmsApi.publishBulletin.mockResolvedValue({id:'workflow',status:'waiting_asset_scan'})
+    renderDetail()
+    await screen.findByText('Online reading: Not prepared')
+    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
+    const dialog=screen.getByRole('dialog')
+    expect(within(dialog).getByRole('radio',{name:'Continue existing automatic online publication'})).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('radio',{name:choice==='pdf_only'?'Publish PDF only; stop pending automatic online publication':'Continue existing automatic online publication'}))
+    await userEvent.click(within(dialog).getByRole('button',{name:'Publish'}))
+    await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1',2,expect.objectContaining({series:'general',locale:'zh-Hant'}),choice==='pdf_only'?{notifySubscribers:true,onlinePublication:'pdf_only',onlineVersion:7}:{notifySubscribers:true,onlinePublication:'continue_automatic'}))
+  })
+
+  it.each([undefined,false])('keeps explicit publication choices unavailable with capability %s',async(enabled)=>{
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,capabilities:enabled===undefined?undefined:{explicitOnlinePublication:enabled,qualifiedDraftRecovery:false}})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
+    expect(within(screen.getByRole('dialog')).queryByRole('radio')).not.toBeInTheDocument()
+  })
+
+  it('rejects a first online response for another issue before enabling actions',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'other-issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'other',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}})
+    renderDetail()
+    await screen.findByText('Could not load online status. Refresh to check background work.')
+    expect(screen.queryByText('Online reading: Not prepared')).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'}))
+    expect(within(screen.getByRole('dialog')).queryByRole('radio')).not.toBeInTheDocument()
+  })
+  it.each(['issue','account'])('rejects an old PDF dialog after %s changes with equal versions',async(change)=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false}})
+    const router=renderDetail();await screen.findByText('Online reading: Not prepared')
+    await userEvent.click(screen.getByRole('button',{name:'Publish General bulletin 繁體中文'}))
+    if(change==='issue'){
+      cmsApi.getBulletin.mockResolvedValue({...issue,id:'issue-2',issueNumber:1748})
+      cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-2',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',local:null,publishedRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:false}})
+      await act(()=>router.navigate('/content/bulletins/issue-2'))
+    }else{
+      vi.mocked(useAuth).mockReturnValue({cmsApi,profile:{id:'other-account',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']}} as never)
+      await act(()=>router.navigate('/content/bulletins/issue-1'))
+    }
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Publish'}))
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+    expect(await screen.findByText('Publication details changed. Close this dialog, refresh status and review the current versions.')).toBeVisible()
+  })
+
+  it('restores server progress after leaving and keeps extraction assembly separate from semantic checks',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    const initial={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,pdfStatus:'draft',extraction:{status:'parsing'},automation:{autoPublish:false,update:{status:'planning'}},production:{sourceIdentity:'source',jobId:'job',attemptId:'1',progressVersion:1,phase:'recognition',status:'running',totalPages:null,currentPage:null,verifiedPages:0,subphase:'recognition',startedAt:'2026-11-13T12:00:00Z',lastProgressAt:null,heartbeatAt:'2026-11-13T12:00:00Z',observedAt:'2026-11-13T12:00:00Z',verifiedReuseCount:0}}
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue(initial)
+    const router=renderDetail()
+    await screen.findByText('0 pages verified · Total pages unknown')
+    const first=screen.getByRole('region',{name:'Bulletin production progress'})
+    expect(first.querySelector('[data-phase="reconciliation"]')).toHaveTextContent('In progress')
+    await act(()=>router.navigate('/other'))
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({...initial,version:8,extraction:{status:'review_ready',resultRevision:1},automation:{autoPublish:false,update:{status:'failed'}},production:{...initial.production,phase:'reconciliation',status:'completed',progressVersion:2,totalPages:4,verifiedPages:4,observedAt:'2026-11-13T12:01:00Z'}})
+    await act(()=>router.navigate('/content/bulletins/issue-1'))
+    await screen.findByText('4 of 4 pages verified')
+    const restored=screen.getByRole('region',{name:'Bulletin production progress'})
+    expect(restored.querySelector('[data-phase="reconciliation"]')).toHaveTextContent('Failed')
+    expect(restored.querySelector('[data-phase="publication"]')).not.toHaveAttribute('data-complete','true')
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+  it('does not apply an older progress response or let it refresh PDF state',async()=>{
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+    const current={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,pdfStatus:'draft',extraction:{status:'parsing'},automation:{autoPublish:true,update:null},production:{sourceIdentity:'source',jobId:'job',attemptId:'1',progressVersion:4,phase:'recognition',status:'running',totalPages:4,currentPage:3,verifiedPages:2,subphase:'verified',startedAt:'2026-11-13T12:00:00Z',lastProgressAt:'2026-11-13T12:02:00Z',heartbeatAt:'2026-11-13T12:02:00Z',observedAt:'2026-11-13T12:02:00Z',verifiedReuseCount:0}}
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce(current).mockResolvedValue({...current,canonicalVersion:9,production:{...current.production,progressVersion:3,verifiedPages:1,observedAt:'2026-11-13T12:01:00Z'}})
+    renderDetail();await screen.findByText('2 of 4 pages verified')
+    await waitFor(()=>expect(cmsApi.onlineBulletins.getOnlineBulletinState.mock.calls.length).toBeGreaterThanOrEqual(2),{timeout:4000})
+    expect(screen.getByText('2 of 4 pages verified')).toBeVisible()
+    expect(screen.queryByText('1 of 4 pages verified')).not.toBeInTheDocument()
+    expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps polling accepted active work after rejecting a wrong-scope response',async()=>{
+    vi.useFakeTimers()
+    try{
+      cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
+      const current={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,extraction:{status:'parsing'},automation:{autoPublish:true,update:null}}
+      cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce(current).mockResolvedValueOnce({...current,issueId:'wrong'}).mockResolvedValue(current)
+      renderDetail();await act(async()=>{})
+      expect(screen.getByText('Online reading: Processing')).toBeVisible()
+      await act(()=>vi.advanceTimersByTimeAsync(2000))
+      await act(()=>vi.advanceTimersByTimeAsync(5000))
+      expect(cmsApi.onlineBulletins.getOnlineBulletinState).toHaveBeenCalledTimes(3)
+      expect(screen.getByText('Online reading: Processing')).toBeVisible()
+      expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
+    }finally{vi.useRealTimers()}
+  })
+
+  it.each(['canonical','online'])('requires renewed withdrawal confirmation after captured %s changes',async(change)=>{
+    vi.useFakeTimers()
+    try{
+      const published={...issue,issueNumber:1747,status:'published',versions:[{...issue.versions[0],status:'published'}]}
+      cmsApi.getBulletin.mockResolvedValueOnce(published).mockResolvedValue({...published,version:3})
+      const initial={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:1,pdfStatus:'published',extraction:{status:'parsing'},automation:{autoPublish:true,update:null}}
+      cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce(initial).mockResolvedValue({...initial,canonicalVersion:change==='canonical'?3:2,version:8})
+      renderDetail();await act(async()=>{})
+      fireEvent.click(screen.getByRole('button',{name:'Unpublish General bulletin 繁體中文'}))
+      if(change==='online')fireEvent.click(within(screen.getByRole('dialog')).getByRole('checkbox',{name:'Unpublish online'}))
+      await act(()=>vi.advanceTimersByTimeAsync(2000))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Unpublish'}))
+      await act(async()=>{})
+      expect(cmsApi.unpublishBulletin).not.toHaveBeenCalled()
+      expect(screen.getByText('Publication details changed. Close this dialog, refresh status and review the current versions.')).toBeVisible()
+    }finally{vi.useRealTimers()}
+  })
+
   it('renders a full-width list with a manage link', async () => {
     render(<RouterProvider router={createMemoryRouter([{ path: '/content/bulletins', element: <Providers><CmsPage /></Providers> }], { initialEntries: ['/content/bulletins?status=draft&page_size=50'] })} />)
 
@@ -231,7 +341,7 @@ describe('weekly bulletin routes', () => {
 
   it('links to the independent Online editor and preserves metadata editing with Online history',async()=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1739})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:3,documentId:'online-1',publishedRevision:1,local:{revision:2},metadataSyncPending:true})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online-1',publishedRevision:1,local:{revision:2},metadataSyncPending:true})
     renderDetail()
     expect((await screen.findByRole('button',{name:'Online reading'})).className).toBe(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}).className)
     await waitFor(()=>expect(screen.getByRole('button',{name:'Remove'})).toBeDisabled())
@@ -637,7 +747,7 @@ describe('weekly bulletin routes', () => {
 
   it.each([false,true])('only unpublishes Online when explicitly selected: %s',async(paired)=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,status:'published',versions:[{...issue.versions[0],status:'published'}]})
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({version:7,documentId:'online',publishedRevision:1,local:{revision:1}})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',publishedRevision:1,local:{revision:1}})
     cmsApi.unpublishBulletin.mockResolvedValue(undefined)
     renderDetail()
     const row=await editionRow('General bulletin','繁體中文')

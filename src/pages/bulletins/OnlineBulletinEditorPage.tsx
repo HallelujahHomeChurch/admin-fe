@@ -1,3 +1,8 @@
+import {usePublicationControlsCopy} from './publication-controls-copy'
+import {BulletinDurableProgress} from './BulletinDurableProgress'
+import {acceptBulletinSnapshot} from './bulletin-durable-progress'
+import {BulletinPublicationDisposition} from './BulletinPublicationDisposition'
+import {QualifiedPublicationRecovery} from './QualifiedPublicationRecovery'
 import {AlertDialog,Button,Dialog,Drawer,StatusBadge,Tabs,bulletinBlocks} from '@hallelujahhomechurch/ui'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowLeft,Download,FileText,History,LoaderCircle,Save,Send} from 'lucide-react'
@@ -73,6 +78,7 @@ export function OnlineBulletinEditorPage() {
 function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:string;contentLocale:'zh-Hant'|'zh-Hans'}) {
   const navigate=useNavigate()
   const {cmsApi,profile}=useAuth(),api=cmsApi.onlineBulletins,c=useOnlineCopy()
+  const controlsCopy=usePublicationControlsCopy()
   const statusLabel=(status:string)=>({notStarted:c.notStarted,extracting:c.extracting,reviewRequired:c.reviewRequired,ready:c.ready,published:c.published,extractionFailed:c.extractionFailed,queued:c.queued,planning:c.planning,parsing:c.parsing,converting:c.converting,validating:c.validating,review_ready:c.review_ready,failed:c.failed,superseded:c.superseded} as Record<string,string>)[status]??c.unknown
   const edition=useMemo<OnlineBulletinSelector>(()=>({issueId,series:'general',contentLocale}),[issueId,contentLocale])
   const canWrite=hasPermission(profile,'cms:bulletins:write'),canPublish=hasPermission(profile,'cms:bulletins:publish'),derived=contentLocale==='zh-Hans'
@@ -81,6 +87,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const [selected,setSelected]=useState(''),[mode,setMode]=useState('overview'),[panel,setPanel]=useState('content')
   const initialWorkspaceChosen=useRef(false)
   const loadedRevision=useRef('')
+  const acceptedState=useRef<OnlineBulletinState|null>(null)
   const initialSourceIssue=useRef<{issue:ReviewIssue;documentId:string;revision:number}|undefined>(undefined)
   const [location,setLocation]=useState<{sentenceId?:string;blockId?:string}>({})
   const [sourcePageRequest,setSourcePageRequest]=useState<{page:number;view?:'online'}>()
@@ -104,7 +111,10 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const invalidStyles=bulletinBlocks({components:content}).some(({block})=>block.style.indent<0||block.style.indent>20||block.style.firstLineIndent< -10||block.style.firstLineIndent>20||block.style.spaceAfter<0||block.style.spaceAfter>20)
   const dirty=Boolean(state?.local&&JSON.stringify(content)!==JSON.stringify(saved))
   const blocker=useBlocker(({currentLocation,nextLocation})=>(dirty||busy||comparisonDirty)&&(currentLocation.pathname!==nextLocation.pathname||currentLocation.search!==nextLocation.search))
+  const canAcceptSnapshot=useCallback((next:OnlineBulletinState)=>next.issueId===issueId&&next.series==='general'&&next.contentLocale===contentLocale&&acceptBulletinSnapshot(acceptedState.current,next)===next,[issueId,contentLocale])
   const replace=useCallback((next:OnlineBulletinState)=>{
+    if(!canAcceptSnapshot(next)){if(next.issueId!==issueId||next.series!=='general'||next.contentLocale!==contentLocale)setError('operation');return false}
+    acceptedState.current=next
     const revisionKey=`${next.documentId}:${next.local?.revision??''}`
     if(loadedRevision.current!==revisionKey){
       initialSourceIssue.current=undefined
@@ -132,7 +142,8 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
       if(page)setSourcePageRequest({page})
       else if(first)initialSourceIssue.current={issue:first,documentId:next.documentId,revision:next.local.revision}
     }
-  },[accountId,issueId,contentLocale])
+    return true
+  },[accountId,issueId,contentLocale,canAcceptSnapshot])
   function acceptIssues(keys:Set<string>){
     setAccepted(keys)
     if(state)setReviewStorageError(!writeReviewRecovery(recoveryIdentity,state,keys))
@@ -140,7 +151,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   useEffect(()=>{
     initialWorkspaceChosen.current=false
     const controller=new AbortController()
-    void api.getOnlineBulletinState(edition,controller.signal).then(next=>{if(controller.signal.aborted)return;replace(next);if(!derived)setRecovery(readOnlineRecovery({accountId,issueId,series:'general',contentLocale,documentId:next.documentId}))}).catch(()=>{if(!controller.signal.aborted)setError('load')})
+    void api.getOnlineBulletinState(edition,controller.signal).then(next=>{if(controller.signal.aborted)return;if(!replace(next))return;if(!derived)setRecovery(readOnlineRecovery({accountId,issueId,series:'general',contentLocale,documentId:next.documentId}))}).catch(()=>{if(!controller.signal.aborted)setError('load')})
     return()=>{controller.abort();operation.current?.abort()}
   },[api,edition,replace,accountId,issueId,contentLocale,derived])
   useEffect(()=>{
@@ -175,7 +186,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     return startBoundedPolling({poll:async signal=>{
       const next=await api.getOnlineBulletinState(edition,signal)
       if(signal.aborted)return false
-      replace(next)
+      if(!replace(next))return true
       if(bulletinProductionPending(next)){settledAt=undefined;return true}
       const complete=Boolean(next.automation||next.incomingRevision||next.local&&next.publishedRevision===next.local.revision&&!next.metadataSyncPending||[next.layout,next.extraction,next.conversion].some(job=>job?.status==='failed')||next.extraction?.status==='review_ready'&&next.extraction.resultRevision===null)
       settledAt??=Date.now()
@@ -202,7 +213,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
       await action(controller.signal)
       const next=await api.getOnlineBulletinState(edition,controller.signal)
       if(controller.signal.aborted)return
-      replace(next);setHistorical(null);setPublication(null);setCompareChoices({});clearComparisonRecovery(recoveryIdentity)
+      if(!replace(next))return false;setHistorical(null);setPublication(null);setCompareChoices({});clearComparisonRecovery(recoveryIdentity)
       if(clearRevision!==undefined)clearOnlineRecovery(recoveryIdentity,clearRevision)
       return next
     }catch(nextError){if(operation.current===controller)setError(typeof nextError==='object'&&nextError!==null&&'status' in nextError&&(nextError.status===409||nextError.status===412)?'conflict':'operation');return false}
@@ -244,6 +255,8 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     try{
       const next=await api.getOnlineBulletinState(edition,controller.signal)
       if(controller.signal.aborted)return
+      if(!canAcceptSnapshot(next)){setError('operation');return}
+      acceptedState.current=next
       setRecoveryError(!writeOnlineRecovery(record));setRecovery(record);setState(next);setCompareChoices({});beginLocalCompare(record,next);setError(null)
     }catch{setError('operation')}
     finally{clearTimeout(timeout);if(operation.current===controller){operation.current=null;setBusy(false)}}
@@ -314,7 +327,12 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     </div></header>
     {local&&state&&<div className="online-toolbar"><StatusBadge>{statusLabel(state.draftStatus)}</StatusBadge>{issues.length>0&&<Button size="sm" variant="ghost" onPress={()=>setMode('review')}>{pendingIssueCount?c.reviewSummary:c.reviewHistory} · {pendingIssueCount||issues.length}</Button>}<div className="online-toolbar-actions">{!derived&&<Button size="sm" variant="ghost" onPress={()=>void loadHistory()}><History size={16} aria-hidden="true"/>{c.history}</Button>}{canPublish&&state.publishedRevision!==null&&<Button size="sm" variant="ghost" isDisabled={busy||dirty} onPress={()=>setPublication('unpublish')}>{c.unpublish}</Button>}</div></div>}
     </div>
-    {state&&<BulletinProductionProgress publishing={trackingPublication} state={state} dirty={dirty} comparisonPending={comparisonDirty||Boolean(localComparison)||Boolean(state.incomingRevision)} reviewHint={mode==='edit'?reviewStatus:''}/>}
+    {state&&<>
+      <BulletinPublicationDisposition state={state}/>
+      {!derived&&canPublish&&state.capabilities?.qualifiedDraftRecovery===true&&(historical||localComparison)&&<p role="status">{controlsCopy.recoveryCurrentOnly}</p>}
+      {!derived&&canPublish&&<QualifiedPublicationRecovery accountId={accountId} state={state} api={api} disabled={busy||dirty||needsPolling||Boolean(recovery)||comparisonDirty||Boolean(historical)||Boolean(localComparison)} onRefresh={()=>{setPollRetry(value=>value+1);setTrackingPublication(true)}} onReview={()=>setMode('review')}/>}
+      {state.production?<BulletinDurableProgress state={state}/>:<BulletinProductionProgress publishing={trackingPublication} state={state} dirty={dirty} comparisonPending={comparisonDirty||Boolean(localComparison)||Boolean(state.incomingRevision)} reviewHint={mode==='edit'?reviewStatus:''}/>}
+    </>}
     {local&&!derived&&<details className="online-advanced"><summary>{c.advancedHandling}</summary><div className="online-toolbar-actions">{!automaticUi&&extractButton}{!historical&&<Button variant="outline" isDisabled={!canWrite||busy||dirty||needsPolling||Boolean(state?.incomingRevision)||Boolean(recovery)||comparisonDirty} onPress={()=>setSourceRepair({page:sourcePageRequest?.page??2})}>{c.sourceRepair}</Button>}</div></details>}
     {sourceRepair&&state&&<SourceRepairDialog key={`${state.documentId}:${sourceRepair.page}:${sourceRepair.kind}`} state={state} {...sourceRepair} onClose={()=>setSourceRepair(null)} onSourcePage={(page,online)=>setSourcePageRequest({page,...(online?{view:'online' as const}:{})})} onRepair={async input=>{
       let result:Awaited<ReturnType<typeof api.repairOnlineBulletinSource>>|undefined

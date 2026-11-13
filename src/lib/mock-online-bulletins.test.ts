@@ -68,3 +68,20 @@ it('models automatic publication and keeps saved corrections on a subsequent upd
   const hans=await api.getOnlineBulletinState({...edition,contentLocale:'zh-Hans'})
   expect(hans.publishedRevision).toBe(hans.local?.revision)
 })
+
+it('uses typed candidate recovery receipts for a synthetic saved draft and replays after withdrawal without publishing again',async()=>{
+ const api=createMockOnlineBulletins(()=>({id:'issue',version:1,issueNumber:1747,issueDate:'2026-11-15',versions:[{series:'general',locale:'zh-Hant',title:'Synthetic',subtitle:'',status:'published'}]} as BulletinIssue),async()=>{})
+ const selector={issueId:'issue',series:'general',contentLocale:'zh-Hant'} as const
+ await api.startOnlineBulletinExtraction(selector,0,{canonicalVersion:1,retry:false})
+ let state=await api.getOnlineBulletinState(selector)
+ expect(state.capabilities?.qualifiedDraftRecovery).toBe(true)
+ expect(state.production?.verifiedPages).toBe(6)
+ const input={canonicalVersion:1,revision:state.local!.revision,layoutValidationHash:state.local!.document.layoutManifest.layoutValidationHash!},key=crypto.randomUUID()
+ const first=await api.recoverOnlineBulletinPublication(selector,state.version,input,key)
+ state=await api.getOnlineBulletinState(selector)
+ await api.unpublishOnlineBulletin(selector,state.version,{canonicalVersion:1})
+ const replay=await api.recoverOnlineBulletinPublication(selector,first.receipt.onlineVersion,input,key)
+ expect(replay.replayed).toBe(true)
+ expect(replay.receipt).toEqual(first.receipt)
+ expect((await api.getOnlineBulletinState(selector)).publishedRevision).toBeNull()
+})

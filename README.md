@@ -411,3 +411,41 @@ Full Account administrators can open **會務管理 → 小哈搜尋設定** (`/
 The Admin list uses the generated `AdminMeetingList` DTO from the published Operations client `1.1.35`. Runtime validation still treats missing/malformed collection IDs as unavailable during old-producer rollback and rereads detail/version before editing.
 
 The committed registry pin and lockfile use the official [frontend-platform v1.1.35 release](https://github.com/HallelujahHomeChurch/frontend-platform/actions/runs/42758270490) from commit `258c1275e3d8f9e20e76e957f04734bc51686d93`. Required CI and render smoke verify this consumer before merge; deployment and authenticated production acceptance remain separate checks.
+
+## Dependent bulletin publication controls (candidate source)
+
+The separate bulletin-controls source branch depends on unpublished Website client
+source `e83a726a39e72006ddf42801393b56e19660fac3`. Its tracked manifest and lockfile
+remain on actual registry `hhc-web-client@1.1.34`. Normal registry CI is expected
+to report the new missing types/methods until an authorized formal package
+publication and exact registry pin/lock update. Do not merge this source draft or
+transfer the successful CI of the earlier compatible Admin slice to it.
+
+Reproduce local candidate verification with supported Node/pnpm and normal package
+registry access (the script never reads credentials):
+
+```sh
+node --test scripts/test-verify-bulletin-candidate-sdk.mjs
+node scripts/verify-bulletin-candidate-sdk.mjs \
+  --source "$PWD" --producer /path/to/frontend-platform \
+  --tarball /path/to/hallelujahhomechurch-hhc-web-client-1.1.35.tgz
+```
+
+The verifier checks the exact producer commit and tarball SHA-256
+`32bcd5f8b5b213e6d90739f589e0521f65cc8d8d94badcfca4b52a2c889efbc8`,
+materializes a fresh temporary source snapshot, installs registry dependencies
+with a frozen lock, then installs the verified tarball bytes. It restores the
+snapshot's manifest/lock and labels its remaining `node_modules` **LOCAL PACKED
+CANDIDATE**, not a frozen registry installation. Tests, lint/typecheck/build and
+`candidate-evidence.json` remain in that printed temporary directory. Evidence
+records the Admin source commit/dirty flag/copied-source digest and producer/
+artifact identities. `--prepare-only` prepares the same isolated installation
+without running the checks. Source-worktree manifests and CI are never changed.
+
+New mutations stay unavailable unless the producer explicitly advertises the
+corresponding capability. Recovery stores only scoped IDs, versions, proof hashes
+and a random operation key in session storage. An uncertain result can only be
+checked explicitly with that same request; a receipt describes the original
+outcome and never proves current online availability. Server qualification and
+current channel status remain authoritative. Synthetic mock progress/receipts are
+local UI evidence, not recognition, production publication or device acceptance.

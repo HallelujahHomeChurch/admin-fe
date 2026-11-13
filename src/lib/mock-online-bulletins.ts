@@ -1,10 +1,11 @@
-import {createHhcWebClient,type HhcWebClient,type BulletinIssue,type OnlineBulletinState,type OnlineBulletinDocument,type components} from '@hallelujahhomechurch/hhc-web-client'
+import {createHhcWebClient,type HhcWebClient,type BulletinIssue,type OnlineBulletinState,type OnlineBulletinDocument,type OnlineBulletinRecoveryResult,type components} from '@hallelujahhomechurch/hhc-web-client'
 import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V2_DIGEST,BULLETIN_RENDERER_V11_DIGEST,bulletinBlocks} from '@hallelujahhomechurch/ui'
 
 import {tw2s} from './zh-hans'
 
 // Synthetic UI demo only. Production layout authority lives exclusively in the worker.
 export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue,publishPDF:(id:string)=>Promise<void>) {
+  const receipts=new Map<string,{input:string;result:OnlineBulletinRecoveryResult}>()
   const states=new Map<string,OnlineBulletinState>()
   const revisions=new Map<string,Map<number,components['schemas']['OnlineBulletinHistoricalRevision']>>()
   const response=(data:unknown,status=200)=>new Response(JSON.stringify({data,meta:{},error:status>=400?{code:status===409?'version_conflict':'not_found',message:'Mock operation unavailable'}:null}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
@@ -27,9 +28,11 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue,pu
     const metadata={title:sourceEdition.title,subtitle:sourceEdition.subtitle,issueNumber:issue.issueNumber!,date:issue.issueDate}
     let state=states.get(key)
     if(!state){state={issueId:issueId!,series:'general',contentLocale:locale as 'zh-Hant'|'zh-Hans',canonicalVersion:issue.version,canonicalMetadata:metadata,pdfStatus:edition?.status??'draft',documentId:'',version:0,draftStatus:'notStarted',baseRevision:null,incomingRevision:null,publishedRevision:null,metadataSyncPending:false,confirmed:false,publishedMetadata:null,local:null,extraction:null,layout:null};states.set(key,state)}
+    if(locale==='zh-Hant')state.capabilities={explicitOnlinePublication:true,qualifiedDraftRecovery:true}
     if(locale==='zh-Hant'&&!state.automation)state.automation={autoPublish:false,update:null,summary:'',changeKind:''}
     state.canonicalVersion=issue.version;if(edition)state.canonicalMetadata=metadata;state.pdfStatus=edition?.status??'draft'
     if(request.method==='GET') {
+      if(state.production)state.production.observedAt=new Date().toISOString()
       if(state.derivation)state.derivation.stale=state.derivation.sourceRevision!==states.get(`${issueId}:zh-Hant`)?.local?.revision
       if(!suffix)return response(state)
       if(suffix==='/source-parts'&&locale==='zh-Hant'&&state.local)return response({documentId:state.documentId,version:state.version,revision:state.local.revision,canonicalVersion:state.canonicalVersion,sourceChecksum:state.local.document.sourceAssetChecksum,parts:[{id:'c'.repeat(64),kind:'image',page:2,available:true,box:{x:.1,y:.65,width:.3,height:.15},png:mockPNG},{id:'d'.repeat(64),kind:'text',page:2,available:true,box:{x:.1,y:.55,width:.8,height:.04},text:'這是從示範原稿補回的文字。'}]})
@@ -40,6 +43,17 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue,pu
       return response(null,404)
     }
     const body=await request.json()
+    if(suffix==='/recover-publication'&&locale==='zh-Hant'){
+      const key=request.headers.get('Idempotency-Key')??'',identity=JSON.stringify([issueId,request.headers.get('If-Match'),body]),saved=receipts.get(key)
+      if(saved)return saved.input===identity?response({...saved.result,replayed:true}):response(null,409)
+      if(!state.local||!key||request.headers.get('If-Match')!==`"${state.version}"`||body.canonicalVersion!==state.canonicalVersion||body.revision!==state.local?.revision||body.layoutValidationHash!==state.local.document.layoutManifest.layoutValidationHash||state.pdfStatus!=='published'||state.layout?.status!=='ready'||state.incomingRevision!==null)return response(null,409)
+      const onlineVersion=state.version;publish(state);state.version++
+      const receipt={id:crypto.randomUUID(),operationKey:key,documentId:state.documentId,revision:state.local.revision,canonicalVersion:state.canonicalVersion,onlineVersion,layoutValidationHash:body.layoutValidationHash,outcome:'published' as const,createdAt:new Date().toISOString()}
+      const result={receipt,publication:{documentId:state.documentId,revision:state.local.revision,version:state.version},replayed:false}
+      receipts.set(key,{input:identity,result:structuredClone(result)})
+      state.automation={autoPublish:false,update:state.automation?.update??null,summary:'',changeKind:'',disposition:{intentId:crypto.randomUUID(),epoch:1,status:'completed',reasonCode:'recovery_published',changedAt:receipt.createdAt,canonicalVersion:state.canonicalVersion,sourceAssetId:sourceEdition.pdfAssetId??'mock-asset',sourceChecksum:state.local.document.sourceAssetChecksum,documentId:state.documentId,revision:state.local.revision,receiptId:receipt.id}}
+      return response(result)
+    }
     if(request.headers.get('If-Match')!==`"${state.version}"`||body.canonicalVersion!==state.canonicalVersion)return response(null,409)
     if(suffix==='/conversions'&&locale==='zh-Hans') {
       const source=states.get(`${issueId}:zh-Hant`)
@@ -63,7 +77,9 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue,pu
       const revision=save(state,document)
       if(!state.local){state.local=revision;state.baseRevision=revision.revision}else state.incomingRevision=revision.revision
       state.version++;state.draftStatus='reviewRequired';state.confirmed=false;state.extraction={id:'mock-extraction',status:'ready',attempts:1,errorCode:''};state.layout={id:'mock-layout',status:'ready',attempts:1,errorCode:''}
-      state.automation={autoPublish:Boolean(body.autoPublish),update:null,summary:'',changeKind:''}
+      state.automation={autoPublish:Boolean(body.autoPublish),update:{id:'mock-update',status:'ready',attempts:1,errorCode:'',resultRevision:revision.revision},summary:'',changeKind:''}
+      const now=new Date().toISOString()
+      state.production={sourceIdentity:`mock-source-${issueId}-${revision.revision}`,jobId:crypto.randomUUID(),attemptId:'1',progressVersion:1,phase:'reconciliation',status:'completed',totalPages:6,currentPage:null,verifiedPages:6,subphase:'verified',startedAt:now,lastProgressAt:now,heartbeatAt:now,observedAt:now,verifiedReuseCount:0}
       if(body.autoPublish){
         if(state.pdfStatus!=='published')await publishPDF(issueId!)
         state.canonicalVersion=getIssue(issueId!).version;state.pdfStatus='published';state.local=revision;state.baseRevision=revision.revision;state.incomingRevision=null
@@ -110,7 +126,15 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue,pu
     if(suffix==='/unpublish'){state.publishedRevision=null;state.publishedMetadata=null;state.version++;return response({documentId:state.documentId,version:state.version})}
     return response(null,404)
   }})
-  return client
+  return Object.assign(client,{async cancelPendingAutomaticPublication(issueId:string,expectedVersion:number){
+    const selector={issueId,series:'general',contentLocale:'zh-Hant'} as const
+    await client.getOnlineBulletinState(selector)
+    const state=states.get(`${issueId}:zh-Hant`)!
+    if(state.version!==expectedVersion)throw new Error('version_conflict')
+    const issue=getIssue(issueId),source=issue.versions.find(version=>version.series==='general'&&version.locale==='zh-Hant')
+    state.automation={autoPublish:false,update:state.automation?.update??null,summary:'',changeKind:'',disposition:{intentId:crypto.randomUUID(),epoch:(state.automation?.disposition?.epoch??0)+1,status:'cancelled',reasonCode:'pdf_only',changedAt:new Date().toISOString(),canonicalVersion:state.canonicalVersion,sourceAssetId:source?.pdfAssetId??'mock-asset',sourceChecksum:state.local?.document.sourceAssetChecksum??'a'.repeat(64),...(state.documentId?{documentId:state.documentId}:{}),...(state.local?{revision:state.local.revision}:{})}}
+    state.version++
+  }})
 }
 
 const mockPNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2uoAAAAASUVORK5CYII='
