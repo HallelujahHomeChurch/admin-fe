@@ -426,6 +426,7 @@ function HarnessPanel({ intent }: { intent: string }) {
       setCollections((old) => [...old.filter((x) => x.id !== c.id), c])
       setCollection(c.id)
       setName('')
+      setStatus(t.saved)
     })
   }
   async function confirm() {
@@ -458,6 +459,22 @@ function HarnessPanel({ intent }: { intent: string }) {
       {status ? <p role="status">{status}</p> : null}
       {setupError ? <p role="alert">{setupError}</p> : null}
       {collectionError ? <p role="alert">{collectionError}</p> : null}
+      {creation.current ? (
+        <Card>
+          <h2>{t.retryCreate}</h2>
+          <TextField value={creation.current.name} isDisabled>
+            <Label>{t.name}</Label>
+            <Input />
+          </TextField>
+          <Button
+            variant="outline"
+            isDisabled={busy}
+            onPress={() => void create()}
+          >
+            {t.retryCreate}
+          </Button>
+        </Card>
+      ) : null}
       {setup ? (
         <Card>
           <h2>{t.setup}</h2>
@@ -586,21 +603,25 @@ function HarnessPanel({ intent }: { intent: string }) {
                           </Button>
                         </p>
                       ) : null}
-                      <TextField
-                        value={name}
-                        onChange={setName}
-                        isDisabled={busy || creation.current !== null}
-                      >
-                        <Label>{t.name}</Label>
-                        <Input maxLength={120} />
-                      </TextField>
-                      <Button
-                        variant="outline"
-                        isDisabled={busy || !name.trim()}
-                        onPress={() => void create()}
-                      >
-                        {creation.current ? t.retryCreate : t.create}
-                      </Button>
+                      {!creation.current ? (
+                        <>
+                          <TextField
+                            value={name}
+                            onChange={setName}
+                            isDisabled={busy || creation.current !== null}
+                          >
+                            <Label>{t.name}</Label>
+                            <Input maxLength={120} />
+                          </TextField>
+                          <Button
+                            variant="outline"
+                            isDisabled={busy || !name.trim()}
+                            onPress={() => void create()}
+                          >
+                            {t.create}
+                          </Button>
+                        </>
+                      ) : null}
                     </>
                   ) : null}
                   <Button

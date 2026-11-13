@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { it, expect, vi, afterEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { LineHarnessPage } from './LineHarnessPage'
@@ -170,22 +170,22 @@ it('collection name validation and definite rejection allow correction; unknown 
   )
   await screen.findByText('帳號已綁定；群組等待確認')
   fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
-  const name = screen.getByRole('textbox', { name: '新資料集名稱' })
-  const create = screen.getByRole('button', { name: '建立空資料集' })
-  fireEvent.change(name, { target: { value: '中'.repeat(41) } })
-  fireEvent.click(create)
+  const name = () => screen.getByRole('textbox', { name: '新資料集名稱' })
+  const create = () => screen.getByRole('button', { name: '建立空資料集' })
+  fireEvent.change(name(), { target: { value: '中'.repeat(41) } })
+  fireEvent.click(create())
   expect(await screen.findByRole('alert')).toHaveTextContent('120 bytes')
   expect(creations).toHaveLength(0)
-  expect(name).toBeEnabled()
-  fireEvent.change(name, { target: { value: '第一個名稱' } })
-  fireEvent.click(create)
+  expect(name()).toBeEnabled()
+  fireEvent.change(name(), { target: { value: '第一個名稱' } })
+  fireEvent.click(create())
   expect(await screen.findByRole('alert')).toHaveTextContent('120 bytes')
-  expect(name).toBeEnabled()
-  fireEvent.change(name, { target: { value: '修正名稱' } })
-  fireEvent.click(create)
+  expect(name()).toBeEnabled()
+  fireEvent.change(name(), { target: { value: '修正名稱' } })
+  fireEvent.click(create())
   expect(await screen.findByRole('alert')).toHaveTextContent('無法確認結果')
-  expect(name).toBeDisabled()
-  fireEvent.click(create)
+  expect(name()).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '確認建立結果' }))
   await screen.findAllByText('修正名稱')
   expect(creations[1]).toEqual(creations[2])
   expect(creations[0].id).not.toBe(creations[1].id)
@@ -473,3 +473,57 @@ it('collection recovery retains the same operation and name across navigation', 
   expect(creations).toHaveLength(2)
   expect(creations[0]).toEqual(creations[1])
 })
+
+it.each(['no-intent', 'expired-setup'])(
+  'collection receipt can recover from %s',
+  async (destination) => {
+    fixture()
+    const original = vi.mocked(fetch).getMockImplementation()!
+    const creations: unknown[] = []
+    let expired = false
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      const url = String(args[0])
+      if (url.includes('/setups/'))
+        return expired
+          ? new Response('', { status: 409 })
+          : Response.json({ id, state: 'draft', revision: 1, sharing: true })
+      if (url.endsWith('/collections')) {
+        creations.push(JSON.parse(String(args[1]?.body)))
+        return creations.length === 1
+          ? new Response('', { status: 503 })
+          : Response.json({ id: 'a'.repeat(32), name: '新資料集' })
+      }
+      return original(...args)
+    })
+    const view = render(
+      <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    fireEvent.change(
+      await screen.findByRole('textbox', { name: '新資料集名稱' }),
+      { target: { value: '新資料集' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: '建立空資料集' }))
+    await screen.findByRole('alert')
+    view.unmount()
+    expired = true
+    render(
+      <MemoryRouter
+        initialEntries={[
+          destination === 'no-intent'
+            ? '/line-harness'
+            : `/line-harness/setup#intent=${id}`,
+        ]}
+      >
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    const retry = await screen.findByRole('button', { name: '確認建立結果' })
+    await waitFor(() => expect(retry).toBeEnabled())
+    fireEvent.click(retry)
+    await screen.findByText('操作已完成，狀態已重新確認。')
+    expect(creations).toHaveLength(2)
+    expect(creations[0]).toEqual(creations[1])
+  },
+)
