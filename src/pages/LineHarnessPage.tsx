@@ -259,7 +259,7 @@ function HarnessPanel({ intent }: { intent: string }) {
     if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
       setSetup(null)
       setGroups([])
-      setPreview(null)
+      setPreview((current) => (current?.attempted ? current : null))
       setCollections([])
       setReaders([])
       setReader(null)
@@ -443,7 +443,13 @@ function HarnessPanel({ intent }: { intent: string }) {
     }
     setPreview(operation)
     await run(async () => {
-      await api.confirm(preview.id, preview.token)
+      try {
+        await api.confirm(preview.id, preview.token)
+      } catch (e) {
+        if (e instanceof ApiError && [401, 403, 409].includes(e.status))
+          setPreview(null)
+        throw e
+      }
       setPreview(null)
       setStatus(t.saved)
       setReload((x) => x + 1)

@@ -604,3 +604,68 @@ it.each(['create', 'confirm'])(
     }
   },
 )
+
+it.each([403, 409])(
+  'unrelated reader status %s preserves a submitted confirmation receipt',
+  async (status) => {
+    fixture()
+    const original = vi.mocked(fetch).getMockImplementation()!
+    const confirmations: unknown[] = []
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      const url = String(args[0])
+      if (url.endsWith('/groups'))
+        return Response.json({
+          groups: [
+            {
+              id,
+              collection_id: 'a'.repeat(32),
+              state: 'active',
+              revision: '1',
+              source_count: 1,
+              failed_count: 0,
+            },
+          ],
+        })
+      if (url.endsWith('/preview'))
+        return Response.json({
+          id,
+          token: 'same',
+          action: 'pause',
+          text: '待恢復',
+          expiresAt: '2099-01-01T00:00:00Z',
+        })
+      if (url.endsWith('/confirm')) {
+        confirmations.push(JSON.parse(String(args[1]?.body)))
+        return confirmations.length === 1
+          ? new Response('', { status: 503 })
+          : Response.json({ ok: true })
+      }
+      if (url.endsWith('/readers')) return new Response('', { status })
+      return original(...args)
+    })
+    const view = render(
+      <MemoryRouter>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '預覽暫停' }))
+    fireEvent.click(await screen.findByRole('button', { name: '確認執行' }))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: '檢視現有讀者' }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: '重試確認結果' }),
+      ).toBeEnabled(),
+    )
+    view.unmount()
+    render(
+      <MemoryRouter>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '重試確認結果' }))
+    await screen.findByText('操作已完成，狀態已重新確認。')
+    expect(confirmations).toHaveLength(2)
+    expect(confirmations[0]).toEqual(confirmations[1])
+  },
+)
