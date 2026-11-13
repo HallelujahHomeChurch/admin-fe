@@ -507,6 +507,34 @@ describe('online bulletin editor',()=>{
       expect(writes).not.toHaveBeenCalled()
     }finally{writes.mockRestore()}
   })
+  it('allows an explicitly opened Advanced qualified takeover while the automatic plan is active',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),incomingRevision:null,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1740},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true},automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'auto',status:'planning',attempts:1,errorCode:'',resultRevision:null}}})
+    renderPage();await screen.findByRole('heading',{name:'Weekly'})
+    const advanced=screen.getAllByText('Advanced handling')[0]!.closest('details')!;advanced.open=true;fireEvent(advanced,new Event('toggle'))
+    const recover=await screen.findByRole('button',{name:'Publish qualified saved draft'})
+    expect(recover).toBeEnabled()
+    fireEvent.click(recover)
+    expect(within(screen.getByRole('dialog')).getByRole('button',{name:'Publish this saved draft'})).toBeEnabled()
+    expect(api.recoverOnlineBulletinPublication).not.toHaveBeenCalled()
+  })
+
+  it('retains the new publication receipt after the parent refresh advances the online version',async()=>{
+    let current={...structuredClone(state),incomingRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}}
+    api.getOnlineBulletinState.mockImplementation(async()=>structuredClone(current))
+    api.recoverOnlineBulletinPublication.mockImplementation(async(_selector,version,input,key)=>{
+      current={...current,version:version+1,publishedRevision:input.revision}
+      return {replayed:false,receipt:{id:'receipt-integrated',operationKey:key,documentId:current.documentId,canonicalVersion:input.canonicalVersion,onlineVersion:version,revision:input.revision,layoutValidationHash:input.layoutValidationHash,outcome:'published',createdAt:'2026-11-13T12:00:00Z'},publication:{documentId:current.documentId,revision:input.revision,version:current.version}}
+    })
+    renderPage();await screen.findByRole('heading',{name:'Weekly'})
+    const advanced=screen.getAllByText('Advanced handling')[0]!.closest('details')!;advanced.open=true;fireEvent(advanced,new Event('toggle'))
+    fireEvent.click(await screen.findByRole('button',{name:'Publish qualified saved draft'}))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Publish this saved draft'}))
+    await screen.findByRole('button',{name:'Unpublish online'})
+    expect(screen.getByText('A publication receipt was recorded. Current availability is shown by the refreshed channel status.')).toBeVisible()
+    expect(screen.getByText('receipt-integrated')).toBeVisible()
+    expect(api.recoverOnlineBulletinPublication).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps original-request reconciliation visible after source replacement removes Local in the automatic view',async()=>{
     const original={...structuredClone(state),incomingRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}}
     const pending=capturePublicationRecovery('admin',original)!

@@ -3,6 +3,7 @@ export type PendingPublicationRecovery=OnlineBulletinRecoveryInput&{accountId:st
 const hash=/^[a-f0-9]{64}$/
 export const recoveryStorageKey=(accountId:string,issueId:string)=>`hhc:publication-recovery:${JSON.stringify([accountId,issueId])}`
 const sourceIdentity=(state:OnlineBulletinState)=>state.production?.sourceIdentity??state.local?.document.sourceAssetChecksum??''
+export const publicationRecoveryViewScope=(state:OnlineBulletinState)=>JSON.stringify([state.issueId,state.series,state.contentLocale,state.documentId,state.canonicalVersion,state.local?.revision,sourceIdentity(state),state.local?.document.layoutManifest.layoutValidationHash])
 export const publicationRecoveryScope=(state:OnlineBulletinState)=>JSON.stringify([state.issueId,state.series,state.contentLocale,state.documentId,state.canonicalVersion,state.version,state.local?.revision,sourceIdentity(state),state.local?.document.layoutManifest.layoutValidationHash])
 export function canCapturePublicationRecovery(accountId:string,state:OnlineBulletinState){
  const proof=state.local?.document.layoutManifest.layoutValidationHash

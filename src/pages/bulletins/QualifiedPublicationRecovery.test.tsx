@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest'
 import {HhcWebApiError,type OnlineBulletinState,type OnlineBulletinRecoveryResult} from '@hallelujahhomechurch/hhc-web-client'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {QualifiedPublicationRecovery} from './QualifiedPublicationRecovery'
-import {recoveryStorageKey} from './publication-recovery'
+import {publicationRecoveryScope,publicationRecoveryViewScope,recoveryStorageKey} from './publication-recovery'
 const hash='a'.repeat(64)
 const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:4,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1747,date:'2026-11-15'},pdfStatus:'published',documentId:'document',version:7,draftStatus:'ready',baseRevision:2,incomingRevision:null,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'layout',status:'ready',attempts:1,errorCode:''},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true},local:{revision:2,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:hash,sourcePageCount:4,components:[],pages:[],layoutManifest:{templateVersion:'v1',rendererVersion:'v11',rendererArtifactSha256:hash,layoutValidationHash:hash,assets:[],pages:[]}}}}
 const recover=vi.fn(),getState=vi.fn(),refresh=vi.fn(),review=vi.fn()
@@ -74,16 +74,30 @@ it('keeps account and issue pending metadata isolated',async()=>{
  expect(recover).toHaveBeenCalledTimes(1)
 })
 
-it.each(['account','issue','source','permission','capability','online_cas'])('fences a late response after same-mounted %s changes',async(change)=>{
+it.each(['account','issue','source','permission','capability'])('fences a late response after same-mounted %s changes',async(change)=>{
  let finish:(value:OnlineBulletinRecoveryResult)=>void=()=>{throw new Error('not started')}
  recover.mockImplementationOnce(()=>new Promise<OnlineBulletinRecoveryResult>(resolve=>{finish=resolve}))
  const view=mount();await confirm();const key=recover.mock.calls[0]![3]
- const next=change==='source'?{...state,local:{...state.local!,revision:3,document:{...state.local!.document,sourceAssetChecksum:'b'.repeat(64)}}}:change==='issue'?{...state,issueId:'other-issue'}:change==='capability'?{...state,capabilities:{...state.capabilities!,qualifiedDraftRecovery:false}}:change==='online_cas'?{...state,version:8}:state
+ const next=change==='source'?{...state,local:{...state.local!,revision:3,document:{...state.local!.document,sourceAssetChecksum:'b'.repeat(64)}}}:change==='issue'?{...state,issueId:'other-issue'}:change==='capability'?{...state,capabilities:{...state.capabilities!,qualifiedDraftRecovery:false}}:state
  view.rerender(<LocaleProvider><QualifiedPublicationRecovery accountId={change==='account'?'other-account':'account'} state={next} canPublish={change!=='permission'} showNewOperation api={{recoverOnlineBulletinPublication:recover,getOnlineBulletinState:getState}} onRefresh={refresh}/></LocaleProvider>)
  await act(async()=>finish(result(key)))
  expect(refresh).not.toHaveBeenCalled()
  expect(screen.queryByText(/publication receipt was recorded/)).not.toBeInTheDocument()
  expect(Object.values(sessionStorage).join('')).toContain(key)
+})
+it('retains an immutable late result across a CAS-only refresh without applying it as current availability',async()=>{
+ let finish!:(value:OnlineBulletinRecoveryResult)=>void
+ recover.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
+ const view=mount();await confirm();const key=recover.mock.calls[0]![3]
+ const withdrawn={...state,version:9,publishedRevision:null}
+ getState.mockResolvedValue(withdrawn)
+ view.rerender(<LocaleProvider><QualifiedPublicationRecovery accountId="account" state={withdrawn} canPublish showNewOperation api={{recoverOnlineBulletinPublication:recover,getOnlineBulletinState:getState}} onRefresh={refresh}/></LocaleProvider>)
+ await act(async()=>finish({...result(key),publication:{...result(key).publication,version:8}}))
+ expect(refresh).toHaveBeenCalledTimes(1)
+ expect(screen.getByText(/publication receipt was recorded/)).toBeVisible()
+ expect(screen.getByText(/Current availability is shown by the refreshed channel status/)).toBeVisible()
+ expect(sessionStorage.length).toBe(0)
+ expect(recover).toHaveBeenCalledTimes(1)
 })
 it.each(['replayed','version_string','version_lower','receipt_id'])('keeps the original request pending for malformed success %s',async(kind)=>{
  recover.mockImplementationOnce(async(_edition,_version,_input,key)=>{
@@ -230,5 +244,20 @@ it('does not treat an empty stored operation as permission to begin another reco
  expect(screen.getByText(/saved operation metadata cannot be verified/)).toBeVisible()
  expect(screen.queryByRole('button',{name:'Confirm previous operation result'})).not.toBeInTheDocument()
  expect(screen.queryByRole('button',{name:'Publish qualified saved draft'})).not.toBeInTheDocument()
+ expect(recover).not.toHaveBeenCalled()
+})
+
+it('preserves receipt view identity across an online CAS advance while full new-operation scope changes',()=>{
+ const advanced={...state,version:state.version+1}
+ expect(publicationRecoveryViewScope(advanced)).toBe(publicationRecoveryViewScope(state))
+ expect(publicationRecoveryScope(advanced)).not.toBe(publicationRecoveryScope(state))
+ expect(publicationRecoveryViewScope({...advanced,documentId:'other'})).not.toBe(publicationRecoveryViewScope(state))
+})
+it('closes a captured new-operation confirmation when only the online CAS advances',async()=>{
+ const view=mount()
+ await userEvent.click(screen.getByRole('button',{name:'Publish qualified saved draft'}))
+ expect(screen.getByRole('dialog')).toBeVisible()
+ view.rerender(<LocaleProvider><QualifiedPublicationRecovery accountId="account" state={{...state,version:8}} canPublish showNewOperation api={{recoverOnlineBulletinPublication:recover,getOnlineBulletinState:getState}} onRefresh={refresh}/></LocaleProvider>)
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
  expect(recover).not.toHaveBeenCalled()
 })

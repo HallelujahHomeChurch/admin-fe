@@ -4,11 +4,11 @@ import {useEffect,useRef,useState} from 'react'
 import {usePublicationControlsCopy} from './publication-controls-copy'
 import {useRecoveryQueryCopy} from './publication-recovery-query-copy'
 import {acceptBulletinSnapshot} from './bulletin-durable-progress'
-import {canCapturePublicationRecovery,capturePublicationRecovery,clearPublicationRecovery,publicationRecoveryScope,readPublicationRecovery,recoveryBelongsToActorIssue,recoveryMatchesSource,recoveryReceiptMatches,storePublicationRecovery,type PendingPublicationRecovery} from './publication-recovery'
+import {canCapturePublicationRecovery,capturePublicationRecovery,clearPublicationRecovery,publicationRecoveryScope,publicationRecoveryViewScope,readPublicationRecovery,recoveryBelongsToActorIssue,recoveryMatchesSource,recoveryReceiptMatches,storePublicationRecovery,type PendingPublicationRecovery} from './publication-recovery'
 type RecoveryProps={accountId:string;state:OnlineBulletinState;canPublish:boolean;api:Pick<HhcWebClient,'recoverOnlineBulletinPublication'|'getOnlineBulletinState'>;showNewOperation?:boolean;disabled?:boolean;onRefresh:()=>void;onReview?:()=>void}
 export function QualifiedPublicationRecovery(props:RecoveryProps){
  const {accountId,state}=props
- const scope=JSON.stringify([accountId,publicationRecoveryScope(state),props.canPublish===true,state.capabilities?.qualifiedDraftRecovery===true])
+ const scope=JSON.stringify([accountId,publicationRecoveryViewScope(state),props.canPublish===true,state.capabilities?.qualifiedDraftRecovery===true])
  return <Recovery key={scope} {...props}/>
 }
 function Recovery({accountId,state,canPublish,api,showNewOperation=false,disabled=false,onRefresh,onReview}:RecoveryProps){
@@ -22,6 +22,8 @@ function Recovery({accountId,state,canPublish,api,showNewOperation=false,disable
  const lock=useRef(false),mounted=useRef(true),controller=useRef<AbortController|null>(null)
  const currentRead=useRef<AbortController|null>(null),currentReadTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();currentRead.current?.abort();if(currentReadTimer.current!==null)clearTimeout(currentReadTimer.current)}},[])
+ const currentScope=publicationRecoveryScope(state)
+ useEffect(()=>{setCapture(null)},[currentScope])
  useEffect(()=>{if(showNewOperation!==true||disabled)setCapture(null)},[showNewOperation,disabled])
  const enabled=canPublish===true&&Boolean(accountId)&&state.capabilities?.qualifiedDraftRecovery===true&&state.contentLocale==='zh-Hant'
  const eligible=canCapturePublicationRecovery(accountId,state)
@@ -47,7 +49,7 @@ function Recovery({accountId,state,canPublish,api,showNewOperation=false,disable
   try{await readCurrent()}finally{lock.current=false;if(mounted.current)setBusy(false)}
  }
  async function submit(request:PendingPublicationRecovery,replay=false){
-  if(lock.current||!enabled||!recoveryBelongsToActorIssue(request,accountId,state.issueId)||!replay&&(disabled||!canStartNew||!recoveryMatchesSource(request,accountId,state))){setMessage('recoveryScopeChanged');return}
+  if(lock.current||!enabled||!recoveryBelongsToActorIssue(request,accountId,state.issueId)||!replay&&(disabled||request.onlineVersion!==state.version||!canStartNew||!recoveryMatchesSource(request,accountId,state))){setMessage('recoveryScopeChanged');return}
   if(!replay&&!storePublicationRecovery(request)){setMessage('recoveryStorage');return}
   if(!replay){setReceipt(null);setFreshScope(null);setRefreshError(false)}
   setPending(request);setCapture(null);lock.current=true;setBusy(true);setMessage(null);setBlockers([])
