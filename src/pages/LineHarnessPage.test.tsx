@@ -527,3 +527,80 @@ it.each(['no-intent', 'expired-setup'])(
     expect(creations[0]).toEqual(creations[1])
   },
 )
+
+it.each(['create', 'confirm'])(
+  'does not send %s when the recovery receipt cannot be persisted',
+  async (action) => {
+    fixture()
+    const original = vi.mocked(fetch).getMockImplementation()!
+    let mutations = 0
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      const url = String(args[0])
+      if (url.endsWith('/groups'))
+        return Response.json({
+          groups: [
+            {
+              id,
+              state: 'active',
+              revision: '1',
+              source_count: 1,
+              failed_count: 0,
+            },
+          ],
+        })
+      if (url.endsWith('/preview'))
+        return Response.json({
+          id,
+          token: 'same',
+          action: 'pause',
+          text: '待確認',
+          expiresAt: '2099-01-01T00:00:00Z',
+        })
+      if (url.endsWith('/collections') || url.endsWith('/confirm')) {
+        mutations++
+        return new Response('', { status: 503 })
+      }
+      return original(...args)
+    })
+    render(
+      <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('帳號已綁定；群組等待確認')
+    if (action === 'create') {
+      fireEvent.click(
+        screen.getByRole('switch', { name: '分享媒體到 Presenter' }),
+      )
+      fireEvent.change(screen.getByRole('textbox', { name: '新資料集名稱' }), {
+        target: { value: '新資料集' },
+      })
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: '預覽暫停' }))
+      await screen.findByRole('button', { name: '確認執行' })
+    }
+    const storage = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('unavailable', 'QuotaExceededError')
+      })
+    try {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: action === 'create' ? '建立空資料集' : '確認執行',
+        }),
+      )
+      expect(await screen.findByRole('alert')).toHaveTextContent('尚未送出')
+      expect(mutations).toBe(0)
+      storage.mockRestore()
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: action === 'create' ? '建立空資料集' : '確認執行',
+        }),
+      )
+      await waitFor(() => expect(mutations).toBe(1))
+    } finally {
+      storage.mockRestore()
+    }
+  },
+)

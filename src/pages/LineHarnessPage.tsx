@@ -49,6 +49,8 @@ const copy = {
     name: '新資料集名稱',
     create: '建立空資料集',
     retryCreate: '確認建立結果',
+    storageUnavailable:
+      '無法保存操作收據，尚未送出變更。請允許此頁使用工作階段儲存後重試。',
     invalidName:
       '名稱不可空白、含控制字元或超過 UTF-8 120 bytes（中文字通常最多 40 字），請修正後重試。',
     more: '載入更多資料集',
@@ -110,6 +112,8 @@ const copy = {
     name: 'New collection name',
     create: 'Create empty collection',
     retryCreate: 'Check creation result',
+    storageUnavailable:
+      'The recovery receipt could not be saved. No change was sent. Allow session storage for this page and retry.',
     invalidName:
       'Use a nonempty name without control characters, within 120 bytes of UTF-8. Correct the name and retry.',
     more: 'Load more collections',
@@ -245,11 +249,9 @@ function HarnessPanel({ intent }: { intent: string }) {
   const creation = useRef<CollectionCreation | null>(readCreation(creationKey))
   useEffect(() => {
     try {
-      if (preview?.attempted)
-        sessionStorage.setItem(recoveryKey, JSON.stringify(preview))
-      else sessionStorage.removeItem(recoveryKey)
+      if (!preview?.attempted) sessionStorage.removeItem(recoveryKey)
     } catch {
-      /* Recovery remains available in this mounted page. */
+      /* A retained receipt can only retry the same operation. */
     }
   }, [preview, recoveryKey])
 
@@ -395,12 +397,13 @@ function HarnessPanel({ intent }: { intent: string }) {
         id: crypto.randomUUID(),
         name: name.trim(),
       }
-      creation.current = op
       try {
         sessionStorage.setItem(creationKey, JSON.stringify(op))
       } catch {
-        /* Retain the in-page operation when storage is unavailable. */
+        setError(t.storageUnavailable)
+        return
       }
+      creation.current = op
       let c: { id: string; name: string }
       try {
         c = await api.createCollection(op.id, op.name)
@@ -431,7 +434,14 @@ function HarnessPanel({ intent }: { intent: string }) {
   }
   async function confirm() {
     if (!preview) return
-    setPreview({ ...preview, attempted: true })
+    const operation = { ...preview, attempted: true }
+    try {
+      sessionStorage.setItem(recoveryKey, JSON.stringify(operation))
+    } catch {
+      setError(t.storageUnavailable)
+      return
+    }
+    setPreview(operation)
     await run(async () => {
       await api.confirm(preview.id, preview.token)
       setPreview(null)
