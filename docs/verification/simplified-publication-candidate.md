@@ -1,9 +1,12 @@
 # Simplified publication consumer acceptance
 
-The Admin dependency manifest and lock remain on the published `hhc-web-client`
-1.1.36 baseline. The new Simplified contracts require a separate formal SDK
-release and exact consumer registry pin before required registry CI can pass.
-A local packed candidate is isolated acceptance evidence, not registry CI.
+This guide records the historical candidate experiment at Admin `ea11f8c` and
+SDK `c66a796`, using tarball SHA256 `6be4a658db7cc048569b7afc325ea8ae8899bca2191782f25c81688f4b9e9df7`.
+Its manifest and lock used the formal `hhc-web-client` 1.1.36 baseline while the
+isolated installation used different, unpublished candidate bytes. Replay these
+commands from that archived Admin commit; the historical verifier pins remain
+unchanged. Current formal-registry installation and CI require their own exact
+version, artifact and validation evidence; this experiment does not replace them.
 
 Use Node 24.22.1 and pnpm 10.12.1. Obtain the independently reviewed immutable
 producer commit and exact tarball SHA256 from its release evidence, then run:
