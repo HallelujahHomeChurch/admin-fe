@@ -1,3 +1,6 @@
+import {simplifiedDraftRetryKind} from './simplified-draft-retry'
+import {usePublicationJourneyCopy} from './publication-journey-copy'
+import {PublicationJourneyPanel} from './PublicationJourneyPanel'
 import {usePublicationControlsCopy} from './publication-controls-copy'
 import {BulletinDurableProgress} from './BulletinDurableProgress'
 import {acceptBulletinSnapshot} from './bulletin-durable-progress'
@@ -79,7 +82,9 @@ export function OnlineBulletinEditorPage() {
 function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:string;contentLocale:'zh-Hant'|'zh-Hans'}) {
   const navigate=useNavigate()
   const {cmsApi,profile}=useAuth(),api=cmsApi.onlineBulletins,c=useOnlineCopy()
-  const controlsCopy=usePublicationControlsCopy()
+  const controlsCopy=usePublicationControlsCopy(),journeyCopy=usePublicationJourneyCopy()
+  const [publicationRefreshError,setPublicationRefreshError]=useState(false)
+  const [observedSource,setObservedSource]=useState<{documentId:string;revision:number}|null>(null)
   const statusLabel=(status:string)=>({notStarted:c.notStarted,extracting:c.extracting,reviewRequired:c.reviewRequired,ready:c.ready,published:c.published,extractionFailed:c.extractionFailed,queued:c.queued,planning:c.planning,parsing:c.parsing,converting:c.converting,validating:c.validating,review_ready:c.review_ready,failed:c.failed,superseded:c.superseded} as Record<string,string>)[status]??c.unknown
   const edition=useMemo<OnlineBulletinSelector>(()=>({issueId,series:'general',contentLocale}),[issueId,contentLocale])
   const canWrite=hasPermission(profile,'cms:bulletins:write'),canPublish=hasPermission(profile,'cms:bulletins:publish'),derived=contentLocale==='zh-Hans'
@@ -176,7 +181,11 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     const timer=setTimeout(()=>setRecoveryError(!writeOnlineRecovery({...recoveryIdentity,revision:state.local!.revision,canonicalVersion:state.canonicalVersion,components:editableComponents(content),baseComponents:saved})),300)
     return()=>clearTimeout(timer)
   },[accountId,issueId,dirty,content,saved,state?.local,state?.canonicalVersion,recovery,localComparison,recoveryIdentity])
-  const needsPolling=trackingPublication||bulletinProductionPending(state)
+  const needsSourceObservation=useCallback((value:OnlineBulletinState|null)=>Boolean(derived&&observedSource&&value&&(value.derivedPublication?(value.derivedPublication.sourceCurrent!==true||value.derivedPublication.source.documentId!==observedSource.documentId||value.derivedPublication.source.revision!==observedSource.revision):value.derivation&&(value.derivation.stale||value.derivation.sourceDocumentId!==observedSource.documentId||value.derivation.sourceRevision!==observedSource.revision))),[derived,observedSource])
+  const sourceObservationNeeded=needsSourceObservation(state),knownWorkPending=bulletinProductionPending(state)
+  const needsPolling=trackingPublication||knownWorkPending||sourceObservationNeeded
+  const showProcessing=derived?knownWorkPending:needsPolling
+  const derivedRetry=derived?simplifiedDraftRetryKind(state):null
   useEffect(()=>{
     setSourceEvidence(null)
     if(!state?.local||!state.baseRevision||state.baseRevision===state.local.revision||!bulletinBlocks(state.local.document).some(entry=>entry.block.sentences.some(sentence=>!sentence.source)))return
@@ -192,14 +201,16 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     return startBoundedPolling({poll:async signal=>{
       const next=await api.getOnlineBulletinState(edition,signal)
       if(signal.aborted)return false
+      if(derived&&!canAcceptSnapshot(next)){setPublicationRefreshError(true);return true}
       if(!replace(next))return true
-      if(bulletinProductionPending(next)){settledAt=undefined;return true}
-      const complete=Boolean(next.automation||next.incomingRevision||next.local&&next.publishedRevision===next.local.revision&&!next.metadataSyncPending||[next.layout,next.extraction,next.conversion].some(job=>job?.status==='failed')||next.extraction?.status==='review_ready'&&next.extraction.resultRevision===null)
+      if(derived)setPublicationRefreshError(false)
+      if(bulletinProductionPending(next)||needsSourceObservation(next)){settledAt=undefined;return true}
+      const complete=Boolean(derived&&next.derivedPublication&&(next.derivedPublication.sourceCurrent!==true||['completed','failed','cancelled','superseded'].includes(next.derivedPublication.status))||next.automation||next.incomingRevision||next.local&&next.publishedRevision===next.local.revision&&!next.metadataSyncPending||[next.layout,next.extraction,next.conversion].some(job=>job?.status==='failed')||next.extraction?.status==='review_ready'&&next.extraction.resultRevision===null)
       settledAt??=Date.now()
       if(complete||Date.now()-settledAt>=60000){setTrackingPublication(false);if(!complete)setPollingExpired(true);return false}
       return true
-    },onError:()=>setError('operation'),onTimeout:()=>{setPollingExpired(true);setTrackingPublication(false)}})
-  },[api,edition,replace,needsPolling,dirty,busy,recovery,localComparison,comparisonDirty,pollRetry])
+    },onError:()=>{if(derived)setPublicationRefreshError(true);else setError('operation')},onTimeout:()=>{setPollingExpired(true);setTrackingPublication(false)}})
+  },[api,edition,replace,canAcceptSnapshot,derived,needsPolling,needsSourceObservation,dirty,busy,recovery,localComparison,comparisonDirty,pollRetry])
   useEffect(()=>{
     if(mode!=='compare'||!state?.incomingRevision||dirty||localComparison||comparisonDirty)return
     const controller=new AbortController();setComparison(null)
@@ -243,7 +254,8 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     if(!state)return
     void run(async signal=>{
       const source=await api.getOnlineBulletinState({...edition,contentLocale:'zh-Hant'},signal)
-      if(!source.publishedRevision)throw new Error('source_unavailable')
+      const boundSource=state.derivedPublication?.source??(state.derivation?{documentId:state.derivation.sourceDocumentId,revision:state.derivation.sourceRevision}:null)
+      if(source.issueId!==state.issueId||source.series!=='general'||source.contentLocale!=='zh-Hant'||!source.publishedRevision||!boundSource||!simplifiedDraftRetryKind(state,source)||state.derivation?.stale||state.derivedPublication?.sourceCurrent===false||source.documentId!==boundSource.documentId||source.publishedRevision!==boundSource.revision)throw new Error('source_changed')
       return api.startOnlineBulletinConversion({...edition,contentLocale:'zh-Hans'},state.version,{canonicalVersion:state.canonicalVersion,sourceOnlineVersion:source.version,sourceRevision:source.publishedRevision,retry:true},signal)
     })
   }
@@ -345,7 +357,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     {gate&&<p role="status" className="online-workflow-notice">{gate==='attention'?c.publicationAttention:gate==='automatic'?c.publicationAutomatic:c.publicationChecking}</p>}
     <div className="online-editor-chrome">
     <header className="online-editor-header editor-page-header"><Link className="online-back-link" aria-label={c.backToIssue} to={`/content/bulletins/${issueId}`}><ArrowLeft size={20} aria-hidden="true"/></Link><div className="online-editor-title"><h1>{state?.canonicalMetadata.title??c.title}</h1><p>{state?.canonicalMetadata.issueNumber} · {state?.canonicalMetadata.date} · {derived?c.simplified:c.title}</p></div><div className="online-header-actions">
-      <span role="status">{!state?(error?c.loadError:c.loading):busy?c.working:extractionBlocked?c.extractionBlocked:dirty||comparisonDirty?c.dirty:automaticFailure?c.automaticStopped:state.layout?.status==='failed'?c.layoutFailed:needsPolling&&!processingJob?c.automaticProcessing:processingJob?statusLabel(processingJob.status):!local?statusLabel(state.draftStatus):c.saved}</span>
+      <span role="status">{!state?(error?c.loadError:c.loading):busy?c.working:extractionBlocked?c.extractionBlocked:dirty||comparisonDirty?c.dirty:automaticFailure?c.automaticStopped:state.layout?.status==='failed'?c.layoutFailed:showProcessing&&!processingJob?c.automaticProcessing:processingJob?statusLabel(processingJob.status):!local?statusLabel(state.draftStatus):c.saved}</span>
       {local&&!derived&&(mode==='edit'||dirty)&&<Button variant="outline" isDisabled={!canWrite||(!dirty&&layoutReady)||busy||needsPolling||Boolean(historical)||Boolean(localComparison)||Boolean(recovery)||comparisonDirty||invalidStyles} onPress={()=>{const invalid=root.current?.querySelector<HTMLInputElement>('.online-style-fields :invalid');if(invalid){invalid.closest('details')?.setAttribute('open','');invalid.reportValidity();return}if(state&&local)void run(signal=>api.saveOnlineBulletinDraft(edition,state.version,{canonicalVersion:state.canonicalVersion,components:editableComponents(content)},signal),local.revision)}}><Save size={16} aria-hidden="true"/>{!dirty&&!layoutReady?c.retryLayout:automaticUi?c.saveDraft:c.save}</Button>}
       {automaticUi&&canWrite&&canPublish&&<Button isDisabled={busy||needsPolling||Boolean(historical)||Boolean(localComparison)||Boolean(recovery)||comparisonDirty||invalidStyles} onPress={()=>void automaticallyPublish()}><Send size={16} aria-hidden="true"/>{dirty?c.saveAndUpdate:c.autoUpdate}</Button>}
       {automaticUi||derived||advancedPublication?<details className="online-header-more" onToggle={event=>setAdvancedOpen(event.currentTarget.open)}><summary>{c.advancedHandling}</summary><div className="online-toolbar-actions">{extractButton}{manualPublicationButton}{local&&<Button variant="ghost" onPress={()=>setMode('review')}>{c.reviewSummary}</Button>}</div></details>:manualPublicationButton}
@@ -355,8 +367,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     {state&&<>
       <BulletinPublicationDisposition state={state}/>
       {!derived&&canPublish&&state.capabilities?.qualifiedDraftRecovery===true&&(historical||localComparison)&&<p role="status">{controlsCopy.recoveryCurrentOnly}</p>}
+      {derived&&<PublicationJourneyPanel state={state} refreshError={publicationRefreshError} onSourceObservation={setObservedSource} showRecovery={advancedOpen} disabled={busy||dirty||Boolean(recovery)||comparisonDirty||Boolean(historical)||Boolean(localComparison)} onRefresh={()=>{setTrackingPublication(true);setPollRetry(value=>value+1)}}/>}
       {!derived&&canPublish&&<QualifiedPublicationRecovery showNewOperation={advancedOpen} canPublish={canPublish} accountId={accountId} state={state} api={api} disabled={busy||dirty||Boolean(recovery)||comparisonDirty||Boolean(historical)||Boolean(localComparison)} onRefresh={()=>{setPollRetry(value=>value+1);setTrackingPublication(true)}} onReview={()=>setMode('review')}/>}
-      {state.production?<BulletinDurableProgress state={state}/>:<BulletinProductionProgress publishing={trackingPublication} state={state} dirty={dirty} comparisonPending={comparisonDirty||Boolean(localComparison)||Boolean(state.incomingRevision)} reviewHint={mode==='edit'?reviewStatus:''}/>}
+      {state.production?<BulletinDurableProgress state={state}/>:<BulletinProductionProgress publishing={derived?knownWorkPending:trackingPublication} state={state} dirty={dirty} comparisonPending={comparisonDirty||Boolean(localComparison)||Boolean(state.incomingRevision)} reviewHint={mode==='edit'?reviewStatus:''}/>}
     </>}
     {local&&!derived&&<details className="online-advanced" onToggle={event=>setAdvancedOpen(event.currentTarget.open)}><summary>{c.advancedHandling}</summary><div className="online-toolbar-actions">{!automaticUi&&extractButton}{!historical&&<Button variant="outline" isDisabled={!canWrite||busy||dirty||needsPolling||Boolean(state?.incomingRevision)||Boolean(recovery)||comparisonDirty} onPress={()=>setSourceRepair({page:sourcePageRequest?.page??2})}>{c.sourceRepair}</Button>}</div></details>}
     {sourceRepair&&state&&<SourceRepairDialog key={`${state.documentId}:${sourceRepair.page}:${sourceRepair.kind}`} state={state} {...sourceRepair} onClose={()=>setSourceRepair(null)} onSourcePage={(page,online)=>setSourcePageRequest({page,...(online?{view:'online' as const}:{})})} onRepair={async input=>{
@@ -379,14 +392,14 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     {discardChoices&&<AlertDialog isOpen title={c.discardChoices} description={c.discardChoicesHint} confirmLabel={c.discardChoices} cancelLabel={c.stay} onOpenChange={setDiscardChoices} onConfirm={()=>{setCompareChoices({});clearComparisonRecovery(recoveryIdentity);setDiscardChoices(false)}}/>}
     {recoveryError&&<p role="alert">{c.recoveryUnavailable}</p>}
     {state?.metadataSyncPending&&<p role="status">{c.metadataPending}</p>}
-    {state&&derived&&<div className="online-derived-notice"><span>{state.derivation?.stale?c.sourceStale:c.derivedHint}</span><Link to={`/content/bulletins/${issueId}/online/general/zh-Hant`}>{c.openTraditional}</Link>{(state.conversion?.status==='failed'||state.local&&state.conversion?.status==='review_ready'&&state.layout?.status==='failed'&&!state.derivation?.stale)&&!state.incomingRevision&&<Button variant="outline" isDisabled={!canWrite||busy||needsPolling} onPress={retryDerived}>{state.conversion?.status==='failed'?c.retryConversion:c.retryLayout}</Button>}</div>}
+    {state&&derived&&<div className="online-derived-notice"><span>{state.derivation?.stale?c.sourceStale:c.derivedHint}</span><Link to={`/content/bulletins/${issueId}/online/general/zh-Hant`}>{c.openTraditional}</Link>{derivedRetry&&<Button variant="outline" isDisabled={!canWrite||busy||needsPolling} onPress={retryDerived}>{derivedRetry==='conversion'?state.derivedPublication?journeyCopy.retryConversionPlan:c.retryConversion:state.derivedPublication?journeyCopy.retryLayoutPlan:c.retryLayout}</Button>}</div>}
     {derived&&conversionIssues.length>0&&<ReviewIssueList issues={conversionIssues} accepted={new Set()} onAccept={setAccepted} disabled/>}
     {recovery&&<section className="online-recovery"><h2>{c.recovery}</h2><p>{recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion?c.unsavedHint:c.staleRecovery}</p><Button variant="outline" onPress={()=>{if(recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion){setContent(recovery.components);setRecovery(null)}else if(state)beginLocalCompare(recovery,state)}}>{recovery.revision===local?.revision&&recovery.canonicalVersion===state?.canonicalVersion?c.recover:c.compare}</Button><Button variant="ghost" onPress={()=>discardRecovery()}>{c.discard}</Button></section>}
     {state&&<>
       {local&&extractionFailure}
-      {(needsPolling||pollingExpired)&&<div className="online-processing" role="status"><LoaderCircle className="online-spinner" size={20} aria-hidden="true"/><div><strong>{pollingExpired?c.processingDelayed:processingJob?statusLabel(processingJob.status):c.awaitingPublication}</strong><p>{pollingExpired?c.processingDelayedHint:processingJob?.status==='queued'?c.queuedHint:c.processingHint}</p></div>{pollingExpired&&<Button size="sm" variant="outline" onPress={()=>{setPollingExpired(false);setTrackingPublication(true);setPollRetry(value=>value+1)}}>{c.refreshStatus}</Button>}</div>}
+      {(showProcessing||pollingExpired)&&<div className="online-processing" role="status"><LoaderCircle className="online-spinner" size={20} aria-hidden="true"/><div><strong>{pollingExpired?derived&&!knownWorkPending?journeyCopy.publicationUnknown:c.processingDelayed:processingJob?statusLabel(processingJob.status):c.awaitingPublication}</strong><p>{pollingExpired?derived&&!knownWorkPending?journeyCopy.observationPaused:c.processingDelayedHint:processingJob?.status==='queued'?c.queuedHint:c.processingHint}</p></div>{pollingExpired&&<Button size="sm" variant="outline" onPress={()=>{setPollingExpired(false);setTrackingPublication(true);setPollRetry(value=>value+1)}}>{c.refreshStatus}</Button>}</div>}
       {extractionResultUnknown&&<p role="status">{c.extractionResultUnknown}</p>}
-      {!local?<div className={extractionFailure?'online-failed-start':'online-empty'}>{extractionFailure??<><FileText size={32} aria-hidden="true"/><h2>{needsPolling?c.preparingContent:extractionIssues.length?c.reviewRequired:derived?c.simplified:c.startEditing}</h2>{!extractionResultUnknown&&extractionIssues.length?<ReviewIssueList issues={extractionIssues} accepted={new Set()} onAccept={setAccepted} disabled/>:<p>{needsPolling?c.processingHint:derived?c.derivedHint:c.extractHint}</p>}</>}{!needsPolling&&extractButton}</div>:<>
+      {!local?<div className={extractionFailure?'online-failed-start':'online-empty'}>{extractionFailure??<><FileText size={32} aria-hidden="true"/><h2>{showProcessing?c.preparingContent:extractionIssues.length?c.reviewRequired:derived?c.simplified:c.startEditing}</h2>{!extractionResultUnknown&&extractionIssues.length?<ReviewIssueList issues={extractionIssues} accepted={new Set()} onAccept={setAccepted} disabled/>:<p>{showProcessing?c.processingHint:derived?c.derivedHint:c.extractHint}</p>}</>}{!needsPolling&&extractButton}</div>:<>
       {state.layout?.status==='failed'&&<p role="alert">{c.layoutFailed} · {c.repair}</p>}
       {derived?<><OnlineBulletinOverview state={state} document={previewDocument!} sourceDocument={historical?.document??sourceDocument} dirty={dirty}/>{preview}</>:<Tabs label={c.title} selectedKey={mode} onSelectionChange={setMode} items={[
         {id:'overview',label:c.overview,content:<OnlineBulletinOverview state={state} document={previewDocument!} sourceDocument={historical?.document??sourceDocument} dirty={dirty} onEdit={canWrite&&!busy&&!historical&&!localComparison&&!comparisonDirty?select:undefined}/>},
@@ -395,7 +408,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
         {id:'compare',label:c.compare,content:localComparison?<ThreeWayCompare components={content} choices={compareChoices} onChoicesChange={changeCompareChoices} key={`local-${localComparison.version}`} comparison={localComparison} disabled={!canWrite||busy} onApply={applyLocal}/>:comparison?<ThreeWayCompare components={content} choices={compareChoices} onChoicesChange={changeCompareChoices} key={`${comparison.version}`} comparison={comparison} disabled={!canWrite||busy||dirty} onApply={choices=>void run(signal=>api.applyOnlineBulletinComparison(edition,comparison.version,{canonicalVersion:comparison.canonicalVersion,baseRevision:comparison.baseRevision,localRevision:comparison.localRevision,incomingRevision:comparison.incomingRevision,choices},signal))}/>:<p>{dirty?c.unsavedHint:state.incomingRevision?c.loading:c.noIssues}</p>},
       ].filter(item=>item.id!=='compare'||Boolean(state.incomingRevision)||Boolean(localComparison)||comparisonDirty)}/>}
       {derived&&!needsPolling&&!state.confirmed&&<details><summary>{c.advancedHandling}</summary><div className="online-derived-review"><ReviewIssueList canonicalMetadata={state.canonicalMetadata} issues={issues} document={sourceDocument??local.document} accepted={accepted} onAccept={acceptIssues} disabled={!canWrite||busy||Boolean(state.derivation?.stale)}/><Button variant="outline" isDisabled={!canWrite||!reviewReady||state.confirmed||Boolean(state.derivation?.stale)} onPress={()=>void run(signal=>api.confirmOnlineBulletin(edition,state.version,{canonicalVersion:state.canonicalVersion,revision:local.revision,layoutValidationHash:local.document.layoutManifest.layoutValidationHash!,pageCount:local.document.pages.length,acceptedIssues:issues.filter(issue=>reviewAction(issue)==='verify')},signal))}>{c.confirm}</Button></div></details>}
-      {!derived&&<SimplifiedDraftControls state={state} onSelect={select} onSourcePage={showSourcePage} disabled={!canWrite||dirty||busy||needsPolling||Boolean(recovery)||Boolean(localComparison)||Boolean(historical)||comparisonDirty} onQueue={target=>run(signal=>api.startOnlineBulletinConversion({issueId,series:'general',contentLocale:'zh-Hans'},target?.version??0,{canonicalVersion:state.canonicalVersion,sourceOnlineVersion:state.version,sourceRevision:state.publishedRevision!,retry:(target?.conversion?.status==='failed'||target?.conversion?.status==='review_ready'&&target.layout?.status==='failed'&&!target.incomingRevision)&&!target?.derivation?.stale},signal))}/>}
+      {!derived&&<SimplifiedDraftControls state={state} onSelect={select} onSourcePage={showSourcePage} disabled={!canWrite||dirty||busy||needsPolling||Boolean(recovery)||Boolean(localComparison)||Boolean(historical)||comparisonDirty} onQueue={target=>run(signal=>api.startOnlineBulletinConversion({issueId,series:'general',contentLocale:'zh-Hans'},target?.version??0,{canonicalVersion:state.canonicalVersion,sourceOnlineVersion:state.version,sourceRevision:state.publishedRevision!,retry:simplifiedDraftRetryKind(target,state)!==null},signal))}/>}
       </>}
     </>}
     {blocker.state==='blocked'&&<AlertDialog isOpen title={c.unsaved} description={c.unsavedHint} confirmLabel={c.leave} cancelLabel={c.stay} onOpenChange={open=>{if(!open)blocker.reset()}} onConfirm={()=>blocker.proceed()}/>}

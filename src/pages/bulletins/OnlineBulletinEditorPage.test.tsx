@@ -1,3 +1,4 @@
+import {target as savedRecoveryTarget} from './simplified-publication-fixtures'
 import {act,render,screen,fireEvent,waitFor,within} from '@testing-library/react'
 import {beforeEach,describe,it,expect,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider,Link} from 'react-router-dom'
@@ -17,7 +18,7 @@ Element.prototype.scrollIntoView=vi.fn()
 const block=newBlock();block.sentences[0]!.spans[0]!.text='Original paragraph'
 // This legacy manual fixture predates automatic publication; modern authority tests set issue 1740 explicitly.
 const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1738,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
-const api={recoverOnlineBulletinPublication:vi.fn(),startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
+const api={recoverSimplifiedOnlineBulletinPublication:vi.fn(),recoverOnlineBulletinPublication:vi.fn(),startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/content/bulletins/:issueId',element:<h1>Bulletin details</h1>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 async function openEditing(){fireEvent.click(await screen.findByRole('tab',{name:'Content editing'}));return findTextEditor('Original paragraph')}
 beforeEach(()=>{vi.resetAllMocks();localStorage.clear();sessionStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});api.getOnlineBulletinRevision.mockResolvedValue({documentId:state.documentId,revision:1,document:structuredClone(state.local!.document),canonicalMetadata:state.canonicalMetadata,reviewIssues:[],createdBy:'test',createdAt:'2026-11-13T00:00:00Z'});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
@@ -394,11 +395,17 @@ describe('online bulletin editor',()=>{
     expect(screen.getByRole('checkbox')).not.toBeChecked()
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
   })
-  it.each(['layout','publication','stale-publication','first-conversion'])('retries Simplified %s against the published source and saved target without editing content',async failure=>{
-    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:failure!=='layout'?'failed':'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},local:failure==='first-conversion'?null:structuredClone(state).local,derivation:{stale:failure==='stale-publication'}}
+  it.each(['layout','conversion','stale-publication','first-conversion'])('retries Simplified %s against the published source and saved target without editing content',async failure=>{
+    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:failure!=='layout'?'failed':'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},local:failure==='first-conversion'?null:structuredClone(state).local,derivation:{stale:failure==='stale-publication',sourceDocumentId:'document',sourceRevision:1,sourceContentHash:'a'.repeat(64),sourceMetadataVersion:5,converterVersion:'test',resultRevision:1,convertedMetadata:null},derivedPublication:{...savedRecoveryTarget.derivedPublication!,source:{...savedRecoveryTarget.derivedPublication!.source,documentId:'document',revision:1},sourceCurrent:failure!=='stale-publication',status:'failed',phase:failure==='layout'?'layout':'conversion',errorCode:failure==='layout'?'simplified_layout_failed':'simplified_conversion_failed',recovery:null}}
     api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?{...structuredClone(state),confirmed:false,publishedRevision:1,local:{...structuredClone(state).local!,revision:2}}:target))
     render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
-    fireEvent.click(await screen.findByRole('button',{name:failure!=='layout'?'Retry conversion':'Retry layout'}))
+    if(failure==='stale-publication'){
+      expect(await screen.findByRole('link',{name:'Edit Traditional'})).toHaveAttribute('href','/content/bulletins/issue/online/general/zh-Hant')
+      expect(screen.queryByRole('button',{name:'Retry conversion'})).not.toBeInTheDocument()
+      expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled()
+      return
+    }
+    fireEvent.click(await screen.findByRole('button',{name:failure!=='layout'?'Retry conversion and continue existing publication plan':'Retry layout and continue existing publication plan'}))
     await waitFor(()=>expect(api.startOnlineBulletinConversion).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hans'},7,{canonicalVersion:5,sourceOnlineVersion:3,sourceRevision:1,retry:true},expect.any(AbortSignal)))
     expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
   })
@@ -469,7 +476,9 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve({...structuredClone(state),contentLocale:edition.contentLocale,confirmed:true}))
     renderPage()
     expect(await screen.findByRole('link',{name:'Preview Simplified'})).toHaveAttribute('href','/content/bulletins/issue/online/general/zh-Hans')
-    expect(screen.getByRole('button',{name:'Sync from Traditional'})).toBeDisabled()
+    expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Refresh status'})).toBeEnabled()
+    expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled()
   })
   it('preserves comparison decisions across tabs and protects navigation',async()=>{
     api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[{componentId:'body',blockId:'',base:null,local:state.local!.document.components[0],incoming:null,suggestion:'conflict'}]})
@@ -833,7 +842,7 @@ describe('automatic bulletin operations',()=>{
     const source=automaticState(true);source.automation!.update={id:'update',status:'planning',attempts:1,errorCode:'',resultRevision:null}
     api.getOnlineBulletinState.mockResolvedValue(source);renderPage()
     expect((await screen.findAllByText('Checking the update')).length).toBeGreaterThan(0)
-    expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
+    expect(within(document.querySelector('.online-editor-header')!).queryByText('Unknown')).not.toBeInTheDocument()
   })
   it('does not offer automatic publication to a write-only editor',async()=>{
     api.getOnlineBulletinState.mockResolvedValue(automaticState())
@@ -841,4 +850,84 @@ describe('automatic bulletin operations',()=>{
     renderPage();await screen.findByRole('heading',{name:'Weekly'})
     expect(screen.queryByRole('button',{name:'Update and publish automatically'})).not.toBeInTheDocument()
   })
+})
+it.each(['completed','cancelled'])('polls the known-current Simplified publication until %s without conversion or publication writes',async outcome=>{
+ vi.useFakeTimers()
+ try{
+  const {source:published,target:saved}=await import('./simplified-publication-fixtures')
+  const active={...saved,canonicalMetadata:state.canonicalMetadata,automation:undefined,derivedPublication:{...saved.derivedPublication!,status:'processing',errorCode:''}},terminal={...active,version:10,publishedRevision:outcome==='completed'?saved.local!.revision:null,derivedPublication:{...active.derivedPublication,status:outcome}}
+  let stop=false,reads=0
+  api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?published:(reads++,stop?terminal:active)))
+  render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+  await act(async()=>{})
+  await act(()=>vi.advanceTimersByTimeAsync(2000))
+  expect(reads).toBeGreaterThan(1)
+  stop=true
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  const finalReads=reads
+  await act(()=>vi.advanceTimersByTimeAsync(20000))
+  expect(reads).toBe(finalReads)
+  expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled();expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled();expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+ }finally{vi.useRealTimers()}
+})
+it.each([true,false])('observes a source gap on the Simplified editor until its own new operation appears and publishes without claiming historical work is active (Local=%s)',async hasLocal=>{
+ vi.useFakeTimers()
+ try{
+  const {source:published,target:saved}=await import('./simplified-publication-fixtures')
+  const traditional={...published,publishedRevision:8,version:11}
+  const old={...saved,local:hasLocal?saved.local:null,canonicalMetadata:state.canonicalMetadata,automation:undefined,publishedRevision:4,derivedPublication:{...saved.derivedPublication!,status:'completed',sourceCurrent:false,errorCode:''}}
+  const active={...old,version:10,publishedRevision:4,local:{...saved.local!,revision:5},derivation:{...saved.derivation!,sourceRevision:8,resultRevision:5},derivedPublication:{...old.derivedPublication,operationId:'88888888-8888-4888-8888-888888888888',source:{...old.derivedPublication.source,revision:8},sourceCurrent:true,status:'processing'}}
+  const done={...active,version:11,publishedRevision:5,derivedPublication:{...active.derivedPublication,status:'completed'}}
+  let phase=0,reads=0
+  api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?traditional:(reads++,phase===0?old:phase===1?active:done)))
+  render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+  await act(async()=>{})
+  expect(document.querySelector('.online-processing')).not.toBeInTheDocument()
+  expect(screen.queryByText('Finishing publication')).not.toBeInTheDocument()
+  expect(screen.queryByText('Preparing content…')).not.toBeInTheDocument()
+  await act(()=>vi.advanceTimersByTimeAsync(2000))
+  expect(reads).toBeGreaterThan(1)
+  phase=1;await act(()=>vi.advanceTimersByTimeAsync(5000))
+  expect(document.querySelector('.online-processing')).toBeInTheDocument()
+  phase=2;await act(()=>vi.advanceTimersByTimeAsync(10000))
+  expect(document.querySelector('.online-processing')).not.toBeInTheDocument()
+  const finalReads=reads;await act(()=>vi.advanceTimersByTimeAsync(20000));expect(reads).toBe(finalReads)
+  expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled();expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled();expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+ }finally{vi.useRealTimers()}
+})
+it('keeps a Hans publication poll read failure separate from job failure and retains confirmed availability',async()=>{
+ vi.useFakeTimers()
+ try{
+  const {source:published,target:saved}=await import('./simplified-publication-fixtures')
+  const active={...saved,canonicalMetadata:state.canonicalMetadata,publishedRevision:3,automation:undefined,derivedPublication:{...saved.derivedPublication!,status:'processing',errorCode:''}}
+  let reads=0,offline=true
+  api.getOnlineBulletinState.mockImplementation(edition=>edition.contentLocale==='zh-Hant'?Promise.resolve(published):++reads>1&&offline?Promise.reject(new TypeError('offline')):Promise.resolve(active))
+  render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+  await act(async()=>{})
+  expect(screen.getByText('Status could not be refreshed. The last confirmed availability is shown; background work may continue.')).toBeVisible()
+  expect(screen.queryByText('The operation failed. Your edits are retained; check the current status before retrying.')).not.toBeInTheDocument()
+  expect(within(screen.getByTestId('journey-simplified')).getByText('Available · v3')).toBeVisible()
+  offline=false
+  await act(()=>vi.advanceTimersByTimeAsync(2000))
+  expect(screen.queryByText('Status could not be refreshed. The last confirmed availability is shown; background work may continue.')).not.toBeInTheDocument()
+  expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+ }finally{vi.useRealTimers()}
+})
+it('refreshes own Hans availability after a successful receipt for a stopped operation without treating the receipt as current availability',async()=>{
+ const {source:published,target:saved}=await import('./simplified-publication-fixtures')
+ const source={...published,pdfStatus:'draft'},initial={...saved,canonicalMetadata:state.canonicalMetadata,draftStatus:'ready',confirmed:false},now='2026-11-14T10:00:00Z'
+ let committed=false,reads=0
+ api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?source:(reads++,committed?{...initial,version:10,publishedRevision:4}:initial)))
+ api.recoverSimplifiedOnlineBulletinPublication.mockImplementation(async(_edition,version,input,key)=>{committed=true;return {replayed:false,receipt:{id:'44444444-4444-4444-8444-444444444444',authorizationId:'55555555-5555-4555-8555-555555555555',operationKey:key,documentId:input.targetDocumentId,canonicalVersion:input.canonicalVersion,onlineVersion:version,revision:input.revision,layoutValidationHash:input.layoutValidationHash,publicationOperationId:input.publicationOperationId,source:input.source,outcome:'published',createdAt:now},publication:{documentId:input.targetDocumentId,revision:input.revision,version:version+1}}})
+ render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+ await screen.findByRole('heading',{name:'Weekly'})
+ const details=document.querySelector<HTMLDetailsElement>('.online-header-more')!;details.open=true;fireEvent(details,new Event('toggle'))
+ fireEvent.click(await screen.findByRole('button',{name:'Check current publication evidence'}))
+ fireEvent.click(await screen.findByRole('button',{name:'Publish this saved Simplified draft'}))
+ await screen.findByText('The original publication receipt is confirmed. Current availability is shown separately.')
+ await within(screen.getByTestId('journey-simplified')).findByText('Available · v4')
+ expect(within(screen.getByTestId('journey-pdf')).getByText('Unavailable')).toBeVisible()
+ expect(reads).toBeGreaterThanOrEqual(3)
+ expect(api.recoverSimplifiedOnlineBulletinPublication).toHaveBeenCalledTimes(1)
+ expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled();expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled();expect(api.confirmOnlineBulletin).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
 })

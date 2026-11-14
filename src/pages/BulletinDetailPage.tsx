@@ -1,3 +1,4 @@
+import {PublicationJourneyPanel} from './bulletins/PublicationJourneyPanel'
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, Send, FileText, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -519,6 +520,7 @@ export function BulletinDetailPage() {
                           <p className="cms-file-status-hint">{onlineCopy.onlineRecoveryHint}</p>
                           <Button size="sm" variant="outline" onPress={()=>navigate(`/content/bulletins/${issue.id}/online/general/zh-Hant`)}>{onlineCopy.onlineReviewPublication}</Button>
                         </>}
+                        {online&&<PublicationJourneyPanel state={online}/>}
                         {online&&<BulletinPublicationDisposition state={online}/>}
                         {online?.production&&<BulletinDurableProgress state={online} assetStatus={assetStatus}/>}
                         {online&&canPublish&&online.capabilities?.qualifiedDraftRecovery===true&&<details onToggle={event=>setAdvancedRecoveryOpen(event.currentTarget.open)}><summary>{onlineCopy.advancedHandling}</summary><p>{controlsCopy.recoveryHint}</p></details>}

@@ -21,6 +21,7 @@ export function bulletinOnlineStatus(state:OnlineBulletinState):'onlinePublished
 export function bulletinProductionPending(state:OnlineBulletinState|null):boolean {
   if(!state)return false
   if([state.extraction,state.conversion,state.layout,state.automation?.update].some(activeBulletinJob))return true
+  if(state.contentLocale==='zh-Hans'&&state.derivedPublication?.sourceCurrent===true&&['pending','processing'].includes(state.derivedPublication.status))return true
   if(bulletinProductionFailed(state))return false
   return Boolean(state.automation?.autoPublish&&(!state.local||state.publishedRevision!==state.local.revision||state.metadataSyncPending||state.pdfStatus==='publishing'))
 }

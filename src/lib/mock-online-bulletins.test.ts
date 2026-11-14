@@ -85,3 +85,27 @@ it('uses typed candidate recovery receipts for a synthetic saved draft and repla
  expect(replay.receipt).toEqual(first.receipt)
  expect((await api.getOnlineBulletinState(selector)).publishedRevision).toBeNull()
 })
+it('keeps separate Simplified human receipts and initial submission across exact replay after source withdrawal',async()=>{
+ const issue={id:'77777777-7777-4777-8777-777777777777',version:1,issueNumber:1900,issueDate:'2026-11-15',versions:[{series:'general',locale:'zh-Hant',title:'Synthetic',subtitle:'',status:'published'}]} as BulletinIssue
+ const api=createMockOnlineBulletins(()=>structuredClone(issue),async()=>{})
+ const hant={issueId:issue.id,series:'general',contentLocale:'zh-Hant'} as const,hans={...hant,contentLocale:'zh-Hans'} as const
+ await api.startOnlineBulletinExtraction(hant,0,{canonicalVersion:1,retry:false,autoPublish:true,notifySubscribers:true})
+ const originalSource=await api.getOnlineBulletinState(hant)
+ let target=await api.getOnlineBulletinState(hans)
+ expect(target.capabilities?.simplifiedPublicationRecovery).toBe(true)
+ expect(target.derivedPublication?.status).toBe('completed')
+ await api.unpublishOnlineBulletin(hans,target.version,{canonicalVersion:1})
+ target=await api.getOnlineBulletinState(hans)
+ const input={canonicalVersion:1,targetDocumentId:target.documentId,source:{documentId:originalSource.documentId,revision:originalSource.publishedRevision!,contentHash:target.derivedPublication!.source.contentHash!,onlineVersion:originalSource.version},publicationOperationId:target.derivedPublication!.operationId,revision:target.local!.revision,layoutValidationHash:target.local!.document.layoutManifest.layoutValidationHash!},key=crypto.randomUUID(),version=target.version
+ const first=await api.recoverSimplifiedOnlineBulletinPublication(hans,version,input,key)
+ const published=await api.getOnlineBulletinState(hans)
+ expect(published.derivedPublication?.operationId).toBe(input.publicationOperationId)
+ expect(published.derivedPublication?.recovery?.authorizationId).toBe(first.receipt.authorizationId)
+ expect(published.derivedPublication?.status).toBe('completed')
+ await api.unpublishOnlineBulletin(hant,originalSource.version,{canonicalVersion:1})
+ const replay=await api.recoverSimplifiedOnlineBulletinPublication(hans,version,input,key)
+ expect(replay.replayed).toBe(true);expect(replay.receipt).toEqual(first.receipt)
+ expect((await api.getOnlineBulletinState(hans)).version).toBe(published.version)
+ expect((await api.getOnlineBulletinState(hant)).notification).toEqual(originalSource.notification)
+ await expect(api.recoverOnlineBulletinPublication(hant,originalSource.version,{canonicalVersion:1,revision:originalSource.local!.revision,layoutValidationHash:originalSource.local!.document.layoutManifest.layoutValidationHash!},key)).rejects.toMatchObject({status:409})
+})

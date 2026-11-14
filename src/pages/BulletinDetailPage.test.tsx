@@ -163,9 +163,9 @@ describe('weekly bulletin routes', () => {
   })
 
   it.each([
-    ['ready', null, 'ready', 'Online reading: Layout ready; not published'],
+    ['ready', null, 'ready', 'New online draft: Layout ready; not published'],
     ['published', 2, 'ready', 'Online reading: Published'],
-    ['failed', null, 'failed', 'Online reading: Checks need attention'],
+    ['failed', null, 'failed', 'New online draft: Checks need attention'],
   ])('shows independent PDF and online outcomes with automation disabled (%s)', async (_name,publishedRevision,layoutStatus,label) => {
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,status:'published',versions:[{...issue.versions[0],status:'published'}]})
     cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:savedOnlineLocal(2),publishedRevision,layout:{status:layoutStatus},automation:{autoPublish:false,update:null},metadataSyncPending:false})
@@ -355,9 +355,9 @@ describe('weekly bulletin routes', () => {
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
     cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online',local:null,publishedRevision:null,extraction:{status:'parsing'},automation:{autoPublish:true,update:null}}).mockRejectedValue(new Error('offline'))
     renderDetail()
-    await screen.findByText('Online reading: Processing')
+    await screen.findByText('Online update: Processing')
     expect(await screen.findByText('Could not refresh online status. The last confirmed status is shown; background work may continue.',{},{timeout:4000})).toBeVisible()
-    expect(screen.getByText('Online reading: Processing')).toBeVisible()
+    expect(screen.getByText('Online update: Processing')).toBeVisible()
     cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:4,documentId:'online',local:savedOnlineLocal(2),publishedRevision:2,metadataSyncPending:false})
     await userEvent.click(screen.getByRole('button',{name:'Refresh status'}))
     await screen.findByText('Online reading: Published')
@@ -514,13 +514,14 @@ describe('weekly bulletin routes', () => {
     try{
       cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
       const current={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,extraction:{status:'parsing'},automation:{autoPublish:true,update:null}}
-      cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce(current).mockResolvedValueOnce({...current,issueId:'wrong'}).mockResolvedValue(current)
+      let sourceReads=0
+      cmsApi.onlineBulletins.getOnlineBulletinState.mockImplementation(edition=>edition.contentLocale==='zh-Hans'?Promise.reject({status:404}):Promise.resolve(++sourceReads===2?{...current,issueId:'wrong'}:current))
       renderDetail();await act(async()=>{})
-      expect(screen.getByText('Online reading: Processing')).toBeVisible()
+      expect(screen.getByText('Online update: Processing')).toBeVisible()
       await act(()=>vi.advanceTimersByTimeAsync(2000))
       await act(()=>vi.advanceTimersByTimeAsync(5000))
-      expect(cmsApi.onlineBulletins.getOnlineBulletinState).toHaveBeenCalledTimes(3)
-      expect(screen.getByText('Online reading: Processing')).toBeVisible()
+      expect(cmsApi.onlineBulletins.getOnlineBulletinState.mock.calls.map(call=>call[0].contentLocale)).toEqual(['zh-Hant','zh-Hans','zh-Hant','zh-Hant'])
+      expect(screen.getByText('Online update: Processing')).toBeVisible()
       expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
     }finally{vi.useRealTimers()}
   })
