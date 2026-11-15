@@ -1,6 +1,7 @@
+import {target as savedRecoveryTarget} from './simplified-publication-fixtures'
 import {describe, expect, it} from 'vitest'
-import {editableComponents, changedWords, canConfirm, compareRecoveredComponents, mergeRecoveredComponents,componentSourcePages,withSourceEvidence,resolveReviewIssue,reviewIssueLocation,withoutSource} from './online-content'
-import type {components} from '@hallelujahhomechurch/hhc-web-client'
+import {bulletinProductionPending,editableComponents, changedWords, canConfirm, compareRecoveredComponents, mergeRecoveredComponents,componentSourcePages,withSourceEvidence,resolveReviewIssue,reviewIssueLocation,withoutSource} from './online-content'
+import type {OnlineBulletinState,components} from '@hallelujahhomechurch/hhc-web-client'
 
 type Block = components['schemas']['OnlineBulletinBlock']
 const block: Block = {id:'b',style:{fontSize:14,lineHeight:20,indent:0,firstLineIndent:2,spaceBefore:0,spaceAfter:0},sentences:[{id:'s',spans:[{text:'一😀',fontRole:'body'},{text:'經文',fontRole:'scripture'}],source:{page:1,box:{x:0,y:0,width:.5,height:.5}}}]}
@@ -71,4 +72,12 @@ describe('structured bulletin edits',()=>{
     expect(canConfirm([{code:'unassigned_source_text',blocking:true}],true,true)).toBe(false)
     expect(canConfirm([],false,true)).toBe(false)
   })
+})
+
+it('tracks a known-current Simplified publication independently of ready conversion/layout and stops at its terminal outcome',()=>{
+ const active:OnlineBulletinState={...savedRecoveryTarget,conversion:{id:'c',status:'review_ready',attempts:1,errorCode:''},layout:{id:'l',status:'ready',attempts:1,errorCode:''},derivedPublication:{...savedRecoveryTarget.derivedPublication!,sourceCurrent:true,status:'processing'}}
+ expect(bulletinProductionPending(active)).toBe(true)
+ for(const status of ['completed','failed','cancelled','superseded'] as const)expect(bulletinProductionPending({...active,derivedPublication:{...active.derivedPublication!,status}})).toBe(false)
+ expect(bulletinProductionPending({...active,derivedPublication:{...active.derivedPublication!,sourceCurrent:false}})).toBe(false)
+ expect(bulletinProductionPending({...active,derivedPublication:{...active.derivedPublication!,sourceCurrent:null}})).toBe(false)
 })

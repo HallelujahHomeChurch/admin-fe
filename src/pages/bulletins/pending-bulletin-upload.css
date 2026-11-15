@@ -1,0 +1,14 @@
+.bulletin-upload-recovery-notice {
+  flex-wrap: wrap;
+}
+.bulletin-upload-recovery-notice > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.bulletin-upload-recovery-notice > .hhc-button {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}

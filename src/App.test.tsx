@@ -8,6 +8,7 @@ import { createNavigationPresentation, createOAuthTransaction } from '@halleluja
 import { MockAdminApi } from './lib/mock-api'
 import { MockCmsApi, resetMockCmsApi } from './lib/mock-cms-api'
 import { LocaleProvider } from './preferences/locale-context'
+import { pasteText } from './test/paste-text'
 
 const sessionUser = {
 	id: 'admin-1',
@@ -1448,16 +1449,16 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaign-schedules/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'September reminder')
+    await pasteText(await screen.findByLabelText(/^Notification name/), 'September reminder')
     const date = screen.getByRole('group', { name: 'Send date' })
     await userEvent.type(within(date).getByRole('spinbutton', { name: /month/i }), '9')
     await userEvent.type(within(date).getByRole('spinbutton', { name: /day/i }), '1')
     await userEvent.type(within(date).getByRole('spinbutton', { name: /year/i }), '2026')
-    await userEvent.type(screen.getByLabelText('Subject'), 'September reminder')
-    await userEvent.type(screen.getByLabelText('Body'), 'Remember the September gathering.')
+    await pasteText(screen.getByLabelText('Subject'), 'September reminder')
+    await pasteText(screen.getByLabelText('Body'), 'Remember the September gathering.')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ scheduleType: 'once' })))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'September reminder', scheduleType: 'once', translations: expect.objectContaining({'zh-Hant': {subject:'September reminder',body:'Remember the September gathering.'}}) })))
   })
 
   it('creates a web push campaign for selected users', async () => {
@@ -1466,7 +1467,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'Office alert')
+    await pasteText(await screen.findByLabelText(/^Notification name/), 'Office alert')
     await userEvent.click(screen.getByRole('button', { name: /channel/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
     await userEvent.click(screen.getByRole('button', { name: /audience/i }))
@@ -1483,14 +1484,16 @@ describe('App', () => {
     expect(within(selectedUsers).getByText('admin@alive.org.tw')).toBeInTheDocument()
     await userEvent.click(within(selectedUsers).getByRole('button', { name: 'Remove admin@alive.org.tw' }))
     await userEvent.click(await screen.findByRole('checkbox', { name: /editor@alive.org.tw/i }))
-    await userEvent.type(screen.getByLabelText('Notification title'), 'Office reminder')
-    await userEvent.type(screen.getByLabelText('Body'), 'Meeting at 9:00 AM.')
+    await pasteText(screen.getByLabelText('Notification title'), 'Office reminder')
+    await pasteText(screen.getByLabelText('Body'), 'Meeting at 9:00 AM.')
     await userEvent.click(screen.getByRole('button', { name: /when selected/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Open a specific page' }))
-    await userEvent.type(screen.getByLabelText('Action URL'), '/zh-Hant/news')
+    await pasteText(screen.getByLabelText('Action URL'), '/zh-Hant/news')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Office alert',
+      translations: expect.objectContaining({'zh-Hant':{subject:'Office reminder',body:'Meeting at 9:00 AM.',clickBehavior:'url',actionUrl:'/zh-Hant/news'}}),
       channel: 'web_push',
       audienceType: 'users',
       userIds: ['018f0c1f-18d0-7e81-9f6f-69c456db7002'],
@@ -1502,11 +1505,11 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaigns/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'Dismissible alert')
+    await pasteText(await screen.findByLabelText(/^Notification name/), 'Dismissible alert')
     await userEvent.click(screen.getByRole('button', { name: /channel/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
     await userEvent.type(screen.getByLabelText('Notification title'), 'Reminder')
-    await userEvent.type(screen.getByLabelText('Body'), 'This notification closes without navigation.')
+    await pasteText(screen.getByLabelText('Body'), 'This notification closes without navigation.')
     await userEvent.click(screen.getByRole('button', { name: /when selected/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Dismiss only' }))
 
@@ -1514,8 +1517,9 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Dismissible alert',
       translations: expect.objectContaining({
-        'zh-Hant': expect.objectContaining({ clickBehavior: 'dismiss' }),
+        'zh-Hant': {subject:'Reminder',body:'This notification closes without navigation.',clickBehavior:'dismiss'},
       }),
     })))
     expect(create.mock.calls[0][0].translations['zh-Hant']).not.toHaveProperty('actionUrl')
@@ -1536,7 +1540,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/campaign-schedules/new')
     render(<App config={{ mockApi: true }} />)
 
-    await userEvent.type(await screen.findByLabelText(/^Notification name/), 'Weekly office alert')
+    await pasteText(await screen.findByLabelText(/^Notification name/), 'Weekly office alert')
     await userEvent.click(screen.getByRole('button', { name: /channel/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Web Push' }))
     await userEvent.click(screen.getByRole('button', { name: /audience/i }))
@@ -1550,14 +1554,16 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: /schedule type/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Recurring' }))
     expect(screen.getByRole('button', { name: /repeat frequency/i })).toHaveTextContent('Tuesdays at 9:00 AM')
-    await userEvent.type(screen.getByLabelText('Notification title'), 'Weekly reminder')
-    await userEvent.type(screen.getByLabelText('Body'), 'Weekly office meeting.')
+    await pasteText(screen.getByLabelText('Notification title'), 'Weekly reminder')
+    await pasteText(screen.getByLabelText('Body'), 'Weekly office meeting.')
     await userEvent.click(screen.getByRole('button', { name: /when selected/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Open a specific page' }))
     await userEvent.type(screen.getByLabelText('Action URL'), '/zh-Hant')
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Weekly office alert',
+      translations: expect.objectContaining({'zh-Hant':{subject:'Weekly reminder',body:'Weekly office meeting.',clickBehavior:'url',actionUrl:'/zh-Hant'}}),
       channel: 'web_push',
       audienceType: 'role',
       roleId: 'role-editor',

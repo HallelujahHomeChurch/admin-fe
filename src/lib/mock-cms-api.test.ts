@@ -6,6 +6,21 @@ import { MockCmsApi, resetMockCmsApi } from './mock-cms-api'
 describe('MockCmsApi fixed pages', () => {
   beforeEach(resetMockCmsApi)
 
+  it('models PDF-only plan cancellation on a published PDF without requeueing its publication',async()=>{
+    const api=new MockCmsApi(),issue=await api.createBulletin(1749,'2099-01-18')
+    await api.completeBulletinUpload(issue.id,'synthetic-published-source',issue.version,{series:'general',locale:'zh-Hant',title:'Synthetic',subtitle:'',fileName:'synthetic.pdf',mimeType:'application/pdf',sizeBytes:100,checksumSha256:'a'.repeat(64),autoPublish:true,notifySubscribers:false})
+    const before=await api.getBulletin(issue.id),selector={issueId:issue.id,series:'general',contentLocale:'zh-Hant'} as const,online=await api.onlineBulletins.getOnlineBulletinState(selector)
+    expect(before.versions[0]?.status).toBe('published')
+    const outcome=await api.publishBulletin(issue.id,before.version,{series:'general',locale:'zh-Hant'},{notifySubscribers:false,onlinePublication:'pdf_only',onlineVersion:online.version})
+    const after=await api.getBulletin(issue.id),current=await api.onlineBulletins.getOnlineBulletinState(selector)
+    expect(outcome.status).toBe('completed')
+    expect(after.version).toBe(before.version+1)
+    expect(after.status).toBe('published')
+    expect(after.versions).toEqual(before.versions)
+    expect(current.publishedRevision).toBe(online.publishedRevision)
+    expect(current.automation?.autoPublish).toBe(false)
+  })
+
   it('keeps inline statement images separate from news covers', async () => {
     const api = new MockCmsApi()
     const before = await api.getContent('news', 'news-1')
