@@ -1,0 +1,671 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { it, expect, vi, afterEach } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { LineHarnessPage } from './LineHarnessPage'
+const getAccessToken = () => 'synthetic',
+  refreshAccessToken = async () => null
+let actor = 'admin-a'
+vi.mock('../auth/auth-context', () => ({
+  useAuth: () => ({
+    profile: { id: actor },
+    getAccessToken,
+    refreshAccessToken,
+  }),
+}))
+vi.mock('../preferences/locale-context', () => ({
+  useLocale: () => ({ locale: 'zh-Hant' }),
+}))
+afterEach(() => {
+  sessionStorage.clear()
+  vi.unstubAllGlobals()
+  actor = 'admin-a'
+})
+const id = '11111111-1111-4111-8111-111111111111'
+function fixture(state = 'draft') {
+  const calls: { url: string; body: unknown }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({
+        url,
+        body: init.body ? JSON.parse(String(init.body)) : null,
+      })
+      if (url.endsWith('/groups')) return Response.json({ groups: [] })
+      if (url.endsWith('/collections/search'))
+        return Response.json({ collections: [], hasMore: false })
+      return Response.json({
+        id,
+        state,
+        revision: 1,
+        sharing: false,
+        audience: [],
+        expiresAt: '2099-01-01T00:00:00Z',
+      })
+    }),
+  )
+  return calls
+}
+it('saving setup clearly remains pending the original group announcement', async () => {
+  const calls = fixture()
+  render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  await screen.findByText('帳號已綁定；群組等待確認')
+  fireEvent.click(screen.getByRole('button', { name: '儲存並回群組預覽' }))
+  expect(
+    await screen.findAllByText(/設定儲存不代表原件已保存/),
+  ).not.toHaveLength(0)
+  expect(
+    calls.filter((c) => c.body && 'sharing' in (c.body as object)),
+  ).toEqual([
+    {
+      url: `/api/line/harness/admin/setups/${id}`,
+      body: { sharing: false, expectedRevision: 1 },
+    },
+  ])
+  expect(screen.queryByText('群組已啟用')).not.toBeInTheDocument()
+})
+it('an unbound continuation cannot submit setup or claim successful activation', async () => {
+  fixture('binding_required')
+  render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  await screen.findByText(/私聊 Bot/)
+  expect(
+    screen.queryByRole('button', { name: '儲存並回群組預覽' }),
+  ).not.toBeInTheDocument()
+})
+it('account switch discards the old confirmation while its response is still pending', async () => {
+  let resolve!: (r: Response) => void
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.endsWith('/groups'))
+      return Response.json({
+        groups: [
+          {
+            id,
+            state: 'active',
+            revision: '1',
+            source_count: 1,
+            failed_count: 0,
+          },
+        ],
+      })
+    if (url.endsWith('/preview'))
+      return new Promise<Response>((r) => {
+        resolve = r
+      })
+    return Response.json({ collections: [], hasMore: false })
+  })
+  vi.stubGlobal('fetch', fetcher)
+  const view = render(
+    <MemoryRouter>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: '預覽暫停' }))
+  actor = 'admin-b'
+  view.rerender(
+    <MemoryRouter>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  resolve(
+    Response.json({
+      id,
+      token: 'old',
+      action: 'pause',
+      text: '舊帳號確認',
+      expiresAt: '2099-01-01T00:00:00Z',
+    }),
+  )
+  await screen.findByRole('button', { name: '預覽暫停' })
+  expect(screen.queryByText('舊帳號確認')).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { name: '確認執行' }),
+  ).not.toBeInTheDocument()
+})
+
+it('failed authority refresh clears old management controls', async () => {
+  const calls = fixture()
+  render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  await screen.findByText('帳號已綁定；群組等待確認')
+  vi.mocked(fetch).mockImplementation(
+    async () => new Response('', { status: 403 }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: '重新確認狀態' }))
+  await screen.findByRole('alert')
+  expect(
+    screen.queryByRole('button', { name: '儲存並回群組預覽' }),
+  ).not.toBeInTheDocument()
+  expect(calls.length).toBeGreaterThan(0)
+})
+
+it('collection name validation and definite rejection allow correction; unknown outcomes retain the operation', async () => {
+  fixture()
+  const original = vi.mocked(fetch).getMockImplementation()!
+  const creations: { id: string; name: string }[] = []
+  vi.mocked(fetch).mockImplementation(async (...args) => {
+    const [url, init] = args
+    if (String(url).endsWith('/collections')) {
+      const body = JSON.parse(String(init?.body))
+      creations.push(body)
+      if (creations.length === 1) return new Response('', { status: 400 })
+      if (creations.length === 2) throw new TypeError('unknown network result')
+      return Response.json({ id: 'asset-collection', name: body.name })
+    }
+    return original(...args)
+  })
+  render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  await screen.findByText('帳號已綁定；群組等待確認')
+  fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
+  const name = () => screen.getByRole('textbox', { name: '新資料集名稱' })
+  const create = () => screen.getByRole('button', { name: '建立空資料集' })
+  fireEvent.change(name(), { target: { value: '中'.repeat(41) } })
+  fireEvent.click(create())
+  expect(await screen.findByRole('alert')).toHaveTextContent('120 bytes')
+  expect(creations).toHaveLength(0)
+  expect(name()).toBeEnabled()
+  fireEvent.change(name(), { target: { value: '第一個名稱' } })
+  fireEvent.click(create())
+  expect(await screen.findByRole('alert')).toHaveTextContent('120 bytes')
+  expect(name()).toBeEnabled()
+  fireEvent.change(name(), { target: { value: '修正名稱' } })
+  fireEvent.click(create())
+  expect(await screen.findByRole('alert')).toHaveTextContent('無法確認結果')
+  expect(name()).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '確認建立結果' }))
+  await screen.findAllByText('修正名稱')
+  expect(creations[1]).toEqual(creations[2])
+  expect(creations[0].id).not.toBe(creations[1].id)
+})
+
+it('changing destination never presents the old collection audience as the new audience', async () => {
+  fixture()
+  const original = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (...args) => {
+    const [url] = args
+    if (String(url).includes('/setups/'))
+      return Response.json({
+        id,
+        state: 'draft',
+        revision: 1,
+        sharing: true,
+        collectionId: 'collection-a',
+        audience: ['role:old-reader'],
+        expiresAt: '2099-01-01T00:00:00Z',
+      })
+    if (String(url).endsWith('/collections/search'))
+      return Response.json({
+        collections: [{ id: 'collection-a', name: '資料集 A' }],
+        hasMore: false,
+      })
+    if (String(url).endsWith('/collections'))
+      return Response.json({ id: 'collection-b', name: '資料集 B' })
+    return original(...args)
+  })
+  render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  await screen.findByText(/role:old-reader/)
+  fireEvent.change(screen.getByRole('textbox', { name: '新資料集名稱' }), {
+    target: { value: '資料集 B' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '建立空資料集' }))
+  await screen.findByText(/儲存後確認所選資料集的分享對象/)
+  expect(screen.queryByText(/role:old-reader/)).not.toBeInTheDocument()
+})
+
+for (const failure of ['collections', 'setup', 'pending-collections']) {
+  it(`group pause remains available when ${failure} is unavailable`, async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/groups'))
+          return Response.json({
+            groups: [
+              {
+                id,
+                state: 'active',
+                revision: '1',
+                source_count: 1,
+                failed_count: 0,
+              },
+            ],
+          })
+        if (url.endsWith('/collections/search')) {
+          if (failure === 'pending-collections')
+            return new Promise<Response>(() => {})
+          if (failure === 'collections')
+            return new Response('', { status: 503 })
+          return Response.json({ collections: [], hasMore: false })
+        }
+        if (url.includes('/setups/'))
+          return failure === 'setup'
+            ? new Response('', { status: 409 })
+            : Response.json({ id, state: 'draft', revision: 1, sharing: false })
+        if (url.endsWith('/preview'))
+          return Response.json({
+            id,
+            token: 'same',
+            action: 'pause',
+            text: '暫停確認',
+            expiresAt: '2099-01-01T00:00:00Z',
+          })
+        return Response.json({ state: 'completed' })
+      }),
+    )
+    render(
+      <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    const pause = await screen.findByRole('button', { name: '預覽暫停' })
+    expect(pause).toBeEnabled()
+    fireEvent.click(pause)
+    expect(await screen.findByText('暫停確認')).toBeInTheDocument()
+  })
+}
+
+it('an uncertain ACL confirmation survives status refresh and retries beyond preview expiry', async () => {
+  const start = Date.now(),
+    requests: string[] = []
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/groups'))
+        return Response.json({
+          groups: [
+            {
+              id,
+              state: 'active',
+              revision: '1',
+              collection_id: 'a'.repeat(32),
+              source_count: 1,
+              failed_count: 0,
+            },
+          ],
+        })
+      if (url.endsWith('/readers'))
+        return Response.json({
+          readers: [{ id: 'b'.repeat(32), type: 'role', subjectId: 'reader' }],
+        })
+      if (url.endsWith('/revoke-preview'))
+        return Response.json({
+          id,
+          token: 'same-token',
+          action: 'acl_revoke',
+          text: '撤銷確認',
+          expiresAt: new Date(start + 300000).toISOString(),
+        })
+      if (url.endsWith('/confirm')) {
+        requests.push(String(init?.body))
+        return requests.length === 1
+          ? new Response('', { status: 503 })
+          : Response.json({ state: 'completed' })
+      }
+      return Response.json({ collections: [], hasMore: false })
+    }),
+  )
+  try {
+    render(
+      <MemoryRouter>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '檢視現有讀者' }))
+    fireEvent.click(await screen.findByRole('button', { name: '預覽撤銷讀者' }))
+    fireEvent.click(await screen.findByRole('button', { name: '確認執行' }))
+    await screen.findByRole('alert')
+    clock.mockReturnValue(start + 360000)
+    fireEvent.click(screen.getByRole('button', { name: '重新確認狀態' }))
+    const retry = await screen.findByRole('button', { name: '重試確認結果' })
+    expect(retry).toBeEnabled()
+    fireEvent.click(retry)
+    await screen.findByText('操作已完成，狀態已重新確認。')
+    expect(requests).toEqual([
+      JSON.stringify({ token: 'same-token' }),
+      JSON.stringify({ token: 'same-token' }),
+    ])
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it('restores only a submitted same-account confirmation after a browser reload', async () => {
+  fixture()
+  const operation = {
+    id,
+    token: 'recover-token',
+    action: 'acl_revoke',
+    groupId: id,
+    revision: 1,
+    text: '先前已送出的撤銷',
+    expiresAt: '2020-01-01T00:00:00Z',
+    attempted: true,
+  }
+  sessionStorage.setItem(
+    'hhc-line-harness-confirm:admin-a',
+    JSON.stringify(operation),
+  )
+  const calls: unknown[] = []
+  const original = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (...args) => {
+    if (String(args[0]).endsWith('/confirm')) {
+      calls.push(JSON.parse(String(args[1]?.body)))
+      return Response.json({ state: 'completed' })
+    }
+    return original(...args)
+  })
+  render(
+    <MemoryRouter>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: '重試確認結果' }))
+  await screen.findByText('操作已完成，狀態已重新確認。')
+  expect(calls).toEqual([{ token: 'recover-token' }])
+  expect(sessionStorage.getItem('hhc-line-harness-confirm:admin-a')).toBeNull()
+})
+
+it('submitted confirmation cannot be cancelled or overwritten and survives in-app navigation', async () => {
+  fixture()
+  const original = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (...args) => {
+    const url = String(args[0])
+    if (url.endsWith('/groups'))
+      return Response.json({
+        groups: [
+          {
+            id,
+            state: 'active',
+            revision: '1',
+            source_count: 1,
+            failed_count: 0,
+          },
+        ],
+      })
+    if (url.endsWith('/preview'))
+      return Response.json({
+        id,
+        token: 'same',
+        action: 'pause',
+        text: '未知操作',
+        expiresAt: '2099-01-01T00:00:00Z',
+      })
+    if (url.endsWith('/confirm')) return new Response('', { status: 503 })
+    return original(...args)
+  })
+  const view = render(
+    <MemoryRouter>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: '預覽暫停' }))
+  fireEvent.click(await screen.findByRole('button', { name: '確認執行' }))
+  await screen.findByRole('alert')
+  expect(screen.getByRole('button', { name: '取消' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '預覽刪除' })).toBeDisabled()
+  view.unmount()
+  render(
+    <MemoryRouter>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('未知操作')).toBeInTheDocument()
+  expect(
+    await screen.findByRole('button', { name: '重試確認結果' }),
+  ).toBeEnabled()
+})
+
+it('collection recovery retains the same operation and name across navigation', async () => {
+  fixture()
+  const original = vi.mocked(fetch).getMockImplementation()!
+  const creations: unknown[] = []
+  vi.mocked(fetch).mockImplementation(async (...args) => {
+    const url = String(args[0])
+    if (url.includes('/setups/'))
+      return Response.json({ id, state: 'draft', revision: 1, sharing: true })
+    if (url.endsWith('/collections')) {
+      creations.push(JSON.parse(String(args[1]?.body)))
+      return creations.length === 1
+        ? new Response('', { status: 503 })
+        : Response.json({ id: 'a'.repeat(32), name: '新資料集' })
+    }
+    return original(...args)
+  })
+  const view = render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  fireEvent.change(
+    await screen.findByRole('textbox', { name: '新資料集名稱' }),
+    { target: { value: '新資料集' } },
+  )
+  fireEvent.click(screen.getByRole('button', { name: '建立空資料集' }))
+  await screen.findByRole('alert')
+  view.unmount()
+  render(
+    <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  expect(
+    await screen.findByRole('textbox', { name: '新資料集名稱' }),
+  ).toHaveValue('新資料集')
+  fireEvent.click(screen.getByRole('button', { name: '確認建立結果' }))
+  await screen.findByRole('button', { name: '建立空資料集' })
+  expect(creations).toHaveLength(2)
+  expect(creations[0]).toEqual(creations[1])
+})
+
+it.each(['no-intent', 'expired-setup'])(
+  'collection receipt can recover from %s',
+  async (destination) => {
+    fixture()
+    const original = vi.mocked(fetch).getMockImplementation()!
+    const creations: unknown[] = []
+    let expired = false
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      const url = String(args[0])
+      if (url.includes('/setups/'))
+        return expired
+          ? new Response('', { status: 409 })
+          : Response.json({ id, state: 'draft', revision: 1, sharing: true })
+      if (url.endsWith('/collections')) {
+        creations.push(JSON.parse(String(args[1]?.body)))
+        return creations.length === 1
+          ? new Response('', { status: 503 })
+          : Response.json({ id: 'a'.repeat(32), name: '新資料集' })
+      }
+      return original(...args)
+    })
+    const view = render(
+      <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    fireEvent.change(
+      await screen.findByRole('textbox', { name: '新資料集名稱' }),
+      { target: { value: '新資料集' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: '建立空資料集' }))
+    await screen.findByRole('alert')
+    view.unmount()
+    expired = true
+    render(
+      <MemoryRouter
+        initialEntries={[
+          destination === 'no-intent'
+            ? '/line-harness'
+            : `/line-harness/setup#intent=${id}`,
+        ]}
+      >
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    const retry = await screen.findByRole('button', { name: '確認建立結果' })
+    await waitFor(() => expect(retry).toBeEnabled())
+    fireEvent.click(retry)
+    await screen.findByText('操作已完成，狀態已重新確認。')
+    expect(creations).toHaveLength(2)
+    expect(creations[0]).toEqual(creations[1])
+  },
+)
+
+it.each(['create', 'confirm'])(
+  'does not send %s when the recovery receipt cannot be persisted',
+  async (action) => {
+    fixture()
+    const original = vi.mocked(fetch).getMockImplementation()!
+    let mutations = 0
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      const url = String(args[0])
+      if (url.endsWith('/groups'))
+        return Response.json({
+          groups: [
+            {
+              id,
+              state: 'active',
+              revision: '1',
+              source_count: 1,
+              failed_count: 0,
+            },
+          ],
+        })
+      if (url.endsWith('/preview'))
+        return Response.json({
+          id,
+          token: 'same',
+          action: 'pause',
+          text: '待確認',
+          expiresAt: '2099-01-01T00:00:00Z',
+        })
+      if (url.endsWith('/collections') || url.endsWith('/confirm')) {
+        mutations++
+        return new Response('', { status: 503 })
+      }
+      return original(...args)
+    })
+    render(
+      <MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('帳號已綁定；群組等待確認')
+    if (action === 'create') {
+      fireEvent.click(
+        screen.getByRole('switch', { name: '分享媒體到 Presenter' }),
+      )
+      fireEvent.change(screen.getByRole('textbox', { name: '新資料集名稱' }), {
+        target: { value: '新資料集' },
+      })
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: '預覽暫停' }))
+      await screen.findByRole('button', { name: '確認執行' })
+    }
+    const storage = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('unavailable', 'QuotaExceededError')
+      })
+    try {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: action === 'create' ? '建立空資料集' : '確認執行',
+        }),
+      )
+      expect(await screen.findByRole('alert')).toHaveTextContent('尚未送出')
+      expect(mutations).toBe(0)
+      storage.mockRestore()
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: action === 'create' ? '建立空資料集' : '確認執行',
+        }),
+      )
+      await waitFor(() => expect(mutations).toBe(1))
+    } finally {
+      storage.mockRestore()
+    }
+  },
+)
+
+it.each([403, 409])(
+  'unrelated reader status %s preserves a submitted confirmation receipt',
+  async (status) => {
+    fixture()
+    const original = vi.mocked(fetch).getMockImplementation()!
+    const confirmations: unknown[] = []
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      const url = String(args[0])
+      if (url.endsWith('/groups'))
+        return Response.json({
+          groups: [
+            {
+              id,
+              collection_id: 'a'.repeat(32),
+              state: 'active',
+              revision: '1',
+              source_count: 1,
+              failed_count: 0,
+            },
+          ],
+        })
+      if (url.endsWith('/preview'))
+        return Response.json({
+          id,
+          token: 'same',
+          action: 'pause',
+          text: '待恢復',
+          expiresAt: '2099-01-01T00:00:00Z',
+        })
+      if (url.endsWith('/confirm')) {
+        confirmations.push(JSON.parse(String(args[1]?.body)))
+        return confirmations.length === 1
+          ? new Response('', { status: 503 })
+          : Response.json({ ok: true })
+      }
+      if (url.endsWith('/readers')) return new Response('', { status })
+      return original(...args)
+    })
+    const view = render(
+      <MemoryRouter>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '預覽暫停' }))
+    fireEvent.click(await screen.findByRole('button', { name: '確認執行' }))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: '檢視現有讀者' }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: '重試確認結果' }),
+      ).toBeEnabled(),
+    )
+    view.unmount()
+    render(
+      <MemoryRouter>
+        <LineHarnessPage />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '重試確認結果' }))
+    await screen.findByText('操作已完成，狀態已重新確認。')
+    expect(confirmations).toHaveLength(2)
+    expect(confirmations[0]).toEqual(confirmations[1])
+  },
+)

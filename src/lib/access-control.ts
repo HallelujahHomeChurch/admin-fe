@@ -13,6 +13,7 @@ type ScopedCapability = { global: string; grantRoles?: readonly ScopedRole[]; re
 export type AdminCapability = string | ScopedCapability
 
 export const routeCapabilities = {
+  "/line-harness": "role:admin",
   '/operations/helper-search': '*',
   '/content/bulletins': 'cms:bulletins:read',
   '/content/recordings': 'cms:recordings:read',
@@ -52,6 +53,7 @@ export function hasCapability(
   capability: AdminCapability,
   operations: OperationsAccessState = { status: 'unavailable' },
 ) {
+  if (capability === 'role:admin') return hasHarnessAdmin(profile)
   if (typeof capability === 'string') return hasPermission(profile, capability)
   if (hasPermission(profile, capability.global)) return true
   return operations.status === 'available'
@@ -67,7 +69,7 @@ export function hasConsoleAccess(profile: Profile | null, operations: Operations
 }
 
 export function hasGlobalConsoleAccess(profile: Profile | null) {
-  return profile !== null && canAccessAdmin(profile.permissions ?? [])
+  return hasHarnessAdmin(profile) || profile !== null && canAccessAdmin(profile.permissions ?? [])
 }
 
 export function firstScopedOperationsRoute(operations: OperationsAccessState) {
@@ -100,3 +102,5 @@ export function firstAuthorizedAdminRoute(
 export function canReviewEmailCorrection(profile: Profile | null) {
   return Boolean(profile?.is_active === true && profile.is_email_verified === true && profile.permissions?.includes('*'))
 }
+
+export function hasHarnessAdmin(profile:Profile|null){return profile?.is_active===true && profile.is_email_verified===true && profile.roles?.includes("admin")===true}

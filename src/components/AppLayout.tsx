@@ -39,6 +39,7 @@ const navGroups = [
     { to: '/operations/meetings', label: 'meetings', icon: CalendarClock, capability: routeCapabilities['/operations/meetings'] },
     { to: '/operations/resources', label: 'resources', icon: Warehouse, capability: routeCapabilities['/operations/resources'] },
     { to: '/operations/reservations', label: 'reservations', icon: CalendarCheck, capability: routeCapabilities['/operations/reservations'] },
+    { to: '/line-harness', label: 'lineHarness', icon: FolderCog, capability: routeCapabilities['/line-harness'] },
     { to: '/operations/helper-search', label: 'helperSearch', icon: FolderCog, capability: routeCapabilities['/operations/helper-search'] },
     { to: '/operations/media-sync', label: 'mediaSync', icon: FolderCog, capability: routeCapabilities['/operations/media-sync'] },
     { to: '/donations/sandbox', label: 'donationSandbox', icon: ShieldCheck, capability: routeCapabilities['/donations/sandbox'], feature: 'donationSandbox' },
