@@ -5,7 +5,7 @@ import {useOnlineCopy} from './online-copy'
 export function BulletinProductionProgress({state,dirty,comparisonPending,reviewHint,publishing=false}:{state:OnlineBulletinState;dirty:boolean;comparisonPending:boolean;reviewHint?:string;publishing?:boolean}) {
   const c=useOnlineCopy()
   const processing=publishing||bulletinProductionPending(state)
-  const published=Boolean(state.local&&state.publishedRevision===state.local.revision&&!dirty&&!comparisonPending&&!state.metadataSyncPending&&!processing&&(!state.automation?.autoPublish||!bulletinProductionFailed(state))&&(!state.automation||state.pdfStatus==='published'))
+  const published=Boolean(state.local&&state.publishedRevision===state.local.revision&&!dirty&&!comparisonPending&&!state.metadataSyncPending&&!processing&&(!state.automation?.autoPublish||!bulletinProductionFailed(state)))
   const measured=Boolean(state.local&&state.layout?.status==='ready'&&!dirty&&!comparisonPending)
   const stage=published?2:processing?1:measured?2:state.local?1:0
   const labels=[c.stepSource,c.stepProcessing,c.stepReading]

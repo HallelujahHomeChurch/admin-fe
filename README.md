@@ -411,3 +411,60 @@ Full Account administrators can open **會務管理 → 小哈搜尋設定** (`/
 The Admin list uses the generated `AdminMeetingList` DTO from the published Operations client `1.1.35`. Runtime validation still treats missing/malformed collection IDs as unavailable during old-producer rollback and rereads detail/version before editing.
 
 The committed registry pin and lockfile use the official [frontend-platform v1.1.35 release](https://github.com/HallelujahHomeChurch/frontend-platform/actions/runs/42758270490) from commit `258c1275e3d8f9e20e76e957f04734bc51686d93`. Required CI and render smoke verify this consumer before merge; deployment and authenticated production acceptance remain separate checks.
+
+## Bulletin publication SDK integration
+
+Bulletin publication controls use the exact registry package
+`@hallelujahhomechurch/hhc-web-client@1.1.36`, released from frontend-platform
+commit `596e7052677127b6fcb4ac18bd72bca96c6865e7` under tag `v1.1.36`.
+The lockfile records the published registry artifact integrity. Validate this
+consumer with a fresh installation using the supported Node/pnpm versions:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test:run
+pnpm lint
+pnpm build
+```
+
+Do not reuse a packed-candidate `node_modules` directory for registry acceptance.
+Required CI must pass on the updated consumer head before any separately
+authorized merge. SDK publication does not deploy Admin or enable producer flags.
+
+### Historical packed-candidate evidence
+
+The retained candidate verifier reproduces the earlier development experiment
+only: Admin commit `b1ea64a3ed6a2b3580e2a700b0bb618dff6820c4`, SDK commit
+`e83a726a39e72006ddf42801393b56e19660fac3`, and local Website client tarball
+`1.1.35`. That Admin snapshot deliberately kept registry `1.1.34` in its manifest.
+The verifier rejects the current `1.1.36` manifest; do not change its pins or use
+it to claim formal registry validation.
+
+Use separate historical checkouts and frontend-platform's supported `pnpm build`
+and `pnpm pack:packages` to reproduce that development artifact. Stop if its
+SHA-256 differs from
+`32bcd5f8b5b213e6d90739f589e0521f65cc8d8d94badcfca4b52a2c889efbc8`.
+This historical checksum is not the published `1.1.36` artifact checksum.
+
+```sh
+node --test scripts/test-verify-bulletin-candidate-sdk.mjs
+node scripts/verify-bulletin-candidate-sdk.mjs \
+  --source /path/to/admin-at-b1ea64a \
+  --producer /path/to/frontend-platform-at-e83a726 \
+  --tarball /path/to/hallelujahhomechurch-hhc-web-client-1.1.35.tgz
+```
+
+The historical verifier installs the pinned tarball only in a temporary snapshot,
+restores its manifest/lock and explicitly labels its remaining `node_modules`
+**LOCAL PACKED CANDIDATE**. Its source commit/dirty flag/copied-source digest and
+producer/artifact identities remain historical evidence; they do not substitute
+for fresh registry installation and new-head CI. `--prepare-only` performs the
+same historical preparation without running the checks.
+
+New mutations stay unavailable unless the producer explicitly advertises the
+corresponding capability. Recovery stores only scoped IDs, versions, proof hashes
+and a random operation key in session storage. An uncertain result can only be
+checked explicitly with that same request; a receipt describes the original
+outcome and never proves current online availability. Server qualification and
+current channel status remain authoritative. Synthetic mock progress/receipts are
+local UI evidence, not recognition, production publication or device acceptance.

@@ -25,6 +25,15 @@ describe('CmsApi', () => {
     } finally { clock.mockRestore() }
   })
 
+  it('forwards explicit PDF-only intent and Online CAS through the typed client',async()=>{
+    const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{id:'workflow',status:'waiting_asset_scan'},meta:{},error:null}),{status:200}))
+    const api=new CmsApi({baseUrl:'https://admin.example.test/api',fetcher,getAccessToken:()=>null})
+    await api.publishBulletin('issue-1',3,{series:'general',locale:'zh-Hant'},{notifySubscribers:false,onlinePublication:'pdf_only',onlineVersion:7})
+    const request=fetcher.mock.calls[0][0] as Request
+    expect(request.headers.get('If-Match')).toBe('"3"')
+    expect(await request.json()).toEqual({series:'general',locale:'zh-Hant',notifySubscribers:false,onlinePublication:'pdf_only',onlineVersion:7})
+  })
+
   it('normalizes an empty content revision response to an empty list', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: null, meta: {}, error: null }), { status: 200 }))
     const api = new CmsApi({ baseUrl: 'https://www.alive.org.tw/api', fetcher, getAccessToken: () => 'access-token' })

@@ -1,3 +1,4 @@
+import {target as savedRecoveryTarget} from './simplified-publication-fixtures'
 import {act,render,screen,fireEvent,waitFor,within} from '@testing-library/react'
 import {beforeEach,describe,it,expect,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider,Link} from 'react-router-dom'
@@ -8,18 +9,60 @@ import {LocaleProvider} from '../../preferences/locale-context'
 import {OnlineBulletinEditorPage} from './OnlineBulletinEditorPage'
 import {newBlock} from './online-content'
 import {textEditor,findTextEditor,replaceEditorText} from './rich-text-test-utils'
+import {capturePublicationRecovery,storePublicationRecovery} from './publication-recovery'
 import {writeOnlineRecovery} from '../../lib/online-bulletin-recovery'
 
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
 vi.mock('./BulletinPagePreview',()=>({BulletinPagePreview:({selectedSentence,selectedBlock,sourcePageRequest}:{selectedSentence?:string;selectedBlock?:string;sourcePageRequest?:{page:number}})=> <div data-selected-sentence={selectedSentence} data-selected-block={selectedBlock} data-source-page={sourcePageRequest?.page}>Shared preview</div>}))
 Element.prototype.scrollIntoView=vi.fn()
 const block=newBlock();block.sentences[0]!.spans[0]!.text='Original paragraph'
-const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1740,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
-const api={startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
+// This legacy manual fixture predates automatic publication; modern authority tests set issue 1740 explicitly.
+const state:OnlineBulletinState={issueId:'issue',series:'general',contentLocale:'zh-Hant',canonicalVersion:5,canonicalMetadata:{title:'Weekly',subtitle:'',issueNumber:1738,date:'2026-10-01'},pdfStatus:'published',documentId:'document',version:3,draftStatus:'ready',baseRevision:1,incomingRevision:2,publishedRevision:null,publishedMetadata:null,metadataSyncPending:false,confirmed:false,extraction:null,layout:{id:'job',status:'ready',attempts:1,errorCode:''},local:{revision:1,reviewIssues:[],document:{issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,layoutValidationHash:'b'.repeat(64),assets:[],pages:[{pageId:'p',slots:[]}]}}}}
+const api={recoverSimplifiedOnlineBulletinPublication:vi.fn(),recoverOnlineBulletinPublication:vi.fn(),startOnlineBulletinConversion:vi.fn(),startOnlineBulletinExtraction:vi.fn(),getOnlineBulletinState:vi.fn(),saveOnlineBulletinDraft:vi.fn(),getOnlineBulletinComparison:vi.fn(),confirmOnlineBulletin:vi.fn(),publishOnlineBulletin:vi.fn(),getOnlineBulletinSourcePDF:vi.fn(),listOnlineBulletinRevisions:vi.fn(),getOnlineBulletinRevision:vi.fn(),restoreOnlineBulletinRevision:vi.fn()}
 function renderPage(){const router=createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><Link to="/other">Other page</Link><OnlineBulletinEditorPage/></LocaleProvider>},{path:'/content/bulletins/:issueId',element:<h1>Bulletin details</h1>},{path:'/other',element:<h1>Other</h1>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hant']});render(<RouterProvider router={router}/>);return router}
 async function openEditing(){fireEvent.click(await screen.findByRole('tab',{name:'Content editing'}));return findTextEditor('Original paragraph')}
-beforeEach(()=>{vi.resetAllMocks();localStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
+beforeEach(()=>{vi.resetAllMocks();localStorage.clear();sessionStorage.clear();api.getOnlineBulletinState.mockResolvedValue(structuredClone(state));api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[]});api.listOnlineBulletinRevisions.mockResolvedValue({items:[],nextBefore:null});api.getOnlineBulletinRevision.mockResolvedValue({documentId:state.documentId,revision:1,document:structuredClone(state.local!.document),canonicalMetadata:state.canonicalMetadata,reviewIssues:[],createdBy:'test',createdAt:'2026-11-13T00:00:00Z'});vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:['cms:bulletins:read','cms:bulletins:write','cms:bulletins:publish']},cmsApi:{onlineBulletins:api}} as never)})
 describe('online bulletin editor',()=>{
+  it('rejects an initial state belonging to a different issue',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),issueId:'different-issue'})
+    renderPage()
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('heading',{name:'Weekly'})).not.toBeInTheDocument()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+
+  it.each(['active','unknown'])('offers explicit Advanced saved-version takeover without a competing ordinary action (%s)',async(authority)=>{
+    const source={...structuredClone(state),incomingRevision:null,confirmed:true,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1740},automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'auto',status:'ready',attempts:1,errorCode:'',resultRevision:1}}}
+    api.getOnlineBulletinState.mockResolvedValue(authority==='active'?source:{...source,automation:undefined})
+    renderPage()
+    const takeover=await screen.findByRole('button',{name:'Review and publish this version myself'})
+    expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
+    fireEvent.click(takeover)
+    const dialog=await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/Publishing it ends any pending automatic publication plan/)).toBeVisible()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button',{name:'Publish online'}))
+    await waitFor(()=>expect(api.publishOnlineBulletin).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,revision:1,mappings:[]},expect.any(AbortSignal)))
+  })
+  it('closes an explicit takeover confirmation when the exact online version changes',async()=>{
+    let current={...structuredClone(state),incomingRevision:null,confirmed:true,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1740},automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'auto',status:'planning',attempts:1,errorCode:'',resultRevision:1}}}
+    api.getOnlineBulletinState.mockImplementation(async()=>structuredClone(current))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button',{name:'Review and publish this version myself'}))
+    expect(await screen.findByRole('alertdialog')).toBeVisible()
+    current={...current,version:4}
+    await waitFor(()=>expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),{timeout:4000})
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+  it('rejects another issue snapshot before exposing advanced publication or restoring its recovery',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),issueId:'other',automation:{autoPublish:true,summary:'',changeKind:'first',update:null}})
+    renderPage()
+    await waitFor(()=>expect(api.getOnlineBulletinState).toHaveBeenCalled())
+    expect(screen.queryByRole('button',{name:'Review and publish this version myself'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
   it('explains a hard metadata blocker and navigates to bulletin details',async()=>{
     const source={...structuredClone(state),incomingRevision:null,local:{...structuredClone(state.local!),reviewIssues:[{code:'canonical_source_mismatch',componentId:'body',sourcePage:1,blocking:true}]}}
     api.getOnlineBulletinState.mockResolvedValue(source)
@@ -352,11 +395,17 @@ describe('online bulletin editor',()=>{
     expect(screen.getByRole('checkbox')).not.toBeChecked()
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
   })
-  it.each(['layout','publication','stale-publication','first-conversion'])('retries Simplified %s against the published source and saved target without editing content',async failure=>{
-    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:failure!=='layout'?'failed':'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},local:failure==='first-conversion'?null:structuredClone(state).local,derivation:{stale:failure==='stale-publication'}}
+  it.each(['layout','conversion','stale-publication','first-conversion'])('retries Simplified %s against the published source and saved target without editing content',async failure=>{
+    const target={...structuredClone(state),contentLocale:'zh-Hans',documentId:'hans',version:7,incomingRevision:null,conversion:{id:'conversion',status:failure!=='layout'?'failed':'review_ready',attempts:1,errorCode:''},layout:{id:'layout',status:'failed',attempts:3,errorCode:'renderer'},local:failure==='first-conversion'?null:structuredClone(state).local,derivation:{stale:failure==='stale-publication',sourceDocumentId:'document',sourceRevision:1,sourceContentHash:'a'.repeat(64),sourceMetadataVersion:5,converterVersion:'test',resultRevision:1,convertedMetadata:null},derivedPublication:{...savedRecoveryTarget.derivedPublication!,source:{...savedRecoveryTarget.derivedPublication!.source,documentId:'document',revision:1},sourceCurrent:failure!=='stale-publication',status:'failed',phase:failure==='layout'?'layout':'conversion',errorCode:failure==='layout'?'simplified_layout_failed':'simplified_conversion_failed',recovery:null}}
     api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?{...structuredClone(state),confirmed:false,publishedRevision:1,local:{...structuredClone(state).local!,revision:2}}:target))
     render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
-    fireEvent.click(await screen.findByRole('button',{name:failure!=='layout'?'Retry conversion':'Retry layout'}))
+    if(failure==='stale-publication'){
+      expect(await screen.findByRole('link',{name:'Edit Traditional'})).toHaveAttribute('href','/content/bulletins/issue/online/general/zh-Hant')
+      expect(screen.queryByRole('button',{name:'Retry conversion'})).not.toBeInTheDocument()
+      expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled()
+      return
+    }
+    fireEvent.click(await screen.findByRole('button',{name:failure!=='layout'?'Retry conversion and continue existing publication plan':'Retry layout and continue existing publication plan'}))
     await waitFor(()=>expect(api.startOnlineBulletinConversion).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hans'},7,{canonicalVersion:5,sourceOnlineVersion:3,sourceRevision:1,retry:true},expect.any(AbortSignal)))
     expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
   })
@@ -427,7 +476,9 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve({...structuredClone(state),contentLocale:edition.contentLocale,confirmed:true}))
     renderPage()
     expect(await screen.findByRole('link',{name:'Preview Simplified'})).toHaveAttribute('href','/content/bulletins/issue/online/general/zh-Hans')
-    expect(screen.getByRole('button',{name:'Sync from Traditional'})).toBeDisabled()
+    expect(screen.queryByRole('button',{name:'Sync from Traditional'})).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Refresh status'})).toBeEnabled()
+    expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled()
   })
   it('preserves comparison decisions across tabs and protects navigation',async()=>{
     api.getOnlineBulletinComparison.mockResolvedValue({documentId:'document',version:3,canonicalVersion:5,baseRevision:1,localRevision:1,incomingRevision:2,units:[{componentId:'body',blockId:'',base:null,local:state.local!.document.components[0],incoming:null,suggestion:'conflict'}]})
@@ -447,7 +498,89 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockReturnValue(new Promise(()=>{}))
     renderPage()
     expect(screen.queryByText('Saved')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Loading')
+    expect(screen.getAllByRole('status').some(element=>element.textContent?.includes('Loading'))).toBe(true)
+  })
+  it.each(['wrong_scope','stale'])('retains dirty content and avoids storage/compare side effects for %s conflict reads',async(kind)=>{
+    api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
+    renderPage();await openEditing();await replaceEditorText(textEditor('Original paragraph'),'My correction')
+    await waitFor(()=>expect(Object.keys(localStorage).some(key=>key.startsWith('hhc:online-recovery:'))).toBe(true))
+    fireEvent.click(screen.getByRole('button',{name:'Save draft'}));const alert=await screen.findByRole('alert')
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),issueId:kind==='wrong_scope'?'different-issue':'issue',version:kind==='stale'?2:4,canonicalMetadata:{...state.canonicalMetadata,title:'Rejected snapshot'}})
+    const writes=vi.spyOn(Storage.prototype,'setItem');writes.mockClear()
+    try{
+      fireEvent.click(within(alert).getByRole('button',{name:'Compare new version'}))
+      await screen.findByText('The operation failed. Your edits are retained; check the current status before retrying.')
+      expect(screen.getByRole('heading',{name:'Weekly'})).toBeVisible()
+      expect(textEditor('My correction')).toBeInTheDocument()
+      expect(screen.getByRole('tab',{name:'Content editing'})).toHaveAttribute('aria-selected','true')
+      expect(writes).not.toHaveBeenCalled()
+    }finally{writes.mockRestore()}
+  })
+  it('allows an explicitly opened Advanced qualified takeover while the automatic plan is active',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),incomingRevision:null,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1740},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true},automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'auto',status:'planning',attempts:1,errorCode:'',resultRevision:null}}})
+    renderPage();await screen.findByRole('heading',{name:'Weekly'})
+    const advanced=screen.getAllByText('Advanced handling')[0]!.closest('details')!;advanced.open=true;fireEvent(advanced,new Event('toggle'))
+    const recover=await screen.findByRole('button',{name:'Publish qualified saved draft'})
+    expect(recover).toBeEnabled()
+    fireEvent.click(recover)
+    expect(within(screen.getByRole('dialog')).getByRole('button',{name:'Publish this saved draft'})).toBeEnabled()
+    expect(api.recoverOnlineBulletinPublication).not.toHaveBeenCalled()
+  })
+
+  it('retains the new publication receipt after the parent refresh advances the online version',async()=>{
+    let current={...structuredClone(state),incomingRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}}
+    api.getOnlineBulletinState.mockImplementation(async()=>structuredClone(current))
+    api.recoverOnlineBulletinPublication.mockImplementation(async(_selector,version,input,key)=>{
+      current={...current,version:version+1,publishedRevision:input.revision}
+      return {replayed:false,receipt:{id:'receipt-integrated',operationKey:key,documentId:current.documentId,canonicalVersion:input.canonicalVersion,onlineVersion:version,revision:input.revision,layoutValidationHash:input.layoutValidationHash,outcome:'published',createdAt:'2026-11-13T12:00:00Z'},publication:{documentId:current.documentId,revision:input.revision,version:current.version}}
+    })
+    renderPage();await screen.findByRole('heading',{name:'Weekly'})
+    const advanced=screen.getAllByText('Advanced handling')[0]!.closest('details')!;advanced.open=true;fireEvent(advanced,new Event('toggle'))
+    fireEvent.click(await screen.findByRole('button',{name:'Publish qualified saved draft'}))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Publish this saved draft'}))
+    await screen.findByRole('button',{name:'Unpublish online'})
+    expect(screen.getByText('A publication receipt was recorded. Current availability is shown by the refreshed channel status.')).toBeVisible()
+    expect(screen.getByText('receipt-integrated')).toBeVisible()
+    expect(api.recoverOnlineBulletinPublication).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps original-request reconciliation visible after source replacement removes Local in the automatic view',async()=>{
+    const original={...structuredClone(state),incomingRevision:null,capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}}
+    const pending=capturePublicationRecovery('admin',original)!
+    expect(storePublicationRecovery(pending)).toBe(true)
+    api.getOnlineBulletinState.mockResolvedValue({...original,canonicalVersion:6,version:4,documentId:'new-source',local:null,canonicalMetadata:{...original.canonicalMetadata,issueNumber:1740},automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'new-auto',status:'planning',attempts:1,errorCode:'',resultRevision:null}}})
+    api.recoverOnlineBulletinPublication.mockRejectedValue(new Error('result still unknown'))
+    renderPage()
+    const reconcile=await screen.findByRole('button',{name:'Confirm previous operation result'})
+    expect(screen.queryByRole('button',{name:'Publish qualified saved draft'})).not.toBeInTheDocument()
+    fireEvent.click(reconcile)
+    await waitFor(()=>expect(api.recoverOnlineBulletinPublication).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},pending.onlineVersion,{canonicalVersion:pending.canonicalVersion,revision:pending.revision,layoutValidationHash:pending.layoutValidationHash},pending.key,expect.any(AbortSignal)))
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+  })
+  it('requires returning to the current draft before recovery from a historical preview',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),incomingRevision:null,local:{...structuredClone(state.local!),revision:2},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}})
+    api.listOnlineBulletinRevisions.mockResolvedValue({items:[{revision:1,createdAt:'2026-10-01'}],nextBefore:null})
+    renderPage();await screen.findByText('Weekly',{selector:'h1'});screen.getAllByText('Advanced handling')[0]!.closest('details')!.open=true;fireEvent(screen.getAllByText('Advanced handling')[0]!.closest('details')!,new Event('toggle'))
+    await screen.findByRole('button',{name:'Publish qualified saved draft'})
+    fireEvent.click(screen.getByRole('button',{name:'Revision history'}))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Preview'}))
+    await screen.findByRole('button',{name:'Saved layout'})
+    expect(screen.getByRole('button',{name:'Publish qualified saved draft'})).toBeDisabled()
+    expect(screen.getByText('Return to the current saved draft before recovering publication.')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Publish qualified saved draft'}))
+    expect(api.recoverOnlineBulletinPublication).not.toHaveBeenCalled()
+  })
+  it('keeps recovery closed while comparing local corrections with the server draft',async()=>{
+    const current={...structuredClone(state),version:4,incomingRevision:null,local:{...structuredClone(state.local!),revision:2},capabilities:{explicitOnlinePublication:true,qualifiedDraftRecovery:true}}
+    api.getOnlineBulletinState.mockResolvedValue(current);api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
+    renderPage();await openEditing();const advanced=screen.getAllByText('Advanced handling')[0]!.closest('details')!;advanced.open=true;fireEvent(advanced,new Event('toggle'));await replaceEditorText(textEditor('Original paragraph'),'My correction')
+    fireEvent.click(screen.getByRole('button',{name:'Save draft'}));const alert=await screen.findByRole('alert')
+    api.getOnlineBulletinState.mockResolvedValue({...current,version:5,local:{...current.local,revision:3}})
+    fireEvent.click(within(alert).getByRole('button',{name:'Compare new version'}))
+    await waitFor(()=>expect(screen.getByRole('tab',{name:'Compare new version'})).toHaveAttribute('aria-selected','true'))
+    expect(screen.getByRole('button',{name:'Publish qualified saved draft'})).toBeDisabled()
+    expect(screen.getByText('Return to the current saved draft before recovering publication.')).toBeVisible()
+    expect(api.recoverOnlineBulletinPublication).not.toHaveBeenCalled()
   })
   it('locks editing while fetching the conflict base',async()=>{
     api.saveOnlineBulletinDraft.mockRejectedValue({status:409})
@@ -630,7 +763,7 @@ describe('automatic bulletin overview',()=>{
     expect(within(articles).getByText('Weekly message')).toBeVisible()
     expect(within(articles).getByText('Ada')).toBeVisible()
     expect(within(articles).getByRole('cell',{name:'6'})).toBeVisible()
-    expect(screen.getByRole('link',{name:'Open online reading'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/literature-ministry/1740/read/general/zh-Hant')
+    expect(screen.getByRole('link',{name:'Open online reading'})).toHaveAttribute('href',`https://www.alive.org.tw/zh-Hant/literature-ministry/${state.canonicalMetadata.issueNumber}/read/general/zh-Hant`)
     expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Save draft'})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Extract current PDF'})).not.toBeVisible()
@@ -671,6 +804,9 @@ describe('automatic bulletin operations',()=>{
     fireEvent.click(await screen.findByRole('button',{name:'Save and update automatically'}))
     await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith(expect.any(Object),4,expect.objectContaining({autoPublish:true,canonicalVersion:5}),expect.any(AbortSignal)))
     expect(api.saveOnlineBulletinDraft).toHaveBeenCalledTimes(1);expect(api.confirmOnlineBulletin).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+    await waitFor(()=>expect(api.getOnlineBulletinRevision).toHaveBeenCalled())
+    expect(await screen.findByRole('heading',{name:'Weekly'})).toBeVisible()
+    expect(screen.queryByText('Unexpected Application Error!')).not.toBeInTheDocument()
   })
   it('keeps the saved version fence when another edit follows the save',async()=>{
     let current=automaticState();api.getOnlineBulletinState.mockImplementation(()=>Promise.resolve(structuredClone(current)))
@@ -706,7 +842,7 @@ describe('automatic bulletin operations',()=>{
     const source=automaticState(true);source.automation!.update={id:'update',status:'planning',attempts:1,errorCode:'',resultRevision:null}
     api.getOnlineBulletinState.mockResolvedValue(source);renderPage()
     expect((await screen.findAllByText('Checking the update')).length).toBeGreaterThan(0)
-    expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
+    expect(within(document.querySelector('.online-editor-header')!).queryByText('Unknown')).not.toBeInTheDocument()
   })
   it('does not offer automatic publication to a write-only editor',async()=>{
     api.getOnlineBulletinState.mockResolvedValue(automaticState())
@@ -714,4 +850,84 @@ describe('automatic bulletin operations',()=>{
     renderPage();await screen.findByRole('heading',{name:'Weekly'})
     expect(screen.queryByRole('button',{name:'Update and publish automatically'})).not.toBeInTheDocument()
   })
+})
+it.each(['completed','cancelled'])('polls the known-current Simplified publication until %s without conversion or publication writes',async outcome=>{
+ vi.useFakeTimers()
+ try{
+  const {source:published,target:saved}=await import('./simplified-publication-fixtures')
+  const active={...saved,canonicalMetadata:state.canonicalMetadata,automation:undefined,derivedPublication:{...saved.derivedPublication!,status:'processing',errorCode:''}},terminal={...active,version:10,publishedRevision:outcome==='completed'?saved.local!.revision:null,derivedPublication:{...active.derivedPublication,status:outcome}}
+  let stop=false,reads=0
+  api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?published:(reads++,stop?terminal:active)))
+  render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+  await act(async()=>{})
+  await act(()=>vi.advanceTimersByTimeAsync(2000))
+  expect(reads).toBeGreaterThan(1)
+  stop=true
+  await act(()=>vi.advanceTimersByTimeAsync(5000))
+  const finalReads=reads
+  await act(()=>vi.advanceTimersByTimeAsync(20000))
+  expect(reads).toBe(finalReads)
+  expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled();expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled();expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+ }finally{vi.useRealTimers()}
+})
+it.each([true,false])('observes a source gap on the Simplified editor until its own new operation appears and publishes without claiming historical work is active (Local=%s)',async hasLocal=>{
+ vi.useFakeTimers()
+ try{
+  const {source:published,target:saved}=await import('./simplified-publication-fixtures')
+  const traditional={...published,publishedRevision:8,version:11}
+  const old={...saved,local:hasLocal?saved.local:null,canonicalMetadata:state.canonicalMetadata,automation:undefined,publishedRevision:4,derivedPublication:{...saved.derivedPublication!,status:'completed',sourceCurrent:false,errorCode:''}}
+  const active={...old,version:10,publishedRevision:4,local:{...saved.local!,revision:5},derivation:{...saved.derivation!,sourceRevision:8,resultRevision:5},derivedPublication:{...old.derivedPublication,operationId:'88888888-8888-4888-8888-888888888888',source:{...old.derivedPublication.source,revision:8},sourceCurrent:true,status:'processing'}}
+  const done={...active,version:11,publishedRevision:5,derivedPublication:{...active.derivedPublication,status:'completed'}}
+  let phase=0,reads=0
+  api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?traditional:(reads++,phase===0?old:phase===1?active:done)))
+  render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+  await act(async()=>{})
+  expect(document.querySelector('.online-processing')).not.toBeInTheDocument()
+  expect(screen.queryByText('Finishing publication')).not.toBeInTheDocument()
+  expect(screen.queryByText('Preparing content…')).not.toBeInTheDocument()
+  await act(()=>vi.advanceTimersByTimeAsync(2000))
+  expect(reads).toBeGreaterThan(1)
+  phase=1;await act(()=>vi.advanceTimersByTimeAsync(5000))
+  expect(document.querySelector('.online-processing')).toBeInTheDocument()
+  phase=2;await act(()=>vi.advanceTimersByTimeAsync(10000))
+  expect(document.querySelector('.online-processing')).not.toBeInTheDocument()
+  const finalReads=reads;await act(()=>vi.advanceTimersByTimeAsync(20000));expect(reads).toBe(finalReads)
+  expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled();expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled();expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+ }finally{vi.useRealTimers()}
+})
+it('keeps a Hans publication poll read failure separate from job failure and retains confirmed availability',async()=>{
+ vi.useFakeTimers()
+ try{
+  const {source:published,target:saved}=await import('./simplified-publication-fixtures')
+  const active={...saved,canonicalMetadata:state.canonicalMetadata,publishedRevision:3,automation:undefined,derivedPublication:{...saved.derivedPublication!,status:'processing',errorCode:''}}
+  let reads=0,offline=true
+  api.getOnlineBulletinState.mockImplementation(edition=>edition.contentLocale==='zh-Hant'?Promise.resolve(published):++reads>1&&offline?Promise.reject(new TypeError('offline')):Promise.resolve(active))
+  render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+  await act(async()=>{})
+  expect(screen.getByText('Status could not be refreshed. The last confirmed availability is shown; background work may continue.')).toBeVisible()
+  expect(screen.queryByText('The operation failed. Your edits are retained; check the current status before retrying.')).not.toBeInTheDocument()
+  expect(within(screen.getByTestId('journey-simplified')).getByText('Available · v3')).toBeVisible()
+  offline=false
+  await act(()=>vi.advanceTimersByTimeAsync(2000))
+  expect(screen.queryByText('Status could not be refreshed. The last confirmed availability is shown; background work may continue.')).not.toBeInTheDocument()
+  expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+ }finally{vi.useRealTimers()}
+})
+it('refreshes own Hans availability after a successful receipt for a stopped operation without treating the receipt as current availability',async()=>{
+ const {source:published,target:saved}=await import('./simplified-publication-fixtures')
+ const source={...published,pdfStatus:'draft'},initial={...saved,canonicalMetadata:state.canonicalMetadata,draftStatus:'ready',confirmed:false},now='2026-11-14T10:00:00Z'
+ let committed=false,reads=0
+ api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hant'?source:(reads++,committed?{...initial,version:10,publishedRevision:4}:initial)))
+ api.recoverSimplifiedOnlineBulletinPublication.mockImplementation(async(_edition,version,input,key)=>{committed=true;return {replayed:false,receipt:{id:'44444444-4444-4444-8444-444444444444',authorizationId:'55555555-5555-4555-8555-555555555555',operationKey:key,documentId:input.targetDocumentId,canonicalVersion:input.canonicalVersion,onlineVersion:version,revision:input.revision,layoutValidationHash:input.layoutValidationHash,publicationOperationId:input.publicationOperationId,source:input.source,outcome:'published',createdAt:now},publication:{documentId:input.targetDocumentId,revision:input.revision,version:version+1}}})
+ render(<RouterProvider router={createMemoryRouter([{path:'/content/bulletins/:issueId/online/:series/:contentLocale',element:<LocaleProvider><OnlineBulletinEditorPage/></LocaleProvider>}],{initialEntries:['/content/bulletins/issue/online/general/zh-Hans']})}/>)
+ await screen.findByRole('heading',{name:'Weekly'})
+ const details=document.querySelector<HTMLDetailsElement>('.online-header-more')!;details.open=true;fireEvent(details,new Event('toggle'))
+ fireEvent.click(await screen.findByRole('button',{name:'Check current publication evidence'}))
+ fireEvent.click(await screen.findByRole('button',{name:'Publish this saved Simplified draft'}))
+ await screen.findByText('The original publication receipt is confirmed. Current availability is shown separately.')
+ await within(screen.getByTestId('journey-simplified')).findByText('Available · v4')
+ expect(within(screen.getByTestId('journey-pdf')).getByText('Unavailable')).toBeVisible()
+ expect(reads).toBeGreaterThanOrEqual(3)
+ expect(api.recoverSimplifiedOnlineBulletinPublication).toHaveBeenCalledTimes(1)
+ expect(api.startOnlineBulletinConversion).not.toHaveBeenCalled();expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled();expect(api.confirmOnlineBulletin).not.toHaveBeenCalled();expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
 })

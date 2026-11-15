@@ -1,0 +1,11 @@
+.publication-journey { margin-block: 1.25rem; min-width: 0; }
+.publication-journey h2 { margin-block: 0 0.75rem; font-size: 1.1rem; }
+.publication-journey-channels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1.5rem; }
+.publication-journey-channels dt { font-weight: 600; }
+.publication-journey-channels dd { margin: 0.25rem 0 0; }
+.publication-journey p, .publication-journey li, .simplified-publication-recovery p { overflow-wrap: anywhere; max-width: 75ch; }
+.publication-journey-operation { margin-block-start: 1rem; }
+.publication-journey-operation summary { cursor: pointer; }
+.publication-journey code, .simplified-publication-recovery code { overflow-wrap: anywhere; }
+.publication-journey-channels dd, .publication-journey time { font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .publication-journey-channels { grid-template-columns: minmax(0, 1fr); } }

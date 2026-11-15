@@ -8,9 +8,20 @@ export function bulletinProductionFailed(state:OnlineBulletinState|null):boolean
   return [state.extraction,state.conversion,state.layout,state.automation?.autoPublish?state.automation.update:null].some(job=>job?.status==='failed')||Boolean(state.pdfStatus?.endsWith('failed'))||Boolean(state.extraction?.status==='review_ready'&&state.extraction.resultRevision===null)
 }
 
+// Channel status describes saved server evidence independently of PDF publication authority.
+export function bulletinOnlineStatus(state:OnlineBulletinState):'onlinePublishedStatus'|'onlineProcessingStatus'|'onlineFailedStatus'|'onlineReadyStatus'|'onlineDraftStatus'|'onlineNotStartedStatus' {
+  const jobs=[state.extraction,state.conversion,state.layout,state.automation?.update]
+  if(jobs.some(activeBulletinJob))return 'onlineProcessingStatus'
+  if(jobs.some(job=>job?.status==='failed')||state.extraction?.status==='review_ready'&&state.extraction.resultRevision===null)return 'onlineFailedStatus'
+  if(state.local&&state.publishedRevision===state.local.revision&&!state.metadataSyncPending)return 'onlinePublishedStatus'
+  if(state.local&&state.layout?.status==='ready'&&!state.incomingRevision)return 'onlineReadyStatus'
+  return state.local?'onlineDraftStatus':'onlineNotStartedStatus'
+}
+
 export function bulletinProductionPending(state:OnlineBulletinState|null):boolean {
   if(!state)return false
   if([state.extraction,state.conversion,state.layout,state.automation?.update].some(activeBulletinJob))return true
+  if(state.contentLocale==='zh-Hans'&&state.derivedPublication?.sourceCurrent===true&&['pending','processing'].includes(state.derivedPublication.status))return true
   if(bulletinProductionFailed(state))return false
   return Boolean(state.automation?.autoPublish&&(!state.local||state.publishedRevision!==state.local.revision||state.metadataSyncPending||state.pdfStatus==='publishing'))
 }

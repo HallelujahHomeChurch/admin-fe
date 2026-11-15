@@ -9,6 +9,7 @@ import {
   type BulletinWatermarkInvestigationPage,
   type BulletinWatermarkInvestigationRow,
   type BulletinIssue,
+  type BulletinPublishOptions,
   type BulletinEdition,
   type BulletinLocale,
   type BulletinSeries,
@@ -354,8 +355,8 @@ export class CmsApi {
     return this.client.deleteBulletinVersion(id, edition, version)
   }
 
-  publishBulletin(id: string, version: number, edition: BulletinEdition, options?: { notifySubscribers?: boolean }) {
-    return this.client.publishBulletin(id, version, edition, { notifySubscribers: options?.notifySubscribers ?? false })
+  publishBulletin(id: string, version: number, edition: BulletinEdition, options:BulletinPublishOptions={notifySubscribers:false}) {
+    return this.client.publishBulletin(id, version, edition, options)
   }
 
   unpublishBulletin(id: string, version: number, edition: BulletinEdition, options?:{unpublishOnline:true;onlineVersion:number}) {

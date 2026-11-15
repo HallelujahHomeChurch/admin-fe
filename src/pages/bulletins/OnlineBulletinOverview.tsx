@@ -5,7 +5,7 @@ import {useOnlineCopy} from './online-copy'
 
 export function OnlineBulletinOverview({state,document,sourceDocument=document,dirty,onEdit}:{state:OnlineBulletinState;document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;dirty:boolean;onEdit?:(id:string)=>void}) {
   const c=useOnlineCopy()
-  const published=Boolean(state.local&&state.publishedRevision===state.local.revision&&!dirty&&!state.metadataSyncPending&&!bulletinProductionPending(state)&&(!state.automation?.autoPublish||!bulletinProductionFailed(state))&&(!state.automation||state.pdfStatus==='published'))
+  const published=Boolean(state.local&&state.publishedRevision===state.local.revision&&!dirty&&!state.metadataSyncPending&&!bulletinProductionPending(state)&&(!state.automation?.autoPublish||!bulletinProductionFailed(state)))
   // Preserve the original article order so staff can check it against the PDF.
   const articles=document.components.filter(component=>component.type==='bodySection')
   const reader=`https://www.alive.org.tw/${state.contentLocale}/literature-ministry/${state.canonicalMetadata.issueNumber}/read/general/${state.contentLocale}`
