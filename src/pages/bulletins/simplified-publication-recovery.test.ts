@@ -8,6 +8,16 @@ it('captures the immutable published source and whole target proof tuple; mutabl
  expect(packet?.input).toEqual({canonicalVersion:12,targetDocumentId:target.documentId,source:{documentId:source.documentId,revision:6,contentHash:'a'.repeat(64),onlineVersion:8},publicationOperationId:target.derivedPublication!.operationId,revision:4,layoutValidationHash:'b'.repeat(64)})
  expect(packet?.targetVersion).toBe(9)
 })
+it('accepts the measured final revision from the same operation and conversion, not conversion revision equality',()=>{
+ const measured={...target,conversion:{id:'conversion',status:'review_ready',attempts:1,errorCode:''},layout:{...target.layout!,resultRevision:4},derivation:{...target.derivation!,resultRevision:1},derivedPublication:{...target.derivedPublication!,conversionJobId:'conversion',resultRevision:4}} as OnlineBulletinState
+ expect(captureSimplifiedRecovery('actor',measured,source)?.input.revision).toBe(4)
+ for(const changed of [
+  {...measured,layout:{...measured.layout!,resultRevision:null}},
+  {...measured,layout:{...measured.layout!,resultRevision:3}},
+  {...measured,derivedPublication:{...measured.derivedPublication!,resultRevision:3}},
+  {...measured,derivedPublication:{...measured.derivedPublication!,conversionJobId:'different'}},
+ ]) expect(captureSimplifiedRecovery('actor',changed as OnlineBulletinState,source)).toBeNull()
+})
 it.each(['capability','source','proof','operation','incoming','permission'] as const)('fails closed for %s',change=>{
  const changed=change==='capability'?{...target,capabilities:undefined}:change==='proof'?{...target,layout:{status:'failed'}}:change==='source'?{...target,derivedPublication:{...target.derivedPublication!,sourceCurrent:false}}:change==='operation'?{...target,derivedPublication:undefined}:change==='incoming'?{...target,incomingRevision:8}:target
  expect(captureSimplifiedRecovery(change==='permission'?'':'actor',changed as OnlineBulletinState,source)).toBeNull()

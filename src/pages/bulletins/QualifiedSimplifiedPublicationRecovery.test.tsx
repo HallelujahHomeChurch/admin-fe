@@ -32,6 +32,18 @@ it('does not POST if proof changes during the fresh read',async()=>{
  get.mockImplementation(async selector=>selector.contentLocale==='zh-Hant'?source:{...target,version:10})
  show();await userEvent.click(screen.getByRole('button',{name:'Check current publication evidence'}))
  await screen.findByText(/Evidence changed/)
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(recover).not.toHaveBeenCalled();expect(sessionStorage.length).toBe(0)
+})
+it('rejects fresh-read layout identity drift even when version and final proof remain the same',async()=>{
+ get.mockImplementation(async selector=>selector.contentLocale==='zh-Hant'?source:{...target,layout:{...target.layout!,id:'other-layout'}})
+ show();await userEvent.click(screen.getByRole('button',{name:'Check current publication evidence'}))
+ await screen.findByText(/Evidence changed/)
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(recover).not.toHaveBeenCalled();expect(sessionStorage.length).toBe(0)
+})
+it.each(['layout job','layout revision','conversion job','operation job','operation revision'] as const)('closes confirmation when %s changes without a version change',async kind=>{
+ const view=show();await userEvent.click(screen.getByRole('button',{name:'Check current publication evidence'}));await screen.findByRole('dialog')
+ const changed=kind==='layout job'?{...target,layout:{...target.layout!,id:'other-layout'}}:kind==='layout revision'?{...target,layout:{...target.layout!,resultRevision:3}}:kind==='conversion job'?{...target,conversion:{...target.conversion!,id:'other-conversion'}}:kind==='operation job'?{...target,derivedPublication:{...target.derivedPublication!,conversionJobId:'other-conversion'}}:{...target,derivedPublication:{...target.derivedPublication!,resultRevision:3}}
+ view.rerender(<LocaleProvider><QualifiedSimplifiedPublicationRecovery accountId="actor" state={changed} source={source} canPublish showNewOperation api={{recoverSimplifiedOnlineBulletinPublication:recover,getOnlineBulletinState:get}} onRefresh={refresh}/></LocaleProvider>)
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(recover).not.toHaveBeenCalled()
 })
 it('closes stale confirmation and fences permission and actor changes',async()=>{
