@@ -15,7 +15,7 @@ Never-published working data can be deleted with background-work cancellation. P
 ## Local evidence
 
 - Admin final full suite: 159 files / 1751 tests passed after all consultant fixes, using two workers. Lint and production build passed (existing lint warnings and bundle size warning retained).
-- SDK: test, lint, build, package contracts, packed artifacts and packed consumer builds passed. Candidate 1.1.38 is not yet a published registry version. Admin local validation currently uses a packed candidate; its final registry pin is a separate release dependency.
+- SDK: test, lint, build, package contracts, packed artifacts and packed consumer builds passed. The initial validation used a packed candidate. Version 1.1.38 is now published by the normal tag workflow; Admin installs the exact registry version with its published integrity in pnpm-lock.yaml.
 - Gateway: Go tests and race suite, vet, 18 route-generation tests, generated config check, OpenAPI lint and the image-backed bulletin route/auth fixture passed. The fixture checks both required scopes, exact path/method, private response headers and unchanged CAS/replay headers/body. OpenAPI has pre-existing catalog warnings.
 - Browser mock: one form creates, uploads and reaches the single published outcome; no second publish action. Desktop and 390px checks performed. This proves UI integration only, not an LLM/provider or production release.
 - CMS final source passed 4,895 Go race tests with 52 skips and no failures, plus vet/build, PostgreSQL, migrations and OpenAPI checks. CI identified the literal hexadecimal alphabet as a secret-scan false positive; an exact file/line exception passed full-history scanning and its negative control. This evidence is separate from browser mocks.
@@ -53,4 +53,13 @@ Separate PR/CI in each repository; normal producer migration/release and Gateway
 - Gateway: https://github.com/HallelujahHomeChurch/api-gateway/pull/285
 - SDK: https://github.com/HallelujahHomeChurch/frontend-platform/pull/237
 
-Admin is a dependent candidate until the reviewed SDK is published and its exact registry version and lockfile are installed. Do not merge using a local tarball or bypass a dependency/build check.
+Admin now pins published registry version 1.1.38; no local tarball override is used. Its final CI and release remain required before production UI acceptance.
+
+## Authorized release progress
+
+The user explicitly authorized the reviewed dependency-ordered releases and a limited production-data acceptance: remove unpublished test 990001, create one clearly marked synthetic issue without notifications, verify its PDF and both readers, then withdraw it while retaining published history.
+
+- CMS PR29 merged as febe929a695316f76323bf50089d70d6bbc5dc2f. Production Release 43829658118 succeeded; API revision hhc-web-api--0000332 and extractor report the same source revision.
+- Gateway PR285 merged as 02f12786beb717919969e8db6d9d75e1e99034eb. Release 43829665055 initially stopped before updating the gateway while a private receiver was transitioning. The same read-only receiver preflight passed after CMS became ready. The unchanged failed job was rerun; attempt 2 succeeded, revision api-gateway--0000289. The previous healthy revision served during the stop; no safety check was relaxed.
+- SDK PR237 merged as f40633e4980b729e746135e46b66f0bf7659cc35. Tag v1.1.38 points to that commit. Release packages 43834310062 passed all required checks and published the registry packages.
+- Admin PR325 pins the real registry package; the new full validation passed 159 files / 1,751 tests, lint and production build before submission to CI. Production data acceptance has not yet run at this checkpoint.
