@@ -347,6 +347,21 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps polling when a terminal read is older than the confirmed upload',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    const current={...issue,issueNumber:1747,publicationOutcome:{status:'needs_attention',nextAction:'replace_source',availability:channels,current:channels}}
+    const receipt={...issue,issueNumber:1747,version:3,versions:[{...issue.versions[0],pdfAssetId:'asset-2'}]}
+    const fresh={...receipt,publicationOutcome:{status:'published',availability:{pdf:true,traditional:true,simplified:true},current:{pdf:true,traditional:true,simplified:true}}}
+    cmsApi.getBulletin.mockResolvedValueOnce(current).mockResolvedValueOnce(current).mockResolvedValue(fresh)
+    cmsApi.completeBulletinUpload.mockResolvedValue(receipt)
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Replace PDF'}))
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload and publish automatically'}))
+    expect(await screen.findByRole('heading',{name:'Published'},{timeout:4000})).toBeVisible()
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
+  })
+
   it.each([false,true])('refreshes a confirmed upload without reverting to legacy UI (read failure: %s)',async failRead=>{
     const channels={pdf:false,traditional:false,simplified:false}
     const current={...issue,issueNumber:1747,publicationOutcome:{status:'needs_attention',reason:'unsupported_source',nextAction:'replace_source',availability:channels,current:channels}}
