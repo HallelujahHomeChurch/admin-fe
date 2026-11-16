@@ -117,6 +117,7 @@ export function BulletinDetailPage() {
   }), [issue, metadataDirty, subtitles, titles])
   const replaceIssue=useCallback((next: BulletinIssue, { preserveDraft = false, resetEdition }: { preserveDraft?: boolean; resetEdition?: BulletinEdition } = {}) => {
     if(currentScope.current!==onlineScope||next.id!==issueId||next.version<(latestIssue.current.value?.version??0))return
+    const previous=latestIssue.current.value
     latestIssue.current={scope:onlineScope,value:next}
     const packet=pendingUploadRef.current.packet
     if(packet&&next.version>packet.version&&next.versions.find(version=>version.series===packet.input.series&&version.locale===packet.input.locale)?.pdfAssetId!==packet.assetId){
@@ -126,13 +127,17 @@ export function BulletinDetailPage() {
     setAwaitingOutcome(false)
     const saved = Object.fromEntries(next.versions.filter(isBulletinEdition).map((version) => [editionKey(version), editionMetadata(next,version)]))
     const resetKey = resetEdition ? editionKey(resetEdition) : undefined
-    const preserveEdition = (key: string) => preserveDraft && key !== resetKey
-    setTitles((current) => Object.fromEntries(bulletinEditions.map((edition) => { const key = editionKey(edition); return [key, preserveEdition(key) ? current[key] ?? saved[key]?.title ?? '' : saved[key]?.title ?? ''] })))
-    setSubtitles((current) => Object.fromEntries(bulletinEditions.map((edition) => { const key = editionKey(edition); return [key, preserveEdition(key) ? current[key] ?? saved[key]?.subtitle ?? '' : saved[key]?.subtitle ?? ''] })))
-    if (!preserveDraft) {
-      setIssueNumber(String(next.publicationOutcome?.pendingMetadata?.issueNumber??next.issueNumber??''))
-      setIssueDate(next.publicationOutcome?.pendingMetadata?.issueDate??next.issueDate)
-    }
+    // Background-created editions and unchanged fields follow the server; only actual edits stay local.
+    const reconcileFields=(current:Record<string,string>,field:'title'|'subtitle')=>Object.fromEntries(bulletinEditions.map(edition=>{
+      const key=editionKey(edition)
+      const before=editionMetadata(previous,edition)[field]
+      const value=current[key]??before
+      return [key,preserveDraft&&key!==resetKey&&value!==before?value:saved[key]?.[field]??'']
+    }))
+    setTitles(current=>reconcileFields(current,'title'))
+    setSubtitles(current=>reconcileFields(current,'subtitle'))
+    setIssueNumber(current=>preserveDraft&&current!==String(previous?.publicationOutcome?.pendingMetadata?.issueNumber??previous?.issueNumber??'')?current:String(next.publicationOutcome?.pendingMetadata?.issueNumber??next.issueNumber??''))
+    setIssueDate(current=>preserveDraft&&current!==(previous?.publicationOutcome?.pendingMetadata?.issueDate??previous?.issueDate??null)?current:next.publicationOutcome?.pendingMetadata?.issueDate??next.issueDate)
     if (preserveDraft) return
   },[onlineScope,issueId])
 
@@ -445,7 +450,7 @@ export function BulletinDetailPage() {
 
   function openPublication(edition: BulletinEdition, action: 'publish' | 'unpublish',mode:'ordinary'|'early'|'pdf_only'='ordinary') {
     if (isDirty||(action==='publish'&&mode==='ordinary'&&sourceGateApplies(edition)&&publicationGate())||(mode!=='ordinary'&&!canUsePlan(mode))) return
-    setUnpublishOnline(false)
+    setUnpublishOnline(Boolean(productFlow&&action==='unpublish'&&edition.series==='general'&&edition.locale==='zh-Hant'&&onlineObservation.current.value?.publishedRevision!=null))
     if(!issue||issue.id!==issueId)return
     setPublicationDialog({ edition, action,mode,preservePDF:mode==='pdf_only'&&issue.versions.find(version=>matchesEdition(version,edition))?.status==='published',scope:onlineScope,canonicalVersion:issue.version,onlineVersion:onlineObservation.current.value?.version??0,documentId:onlineObservation.current.value?.documentId??'' })
   }
@@ -661,7 +666,7 @@ export function BulletinDetailPage() {
             {publicationDialog?.mode==='early'&&<p className="modal-copy">{controlsCopy.earlyHint}</p>}
             {publicationDialog?.mode==='pdf_only'&&!publicationDialog.preservePDF&&<p className="modal-copy">{controlsCopy.pdfOnlyHint}</p>}
             {publicationDialog?.action==='publish'&&publicationDialog.mode==='ordinary'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&<p className="modal-copy">{onlineCopy.pdfPublishSeparateHint}</p>}
-            {publicationDialog?.action==='unpublish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&online?.publishedRevision!=null&&<label className="content-field"><span><input type="checkbox" checked={unpublishOnline} onChange={event=>setUnpublishOnline(event.target.checked)}/> {onlineCopy.unpublish}</span></label>}
+            {publicationDialog?.action==='unpublish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&online?.publishedRevision!=null&&<label className="content-field"><span><input type="checkbox" checked={unpublishOnline} onChange={event=>setUnpublishOnline(event.target.checked)}/> {locale==='en'?'Withdraw Traditional and Simplified online editions':locale==='zh-Hans'?'下架繁中与简中线上版':'下架繁中與簡中線上版'}</span></label>}
           </Modal.Body>
           <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : publicationDialog?.mode==='early'?controlsCopy.earlyConfirm:publicationDialog?.mode==='pdf_only'?publicationDialog.preservePDF?controlsCopy.stopOnlineConfirm:controlsCopy.pdfOnlyConfirm:messages.publish}</Button></Modal.Footer>
         </Modal.Dialog></Modal.Container></Modal.Backdrop>
