@@ -327,6 +327,53 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByText(/source_publication_changed/)).not.toBeInTheDocument()
   })
 
+  it('clears recovery feedback when a delayed upload receipt confirms the same request',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    const current={...issue,issueNumber:1747,publicationOutcome:{status:'needs_attention',nextAction:'replace_source',availability:channels,current:channels}}
+    const next={...current,version:3,versions:[{...issue.versions[0],pdfAssetId:'asset-2'}],publicationOutcome:{...current.publicationOutcome,status:'preparing',nextAction:undefined}}
+    let complete!:(value:unknown)=>void
+    cmsApi.getBulletin.mockResolvedValueOnce(current).mockResolvedValue(next)
+    cmsApi.completeBulletinUpload.mockImplementation(()=>new Promise(resolve=>{complete=resolve}))
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:0,documentId:'',pdfStatus:'draft',local:null,publishedRevision:null,automation:{autoPublish:false,update:null}})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Replace PDF'}))
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload and publish automatically'}))
+    await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1))
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:3,version:1,documentId:'online',pdfStatus:'draft',local:null,publishedRevision:null,automation:{autoPublish:true,update:null}})
+    await screen.findByText('Your PDF is attached. Publication progress will update here.',{}, {timeout:5000})
+    await act(async()=>complete(next))
+    await waitFor(()=>expect(screen.queryByText('Your PDF is attached. Publication progress will update here.')).not.toBeInTheDocument())
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false,true])('refreshes a confirmed upload without reverting to legacy UI (read failure: %s)',async failRead=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    const current={...issue,issueNumber:1747,publicationOutcome:{status:'needs_attention',reason:'unsupported_source',nextAction:'replace_source',availability:channels,current:channels}}
+    let finishRead!:(value:unknown)=>void
+    const readback=new Promise(resolve=>{finishRead=resolve})
+    cmsApi.getBulletin.mockResolvedValueOnce(current).mockImplementation(()=>failRead?Promise.reject(new Error('offline')):readback)
+    const receipt={...issue,issueNumber:1747,version:3,versions:[{...issue.versions[0],pdfAssetId:'asset-2',pdfFileName:'replacement.pdf',version:2}]}
+    cmsApi.completeBulletinUpload.mockResolvedValue(receipt)
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:3,version:1,documentId:'online',pdfStatus:'draft',local:null,publishedRevision:null,automation:{autoPublish:true,update:null}})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Replace PDF'}))
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload and publish automatically'}))
+    expect(await screen.findByRole('heading',{name:'Checking publication status…'})).toBeVisible()
+    expect(screen.getByRole('button',{name:'Other PDF editions'})).toBeVisible()
+    expect(screen.queryByText(/Your PDF is attached/)).not.toBeInTheDocument()
+    expect(sessionStorage.length).toBe(0)
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
+    if(failRead){
+      await screen.findByText('Unable to refresh. Showing the last confirmed status.')
+      expect(screen.queryByText(/Could not upload/)).not.toBeInTheDocument()
+    }else{
+      await act(async()=>finishRead({...receipt,publicationOutcome:{status:'preparing',availability:channels,current:channels}}))
+      expect(await screen.findByRole('heading',{name:'Preparing your bulletin'})).toBeVisible()
+    }
+  })
+
   it.each([true,false])('captures automatic publication or explicit draft on an eligible upload (%s)', async automatic => {
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1746})
     renderDetail()
