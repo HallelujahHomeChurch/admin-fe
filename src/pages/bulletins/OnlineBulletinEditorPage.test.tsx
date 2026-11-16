@@ -77,6 +77,18 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByText('source_publication_changed')).not.toBeInTheDocument()
   })
 
+  it('keeps an automatic replacement with a retained ready draft free of manual publication instructions',async()=>{
+    const source={...structuredClone(state),incomingRevision:null,confirmed:true,pdfStatus:'draft',canonicalMetadata:{...state.canonicalMetadata,issueNumber:1740},automation:{autoPublish:true,summary:'',changeKind:'',update:null},extraction:{id:'replacement',status:'queued',attempts:0,errorCode:'',resultRevision:null}}
+    api.getOnlineBulletinState.mockResolvedValue(source)
+    getBulletin.mockResolvedValue({id:'issue',version:5,publicationOutcome:{status:'preparing',availability:{pdf:false,traditional:false,simplified:false},current:{pdf:false,traditional:false,simplified:false}}})
+    renderPage();await screen.findByRole('article')
+    expect(screen.getByText('Queued')).toBeVisible()
+    expect(screen.queryByText('Online conversion is complete. Publish the matching Traditional Chinese PDF before publishing this online version.')).not.toBeInTheDocument()
+    expect(within(document.querySelector('.online-editor-header')!).queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+
   it('retains an authoritative metadata error and action when online polling expires',async()=>{
     vi.useFakeTimers()
     try{
@@ -106,8 +118,7 @@ describe('online bulletin editor',()=>{
     api.getOnlineBulletinState.mockResolvedValue(authority==='active'?source:{...source,automation:undefined})
     renderPage()
     const takeover=await screen.findByRole('button',{name:'Review and publish this version myself'})
-    if(authority==='active')expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
-    else expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     fireEvent.click(takeover)
     const dialog=await screen.findByRole('alertdialog')
     expect(within(dialog).getByText(/Publishing it ends any pending automatic publication plan/)).toBeVisible()
@@ -909,8 +920,8 @@ describe('automatic bulletin operations',()=>{
   it('keeps processing through the PDF publication gap without prompting review',async()=>{
     const source=automaticState(true);source.pdfStatus='publishing';source.automation!.update={id:'update',status:'ready',attempts:1,errorCode:'',resultRevision:1}
     api.getOnlineBulletinState.mockResolvedValue(source);renderPage()
-    expect(await screen.findByRole('button',{name:'Publish online'})).toBeDisabled()
     expect((await screen.findAllByText('Finishing publication')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Confirm reviewed version'})).not.toBeInTheDocument()
   })
   it('labels the semantic planning stage while the automatic update runs',async()=>{
