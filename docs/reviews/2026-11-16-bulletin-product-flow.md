@@ -1,0 +1,56 @@
+# Bulletin product flow acceptance
+
+Feature: https://github.com/HallelujahHomeChurch/hhc-planning/issues/8
+Engineering: admin-fe #324, hhc-web-api #28, frontend-platform #236, api-gateway #284.
+Coordinator: bulletin-product-flow-20261116. Planning revision: ca186f025d021c5e2cfe849c05cafcc3f20ada57.
+
+## Product contract
+
+The normal publisher submits one form with the PDF, issue number and date. Publication is selected by default; an explicit draft remains supported. A custom title is optional; without it the issue uses its date as the display title. The PDF's article titles remain source content. The page reports a single outcome and current availability of PDF, Traditional and Simplified reading. Internal receipts, job codes and recovery histories are not ordinary UI instructions.
+
+The CMS owns durable stage continuation, staged metadata correction, retained healthy publications and deletion eligibility. Admin retains original accepted-request parameters for ambiguous replies, rather than inventing a fresh publication request. Children and other PDF editions retain their manual publication controls. Editing an already published issue uses a coordinated command instead of asking the administrator to unpublish and rebuild each channel.
+
+Never-published working data can be deleted with background-work cancellation. Published history is retained; withdrawal stops availability but does not promise permanent deletion. Existing reader entitlement, notification deduplication and immutable renderers remain authoritative.
+
+## Local evidence
+
+- Admin final full suite: 159 files / 1751 tests passed after all consultant fixes, using two workers. Lint and production build passed (existing lint warnings and bundle size warning retained).
+- SDK: test, lint, build, package contracts, packed artifacts and packed consumer builds passed. Candidate 1.1.38 is not yet a published registry version. Admin local validation currently uses a packed candidate; its final registry pin is a separate release dependency.
+- Gateway: Go tests and race suite, vet, 18 route-generation tests, generated config check, OpenAPI lint and the image-backed bulletin route/auth fixture passed. The fixture checks both required scopes, exact path/method, private response headers and unchanged CAS/replay headers/body. OpenAPI has pre-existing catalog warnings.
+- Browser mock: one form creates, uploads and reaches the single published outcome; no second publish action. Desktop and 390px checks performed. This proves UI integration only, not an LLM/provider or production release.
+- CMS final source passed 4,895 Go race tests with 52 skips and no failures, plus vet/build, PostgreSQL, migrations and OpenAPI checks. CI identified the literal hexadecimal alphabet as a secret-scan false positive; an exact file/line exception passed full-history scanning and its negative control. This evidence is separate from browser mocks.
+
+## Independent consultant rounds
+
+Round 1, one independent read-only seat: found that broad automatic-mode UI suppression removed additional-edition publication, and pending metadata was locked despite an update-metadata recovery action. Both findings accepted. Regression tests first failed, then passed after restoring the actions. A delayed-current-read test also prevents clearing the pending command from aborting its own reconciliation.
+
+Round 2, one fresh independent read-only seat: found missing whole-bulletin publication after choosing an explicit draft, missing feedback when local request persistence failed before attachment, and a deletion message that promised deletion after withdrawal despite retained publication history. All three findings accepted and fixed. Exact publication requests now include a current source token; request-storage failures preserve the form, and retained history is explained honestly.
+
+Round 3, one fresh independent read-only seat: found publication could discard unsaved fields, and partial multi-edition saves could retain a stale canonical version. Added save-before-publish protection, preserved fields and successful versions, and made Retry repeat the save. Regression tests first failed, then passed.
+
+Round 4, one fresh independent read-only seat: found an unconfirmed local request could promise background completion, and an empty title could report save success while discarding edits. Added a separate submitting message, leave/close protection and title validation preserving all inputs. Existing deterministic Simplified-title fallback remains supported.
+
+Round 5, one fresh independent read-only seat: found create-then-upload failure discarded selected file/title, and pending replacement attachments were missing from leave protection. Preserve the created draft and form, replay the same ambiguous attachment without uploading bytes again, and include pending uploads in unconfirmed-request protection.
+
+Round 6, targeted read-only follow-up by the round-5 consultant: confirmed both remaining findings resolved with no concrete residual gap within the reviewed scope. It did not execute tests or claim production acceptance. Desktop and 390px mobile screenshots show a clear outcome and channel destinations; final browser measurements were 390px viewport / 390px document width.
+
+## Live baseline, before release
+
+Read-only member checks of existing published issue 1747 on 2026-11-16:
+- Traditional reader: rendered 226 paragraphs, image loaded, no visible error.
+- Simplified reader: rendered 226 paragraphs, image loaded, title visibly Simplified, no visible error.
+- Member PDF download completed through the public UI. The downloaded artifact parsed as a 20-page A4, 4,515,179-byte PDF, without encryption or embedded JavaScript. SHA-256: 081662f47a77372915ec5af2983e6d312a8d9144b25d307406094cb299b3452c.
+
+This baseline does not validate the candidate's production upload, correction or deletion behavior. No live issue was created, changed, unpublished or deleted. The user's existing synthetic issue 990001 remains untouched.
+
+## Delivery gates
+
+Separate PR/CI in each repository; normal producer migration/release and Gateway route first, reviewed SDK registry release next, then exact Admin registry pin and release. No local production deployment. After release, verify deployed revisions and repeat download/bilingual reading, then use an explicitly scoped synthetic-data acceptance for upload/correction/cancel/delete. Preserve all task worktrees until the complete release and smoke checks pass.
+
+## Reviewable changes
+
+- CMS: https://github.com/HallelujahHomeChurch/hhc-web-api/pull/29
+- Gateway: https://github.com/HallelujahHomeChurch/api-gateway/pull/285
+- SDK: https://github.com/HallelujahHomeChurch/frontend-platform/pull/237
+
+Admin is a dependent candidate until the reviewed SDK is published and its exact registry version and lockfile are installed. Do not merge using a local tarball or bypass a dependency/build check.

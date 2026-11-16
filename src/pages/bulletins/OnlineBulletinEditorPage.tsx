@@ -1,10 +1,8 @@
 import {simplifiedDraftRetryKind} from './simplified-draft-retry'
 import {usePublicationJourneyCopy} from './publication-journey-copy'
-import {PublicationJourneyPanel} from './PublicationJourneyPanel'
+import {OnlinePublicationStatus} from './OnlinePublicationStatus'
 import {usePublicationControlsCopy} from './publication-controls-copy'
-import {BulletinDurableProgress} from './BulletinDurableProgress'
 import {acceptBulletinSnapshot} from './bulletin-durable-progress'
-import {BulletinPublicationDisposition} from './BulletinPublicationDisposition'
 import {QualifiedPublicationRecovery} from './QualifiedPublicationRecovery'
 import {AlertDialog,Button,Dialog,Drawer,StatusBadge,Tabs,bulletinBlocks} from '@hallelujahhomechurch/ui'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
@@ -25,7 +23,6 @@ import {ThreeWayCompare} from './ThreeWayCompare'
 import {PublicationDialog} from './PublicationDialog'
 import {SimplifiedDraftControls} from './SimplifiedDraftControls'
 import {OnlineBulletinOverview} from './OnlineBulletinOverview'
-import {BulletinProductionProgress} from './BulletinProductionProgress'
 import {activeBulletinJob,bulletinProductionPending,bulletinProductionFailed,editableComponents,canConfirm,reviewAction,reviewKey,uniqueIssues,compareRecoveredComponents,mergeRecoveredComponents,withSourceEvidence,reviewIssueLocation,type Component,type ReviewIssue} from './online-content'
 import {automaticPublicationGate,acceptsPublicationSnapshot} from './bulletin-publication-gate'
 import {useOnlineCopy} from './online-copy'
@@ -354,7 +351,6 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     })
   }}><Send size={16} aria-hidden="true"/>{advancedPublication?c.manualTakeover:state?.publishedRevision?c.publishCorrection:c.publish}</Button>)
   return <section className="online-editor page-stack" ref={root}>
-    {gate&&<p role="status" className="online-workflow-notice">{gate==='attention'?c.publicationAttention:gate==='automatic'?c.publicationAutomatic:c.publicationChecking}</p>}
     <div className="online-editor-chrome">
     <header className="online-editor-header editor-page-header"><Link className="online-back-link" aria-label={c.backToIssue} to={`/content/bulletins/${issueId}`}><ArrowLeft size={20} aria-hidden="true"/></Link><div className="online-editor-title"><h1>{state?.canonicalMetadata.title??c.title}</h1><p>{state?.canonicalMetadata.issueNumber} · {state?.canonicalMetadata.date} · {derived?c.simplified:c.title}</p></div><div className="online-header-actions">
       <span role="status">{!state?(error?c.loadError:c.loading):busy?c.working:extractionBlocked?c.extractionBlocked:dirty||comparisonDirty?c.dirty:automaticFailure?c.automaticStopped:state.layout?.status==='failed'?c.layoutFailed:showProcessing&&!processingJob?c.automaticProcessing:processingJob?statusLabel(processingJob.status):!local?statusLabel(state.draftStatus):c.saved}</span>
@@ -365,11 +361,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     {local&&state&&<div className="online-toolbar"><StatusBadge>{statusLabel(state.draftStatus)}</StatusBadge>{issues.length>0&&<Button size="sm" variant="ghost" onPress={()=>setMode('review')}>{pendingIssueCount?c.reviewSummary:c.reviewHistory} · {pendingIssueCount||issues.length}</Button>}<div className="online-toolbar-actions">{!derived&&<Button size="sm" variant="ghost" onPress={()=>void loadHistory()}><History size={16} aria-hidden="true"/>{c.history}</Button>}{canPublish&&state.publishedRevision!==null&&<Button size="sm" variant="ghost" isDisabled={busy||dirty} onPress={()=>setPublication('unpublish')}>{c.unpublish}</Button>}</div></div>}
     </div>
     {state&&<>
-      <BulletinPublicationDisposition state={state}/>
-      {!derived&&canPublish&&state.capabilities?.qualifiedDraftRecovery===true&&(historical||localComparison)&&<p role="status">{controlsCopy.recoveryCurrentOnly}</p>}
-      {derived&&<PublicationJourneyPanel state={state} refreshError={publicationRefreshError} onSourceObservation={setObservedSource} showRecovery={advancedOpen} disabled={busy||dirty||Boolean(recovery)||comparisonDirty||Boolean(historical)||Boolean(localComparison)} onRefresh={()=>{setTrackingPublication(true);setPollRetry(value=>value+1)}}/>}
+      <OnlinePublicationStatus refreshError={publicationRefreshError} state={state} onSourceObservation={setObservedSource} advanced={advancedOpen} disabled={busy||dirty||Boolean(recovery)||comparisonDirty||Boolean(historical)||Boolean(localComparison)} onRefresh={()=>{setPollRetry(v=>v+1);setTrackingPublication(true)}}/>
+      {advancedOpen&&!derived&&canPublish&&state.capabilities?.qualifiedDraftRecovery===true&&(historical||localComparison)&&<p role="status">{controlsCopy.recoveryCurrentOnly}</p>}
       {!derived&&canPublish&&<QualifiedPublicationRecovery showNewOperation={advancedOpen} canPublish={canPublish} accountId={accountId} state={state} api={api} disabled={busy||dirty||Boolean(recovery)||comparisonDirty||Boolean(historical)||Boolean(localComparison)} onRefresh={()=>{setPollRetry(value=>value+1);setTrackingPublication(true)}} onReview={()=>setMode('review')}/>}
-      {state.production?<BulletinDurableProgress state={state}/>:<BulletinProductionProgress publishing={derived?knownWorkPending:trackingPublication} state={state} dirty={dirty} comparisonPending={comparisonDirty||Boolean(localComparison)||Boolean(state.incomingRevision)} reviewHint={mode==='edit'?reviewStatus:''}/>}
     </>}
     {local&&!derived&&<details className="online-advanced" onToggle={event=>setAdvancedOpen(event.currentTarget.open)}><summary>{c.advancedHandling}</summary><div className="online-toolbar-actions">{!automaticUi&&extractButton}{!historical&&<Button variant="outline" isDisabled={!canWrite||busy||dirty||needsPolling||Boolean(state?.incomingRevision)||Boolean(recovery)||comparisonDirty} onPress={()=>setSourceRepair({page:sourcePageRequest?.page??2})}>{c.sourceRepair}</Button>}</div></details>}
     {sourceRepair&&state&&<SourceRepairDialog key={`${state.documentId}:${sourceRepair.page}:${sourceRepair.kind}`} state={state} {...sourceRepair} onClose={()=>setSourceRepair(null)} onSourcePage={(page,online)=>setSourcePageRequest({page,...(online?{view:'online' as const}:{})})} onRepair={async input=>{

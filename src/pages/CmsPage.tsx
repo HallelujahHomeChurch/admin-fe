@@ -1,3 +1,6 @@
+import {bulletinChecksum,validBulletinPDF} from './bulletins/bulletin-file'
+import {writePendingUpload,clearPendingUpload,type PendingBulletinUpload} from './bulletins/pending-bulletin-upload'
+import {bulletinDeleteError} from './bulletins/bulletin-deletion'
 import { AlertDialog, Button, DataTableFrame, DatePicker, Form, Input, Label, Modal, PaginationBar, Select, SortableColumnHeader, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus, ScanSearch, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -18,7 +21,7 @@ type BulletinSort = 'issueNumber' | 'date' | 'title' | 'languages' | 'status' | 
 
 export function CmsPage() {
   const { cmsApi, profile } = useAuth()
-  const { messages } = useLocale()
+  const { messages, locale } = useLocale()
   const toast = useToast()
   const navigate = useNavigate()
   const canWrite = hasPermission(profile, 'cms:bulletins:write')
@@ -40,12 +43,18 @@ export function CmsPage() {
   const [isCreateOpen, setCreateOpen] = useState(false)
   const [issueDate, setIssueDate] = useState<string | null>(null)
   const [issueNumber, setIssueNumber] = useState('')
+  const [pdf,setPdf]=useState<File|null>(null)
+  const [title,setTitle]=useState('')
+  const [automatic,setAutomatic]=useState(true)
+  const creationKey=useRef(crypto.randomUUID())
+  const [createdDraft,setCreatedDraft]=useState<BulletinIssue|null>(null)
+  const [retryAttachment,setRetryAttachment]=useState<PendingBulletinUpload|null>(null)
   const [isSaving, setSaving] = useState(false)
   const [learningBusy,setLearningBusy]=useState(false)
-  const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(isCreateOpen && (issueDate !== null || issueNumber !== ''),learningBusy)
+  const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(isCreateOpen && (issueDate !== null || issueNumber !== '' || pdf!==null || title!==''),learningBusy||isSaving)
   function closeCreate() {
     if (isSaving) return
-    confirmDiscard(() => { setCreateOpen(false); setIssueDate(null); setIssueNumber('') })
+    confirmDiscard(() => { setCreateOpen(false); setIssueDate(null); setIssueNumber('');setPdf(null);setTitle('');setCreatedDraft(null);setRetryAttachment(null);creationKey.current=crypto.randomUUID() })
   }
   const requestSequence = useRef(0)
   const updateSearchParams = useCallback((updates: { page?: number; pageSize?: number; status?: string; sort?: BulletinSort; direction?: 'asc' | 'desc' }) => {
@@ -81,16 +90,43 @@ export function CmsPage() {
   async function createIssue(event: React.FormEvent) {
     event.preventDefault()
     const number = Number(issueNumber)
-    if (!canWrite || !issueDate || !Number.isInteger(number) || number < 1) return
+    if (!canWrite || isSaving || !issueDate || !Number.isInteger(number) || number < 1 || number>=1739&&!pdf) return
+    if(pdf&&!validBulletinPDF(pdf)){setError(messages.pdfValidationError);return}
     setSaving(true)
+    let created:BulletinIssue|undefined
+    let pending:PendingBulletinUpload|undefined
+    let attachmentSent=false
     try {
-      const created = await cmsApi.createBulletin(number, issueDate, crypto.randomUUID())
+      setError(null)
+      created = createdDraft??await cmsApi.createBulletin(number, issueDate, creationKey.current)
+      setCreatedDraft(created)
+      if(retryAttachment){
+        pending=retryAttachment;attachmentSent=true
+        setRetryAttachment(pending)
+        await cmsApi.completeBulletinUpload(pending.issueId,pending.assetId,pending.version,pending.input,AbortSignal.timeout(15_000))
+      }else if(pdf){
+        const input={series:'general' as const,locale:'zh-Hant' as const,title:title.trim()||`${issueDate} 週報`,subtitle:'',fileName:pdf.name,mimeType:'application/pdf' as const,sizeBytes:pdf.size,checksumSha256:await bulletinChecksum(pdf),autoPublish:number>=1739&&automatic&&hasPermission(profile,'cms:bulletins:publish'),notifySubscribers:false}
+        const upload=await cmsApi.createBulletinUpload(created.id,{series:input.series,locale:input.locale,fileName:pdf.name,mimeType:input.mimeType,sizeBytes:pdf.size},crypto.randomUUID(),AbortSignal.timeout(15_000))
+        await cmsApi.uploadFile(upload.uploadTarget,pdf,AbortSignal.timeout(120_000))
+        pending={accountId:profile?.id??'',issueId:created.id,assetId:upload.asset.id,version:created.version,input}
+        if(input.autoPublish&&!writePendingUpload(pending))throw new Error('request persistence unavailable')
+        attachmentSent=true
+        setRetryAttachment(pending)
+        await cmsApi.completeBulletinUpload(created.id,upload.asset.id,created.version,input,AbortSignal.timeout(15_000))
+        clearPendingUpload(pending)
+      }
       setCreateOpen(false)
       setIssueDate(null)
       setIssueNumber('')
-      allowNavigation(() => navigate(`/content/bulletins/${created.id}`))
+      const id=created.id
+      setPdf(null);setTitle('');setCreatedDraft(null);setRetryAttachment(null);creationKey.current=crypto.randomUUID()
+      allowNavigation(() => navigate(`/content/bulletins/${id}`))
     } catch {
-      toast.add({ message: messages.createIssueError, tone: 'danger' })
+      if(created){
+        const id=created.id
+        if(attachmentSent&&pending?.input.autoPublish)allowNavigation(()=>navigate(`/content/bulletins/${id}`))
+        else setError(locale==='en'?'Upload not completed. Your details are kept here; please retry.':'上傳尚未完成，已保留填寫內容，請重試。')
+      }else toast.add({ message: messages.createIssueError, tone: 'danger' })
     } finally {
       setSaving(false)
     }
@@ -103,8 +139,8 @@ export function CmsPage() {
       setIssues((current) => current.filter((value) => value.id !== issue.id))
       setTotal((current) => Math.max(0, current - 1))
       toast.add({ message: messages.issueDeleted, tone: 'success' })
-    } catch {
-      toast.add({ message: messages.deleteIssueError, tone: 'danger' })
+    } catch (error) {
+      toast.add({ message: bulletinDeleteError(error,locale), tone: 'danger' })
     }
   }
 
@@ -117,14 +153,14 @@ export function CmsPage() {
         <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...bulletinStatuses.map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })} />
         <Select label={messages.rowsPerPage} hideLabel items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))} selectedKey={String(pageSize)} onSelectionChange={(key) => updateSearchParams({ pageSize: Number(key), page: 1 })} />
       </div><div className="toolbar-actions"><BulletinLearningRules onBusyChange={setLearningBusy}/>{canInvestigate ? <Button aria-label={messages.investigate} className="mobile-icon-action" variant="secondary" onPress={() => navigate('/content/bulletins/investigations')}><ScanSearch size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.investigate}</span></Button> : null}{canWrite ? <Button aria-label={messages.createIssue} className="mobile-icon-action" onPress={() => setCreateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}</div></div>
-      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
+      {error && !isCreateOpen ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
       <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.issues}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
         <table className="data-table" aria-busy={isLoading}><thead><tr><SortableColumnHeader direction={sort === 'issueNumber' ? direction : undefined} onSort={() => changeSort('issueNumber', 'desc')}>{messages.issueNumber}</SortableColumnHeader><SortableColumnHeader direction={sort === 'date' ? direction : undefined} onSort={() => changeSort('date', 'desc')}>{messages.date}</SortableColumnHeader><SortableColumnHeader direction={sort === 'title' ? direction : undefined} onSort={() => changeSort('title')}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort === 'languages' ? direction : undefined} onSort={() => changeSort('languages', 'desc')}>{messages.languages}</SortableColumnHeader><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updated' ? direction : undefined} onSort={() => changeSort('updated', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead><tbody>
-          {issues.map((issue) => { const title = issue.versions.find((version) => version.series === 'general' && version.locale === 'zh-Hant')?.title ?? issue.versions.find((version) => version.series === 'children' && version.locale === 'zh-Hant')?.title ?? ''; const hasLegacyEditions = issue.versions.some((version) => !isBulletinEdition(version)); const generalCount = issue.versions.filter((version) => isBulletinEdition(version) && version.series === 'general').length; const childrenCount = issue.versions.filter((version) => isBulletinEdition(version) && version.series === 'children').length; const canDelete = canWrite && !hasLegacyEditions && !issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status); return <tr key={issue.id}><td><strong>{issue.issueNumber ?? messages.none}</strong></td><td>{issue.issueDate}</td><td data-column-kind="primary">{title}</td><td>{messages.generalBulletin} {generalCount}/3 · {messages.childrenBulletin} {childrenCount}/2{hasLegacyEditions ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}</td><td><IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /></td><td>{issue.updatedAt.slice(0, 10)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteIssue(issue)} /> : null}</div></td></tr> })}
+          {issues.map((issue) => { const title = issue.versions.find((version) => version.series === 'general' && version.locale === 'zh-Hant')?.title ?? issue.versions.find((version) => version.series === 'children' && version.locale === 'zh-Hant')?.title ?? ''; const hasLegacyEditions = issue.versions.some((version) => !isBulletinEdition(version)); const generalCount = issue.versions.filter((version) => isBulletinEdition(version) && version.series === 'general').length; const childrenCount = issue.versions.filter((version) => isBulletinEdition(version) && version.series === 'children').length; const canDelete = canWrite && !hasLegacyEditions && (issue.deletion?.allowed ?? (!issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status))); return <tr key={issue.id}><td><strong>{issue.issueNumber ?? messages.none}</strong></td><td>{issue.issueDate}</td><td data-column-kind="primary">{title}</td><td>{messages.generalBulletin} {generalCount}/3 · {messages.childrenBulletin} {childrenCount}/2{hasLegacyEditions ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}</td><td><IssueStatus status={issue.status} label={issue.publicationOutcome?.status==='preparing'?(locale==='en'?'Preparing':'製作中'):issue.publicationOutcome?.status==='needs_attention'?(locale==='en'?'Needs attention':'需要處理'):issue.publicationOutcome?.status==='published'?messages.publishedStatus:issue.publicationOutcome?.status==='withdrawn'?messages.unpublishedStatus:bulletinStatusLabel(issue.status, messages)} /></td><td>{issue.updatedAt.slice(0, 10)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteIssue(issue)} /> : null}</div></td></tr> })}
           {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.createFirstIssue}</td></tr> : null}
         </tbody></table>
       </DataTableFrame>
-      <Modal isOpen={isCreateOpen} onOpenChange={(open) => { if (open) setCreateOpen(true); else closeCreate() }}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header><Form onSubmit={(event) => void createIssue(event)}><Modal.Body className="modal-form-grid"><TextField isRequired value={issueNumber} onChange={setIssueNumber}><Label>{messages.issueNumber}</Label><Input inputMode="numeric" pattern="[0-9]*" /></TextField><DatePicker label={messages.issueDate} value={issueDate} onChange={setIssueDate} isRequired labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} /></Modal.Body><Modal.Footer className="modal-actions"><Button variant="tertiary" isDisabled={isSaving} onPress={closeCreate}>{messages.cancel}</Button><Button type="submit" isPending={isSaving} isDisabled={!issueDate || !positiveInteger(issueNumber, 0)}>{messages.create}</Button></Modal.Footer></Form></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
+      <Modal isOpen={isCreateOpen} onOpenChange={(open) => { if (open) setCreateOpen(true); else closeCreate() }}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header><Form onSubmit={(event) => void createIssue(event)}><Modal.Body className="modal-form-grid"><TextField isRequired isDisabled={isSaving||Boolean(createdDraft)} value={issueNumber} onChange={setIssueNumber}><Label>{messages.issueNumber}</Label><Input inputMode="numeric" pattern="[0-9]*" /></TextField><DatePicker label={messages.issueDate} isDisabled={isSaving||Boolean(createdDraft)} value={issueDate} onChange={setIssueDate} isRequired labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} /><label className="content-field"><span>{messages.pdfFile}</span><input type="file" accept="application/pdf,.pdf" disabled={isSaving||Boolean(retryAttachment)} aria-required={Number(issueNumber)>=1739} onChange={event=>setPdf(event.target.files?.[0]??null)}/></label>{Number(issueNumber)>=1739&&hasPermission(profile,'cms:bulletins:publish')&&<label className="content-checkbox"><input type="checkbox" checked={automatic} disabled={isSaving||Boolean(retryAttachment)} onChange={event=>setAutomatic(event.target.checked)}/>{locale==='en'?'Publish automatically':'自動發布'}</label>}<details><summary>{locale==='en'?'Custom title (optional)':'自訂標題（選填）'}</summary><TextField value={title} onChange={setTitle} isDisabled={isSaving||Boolean(retryAttachment)}><Label>{messages.title}</Label><Input maxLength={200}/></TextField></details>{error&&<p role="alert">{error}</p>}</Modal.Body><Modal.Footer className="modal-actions"><Button variant="tertiary" isDisabled={isSaving} onPress={closeCreate}>{messages.cancel}</Button><Button type="submit" isPending={isSaving} isDisabled={!issueDate || !positiveInteger(issueNumber, 0)||Number(issueNumber)>=1739&&!pdf}>{pdf?messages.upload:messages.create}</Button></Modal.Footer></Form></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
     </section>
   )
 }

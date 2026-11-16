@@ -10,6 +10,7 @@ import {
   type BulletinWatermarkInvestigationRow,
   type BulletinIssue,
   type BulletinPublishOptions,
+  type BulletinPublicationUpdateInput,
   type BulletinEdition,
   type BulletinLocale,
   type BulletinSeries,
@@ -316,6 +317,10 @@ export class CmsApi {
 
   getBulletin(id: string, signal?: AbortSignal) {
     return this.client.getAdminBulletin(id, signal)
+  }
+
+  updateBulletinPublication(id: string, version: number, input: BulletinPublicationUpdateInput, key: string, signal?: AbortSignal) {
+    return this.client.updateBulletinPublication(id, version, input, key, signal)
   }
 
   updateBulletin(id: string, version: number, issueNumber: number, issueDate: string) {
