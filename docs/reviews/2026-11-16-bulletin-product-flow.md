@@ -83,3 +83,20 @@ Three additional read-only consultant rounds reviewed upload receipt timing, ret
 Acceptance then exposed two further issues: background-created Simplified metadata caused a false unsaved-changes guard, and the paired PDF/online withdrawal left an already published Simplified reader available. Two independent read-only consultant rounds reviewed the field reconciliation and transaction/late-worker boundaries (eleven rounds total). Field reconciliation now preserves only actual local edits; the paired withdrawal explicitly includes both online languages. Regression coverage includes clear/edited titles, edited issue number, untouched date and subtitle updates, target-audit rollback including PDF state, and a claimed Simplified worker arriving after withdrawal.
 
 The test issue was fully withdrawn through existing authorized controls while these last fixes await required CI and release; both reader URLs reject reading, and the PDF listing no longer contains 990002. Published history is retained. This checkpoint does not claim the final paired-withdrawal implementation has passed production acceptance yet.
+
+
+## Final functional production acceptance
+
+CMS #31 merged `9b0fb866a0d142f5c941089007fde0482baa339d`; Production Release 43854479009 succeeded, API revision `hhc-web-api--0000334`, with API/extractor at the same release. Admin #327 merged `0d911b493af40303c3782eb32fe5511c6659c75f`; Production Release 43857364586 succeeded. All required PR checks passed before merge.
+
+The same authorized issue 990002 was uploaded again with automatic publication and notifications disabled. It completed all three outputs without manual publication. Immediately after confirmed upload, navigation to the list succeeded without a false unsaved warning; returning showed continuing server progress. After publication, the Save button remained disabled until a real local title edit. That edit triggered the leave guard; restoring the original value allowed leaving again. No title edit was saved.
+
+- Actual final PDF download: four readable pages, 625,655 bytes, SHA-256 `132728b76c4ced6b4c1ef1e873ed8ebe03692da8d8fcb528ff08f06e268b74e8`.
+- Traditional and Simplified readers: 43 paragraphs and a loaded image each; Simplified title/body conversion verified. Both mobile readable layouts and Admin measured 390px viewport / 390px document width.
+- A single paired withdrawal confirmation (both languages selected by default) removed PDF, Traditional and Simplified availability. Both reader URLs then refused reading, and the PDF list omitted 990002 while retaining 1747. The test record remains as published history. 990001 remained absent.
+- Visual inspection of the confirmation found a checkbox inheriting text-field dimensions. Reusing the existing `content-checkbox` markup fixes this last presentation issue; it does not change the verified withdrawal behavior. Its normal CI/release and deployed visual readback remain required at this checkpoint.
+
+
+## Final CI interaction follow-up
+
+Admin #328 CI 43860431847 rejected an existing recovery-panel test: its synchronous synthetic click entered the evidence-changed state. The unmodified full local suite (1,760 tests) and a temporary 202-case stress run passed, so the original cause is unconfirmed. A twelfth independent read-only consultant review identified a possible passive-effect/click timing race, but did not establish a production fault. The panel tests now await user-event clicks, matching the recovery component's existing tests; the three-read/one-write expectations remain, and the unchanged-evidence case explicitly rejects the warning. No production cancellation guard or timeout was relaxed; temporary diagnostics were removed. Required CI must pass before merge.
