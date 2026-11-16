@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom'
 import {Button,Modal} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type HhcWebClient,type OnlineBulletinRecoveryResult,type OnlineBulletinState,type OnlineBulletinRecoveryBlocker} from '@hallelujahhomechurch/hhc-web-client'
 import {useEffect,useRef,useState} from 'react'
@@ -5,13 +6,13 @@ import {usePublicationControlsCopy} from './publication-controls-copy'
 import {useRecoveryQueryCopy} from './publication-recovery-query-copy'
 import {acceptBulletinSnapshot} from './bulletin-durable-progress'
 import {canCapturePublicationRecovery,capturePublicationRecovery,clearPublicationRecovery,publicationRecoveryScope,publicationRecoveryViewScope,readPublicationRecovery,recoveryBelongsToActorIssue,recoveryMatchesSource,recoveryReceiptMatches,storePublicationRecovery,type PendingPublicationRecovery} from './publication-recovery'
-type RecoveryProps={accountId:string;state:OnlineBulletinState;canPublish:boolean;api:Pick<HhcWebClient,'recoverOnlineBulletinPublication'|'getOnlineBulletinState'>;showNewOperation?:boolean;disabled?:boolean;onRefresh:()=>void;onReview?:()=>void}
+type RecoveryProps={actionContainer?:HTMLElement|null;accountId:string;state:OnlineBulletinState;canPublish:boolean;api:Pick<HhcWebClient,'recoverOnlineBulletinPublication'|'getOnlineBulletinState'>;showNewOperation?:boolean;disabled?:boolean;onRefresh:()=>void;onReview?:()=>void}
 export function QualifiedPublicationRecovery(props:RecoveryProps){
  const {accountId,state}=props
  const scope=JSON.stringify([accountId,publicationRecoveryViewScope(state),props.canPublish===true,state.capabilities?.qualifiedDraftRecovery===true])
  return <Recovery key={scope} {...props}/>
 }
-function Recovery({accountId,state,canPublish,api,showNewOperation=false,disabled=false,onRefresh,onReview}:RecoveryProps){
+function Recovery({actionContainer,accountId,state,canPublish,api,showNewOperation=false,disabled=false,onRefresh,onReview}:RecoveryProps){
  const c=usePublicationControlsCopy()
  const q=useRecoveryQueryCopy()
  const [pending,setPending]=useState(()=>readPublicationRecovery(accountId,state.issueId))
@@ -71,9 +72,10 @@ function Recovery({accountId,state,canPublish,api,showNewOperation=false,disable
    else setMessage('recoveryUnknown')
   }finally{lock.current=false;if(mounted.current)setBusy(false)}
  }
+ const newAction=(<Button size="sm" variant="outline" isDisabled={disabled||busy||blockers.length>0} onPress={()=>setCapture(capturePublicationRecovery(accountId,state))}>{c.recoveryAction}</Button>)
  if(!enabled&&!pending)return null
  return <section className="cms-file-status-hint" aria-label={c.recoveryTitle}>
-  {pending==='invalid'?<p role="status">{q.invalidRequest}</p>:pending&&owned?<><p role="status">{!enabled?c.recoveryDenied:message?c[message]:matches?c.recoveryUnknown:c.recoveryScopeChanged}</p><p>{q.originalHint}</p>{enabled&&<Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void submit(pending,true)}>{q.confirmOriginal}</Button>}</>:pending?<p role="status">{c.recoveryDenied}</p>:enabled&&canStartNew&&<Button size="sm" variant="outline" isDisabled={disabled||busy||blockers.length>0} onPress={()=>setCapture(capturePublicationRecovery(accountId,state))}>{c.recoveryAction}</Button>}
+  {pending==='invalid'?<p role="status">{q.invalidRequest}</p>:pending&&owned?<><p role="status">{!enabled?c.recoveryDenied:message?c[message]:matches?c.recoveryUnknown:c.recoveryScopeChanged}</p><p>{q.originalHint}</p>{enabled&&<Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void submit(pending,true)}>{q.confirmOriginal}</Button>}</>:pending?<p role="status">{c.recoveryDenied}</p>:enabled&&canStartNew&&(actionContainer?createPortal(newAction,actionContainer):newAction)}
   {message&&!pending&&<p role="status">{c[message]}</p>}
   {blockers.length>0&&<ul>{blockers.map(blocker=><li key={blocker}>{c[blocker]??c.recoveryBlocked}</li>)}</ul>}
   {refreshing&&<p role="status">{q.refreshingCurrent}</p>}

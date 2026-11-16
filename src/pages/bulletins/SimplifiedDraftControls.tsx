@@ -15,7 +15,7 @@ import {ReviewIssueList} from './ReviewIssueList'
 
 const pending=simplifiedPublicationPending
 
-export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourcePage}:{state:OnlineBulletinState;disabled:boolean;onQueue:(target:OnlineBulletinState|null)=>Promise<unknown>;onSelect?:(id:string,sentenceId?:string,blockId?:string)=>void;onSourcePage?:(page:number)=>void}) {
+export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourcePage,compact=false}:{compact?:boolean;state:OnlineBulletinState;disabled:boolean;onQueue:(target:OnlineBulletinState|null)=>Promise<unknown>;onSelect?:(id:string,sentenceId?:string,blockId?:string)=>void;onSourcePage?:(page:number)=>void}) {
   const {cmsApi,profile}=useAuth(),c=useOnlineCopy(),j=usePublicationJourneyCopy(),label=usePublicationJourneyLabels()
   const get=useCallback((selector:Parameters<typeof cmsApi.onlineBulletins.getOnlineBulletinState>[0],signal?:AbortSignal)=>cmsApi.onlineBulletins.getOnlineBulletinState(selector,signal),[cmsApi.onlineBulletins])
   const {target,loaded,error,timedOut,refresh}=usePublicationPeer(profile?.id??'',state,get)
@@ -42,6 +42,13 @@ export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourc
   const conversionWorking=['queued','converting','validating'].includes(target?.conversion?.status??'')||['queued','validating'].includes(target?.layout?.status??'')
   const status=!loaded?c.loading:!sourceReady?c.waitingTraditional:conversionWorking?c.converting:release?(releaseCurrent?['pending','processing'].includes(release.status)?c.awaitingPublication:`${j.currentOperation}: ${label(release.status)}`:release.sourceCurrent===false?j.historicalOperation:j.publicationUnknown):failed?j.legacyConversionFailure:layoutFailed?j.legacyLayoutFailure:currentPublished?c.published:target?.local&&target.layout?.status==='ready'?j.savedDraftUnknown:j.publicationUnknown
 
+  const sourceConfirmation=(<Modal isOpen={Boolean(confirmSource)} onOpenChange={open=>{if(!open)setConfirmSource(null)}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{compact?c.updateSimplified:j.newSource}</Modal.Heading></Modal.Header><Modal.Body><p>{compact?c.syncSimplifiedHint:j.newSourceHint}</p>{!compact&&<p>{j.source}: v{confirmSource?.sourceRevision}</p>}</Modal.Body><Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{j.cancel}</Button><Button isDisabled={disabled||working||!loaded||error} onPress={()=>confirmSource&&void queue(confirmSource)}>{j.confirmGeneration}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>)
+  if(compact)return <>
+    {error?<Button size="sm" variant="outline" onPress={refresh}>{c.conversionLoadError} · {j.refresh}</Button>:(retryKind||newSourceRequired)&&<Button size="sm" variant="outline" isDisabled={!loaded||disabled||working||pending(target,state)||!sourceReady} onPress={()=>newSourceRequired?setConfirmSource({scope:generationScope,target,sourceRevision:state.publishedRevision!}):void queue()}>{newSourceRequired?c.updateSimplified:retryKind==='layout'?c.retryLayout:c.retryConversion}</Button>}
+    {queueError&&<p role="alert">{c.conversionRetryError}</p>}
+    {sourceConfirmation}
+  </>
+
   return <section className="online-conversion" aria-label={c.simplified}>
     <PublicationJourneySummary traditional={state} simplified={target} refreshError={error}/>
     <dl className="online-language-status"><div><dt>{c.traditional}</dt><dd>{sourceReady?<>{c.published} · v{state.publishedRevision}</>:c.waitingTraditional}</dd></div><div><dt>{c.simplified}</dt><dd>{!loaded||error?c.loading:currentPublished?<>{c.published} · v{target?.publishedRevision}</>:c.languageIncomplete}</dd></div></dl>
@@ -56,7 +63,7 @@ export function SimplifiedDraftControls({state,disabled,onQueue,onSelect,onSourc
     {retryKind&&releaseCurrent&&<p>{j.retryPlanHint}</p>}
     {failed&&!target.derivation?.stale&&state.local&&target.derivation?.sourceRevision===state.local.revision&&Boolean(target.conversion?.reviewIssues?.length)&&<ReviewIssueList issues={target.conversion!.reviewIssues!} document={state.local.document} accepted={new Set()} onAccept={()=>{}} onSelect={disabled?undefined:onSelect} onSourcePage={disabled?undefined:onSourcePage} disabled/>}
     {target&&profile?.id&&hasPermission(profile,'cms:bulletins:publish')&&<>{target.capabilities?.simplifiedPublicationRecovery===true&&<details onToggle={event=>setAdvanced(event.currentTarget.open)}><summary>{c.advancedHandling}</summary><p>{j.recoverHint}</p></details>}<QualifiedSimplifiedPublicationRecovery accountId={profile.id} state={target} source={state} canPublish={hasPermission(profile,'cms:bulletins:publish')} showNewOperation={advanced} disabled={disabled||working||error} api={cmsApi.onlineBulletins} onRefresh={refresh}/></>}
-    <Modal isOpen={Boolean(confirmSource)} onOpenChange={open=>{if(!open)setConfirmSource(null)}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{j.newSource}</Modal.Heading></Modal.Header><Modal.Body><p>{j.newSourceHint}</p><p>{j.source}: v{confirmSource?.sourceRevision}</p></Modal.Body><Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{j.cancel}</Button><Button isDisabled={disabled||working||!loaded||error} onPress={()=>confirmSource&&void queue(confirmSource)}>{j.confirmGeneration}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
+    {sourceConfirmation}
     {target?.documentId&&<Link to={`/content/bulletins/${state.issueId}/online/general/zh-Hans`}>{c.openSimplified}</Link>}
   </section>
 }

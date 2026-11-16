@@ -110,6 +110,32 @@ describe('weekly bulletin routes', () => {
     } as never)
   })
 
+  it('shows three general PDFs, folds only children, and keeps publication beside Save',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1748,publicationOutcome:{status:'draft',nextAction:'publish',availability:channels,current:channels}})
+    renderDetail()
+    const publish=await screen.findByRole('button',{name:'Publish bulletin'})
+    expect(publish.closest('.editor-header-actions')).toBe(screen.getByRole('button',{name:'Save draft'}).closest('.editor-header-actions'))
+    const general=(await screen.findByRole('heading',{name:'General bulletin'})).closest('.cms-locale-list')!
+    expect(general.querySelectorAll('.cms-locale-row')).toHaveLength(3)
+    expect(screen.queryByRole('heading',{name:"Children's bulletin"})).not.toBeInTheDocument()
+    expect(document.querySelector('.bulletin-publication-channels')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'Other PDF editions'}))
+    expect(screen.getByRole('heading',{name:"Children's bulletin"})).toBeVisible()
+    expect(general.querySelectorAll('.cms-locale-row')).toHaveLength(3)
+  })
+
+  it('shows an existing public issue as published and refuses the old server draft action',async()=>{
+    const channels={pdf:true,traditional:true,simplified:true}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,versions:[{...issue.versions[0],status:'published'}],publicationOutcome:{status:'draft',nextAction:'publish',availability:channels,current:{...channels,traditional:false}}})
+    renderDetail()
+    expect(await screen.findByText('Published')).toBeVisible()
+    expect(screen.queryByRole('button',{name:'Publish bulletin'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Publish changes'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading',{name:'Draft'})).not.toBeInTheDocument()
+    expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
+  })
+
   it('creates and uploads from one form without a second publish action',async()=>{
     cmsApi.createBulletin.mockResolvedValue({...issue,issueNumber:1748,versions:[]})
     const router=createMemoryRouter([
@@ -168,7 +194,7 @@ describe('weekly bulletin routes', () => {
     expect(signal.aborted).toBe(false)
     expect(sessionStorage.length).toBe(1)
     await act(async()=>finish({...current,version:3,publicationOutcome:{commandToken:'a'.repeat(64),status:'published',availability:{pdf:true,traditional:true,simplified:true},current:{pdf:true,traditional:true,simplified:true}}}))
-    expect(await screen.findByRole('heading',{name:'Published'})).toBeVisible()
+    expect(await screen.findByText('Published')).toBeVisible()
     expect(sessionStorage.length).toBe(0)
   })
 
@@ -252,12 +278,12 @@ describe('weekly bulletin routes', () => {
     cmsApi.updateBulletinPublication.mockImplementation(()=>new Promise(()=>{}))
     renderDetail()
     await userEvent.click(await screen.findByRole('button',{name:'Publish bulletin'}))
-    expect(await screen.findByRole('heading',{name:'Submitting your request'})).toBeVisible()
+    expect(await screen.findByText('Submitting your request. Please wait for confirmation.')).toBeVisible()
     expect(screen.queryByText('You can leave this page.')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button',{name:'Back'}))
     expect(await screen.findByRole('alertdialog',{name:'Request not confirmed'})).toBeVisible()
     await userEvent.click(screen.getByRole('button',{name:'Stay here'}))
-    expect(screen.getByRole('heading',{name:'Submitting your request'})).toBeVisible()
+    expect(screen.getByText('Submitting your request. Please wait for confirmation.')).toBeVisible()
     const event=new Event('beforeunload',{cancelable:true})
     window.dispatchEvent(event);expect(event.defaultPrevented).toBe(true)
   })
@@ -341,7 +367,7 @@ describe('weekly bulletin routes', () => {
     if(edit==='number'){const number=screen.getByRole('textbox',{name:'Issue number'});await userEvent.clear(number);await userEvent.type(number,'1748')}
     const available={pdf:true,traditional:true,simplified:true}
     await act(async()=>finish({...current,version:3,issueDate:'2026-07-20',versions:[{...issue.versions[0],subtitle:'Server subtitle'},{...issue.versions[0],id:'simplified',locale:'zh-Hans',title:'自动生成的标题'}],publicationOutcome:{status:'published',availability:available,current:available}}))
-    await screen.findByRole('heading',{name:'Published'})
+    await screen.findByText('Published')
     expect(title).toHaveValue(edit==='title'?'My unsaved title':edit==='clear'?'':issue.versions[0].title)
     expect(screen.getByRole('textbox',{name:'Issue number'})).toHaveValue(edit==='number'?'1748':'1747')
     expect(within(row).getAllByRole('textbox')[1]).toHaveValue('Server subtitle')
@@ -385,7 +411,7 @@ describe('weekly bulletin routes', () => {
     await userEvent.click(await screen.findByRole('button',{name:'Replace PDF'}))
     await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
     await userEvent.click(screen.getByRole('button',{name:'Upload and publish automatically'}))
-    expect(await screen.findByRole('heading',{name:'Published'},{timeout:4000})).toBeVisible()
+    expect(await screen.findByText('Published',{}, {timeout:4000})).toBeVisible()
     expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
   })
 
@@ -402,7 +428,7 @@ describe('weekly bulletin routes', () => {
     await userEvent.click(await screen.findByRole('button',{name:'Replace PDF'}))
     await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
     await userEvent.click(screen.getByRole('button',{name:'Upload and publish automatically'}))
-    expect(await screen.findByRole('heading',{name:'Checking publication status…'})).toBeVisible()
+    expect(await screen.findByText(failRead?'Unable to refresh. Showing the last confirmed status.':'Checking publication status…')).toBeVisible()
     expect(screen.getByRole('button',{name:'Other PDF editions'})).toBeVisible()
     expect(screen.queryByText(/Your PDF is attached/)).not.toBeInTheDocument()
     expect(sessionStorage.length).toBe(0)
@@ -412,7 +438,7 @@ describe('weekly bulletin routes', () => {
       expect(screen.queryByText(/Could not upload/)).not.toBeInTheDocument()
     }else{
       await act(async()=>finishRead({...receipt,publicationOutcome:{status:'preparing',availability:channels,current:channels}}))
-      expect(await screen.findByRole('heading',{name:'Preparing your bulletin'})).toBeVisible()
+      expect(await screen.findByText('Preparing your bulletin. You can leave this page.')).toBeVisible()
     }
   })
 
@@ -519,7 +545,7 @@ describe('weekly bulletin routes', () => {
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{status:'preparing',availability:channels,current:channels}})
     cmsApi.completeBulletinUpload.mockImplementation(()=>new Promise(()=>{}))
     renderDetail()
-    expect(await screen.findByRole('heading',{name:'Submitting your request'})).toBeVisible()
+    expect(await screen.findByText('Submitting your request. Please wait for confirmation.')).toBeVisible()
     expect(screen.queryByText('You can leave this page.')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button',{name:'Back'}))
     expect(await screen.findByRole('alertdialog',{name:'Request not confirmed'})).toBeVisible()
@@ -798,7 +824,7 @@ describe('weekly bulletin routes', () => {
     const channels={pdf:false,traditional:false,simplified:false}
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'preparing',availability:channels,current:channels}})
     const router=renderDetail()
-    await screen.findByRole('heading',{name:'Preparing your bulletin'})
+    await screen.findByText('Preparing your bulletin. You can leave this page.')
     await act(()=>router.navigate('/other'))
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'needs_attention',reason:'source_invalid',nextAction:'replace_source',availability:channels,current:channels}})
     await act(()=>router.navigate('/content/bulletins/issue-1'))

@@ -1,12 +1,13 @@
+import {createPortal} from 'react-dom'
 import {Button,Modal} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type HhcWebClient,type OnlineBulletinState,type OnlineBulletinSimplifiedRecoveryResult,type OnlineBulletinSimplifiedRecoveryBlocker} from '@hallelujahhomechurch/hhc-web-client'
 import {useEffect,useRef,useState} from 'react'
 import {acceptBulletinSnapshot} from './bulletin-durable-progress'
 import {qualifiedSimplifiedRecoveryInput,captureSimplifiedRecovery,readSimplifiedRecovery,storeSimplifiedRecovery,clearSimplifiedRecovery,simplifiedRecoveryMatches,simplifiedRecoveryScope,simplifiedReceiptMatches,type PendingSimplifiedRecovery} from './simplified-publication-recovery'
 import {usePublicationJourneyCopy,usePublicationJourneyLabels} from './publication-journey-copy'
-type Props={accountId:string;state:OnlineBulletinState;source?:OnlineBulletinState|null;canPublish:boolean;showNewOperation?:boolean;disabled?:boolean;api:Pick<HhcWebClient,'getOnlineBulletinState'|'recoverSimplifiedOnlineBulletinPublication'>;onRefresh:()=>void}
+type Props={actionContainer?:HTMLElement|null;accountId:string;state:OnlineBulletinState;source?:OnlineBulletinState|null;canPublish:boolean;showNewOperation?:boolean;disabled?:boolean;api:Pick<HhcWebClient,'getOnlineBulletinState'|'recoverSimplifiedOnlineBulletinPublication'>;onRefresh:()=>void}
 export function QualifiedSimplifiedPublicationRecovery(props:Props){return <Recovery key={JSON.stringify([props.accountId,props.state.issueId,props.state.series,props.state.contentLocale,props.canPublish===true])} {...props}/>}
-function Recovery({accountId,state,source,canPublish,showNewOperation=false,disabled=false,api,onRefresh}:Props){
+function Recovery({actionContainer,accountId,state,source,canPublish,showNewOperation=false,disabled=false,api,onRefresh}:Props){
  const label=usePublicationJourneyLabels(),c=usePublicationJourneyCopy(),[pending,setPending]=useState(()=>readSimplifiedRecovery(accountId,state.issueId)),[capture,setCapture]=useState<PendingSimplifiedRecovery|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState<keyof typeof c|null>(null),[receipt,setReceipt]=useState<OnlineBulletinSimplifiedRecoveryResult|null>(null),[blockers,setBlockers]=useState<readonly OnlineBulletinSimplifiedRecoveryBlocker[]>([])
  const lock=useRef(false),mounted=useRef(true),active=useRef<AbortController|null>(null)
  const scope=simplifiedRecoveryScope(state,source),scopeNow=useRef(scope);scopeNow.current=scope
@@ -50,13 +51,14 @@ function Recovery({accountId,state,source,canPublish,showNewOperation=false,disa
    else setMessage('unknownResult')
   }finally{clearTimeout(timer);lock.current=false;if(mounted.current)setBusy(false)}
  }
+ const newAction=(<Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void check()}>{c.check}</Button>)
  if(!permitted)return null
  if(!pending&&!newEnabled&&!receipt&&!message)return null
  return <section className="cms-file-status-hint simplified-publication-recovery" aria-label={c.recover}>
-  {pending==='invalid'?<p role="status">{c.invalid}</p>:pending?<><p role="status">{message?c[message]:c.unknownResult}</p><p>{c.originalHint}</p><Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void submit(pending,true)}>{c.original}</Button></>:newEnabled&&<Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void check()}>{c.check}</Button>}
+  {pending==='invalid'?<p role="status">{c.invalid}</p>:pending?<><p role="status">{message?c[message]:c.unknownResult}</p><p>{c.originalHint}</p><Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void submit(pending,true)}>{c.original}</Button></>:newEnabled&&(actionContainer?createPortal(newAction,actionContainer):newAction)}
   {busy&&<p role="status">{c.checking}</p>}{message&&!pending&&<p role="status">{c[message]}</p>}
   {blockers.length>0&&<ul>{blockers.map(b=><li key={b}>{label(b)}</li>)}</ul>}
-  <Button size="sm" variant="outline" isDisabled={busy} onPress={onRefresh}>{c.refresh}</Button>
+  {(!actionContainer||pending||message||receipt)&&<Button size="sm" variant="outline" isDisabled={busy} onPress={onRefresh}>{c.refresh}</Button>}
   <Modal isOpen={Boolean(capture)} onOpenChange={open=>{if(!open)setCapture(null)}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{c.recoverTitle}</Modal.Heading></Modal.Header><Modal.Body><p>{c.recoverHint}</p>{capture&&<p>{c.source}: v{capture.input.source.revision} · {c.simplified}: v{capture.input.revision}</p>}</Modal.Body><Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{c.cancel}</Button><Button isDisabled={!newEnabled||busy} onPress={()=>capture&&void submit(capture)}>{c.confirmRecovery}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
  </section>
 }

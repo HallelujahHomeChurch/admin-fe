@@ -377,7 +377,8 @@ export class MockCmsApi {
       const source=await this.onlineBulletins.getOnlineBulletinState({issueId:id,series:'general',contentLocale:'zh-Hant'})
       const target=await this.onlineBulletins.getOnlineBulletinState({issueId:id,series:'general',contentLocale:'zh-Hans'})
       const channels={pdf:issue.versions.some(v=>v.series==='general'&&v.locale==='zh-Hant'&&v.status==='published'),traditional:Boolean(source.publishedRevision),simplified:Boolean(target.publishedRevision)}
-      issue.publicationOutcome={commandToken:'a'.repeat(64),status:Object.values(channels).every(Boolean)?'published':source.automation?.autoPublish?'preparing':'draft',availability:channels,current:channels,...(!source.automation?.autoPublish&&!Object.values(channels).every(Boolean)&&issue.versions.some(v=>v.pdfAssetId)?{nextAction:'publish' as const}:{})}
+      const anyPublished=Object.values(channels).some(Boolean),newDraft=issue.versions.some(v=>v.series==='general'&&v.locale==='zh-Hant'&&v.status==='draft')
+      issue.publicationOutcome={commandToken:'a'.repeat(64),status:Object.values(channels).every(Boolean)?'published':source.automation?.autoPublish?'preparing':anyPublished&&!newDraft?'published':'draft',availability:channels,current:channels,...(!source.automation?.autoPublish&&(!anyPublished||newDraft)&&!Object.values(channels).every(Boolean)&&issue.versions.some(v=>v.pdfAssetId)?{nextAction:'publish' as const}:{})}
       issue.deletion=Object.values(channels).some(Boolean)?{allowed:false,reason:'published'}:{allowed:true}
     }
     return structuredClone(issue)
@@ -412,6 +413,7 @@ export class MockCmsApi {
   async updateBulletinPublication(id:string, version:number, input:BulletinPublicationUpdateInput, _key:string, _signal?:AbortSignal) {
     const issue=findBulletin(id)
     if(issue.version!==version)throw new Error('version_conflict')
+    if(input.action==='publish'&&(await this.getBulletin(id)).publicationOutcome?.nextAction!=='publish')throw new CmsApiError(409,'state_changed','No new draft to publish.')
     if(input.metadata){
       Object.assign(issue,{issueNumber:input.metadata.issueNumber,issueDate:input.metadata.issueDate})
       const source=issue.versions.find(v=>v.series==='general'&&v.locale==='zh-Hant')

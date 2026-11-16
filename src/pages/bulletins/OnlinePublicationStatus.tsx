@@ -2,14 +2,14 @@ import {QualifiedSimplifiedPublicationRecovery} from './QualifiedSimplifiedPubli
 import {hasPermission} from '../../lib/access-control'
 import {useCallback,useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
-import type {BulletinIssue,OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
+import type {BulletinIssue,OnlineBulletinState,BulletinPublicationOutcome} from '@hallelujahhomechurch/hhc-web-client'
 import {useAuth} from '../../auth/auth-context'
 import {useLocale} from '../../preferences/locale-context'
 import {startBoundedPolling} from '../../lib/bounded-polling'
 import {BulletinPublicationStatus} from './BulletinPublicationStatus'
 import {usePublicationPeer} from './use-publication-peer'
 
-export function OnlinePublicationStatus({state,onSourceObservation,advanced=false,disabled=false,onRefresh,refreshError=false}:{state:OnlineBulletinState;refreshError?:boolean;advanced?:boolean;disabled?:boolean;onRefresh?:()=>void;onSourceObservation:(value:{documentId:string;revision:number}|null)=>void}){
+export function OnlinePublicationStatus({state,onSourceObservation,advanced=false,disabled=false,onRefresh,refreshError=false,onOutcome,actionContainer,hasContextualFeedback=false}:{hasContextualFeedback?:boolean;actionContainer?:HTMLElement|null;state:OnlineBulletinState;onOutcome?:(outcome:BulletinPublicationOutcome|undefined)=>void;refreshError?:boolean;advanced?:boolean;disabled?:boolean;onRefresh?:()=>void;onSourceObservation:(value:{documentId:string;revision:number}|null)=>void}){
  const {cmsApi,profile}=useAuth(),{locale}=useLocale()
  const [issue,setIssue]=useState<BulletinIssue|null>(null),[error,setError]=useState(false)
  const get=useCallback((selector:Parameters<typeof cmsApi.onlineBulletins.getOnlineBulletinState>[0],signal?:AbortSignal)=>cmsApi.onlineBulletins.getOnlineBulletinState(selector,signal),[cmsApi.onlineBulletins])
@@ -22,5 +22,6 @@ export function OnlinePublicationStatus({state,onSourceObservation,advanced=fals
    setIssue(current=>current&&current.version>next.version?current:next);setError(false)
    return next.publicationOutcome?.status==='preparing'
  },onError:()=>setError(true),onTimeout:()=>setError(true)}),[cmsApi,state.issueId,state.canonicalVersion,state.version])
- return <>{state.contentLocale==='zh-Hans'&&profile?.id&&<QualifiedSimplifiedPublicationRecovery accountId={profile.id} state={state} source={peer.target} canPublish={hasPermission(profile,'cms:bulletins:publish')} showNewOperation={advanced} disabled={disabled||peer.error} api={cmsApi.onlineBulletins} onRefresh={()=>{peer.refresh();onRefresh?.()}}/>}<BulletinPublicationStatus issueNumber={issue?.issueNumber} outcome={issue?.publicationOutcome} refreshError={error||refreshError}/>{issue?.publicationOutcome?.status==='needs_attention'&&<Link to={`/content/bulletins/${state.issueId}`}>{locale==='en'?'Resolve publication issue':'處理發布問題'}</Link>}</>
+ useEffect(()=>{onOutcome?.(issue?.publicationOutcome)},[issue?.publicationOutcome,onOutcome])
+ return <>{state.contentLocale==='zh-Hans'&&profile?.id&&<QualifiedSimplifiedPublicationRecovery actionContainer={actionContainer} accountId={profile.id} state={state} source={peer.target} canPublish={hasPermission(profile,'cms:bulletins:publish')} showNewOperation={advanced} disabled={disabled||peer.error} api={cmsApi.onlineBulletins} onRefresh={()=>{peer.refresh();onRefresh?.()}}/>}{((!hasContextualFeedback&&(!issue||issue.publicationOutcome))||error||refreshError)&&<BulletinPublicationStatus outcome={issue?.publicationOutcome} refreshError={error||refreshError}/>}{!hasContextualFeedback&&issue?.publicationOutcome?.status==='needs_attention'&&<Link to={`/content/bulletins/${state.issueId}`}>{locale==='en'?'Resolve publication issue':'處理發布問題'}</Link>}</>
 }
