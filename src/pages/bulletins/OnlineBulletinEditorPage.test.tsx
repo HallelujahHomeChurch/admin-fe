@@ -77,6 +77,21 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByText('source_publication_changed')).not.toBeInTheDocument()
   })
 
+  it('retains an authoritative metadata error and action when online polling expires',async()=>{
+    vi.useFakeTimers()
+    try{
+      const pending={...structuredClone(state),incomingRevision:null,automation:{autoPublish:true,summary:'',changeKind:'first',update:{id:'update',status:'planning',attempts:1,errorCode:'',resultRevision:null}}}
+      api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve({...pending,contentLocale:edition.contentLocale}))
+      getBulletin.mockResolvedValue({id:'issue',version:5,publicationOutcome:{status:'needs_attention',reason:'metadata_mismatch',nextAction:'update_metadata',availability:{pdf:false,traditional:false,simplified:false},current:{pdf:false,traditional:false,simplified:false}}})
+      renderPage();await act(async()=>{})
+      expect(screen.getByText('The bulletin details do not match the PDF. Please check them.')).toBeVisible()
+      await act(()=>vi.advanceTimersByTimeAsync(15*60_000+1))
+      expect(screen.getByText('The bulletin details do not match the PDF. Please check them.')).toBeVisible()
+      expect(screen.getByRole('link',{name:'Resolve publication issue'})).toHaveAttribute('href','/content/bulletins/issue')
+      expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+    }finally{vi.useRealTimers()}
+  })
+
   it('rejects an initial state belonging to a different issue',async()=>{
     api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),issueId:'different-issue'})
     renderPage()

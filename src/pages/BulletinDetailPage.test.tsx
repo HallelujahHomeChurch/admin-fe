@@ -136,6 +136,15 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
   })
 
+  it('allows explicit restoration of a withdrawn edition while other editions remain public',async()=>{
+    const channels={pdf:true,traditional:true,simplified:false}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,versions:[{...issue.versions[0],status:'published'}],publicationOutcome:{status:'withdrawn',nextAction:'publish',availability:channels,current:channels}})
+    renderDetail()
+    expect(await screen.findByText('Published')).toBeVisible()
+    expect(screen.getByRole('button',{name:'Publish changes'})).toBeEnabled()
+    expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
+  })
+
   it('creates and uploads from one form without a second publish action',async()=>{
     cmsApi.createBulletin.mockResolvedValue({...issue,issueNumber:1748,versions:[]})
     const router=createMemoryRouter([

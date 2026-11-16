@@ -560,7 +560,7 @@ export function BulletinDetailPage() {
   const canSave = Boolean(issue && Number.isInteger(Number(issueNumber)) && Number(issueNumber) > 0 && issueDate && (metadataDirty || versionsDirty))
   const publicOutcome=awaitingOutcome?undefined:pendingUpdate&&issue?.publicationOutcome?{...issue.publicationOutcome,status:'preparing' as const}:issue?.publicationOutcome
   const sourceDraft=issue?.versions.some(v=>v.series==='general'&&v.locale==='zh-Hant'&&v.status==='draft')
-  const productAction=publicOutcome?.nextAction==='publish'&&bulletinIsPublic(publicOutcome)&&!sourceDraft?undefined:publicOutcome?.nextAction
+  const productAction=publicOutcome?.nextAction==='publish'&&publicOutcome.status!=='withdrawn'&&bulletinIsPublic(publicOutcome)&&!sourceDraft?undefined:publicOutcome?.nextAction
   const actionableOutcome=publicOutcome?{...publicOutcome,nextAction:productAction}:undefined
   const onProductAction=canWrite&&canPublish?(action:NonNullable<BulletinPublicationUpdateInput['action']>|'resume'|'replace_source'|'update_metadata'|'review')=>{if(action==='resume')updatePublication({});else if(action==='publish')updatePublication({action:'publish'});else if(action==='replace_source')openUpload({series:'general',locale:'zh-Hant'});else if(action==='update_metadata')document.querySelector<HTMLInputElement>('.bulletin-basic-fields input')?.focus();else navigate(`/content/bulletins/${issue!.id}/online/general/zh-Hant`)}:undefined
 

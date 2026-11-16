@@ -8,7 +8,7 @@
 ## Constraints and review focus
 - Preserve actual drafts, metadata corrections, partial publications, worker fencing, stored unsaved edits, comparison, review and authorization.
 - A historical failed/superseded job is not evidence of a current user-requested update.
-- Existing publication with no new source cannot gain publish authority from freshness comparison alone.
+- Existing publication with no new source cannot gain publish authority from freshness comparison alone. An explicitly withdrawn edition can be restored while other editions remain public.
 - Real new draft attached over an existing publication remains explicitly publishable as an update.
 - Do not mutate real published content during acceptance; reuse the authorized synthetic issue for upload acceptance with notifications disabled and withdraw afterward.
 - Keep private content and identifiers outside public source/test artifacts; use synthetic fixtures.
@@ -32,3 +32,7 @@ Current Ray-authorized Codex coordinator and implementer on macOS. Planning cfde
 - Independent consultant round 1 found lost stale-source Simplified regeneration and historical/current content mismatch. Both fixed with integration regressions; round 2 confirmed the source fixes and reviewed mobile screenshots. Review did not execute tests or establish live acceptance.
 - More-menu recovery actions retain their mounted reconciliation state while rendering new-operation entries inside the menu; pending operation feedback remains visible outside it.
 - Live release/acceptance is still pending. Reuse only the already-authorized synthetic bulletin; existing published issues are read-only.
+
+## Final boundary checks
+- A final consultant pass found that generic polling feedback could suppress a confirmed metadata error. Deduplication now applies only to preparing; a 15-minute polling-expiry regression retains the actionable metadata error and link.
+- Full CMS CI caught the existing partial-withdrawal restoration scenario. Explicitly withdrawn editions retain publication eligibility while stale history alone does not grant it. Keep the existing end-to-end Simplified restoration assertions unchanged and rerun them with the new eligibility regressions.
