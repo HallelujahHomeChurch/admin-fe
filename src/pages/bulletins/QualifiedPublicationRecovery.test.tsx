@@ -193,7 +193,7 @@ it('confirms an old receipt then requires a fresh same-version snapshot and a se
  expect(recover).toHaveBeenCalledTimes(2)
  await act(async()=>resolveFresh(structuredClone(current)))
  expect(await screen.findByRole('button',{name:'Publish qualified saved draft'})).toBeEnabled()
- expect(screen.getByText('10000000-0000-4000-8000-000000000001')).toBeVisible()
+ expect(screen.queryByText('10000000-0000-4000-8000-000000000001')).not.toBeInTheDocument()
  expect(sessionStorage.length).toBe(0)
  expect(recover).toHaveBeenCalledTimes(2)
  recover.mockRejectedValueOnce(new TypeError('new response lost'))

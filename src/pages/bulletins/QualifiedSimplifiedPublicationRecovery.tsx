@@ -55,8 +55,7 @@ function Recovery({accountId,state,source,canPublish,showNewOperation=false,disa
  return <section className="cms-file-status-hint simplified-publication-recovery" aria-label={c.recover}>
   {pending==='invalid'?<p role="status">{c.invalid}</p>:pending?<><p role="status">{message?c[message]:c.unknownResult}</p><p>{c.originalHint}</p><Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void submit(pending,true)}>{c.original}</Button></>:newEnabled&&<Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void check()}>{c.check}</Button>}
   {busy&&<p role="status">{c.checking}</p>}{message&&!pending&&<p role="status">{c[message]}</p>}
-  {blockers.length>0&&<ul>{blockers.map(b=><li key={b}>{label(b)} · <code>{b}</code></li>)}</ul>}
-  {receipt&&<p>{c.receipt}: <code>{receipt.receipt.id}</code> · {c.authorization}: <code>{receipt.receipt.authorizationId}</code> · <time dateTime={receipt.receipt.createdAt}>{receipt.receipt.createdAt}</time></p>}
+  {blockers.length>0&&<ul>{blockers.map(b=><li key={b}>{label(b)}</li>)}</ul>}
   <Button size="sm" variant="outline" isDisabled={busy} onPress={onRefresh}>{c.refresh}</Button>
   <Modal isOpen={Boolean(capture)} onOpenChange={open=>{if(!open)setCapture(null)}}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{c.recoverTitle}</Modal.Heading></Modal.Header><Modal.Body><p>{c.recoverHint}</p>{capture&&<p>{c.source}: v{capture.input.source.revision} · {c.simplified}: v{capture.input.revision}</p>}</Modal.Body><Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{c.cancel}</Button><Button isDisabled={!newEnabled||busy} onPress={()=>capture&&void submit(capture)}>{c.confirmRecovery}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
  </section>

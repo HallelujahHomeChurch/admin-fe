@@ -76,7 +76,6 @@ function Recovery({accountId,state,canPublish,api,showNewOperation=false,disable
   {pending==='invalid'?<p role="status">{q.invalidRequest}</p>:pending&&owned?<><p role="status">{!enabled?c.recoveryDenied:message?c[message]:matches?c.recoveryUnknown:c.recoveryScopeChanged}</p><p>{q.originalHint}</p>{enabled&&<Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void submit(pending,true)}>{q.confirmOriginal}</Button>}</>:pending?<p role="status">{c.recoveryDenied}</p>:enabled&&canStartNew&&<Button size="sm" variant="outline" isDisabled={disabled||busy||blockers.length>0} onPress={()=>setCapture(capturePublicationRecovery(accountId,state))}>{c.recoveryAction}</Button>}
   {message&&!pending&&<p role="status">{c[message]}</p>}
   {blockers.length>0&&<ul>{blockers.map(blocker=><li key={blocker}>{c[blocker]??c.recoveryBlocked}</li>)}</ul>}
-  {receipt&&<p>{q.originalReceipt}: <code>{receipt.receipt.id}</code> <time dateTime={receipt.receipt.createdAt}>{receipt.receipt.createdAt}</time></p>}
   {refreshing&&<p role="status">{q.refreshingCurrent}</p>}
   {refreshError&&<p role="status">{q.currentRefreshFailed}</p>}
   {(pending||message||blockers.length>0)&&<div className="cms-locale-actions"><Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void refreshStatus()}>{c.recoveryRefresh}</Button>{onReview&&<Button size="sm" variant="outline" isDisabled={busy} onPress={onReview}>{c.recoveryReview}</Button>}</div>}

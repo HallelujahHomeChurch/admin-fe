@@ -59,7 +59,7 @@ it('uses the keyboard confirmation action without publishing on Escape',async()=
 it('shows the exact historical receipt and creates no duplicate operation on repeated confirmation',async()=>{
  recover.mockImplementation(async(_edition,version,input,key)=>({replayed:false,receipt:{id:'44444444-4444-4444-8444-444444444444',authorizationId:'55555555-5555-4555-8555-555555555555',operationKey:key,documentId:input.targetDocumentId,canonicalVersion:input.canonicalVersion,onlineVersion:version,revision:input.revision,layoutValidationHash:input.layoutValidationHash,publicationOperationId:input.publicationOperationId,source:input.source,outcome:'published',createdAt:'2026-11-14T10:00:00Z'},publication:{documentId:input.targetDocumentId,revision:input.revision,version:version+1}}))
  show();await confirm();await screen.findByText(/original publication receipt is confirmed/)
- expect(screen.getByText('44444444-4444-4444-8444-444444444444')).toBeVisible()
+ expect(screen.queryByText('44444444-4444-4444-8444-444444444444')).not.toBeInTheDocument()
  expect(recover).toHaveBeenCalledTimes(1)
  expect(screen.queryByRole('button',{name:'Confirm previous Simplified operation result'})).not.toBeInTheDocument()
  expect(refresh).toHaveBeenCalledTimes(1)

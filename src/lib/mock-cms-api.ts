@@ -1,3 +1,4 @@
+import type {BulletinPublicationUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
 import type {BulletinPublishOptions} from '@hallelujahhomechurch/hhc-web-client'
 import {mockStudio} from './mock-studio'
 import { createMockEntitlementBatches, mockBatchMembers } from './mock-entitlement-batches'
@@ -371,7 +372,15 @@ export class MockCmsApi {
     return { data: structuredClone(filtered.slice(start, start + pageSize)), meta: { page, pageSize, total: filtered.length } }
   }
   async getBulletin(id: string) {
-    return structuredClone(findBulletin(id))
+    const issue=findBulletin(id)
+    if((issue.issueNumber??0)>=1739){
+      const source=await this.onlineBulletins.getOnlineBulletinState({issueId:id,series:'general',contentLocale:'zh-Hant'})
+      const target=await this.onlineBulletins.getOnlineBulletinState({issueId:id,series:'general',contentLocale:'zh-Hans'})
+      const channels={pdf:issue.versions.some(v=>v.series==='general'&&v.locale==='zh-Hant'&&v.status==='published'),traditional:Boolean(source.publishedRevision),simplified:Boolean(target.publishedRevision)}
+      issue.publicationOutcome={commandToken:'a'.repeat(64),status:Object.values(channels).every(Boolean)?'published':source.automation?.autoPublish?'preparing':'draft',availability:channels,current:channels,...(!source.automation?.autoPublish&&!Object.values(channels).every(Boolean)&&issue.versions.some(v=>v.pdfAssetId)?{nextAction:'publish' as const}:{})}
+      issue.deletion=Object.values(channels).some(Boolean)?{allowed:false,reason:'published'}:{allowed:true}
+    }
+    return structuredClone(issue)
   }
   async previewBulletinNotification(id: string, series: BulletinSeries): Promise<BulletinNotificationPreview> {
     const issue = findBulletin(id)
@@ -399,6 +408,21 @@ export class MockCmsApi {
     const issue: BulletinIssue = { id: `bulletin-${issueDate}`, issueNumber, issueDate, status: 'draft', version: 1, createdBy: 'admin-1', updatedBy: 'admin-1', createdAt: now, updatedAt: now, versions: [] }
     bulletins.unshift(issue)
     return structuredClone(issue)
+  }
+  async updateBulletinPublication(id:string, version:number, input:BulletinPublicationUpdateInput, _key:string, _signal?:AbortSignal) {
+    const issue=findBulletin(id)
+    if(issue.version!==version)throw new Error('version_conflict')
+    if(input.metadata){
+      Object.assign(issue,{issueNumber:input.metadata.issueNumber,issueDate:input.metadata.issueDate})
+      const source=issue.versions.find(v=>v.series==='general'&&v.locale==='zh-Hant')
+      if(source)Object.assign(source,{title:input.metadata.title,subtitle:input.metadata.subtitle})
+    }
+    issue.version++
+    const selector={issueId:id,series:'general',contentLocale:'zh-Hant'} as const
+    const state=await this.onlineBulletins.getOnlineBulletinState(selector)
+    await this.onlineBulletins.startOnlineBulletinExtraction(selector,state.version,{canonicalVersion:issue.version,retry:false,autoPublish:true,notifySubscribers:false})
+    const current=await this.getBulletin(id)
+    return {issue:current,outcome:current.publicationOutcome!}
   }
   async updateBulletin(id: string, version: number, issueNumber: number, issueDate: string) {
     const issue = findBulletin(id)

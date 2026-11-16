@@ -53,6 +53,7 @@ const cmsApi = {
   retryBulletinAssetScan: vi.fn(),
   createBulletin: vi.fn(),
   updateBulletin: vi.fn(),
+  updateBulletinPublication: vi.fn(),
   createBulletinUpload: vi.fn(),
   uploadFile: vi.fn(),
   completeBulletinUpload: vi.fn(),
@@ -107,6 +108,223 @@ describe('weekly bulletin routes', () => {
       cmsApi,
       profile: {id:'admin', permissions: ['cms:bulletins:read', 'cms:bulletins:write', 'cms:bulletins:publish'] },
     } as never)
+  })
+
+  it('creates and uploads from one form without a second publish action',async()=>{
+    cmsApi.createBulletin.mockResolvedValue({...issue,issueNumber:1748,versions:[]})
+    const router=createMemoryRouter([
+      {path:'/content/bulletins',element:<Providers><CmsPage/></Providers>},
+      {path:'/content/bulletins/:issueId',element:<h1>Upload accepted</h1>},
+    ],{initialEntries:['/content/bulletins']})
+    render(<RouterProvider router={router}/>)
+    await userEvent.click(await screen.findByRole('button',{name:'Create issue'}))
+    await userEvent.type(screen.getByLabelText('Issue number'),'1748')
+    const [month,day,year]=await screen.findAllByRole('spinbutton')
+    await userEvent.type(month!,'7');await userEvent.type(day!,'20');await userEvent.type(year!,'2026')
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['PDF'],'weekly.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload'}))
+    expect(await screen.findByRole('heading',{name:'Upload accepted'})).toBeVisible()
+    expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-2',2,expect.objectContaining({autoPublish:true,notifySubscribers:false,fileName:'weekly.pdf'}),expect.any(AbortSignal))
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('keeps manual publication available for additional PDF editions',async()=>{
+    const channels={pdf:true,traditional:true,simplified:true}
+    const child={...issue.versions[0],id:'child',series:'children',locale:'en'}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'published',availability:channels,current:channels},versions:[{...issue.versions[0],status:'published'},child]})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Other PDF editions'}))
+    expect(await screen.findByRole('button',{name:"Publish Children's bulletin English"})).toBeEnabled()
+  })
+
+  it('lets an unsuccessful metadata correction be edited and resubmitted',async()=>{
+    const channels={pdf:true,traditional:true,simplified:true}
+    const pending={issueNumber:1748,issueDate:'2026-07-13',title:'Pending title',subtitle:'Pending subtitle'}
+    const current={...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'needs_attention',reason:'metadata_mismatch',nextAction:'update_metadata',pendingMetadata:pending,availability:channels,current:channels},versions:[{...issue.versions[0],status:'published'}]}
+    cmsApi.getBulletin.mockResolvedValue(current)
+    cmsApi.updateBulletinPublication.mockResolvedValue({issue:current,outcome:current.publicationOutcome})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Check details'}))
+    const number=screen.getByRole('textbox',{name:'Issue number'})
+    expect(number).toHaveFocus();expect(number).toHaveValue('1748')
+    await userEvent.clear(number);await userEvent.type(number,'1749')
+    await userEvent.click(screen.getByRole('button',{name:'Save and update'}))
+    await waitFor(()=>expect(cmsApi.updateBulletinPublication).toHaveBeenCalledWith('issue-1',2,{commandToken:'a'.repeat(64),metadata:{...pending,issueNumber:1749}},expect.any(String),expect.any(AbortSignal)))
+  })
+
+  it('waits for a current read before releasing the pending command',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    const current={...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'needs_attention',reason:'processing_failed',nextAction:'resume',availability:channels,current:channels}}
+    cmsApi.getBulletin.mockResolvedValue(current)
+    cmsApi.updateBulletinPublication.mockResolvedValue({issue:current,outcome:current.publicationOutcome})
+    renderDetail()
+    const retry=await screen.findByRole('button',{name:'Retry update'})
+    let finish!:(value:unknown)=>void
+    cmsApi.getBulletin.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
+    await userEvent.click(retry)
+    await waitFor(()=>expect(finish).toBeTypeOf('function'))
+    const signal=cmsApi.getBulletin.mock.calls.at(-1)![1] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    expect(sessionStorage.length).toBe(1)
+    await act(async()=>finish({...current,version:3,publicationOutcome:{commandToken:'a'.repeat(64),status:'published',availability:{pdf:true,traditional:true,simplified:true},current:{pdf:true,traditional:true,simplified:true}}}))
+    expect(await screen.findByRole('heading',{name:'Published'})).toBeVisible()
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('retains the selected PDF and retries the existing draft when request storage fails',async()=>{
+    cmsApi.createBulletin.mockResolvedValue({...issue,issueNumber:1748,versions:[]})
+    const router=createMemoryRouter([
+      {path:'/content/bulletins',element:<CmsPage/>},
+      {path:'/content/bulletins/:issueId',element:<h1>Saved draft</h1>},
+    ],{initialEntries:['/content/bulletins']})
+    render(<Providers><RouterProvider router={router}/></Providers>)
+    await userEvent.click(await screen.findByRole('button',{name:'Create issue'}))
+    await userEvent.type(screen.getByLabelText('Issue number'),'1748')
+    const [month,day,year]=await screen.findAllByRole('spinbutton')
+    await userEvent.type(month!,'7');await userEvent.type(day!,'20');await userEvent.type(year!,'2026')
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['PDF'],'weekly.pdf',{type:'application/pdf'}))
+    const storage=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('full')})
+    try{
+      await userEvent.click(screen.getByRole('button',{name:'Upload'}))
+      expect(await screen.findByText('Upload not completed. Your details are kept here; please retry.')).toBeVisible()
+      expect((screen.getByLabelText('PDF file') as HTMLInputElement).files?.[0]?.name).toBe('weekly.pdf')
+      expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
+      storage.mockRestore()
+      await userEvent.click(screen.getByRole('button',{name:'Upload'}))
+      expect(await screen.findByRole('heading',{name:'Saved draft'})).toBeVisible()
+      expect(cmsApi.createBulletin).toHaveBeenCalledTimes(1)
+    }finally{storage.mockRestore()}
+  })
+
+  it('retries a draft attachment with the original file and settings after a lost reply',async()=>{
+    cmsApi.createBulletin.mockResolvedValue({...issue,issueNumber:1748,versions:[]})
+    cmsApi.completeBulletinUpload.mockRejectedValueOnce(new Error('reply lost')).mockResolvedValueOnce(issue)
+    const router=createMemoryRouter([{path:'/content/bulletins',element:<CmsPage/>},{path:'/content/bulletins/:issueId',element:<h1>Saved draft</h1>}],{initialEntries:['/content/bulletins']})
+    render(<Providers><RouterProvider router={router}/></Providers>)
+    await userEvent.click(await screen.findByRole('button',{name:'Create issue'}))
+    await userEvent.type(screen.getByLabelText('Issue number'),'1748')
+    const [month,day,year]=await screen.findAllByRole('spinbutton')
+    await userEvent.type(month!,'7');await userEvent.type(day!,'20');await userEvent.type(year!,'2026')
+    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['PDF'],'weekly.pdf',{type:'application/pdf'}))
+    await userEvent.click(screen.getByRole('checkbox',{name:'Publish automatically'}))
+    await userEvent.click(screen.getByRole('button',{name:'Upload'}))
+    expect(await screen.findByText('Upload not completed. Your details are kept here; please retry.')).toBeVisible()
+    await userEvent.click(screen.getByRole('button',{name:'Upload'}))
+    expect(await screen.findByRole('heading',{name:'Saved draft'})).toBeVisible()
+    expect(cmsApi.createBulletin).toHaveBeenCalledTimes(1)
+    expect(cmsApi.createBulletinUpload).toHaveBeenCalledTimes(1)
+    expect(cmsApi.uploadFile).toHaveBeenCalledTimes(1)
+    const [first,second]=cmsApi.completeBulletinUpload.mock.calls
+    expect(second!.slice(0,4)).toEqual(first!.slice(0,4))
+    expect(second![3].autoPublish).toBe(false)
+  })
+
+  it('publishes an explicit draft without another upload',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    const current={...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'draft',nextAction:'publish',availability:channels,current:channels}}
+    cmsApi.getBulletin.mockResolvedValue(current)
+    cmsApi.updateBulletinPublication.mockResolvedValue({issue:current,outcome:current.publicationOutcome})
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Publish bulletin'}))
+    await waitFor(()=>expect(cmsApi.updateBulletinPublication).toHaveBeenCalledWith('issue-1',2,{action:'publish',commandToken:'a'.repeat(64)},expect.any(String),expect.any(AbortSignal)))
+    expect(cmsApi.createBulletinUpload).not.toHaveBeenCalled()
+    expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it('requires saving local edits before publishing an explicit draft',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'draft',nextAction:'publish',availability:channels,current:channels}})
+    renderDetail()
+    const number=await screen.findByRole('textbox',{name:'Issue number'})
+    await userEvent.clear(number);await userEvent.type(number,'1748')
+    const publish=screen.getByRole('button',{name:'Publish bulletin'})
+    expect(publish).toBeDisabled()
+    await userEvent.click(publish)
+    expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
+    expect(number).toHaveValue('1748')
+  })
+
+  it('warns before leaving an unconfirmed publication request',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'draft',nextAction:'publish',availability:channels,current:channels}})
+    cmsApi.updateBulletinPublication.mockImplementation(()=>new Promise(()=>{}))
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Publish bulletin'}))
+    expect(await screen.findByRole('heading',{name:'Submitting your request'})).toBeVisible()
+    expect(screen.queryByText('You can leave this page.')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'Back'}))
+    expect(await screen.findByRole('alertdialog',{name:'Request not confirmed'})).toBeVisible()
+    await userEvent.click(screen.getByRole('button',{name:'Stay here'}))
+    expect(screen.getByRole('heading',{name:'Submitting your request'})).toBeVisible()
+    const event=new Event('beforeunload',{cancelable:true})
+    window.dispatchEvent(event);expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('preserves empty title and changed subtitle and asks for a title before saving',async()=>{
+    renderDetail()
+    const fields=within(await editionRow('General bulletin','繁體中文')).getAllByRole('textbox')
+    await userEvent.clear(fields[0]!);await userEvent.type(fields[1]!,'Keep this subtitle')
+    await userEvent.click(screen.getByRole('button',{name:'Save draft'}))
+    expect(await screen.findByText('Enter a title for each PDF version.')).toBeVisible()
+    expect(fields[0]).toHaveValue('');expect(fields[1]).toHaveValue('Keep this subtitle')
+    expect(cmsApi.updateBulletinVersion).not.toHaveBeenCalled()
+    expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
+  })
+
+  it.each(['draft','withdrawn'] as const)('saves %s metadata without requesting publication',async(status)=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    const current={...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status,nextAction:'publish' as const,availability:channels,current:channels}}
+    cmsApi.getBulletin.mockResolvedValue(current)
+    cmsApi.updateBulletinPublication.mockResolvedValue({issue:current,outcome:current.publicationOutcome})
+    renderDetail()
+    const number=await screen.findByRole('textbox',{name:'Issue number'})
+    await userEvent.clear(number);await userEvent.type(number,'1748')
+    await userEvent.click(screen.getByRole('button',{name:'Save draft'}))
+    await waitFor(()=>expect(cmsApi.updateBulletinPublication).toHaveBeenCalledWith('issue-1',2,{metadata:{issueNumber:1748,issueDate:issue.issueDate,title:issue.versions[0].title,subtitle:''},commandToken:'a'.repeat(64)},expect.any(String),expect.any(AbortSignal)))
+    expect(cmsApi.updateBulletin).not.toHaveBeenCalled()
+    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
+  })
+
+  it('keeps the successful version and unsaved fields when a later edition fails to save',async()=>{
+    const child={...issue.versions[0],id:'child',series:'children' as const,locale:'en' as const,title:'Child'}
+    let current={...issue,versions:[...issue.versions,child]},failed=false
+    cmsApi.getBulletin.mockImplementation(async()=>structuredClone(current))
+    cmsApi.updateBulletinVersion.mockImplementation(async(_id,edition,version,title,subtitle)=>{
+      if(version!==current.version)throw new CmsApiError(412,'version_conflict','changed')
+      if(edition.series==='children'&&!failed){failed=true;throw new Error('offline')}
+      current={...current,version:version+1,versions:current.versions.map(v=>v.series===edition.series&&v.locale===edition.locale?{...v,title,subtitle}:v)}
+      return structuredClone(current)
+    })
+    renderDetail()
+    const source=within(await editionRow('General bulletin','繁體中文')).getAllByRole('textbox')[0]!
+    const second=within(await editionRow("Children's bulletin",'English')).getAllByRole('textbox')[0]!
+    await userEvent.clear(source);await userEvent.type(source,'Changed source')
+    await userEvent.clear(second);await userEvent.type(second,'Changed child')
+    await userEvent.click(screen.getByRole('button',{name:'Save draft'}))
+    await screen.findByRole('alert')
+    expect(source).toHaveValue('Changed source');expect(second).toHaveValue('Changed child')
+    await userEvent.click(screen.getByRole('button',{name:'Save draft'}))
+    await waitFor(()=>expect(current.version).toBe(4))
+    expect(cmsApi.updateBulletinVersion).toHaveBeenCalledTimes(3)
+    expect(cmsApi.updateBulletinVersion.mock.calls[2]![2]).toBe(3)
+  })
+
+  it('shows one outcome and saves published metadata as one coordinated update',async()=>{
+    const published={...issue,issueNumber:1746,status:'published' as const,publicationOutcome:{commandToken:'a'.repeat(64),status:'published' as const,availability:{pdf:true,traditional:true,simplified:true},current:{pdf:true,traditional:true,simplified:true}},versions:[{...issue.versions[0],status:'published' as const}]}
+    cmsApi.getBulletin.mockResolvedValue(published)
+    cmsApi.updateBulletinPublication.mockResolvedValue({issue:published,outcome:{...published.publicationOutcome,status:'preparing'}})
+    renderDetail()
+    const number=await screen.findByLabelText('Issue number')
+    expect(number).toBeEnabled()
+    await userEvent.clear(number)
+    await userEvent.type(number,'1747')
+    await userEvent.click(screen.getByRole('button',{name:'Save and update'}))
+    await waitFor(()=>expect(cmsApi.updateBulletinPublication).toHaveBeenCalledWith('issue-1',2,{commandToken:'a'.repeat(64),metadata:{issueNumber:1747,issueDate:'2026-07-13',title:issue.versions[0].title,subtitle:''}},expect.any(String),expect.any(AbortSignal)))
+    expect(cmsApi.updateBulletin).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Unpublish every PDF/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/source_publication_changed/)).not.toBeInTheDocument()
   })
 
   it.each([true,false])('captures automatic publication or explicit draft on an eligible upload (%s)', async automatic => {
@@ -176,10 +394,8 @@ describe('weekly bulletin routes', () => {
     expect(within(row).getByText('Published',{exact:true})).toBeVisible()
     expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument()
     if(layoutStatus==='ready'&&publishedRevision===null){
-      expect(within(row).getByText('Automatic online publication is not enabled. Review the saved draft to publish it.')).toBeVisible()
-      await userEvent.click(within(row).getByRole('button',{name:'Review online publication'}))
+      await userEvent.click(within(row).getByRole('button',{name:'Online reading'}))
       expect(router.state.location.pathname).toBe('/content/bulletins/issue-1/online/general/zh-Hant')
-      expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
       expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
     }
   })
@@ -208,6 +424,18 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
 
+  it('guards an unconfirmed replacement upload instead of promising background completion',async()=>{
+    writePendingUpload({accountId:'admin',issueId:'issue-1',assetId:'asset-original',version:2,input:{series:'general',locale:'zh-Hant',title:'Original',subtitle:'',fileName:'original.pdf',mimeType:'application/pdf',sizeBytes:12,checksumSha256:'c'.repeat(64),autoPublish:true,notifySubscribers:false}})
+    const channels={pdf:false,traditional:false,simplified:false}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{status:'preparing',availability:channels,current:channels}})
+    cmsApi.completeBulletinUpload.mockImplementation(()=>new Promise(()=>{}))
+    renderDetail()
+    expect(await screen.findByRole('heading',{name:'Submitting your request'})).toBeVisible()
+    expect(screen.queryByText('You can leave this page.')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'Back'}))
+    expect(await screen.findByRole('alertdialog',{name:'Request not confirmed'})).toBeVisible()
+  })
+
   it.each(['attached','fenced','deleted','unknown'])('restores the original attach packet after reload and retries exact CAS without another upload (%s)',async(outcome)=>{
     const packet:PendingBulletinUpload={accountId:'admin',issueId:'issue-1',assetId:'asset-original',version:2,input:{series:'general',locale:'zh-Hant',title:'Original settings',subtitle:'Original subtitle',fileName:'original.pdf',mimeType:'application/pdf',sizeBytes:12,checksumSha256:'c'.repeat(64),autoPublish:true,notifySubscribers:false}}
     writePendingUpload(packet)
@@ -221,19 +449,15 @@ describe('weekly bulletin routes', () => {
       throw new CmsApiError(412,'version_conflict','changed')
     })
     renderDetail()
-    const retry=await screen.findByRole('button',{name:'Retry original attachment with original settings'})
-    const publish=screen.getByRole('button',{name:'Publish General bulletin 繁體中文'})
-    expect(publish).toBeDisabled()
-    await userEvent.click(retry)
+    await screen.findByRole('heading',{name:'Issue 1747'})
+    const publish=screen.queryByRole('button',{name:'Publish General bulletin 繁體中文'})
     await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-original',2,packet.input,expect.any(AbortSignal)))
     expect(cmsApi.createBulletinUpload).not.toHaveBeenCalled();expect(cmsApi.uploadFile).not.toHaveBeenCalled()
     if(outcome==='unknown'){
-      await waitFor(()=>expect(retry).toBeEnabled())
       expect(publish).toBeDisabled();expect(sessionStorage.length).toBe(1)
     }else{
       if(outcome==='deleted')await waitFor(()=>expect(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'})).toBeEnabled())
       else await waitFor(()=>expect(publish).toBeEnabled())
-      expect(screen.getByText(outcome==='attached'?/intended asset is currently attached/:/source version has changed/)).toBeVisible()
       expect(sessionStorage.length).toBe(0)
     }
     expect(cmsApi.completeBulletinUpload).toHaveBeenCalledTimes(1)
@@ -318,7 +542,7 @@ describe('weekly bulletin routes', () => {
     publish.focus();await userEvent.keyboard('{Enter} ')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
-    expect(await screen.findByText(status==='failed'?/still owns this source and needs attention/:/Automatic publication is enabled for this source/)).toBeVisible()
+    expect(screen.queryByText(/authority|source_publication_changed/)).not.toBeInTheDocument()
   })
 
   it('waits for fresh authority on reload and closes an old publish dialog when automatic ownership arrives',async()=>{
@@ -347,7 +571,7 @@ describe('weekly bulletin routes', () => {
     const publish=await screen.findByRole('button',{name:'Publish General bulletin 繁體中文'})
     await waitFor(()=>expect(publish).toBeEnabled())
     await waitFor(()=>expect(publish).toBeDisabled(),{timeout:4000})
-    expect(screen.getByText(/Checking automatic publication authority/)).toBeVisible()
+    expect(publish).toBeDisabled()
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
 
@@ -481,30 +705,25 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
 
-  it('restores server progress after leaving and keeps extraction assembly separate from semantic checks',async()=>{
-    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
-    const initial={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,pdfStatus:'draft',extraction:{status:'parsing'},automation:{autoPublish:false,update:{status:'planning'}},production:{sourceIdentity:'source',jobId:'job',attemptId:'1',progressVersion:1,phase:'recognition',status:'running',totalPages:null,currentPage:null,verifiedPages:0,subphase:'recognition',startedAt:'2026-11-13T12:00:00Z',lastProgressAt:null,heartbeatAt:'2026-11-13T12:00:00Z',observedAt:'2026-11-13T12:00:00Z',verifiedReuseCount:0}}
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue(initial)
+  it('restores the server outcome after leaving without asking to restart work',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'preparing',availability:channels,current:channels}})
     const router=renderDetail()
-    await screen.findByText('0 pages verified · Total pages unknown')
-    const first=screen.getByRole('region',{name:'Bulletin production progress'})
-    expect(first.querySelector('[data-phase="reconciliation"]')).toHaveTextContent('In progress')
+    await screen.findByRole('heading',{name:'Preparing your bulletin'})
     await act(()=>router.navigate('/other'))
-    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({...initial,version:8,extraction:{status:'review_ready',resultRevision:1},automation:{autoPublish:false,update:{status:'failed'}},production:{...initial.production,phase:'reconciliation',status:'completed',progressVersion:2,totalPages:4,verifiedPages:4,observedAt:'2026-11-13T12:01:00Z'}})
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'needs_attention',reason:'source_invalid',nextAction:'replace_source',availability:channels,current:channels}})
     await act(()=>router.navigate('/content/bulletins/issue-1'))
-    await screen.findByText('4 of 4 pages verified')
-    const restored=screen.getByRole('region',{name:'Bulletin production progress'})
-    expect(restored.querySelector('[data-phase="reconciliation"]')).toHaveTextContent('Failed')
-    expect(restored.querySelector('[data-phase="publication"]')).not.toHaveAttribute('data-complete','true')
+    expect(await screen.findByRole('button',{name:'Replace PDF'})).toBeVisible()
+    expect(screen.queryByText(/pages verified|attemptId|recognition/)).not.toBeInTheDocument()
     expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
   it('does not apply an older progress response or let it refresh PDF state',async()=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747})
     const current={issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',local:null,publishedRevision:null,pdfStatus:'draft',extraction:{status:'parsing'},automation:{autoPublish:true,update:null},production:{sourceIdentity:'source',jobId:'job',attemptId:'1',progressVersion:4,phase:'recognition',status:'running',totalPages:4,currentPage:3,verifiedPages:2,subphase:'verified',startedAt:'2026-11-13T12:00:00Z',lastProgressAt:'2026-11-13T12:02:00Z',heartbeatAt:'2026-11-13T12:02:00Z',observedAt:'2026-11-13T12:02:00Z',verifiedReuseCount:0}}
     cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce(current).mockResolvedValue({...current,canonicalVersion:9,production:{...current.production,progressVersion:3,verifiedPages:1,observedAt:'2026-11-13T12:01:00Z'}})
-    renderDetail();await screen.findByText('2 of 4 pages verified')
+    renderDetail();await screen.findByText('Online update: Processing')
     await waitFor(()=>expect(cmsApi.onlineBulletins.getOnlineBulletinState.mock.calls.length).toBeGreaterThanOrEqual(2),{timeout:4000})
-    expect(screen.getByText('2 of 4 pages verified')).toBeVisible()
+    expect(screen.getByText('Online update: Processing')).toBeVisible()
     expect(screen.queryByText('1 of 4 pages verified')).not.toBeInTheDocument()
     expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
   })
@@ -520,7 +739,7 @@ describe('weekly bulletin routes', () => {
       expect(screen.getByText('Online update: Processing')).toBeVisible()
       await act(()=>vi.advanceTimersByTimeAsync(2000))
       await act(()=>vi.advanceTimersByTimeAsync(5000))
-      expect(cmsApi.onlineBulletins.getOnlineBulletinState.mock.calls.map(call=>call[0].contentLocale)).toEqual(['zh-Hant','zh-Hans','zh-Hant','zh-Hant'])
+      expect(cmsApi.onlineBulletins.getOnlineBulletinState.mock.calls.map(call=>call[0].contentLocale)).toEqual(['zh-Hant','zh-Hant','zh-Hant'])
       expect(screen.getByText('Online update: Processing')).toBeVisible()
       expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
     }finally{vi.useRealTimers()}
@@ -554,14 +773,14 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByText('No PDF attached')).not.toBeInTheDocument()
   })
 
-  it('links to the independent Online editor and preserves metadata editing with Online history',async()=>{
+  it('does not treat a draft document as proof of publication when deleting',async()=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1739})
     cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:3,documentId:'online-1',publishedRevision:1,local:savedOnlineLocal(2),metadataSyncPending:true})
     renderDetail()
     expect((await screen.findByRole('button',{name:'Online reading'})).className).toBe(screen.getByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}).className)
-    await waitFor(()=>expect(screen.getByRole('button',{name:'Remove'})).toBeDisabled())
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Remove'})).toBeEnabled())
     expect(screen.getByRole('textbox',{name:'Issue number'})).toBeEnabled()
-    expect(screen.getByRole('button',{name:'Delete'})).toBeDisabled()
+    expect(screen.getByRole('button',{name:'Delete'})).toBeEnabled()
   })
 
   it.each([1738,1739,undefined])('only offers online reading from issue 1739: %s',async(number)=>{
@@ -713,7 +932,7 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.restoreBulletinRevision).not.toHaveBeenCalled()
   })
 
-  it('requires discard confirmation before generic error Retry reloads dirty bulletin metadata', async () => {
+  it('retries a failed save while preserving dirty bulletin metadata', async () => {
     cmsApi.updateBulletin.mockRejectedValue(new Error('save failed'))
     renderDetail()
 
@@ -722,10 +941,9 @@ describe('weekly bulletin routes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
 
-    expect(screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument()
-    expect(cmsApi.getBulletin).toHaveBeenCalledTimes(1)
-    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
-    await waitFor(() => expect(cmsApi.getBulletin).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(cmsApi.updateBulletin).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('alertdialog', { name: 'Discard unsaved changes?' })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Issue number' })).toHaveValue('1800')
   })
 
   it('hides every bulletin translation control from read-only staff', async () => {
