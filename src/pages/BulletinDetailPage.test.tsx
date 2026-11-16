@@ -327,6 +327,33 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByText(/source_publication_changed/)).not.toBeInTheDocument()
   })
 
+  it.each(['none','title','clear','number'])('reconciles background editions without inventing edits (local edit: %s)',async edit=>{
+    const edited=edit!=='none'
+    const channels={pdf:false,traditional:false,simplified:false}
+    const current={...issue,issueNumber:1747,publicationOutcome:{status:'preparing',availability:channels,current:channels}}
+    let finish!:(value:unknown)=>void
+    const refreshed=new Promise(resolve=>{finish=resolve})
+    cmsApi.getBulletin.mockResolvedValueOnce(current).mockReturnValue(refreshed)
+    renderDetail()
+    const row=await editionRow('General bulletin','繁體中文')
+    const [title]=within(row).getAllByRole('textbox')
+    if(edit==='title'||edit==='clear'){await userEvent.clear(title);if(edit==='title')await userEvent.type(title,'My unsaved title')}
+    if(edit==='number'){const number=screen.getByRole('textbox',{name:'Issue number'});await userEvent.clear(number);await userEvent.type(number,'1748')}
+    const available={pdf:true,traditional:true,simplified:true}
+    await act(async()=>finish({...current,version:3,issueDate:'2026-07-20',versions:[{...issue.versions[0],subtitle:'Server subtitle'},{...issue.versions[0],id:'simplified',locale:'zh-Hans',title:'自动生成的标题'}],publicationOutcome:{status:'published',availability:available,current:available}}))
+    await screen.findByRole('heading',{name:'Published'})
+    expect(title).toHaveValue(edit==='title'?'My unsaved title':edit==='clear'?'':issue.versions[0].title)
+    expect(screen.getByRole('textbox',{name:'Issue number'})).toHaveValue(edit==='number'?'1748':'1747')
+    expect(within(row).getAllByRole('textbox')[1]).toHaveValue('Server subtitle')
+    await userEvent.click(screen.getByRole('button',{name:'Other PDF editions'}))
+    const simplified=await editionRow('General bulletin','简体中文')
+    expect(within(simplified).getAllByRole('textbox')[0]).toHaveValue('自动生成的标题')
+    if(!edited)expect(screen.getByRole('button',{name:'Save and update'})).toBeDisabled()
+    await userEvent.click(screen.getByRole('link',{name:'Other navigation'}))
+    if(edited)expect(await screen.findByRole('alertdialog')).toHaveTextContent('unsaved')
+    else expect(await screen.findByRole('heading',{name:'Other page'})).toBeVisible()
+  })
+
   it('clears recovery feedback when a delayed upload receipt confirms the same request',async()=>{
     const channels={pdf:false,traditional:false,simplified:false}
     const current={...issue,issueNumber:1747,publicationOutcome:{status:'needs_attention',nextAction:'replace_source',availability:channels,current:channels}}
@@ -816,7 +843,7 @@ describe('weekly bulletin routes', () => {
       cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValueOnce(initial).mockResolvedValue({...initial,canonicalVersion:change==='canonical'?3:2,version:8})
       renderDetail();await act(async()=>{})
       fireEvent.click(screen.getByRole('button',{name:'Unpublish General bulletin 繁體中文'}))
-      if(change==='online')fireEvent.click(within(screen.getByRole('dialog')).getByRole('checkbox',{name:'Unpublish online'}))
+      if(change==='online')fireEvent.click(within(screen.getByRole('dialog')).getByRole('checkbox',{name:'Withdraw Traditional and Simplified online editions'}))
       await act(()=>vi.advanceTimersByTimeAsync(2000))
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Unpublish'}))
       await act(async()=>{})
@@ -1273,6 +1300,19 @@ describe('weekly bulletin routes', () => {
     expect(cmsApi.updateBulletinVersion).not.toHaveBeenCalled()
   })
 
+  it('defaults the automatic product withdrawal to both online languages',async()=>{
+    const channels={pdf:true,traditional:true,simplified:true}
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,status:'published',publicationOutcome:{status:'published',availability:channels,current:channels},versions:[{...issue.versions[0],status:'published'}]})
+    cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',publishedRevision:1,local:savedOnlineLocal(1)})
+    cmsApi.unpublishBulletin.mockResolvedValue(undefined)
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button',{name:'Unpublish General bulletin 繁體中文'}))
+    const dialog=screen.getByRole('dialog')
+    expect(await within(dialog).findByRole('checkbox',{name:'Withdraw Traditional and Simplified online editions'})).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button',{name:'Unpublish'}))
+    await waitFor(()=>expect(cmsApi.unpublishBulletin).toHaveBeenCalledWith('issue-1',2,{series:'general',locale:'zh-Hant'},{unpublishOnline:true,onlineVersion:7}))
+  })
+
   it.each([false,true])('only unpublishes Online when explicitly selected: %s',async(paired)=>{
     cmsApi.getBulletin.mockResolvedValue({...issue,status:'published',versions:[{...issue.versions[0],status:'published'}]})
     cmsApi.onlineBulletins.getOnlineBulletinState.mockResolvedValue({issueId:'issue-1',series:'general',contentLocale:'zh-Hant',canonicalVersion:2,version:7,documentId:'online',publishedRevision:1,local:savedOnlineLocal(1)})
@@ -1280,7 +1320,7 @@ describe('weekly bulletin routes', () => {
     renderDetail()
     const row=await editionRow('General bulletin','繁體中文')
     await userEvent.click(within(row).getByRole('button',{name:'Unpublish General bulletin 繁體中文'}))
-    const dialog=screen.getByRole('dialog'),checkbox=await within(dialog).findByRole('checkbox',{name:'Unpublish online'})
+    const dialog=screen.getByRole('dialog'),checkbox=await within(dialog).findByRole('checkbox',{name:'Withdraw Traditional and Simplified online editions'})
     expect(checkbox).not.toBeChecked()
     if(paired)await userEvent.click(checkbox)
     await userEvent.click(within(dialog).getByRole('button',{name:'Unpublish'}))
