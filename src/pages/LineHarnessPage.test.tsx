@@ -52,11 +52,9 @@ it('saving setup clearly remains pending the original group announcement', async
       <LineHarnessPage />
     </MemoryRouter>,
   )
-  await screen.findByText('帳號已綁定；群組等待確認')
-  fireEvent.click(screen.getByRole('button', { name: '儲存並回群組預覽' }))
-  expect(
-    await screen.findAllByText(/設定儲存不代表原件已保存/),
-  ).not.toHaveLength(0)
+  await screen.findByText('等待群組確認')
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定' }))
+  expect(await screen.findAllByText(/回原群組 @小哈 設定/)).not.toHaveLength(0)
   expect(
     calls.filter((c) => c.body && 'sharing' in (c.body as object)),
   ).toEqual([
@@ -74,9 +72,9 @@ it('an unbound continuation cannot submit setup or claim successful activation',
       <LineHarnessPage />
     </MemoryRouter>,
   )
-  await screen.findByText(/私聊 Bot/)
+  await screen.findByText(/私聊小哈/)
   expect(
-    screen.queryByRole('button', { name: '儲存並回群組預覽' }),
+    screen.queryByRole('button', { name: '儲存設定' }),
   ).not.toBeInTheDocument()
 })
 it('account switch discards the old confirmation while its response is still pending', async () => {
@@ -106,7 +104,7 @@ it('account switch discards the old confirmation while its response is still pen
       <LineHarnessPage />
     </MemoryRouter>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: '預覽暫停' }))
+  fireEvent.click(await screen.findByRole('button', { name: '暫停群組' }))
   actor = 'admin-b'
   view.rerender(
     <MemoryRouter>
@@ -122,7 +120,7 @@ it('account switch discards the old confirmation while its response is still pen
       expiresAt: '2099-01-01T00:00:00Z',
     }),
   )
-  await screen.findByRole('button', { name: '預覽暫停' })
+  await screen.findByRole('button', { name: '暫停群組' })
   expect(screen.queryByText('舊帳號確認')).not.toBeInTheDocument()
   expect(
     screen.queryByRole('button', { name: '確認執行' }),
@@ -136,14 +134,14 @@ it('failed authority refresh clears old management controls', async () => {
       <LineHarnessPage />
     </MemoryRouter>,
   )
-  await screen.findByText('帳號已綁定；群組等待確認')
+  await screen.findByText('等待群組確認')
   vi.mocked(fetch).mockImplementation(
     async () => new Response('', { status: 403 }),
   )
-  fireEvent.click(screen.getByRole('button', { name: '重新確認狀態' }))
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
   await screen.findByRole('alert')
   expect(
-    screen.queryByRole('button', { name: '儲存並回群組預覽' }),
+    screen.queryByRole('button', { name: '儲存設定' }),
   ).not.toBeInTheDocument()
   expect(calls.length).toBeGreaterThan(0)
 })
@@ -168,10 +166,10 @@ it('collection name validation and definite rejection allow correction; unknown 
       <LineHarnessPage />
     </MemoryRouter>,
   )
-  await screen.findByText('帳號已綁定；群組等待確認')
+  await screen.findByText('等待群組確認')
   fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
-  const name = () => screen.getByRole('textbox', { name: '新資料集名稱' })
-  const create = () => screen.getByRole('button', { name: '建立空資料集' })
+  const name = () => screen.getByRole('textbox', { name: '資料夾名稱' })
+  const create = () => screen.getByRole('button', { name: '建立資料夾' })
   fireEvent.change(name(), { target: { value: '中'.repeat(41) } })
   fireEvent.click(create())
   expect(await screen.findByRole('alert')).toHaveTextContent('120 bytes')
@@ -204,6 +202,7 @@ it('changing destination never presents the old collection audience as the new a
         sharing: true,
         collectionId: 'collection-a',
         audience: ['role:old-reader'],
+        audienceLabels: ['角色：影音同工'],
         expiresAt: '2099-01-01T00:00:00Z',
       })
     if (String(url).endsWith('/collections/search'))
@@ -220,13 +219,15 @@ it('changing destination never presents the old collection audience as the new a
       <LineHarnessPage />
     </MemoryRouter>,
   )
-  await screen.findByText(/role:old-reader/)
-  fireEvent.change(screen.getByRole('textbox', { name: '新資料集名稱' }), {
+  await screen.findByText('資料夾授權對象：角色：影音同工')
+  fireEvent.change(screen.getByRole('textbox', { name: '資料夾名稱' }), {
     target: { value: '資料集 B' },
   })
-  fireEvent.click(screen.getByRole('button', { name: '建立空資料集' }))
-  await screen.findByText(/儲存後確認所選資料集的分享對象/)
-  expect(screen.queryByText(/role:old-reader/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
+  await screen.findByText(/沿用資料夾現有讀取權限/)
+  expect(
+    screen.queryByText('資料夾授權對象：角色：影音同工'),
+  ).not.toBeInTheDocument()
 })
 
 for (const failure of ['collections', 'setup', 'pending-collections']) {
@@ -273,7 +274,9 @@ for (const failure of ['collections', 'setup', 'pending-collections']) {
         <LineHarnessPage />
       </MemoryRouter>,
     )
-    const pause = await screen.findByRole('button', { name: '預覽暫停' })
+    if (failure !== 'setup')
+      fireEvent.click(await screen.findByRole('button', { name: '所有群組' }))
+    const pause = await screen.findByRole('button', { name: '暫停群組' })
     expect(pause).toBeEnabled()
     fireEvent.click(pause)
     expect(await screen.findByText('暫停確認')).toBeInTheDocument()
@@ -327,12 +330,12 @@ it('an uncertain ACL confirmation survives status refresh and retries beyond pre
         <LineHarnessPage />
       </MemoryRouter>,
     )
-    fireEvent.click(await screen.findByRole('button', { name: '檢視現有讀者' }))
+    fireEvent.click(await screen.findByRole('button', { name: '資料夾權限' }))
     fireEvent.click(await screen.findByRole('button', { name: '預覽撤銷讀者' }))
     fireEvent.click(await screen.findByRole('button', { name: '確認執行' }))
     await screen.findByRole('alert')
     clock.mockReturnValue(start + 360000)
-    fireEvent.click(screen.getByRole('button', { name: '重新確認狀態' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
     const retry = await screen.findByRole('button', { name: '重試確認結果' })
     expect(retry).toBeEnabled()
     fireEvent.click(retry)
@@ -415,11 +418,11 @@ it('submitted confirmation cannot be cancelled or overwritten and survives in-ap
       <LineHarnessPage />
     </MemoryRouter>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: '預覽暫停' }))
+  fireEvent.click(await screen.findByRole('button', { name: '暫停群組' }))
   fireEvent.click(await screen.findByRole('button', { name: '確認執行' }))
   await screen.findByRole('alert')
   expect(screen.getByRole('button', { name: '取消' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: '預覽刪除' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '刪除群組' })).toBeDisabled()
   view.unmount()
   render(
     <MemoryRouter>
@@ -453,11 +456,10 @@ it('collection recovery retains the same operation and name across navigation', 
       <LineHarnessPage />
     </MemoryRouter>,
   )
-  fireEvent.change(
-    await screen.findByRole('textbox', { name: '新資料集名稱' }),
-    { target: { value: '新資料集' } },
-  )
-  fireEvent.click(screen.getByRole('button', { name: '建立空資料集' }))
+  fireEvent.change(await screen.findByRole('textbox', { name: '資料夾名稱' }), {
+    target: { value: '新資料集' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
   await screen.findByRole('alert')
   view.unmount()
   render(
@@ -466,10 +468,10 @@ it('collection recovery retains the same operation and name across navigation', 
     </MemoryRouter>,
   )
   expect(
-    await screen.findByRole('textbox', { name: '新資料集名稱' }),
+    await screen.findByRole('textbox', { name: '資料夾名稱' }),
   ).toHaveValue('新資料集')
   fireEvent.click(screen.getByRole('button', { name: '確認建立結果' }))
-  await screen.findByRole('button', { name: '建立空資料集' })
+  await screen.findByRole('button', { name: '建立資料夾' })
   expect(creations).toHaveLength(2)
   expect(creations[0]).toEqual(creations[1])
 })
@@ -501,10 +503,10 @@ it.each(['no-intent', 'expired-setup'])(
       </MemoryRouter>,
     )
     fireEvent.change(
-      await screen.findByRole('textbox', { name: '新資料集名稱' }),
+      await screen.findByRole('textbox', { name: '資料夾名稱' }),
       { target: { value: '新資料集' } },
     )
-    fireEvent.click(screen.getByRole('button', { name: '建立空資料集' }))
+    fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
     await screen.findByRole('alert')
     view.unmount()
     expired = true
@@ -567,16 +569,17 @@ it.each(['create', 'confirm'])(
         <LineHarnessPage />
       </MemoryRouter>,
     )
-    await screen.findByText('帳號已綁定；群組等待確認')
+    await screen.findByText('等待群組確認')
     if (action === 'create') {
       fireEvent.click(
         screen.getByRole('switch', { name: '分享媒體到 Presenter' }),
       )
-      fireEvent.change(screen.getByRole('textbox', { name: '新資料集名稱' }), {
+      fireEvent.change(screen.getByRole('textbox', { name: '資料夾名稱' }), {
         target: { value: '新資料集' },
       })
     } else {
-      fireEvent.click(screen.getByRole('button', { name: '預覽暫停' }))
+      fireEvent.click(screen.getByRole('button', { name: '所有群組' }))
+      fireEvent.click(await screen.findByRole('button', { name: '暫停群組' }))
       await screen.findByRole('button', { name: '確認執行' })
     }
     const storage = vi
@@ -587,7 +590,7 @@ it.each(['create', 'confirm'])(
     try {
       fireEvent.click(
         screen.getByRole('button', {
-          name: action === 'create' ? '建立空資料集' : '確認執行',
+          name: action === 'create' ? '建立資料夾' : '確認執行',
         }),
       )
       expect(await screen.findByRole('alert')).toHaveTextContent('尚未送出')
@@ -595,7 +598,7 @@ it.each(['create', 'confirm'])(
       storage.mockRestore()
       fireEvent.click(
         screen.getByRole('button', {
-          name: action === 'create' ? '建立空資料集' : '確認執行',
+          name: action === 'create' ? '建立資料夾' : '確認執行',
         }),
       )
       await waitFor(() => expect(mutations).toBe(1))
@@ -648,15 +651,17 @@ it.each([403, 409])(
         <LineHarnessPage />
       </MemoryRouter>,
     )
-    fireEvent.click(await screen.findByRole('button', { name: '預覽暫停' }))
+    fireEvent.click(await screen.findByRole('button', { name: '暫停群組' }))
     fireEvent.click(await screen.findByRole('button', { name: '確認執行' }))
     await screen.findByRole('alert')
-    fireEvent.click(screen.getByRole('button', { name: '檢視現有讀者' }))
+    fireEvent.click(screen.getByRole('button', { name: '資料夾權限' }))
     await waitFor(() =>
       expect(
         screen.getByRole('button', { name: '重試確認結果' }),
       ).toBeEnabled(),
     )
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(status === 403 ? '目前帳號' : '資格、設定或期限'))
+    expect(JSON.parse(sessionStorage.getItem('hhc-line-harness-confirm:admin-a') ?? 'null')).toMatchObject({ attempted: true })
     view.unmount()
     render(
       <MemoryRouter>
@@ -669,3 +674,55 @@ it.each([403, 409])(
     expect(confirmations[0]).toEqual(confirmations[1])
   },
 )
+
+it('continues a pending group from its single settings entry without activating it', async () => {
+  const calls: { url: string; method?: string }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, method: init.method })
+      if (url.endsWith('/groups'))
+        return Response.json({
+          groups: [
+            {
+              id,
+              display_name: '影音團隊',
+              state: 'pending',
+              revision: '1',
+              source_count: 0,
+              failed_count: 0,
+            },
+          ],
+        })
+      if (url.endsWith('/collections/search'))
+        return Response.json({ collections: [], hasMore: false })
+      return Response.json({
+        id,
+        groupId: id,
+        state: 'bootstrap',
+        revision: 1,
+        sharing: false,
+      })
+    }),
+  )
+  render(
+    <MemoryRouter initialEntries={['/line-harness']}>
+      <LineHarnessPage />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: '繼續設定' }))
+  expect(
+    await screen.findByRole('switch', { name: '分享媒體到 Presenter' }),
+  ).not.toBeChecked()
+  expect(screen.getByRole('heading', { name: '影音團隊' })).toBeInTheDocument()
+  expect(
+    calls.filter((c) => c.method === 'PUT' || c.url.endsWith('/confirm')),
+  ).toEqual([])
+  expect(
+    calls.some(
+      (c) =>
+        c.method === 'POST' &&
+        c.url === `/api/line/harness/admin/groups/${id}/setup`,
+    ),
+  ).toBe(true)
+})

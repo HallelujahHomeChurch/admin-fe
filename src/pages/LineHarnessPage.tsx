@@ -8,7 +8,7 @@ import {
   TextField,
 } from '@hallelujahhomechurch/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { ApiError } from '../lib/api'
 import {
@@ -21,46 +21,52 @@ import {
 import { useLocale } from '../preferences/locale-context'
 const copy = {
   zh: {
-    title: 'LINE 群組助理',
-    intro:
-      '管理群組收錄與 Presenter 分享。此頁只顯示管理狀態；查詢訊息或下載附件請回原群組。',
-    reload: '重新確認狀態',
+    title: 'LINE 群組',
+    reload: '重新整理',
     loading: '正在確認…',
-    binding:
-      '請以發起申請的 LINE 帳號私聊 Bot，完成既有網站綁定後回此頁重新確認。綁定不會自動啟用群組。',
-    draft: '帳號已綁定；群組等待確認',
+    binding: '先私聊小哈傳送「綁定」，連結你的網站帳號後重新整理。',
+    membership: '請使用仍在此 LINE 群組內的綁定帳號。',
+    draft: '等待群組確認',
     active: '群組已啟用',
     setup: '群組設定',
+    continue: '繼續設定',
+    edit: '設定',
+    list: '所有群組',
+    access: '新增資料夾權限',
+    advanced: '更多操作',
+    syncHint: '在 Presenter 的「新增 → LINE 群組資料夾」選擇此資料夾。',
     share: '分享媒體到 Presenter',
-    dataset: '目的資料集',
-    save: '儲存並回群組預覽',
-    back: '請回原群組按「預覽群組設定」，核對公告後按「確認並公告」。設定儲存不代表原件已保存或媒體已可用。',
-    audience: '已選分享對象',
-    pendingAudience: '請儲存後確認所選資料集的分享對象，並回原群組核對公告。',
-    readerType: '新增讀者類型',
+    dataset: '同步資料夾',
+    chooseFolder: '選擇資料夾',
+    chooseReader: '選擇對象',
+    save: '儲存設定',
+    back: '已儲存。回原群組 @小哈 設定，再按「確認並啟用」。',
+    audience: '資料夾授權對象',
+    pendingAudience: '沿用資料夾現有讀取權限。',
+    readerType: '授權對象',
     user: '使用者',
     role: '角色',
     readerQuery: '搜尋使用者或角色',
-    search: '搜尋讀者',
-    reader: '待公告新增讀者',
+    search: '搜尋',
+    reader: '新增讀取權限',
     clearReader: '取消新增讀者',
     moreReaders: '更多搜尋結果',
     none: '尚無讀者',
-    name: '新資料集名稱',
-    create: '建立空資料集',
+    name: '資料夾名稱',
+    create: '建立資料夾',
     retryCreate: '確認建立結果',
     storageUnavailable:
       '無法保存操作收據，尚未送出變更。請允許此頁使用工作階段儲存後重試。',
     invalidName:
       '名稱不可空白、含控制字元或超過 UTF-8 120 bytes（中文字通常最多 40 字），請修正後重試。',
-    more: '載入更多資料集',
-    groups: '已註冊群組',
+    more: '更多資料夾',
+    groups: '群組',
     moreGroups: '載入更多群組',
-    empty: '請先在目標 LINE 群組 @Bot 啟用，由同一位管理員接續設定。',
-    readers: '檢視現有讀者',
+    empty: '將小哈加入 LINE 群組，@小哈 啟用。',
+    readers: '資料夾權限',
     revoke: '預覽撤銷讀者',
-    pause: '預覽暫停',
-    delete: '預覽刪除',
+    pause: '暫停群組',
+    delete: '刪除群組',
     confirm: '確認執行',
     retryConfirm: '重試確認結果',
     setupUnavailable: '此設定連結目前無法使用；已註冊群組仍可管理。',
@@ -83,20 +89,28 @@ const copy = {
     },
   },
   en: {
-    title: 'LINE group assistant',
-    intro:
-      'Manage collection and Presenter sharing. This page shows management status only. Return to the group to search messages or download files.',
-    reload: 'Check current status',
+    title: 'LINE groups',
+    reload: 'Refresh',
     loading: 'Checking…',
     binding:
-      'Message the Bot privately using the LINE account that started this request. Complete the existing account link, then return here. Linking does not activate a group.',
-    draft: 'Account linked; group confirmation required',
+      'Send 綁定 privately to the Bot, link your Website account, then refresh.',
+    membership: 'Use a linked LINE account that is still in this group.',
+    draft: 'Awaiting group confirmation',
     active: 'Group active',
     setup: 'Group settings',
+    continue: 'Continue setup',
+    edit: 'Settings',
+    list: 'All groups',
+    access: 'Add folder access',
+    advanced: 'More actions',
+    syncHint:
+      'In Presenter, choose Add → LINE group folder and select this folder.',
     share: 'Share media with Presenter',
-    dataset: 'Destination collection',
-    save: 'Save and preview in the group',
-    back: 'Return to the original group, select Preview group settings, review the notice, then confirm. Saving settings does not mean files are saved or media is available.',
+    dataset: 'Sync folder',
+    chooseFolder: 'Choose a folder',
+    chooseReader: 'Choose a reader',
+    save: 'Save settings',
+    back: 'Saved. Mention the Bot with 設定 in the original group, then confirm activation.',
     audience: 'Selected audience',
     pendingAudience:
       'Save to confirm this collection’s audience, then review the notice in the original group.',
@@ -109,19 +123,19 @@ const copy = {
     clearReader: 'Clear new reader',
     moreReaders: 'More search results',
     none: 'No readers yet',
-    name: 'New collection name',
-    create: 'Create empty collection',
+    name: 'Folder name',
+    create: 'Create folder',
     retryCreate: 'Check creation result',
     storageUnavailable:
       'The recovery receipt could not be saved. No change was sent. Allow session storage for this page and retry.',
     invalidName:
       'Use a nonempty name without control characters, within 120 bytes of UTF-8. Correct the name and retry.',
     more: 'Load more collections',
-    groups: 'Registered groups',
+    groups: 'Groups',
     moreGroups: 'Load more groups',
     empty:
       'Mention the Bot with 啟用 in the target LINE group, then continue with the same administrator.',
-    readers: 'View current readers',
+    readers: 'Folder access',
     revoke: 'Preview reader revocation',
     pause: 'Preview pause',
     delete: 'Preview deletion',
@@ -204,6 +218,7 @@ function readCreation(key: string): CollectionCreation | null {
 }
 function HarnessPanel({ intent }: { intent: string }) {
   const auth = useAuth()
+  const navigate = useNavigate()
   const { locale } = useLocale()
   const t = locale.startsWith('zh') ? copy.zh : copy.en
   const recoveryKey = `hhc-line-harness-confirm:${auth.profile?.id}`
@@ -241,10 +256,16 @@ function HarnessPanel({ intent }: { intent: string }) {
     [reader, setReader] = useState<HarnessSubject | null>(null),
     [readerPage, setReaderPage] = useState(1),
     [moreReaders, setMoreReaders] = useState(false)
+  const [showAccess, setShowAccess] = useState(false)
   const [moreGroups, setMoreGroups] = useState(false)
   const [currentReaders, setCurrentReaders] = useState<{
     group: string
-    readers: { id: string; type: 'user' | 'role'; subjectId: string }[]
+    readers: {
+      id: string
+      type: 'user' | 'role'
+      subjectId: string
+      label?: string
+    }[]
   } | null>(null)
   const creation = useRef<CollectionCreation | null>(readCreation(creationKey))
   useEffect(() => {
@@ -266,11 +287,15 @@ function HarnessPanel({ intent }: { intent: string }) {
       setCurrentReaders(null)
     }
     setError(
-      e instanceof ApiError && e.status === 409
-        ? t.changed
-        : e instanceof ApiError && e.status === 403
-          ? t.forbidden
-          : t.failed,
+      e instanceof ApiError && e.code === 'admin_binding_required'
+        ? t.binding
+        : e instanceof ApiError && e.code === 'group_membership_required'
+          ? t.membership
+          : e instanceof ApiError && e.status === 409
+            ? t.changed
+            : e instanceof ApiError && e.status === 403
+              ? t.forbidden
+              : t.failed,
     )
   }
   useEffect(() => {
@@ -429,6 +454,7 @@ function HarnessPanel({ intent }: { intent: string }) {
       setCollections((old) => [...old.filter((x) => x.id !== c.id), c])
       setCollection(c.id)
       setName('')
+      setShowAccess(true)
       setStatus(t.saved)
     })
   }
@@ -456,11 +482,10 @@ function HarnessPanel({ intent }: { intent: string }) {
     })
   }
   return (
-    <div className="page-stack">
+    <div className="page-stack line-groups-page">
       <header className="page-header">
         <div>
           <h1>{t.title}</h1>
-          <p>{t.intro}</p>
         </div>
         <Button
           variant="outline"
@@ -476,7 +501,7 @@ function HarnessPanel({ intent }: { intent: string }) {
       {setupError ? <p role="alert">{setupError}</p> : null}
       {collectionError ? <p role="alert">{collectionError}</p> : null}
       {creation.current ? (
-        <Card>
+        <Card className="line-group-panel">
           <h2>{t.retryCreate}</h2>
           <TextField value={creation.current.name} isDisabled>
             <Label>{t.name}</Label>
@@ -492,8 +517,14 @@ function HarnessPanel({ intent }: { intent: string }) {
         </Card>
       ) : null}
       {setup ? (
-        <Card>
-          <h2>{t.setup}</h2>
+        <Card className="line-group-panel">
+          <Button variant="ghost" onPress={() => navigate('/line-harness')}>
+            {t.list}
+          </Button>
+          <h2>
+            {groups.find((g) => g.id === setup.groupId)?.display_name ??
+              t.setup}
+          </h2>
           {setup.state === 'binding_required' ? (
             <p>{t.binding}</p>
           ) : (
@@ -516,6 +547,7 @@ function HarnessPanel({ intent }: { intent: string }) {
                     <>
                       <Select
                         label={t.dataset}
+                        placeholder={t.chooseFolder}
                         selectedKey={collection || undefined}
                         onSelectionChange={(key) => {
                           setCollection(String(key ?? ''))
@@ -546,97 +578,113 @@ function HarnessPanel({ intent }: { intent: string }) {
                           {t.more}
                         </Button>
                       ) : null}
+                      <p className="line-group-hint">{t.syncHint}</p>
                       <p>
                         {collection !== setup.collectionId
                           ? t.pendingAudience
-                          : `${t.audience}：${setup.audience?.join('、') || t.none}`}
+                          : `${t.audience}：${(setup.audienceLabels ?? setup.audience)?.join('、') || t.none}`}
                       </p>
-                      <Select
-                        label={t.readerType}
-                        selectedKey={readerType}
-                        items={[
-                          { id: 'role', label: t.role },
-                          { id: 'user', label: t.user },
-                        ]}
-                        isDisabled={busy}
-                        onSelectionChange={(key) => {
-                          setReaderType(key === 'user' ? 'user' : 'role')
-                          setReaders([])
-                          setMoreReaders(false)
-                        }}
-                      />
-                      <TextField
-                        value={readerQuery}
-                        onChange={(value) => {
-                          setReaderQuery(value)
-                          setReaders([])
-                          setMoreReaders(false)
-                        }}
-                        isDisabled={busy}
+                      <details
+                        className="line-group-details"
+                        open={showAccess || Boolean(reader)}
+                        onToggle={(e) => setShowAccess(e.currentTarget.open)}
                       >
-                        <Label>{t.readerQuery}</Label>
-                        <Input maxLength={120} />
-                      </TextField>
-                      <Button
-                        variant="outline"
-                        isDisabled={busy || !collection}
-                        onPress={() => void searchReaders()}
-                      >
-                        {t.search}
-                      </Button>
-                      {readers.length ? (
-                        <Select
-                          label={t.reader}
-                          selectedKey={reader?.id}
-                          items={readers.map((r) => ({
-                            id: r.id,
-                            label: `${r.label} (${r.id})`,
-                          }))}
-                          isDisabled={busy}
-                          onSelectionChange={(key) =>
-                            setReader(readers.find((r) => r.id === key) ?? null)
-                          }
-                        />
-                      ) : null}
-                      {moreReaders ? (
-                        <Button
-                          variant="outline"
-                          isDisabled={busy}
-                          onPress={() => void searchReaders(readerPage + 1)}
-                        >
-                          {t.moreReaders}
-                        </Button>
-                      ) : null}
-                      {reader ? (
-                        <p>
-                          {t.reader}：{reader.label}{' '}
-                          <Button
-                            variant="ghost"
+                        <summary>{t.access}</summary>
+                        <div className="line-group-fields">
+                          <Select
+                            label={t.readerType}
+                            selectedKey={readerType}
+                            items={[
+                              { id: 'role', label: t.role },
+                              { id: 'user', label: t.user },
+                            ]}
                             isDisabled={busy}
-                            onPress={() => setReader(null)}
-                          >
-                            {t.clearReader}
-                          </Button>
-                        </p>
-                      ) : null}
-                      {!creation.current ? (
-                        <>
+                            onSelectionChange={(key) => {
+                              setReaderType(key === 'user' ? 'user' : 'role')
+                              setReaders([])
+                              setMoreReaders(false)
+                            }}
+                          />
                           <TextField
-                            value={name}
-                            onChange={setName}
-                            isDisabled={busy || creation.current !== null}
+                            value={readerQuery}
+                            onChange={(value) => {
+                              setReaderQuery(value)
+                              setReaders([])
+                              setMoreReaders(false)
+                            }}
+                            isDisabled={busy}
                           >
-                            <Label>{t.name}</Label>
+                            <Label>{t.readerQuery}</Label>
                             <Input maxLength={120} />
                           </TextField>
                           <Button
                             variant="outline"
-                            isDisabled={busy || !name.trim()}
-                            onPress={() => void create()}
+                            isDisabled={busy || !collection}
+                            onPress={() => void searchReaders()}
                           >
-                            {t.create}
+                            {t.search}
                           </Button>
-                        </>
+                          {readers.length ? (
+                            <Select
+                              label={t.reader}
+                              placeholder={t.chooseReader}
+                              selectedKey={reader?.id}
+                              items={readers.map((r) => ({
+                                id: r.id,
+                                label: r.label,
+                              }))}
+                              isDisabled={busy}
+                              onSelectionChange={(key) =>
+                                setReader(
+                                  readers.find((r) => r.id === key) ?? null,
+                                )
+                              }
+                            />
+                          ) : null}
+                          {moreReaders ? (
+                            <Button
+                              variant="outline"
+                              isDisabled={busy}
+                              onPress={() => void searchReaders(readerPage + 1)}
+                            >
+                              {t.moreReaders}
+                            </Button>
+                          ) : null}
+                          {reader ? (
+                            <p>
+                              {t.reader}：{reader.label}{' '}
+                              <Button
+                                variant="ghost"
+                                isDisabled={busy}
+                                onPress={() => setReader(null)}
+                              >
+                                {t.clearReader}
+                              </Button>
+                            </p>
+                          ) : null}
+                        </div>
+                      </details>
+                      {!creation.current ? (
+                        <details className="line-group-details">
+                          <summary>{t.create}</summary>
+                          <div className="line-group-fields">
+                            <TextField
+                              value={name}
+                              onChange={setName}
+                              isDisabled={busy || creation.current !== null}
+                            >
+                              <Label>{t.name}</Label>
+                              <Input maxLength={120} />
+                            </TextField>
+                            <Button
+                              variant="outline"
+                              isDisabled={busy || !name.trim()}
+                              onPress={() => void create()}
+                            >
+                              {t.create}
+                            </Button>
+                          </div>
+                        </details>
                       ) : null}
                     </>
                   ) : null}
@@ -650,7 +698,6 @@ function HarnessPanel({ intent }: { intent: string }) {
                   >
                     {t.save}
                   </Button>
-                  <p>{t.back}</p>
                 </>
               ) : null}
             </>
@@ -658,7 +705,7 @@ function HarnessPanel({ intent }: { intent: string }) {
         </Card>
       ) : null}
       {preview ? (
-        <Card>
+        <Card className="line-group-panel">
           <h2>
             {preview.action === 'acl_revoke'
               ? t.revoke
@@ -686,106 +733,140 @@ function HarnessPanel({ intent }: { intent: string }) {
           </Button>
         </Card>
       ) : null}
-      <section aria-label={t.groups}>
-        <h2>{t.groups}</h2>
-        {!busy && !groups.length ? <p>{t.empty}</p> : null}
-        {groups.map((g) => (
-          <Card key={g.id}>
-            <h3>{g.display_name ?? t.title}</h3>
-            <p>
-              {t.states[g.state as keyof typeof t.states] ?? g.state} ·{' '}
-              {t.sources} {g.source_count} · {t.failures} {g.failed_count}
-            </p>
-            {g.collection_id && !['deleting', 'deleted'].includes(g.state) ? (
-              <>
+      {!setup ? (
+        <section className="line-group-list" aria-label={t.groups}>
+          <h2>{t.groups}</h2>
+          {!busy && !groups.length ? <p>{t.empty}</p> : null}
+          {groups.map((g) => (
+            <Card key={g.id} className="line-group-panel">
+              <h3>{g.display_name ?? t.title}</h3>
+              <p>
+                {t.states[g.state as keyof typeof t.states] ?? g.state} ·{' '}
+                {t.sources} {g.source_count}
+                {g.failed_count > 0 ? ` · ${t.failures} ${g.failed_count}` : ''}
+              </p>
+              {!['deleting', 'deleted', 'left'].includes(g.state) ? (
                 <Button
-                  variant="outline"
-                  isDisabled={busy}
+                  isDisabled={busy || preview?.attempted}
                   onPress={() =>
                     void run(async () => {
-                      const r = await api.readers(g.id)
-                      setCurrentReaders({ group: g.id, readers: r.readers })
+                      const next = await api.startSetup(g.id)
+                      navigate(`/line-harness#intent=${next.id}`)
                     })
                   }
                 >
-                  {t.readers}
+                  {g.state === 'pending' ? t.continue : t.edit}
                 </Button>
-                {currentReaders?.group === g.id ? (
-                  <ul>
-                    {currentReaders.readers.map((r) => (
-                      <li key={r.id}>
-                        {r.type === 'role' ? t.role : t.user} {r.subjectId}{' '}
-                        <Button
-                          variant="outline"
-                          isDisabled={busy || preview?.attempted}
-                          onPress={() =>
-                            void run(async () =>
-                              setPreview(
-                                await api.previewRevoke(
-                                  g.id,
-                                  r.id,
-                                  Number(g.revision),
-                                ),
+              ) : null}
+              <details className="line-group-details">
+                <summary>{t.advanced}</summary>
+                <div className="line-group-fields">
+                  {g.collection_id &&
+                  !['deleting', 'deleted'].includes(g.state) ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        isDisabled={busy}
+                        onPress={() =>
+                          void run(async () => {
+                            const r = await api.readers(g.id)
+                            setCurrentReaders({
+                              group: g.id,
+                              readers: r.readers,
+                            })
+                          })
+                        }
+                      >
+                        {t.readers}
+                      </Button>
+                      {currentReaders?.group === g.id ? (
+                        <ul>
+                          {currentReaders.readers.map((r) => (
+                            <li key={r.id}>
+                              {r.type === 'role' ? t.role : t.user}{' '}
+                              {r.label ?? r.subjectId}{' '}
+                              <Button
+                                variant="outline"
+                                isDisabled={busy || preview?.attempted}
+                                onPress={() =>
+                                  void run(async () =>
+                                    setPreview(
+                                      await api.previewRevoke(
+                                        g.id,
+                                        r.id,
+                                        Number(g.revision),
+                                      ),
+                                    ),
+                                  )
+                                }
+                              >
+                                {t.revoke}
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {!['deleting', 'deleted'].includes(g.state) ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        isDisabled={busy || preview?.attempted}
+                        onPress={() =>
+                          void run(async () =>
+                            setPreview(
+                              await api.preview(
+                                g.id,
+                                'pause',
+                                Number(g.revision),
                               ),
-                            )
-                          }
-                        >
-                          {t.revoke}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </>
-            ) : null}
-            {!['deleting', 'deleted'].includes(g.state) ? (
-              <>
-                <Button
-                  variant="outline"
-                  isDisabled={busy || preview?.attempted}
-                  onPress={() =>
-                    void run(async () =>
-                      setPreview(
-                        await api.preview(g.id, 'pause', Number(g.revision)),
-                      ),
-                    )
-                  }
-                >
-                  {t.pause}
-                </Button>
-                <Button
-                  variant="outline"
-                  isDisabled={busy || preview?.attempted}
-                  onPress={() =>
-                    void run(async () =>
-                      setPreview(
-                        await api.preview(g.id, 'delete', Number(g.revision)),
-                      ),
-                    )
-                  }
-                >
-                  {t.delete}
-                </Button>
-              </>
-            ) : null}
-          </Card>
-        ))}
-        {moreGroups ? (
-          <Button
-            variant="outline"
-            isDisabled={busy}
-            onPress={() =>
-              void run(async () => {
-                const r = await api.groups(groups.at(-1)?.id)
-                setGroups((old) => [...old, ...r.groups])
-                setMoreGroups(r.groups.length === 100)
-              })
-            }
-          >
-            {t.moreGroups}
-          </Button>
-        ) : null}
-      </section>
+                            ),
+                          )
+                        }
+                      >
+                        {t.pause}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        isDisabled={busy || preview?.attempted}
+                        onPress={() =>
+                          void run(async () =>
+                            setPreview(
+                              await api.preview(
+                                g.id,
+                                'delete',
+                                Number(g.revision),
+                              ),
+                            ),
+                          )
+                        }
+                      >
+                        {t.delete}
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              </details>
+            </Card>
+          ))}
+          {moreGroups ? (
+            <Button
+              variant="outline"
+              isDisabled={busy}
+              onPress={() =>
+                void run(async () => {
+                  const r = await api.groups(groups.at(-1)?.id)
+                  setGroups((old) => [...old, ...r.groups])
+                  setMoreGroups(r.groups.length === 100)
+                })
+              }
+            >
+              {t.moreGroups}
+            </Button>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   )
 }

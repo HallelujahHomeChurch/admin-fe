@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLocale } from '../../preferences/locale-context'
 import { MeetingEditorPage } from './MeetingEditorPage'
 import { useAuth } from '../../auth/auth-context'
-import { MediaSyncApi } from '../../lib/media-sync-api'
 import { CmsApiError } from '../../lib/cms-api'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -29,10 +28,7 @@ const api = {
 describe('MeetingEditorPage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.spyOn(MediaSyncApi.prototype, 'listCollections').mockResolvedValue({ collections: [
-      { collection: { id: 'collection-1', name: 'Video Team' }, binding: { groupDisplayName: 'Taipei Video' } },
-      { collection: { id: 'collection-2', name: 'Worship Team' }, binding: { groupDisplayName: 'Taipei Worship' } },
-    ], hasMore: false } as never)
+
     api.getMeeting.mockResolvedValue(structuredClone(meeting))
     api.getOperationOptions.mockResolvedValue({
       orgUnits: [{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }],
@@ -74,15 +70,6 @@ describe('MeetingEditorPage', () => {
     await waitFor(() => expect(api.updateMeeting).toHaveBeenCalledWith('meeting-1', 3, expect.objectContaining({ name: 'Updated Service' })))
     expect(api.replaceMeetingCollectionBindings).not.toHaveBeenCalled()
   })
-
-  it('preserves existing bindings when collection lookup fails', async () => {
-    vi.mocked(MediaSyncApi.prototype.listCollections).mockRejectedValue(new Error('unavailable'))
-    renderEditor()
-    await screen.findByRole('heading', { name: 'Sunday Service' })
-    await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
-    await waitFor(() => expect(api.replaceMeetingCollectionBindings).not.toHaveBeenCalled())
-  })
-
 
   it('changes, cancels, and restores one occurrence', async () => {
     renderEditor()

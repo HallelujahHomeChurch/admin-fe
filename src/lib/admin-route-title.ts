@@ -12,7 +12,7 @@ export type MobileEditorTitleKey =
   | 'users'
   | 'rolesPermissions'
   | 'servicePrincipals'
-  | 'mediaSync'
+  | 'lineHarness'
   | 'meetings'
 
 export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | null {
@@ -29,7 +29,7 @@ export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | n
   if (/^\/users\/[^/]+$/.test(pathname)) return 'users'
   if (/^\/service-principals\/[^/]+$/.test(pathname)) return 'servicePrincipals'
   if (/^\/access\/roles\/[^/]+$/.test(pathname)) return 'rolesPermissions'
-  if (/^\/operations\/media-sync\/[^/]+$/.test(pathname)) return 'mediaSync'
+  if (pathname === '/line-harness' || pathname === '/line-harness/setup') return 'lineHarness'
   if (/^\/operations\/meetings\/(?:new|[^/]+)$/.test(pathname)) return 'meetings'
   return null
 }

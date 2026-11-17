@@ -14,7 +14,6 @@ export type AdminCapability = string | ScopedCapability
 
 export const routeCapabilities = {
   "/line-harness": "role:admin",
-  '/operations/helper-search': '*',
   '/content/bulletins': 'cms:bulletins:read',
   '/content/recordings': 'cms:recordings:read',
   '/content/recordings/investigations': 'cms:recordings:investigate',
@@ -31,7 +30,6 @@ export const routeCapabilities = {
   '/assets': 'assets:read',
   '/presenter/cloud': 'presenter:cloud:manage',
   '/presenter/line': 'presenter:line:manage',
-  '/operations/media-sync': 'presenter:line:manage',
   '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
   '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
   '/operations/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
@@ -91,7 +89,7 @@ export function firstAuthorizedAdminRoute(
   const routes = [
     '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', ...(recordingTraceEnabled ? ['/content/recordings/investigations'] : []), '/content/bulletins/investigations', '/campaigns',
     '/operations/meetings', '/operations/resources', '/operations/reservations',
-    '/memberships', '/users', '/access', '/service-principals', '/audit', '/operations/media-sync',
+    '/memberships', '/users', '/access', '/service-principals', '/audit', '/line-harness',
     ...(donationSandboxEnabled ? ['/donations/sandbox'] : []),
   ] as Array<keyof typeof routeCapabilities>
   return routes.find((path) => hasCapability(profile, routeCapabilities[path], operations))

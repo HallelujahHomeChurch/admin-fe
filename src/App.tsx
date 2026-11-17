@@ -1,6 +1,6 @@
 import { CorrectionRoute } from './features/email-correction/CorrectionRoute'
 import { BrandLoadingScreen, Button, Skeleton, ToastProvider } from '@hallelujahhomechurch/ui'
-import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 
 import { AuthProvider, useAuth } from './auth/auth-context'
@@ -18,7 +18,6 @@ const ServicePrincipalsPage = lazy(() => import('./pages/ServicePrincipalsPage')
 const ServicePrincipalDetailPage = lazy(() => import('./pages/ServicePrincipalsPage').then(module => ({ default: module.ServicePrincipalDetailPage })))
 const BulletinDetailPage = lazy(() => import('./pages/BulletinDetailPage').then((module) => ({ default: module.BulletinDetailPage })))
 const LineHarnessPage = lazy(() => import('./pages/LineHarnessPage').then(m=>({default:m.LineHarnessPage})))
-const SearchSettingsPage = lazy(() => import('./pages/SearchSettingsPage').then(module => ({ default: module.SearchSettingsPage })))
 const OnlineBulletinEditorPage = lazy(() => import('./pages/bulletins/OnlineBulletinEditorPage').then(module=>({default:module.OnlineBulletinEditorPage})))
 const BroadcastStudioPage = lazy(() => import('./pages/recordings/BroadcastStudioPage').then(module=>({default:module.BroadcastStudioPage})))
 const BroadcastListPage = lazy(() => import('./pages/recordings/BroadcastListPage').then(module=>({default:module.BroadcastListPage})))
@@ -38,7 +37,6 @@ const PageEditorPage = lazy(() => import('./pages/pages/PageEditorPage').then((m
 const LegalPublicationPage = lazy(() => import('./pages/pages/LegalPublicationPage').then(module => ({default:module.LegalPublicationPage})))
 const PageListPage = lazy(() => import('./pages/pages/PageListPage').then((module) => ({ default: module.PageListPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
-const MediaSyncPage = lazy(() => import('./pages/MediaSyncPage').then((module) => ({ default: module.MediaSyncPage })))
 const MeetingListPage = lazy(() => import('./pages/operations/MeetingListPage').then((module) => ({ default: module.MeetingListPage })))
 const MeetingEditorPage = lazy(() => import('./pages/operations/MeetingEditorPage').then((module) => ({ default: module.MeetingEditorPage })))
 const ResourceListPage = lazy(() => import('./pages/operations/ResourceListPage').then((module) => ({ default: module.ResourceListPage })))
@@ -136,15 +134,9 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
               <Route element={<RequireCapability capability={routeCapabilities['/operations/reservations']} />}>
                 <Route path="/operations/reservations" element={<Deferred><ReservationListPage /></Deferred>} />
               </Route>
-              <Route element={<RequireCapability capability={routeCapabilities['/operations/helper-search']} />}>
-                <Route path="/operations/helper-search" element={<Deferred><SearchSettingsPage /></Deferred>} />
-              </Route>
-              <Route element={<RequireCapability capability={routeCapabilities['/operations/media-sync']} />}>
-                <Route path="/operations/media-sync" element={<Deferred><MediaSyncPage /></Deferred>} />
-                <Route path="/operations/media-sync/:collectionId" element={<Deferred><MediaSyncPage /></Deferred>} />
-                <Route path="/media-sync" element={<Navigate to="/operations/media-sync" replace />} />
-                <Route path="/media-sync/:collectionId" element={<LegacyMediaSyncRedirect />} />
-              </Route>
+              <Route path="/operations/helper-search" element={<Navigate to="/line-harness" replace />} />
+              <Route path="/operations/media-sync/*" element={<Navigate to="/line-harness" replace />} />
+              <Route path="/media-sync/*" element={<Navigate to="/line-harness" replace />} />
               <Route element={<RequireCapability capability={routeCapabilities['/content/bulletins']} />}>
                 <Route path="/content/bulletins" element={<Deferred><CmsPage /></Deferred>} />
                 <Route path="/content/bulletins/:issueId" element={<Deferred><BulletinDetailPage /></Deferred>} />
@@ -262,10 +254,5 @@ function RequireCapability({ capability }: { capability: AdminCapability }) {
   return hasCapability(profile, capability, operationsAccess) ? <Outlet /> : <Navigate to="/forbidden" replace />
 }
 
-
-function LegacyMediaSyncRedirect() {
-  const { collectionId } = useParams()
-  return <Navigate to={`/operations/media-sync/${encodeURIComponent(collectionId ?? '')}`} replace />
-}
 
 export default App

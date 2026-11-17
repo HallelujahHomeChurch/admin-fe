@@ -120,7 +120,8 @@ describe('canonical Admin access control', () => {
   })
 })
 
- it('restricts helper search settings to full administrators, not media managers', () => {
-   expect(hasCapability(profile(['presenter:line:manage']), routeCapabilities['/operations/helper-search'])).toBe(false)
-   expect(hasCapability(profile(['*']), routeCapabilities['/operations/helper-search'])).toBe(true)
+ it('restricts LINE groups to full administrators, not legacy media managers', () => {
+   expect(hasCapability(profile(['presenter:line:manage']), routeCapabilities['/line-harness'])).toBe(false)
+   expect(hasCapability(profile(['*']), routeCapabilities['/line-harness'])).toBe(false)
+   expect(hasCapability({ ...profile(['*']), roles: ['admin'], is_active: true, is_email_verified: true }, routeCapabilities['/line-harness'])).toBe(true)
  })

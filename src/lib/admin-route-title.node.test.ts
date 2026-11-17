@@ -18,7 +18,7 @@ describe('mobileEditorTitleKey', () => {
     ['/users/user-1', 'users'],
     ['/service-principals/principal-1', 'servicePrincipals'],
     ['/access/roles/role-1', 'rolesPermissions'],
-    ['/operations/media-sync/collection-1', 'mediaSync'],
+    ['/line-harness', 'lineHarness'],
     ['/operations/meetings/new', 'meetings'],
     ['/operations/meetings/meeting-1', 'meetings'],
   ] as const)('maps %s to %s', (pathname, expected) => {
