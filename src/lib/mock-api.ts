@@ -180,6 +180,8 @@ export class MockAdminApi {
       first_name: users[0].first_name,
       last_name: users[0].last_name,
       roles: ['admin'],
+      is_active: true,
+      is_email_verified: true,
       permissions: ['*'],
     }
   }

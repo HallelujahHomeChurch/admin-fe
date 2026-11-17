@@ -40,8 +40,6 @@ const navGroups = [
     { to: '/operations/resources', label: 'resources', icon: Warehouse, capability: routeCapabilities['/operations/resources'] },
     { to: '/operations/reservations', label: 'reservations', icon: CalendarCheck, capability: routeCapabilities['/operations/reservations'] },
     { to: '/line-harness', label: 'lineHarness', icon: FolderCog, capability: routeCapabilities['/line-harness'] },
-    { to: '/operations/helper-search', label: 'helperSearch', icon: FolderCog, capability: routeCapabilities['/operations/helper-search'] },
-    { to: '/operations/media-sync', label: 'mediaSync', icon: FolderCog, capability: routeCapabilities['/operations/media-sync'] },
     { to: '/donations/sandbox', label: 'donationSandbox', icon: ShieldCheck, capability: routeCapabilities['/donations/sandbox'], feature: 'donationSandbox' },
   ] },
 ] as const
@@ -162,14 +160,12 @@ function HeaderSearch() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { messages } = useLocale()
   const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
-  const isMediaSyncRoute = location.pathname === '/operations/media-sync'
-  const isMediaSyncDetail = location.pathname.startsWith('/operations/media-sync/')
   const isMemberList = location.pathname === '/memberships'
   const isOrganizationRoute = location.pathname === '/memberships/organization-units' || (location.pathname.startsWith('/memberships/organization-units/') && !location.pathname.endsWith('/new'))
   const isAuditRoute = location.pathname === '/audit'
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/operations/media-sync', '/audit'].includes(location.pathname) || isMediaSyncDetail || isMemberList || isOrganizationRoute ? 'q' : null
-  const label = searchKey === 'search' || isMemberList ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isAuditRoute ? messages.searchAudit : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollections : messages.searchContent
-  const placeholder = searchKey === 'search' || isMemberList ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isAuditRoute ? messages.searchAuditPlaceholder : isMediaSyncDetail ? messages.searchMediaLibrary : isMediaSyncRoute ? messages.searchMediaCollectionsPlaceholder : messages.searchContentPlaceholder
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/audit'].includes(location.pathname) || isMemberList || isOrganizationRoute ? 'q' : null
+  const label = searchKey === 'search' || isMemberList ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isAuditRoute ? messages.searchAudit : messages.searchContent
+  const placeholder = searchKey === 'search' || isMemberList ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isAuditRoute ? messages.searchAuditPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
   const [value, setValue] = useState(parameterValue)
 

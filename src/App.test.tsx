@@ -95,7 +95,8 @@ describe('App', () => {
     expect(screen.getByRole('link', {name: 'Donation payment Sandbox'})).toBeInTheDocument()
     expect(screen.queryByRole('link', {name: 'Users'})).not.toBeInTheDocument()
   })
-	it('does not expose retired data requests to administrators', async () => {
+	it('does not expose data requests without verified administrator eligibility', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'admin-unverified', email: 'admin@example.test', roles: ['admin'], permissions: ['*'] })
 		window.history.pushState({}, '', '/data-requests')
 		render(<App config={{ mockApi: true }} />)
 
@@ -405,8 +406,9 @@ describe('App', () => {
     expect(within(navigation).getByRole('link', { name: /roles & permissions/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^newsletters$/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^schedules$/i })).toBeInTheDocument()
-    const mediaSyncLink = within(navigation).getByRole('link', { name: /line media sync/i })
-    expect(mediaSyncLink).toHaveAttribute('href', '/operations/media-sync')
+    const mediaSyncLink = within(navigation).getByRole('link', { name: /^line groups$/i })
+    expect(mediaSyncLink).toHaveAttribute('href', '/line-harness')
+    expect(within(navigation).queryByRole('link', { name: /LINE media sync|Helper search settings/i })).not.toBeInTheDocument()
     expect(mediaSyncLink.closest('details')?.querySelector('summary')).toHaveTextContent('Meeting operations')
     expect(within(mediaSyncLink.closest('details')!).getByRole('link', { name: 'Meetings' })).toHaveAttribute('href', '/operations/meetings')
     expect(Array.from(navigation.querySelectorAll('.sidebar-nav-group-label'), (element) => element.textContent)).toContain('Website content')
@@ -468,11 +470,11 @@ describe('App', () => {
     expect(screen.queryByRole('link', { name: 'Create' })).not.toBeInTheDocument()
   })
 
-  it('redirects existing media-sync bookmarks into meeting operations', async () => {
-    window.history.pushState({}, '', '/media-sync/collection-1')
+  it.each(['/media-sync/collection-1', '/operations/media-sync/collection-1', '/operations/helper-search'])('redirects obsolete LINE bookmark %s to LINE groups', async (path) => {
+    window.history.pushState({}, '', path)
     render(<App config={{ mockApi: true }} />)
 
-    await waitFor(() => expect(window.location.pathname).toBe('/operations/media-sync/collection-1'))
+    await waitFor(() => expect(window.location.pathname).toBe('/line-harness'))
   })
 
   it('shows a shared skeleton while a lazy route is pending', () => {

@@ -13,6 +13,7 @@ export type HarnessSetup = {
   sharing?: boolean
   collectionId?: string | null
   audience?: string[]
+  audienceLabels?: string[]
   addReader?: HarnessSubject | null
   groupId?: string
 }
@@ -64,12 +65,17 @@ export function createLineHarnessApi(options: {
       const fresh = await options.refreshAccessToken(token)
       if (fresh) return request<T>(path, method, body, fresh, false)
     }
-    if (!response.ok)
-      throw new ApiError(
-        response.status,
-        'Management unavailable',
-        response.status === 409 ? 'management_changed' : 'unavailable',
-      )
+    if (!response.ok) {
+      const data: unknown = await response.json().catch(() => null)
+      const code =
+        data &&
+        typeof data === 'object' &&
+        'error' in data &&
+        typeof data.error === 'string'
+          ? data.error
+          : 'unavailable'
+      throw new ApiError(response.status, 'Management unavailable', code)
+    }
     return response.json() as Promise<T>
   }
   const id = (value: string) => {
@@ -96,7 +102,12 @@ export function createLineHarnessApi(options: {
       }),
     readers: (group: string) =>
       request<{
-        readers: { id: string; type: 'user' | 'role'; subjectId: string }[]
+        readers: {
+          id: string
+          type: 'user' | 'role'
+          subjectId: string
+          label?: string
+        }[]
       }>(`/groups/${id(group)}/readers`),
     previewRevoke: (group: string, aclId: string, expectedRevision: number) =>
       request<HarnessPreview>(
@@ -110,6 +121,8 @@ export function createLineHarnessApi(options: {
             cursor,
           })
         : request<{ groups: HarnessGroup[] }>('/groups'),
+    startSetup: (group: string) =>
+      request<HarnessSetup>(`/groups/${id(group)}/setup`, 'POST', {}),
     setup: (intent: string) => request<HarnessSetup>(`/setups/${id(intent)}`),
     configure: (
       intent: string,

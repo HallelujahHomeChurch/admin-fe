@@ -45,17 +45,4 @@ describe('admin layout styles', () => {
     }
   })
 
-  it('uses equal media sync configuration columns on desktop', () => {
-    const style = document.createElement('style')
-    style.textContent = styles
-    const grid = document.createElement('div')
-    grid.className = 'media-sync-config-grid'
-    document.head.append(style)
-    document.body.append(grid)
-
-    expect(getComputedStyle(grid).gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
-
-    grid.remove()
-    style.remove()
-  })
 })
