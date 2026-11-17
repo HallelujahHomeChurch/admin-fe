@@ -545,20 +545,22 @@ function HarnessPanel({ intent }: { intent: string }) {
                   />
                   {sharing ? (
                     <>
-                      <Select
-                        label={t.dataset}
-                        placeholder={t.chooseFolder}
-                        selectedKey={collection || undefined}
-                        onSelectionChange={(key) => {
-                          setCollection(String(key ?? ''))
-                          setReader(null)
-                        }}
-                        items={collections.map((c) => ({
-                          id: c.id,
-                          label: c.name,
-                        }))}
-                        isDisabled={busy}
-                      />
+                      {collections.length ? (
+                        <Select
+                          label={t.dataset}
+                          placeholder={t.chooseFolder}
+                          selectedKey={collection || undefined}
+                          onSelectionChange={(key) => {
+                            setCollection(String(key ?? ''))
+                            setReader(null)
+                          }}
+                          items={collections.map((c) => ({
+                            id: c.id,
+                            label: c.name,
+                          }))}
+                          isDisabled={busy}
+                        />
+                      ) : null}
                       {hasMore ? (
                         <Button
                           variant="outline"
@@ -578,14 +580,19 @@ function HarnessPanel({ intent }: { intent: string }) {
                           {t.more}
                         </Button>
                       ) : null}
-                      <p className="line-group-hint">{t.syncHint}</p>
-                      <p>
-                        {collection !== setup.collectionId
-                          ? t.pendingAudience
-                          : `${t.audience}：${(setup.audienceLabels ?? setup.audience)?.join('、') || t.none}`}
-                      </p>
+                      {collection ? (
+                        <>
+                          <p className="line-group-hint">{t.syncHint}</p>
+                          <p>
+                            {collection !== setup.collectionId
+                              ? t.pendingAudience
+                              : `${t.audience}：${(setup.audienceLabels ?? setup.audience)?.join('、') || t.none}`}
+                          </p>
+                        </>
+                      ) : null}
                       <details
                         className="line-group-details"
+                        hidden={!collection}
                         open={showAccess || Boolean(reader)}
                         onToggle={(e) => setShowAccess(e.currentTarget.open)}
                       >
@@ -665,7 +672,10 @@ function HarnessPanel({ intent }: { intent: string }) {
                         </div>
                       </details>
                       {!creation.current ? (
-                        <details className="line-group-details">
+                        <details
+                          className="line-group-details"
+                          open={collections.length === 0}
+                        >
                           <summary>{t.create}</summary>
                           <div className="line-group-fields">
                             <TextField
