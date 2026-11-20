@@ -13,6 +13,7 @@ import {StudioSourceSettings} from './StudioSourceSettings'
 import {RecordingCoverUploadField} from './RecordingCoverUploadField'
 import {broadcastPhases} from './broadcast-labels'
 import {studioLabels} from './studio-labels'
+import {directSignalLabels} from './direct-signal-labels'
 import './studio-schedule.css'
 
 export function BroadcastStudioPage(){
@@ -35,17 +36,17 @@ export function BroadcastStudioPage(){
  return <section className="page-stack"><header className="list-toolbar"><div className="studio-heading"><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{t.back}</Link><h1 className="sr-only">{t.studio}</h1></div><StudioSourceSettings trigger={open=>!sourcesLoading&&!error&&!source?<Button variant="secondary" onPress={()=>open(true)}>{t.newKey}</Button>:null} onBusyChange={setKeyBusy} onChanged={()=>setReload(v=>v+1)}/></header><Tabs label={t.studio} selectedKey={mode} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:t.direct,content:mode==='direct'?content:null},{id:'scheduled',label:t.scheduled,content:mode==='scheduled'?content:null}]}/></section>
 }
 function StudioDirect({source,onDirtyChange,navigationBusy,onSelectSource}:{onSelectSource:(id:string)=>void;source:StudioSource;onDirtyChange:(v:boolean)=>void;navigationBusy:boolean}){
- const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale]
+ const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale],updated=directSignalLabels[locale].updated
  const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0)
  const intent=useRef({operationKey:crypto.randomUUID(),expectedRevision:source.revision}),conflicted=useRef(false)
  useEffect(()=>{const c=new AbortController();const load=async()=>{
   try{
    if(conflicted.current){const sources=await cmsApi.listStudioSources(c.signal);if(c.signal.aborted)return;const fresh=sources.find(s=>s.id===source.id);if(!fresh)throw new Error('Source unavailable');intent.current={operationKey:crypto.randomUUID(),expectedRevision:fresh.revision};conflicted.current=false}
    const value=await cmsApi.ensureDirectBroadcast(source.id,intent.current,c.signal);if(!c.signal.aborted){setBroadcast(value);setError('')}
-  }catch(e){if(!c.signal.aborted){conflicted.current=conflicted.current||e instanceof HhcWebApiError&&[409,412].includes(e.status);setError(conflicted.current?t.conflict:t.error)}}
- };void load();return()=>c.abort()},[cmsApi,source.id,retry,t.conflict,t.error])
+  }catch(e){if(!c.signal.aborted){conflicted.current=conflicted.current||e instanceof HhcWebApiError&&[409,412].includes(e.status);setError(e instanceof HhcWebApiError&&e.code==='broadcast_studio_update_required'?updated:conflicted.current?t.conflict:t.error)}}
+ };void load();return()=>c.abort()},[cmsApi,source.id,retry,t.conflict,t.error,updated])
  if(broadcast)return <BroadcastControlRoom key={broadcast.recordingId} recordingId={broadcast.recordingId} onDirectComplete={()=>{conflicted.current=true;setBroadcast(null);setRetry(v=>v+1)}} onSelectSource={onSelectSource} onDirtyChange={onDirtyChange} navigationBusy={navigationBusy}/>
- return <div role={error?'alert':'status'}><StudioNavigationGuard busy={navigationBusy}/>{error||t.loading}{error?<Button onPress={()=>setRetry(v=>v+1)}>{t.retry}</Button>:null}</div>
+ return <div role={error?'alert':'status'}><StudioNavigationGuard busy={navigationBusy}/>{error||t.loading}{error?<Button onPress={()=>{if(error===updated)window.location.reload();else setRetry(v=>v+1)}}>{t.retry}</Button>:null}</div>
 }
 type ScheduleSourcesProps={sources:StudioSource[];sourcesLoading:boolean;sourcesError:boolean;onReloadSources:()=>void}
 function StudioScheduled({sources,sourcesLoading,sourcesError,onReloadSources,canPublish,onDirtyChange,navigationBusy}:ScheduleSourcesProps&{canPublish:boolean;onDirtyChange:(v:boolean)=>void;navigationBusy:boolean}){
