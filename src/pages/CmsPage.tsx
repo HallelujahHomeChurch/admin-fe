@@ -45,16 +45,35 @@ export function CmsPage() {
   const [issueNumber, setIssueNumber] = useState('')
   const [pdf,setPdf]=useState<File|null>(null)
   const [title,setTitle]=useState('')
+  const [subtitle,setSubtitle]=useState('')
   const [automatic,setAutomatic]=useState(true)
   const creationKey=useRef(crypto.randomUUID())
   const [createdDraft,setCreatedDraft]=useState<BulletinIssue|null>(null)
   const [retryAttachment,setRetryAttachment]=useState<PendingBulletinUpload|null>(null)
   const [isSaving, setSaving] = useState(false)
   const [learningBusy,setLearningBusy]=useState(false)
-  const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(isCreateOpen && (issueDate !== null || issueNumber !== '' || pdf!==null || title!==''),learningBusy||isSaving)
+  const number = positiveInteger(issueNumber, 0)
+  const requiresPdf = number >= 1739
+  const requiresPdfMetadata = requiresPdf || pdf !== null
+  const canCreate = Boolean(issueDate && number && (!requiresPdf || pdf) && (!requiresPdfMetadata || (title.trim() && subtitle.trim())))
+  const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(
+    isCreateOpen && (issueDate !== null || issueNumber !== '' || pdf !== null || title !== '' || subtitle !== ''),
+    learningBusy || isSaving,
+  )
+  function resetCreate() {
+    setCreateOpen(false)
+    setIssueDate(null)
+    setIssueNumber('')
+    setPdf(null)
+    setTitle('')
+    setSubtitle('')
+    setCreatedDraft(null)
+    setRetryAttachment(null)
+    creationKey.current = crypto.randomUUID()
+  }
   function closeCreate() {
     if (isSaving) return
-    confirmDiscard(() => { setCreateOpen(false); setIssueDate(null); setIssueNumber('');setPdf(null);setTitle('');setCreatedDraft(null);setRetryAttachment(null);creationKey.current=crypto.randomUUID() })
+    confirmDiscard(resetCreate)
   }
   const requestSequence = useRef(0)
   const updateSearchParams = useCallback((updates: { page?: number; pageSize?: number; status?: string; sort?: BulletinSort; direction?: 'asc' | 'desc' }) => {
@@ -89,8 +108,7 @@ export function CmsPage() {
 
   async function createIssue(event: React.FormEvent) {
     event.preventDefault()
-    const number = Number(issueNumber)
-    if (!canWrite || isSaving || !issueDate || !Number.isInteger(number) || number < 1 || number>=1739&&!pdf) return
+    if (!canWrite || isSaving || !issueDate || !canCreate) return
     if(pdf&&!validBulletinPDF(pdf)){setError(messages.pdfValidationError);return}
     setSaving(true)
     let created:BulletinIssue|undefined
@@ -105,7 +123,18 @@ export function CmsPage() {
         setRetryAttachment(pending)
         await cmsApi.completeBulletinUpload(pending.issueId,pending.assetId,pending.version,pending.input,AbortSignal.timeout(15_000))
       }else if(pdf){
-        const input={series:'general' as const,locale:'zh-Hant' as const,title:title.trim()||`${issueDate} 週報`,subtitle:'',fileName:pdf.name,mimeType:'application/pdf' as const,sizeBytes:pdf.size,checksumSha256:await bulletinChecksum(pdf),autoPublish:number>=1739&&automatic&&hasPermission(profile,'cms:bulletins:publish'),notifySubscribers:false}
+        const input = {
+          series: 'general' as const,
+          locale: 'zh-Hant' as const,
+          title: title.trim(),
+          subtitle: subtitle.trim(),
+          fileName: pdf.name,
+          mimeType: 'application/pdf' as const,
+          sizeBytes: pdf.size,
+          checksumSha256: await bulletinChecksum(pdf),
+          autoPublish: requiresPdf && automatic && hasPermission(profile, 'cms:bulletins:publish'),
+          notifySubscribers: false,
+        }
         const upload=await cmsApi.createBulletinUpload(created.id,{series:input.series,locale:input.locale,fileName:pdf.name,mimeType:input.mimeType,sizeBytes:pdf.size},crypto.randomUUID(),AbortSignal.timeout(15_000))
         await cmsApi.uploadFile(upload.uploadTarget,pdf,AbortSignal.timeout(120_000))
         pending={accountId:profile?.id??'',issueId:created.id,assetId:upload.asset.id,version:created.version,input}
@@ -115,11 +144,8 @@ export function CmsPage() {
         await cmsApi.completeBulletinUpload(created.id,upload.asset.id,created.version,input,AbortSignal.timeout(15_000))
         clearPendingUpload(pending)
       }
-      setCreateOpen(false)
-      setIssueDate(null)
-      setIssueNumber('')
       const id=created.id
-      setPdf(null);setTitle('');setCreatedDraft(null);setRetryAttachment(null);creationKey.current=crypto.randomUUID()
+      resetCreate()
       allowNavigation(() => navigate(`/content/bulletins/${id}`))
     } catch {
       if(created){
@@ -160,7 +186,47 @@ export function CmsPage() {
           {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.createFirstIssue}</td></tr> : null}
         </tbody></table>
       </DataTableFrame>
-      <Modal isOpen={isCreateOpen} onOpenChange={(open) => { if (open) setCreateOpen(true); else closeCreate() }}><Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header><Form onSubmit={(event) => void createIssue(event)}><Modal.Body className="modal-form-grid"><TextField isRequired isDisabled={isSaving||Boolean(createdDraft)} value={issueNumber} onChange={setIssueNumber}><Label>{messages.issueNumber}</Label><Input inputMode="numeric" pattern="[0-9]*" /></TextField><DatePicker label={messages.issueDate} isDisabled={isSaving||Boolean(createdDraft)} value={issueDate} onChange={setIssueDate} isRequired labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} /><label className="content-field"><span>{messages.pdfFile}</span><input type="file" accept="application/pdf,.pdf" disabled={isSaving||Boolean(retryAttachment)} aria-required={Number(issueNumber)>=1739} onChange={event=>setPdf(event.target.files?.[0]??null)}/></label>{Number(issueNumber)>=1739&&hasPermission(profile,'cms:bulletins:publish')&&<label className="content-checkbox"><input type="checkbox" checked={automatic} disabled={isSaving||Boolean(retryAttachment)} onChange={event=>setAutomatic(event.target.checked)}/>{locale==='en'?'Publish automatically':'自動發布'}</label>}<details><summary>{locale==='en'?'Custom title (optional)':'自訂標題（選填）'}</summary><TextField value={title} onChange={setTitle} isDisabled={isSaving||Boolean(retryAttachment)}><Label>{messages.title}</Label><Input maxLength={200}/></TextField></details>{error&&<p role="alert">{error}</p>}</Modal.Body><Modal.Footer className="modal-actions"><Button variant="tertiary" isDisabled={isSaving} onPress={closeCreate}>{messages.cancel}</Button><Button type="submit" isPending={isSaving} isDisabled={!issueDate || !positiveInteger(issueNumber, 0)||Number(issueNumber)>=1739&&!pdf}>{pdf?messages.upload:messages.create}</Button></Modal.Footer></Form></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>
+      <Modal isOpen={isCreateOpen} onOpenChange={(open) => { if (open) setCreateOpen(true); else closeCreate() }}>
+        <Modal.Backdrop className="modal-backdrop">
+          <Modal.Container className="modal-container" placement="center">
+            <Modal.Dialog className="modal-dialog">
+              <Modal.Header><Modal.Heading>{messages.createWeeklyTitle}</Modal.Heading></Modal.Header>
+              <Form onSubmit={(event) => void createIssue(event)}>
+                <Modal.Body className="modal-form-grid">
+                  <TextField isRequired isDisabled={isSaving || Boolean(createdDraft)} value={issueNumber} onChange={setIssueNumber}>
+                    <Label>{messages.issueNumber}</Label>
+                    <Input inputMode="numeric" pattern="[0-9]*" />
+                  </TextField>
+                  <DatePicker label={messages.issueDate} isDisabled={isSaving || Boolean(createdDraft)} value={issueDate} onChange={setIssueDate} isRequired labels={{ calendar: messages.issueDate, previous: messages.previous, next: messages.next }} />
+                  {(requiresPdfMetadata || !number) && <>
+                    <TextField isRequired isDisabled={isSaving || Boolean(retryAttachment)} value={title} onChange={setTitle}>
+                      <Label>{messages.title}</Label>
+                      <Input maxLength={200} />
+                    </TextField>
+                    <TextField isRequired isDisabled={isSaving || Boolean(retryAttachment)} value={subtitle} onChange={setSubtitle}>
+                      <Label>{messages.subtitle}</Label>
+                      <Input maxLength={300} />
+                    </TextField>
+                  </>}
+                  <label className="content-field">
+                    <span>{messages.pdfFile}</span>
+                    <input type="file" accept="application/pdf,.pdf" disabled={isSaving || Boolean(retryAttachment)} aria-required={requiresPdf} onChange={event => setPdf(event.target.files?.[0] ?? null)} />
+                  </label>
+                  {requiresPdf && hasPermission(profile, 'cms:bulletins:publish') && <label className="content-checkbox">
+                    <input type="checkbox" checked={automatic} disabled={isSaving || Boolean(retryAttachment)} onChange={event => setAutomatic(event.target.checked)} />
+                    {locale === 'en' ? 'Publish automatically' : '自動發布'}
+                  </label>}
+                  {error && <p role="alert">{error}</p>}
+                </Modal.Body>
+                <Modal.Footer className="modal-actions">
+                  <Button variant="tertiary" isDisabled={isSaving} onPress={closeCreate}>{messages.cancel}</Button>
+                  <Button type="submit" isPending={isSaving} isDisabled={!canCreate}>{pdf ? messages.upload : messages.create}</Button>
+                </Modal.Footer>
+              </Form>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      </Modal>
     </section>
   )
 }
