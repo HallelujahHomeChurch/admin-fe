@@ -110,3 +110,18 @@ it('requires an explicit first preparation and retains its operation when the re
  await screen.findByText('Room room')
  expect(api.ensureDirectBroadcast.mock.calls[1][1]).toEqual(api.ensureDirectBroadcast.mock.calls[0][1])
 })
+
+it('keeps the current room open when a colleague prepares the next one and lets the operator open it without writing',async()=>{
+ const a={...source,directRecordingId:'session-A',directInputReleased:true,directHandoffEnabled:true}
+ api.listStudioSources.mockResolvedValue([a])
+ show('direct')
+ await screen.findByText('Room session-A')
+ await screen.findByRole('button',{name:'Prepare next stream'})
+ api.listStudioSources.mockResolvedValue([{...a,revision:4,directRecordingId:'session-B',directInputReleased:false}])
+ fireEvent(document,new Event('visibilitychange'))
+ const open=await screen.findByRole('button',{name:'Open current stream'})
+ expect(screen.getByText('Room session-A')).toBeVisible()
+ fireEvent.click(open)
+ await screen.findByText('Room session-B')
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+})
