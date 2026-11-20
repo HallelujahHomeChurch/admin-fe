@@ -575,3 +575,11 @@ it('does not refresh a ready share preview for health-only revisions',async()=>{
  expect(fetcher).toHaveBeenCalledTimes(2)
  expect(screen.queryByText('Public preview is ready.')).toBeNull()
 })
+
+it('shows viewer publication lag while input is still arriving',async()=>{
+ const received=Date.now()
+ api.getBroadcast.mockResolvedValue({...view,phase:'live',health:{...view.health,lastConfirmedAt:new Date(received).toISOString(),lastPublishedAt:new Date(received-45000).toISOString()}})
+ show()
+ await screen.findByText('Receiving media. Viewer playback is behind.')
+ expect(document.querySelector('.broadcast-signal')).toHaveAttribute('data-state','interrupted')
+})

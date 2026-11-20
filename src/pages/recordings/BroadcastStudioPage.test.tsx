@@ -7,7 +7,7 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
-vi.mock('./BroadcastControlPage',()=>({BroadcastControlRoom:({recordingId,onDirectComplete}:{recordingId:string;onDirectComplete?:()=>void})=><><p>Room {recordingId}</p><button onClick={onDirectComplete}>Confirm ended</button></>}))
+vi.mock('./BroadcastControlPage',()=>({BroadcastControlRoom:({recordingId,onDirectComplete,directAction}:{recordingId:string;onDirectComplete?:()=>void;directAction?:{available:boolean;disabled:boolean;label:string;prepare:()=>void}})=><><p>Room {recordingId}</p><button onClick={onDirectComplete}>Confirm ended</button>{directAction?.available?<button disabled={directAction.disabled} onClick={directAction.prepare}>{directAction.label}</button>:null}</>}))
 const source={id:'s1',name:'Main',configured:true,revision:3}
 const api={listStudioSources:vi.fn(),ensureDirectBroadcast:vi.fn(),createStudioSchedule:vi.fn(),listBroadcasts:vi.fn(),getBroadcastCoverContent:vi.fn()}
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.resetAllMocks();api.listStudioSources.mockResolvedValue([source]);api.listBroadcasts.mockResolvedValue({items:[]});vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
@@ -86,4 +86,27 @@ it('refreshes source again after confirm-next refresh failure and never replays 
  fireEvent.click(screen.getByRole('button',{name:'Reload'}));await screen.findByText('Room next')
  expect(api.ensureDirectBroadcast.mock.calls[1][1]).toMatchObject({expectedRevision:5})
  expect(api.ensureDirectBroadcast.mock.calls[1][1].operationKey).not.toBe(oldIntent.operationKey)
+})
+
+it('views a current direct room without preparing a stream, even when its input has been released',async()=>{
+ api.listStudioSources.mockResolvedValue([{...source,directHandoffEnabled:true,directInputReleased:true,directRecordingId:'old',targetRecordingId:'scheduled'}])
+ show('direct')
+ await screen.findByText('Room old')
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+ api.ensureDirectBroadcast.mockResolvedValueOnce({recordingId:'next'})
+ fireEvent.click(screen.getByRole('button',{name:'Prepare next stream'}))
+ await screen.findByText('Room next')
+ expect(api.ensureDirectBroadcast.mock.calls[0][1]).toMatchObject({expectedRevision:3,prepareNext:true})
+})
+it('requires an explicit first preparation and retains its operation when the response was lost',async()=>{
+ api.listStudioSources.mockResolvedValue([{...source,directHandoffEnabled:false,directInputReleased:false,directRecordingId:null}])
+ api.ensureDirectBroadcast.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValue({recordingId:'room'})
+ show('direct')
+ const prepare=await screen.findByRole('button',{name:'Prepare stream'})
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+ fireEvent.click(prepare)
+ await screen.findByRole('alert')
+ fireEvent.click(prepare)
+ await screen.findByText('Room room')
+ expect(api.ensureDirectBroadcast.mock.calls[1][1]).toEqual(api.ensureDirectBroadcast.mock.calls[0][1])
 })
