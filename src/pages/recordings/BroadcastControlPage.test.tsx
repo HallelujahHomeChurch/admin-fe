@@ -578,8 +578,10 @@ it('does not refresh a ready share preview for health-only revisions',async()=>{
 
 it('shows viewer publication lag while input is still arriving',async()=>{
  const received=Date.now()
- api.getBroadcast.mockResolvedValue({...view,phase:'live',health:{...view.health,lastConfirmedAt:new Date(received).toISOString(),lastPublishedAt:new Date(received-45000).toISOString()}})
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'live',health:{...view.health,lastConfirmedAt:new Date(received).toISOString(),lastPublishedAt:new Date(received-45000).toISOString()}},mode:'direct',sourceId:'s1'})
  show()
  await screen.findByText('Receiving media. Viewer playback is behind.')
  expect(document.querySelector('.broadcast-signal')).toHaveAttribute('data-state','interrupted')
+ fireEvent.click(screen.getByRole('tab',{name:'Stream health'}))
+ expect(screen.getAllByText('Receiving media. Viewer playback is behind.')).toHaveLength(2)
 })
