@@ -2,6 +2,7 @@ import type {HlsPlayerProps,PlayerBookmark} from '@hallelujahhomechurch/ui/playe
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider} from 'react-router-dom'
+import {BroadcastStudioPage} from './BroadcastStudioPage'
 import {BroadcastControlPage} from './BroadcastControlPage'
 import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
@@ -584,4 +585,32 @@ it('shows viewer publication lag while input is still arriving',async()=>{
  expect(document.querySelector('.broadcast-signal')).toHaveAttribute('data-state','interrupted')
  fireEvent.click(screen.getByRole('tab',{name:'Stream health'}))
  expect(screen.getAllByText('Receiving media. Viewer playback is behind.')).toHaveLength(2)
+})
+
+it('can open the next room when the previous room is unreadable',async()=>{
+ const source={id:'s1',configured:true,revision:1,directHandoffEnabled:true,directRecordingId:'A',directInputReleased:false}
+ api.listStudioSources.mockResolvedValueOnce([source]).mockResolvedValue([{...source,revision:2,directRecordingId:'B'}])
+ api.getStudioBroadcast.mockImplementation(async(id:string)=>{
+  if(id==='A')throw new Error('Previous room expired')
+  return {broadcast:{...view,recordingId:id,title:'Second room'},mode:'direct',sourceId:'s1'}
+ })
+ api.getBroadcast.mockRejectedValue(new Error('Previous room expired'))
+ api.ensureDirectBroadcast=vi.fn()
+ const router=createMemoryRouter([{path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>}],{initialEntries:['/content/studio/direct']})
+ render(<RouterProvider router={router}/>)
+ fireEvent.click(await screen.findByRole('button',{name:'Open current stream'}))
+ await screen.findByRole('heading',{name:'Second room'})
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+})
+
+it('locks editing in the previous room while preparing a replacement',async()=>{
+ const source={id:'s1',configured:true,revision:1,directHandoffEnabled:true,directRecordingId:'A',directInputReleased:true}
+ api.listStudioSources.mockResolvedValue([source])
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,recordingId:'A',phase:'live'},mode:'direct',sourceId:'s1'})
+ api.ensureDirectBroadcast=vi.fn(()=>new Promise(()=>{}))
+ const router=createMemoryRouter([{path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>}],{initialEntries:['/content/studio/direct']})
+ render(<RouterProvider router={router}/>)
+ fireEvent.click(await screen.findByRole('button',{name:'Prepare next stream'}))
+ await waitFor(()=>expect(api.ensureDirectBroadcast).toHaveBeenCalledTimes(1))
+ expect(screen.getByRole('button',{name:'Edit'})).toBeDisabled()
 })

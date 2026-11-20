@@ -29,7 +29,7 @@ type MutationIntent=BroadcastUpdateInput&{reason?:string}
 export function BroadcastControlPage(){
  const {recordingId=''}=useParams();return <BroadcastControlRoom key={recordingId} recordingId={recordingId}/>
 }
-export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=false,onSelectSource,onDirectComplete,directAction}:{directAction?:{label:string;inputReleased:boolean;available:boolean;disabled:boolean;prepare:()=>void};onDirectComplete?:()=>void;onSelectSource?:(id:string)=>void;recordingId:string;onDirtyChange?:(dirty:boolean)=>void;navigationBusy?:boolean}){
+export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=false,onSelectSource,onDirectComplete,directAction}:{directAction?:{label:string;openExisting:boolean;inputReleased:boolean;available:boolean;disabled:boolean;prepare:()=>void};onDirectComplete?:()=>void;onSelectSource?:(id:string)=>void;recordingId:string;onDirtyChange?:(dirty:boolean)=>void;navigationBusy?:boolean}){
  const navigate=useNavigate()
  const {cmsApi,profile}=useAuth(),{locale,messages}=useLocale(),t=broadcastLabels[locale],phases=broadcastPhases[locale]
  const canWrite=hasPermission(profile,'cms:recordings:write'),canPublish=canWrite&&hasPermission(profile,'cms:recordings:publish')
@@ -81,7 +81,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  },[cmsApi,recordingId,reload,acceptBroadcast])
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer)},[])
  const mutate=async(name:string,action:(input:MutationIntent,signal:AbortSignal)=>Promise<BroadcastMutationResult>,fields:Partial<MutationIntent>={})=>{
-  if(!current.current||mutationPending.current||conflict&&name!=='emergency')return
+  if(navigationBusy||!current.current||mutationPending.current||conflict&&name!=='emergency')return
   const input=intents.current.get(name)??{operationKey:crypto.randomUUID(),expectedRevision:current.current.revision,...fields};intents.current.set(name,input)
   mutationPending.current=true;const abort=new AbortController();request.current=abort;setBusy(name);setError('')
   try{const result=await action(input,abort.signal);if(abort.signal.aborted)return;acceptBroadcast(result.broadcast);intents.current.delete(name)
@@ -103,9 +103,10 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const redirectCompleted=completed&&!acknowledgeEnd&&!directAction
  useEffect(()=>{if(redirectCompleted&&!dirty&&!busy)navigate(`/content/recordings/${recordingId}`,{replace:true})},[redirectCompleted,dirty,busy,navigate,recordingId])
  if(redirectCompleted&&!dirty&&!busy)return <p role="status">{t.loading}</p>
- if(!broadcast)return <section className="page-stack"><h1>{t.title}</h1><p role={readError?'alert':'status'}>{readError?t.readError:t.loading}</p>{readError?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}</section>
+ const nextAction=directAction&&canPublish?<Button variant="secondary" isDisabled={navigationBusy||Boolean(busy)||dirty||directAction.disabled||readError&&!directAction.openExisting} onPress={directAction.prepare}>{directAction.label}</Button>:null
+ if(!broadcast)return <section className="page-stack"><h1>{t.title}</h1><p role={readError?'alert':'status'}>{readError?t.readError:t.loading}</p>{readError?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}{directAction?.openExisting?nextAction:null}</section>
  const immediateAutoStart=studio?.mode==='direct'||!broadcast.scheduledAt&&broadcast.policy.autoStart
- const terminal=['cancelled','failed','archived'].includes(broadcast.phase),controlsDisabled=Boolean(busy)||conflict||terminal,metadataDisabled=Boolean(busy)||conflict||['cancelled','failed'].includes(broadcast.phase),disabled=!canWrite||metadataDisabled||broadcast.announced&&!canPublish
+ const terminal=['cancelled','failed','archived'].includes(broadcast.phase),controlsDisabled=navigationBusy||Boolean(busy)||conflict||terminal,metadataDisabled=navigationBusy||Boolean(busy)||conflict||['cancelled','failed'].includes(broadcast.phase),disabled=!canWrite||metadataDisabled||broadcast.announced&&!canPublish
  const publicationMessage=new Map([['auto_publish_disabled',t.publicationDisabled],['auto_publish_cancelled',t.publicationCancelled],['auto_publish_blocked',t.publicationBlocked],['auto_publish_retrying',t.publicationRetrying]]).get(broadcast.archive.reason??'')
  const canCancel=['draft','scheduled','preview','start_pending'].includes(broadcast.phase)&&!broadcast.binding&&broadcast.boundaries.startSequence===null
  const canEmergency=['live','start_pending','end_pending'].includes(broadcast.phase)&&broadcast.boundaries.startSequence!==null
@@ -140,7 +141,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  </>
  return <section className={`page-stack recording-editor broadcast-editor ${studio?.mode!=='legacy'?'studio-room':''}`}>{unsaved.dialog}
   {directAction?.inputReleased&&!completed&&!terminal&&!readError?<p role="status">{signalText.inputReleased}</p>:null}
-  {directReady&&canPublish?<Button variant="secondary" isDisabled={navigationBusy||Boolean(busy)||dirty||readError||directAction.disabled} onPress={directAction.prepare}>{directAction.label}</Button>:null}
+  {directReady?nextAction:null}
   {acknowledgeEnd?<Modal isOpen onOpenChange={()=>{}}><Modal.Backdrop className="modal-backdrop" isDismissable={false}><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{signalText.ended}</Modal.Heading></Modal.Header><Modal.Body><p>{signalText.description}</p></Modal.Body><Modal.Footer><Button variant="primary" isDisabled={Boolean(busy)||navigationBusy} onPress={()=>{const next=()=>{if(onDirectComplete)onDirectComplete();else navigate(`/content/studio/direct${studio?.sourceId?`?source=${encodeURIComponent(studio.sourceId)}`:''}`,{replace:true})};if(dirty)unsaved.confirmDiscard(next);else next()}}>{signalText.confirm}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
   {studio?.mode!=='legacy'?<StudioShare url={shareUrl} pending={sharePending} retry={retryShare} actions={publicActions} preview={<BroadcastSharePreview url={shareUrl} revision={shareRevision} dirty={dirty} locale={locale}/>}/>:null}
   {studio?.mode!=='legacy'?<Modal isOpen={editing} onOpenChange={value=>{if(!value)closeEditor()}}><Modal.Backdrop className="modal-backdrop"><Modal.Container placement="center" className="modal-container studio-details-container"><Modal.Dialog className="modal-dialog studio-details-dialog"><Modal.Header><Modal.Heading>{t.details}</Modal.Heading></Modal.Header><Modal.Body>{metadataEditor}{conflict||error?<div className="error-notice" role="alert">{conflict?t.conflict:error}{conflict?<Button variant="tertiary" onPress={()=>unsaved.confirmDiscard(()=>{setEditing(false);setConflict(false);setError('');setCoverDirty(false);setCoverDraft(undefined);coverDraftRef.current=undefined;intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button>:null}</div>:null}</Modal.Body><Modal.Footer><Button variant="secondary" isDisabled={Boolean(busy)||intents.current.has('save')} onPress={closeEditor}>{messages.cancel}</Button>{saveButton}</Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}

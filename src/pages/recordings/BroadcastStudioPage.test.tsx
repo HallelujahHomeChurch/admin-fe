@@ -1,5 +1,5 @@
 import {HhcWebApiError} from '@hallelujahhomechurch/hhc-web-client'
-import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {beforeEach,expect,it,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider} from 'react-router-dom'
 import {BroadcastStudioPage} from './BroadcastStudioPage'
@@ -123,5 +123,15 @@ it('keeps the current room open when a colleague prepares the next one and lets 
  expect(screen.getByText('Room session-A')).toBeVisible()
  fireEvent.click(open)
  await screen.findByText('Room session-B')
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+})
+
+it('opens the source named in the URL after navigating between two direct rooms',async()=>{
+ const first={...source,directRecordingId:'A',directInputReleased:false,directHandoffEnabled:true}
+ api.listStudioSources.mockResolvedValue([first,{...first,id:'s2',directRecordingId:'B'}])
+ const router=show('direct?source=s1')
+ await screen.findByText('Room A')
+ await act(async()=>router.navigate('/content/studio/direct?source=s2'))
+ await screen.findByText('Room B')
  expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
 })

@@ -18,19 +18,20 @@ import './studio-schedule.css'
 
 export function BroadcastStudioPage(){
  const {mode='direct'}=useParams(),navigate=useNavigate(),{cmsApi,profile}=useAuth(),{locale}=useLocale(),t=studioLabels[locale]
- const [params]=useSearchParams()
+ const [params,setParams]=useSearchParams()
  const [keyBusy,setKeyBusy]=useState(false)
  const [,setChildDirty]=useState(false)
  const [sourcesLoading,setSourcesLoading]=useState(true)
- const [sources,setSources]=useState<StudioSource[]>([]),[selected,setSelected]=useState(''),[error,setError]=useState(false),[reload,setReload]=useState(0)
- useEffect(()=>{const c=new AbortController();setSourcesLoading(true);void cmsApi.listStudioSources(c.signal).then(v=>{if(c.signal.aborted)return;setSources(v);setSelected(old=>v.some(s=>s.id===old)?old:v.find(s=>s.id===params.get('source')&&s.configured)?.id??v.find(s=>s.configured)?.id??'');setError(false)}).catch(()=>{if(!c.signal.aborted)setError(true)}).finally(()=>{if(!c.signal.aborted)setSourcesLoading(false)});return()=>c.abort()},[cmsApi,reload,params,mode])
+ const [sources,setSources]=useState<StudioSource[]>([]),[error,setError]=useState(false),[reload,setReload]=useState(0)
+ useEffect(()=>{const c=new AbortController();setSourcesLoading(true);void cmsApi.listStudioSources(c.signal).then(v=>{if(c.signal.aborted)return;setSources(v);setError(false)}).catch(()=>{if(!c.signal.aborted)setError(true)}).finally(()=>{if(!c.signal.aborted)setSourcesLoading(false)});return()=>c.abort()},[cmsApi,reload,mode])
  if(!['direct','scheduled'].includes(mode))return <Navigate to="/content/studio/direct" replace/>
- const source=sources.find(s=>s.id===selected),canPublish=hasPermission(profile,'cms:recordings:write')&&hasPermission(profile,'cms:recordings:publish')
+ const requestedSource=params.get('source')
+ const source=sources.find(s=>s.configured&&(!requestedSource||s.id===requestedSource)),canPublish=hasPermission(profile,'cms:recordings:write')&&hasPermission(profile,'cms:recordings:publish')
  const DirectRoom=source?.directHandoffEnabled===undefined?StudioDirect:DirectStudioRoom
  const content=<div className="studio-content">
  {mode==='scheduled'?<StudioScheduled sources={sources} sourcesLoading={sourcesLoading} sourcesError={error} onReloadSources={()=>setReload(v=>v+1)} canPublish={canPublish} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>:<>
- {sourcesLoading?<p role="status">{t.loading}</p>:error?<p role="alert" className="error-notice">{t.error}<Button onPress={()=>setReload(v=>v+1)}>{t.retry}</Button></p>:!sources.some(s=>s.configured)?<p>{t.empty}</p>:null}
- {!sourcesLoading&&!error&&source&&canPublish?<DirectRoom key={JSON.stringify([profile?.id,source.id])} source={source} onSelectSource={setSelected} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>: <StudioNavigationGuard busy={keyBusy}/>}</>}
+ {sourcesLoading?<p role="status">{t.loading}</p>:error?<p role="alert" className="error-notice">{t.error}<Button onPress={()=>setReload(v=>v+1)}>{t.retry}</Button></p>:!source?<p>{requestedSource?t.unavailable:t.empty}</p>:null}
+ {!sourcesLoading&&!error&&source&&canPublish?<DirectRoom key={JSON.stringify([profile?.id,source.id])} source={source} onSelectSource={id=>setParams(previous=>{const next=new URLSearchParams(previous);next.set('source',id);return next})} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>: <StudioNavigationGuard busy={keyBusy}/>}</>}
 
  </div>
  return <section className="page-stack"><header className="list-toolbar"><div className="studio-heading"><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{t.back}</Link><h1 className="sr-only">{t.studio}</h1></div><StudioSourceSettings trigger={open=>!sourcesLoading&&!error&&!source?<Button variant="secondary" onPress={()=>open(true)}>{t.newKey}</Button>:null} onBusyChange={setKeyBusy} onChanged={()=>setReload(v=>v+1)}/></header><Tabs label={t.studio} selectedKey={mode} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:t.direct,content:mode==='direct'?content:null},{id:'scheduled',label:t.scheduled,content:mode==='scheduled'?content:null}]}/></section>

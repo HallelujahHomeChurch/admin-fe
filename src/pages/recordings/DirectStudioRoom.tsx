@@ -107,6 +107,6 @@ export function DirectStudioRoom({source, onSelectSource, onDirtyChange, navigat
     {error ? <p role="alert">{error}</p> : null}</>
   if (!viewing) return <section><PreparationGuard busy={busy || navigationBusy}/>{status}<Button isDisabled={navigationBusy || readError || busy} isPending={busy} onPress={() => void prepare()}>{action}</Button></section>
   return <>{status}<BroadcastControlRoom key={viewing} recordingId={viewing}
-    directAction={{label: action, inputReleased: current.directInputReleased === true && current.directRecordingId === viewing, available: Boolean(other || current.directHandoffEnabled && current.directInputReleased && current.directRecordingId === viewing || intent.current), disabled: readError || busy, prepare: () => void prepare()}}
+    directAction={{label: action, openExisting: Boolean(other && !intent.current), inputReleased: current.directInputReleased === true && current.directRecordingId === viewing, available: Boolean(other || current.directHandoffEnabled && current.directInputReleased && current.directRecordingId === viewing || intent.current), disabled: readError || busy, prepare: () => void prepare()}}
     onDirtyChange={onDirtyChange} navigationBusy={navigationBusy || busy} onSelectSource={onSelectSource}/></>
 }
