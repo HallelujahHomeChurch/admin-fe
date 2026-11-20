@@ -121,7 +121,7 @@ describe('online bulletin editor',()=>{
     expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     fireEvent.click(takeover)
     const dialog=await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText(/Publishing it ends any pending automatic publication plan/)).toBeVisible()
+    expect(within(dialog).getByText(/Publishing it replaces pending automatic online publication/)).toBeVisible()
     expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button',{name:'Publish online'}))
     await waitFor(()=>expect(api.publishOnlineBulletin).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,revision:1,mappings:[]},expect.any(AbortSignal)))
