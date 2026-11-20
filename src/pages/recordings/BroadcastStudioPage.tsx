@@ -30,7 +30,7 @@ export function BroadcastStudioPage(){
  const content=<div className="studio-content">
  {mode==='scheduled'?<StudioScheduled sources={sources} sourcesLoading={sourcesLoading} sourcesError={error} onReloadSources={()=>setReload(v=>v+1)} canPublish={canPublish} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>:<>
  {sourcesLoading?<p role="status">{t.loading}</p>:error?<p role="alert" className="error-notice">{t.error}<Button onPress={()=>setReload(v=>v+1)}>{t.retry}</Button></p>:!sources.some(s=>s.configured)?<p>{t.empty}</p>:null}
- {!sourcesLoading&&!error&&source&&canPublish?<DirectRoom key={source.id} source={source} onSelectSource={setSelected} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>: <StudioNavigationGuard busy={keyBusy}/>}</>}
+ {!sourcesLoading&&!error&&source&&canPublish?<DirectRoom key={JSON.stringify([profile?.id,source.id])} source={source} onSelectSource={setSelected} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>: <StudioNavigationGuard busy={keyBusy}/>}</>}
 
  </div>
  return <section className="page-stack"><header className="list-toolbar"><div className="studio-heading"><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{t.back}</Link><h1 className="sr-only">{t.studio}</h1></div><StudioSourceSettings trigger={open=>!sourcesLoading&&!error&&!source?<Button variant="secondary" onPress={()=>open(true)}>{t.newKey}</Button>:null} onBusyChange={setKeyBusy} onChanged={()=>setReload(v=>v+1)}/></header><Tabs label={t.studio} selectedKey={mode} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:t.direct,content:mode==='direct'?content:null},{id:'scheduled',label:t.scheduled,content:mode==='scheduled'?content:null}]}/></section>
