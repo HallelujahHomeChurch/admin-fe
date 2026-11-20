@@ -1,3 +1,4 @@
+import {useOnlineCopy} from './bulletins/online-copy'
 import {bulletinChecksum,validBulletinPDF} from './bulletins/bulletin-file'
 import {writePendingUpload,clearPendingUpload,type PendingBulletinUpload} from './bulletins/pending-bulletin-upload'
 import {bulletinDeleteError} from './bulletins/bulletin-deletion'
@@ -22,6 +23,7 @@ type BulletinSort = 'issueNumber' | 'date' | 'title' | 'languages' | 'status' | 
 export function CmsPage() {
   const { cmsApi, profile } = useAuth()
   const { messages, locale } = useLocale()
+  const onlineCopy=useOnlineCopy()
   const toast = useToast()
   const navigate = useNavigate()
   const canWrite = hasPermission(profile, 'cms:bulletins:write')
@@ -212,10 +214,10 @@ export function CmsPage() {
                     <span>{messages.pdfFile}</span>
                     <input type="file" accept="application/pdf,.pdf" disabled={isSaving || Boolean(retryAttachment)} aria-required={requiresPdf} onChange={event => setPdf(event.target.files?.[0] ?? null)} />
                   </label>
-                  {requiresPdf && hasPermission(profile, 'cms:bulletins:publish') && <label className="content-checkbox">
-                    <input type="checkbox" checked={automatic} disabled={isSaving || Boolean(retryAttachment)} onChange={event => setAutomatic(event.target.checked)} />
-                    {locale === 'en' ? 'Publish automatically' : '自動發布'}
-                  </label>}
+                  {requiresPdf && hasPermission(profile, 'cms:bulletins:publish') && <><label className="content-checkbox">
+                    <input type="checkbox" aria-describedby="new-bulletin-auto-upload-hint" checked={automatic} disabled={isSaving || Boolean(retryAttachment)} onChange={event => setAutomatic(event.target.checked)} />
+                    {onlineCopy.autoUpload}
+                  </label><p id="new-bulletin-auto-upload-hint" className="cms-file-status-hint">{automatic?onlineCopy.autoUploadHint:onlineCopy.manualUploadHint}</p></>}
                   {error && <p role="alert">{error}</p>}
                 </Modal.Body>
                 <Modal.Footer className="modal-actions">

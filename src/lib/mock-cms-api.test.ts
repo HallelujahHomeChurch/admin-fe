@@ -6,6 +6,12 @@ import { MockCmsApi, resetMockCmsApi } from './mock-cms-api'
 describe('MockCmsApi fixed pages', () => {
   beforeEach(resetMockCmsApi)
 
+  it('returns issue availability when a manual upload has no online editions',async()=>{
+    const api=new MockCmsApi(),issue=await api.createBulletin(1749,'2099-01-18')
+    await api.completeBulletinUpload(issue.id,'private-source',issue.version,{series:'general',locale:'zh-Hant',title:'Synthetic',subtitle:'',fileName:'synthetic.pdf',mimeType:'application/pdf',sizeBytes:100,checksumSha256:'a'.repeat(64),autoPublish:false,notifySubscribers:false})
+    expect((await api.getBulletin(issue.id)).publicationOutcome?.availability).toEqual({pdf:false,traditional:false,simplified:false})
+  })
+
   it('models PDF-only plan cancellation on a published PDF without requeueing its publication',async()=>{
     const api=new MockCmsApi(),issue=await api.createBulletin(1749,'2099-01-18')
     await api.completeBulletinUpload(issue.id,'synthetic-published-source',issue.version,{series:'general',locale:'zh-Hant',title:'Synthetic',subtitle:'',fileName:'synthetic.pdf',mimeType:'application/pdf',sizeBytes:100,checksumSha256:'a'.repeat(64),autoPublish:true,notifySubscribers:false})

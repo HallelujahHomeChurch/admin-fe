@@ -461,6 +461,7 @@ describe('weekly bulletin routes', () => {
     const choice=screen.getByRole('checkbox',{name:'Publish automatically'})
     expect(choice).toBeChecked()
     if(!automatic)await userEvent.click(choice)
+    expect(choice).toHaveAccessibleDescription(automatic?'The PDF is published after file and access checks. Online reading is published after content and layout checks.':'Publish the PDF on the issue page and the online edition in the online editor.')
     await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
     await userEvent.click(screen.getByRole('button',{name:automatic?'Upload and publish automatically':'Upload and attach'}))
     await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-2',2,expect.objectContaining({autoPublish:automatic,notifySubscribers:false}),expect.any(AbortSignal)))
