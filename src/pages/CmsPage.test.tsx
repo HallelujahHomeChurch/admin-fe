@@ -7,8 +7,20 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../preferences/locale-context'
 import { CmsPage } from './CmsPage'
 
-const cmsApi = vi.hoisted(() => ({ listBulletins: vi.fn(), createBulletin: vi.fn(), getBulletinTemplateSettings: vi.fn(), saveBulletinTemplateSettings: vi.fn() }))
+const cmsApi = vi.hoisted(() => ({
+  listBulletins: vi.fn(),
+  createBulletin: vi.fn(),
+  createBulletinUpload: vi.fn(),
+  uploadFile: vi.fn(),
+  completeBulletinUpload: vi.fn(),
+  getBulletinTemplateSettings: vi.fn(),
+  saveBulletinTemplateSettings: vi.fn(),
+}))
 vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ cmsApi, profile: { permissions: ['cms:bulletins:write'] } }) }))
+vi.mock('./bulletins/bulletin-file', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./bulletins/bulletin-file')>(),
+  bulletinChecksum: async () => 'a'.repeat(64),
+}))
 
 function mount() {
   const router = createMemoryRouter([
@@ -97,4 +109,41 @@ it('creates the draft and navigates without a stale discard prompt', async () =>
   const event = new Event('beforeunload', { cancelable: true })
   window.dispatchEvent(event)
   expect(event.defaultPrevented).toBe(false)
+})
+
+it('requires a title and subtitle and saves both on the initial PDF edition', async () => {
+  cmsApi.createBulletin.mockResolvedValueOnce({ id: 'issue-new', version: 1 })
+  cmsApi.createBulletinUpload.mockResolvedValueOnce({ asset: { id: 'asset-new' }, uploadTarget: {} })
+  cmsApi.uploadFile.mockResolvedValueOnce(undefined)
+  cmsApi.completeBulletinUpload.mockResolvedValueOnce({ id: 'issue-new', version: 2 })
+  mount()
+  await userEvent.click(screen.getByRole('button', { name: 'Create issue' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Issue number' }), '1749')
+  await userEvent.click(screen.getByRole('button', { name: 'Issue date Issue date' }))
+  const calendar = await screen.findByRole('grid')
+  await userEvent.click(within(calendar).getAllByRole('button').find((button) => !button.hasAttribute('disabled') && button.textContent === '15')!)
+  await userEvent.upload(screen.getByLabelText('PDF file'), new File(['%PDF-1.7'], '1749.pdf', { type: 'application/pdf' }))
+
+  const title = screen.getByRole('textbox', { name: 'Title' })
+  const subtitle = screen.getByRole('textbox', { name: 'Subtitle' })
+  const upload = screen.getByRole('button', { name: 'Upload' })
+  expect(title).toBeRequired()
+  expect(subtitle).toBeRequired()
+  expect(upload).toBeDisabled()
+  await userEvent.type(subtitle, '  Weekly message  ')
+  expect(upload).toBeDisabled()
+  await userEvent.clear(subtitle)
+  await userEvent.type(title, '  Good Creation  ')
+  await userEvent.type(subtitle, '   ')
+  expect(upload).toBeDisabled()
+  expect(cmsApi.createBulletin).not.toHaveBeenCalled()
+
+  await userEvent.clear(subtitle)
+  await userEvent.type(subtitle, '  Weekly message  ')
+  await userEvent.click(upload)
+  expect(await screen.findByRole('heading', { name: 'Saved issue' })).toBeInTheDocument()
+  expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-new', 'asset-new', 1, expect.objectContaining({
+    title: 'Good Creation',
+    subtitle: 'Weekly message',
+  }), expect.any(AbortSignal))
 })

@@ -89,6 +89,18 @@ async function editionRow(series: 'General bulletin' | "Children's bulletin", lo
   return within(group).getByText(locale).closest('.cms-locale-row') as HTMLElement
 }
 
+async function fillNewBulletin() {
+  await userEvent.click(await screen.findByRole('button', {name: 'Create issue'}))
+  await userEvent.type(screen.getByLabelText('Issue number'), '1748')
+  const [month, day, year] = await screen.findAllByRole('spinbutton')
+  await userEvent.type(month!, '7')
+  await userEvent.type(day!, '20')
+  await userEvent.type(year!, '2026')
+  await userEvent.type(screen.getByRole('textbox', {name: 'Title'}), 'Weekly bulletin')
+  await userEvent.type(screen.getByRole('textbox', {name: 'Subtitle'}), 'Weekly message')
+  await userEvent.upload(screen.getByLabelText('PDF file'), new File(['PDF'], 'weekly.pdf', {type: 'application/pdf'}))
+}
+
 describe('weekly bulletin routes', () => {
   beforeEach(() => {
     sessionStorage.clear()
@@ -152,11 +164,7 @@ describe('weekly bulletin routes', () => {
       {path:'/content/bulletins/:issueId',element:<h1>Upload accepted</h1>},
     ],{initialEntries:['/content/bulletins']})
     render(<RouterProvider router={router}/>)
-    await userEvent.click(await screen.findByRole('button',{name:'Create issue'}))
-    await userEvent.type(screen.getByLabelText('Issue number'),'1748')
-    const [month,day,year]=await screen.findAllByRole('spinbutton')
-    await userEvent.type(month!,'7');await userEvent.type(day!,'20');await userEvent.type(year!,'2026')
-    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['PDF'],'weekly.pdf',{type:'application/pdf'}))
+    await fillNewBulletin()
     await userEvent.click(screen.getByRole('button',{name:'Upload'}))
     expect(await screen.findByRole('heading',{name:'Upload accepted'})).toBeVisible()
     expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-2',2,expect.objectContaining({autoPublish:true,notifySubscribers:false,fileName:'weekly.pdf'}),expect.any(AbortSignal))
@@ -214,11 +222,7 @@ describe('weekly bulletin routes', () => {
       {path:'/content/bulletins/:issueId',element:<h1>Saved draft</h1>},
     ],{initialEntries:['/content/bulletins']})
     render(<Providers><RouterProvider router={router}/></Providers>)
-    await userEvent.click(await screen.findByRole('button',{name:'Create issue'}))
-    await userEvent.type(screen.getByLabelText('Issue number'),'1748')
-    const [month,day,year]=await screen.findAllByRole('spinbutton')
-    await userEvent.type(month!,'7');await userEvent.type(day!,'20');await userEvent.type(year!,'2026')
-    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['PDF'],'weekly.pdf',{type:'application/pdf'}))
+    await fillNewBulletin()
     const storage=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('full')})
     try{
       await userEvent.click(screen.getByRole('button',{name:'Upload'}))
@@ -237,11 +241,7 @@ describe('weekly bulletin routes', () => {
     cmsApi.completeBulletinUpload.mockRejectedValueOnce(new Error('reply lost')).mockResolvedValueOnce(issue)
     const router=createMemoryRouter([{path:'/content/bulletins',element:<CmsPage/>},{path:'/content/bulletins/:issueId',element:<h1>Saved draft</h1>}],{initialEntries:['/content/bulletins']})
     render(<Providers><RouterProvider router={router}/></Providers>)
-    await userEvent.click(await screen.findByRole('button',{name:'Create issue'}))
-    await userEvent.type(screen.getByLabelText('Issue number'),'1748')
-    const [month,day,year]=await screen.findAllByRole('spinbutton')
-    await userEvent.type(month!,'7');await userEvent.type(day!,'20');await userEvent.type(year!,'2026')
-    await userEvent.upload(screen.getByLabelText('PDF file'),new File(['PDF'],'weekly.pdf',{type:'application/pdf'}))
+    await fillNewBulletin()
     await userEvent.click(screen.getByRole('checkbox',{name:'Publish automatically'}))
     await userEvent.click(screen.getByRole('button',{name:'Upload'}))
     expect(await screen.findByText('Upload not completed. Your details are kept here; please retry.')).toBeVisible()
