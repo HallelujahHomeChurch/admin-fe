@@ -5,3 +5,7 @@
  .bulletin-detail-page .editor-page-header { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.5rem; }
  .bulletin-detail-page .editor-page-header > .editor-header-actions { grid-column:1 / -1; width:100%; margin-left:0; overflow:visible; flex-wrap:wrap; }
 }
+
+.bulletin-edition-availability { display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; margin:0; }
+.bulletin-edition-availability dt { font-size:.875rem; color:var(--color-muted); }
+.bulletin-edition-availability dd { margin:0; }

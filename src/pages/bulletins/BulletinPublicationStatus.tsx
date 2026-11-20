@@ -27,3 +27,12 @@ export function BulletinPublicationStatus({outcome,busy=false,refreshError=false
  const message=busy?c.sending:refreshError?c.refresh:!outcome?c.checking:outcome.status==='preparing'?(available?c.updating:c.preparing):outcome.status==='needs_attention'?outcome.reason==='source_invalid'||outcome.reason==='unsupported_source'?c.source:outcome.reason==='metadata_mismatch'?c.metadata:outcome.reason==='review_required'?c.review:`${c.failed}${available?` ${c.retained}`:''}`:null
  return message?<p className="bulletin-publication-notice" role="status">{message}</p>:null
 }
+
+export function BulletinEditionAvailability({outcome}:Pick<Props,'outcome'>){
+ const {locale}=useLocale()
+ if(!outcome)return null
+ const english=locale==='en'
+ const label=(hant:string,en:string)=>english?en:locale==='zh-Hans'?tw2s(hant):hant
+ const editions=[['pdf','PDF'],['traditional',label('繁中線上版','Traditional online')],['simplified',label('簡中線上版','Simplified online')]] as const
+ return <dl className="bulletin-edition-availability">{editions.map(([key,name])=><div key={key}><dt>{name}</dt><dd>{!outcome.availability[key]?label('尚未上架','Unavailable'):outcome.current[key]?label('已上架','Available'):label('前一版可閱讀','Previous version available')}</dd></div>)}</dl>
+}

@@ -374,11 +374,14 @@ export class MockCmsApi {
   async getBulletin(id: string) {
     const issue=findBulletin(id)
     if((issue.issueNumber??0)>=1739){
-      const source=await this.onlineBulletins.getOnlineBulletinState({issueId:id,series:'general',contentLocale:'zh-Hant'})
-      const target=await this.onlineBulletins.getOnlineBulletinState({issueId:id,series:'general',contentLocale:'zh-Hans'})
-      const channels={pdf:issue.versions.some(v=>v.series==='general'&&v.locale==='zh-Hant'&&v.status==='published'),traditional:Boolean(source.publishedRevision),simplified:Boolean(target.publishedRevision)}
+      const readEdition=async(contentLocale:'zh-Hant'|'zh-Hans')=>{
+        try{return await this.onlineBulletins.getOnlineBulletinState({issueId:id,series:'general',contentLocale})}
+        catch(error){if(error instanceof Error&&'status' in error&&error.status===404)return null;throw error}
+      }
+      const [source,target]=await Promise.all([readEdition('zh-Hant'),readEdition('zh-Hans')])
+      const channels={pdf:issue.versions.some(v=>v.series==='general'&&v.locale==='zh-Hant'&&v.status==='published'),traditional:Boolean(source?.publishedRevision),simplified:Boolean(target?.publishedRevision)}
       const anyPublished=Object.values(channels).some(Boolean),newDraft=issue.versions.some(v=>v.series==='general'&&v.locale==='zh-Hant'&&v.status==='draft')
-      issue.publicationOutcome={commandToken:'a'.repeat(64),status:Object.values(channels).every(Boolean)?'published':source.automation?.autoPublish?'preparing':anyPublished&&!newDraft?'published':'draft',availability:channels,current:channels,...(!source.automation?.autoPublish&&(!anyPublished||newDraft)&&!Object.values(channels).every(Boolean)&&issue.versions.some(v=>v.pdfAssetId)?{nextAction:'publish' as const}:{})}
+      issue.publicationOutcome={commandToken:'a'.repeat(64),status:Object.values(channels).every(Boolean)?'published':source?.automation?.autoPublish?'preparing':anyPublished&&!newDraft?'published':'draft',availability:channels,current:channels,...(!source?.automation?.autoPublish&&(!anyPublished||newDraft)&&!Object.values(channels).every(Boolean)&&issue.versions.some(v=>v.pdfAssetId)?{nextAction:'publish' as const}:{})}
       issue.deletion=Object.values(channels).some(Boolean)?{allowed:false,reason:'published'}:{allowed:true}
     }
     return structuredClone(issue)

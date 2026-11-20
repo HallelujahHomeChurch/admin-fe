@@ -122,16 +122,16 @@ describe('weekly bulletin routes', () => {
     } as never)
   })
 
-  it('shows three general PDFs, folds only children, and keeps publication beside Save',async()=>{
+  it('shows three general PDFs, folds children, and places manual publication on the PDF row',async()=>{
     const channels={pdf:false,traditional:false,simplified:false}
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1748,publicationOutcome:{status:'draft',nextAction:'publish',availability:channels,current:channels}})
     renderDetail()
-    const publish=await screen.findByRole('button',{name:'Publish bulletin'})
-    expect(publish.closest('.editor-header-actions')).toBe(screen.getByRole('button',{name:'Save draft'}).closest('.editor-header-actions'))
+    const publish=await screen.findByRole('button',{name:/^Publish General bulletin/})
+    expect(publish.closest('.cms-locale-row')).toHaveTextContent('weekly.pdf')
     const general=(await screen.findByRole('heading',{name:'General bulletin'})).closest('.cms-locale-list')!
     expect(general.querySelectorAll('.cms-locale-row')).toHaveLength(3)
     expect(screen.queryByRole('heading',{name:"Children's bulletin"})).not.toBeInTheDocument()
-    expect(document.querySelector('.bulletin-publication-channels')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Unavailable')).toHaveLength(3)
     await userEvent.click(screen.getByRole('button',{name:'Other PDF editions'}))
     expect(screen.getByRole('heading',{name:"Children's bulletin"})).toBeVisible()
     expect(general.querySelectorAll('.cms-locale-row')).toHaveLength(3)
@@ -144,16 +144,17 @@ describe('weekly bulletin routes', () => {
     expect(await screen.findByText('Published')).toBeVisible()
     expect(screen.queryByRole('button',{name:'Publish bulletin'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Publish changes'})).not.toBeInTheDocument()
+    expect(screen.getByText('Previous version available').previousElementSibling).toHaveTextContent('Traditional online')
     expect(screen.queryByRole('heading',{name:'Draft'})).not.toBeInTheDocument()
     expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
   })
 
-  it('allows explicit restoration of a withdrawn edition while other editions remain public',async()=>{
+  it('keeps a withdrawn online edition independently restorable in the online editor',async()=>{
     const channels={pdf:true,traditional:true,simplified:false}
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,versions:[{...issue.versions[0],status:'published'}],publicationOutcome:{status:'withdrawn',nextAction:'publish',availability:channels,current:channels}})
     renderDetail()
     expect(await screen.findByText('Published')).toBeVisible()
-    expect(screen.getByRole('button',{name:'Publish changes'})).toBeEnabled()
+    expect(screen.queryByRole('button',{name:'Publish changes'})).not.toBeInTheDocument()
     expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
   })
 
@@ -261,11 +262,13 @@ describe('weekly bulletin routes', () => {
     cmsApi.getBulletin.mockResolvedValue(current)
     cmsApi.updateBulletinPublication.mockResolvedValue({issue:current,outcome:current.publicationOutcome})
     renderDetail()
-    await userEvent.click(await screen.findByRole('button',{name:'Publish bulletin'}))
-    await waitFor(()=>expect(cmsApi.updateBulletinPublication).toHaveBeenCalledWith('issue-1',2,{action:'publish',commandToken:'a'.repeat(64)},expect.any(String),expect.any(AbortSignal)))
-    expect(cmsApi.createBulletinUpload).not.toHaveBeenCalled()
+    await userEvent.click(await screen.findByRole('button',{name:/^Publish General bulletin/}))
+    const dialog=await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('checkbox',{name:'Notify subscribers'})).not.toBeChecked()
+    await userEvent.click(within(dialog).getByRole('button',{name:'Publish'}))
+    await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1',2,{series:'general',locale:'zh-Hant'},{notifySubscribers:false}))
+    expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
     expect(cmsApi.completeBulletinUpload).not.toHaveBeenCalled()
-    expect(cmsApi.publishBulletin).not.toHaveBeenCalled()
   })
 
   it('requires saving local edits before publishing an explicit draft',async()=>{
@@ -274,7 +277,7 @@ describe('weekly bulletin routes', () => {
     renderDetail()
     const number=await screen.findByRole('textbox',{name:'Issue number'})
     await userEvent.clear(number);await userEvent.type(number,'1748')
-    const publish=screen.getByRole('button',{name:'Publish bulletin'})
+    const publish=screen.getByRole('button',{name:/^Publish General bulletin/})
     expect(publish).toBeDisabled()
     await userEvent.click(publish)
     expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
@@ -283,10 +286,10 @@ describe('weekly bulletin routes', () => {
 
   it('warns before leaving an unconfirmed publication request',async()=>{
     const channels={pdf:false,traditional:false,simplified:false}
-    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'draft',nextAction:'publish',availability:channels,current:channels}})
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1747,publicationOutcome:{commandToken:'a'.repeat(64),status:'needs_attention',nextAction:'resume',availability:channels,current:channels}})
     cmsApi.updateBulletinPublication.mockImplementation(()=>new Promise(()=>{}))
     renderDetail()
-    await userEvent.click(await screen.findByRole('button',{name:'Publish bulletin'}))
+    await userEvent.click(await screen.findByRole('button',{name:'Retry update'}))
     expect(await screen.findByText('Submitting your request. Please wait for confirmation.')).toBeVisible()
     expect(screen.queryByText('You can leave this page.')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button',{name:'Back'}))
@@ -455,9 +458,10 @@ describe('weekly bulletin routes', () => {
     cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1746})
     renderDetail()
     await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
-    const choice=screen.getByRole('checkbox',{name:'Publish automatically after conversion'})
+    const choice=screen.getByRole('checkbox',{name:'Publish automatically'})
     expect(choice).toBeChecked()
     if(!automatic)await userEvent.click(choice)
+    expect(choice).toHaveAccessibleDescription(automatic?'The PDF is published after file and access checks. Online reading is published after content and layout checks.':'Publish the PDF on the issue page and the online edition in the online editor.')
     await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
     await userEvent.click(screen.getByRole('button',{name:automatic?'Upload and publish automatically':'Upload and attach'}))
     await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-2',2,expect.objectContaining({autoPublish:automatic,notifySubscribers:false}),expect.any(AbortSignal)))
@@ -468,7 +472,7 @@ describe('weekly bulletin routes', () => {
     vi.mocked(useAuth).mockReturnValue({cmsApi,profile:{permissions:['cms:bulletins:read','cms:bulletins:write']}} as never)
     renderDetail()
     await userEvent.click(await screen.findByRole('button',{name:'Upload PDF for General bulletin 繁體中文'}))
-    expect(screen.queryByRole('checkbox',{name:'Publish automatically after conversion'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox',{name:'Publish automatically'})).not.toBeInTheDocument()
     await userEvent.upload(screen.getByLabelText('PDF file'),new File(['replacement'],'replacement.pdf',{type:'application/pdf'}))
     await userEvent.click(screen.getByRole('button',{name:'Upload and attach'}))
     await waitFor(()=>expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-1','asset-2',2,expect.objectContaining({autoPublish:false}),expect.any(AbortSignal)))
@@ -741,7 +745,7 @@ describe('weekly bulletin routes', () => {
     expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument()
     expect(within(dialog).getByRole('heading')).toHaveTextContent(mode==='early'?'Publish PDF before online checks finish?':'Publish PDF only and stop pending online automation?')
     await userEvent.click(within(dialog).getByRole('button',{name:mode==='early'?'Publish PDF early':'Publish PDF only'}))
-    await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1',2,expect.objectContaining({series:'general',locale:'zh-Hant'}),mode==='pdf_only'?{notifySubscribers:true,onlinePublication:'pdf_only',onlineVersion:7}:{notifySubscribers:false,onlinePublication:'continue_automatic'}))
+    await waitFor(()=>expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1',2,expect.objectContaining({series:'general',locale:'zh-Hant'}),mode==='pdf_only'?{notifySubscribers:false,onlinePublication:'pdf_only',onlineVersion:7}:{notifySubscribers:false,onlinePublication:'continue_automatic'}))
   })
 
   it('changes an active plan after PDF publication without republishing or requesting another notice',async()=>{
@@ -1285,12 +1289,12 @@ describe('weekly bulletin routes', () => {
     expect(screen.queryByRole('button', { name: 'Weekly bulletins' })).not.toBeInTheDocument()
   })
 
-  it('always publishes with dual-channel notification', async () => {
+  it('requests subscriber notification only when selected', async () => {
     cmsApi.publishBulletin.mockResolvedValue(issue)
     renderDetail()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Publish General bulletin 繁體中文' }))
-    expect(screen.queryByRole('switch', { name: 'Notify subscribers' })).not.toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('checkbox',{name:'Notify subscribers'}))
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
     await waitFor(() => expect(cmsApi.publishBulletin).toHaveBeenCalledWith('issue-1', 2, expect.objectContaining({series: 'general', locale: 'zh-Hant'}), { notifySubscribers: true }))

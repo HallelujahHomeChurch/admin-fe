@@ -7,7 +7,7 @@ export const publicationRecoveryViewScope=(state:OnlineBulletinState)=>JSON.stri
 export const publicationRecoveryScope=(state:OnlineBulletinState)=>JSON.stringify([state.issueId,state.series,state.contentLocale,state.documentId,state.canonicalVersion,state.version,state.local?.revision,sourceIdentity(state),state.local?.document.layoutManifest.layoutValidationHash])
 export function canCapturePublicationRecovery(accountId:string,state:OnlineBulletinState){
  const proof=state.local?.document.layoutManifest.layoutValidationHash
- if(!accountId||state.contentLocale!=='zh-Hant'||state.capabilities?.qualifiedDraftRecovery!==true||!state.documentId||state.version<1||state.canonicalVersion<1||!state.local||!proof||!hash.test(proof)||state.layout?.status!=='ready'||state.pdfStatus!=='published'||state.incomingRevision!==null||state.publishedRevision===state.local.revision||state.local.reviewIssues.some(issue=>issue.blocking))return false
+ if(!accountId||state.contentLocale!=='zh-Hant'||state.capabilities?.qualifiedDraftRecovery!==true||!state.documentId||state.version<1||state.canonicalVersion<1||!state.local||!proof||!hash.test(proof)||state.layout?.status!=='ready'||state.incomingRevision!==null||state.publishedRevision===state.local.revision||state.local.reviewIssues.some(issue=>issue.blocking))return false
  return true
 }
 export function capturePublicationRecovery(accountId:string,state:OnlineBulletinState):PendingPublicationRecovery|null{

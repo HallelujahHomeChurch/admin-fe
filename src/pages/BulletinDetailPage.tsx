@@ -1,7 +1,7 @@
+import type {BulletinPublicationOutcome} from '@hallelujahhomechurch/hhc-web-client'
 import {bulletinChecksum} from './bulletins/bulletin-file'
 import {bulletinDeletionMessage,bulletinDeleteError} from './bulletins/bulletin-deletion'
-import {bulletinIsPublic} from './bulletins/bulletin-publication-state'
-import {BulletinPublicationStatus,BulletinPublicationBadge,BulletinPublicationAction} from './bulletins/BulletinPublicationStatus'
+import {BulletinEditionAvailability,BulletinPublicationStatus,BulletinPublicationBadge,BulletinPublicationAction} from './bulletins/BulletinPublicationStatus'
 import {readPublicationUpdate,savePublicationUpdate,clearPublicationUpdate,type PendingPublicationUpdate} from './bulletins/pending-publication-update'
 import { IconButton, AlertDialog, Button, DatePicker, Dialog, Form, Input, Label, Modal, ProgressBar, StatusBadge, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, CloudOff, Send, FileText, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react'
@@ -59,6 +59,7 @@ export function BulletinDetailPage() {
   const [uploadResolutionSnapshot,setUploadResolution]=useState<{scope:string;kind:'attached'|'fenced'}|null>(null)
   const uploadResolution=uploadResolutionSnapshot?.scope===onlineScope?uploadResolutionSnapshot.kind:null
   const [onlinePollingRevision,setOnlinePollingRevision]=useState(0)
+  const [notifySubscribers,setNotifySubscribers]=useState(false)
   const [unpublishOnline,setUnpublishOnline]=useState(false)
   const toast = useToast()
   const canWrite = hasPermission(profile, 'cms:bulletins:write')
@@ -421,17 +422,21 @@ export function BulletinDetailPage() {
   }
 
   async function changePublication() {
-    if (!canPublish || !issue || !publicationDialog || isDirty) return
+    if (!canPublish || !issue || !publicationDialog || isDirty || isSaving) return
     if(publicationDialog.scope!==onlineScope||issue.id!==issueId||publicationDialog.canonicalVersion!==issue.version){setError(onlineCopy.publicationChanged);return}
     const { edition, action } = publicationDialog
     const observed=onlineObservation.current
     if(action==='unpublish'&&unpublishOnline&&(observed.error||observed.value?.version!==publicationDialog.onlineVersion||observed.value.documentId!==publicationDialog.documentId)){setError(onlineCopy.publicationChanged);return}
-    if(action==='publish'&&publicationDialog.mode==='ordinary'&&sourceGateApplies(edition)&&publicationGate()){setPublicationDialog(null);return}
+    if(action==='publish'&&publicationDialog.mode==='ordinary'){
+      const version=issue.versions.find(item=>matchesEdition(item,edition))
+      const asset=assetStatuses[version?.pdfAssetId??'']
+      if(!version||!['draft','unpublished'].includes(version.status)||asset?.scanStatus!=='clean'||!['ready','not_required'].includes(asset.processingStatus)||isPublicationPending(issue.status)||(sourceGateApplies(edition)&&publicationGate())){setPublicationDialog(null);return}
+    }
     if(action==='publish'&&publicationDialog.mode!=='ordinary'&&(!canUsePlan(publicationDialog.mode)||observed.value?.version!==publicationDialog.onlineVersion||observed.value.documentId!==publicationDialog.documentId)){setError(controlsCopy.changed);return}
     setSaving(true)
     setError(null)
     try {
-      if (action === 'publish') await cmsApi.publishBulletin(issue.id, publicationDialog.canonicalVersion, edition, publicationDialog.mode==='early'?{notifySubscribers:false,onlinePublication:'continue_automatic'}:publicationDialog.mode==='pdf_only'?{notifySubscribers:!publicationDialog.preservePDF,onlinePublication:'pdf_only',onlineVersion:publicationDialog.onlineVersion}:{notifySubscribers:true})
+      if (action === 'publish') await cmsApi.publishBulletin(issue.id, publicationDialog.canonicalVersion, edition, publicationDialog.mode==='early'?{notifySubscribers:false,onlinePublication:'continue_automatic'}:publicationDialog.mode==='pdf_only'?{notifySubscribers:!publicationDialog.preservePDF&&notifySubscribers,onlinePublication:'pdf_only',onlineVersion:publicationDialog.onlineVersion}:{notifySubscribers})
       else if(unpublishOnline&&online) await cmsApi.unpublishBulletin(issue.id,issue.version,edition,{unpublishOnline:true,onlineVersion:publicationDialog.onlineVersion})
       else await cmsApi.unpublishBulletin(issue.id, issue.version, edition)
       if(currentScope.current!==onlineScope)return
@@ -451,6 +456,7 @@ export function BulletinDetailPage() {
 
   function openPublication(edition: BulletinEdition, action: 'publish' | 'unpublish',mode:'ordinary'|'early'|'pdf_only'='ordinary') {
     if (isDirty||(action==='publish'&&mode==='ordinary'&&sourceGateApplies(edition)&&publicationGate())||(mode!=='ordinary'&&!canUsePlan(mode))) return
+    setNotifySubscribers(false)
     setUnpublishOnline(Boolean(productFlow&&action==='unpublish'&&edition.series==='general'&&edition.locale==='zh-Hant'&&onlineObservation.current.value?.publishedRevision!=null))
     if(!issue||issue.id!==issueId)return
     setPublicationDialog({ edition, action,mode,preservePDF:mode==='pdf_only'&&issue.versions.find(version=>matchesEdition(version,edition))?.status==='published',scope:onlineScope,canonicalVersion:issue.version,onlineVersion:onlineObservation.current.value?.version??0,documentId:onlineObservation.current.value?.documentId??'' })
@@ -559,15 +565,22 @@ export function BulletinDetailPage() {
   const canEditMetadata = canWrite && !pendingUpdate && (productFlow&&canPublish || !hasLockedIssueMetadata && !isPublicationPending(issue?.status ?? 'draft'))
   const canSave = Boolean(issue && Number.isInteger(Number(issueNumber)) && Number(issueNumber) > 0 && issueDate && (metadataDirty || versionsDirty))
   const publicOutcome=awaitingOutcome?undefined:pendingUpdate&&issue?.publicationOutcome?{...issue.publicationOutcome,status:'preparing' as const}:issue?.publicationOutcome
-  const sourceDraft=issue?.versions.some(v=>v.series==='general'&&v.locale==='zh-Hant'&&v.status==='draft')
-  const productAction=publicOutcome?.nextAction==='publish'&&publicOutcome.status!=='withdrawn'&&bulletinIsPublic(publicOutcome)&&!sourceDraft?undefined:publicOutcome?.nextAction
+  const productAction=publicOutcome?.nextAction==='publish'?undefined:publicOutcome?.nextAction
   const actionableOutcome=publicOutcome?{...publicOutcome,nextAction:productAction}:undefined
-  const onProductAction=canWrite&&canPublish?(action:NonNullable<BulletinPublicationUpdateInput['action']>|'resume'|'replace_source'|'update_metadata'|'review')=>{if(action==='resume')updatePublication({});else if(action==='publish')updatePublication({action:'publish'});else if(action==='replace_source')openUpload({series:'general',locale:'zh-Hant'});else if(action==='update_metadata')document.querySelector<HTMLInputElement>('.bulletin-basic-fields input')?.focus();else navigate(`/content/bulletins/${issue!.id}/online/general/zh-Hant`)}:undefined
+  function onProductAction(action:NonNullable<BulletinPublicationOutcome['nextAction']>){
+    if(!canWrite||!canPublish||!issue)return
+    switch(action){
+      case 'resume': updatePublication({});break
+      case 'replace_source': openUpload({series:'general',locale:'zh-Hant'});break
+      case 'update_metadata': document.querySelector<HTMLInputElement>('.bulletin-basic-fields input')?.focus();break
+      case 'review': navigate(`/content/bulletins/${issue.id}/online/general/zh-Hant`);break
+    }
+  }
 
 
   return (
     <section className="page-stack bulletin-detail-page">
-      <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{productFlow&&<BulletinPublicationBadge outcome={publicOutcome}/>} {issue && !productFlow ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions}  variant="outline" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => { const hasLegacyRevision = revision.snapshot.versions.some((version) => !isBulletinEdition(version)); return <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{hasLegacyRevision ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}<Button variant="secondary" isDisabled={isDirty || hasLegacyEditions || hasLegacyRevision} onPress={() => void restoreRevision(revision)}>{messages.restore}</Button></div> }) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button aria-label={productCorrection?(locale==='en'?'Save and update':'儲存並更新'):messages.saveDraft} className="mobile-icon-action" isDisabled={isSaving || awaitingOutcome || Boolean(pendingUpdate) || !canSave} onPress={() => void saveDraft()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{saveLabel}</span></Button> : null}<BulletinPublicationAction outcome={actionableOutcome} busy={unconfirmedRequest} disabled={isSaving||isDirty} onAction={onProductAction}/></div></header>
+      <header className="editor-page-header"><Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={() => navigate('/content/bulletins')}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button><div className="editor-title-group"><h1>{issue?.issueNumber ? formatMessage(messages.issueNumberTitle, { number: String(issue.issueNumber) }) : issue?.issueDate ?? messages.weeklyBulletins}</h1>{productFlow&&<BulletinPublicationBadge outcome={publicOutcome}/>} {issue && !productFlow ? <IssueStatus status={issue.status} label={bulletinStatusLabel(issue.status, messages)} /> : null}</div><div className="editor-header-actions">{issue ? <Dialog trigger={<span title={messages.revisions}><IconButton aria-label={messages.revisions}  variant="outline" onPress={() => void loadRevisions()} icon={<RotateCcw size={16} aria-hidden="true" />} /></span>} title={messages.revisionHistory}>{isLoadingRevisions ? <p>{messages.loadingRevisions}</p> : revisions.length ? revisions.map((revision) => { const hasLegacyRevision = revision.snapshot.versions.some((version) => !isBulletinEdition(version)); return <div className="revision-row" key={revision.version}><span>{messages.version} {revision.version}</span>{hasLegacyRevision ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}<Button variant="secondary" isDisabled={isDirty || hasLegacyEditions || hasLegacyRevision} onPress={() => void restoreRevision(revision)}>{messages.restore}</Button></div> }) : <p>{messages.noRevisions}</p>}</Dialog> : null}{issue && canWrite ? <Button aria-label={productCorrection?(locale==='en'?'Save and update':'儲存並更新'):messages.saveDraft} className="mobile-icon-action" isDisabled={isSaving || awaitingOutcome || Boolean(pendingUpdate) || !canSave} onPress={() => void saveDraft()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{saveLabel}</span></Button> : null}<BulletinPublicationAction outcome={actionableOutcome} busy={unconfirmedRequest} disabled={isSaving||isDirty} onAction={canWrite&&canPublish?onProductAction:undefined}/></div></header>
       {pendingUploadUnavailable&&<div className="error-notice bulletin-upload-recovery-notice" role="status"><p>{onlineCopy.pendingUploadUnavailable}</p><AlertDialog trigger={<Button variant="outline">{onlineCopy.pendingUploadReset}</Button>} title={onlineCopy.pendingUploadReset} description={onlineCopy.pendingUploadResetHint} confirmLabel={onlineCopy.pendingUploadReset} cancelLabel={messages.cancel} onConfirm={resetUnavailableUpload}/><Button variant="outline" onPress={()=>{const restored=restorePendingUpload();if(restored.packet)pendingUploadRef.current=restored;setOnlinePollingRevision(value=>value+1)}}>{onlineCopy.refreshStatus}</Button><Button variant="outline" onPress={()=>navigate(`/content/bulletins/${issueId}/online/general/zh-Hant`)}>{onlineCopy.onlineReviewPublication}</Button></div>}
       {pendingUpload&&<div className="bulletin-upload-recovery-notice" role="status"><p>{locale==='en'?'Confirming your upload…':'正在確認上傳…'}</p><Button variant="outline" isDisabled={!canUpload||!canPublish||uploadStage!=='idle'} onPress={()=>void retryPendingUpload()}>{onlineCopy.pendingUploadRetry}</Button><Button variant="outline" onPress={()=>setOnlinePollingRevision(value=>value+1)}>{onlineCopy.refreshStatus}</Button></div>}
       {uploadResolution&&<p role="status">{uploadResolution==='attached'?onlineCopy.pendingUploadAttached:onlineCopy.pendingUploadFenced}</p>}
@@ -576,6 +589,7 @@ export function BulletinDetailPage() {
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
         <div className="bulletin-editor-body">
           {hasLegacyEditions ? <div className="error-notice" role="alert">{messages.legacyBulletinEditionsWarning}</div> : null}
+          {productFlow&&<BulletinEditionAvailability outcome={publicOutcome}/>}
           {productFlow&&<BulletinPublicationStatus outcome={publicOutcome} busy={unconfirmedRequest} refreshError={Boolean(error)}/>}
           {productFlow&&isDirty&&['publish','resume'].includes(issue.publicationOutcome?.nextAction??'')&&<p role="status">{locale==='en'?'Save your changes before continuing.':'請先儲存修改，再繼續。'}</p>}
           {pendingUpdate&&error&&<Button variant="outline" onPress={()=>updatePublication(pendingUpdate.input)}>{messages.retry}</Button>}
@@ -632,7 +646,7 @@ export function BulletinDetailPage() {
                       {canUpload && version?.pdfAssetId && assetStatus?.retryable ? <Button size="sm" variant="outline" onPress={() => void retryAssetScan(version.pdfAssetId!)}>{messages.retry}</Button> : null}
                       {!productFlow&&edition.series==='general'&&edition.locale==='zh-Hant'&&canUsePlan('early')&&<Button className="bulletin-plan-action" size="sm" variant="outline" onPress={()=>openPublication(edition,'publish','early')}>{controlsCopy.earlyAction}</Button>}
                       {!productFlow&&edition.series==='general'&&edition.locale==='zh-Hant'&&canUsePlan('pdf_only')&&<Button className="bulletin-plan-action" size="sm" variant="outline" onPress={()=>openPublication(edition,'publish','pdf_only')}>{controlsCopy.changePlanAction}</Button>}
-                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <Button className="mobile-icon-action" size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={isDirty} onPress={() => openPublication(edition, 'unpublish')}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button> : canPublish && version && !(productFlow&&edition.series==='general'&&edition.locale==='zh-Hant') ? <Button className="mobile-icon-action" size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} aria-describedby={sourceGateApplies(edition)&&gate?'bulletin-publication-gate':undefined} isDisabled={isDirty || isPublicationPending(issue.status) || !canPublishVersion || Boolean(sourceGateApplies(edition)&&gate)} onPress={() => openPublication(edition, 'publish')}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button> : null}
+                      {canPublish && (version?.status === 'published' || version?.status === 'unpublish_failed') ? <Button className="mobile-icon-action" size="sm" variant="danger" aria-label={formatMessage(version.status === 'unpublish_failed' ? messages.retryUnpublishBulletinFor : messages.unpublishBulletinFor, { language })} isDisabled={isDirty} onPress={() => openPublication(edition, 'unpublish')}><CloudOff size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.unpublish}</span></Button> : canPublish && version && (!productFlow || !sourceGateApplies(edition) || !gate && ['draft','unpublished'].includes(version.status)) ? <Button className="mobile-icon-action" size="sm" aria-label={formatMessage(messages.publishBulletinFor, { language })} aria-describedby={sourceGateApplies(edition)&&gate?'bulletin-publication-gate':undefined} isDisabled={isDirty || isPublicationPending(issue.status) || !canPublishVersion || Boolean(sourceGateApplies(edition)&&gate)} onPress={() => openPublication(edition, 'publish')}><Send size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.publish}</span></Button> : null}
                     </div>
                   </section>
                 )
@@ -654,7 +668,7 @@ export function BulletinDetailPage() {
               <TextField isRequired isDisabled={uploadStage !== 'idle'} value={uploadTitle} onChange={setUploadTitle}><Label>{messages.title}</Label><Input autoFocus /></TextField>
               <TextField isDisabled={uploadStage !== 'idle'} value={uploadSubtitle} onChange={setUploadSubtitle}><Label>{messages.subtitle}</Label><Input /></TextField>
               <label className="cms-file-field"><span>{messages.pdfFile}</span><input disabled={uploadStage !== 'idle'} aria-label={messages.pdfFile} accept="application/pdf,.pdf" type="file" onChange={(event) => { setUploadFile(event.target.files?.[0] ?? null); setUploadedAsset(null); setUploadConflict(null) }} /><span className="cms-file-picker"><FileText size={17} aria-hidden="true" />{uploadFile?.name ?? messages.choosePdf}</span></label>
-              {automaticUploadEligible&&<><label className="content-checkbox"><input type="checkbox" checked={uploadAutomatic} disabled={uploadStage!=='idle'} aria-describedby="bulletin-auto-upload-hint" onChange={event=>setUploadAutomatic(event.target.checked)}/><span>{onlineCopy.autoUpload}</span></label><p id="bulletin-auto-upload-hint" className="cms-file-status-hint">{locale==='en'?'PDF and both online editions will be published automatically.':'系統會自動完成 PDF、繁中與簡中線上版發布。'}</p></>}
+              {automaticUploadEligible&&<><label className="content-checkbox"><input type="checkbox" checked={uploadAutomatic} disabled={uploadStage!=='idle'} aria-describedby="bulletin-auto-upload-hint" onChange={event=>setUploadAutomatic(event.target.checked)}/><span>{onlineCopy.autoUpload}</span></label><p id="bulletin-auto-upload-hint" className="cms-file-status-hint">{uploadAutomatic?onlineCopy.autoUploadHint:onlineCopy.manualUploadHint}</p></>}
               {uploadConflict && <div role="alert"><p>{messages.uploadPdfConflict}</p><strong>{conflictingEdition?.pdfFileName ?? messages.noPdfAttached}</strong><p>{conflictingEdition?.title} {conflictingEdition?.subtitle}</p><p>{uploadConflict.issueNumber} · {uploadConflict.issueDate}</p></div>}
               {error && <p role="alert">{error}</p>}
               {uploadStage !== 'idle' ? <div className="upload-progress"><ProgressBar isIndeterminate aria-label={uploadStageLabel(uploadStage, messages)} size="sm"><ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track></ProgressBar><span>{uploadStageLabel(uploadStage, messages)}</span></div> : null}
@@ -673,6 +687,7 @@ export function BulletinDetailPage() {
             {publicationDialog?.mode==='early'&&<p className="modal-copy">{controlsCopy.earlyHint}</p>}
             {publicationDialog?.mode==='pdf_only'&&!publicationDialog.preservePDF&&<p className="modal-copy">{controlsCopy.pdfOnlyHint}</p>}
             {publicationDialog?.action==='publish'&&publicationDialog.mode==='ordinary'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&<p className="modal-copy">{onlineCopy.pdfPublishSeparateHint}</p>}
+            {publicationDialog?.action==='publish'&&publicationDialog.mode!=='early'&&!publicationDialog.preservePDF&&<label className="content-checkbox"><input type="checkbox" checked={notifySubscribers} onChange={event=>setNotifySubscribers(event.target.checked)}/><span>{locale==='en'?'Notify subscribers':locale==='zh-Hans'?'通知订阅者':'通知訂閱者'}</span></label>}
             {publicationDialog?.action==='unpublish'&&publicationDialog.edition.series==='general'&&publicationDialog.edition.locale==='zh-Hant'&&online?.publishedRevision!=null&&<label className="content-checkbox"><input type="checkbox" checked={unpublishOnline} onChange={event=>setUnpublishOnline(event.target.checked)}/><span>{locale==='en'?'Withdraw Traditional and Simplified online editions':locale==='zh-Hans'?'下架繁中与简中线上版':'下架繁中與簡中線上版'}</span></label>}
           </Modal.Body>
           <Modal.Footer className="modal-actions"><Button slot="close" variant="tertiary">{messages.cancel}</Button><Button variant={publicationDialog?.action === 'unpublish' ? 'danger' : 'primary'} isPending={isSaving} onPress={() => void changePublication()}>{publicationDialog?.action === 'unpublish' ? messages.unpublish : publicationDialog?.mode==='early'?controlsCopy.earlyConfirm:publicationDialog?.mode==='pdf_only'?publicationDialog.preservePDF?controlsCopy.stopOnlineConfirm:controlsCopy.pdfOnlyConfirm:messages.publish}</Button></Modal.Footer>
