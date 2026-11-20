@@ -1,5 +1,5 @@
 import {HhcWebApiError} from '@hallelujahhomechurch/hhc-web-client'
-import {fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {beforeEach,expect,it,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider} from 'react-router-dom'
 import {BroadcastStudioPage} from './BroadcastStudioPage'
@@ -7,7 +7,7 @@ import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {getAdminLocaleCookie} from '../../preferences/preferences'
 vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
-vi.mock('./BroadcastControlPage',()=>({BroadcastControlRoom:({recordingId,onDirectComplete}:{recordingId:string;onDirectComplete?:()=>void})=><><p>Room {recordingId}</p><button onClick={onDirectComplete}>Confirm ended</button></>}))
+vi.mock('./BroadcastControlPage',()=>({BroadcastControlRoom:({recordingId,onDirectComplete,directAction}:{recordingId:string;onDirectComplete?:()=>void;directAction?:{available:boolean;disabled:boolean;label:string;prepare:()=>void}})=><><p>Room {recordingId}</p><button onClick={onDirectComplete}>Confirm ended</button>{directAction?.available?<button disabled={directAction.disabled} onClick={directAction.prepare}>{directAction.label}</button>:null}</>}))
 const source={id:'s1',name:'Main',configured:true,revision:3}
 const api={listStudioSources:vi.fn(),ensureDirectBroadcast:vi.fn(),createStudioSchedule:vi.fn(),listBroadcasts:vi.fn(),getBroadcastCoverContent:vi.fn()}
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.resetAllMocks();api.listStudioSources.mockResolvedValue([source]);api.listBroadcasts.mockResolvedValue({items:[]});vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
@@ -86,4 +86,52 @@ it('refreshes source again after confirm-next refresh failure and never replays 
  fireEvent.click(screen.getByRole('button',{name:'Reload'}));await screen.findByText('Room next')
  expect(api.ensureDirectBroadcast.mock.calls[1][1]).toMatchObject({expectedRevision:5})
  expect(api.ensureDirectBroadcast.mock.calls[1][1].operationKey).not.toBe(oldIntent.operationKey)
+})
+
+it('views a current direct room without preparing a stream, even when its input has been released',async()=>{
+ api.listStudioSources.mockResolvedValue([{...source,directHandoffEnabled:true,directInputReleased:true,directRecordingId:'old',targetRecordingId:'scheduled'}])
+ show('direct')
+ await screen.findByText('Room old')
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+ api.ensureDirectBroadcast.mockResolvedValueOnce({recordingId:'next'})
+ fireEvent.click(screen.getByRole('button',{name:'Prepare next stream'}))
+ await screen.findByText('Room next')
+ expect(api.ensureDirectBroadcast.mock.calls[0][1]).toMatchObject({expectedRevision:3,prepareNext:true})
+})
+it('requires an explicit first preparation and retains its operation when the response was lost',async()=>{
+ api.listStudioSources.mockResolvedValue([{...source,directHandoffEnabled:false,directInputReleased:false,directRecordingId:null}])
+ api.ensureDirectBroadcast.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValue({recordingId:'room'})
+ show('direct')
+ const prepare=await screen.findByRole('button',{name:'Prepare stream'})
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+ fireEvent.click(prepare)
+ await screen.findByRole('alert')
+ fireEvent.click(prepare)
+ await screen.findByText('Room room')
+ expect(api.ensureDirectBroadcast.mock.calls[1][1]).toEqual(api.ensureDirectBroadcast.mock.calls[0][1])
+})
+
+it('keeps the current room open when a colleague prepares the next one and lets the operator open it without writing',async()=>{
+ const a={...source,directRecordingId:'session-A',directInputReleased:true,directHandoffEnabled:true}
+ api.listStudioSources.mockResolvedValue([a])
+ show('direct')
+ await screen.findByText('Room session-A')
+ await screen.findByRole('button',{name:'Prepare next stream'})
+ api.listStudioSources.mockResolvedValue([{...a,revision:4,directRecordingId:'session-B',directInputReleased:false}])
+ fireEvent(document,new Event('visibilitychange'))
+ const open=await screen.findByRole('button',{name:'Open current stream'})
+ expect(screen.getByText('Room session-A')).toBeVisible()
+ fireEvent.click(open)
+ await screen.findByText('Room session-B')
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+})
+
+it('opens the source named in the URL after navigating between two direct rooms',async()=>{
+ const first={...source,directRecordingId:'A',directInputReleased:false,directHandoffEnabled:true}
+ api.listStudioSources.mockResolvedValue([first,{...first,id:'s2',directRecordingId:'B'}])
+ const router=show('direct?source=s1')
+ await screen.findByText('Room A')
+ await act(async()=>router.navigate('/content/studio/direct?source=s2'))
+ await screen.findByText('Room B')
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
 })
