@@ -167,7 +167,7 @@ describe('online bulletin editor',()=>{
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
     expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
     fireEvent.click(screen.getByRole('button',{name:'Confirm reviewed version'}))
-    expect(await screen.findByText('This saved version has been reviewed. You can publish it when the matching PDF is published.')).toBeVisible()
+    expect(await screen.findByText('This saved version has been reviewed.')).toBeVisible()
     expect(screen.getByRole('checkbox')).toBeChecked()
     expect(screen.getByRole('checkbox')).toBeDisabled()
     expect(screen.getByRole('button',{name:'Publish online'})).toBeEnabled()
@@ -528,14 +528,13 @@ describe('online bulletin editor',()=>{
     expect(api.startOnlineBulletinExtraction).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
   })
-  it('explains how to publish a completed Traditional draft whose PDF is unpublished',async()=>{
-    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),pdfStatus:'draft',confirmed:true})
+  it('manually publishes the reviewed online draft while the PDF is still a draft and automatic publication is off',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue({...structuredClone(state),incomingRevision:null,pdfStatus:'draft',confirmed:true,canonicalMetadata:{...state.canonicalMetadata,issueNumber:1748},automation:{autoPublish:false,update:null}})
     renderPage()
-    const notice=await screen.findByText('Online conversion is complete. Publish the matching Traditional Chinese PDF before publishing this online version.')
-    expect(notice).toHaveAttribute('role','status')
-    expect(within(notice).getByRole('link',{name:'Back to bulletin'})).toHaveAttribute('href','/content/bulletins/issue')
-    expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
-    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button',{name:'Publish online'}))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Publish online'}))
+    await waitFor(()=>expect(api.publishOnlineBulletin).toHaveBeenCalledWith(expect.anything(),3,{canonicalVersion:5,revision:1,mappings:[]},expect.any(AbortSignal)))
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
   })
   it('supports independently publishable Simplified drafts without a PDF',async()=>{
     writeOnlineRecovery({accountId:'admin',issueId:'issue',series:'general',contentLocale:'zh-Hans',documentId:'hans',revision:1,canonicalVersion:5,components:state.local!.document.components,baseComponents:state.local!.document.components})
@@ -875,7 +874,7 @@ describe('automatic bulletin overview',()=>{
 
 
 describe('automatic bulletin operations',()=>{
-  function automaticState(enabled=false):OnlineBulletinState{return {...structuredClone(state),incomingRevision:null,automation:{autoPublish:enabled,update:null,summary:'',changeKind:''}}}
+  function automaticState():OnlineBulletinState{return {...structuredClone(state),incomingRevision:null,automation:{autoPublish:true,update:{id:'update',status:'failed',attempts:1,errorCode:'processing_failed',resultRevision:null},summary:'',changeKind:''}}}
   it('queues one authorized update without manual confirmation',async()=>{
     const source=automaticState();api.getOnlineBulletinState.mockResolvedValue(source)
     renderPage()
@@ -918,14 +917,14 @@ describe('automatic bulletin operations',()=>{
     expect(api.startOnlineBulletinExtraction).toHaveBeenCalledTimes(1)
   })
   it('keeps processing through the PDF publication gap without prompting review',async()=>{
-    const source=automaticState(true);source.pdfStatus='publishing';source.automation!.update={id:'update',status:'ready',attempts:1,errorCode:'',resultRevision:1}
+    const source=automaticState();source.pdfStatus='publishing';source.automation!.update={id:'update',status:'ready',attempts:1,errorCode:'',resultRevision:1}
     api.getOnlineBulletinState.mockResolvedValue(source);renderPage()
     expect((await screen.findAllByText('Finishing publication')).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Confirm reviewed version'})).not.toBeInTheDocument()
   })
   it('labels the semantic planning stage while the automatic update runs',async()=>{
-    const source=automaticState(true);source.automation!.update={id:'update',status:'planning',attempts:1,errorCode:'',resultRevision:null}
+    const source=automaticState();source.automation!.update={id:'update',status:'planning',attempts:1,errorCode:'',resultRevision:null}
     api.getOnlineBulletinState.mockResolvedValue(source);renderPage()
     expect((await screen.findAllByText('Checking the update')).length).toBeGreaterThan(0)
     expect(within(document.querySelector('.online-editor-header')!).queryByText('Unknown')).not.toBeInTheDocument()

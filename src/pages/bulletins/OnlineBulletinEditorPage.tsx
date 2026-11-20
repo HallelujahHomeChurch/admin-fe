@@ -237,7 +237,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     finally{clearTimeout(timeout);if(operation.current===controller){operation.current=null;setBusy(false)}}
   }
   async function automaticallyPublish(){
-    if(!state||!canWrite||!canPublish||derived)return
+    if(!state||state.automation?.autoPublish!==true||!canWrite||!canPublish||derived)return
     const invalid=root.current?.querySelector<HTMLInputElement>('.online-style-fields :invalid')
     if(invalid){invalid.closest('details')?.setAttribute('open','');invalid.reportValidity();return}
     await run(async signal=>{
@@ -303,8 +303,8 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   }
   const gate=ordinaryGate(state)
   useEffect(()=>{const proof=publicationProof.current;if(publication==='publish'&&(!proof||!state||state.documentId!==proof.documentId||state.canonicalVersion!==proof.canonicalVersion||state.version!==proof.version||state.local?.revision!==proof.revision||gate&&!proof.takeover))setPublication(null)},[gate,publication,state])
-  const automaticUi=!derived&&Boolean(state?.automation)
-  const advancedPublication=!derived&&(automaticUi||(state?.canonicalMetadata.issueNumber??0)>=1739)
+  const automaticUi=!derived&&state?.automation?.autoPublish===true
+  const advancedPublication=!derived&&Boolean(gate)&&(automaticUi||(state?.canonicalMetadata.issueNumber??0)>=1739)
   const local=state?.local,issues=uniqueIssues([...(local?.reviewIssues??[]),...(state?.layout?.status==='failed'?state.layout.reviewIssues??[]:[])])
   const actionableIssues=issues.filter(issue=>reviewAction(issue)!=='info')
   const pendingIssueCount=state?.confirmed?state?.layout?.status==='failed'?uniqueIssues(state.layout.reviewIssues??[]).length:0:actionableIssues.length
@@ -325,8 +325,6 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   const reviewStatus=!canWrite?c.reviewNoWrite:historical?c.reviewCloseHistory:dirty?c.reviewSaveFirst:localComparison||comparisonDirty?c.comparisonPending:requiresRepair?c.reviewFixFirst:!layoutReady?c.reviewWaitLayout:state?.confirmed?c.reviewConfirmed:reviewedCount<actionableIssues.length?c.reviewChooseFirst:actionableIssues.length===0?c.reviewConfirmEmpty:c.reviewConfirmNext
   const reviewControls=local&&state&&<div className="online-review-summary"><strong>{actionableIssues.length?`${c.reviewProgress}: ${reviewedCount} / ${actionableIssues.length}`:c.noIssues}</strong><p role="status">{reviewStatus}</p>{!state.confirmed&&!historical&&<p>{c.reviewBrowserSaved}</p>}<Button isDisabled={!canWrite||!reviewReady||state.confirmed} onPress={()=>void run(signal=>api.confirmOnlineBulletin(edition,state.version,{canonicalVersion:state.canonicalVersion,revision:local.revision,layoutValidationHash:local.document.layoutManifest.layoutValidationHash!,pageCount:local.document.pages.length,acceptedIssues:issues.filter(issue=>reviewAction(issue)==='verify')},signal))}>{c.confirm}</Button></div>
   const reviewedDraftReady=canPublish&&Boolean(local)&&(Boolean(state?.confirmed)||canWrite&&actionableIssues.length===0&&reviewReady)&&layoutReady&&!dirty&&!busy&&!localComparison&&!historical&&!comparisonDirty
-  const pdfPublicationRequired=reviewedDraftReady&&!derived&&!gate&&!needsPolling&&state?.pdfStatus!=='published'
-  const publishReady=reviewedDraftReady&&(derived||state?.pdfStatus==='published')
   const visibleContent=historical?.document.components??content
   const current=visibleContent.find(component=>component.id===selected)??visibleContent[0]
   const processingJob=[state?.extraction,state?.automation?.update,state?.conversion,state?.layout].find(job=>activeJob(job??null))
@@ -345,7 +343,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     publicationProof.current={documentId:next.documentId,canonicalVersion:next.canonicalVersion,version:next.version,revision:next.local.revision,takeover}
     setPublication('publish')
   }
-  const manualPublicationButton=(local&&canPublish&&state?.publishedRevision!==local.revision&&<Button isDisabled={!publishReady||Boolean(state?.derivation?.stale)||Boolean(gate&&!advancedPublication)} onPress={()=>{
+  const manualPublicationButton=(local&&canPublish&&state?.publishedRevision!==local.revision&&<Button isDisabled={!reviewedDraftReady||Boolean(state?.derivation?.stale)||Boolean(gate&&!advancedPublication)} onPress={()=>{
     if(!state||!local||ordinaryGate()&&!advancedPublication)return
     const takeover=advancedPublication&&Boolean(gate)
     if(state.confirmed)capturePublication(state,takeover)
@@ -394,7 +392,6 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     {returnTask&&mode==='edit'&&<div className="online-return-task"><p>{dirty?c.reviewSaveFirst:needsPolling?c.reviewWaitLayout:c.reviewChanged}</p><Button variant="outline" onPress={()=>{setMode('review');setReturnTask(false)}}>{c.returnToReview}</Button></div>}
     {reviewStorageError&&<p role="alert">{c.reviewBrowserUnavailable}</p>}
     {local&&canPublish&&!state?.confirmed&&actionableIssues.length>0&&layoutReady&&!dirty&&!historical&&<p className="online-publication-hint">{c.confirmBeforePublish}</p>}
-    {pdfPublicationRequired&&<p role="status">{c.pdfPublicationRequired} <Link to={`/content/bulletins/${issueId}`}>{c.backToIssue}</Link></p>}
     {state?.incomingRevision&&!derived&&<div className="online-candidate-notice"><div><strong>{activeJob(state.extraction??null)?c.previousCandidate:c.candidateReady} · v{state.incomingRevision}</strong><span>{c.currentReview}: {pendingIssueCount}{state.extraction?.status==='review_ready'&&<> · {c.candidateFindings}: {uniqueIssues(state.extraction.reviewIssues??[]).length}</>}</span></div><Button size="sm" variant="outline" isDisabled={busy} onPress={()=>void loadRevision(state.incomingRevision!,true)}>{activeJob(state.extraction??null)?c.previousCandidateReview:c.candidateReview}</Button><Button size="sm" variant="ghost" onPress={()=>setMode('compare')}>{c.compare}</Button></div>}
     {historical&&<div className="online-historical-notice"><strong>{c.readOnlyRevision} · v{historical.revision}</strong><Button size="sm" variant="outline" onPress={()=>{setHistorical(null);setSourcePageRequest(undefined)}}>{c.savedPreview}</Button></div>}
     {error&&!publication&&!history&&<div role="alert" className="error-notice">{error==='load'?c.loadError:error==='conflict'?c.conflict:c.error}<Button variant="outline" size="sm" isDisabled={busy||comparisonDirty} onPress={()=>dirty?void compareConflict():void run(async()=>{})}>{error==='conflict'?c.compare:c.retry}</Button></div>}

@@ -1,6 +1,8 @@
 # Bulletin publication controls
 
-The ordinary publication flow chooses a conservative default while an automatic plan owns the current General Traditional Chinese source. It is a product default, not a claim that publishing the PDF early is inherently unsafe.
+The General Traditional Chinese upload records the operator’s automatic publication choice. When enabled, CMS releases the PDF after file and access checks and independently releases online reading after content and layout checks. The issue page shows availability for PDF, Traditional online and Simplified online, including whether an earlier edition is still available.
+
+When the current source has automatic publication disabled, publish its PDF on the issue page and its saved online revision in the online editor. The PDF confirmation leaves subscriber notifications unchecked. Online publication checks the matching source, reviewed revision and validated layout even while the PDF is a draft.
 
 The ordinary PDF Publish button waits for a fresh actor/issue/current canonical projection. Automatic authority, missing status and uncertain upload completion prevent that ordinary action. A failed job does not prove the plan was cancelled. The page shows the plan, separate channel outcomes, progress/attention, review and refresh actions, and explains that leaving the page is safe. Unknown upload results require fresh reconciliation rather than resubmitting a publication or reuploading the file.
 

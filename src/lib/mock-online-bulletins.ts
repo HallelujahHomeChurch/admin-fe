@@ -59,7 +59,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue,pu
     if(suffix==='/recover-publication'&&locale==='zh-Hant'){
       const key=request.headers.get('Idempotency-Key')??'',identity=JSON.stringify([issueId,locale,request.headers.get('If-Match'),body]),saved=receipts.get(key)
       if(saved)return saved.input===identity?response({...saved.result,replayed:true}):response(null,409)
-      if(!state.local||!key||request.headers.get('If-Match')!==`"${state.version}"`||body.canonicalVersion!==state.canonicalVersion||body.revision!==state.local?.revision||body.layoutValidationHash!==state.local.document.layoutManifest.layoutValidationHash||state.pdfStatus!=='published'||state.layout?.status!=='ready'||state.incomingRevision!==null)return response(null,409)
+      if(!state.local||!key||request.headers.get('If-Match')!==`"${state.version}"`||body.canonicalVersion!==state.canonicalVersion||body.revision!==state.local?.revision||body.layoutValidationHash!==state.local.document.layoutManifest.layoutValidationHash||state.layout?.status!=='ready'||state.incomingRevision!==null)return response(null,409)
       const onlineVersion=state.version;publish(state);state.version++
       const receipt={id:crypto.randomUUID(),operationKey:key,documentId:state.documentId,revision:state.local.revision,canonicalVersion:state.canonicalVersion,onlineVersion,layoutValidationHash:body.layoutValidationHash,outcome:'published' as const,createdAt:new Date().toISOString()}
       const result={receipt,publication:{documentId:state.documentId,revision:state.local.revision,version:state.version},replayed:false}
@@ -138,7 +138,7 @@ export function createMockOnlineBulletins(getIssue:(id:string)=>BulletinIssue,pu
       return response({documentId:state.documentId,version:state.version,revision:state.local.revision,layoutJobId:'mock-layout'})
     }
     if(suffix==='/confirm'){state.confirmed=true;state.version++;return response({documentId:state.documentId,version:state.version,revision:state.local.revision})}
-    if(suffix==='/publish'){if(!state.confirmed||(locale==='zh-Hant'&&state.pdfStatus!=='published'))return response(null,409);state.publishedRevision=state.local.revision;state.publishedMetadata=state.canonicalMetadata;state.draftStatus='published';state.version++;return response({documentId:state.documentId,version:state.version,revision:state.local.revision})}
+    if(suffix==='/publish'){if(!state.confirmed)return response(null,409);state.publishedRevision=state.local.revision;state.publishedMetadata=state.canonicalMetadata;state.draftStatus='published';state.version++;return response({documentId:state.documentId,version:state.version,revision:state.local.revision})}
     if(suffix==='/unpublish'){state.publishedRevision=null;state.publishedMetadata=null;state.version++;return response({documentId:state.documentId,version:state.version})}
     return response(null,404)
   }})
