@@ -131,7 +131,7 @@ describe('weekly bulletin routes', () => {
     const general=(await screen.findByRole('heading',{name:'General bulletin'})).closest('.cms-locale-list')!
     expect(general.querySelectorAll('.cms-locale-row')).toHaveLength(3)
     expect(screen.queryByRole('heading',{name:"Children's bulletin"})).not.toBeInTheDocument()
-    expect(screen.getAllByText('Unavailable')).toHaveLength(3)
+    expect(within(screen.getByRole('region',{name:'Publication status'})).getAllByText('Unavailable')).toHaveLength(5)
     await userEvent.click(screen.getByRole('button',{name:'Other PDF editions'}))
     expect(screen.getByRole('heading',{name:"Children's bulletin"})).toBeVisible()
     expect(general.querySelectorAll('.cms-locale-row')).toHaveLength(3)
@@ -144,9 +144,29 @@ describe('weekly bulletin routes', () => {
     expect(await screen.findByText('Published')).toBeVisible()
     expect(screen.queryByRole('button',{name:'Publish bulletin'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Publish changes'})).not.toBeInTheDocument()
-    expect(screen.getByText('Previous version available').previousElementSibling).toHaveTextContent('Traditional online')
+    const card = screen.getByRole('region', {name: 'Publication status'})
+    expect(within(card).getByText('Previous version available').closest('dd')?.previousElementSibling).toHaveTextContent('Traditional Chinese')
+    expect(within(card).getAllByText('Unavailable')).toHaveLength(2)
     expect(screen.queryByRole('heading',{name:'Draft'})).not.toBeInTheDocument()
     expect(cmsApi.updateBulletinPublication).not.toHaveBeenCalled()
+  })
+
+  it('reads general PDF availability by language even while a replacement is a draft',async()=>{
+    const channels={pdf:false,traditional:false,simplified:false}
+    const versions=[
+      {...issue.versions[0],locale:'zh-Hans',status:'draft',pdfAvailability:'previous'},
+      {...issue.versions[0],locale:'en',status:'published',pdfAvailability:'current'},
+      {...issue.versions[0],series:'children',locale:'zh-Hant',status:'published',pdfAvailability:'current'},
+    ]
+    cmsApi.getBulletin.mockResolvedValue({...issue,issueNumber:1748,versions,publicationOutcome:{status:'draft',availability:channels,current:channels}})
+    renderDetail()
+    const card=await screen.findByRole('region',{name:'Publication status'})
+    const pdf=within(card).getByRole('heading',{name:'PDF'}).parentElement!
+    const status=(language:string)=>within(pdf).getByText(language).nextElementSibling
+    expect(status('Traditional Chinese')).toHaveTextContent('Unavailable')
+    expect(status('Simplified Chinese')).toHaveTextContent('Previous version available')
+    expect(status('English')).toHaveTextContent('Available')
+    expect(within(card).queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('keeps a withdrawn online edition independently restorable in the online editor',async()=>{

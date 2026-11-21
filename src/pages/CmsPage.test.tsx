@@ -111,7 +111,7 @@ it('creates the draft and navigates without a stale discard prompt', async () =>
   expect(event.defaultPrevented).toBe(false)
 })
 
-it('requires a title and subtitle and saves both on the initial PDF edition', async () => {
+it.each(['', '  Weekly message  '])('requires only the title and submits the trimmed subtitle %j', async (value) => {
   cmsApi.createBulletin.mockResolvedValueOnce({ id: 'issue-new', version: 1 })
   cmsApi.createBulletinUpload.mockResolvedValueOnce({ asset: { id: 'asset-new' }, uploadTarget: {} })
   cmsApi.uploadFile.mockResolvedValueOnce(undefined)
@@ -128,22 +128,20 @@ it('requires a title and subtitle and saves both on the initial PDF edition', as
   const subtitle = screen.getByRole('textbox', { name: 'Subtitle' })
   const upload = screen.getByRole('button', { name: 'Upload' })
   expect(title).toBeRequired()
-  expect(subtitle).toBeRequired()
+  expect(subtitle).not.toBeRequired()
   expect(upload).toBeDisabled()
   await userEvent.type(subtitle, '  Weekly message  ')
   expect(upload).toBeDisabled()
   await userEvent.clear(subtitle)
   await userEvent.type(title, '  Good Creation  ')
-  await userEvent.type(subtitle, '   ')
-  expect(upload).toBeDisabled()
+  expect(upload).toBeEnabled()
   expect(cmsApi.createBulletin).not.toHaveBeenCalled()
 
-  await userEvent.clear(subtitle)
-  await userEvent.type(subtitle, '  Weekly message  ')
+  if (value) await userEvent.type(subtitle, value)
   await userEvent.click(upload)
   expect(await screen.findByRole('heading', { name: 'Saved issue' })).toBeInTheDocument()
   expect(cmsApi.completeBulletinUpload).toHaveBeenCalledWith('issue-new', 'asset-new', 1, expect.objectContaining({
     title: 'Good Creation',
-    subtitle: 'Weekly message',
+    subtitle: value.trim(),
   }), expect.any(AbortSignal))
 })

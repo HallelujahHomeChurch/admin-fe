@@ -1,3 +1,5 @@
+import {BookOpen, FileText} from 'lucide-react'
+import type {BulletinIssue} from '../../lib/cms-api'
 import {bulletinIsPublic} from './bulletin-publication-state'
 import {Button,StatusBadge} from '@hallelujahhomechurch/ui'
 import type {BulletinPublicationOutcome} from '@hallelujahhomechurch/hhc-web-client'
@@ -28,11 +30,48 @@ export function BulletinPublicationStatus({outcome,busy=false,refreshError=false
  return message?<p className="bulletin-publication-notice" role="status">{message}</p>:null
 }
 
-export function BulletinEditionAvailability({outcome}:Pick<Props,'outcome'>){
- const {locale}=useLocale()
- if(!outcome)return null
- const english=locale==='en'
- const label=(hant:string,en:string)=>english?en:locale==='zh-Hans'?tw2s(hant):hant
- const editions=[['pdf','PDF'],['traditional',label('繁中線上版','Traditional online')],['simplified',label('簡中線上版','Simplified online')]] as const
- return <dl className="bulletin-edition-availability">{editions.map(([key,name])=><div key={key}><dt>{name}</dt><dd>{!outcome.availability[key]?label('尚未上架','Unavailable'):outcome.current[key]?label('已上架','Available'):label('前一版可閱讀','Previous version available')}</dd></div>)}</dl>
+type Availability = 'current' | 'previous' | 'unavailable' | 'unknown'
+type EditionVersion = BulletinIssue['versions'][number]
+
+function pdfAvailability(version?: EditionVersion): Availability {
+  if (!version) return 'unavailable'
+  if ('pdfAvailability' in version) {
+    const state = version.pdfAvailability
+    if (state === 'current' || state === 'previous' || state === 'unavailable') return state
+  }
+  // Older servers do not distinguish a retained projection from a new draft.
+  if (version.status === 'published') return 'current'
+  if (version.status === 'unpublished') return 'unavailable'
+  return 'unknown'
+}
+
+export function BulletinEditionAvailability({outcome, versions}: Pick<Props, 'outcome'> & {versions: EditionVersion[]}) {
+  const {locale} = useLocale()
+  if (!outcome) return null
+  const label = (hant: string, en: string) => locale === 'en' ? en : locale === 'zh-Hans' ? tw2s(hant) : hant
+  const channel = (key: keyof BulletinPublicationOutcome['availability']): Availability =>
+    !outcome.availability[key] ? 'unavailable' : outcome.current[key] ? 'current' : 'previous'
+  const pdf = (language: string) => pdfAvailability(versions.find(v => v.series === 'general' && v.locale === language))
+  const traditional = label('繁中', 'Traditional Chinese')
+  const simplified = label('簡中', 'Simplified Chinese')
+  const states = {
+    current: label('已上架', 'Available'),
+    previous: label('前一版可閱讀', 'Previous version available'),
+    unavailable: label('尚未上架', 'Unavailable'),
+    unknown: label('狀態待確認', 'Status unconfirmed'),
+  }
+  const groups = [
+    {name: 'PDF', Icon: FileText, editions: [[traditional, channel('pdf')], [simplified, pdf('zh-Hans')], [label('英文', 'English'), pdf('en')]]},
+    {name: label('線上閱讀', 'Online reading'), Icon: BookOpen, editions: [[traditional, channel('traditional')], [simplified, channel('simplified')]]},
+  ] as const
+  return <section className="bulletin-editor-section bulletin-availability-card" aria-labelledby="bulletin-availability-title">
+    <h2 id="bulletin-availability-title">{label('上架狀態', 'Publication status')}</h2>
+    {groups.map(({name, Icon, editions}) => <div className="bulletin-availability-group" key={name}>
+      <h3><Icon size={16} aria-hidden="true"/>{name}</h3>
+      <dl>{editions.map(([language, status]) => <div key={language}>
+        <dt>{language}</dt>
+        <dd><StatusBadge tone={status === 'current' ? 'success' : status === 'previous' ? 'warning' : 'neutral'}>{states[status]}</StatusBadge></dd>
+      </div>)}</dl>
+    </div>)}
+  </section>
 }
