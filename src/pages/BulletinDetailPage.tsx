@@ -589,7 +589,7 @@ export function BulletinDetailPage() {
       {isLoading ? <p>{messages.loadingIssues}</p> : issue ? (
         <div className="bulletin-editor-body">
           {hasLegacyEditions ? <div className="error-notice" role="alert">{messages.legacyBulletinEditionsWarning}</div> : null}
-          {productFlow&&<BulletinEditionAvailability outcome={publicOutcome}/>}
+          {productFlow&&<BulletinEditionAvailability outcome={publicOutcome} versions={issue.versions}/>}
           {productFlow&&<BulletinPublicationStatus outcome={publicOutcome} busy={unconfirmedRequest} refreshError={Boolean(error)}/>}
           {productFlow&&isDirty&&['publish','resume'].includes(issue.publicationOutcome?.nextAction??'')&&<p role="status">{locale==='en'?'Save your changes before continuing.':'請先儲存修改，再繼續。'}</p>}
           {pendingUpdate&&error&&<Button variant="outline" onPress={()=>updatePublication(pendingUpdate.input)}>{messages.retry}</Button>}

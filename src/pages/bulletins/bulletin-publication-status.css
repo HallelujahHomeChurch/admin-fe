@@ -6,6 +6,33 @@
  .bulletin-detail-page .editor-page-header > .editor-header-actions { grid-column:1 / -1; width:100%; margin-left:0; overflow:visible; flex-wrap:wrap; }
 }
 
-.bulletin-edition-availability { display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; margin:0; }
-.bulletin-edition-availability dt { font-size:.875rem; color:var(--color-muted); }
-.bulletin-edition-availability dd { margin:0; }
+.bulletin-availability-group {
+  display: grid;
+  grid-template-columns: minmax(7rem, .7fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 1rem;
+}
+.bulletin-availability-group + .bulletin-availability-group {
+  border-top: 1px solid var(--color-line);
+  padding-top: 1rem;
+}
+.bulletin-availability-group h3 {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  font-size: .875rem;
+}
+.bulletin-availability-group h3 svg { color: var(--color-muted); }
+.bulletin-availability-group dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+.bulletin-availability-group dt { font-size: .875rem; color: var(--color-muted); }
+.bulletin-availability-group dd { margin: .375rem 0 0; }
+@media (max-width: 600px) {
+  .bulletin-availability-group { grid-template-columns: 1fr; gap: .75rem; }
+  .bulletin-availability-group dl { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }
+}

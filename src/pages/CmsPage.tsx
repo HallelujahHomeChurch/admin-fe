@@ -57,7 +57,7 @@ export function CmsPage() {
   const number = positiveInteger(issueNumber, 0)
   const requiresPdf = number >= 1739
   const requiresPdfMetadata = requiresPdf || pdf !== null
-  const canCreate = Boolean(issueDate && number && (!requiresPdf || pdf) && (!requiresPdfMetadata || (title.trim() && subtitle.trim())))
+  const canCreate = Boolean(issueDate && number && (!requiresPdf || pdf) && (!requiresPdfMetadata || title.trim()))
   const { dialog, confirmDiscard, allowNavigation } = useUnsavedChanges(
     isCreateOpen && (issueDate !== null || issueNumber !== '' || pdf !== null || title !== '' || subtitle !== ''),
     learningBusy || isSaving,
@@ -205,7 +205,7 @@ export function CmsPage() {
                       <Label>{messages.title}</Label>
                       <Input maxLength={200} />
                     </TextField>
-                    <TextField isRequired isDisabled={isSaving || Boolean(retryAttachment)} value={subtitle} onChange={setSubtitle}>
+                    <TextField isDisabled={isSaving || Boolean(retryAttachment)} value={subtitle} onChange={setSubtitle}>
                       <Label>{messages.subtitle}</Label>
                       <Input maxLength={300} />
                     </TextField>
