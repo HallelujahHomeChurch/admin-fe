@@ -4,6 +4,7 @@ import {useCallback,useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
 import type {BulletinIssue,OnlineBulletinState,BulletinPublicationOutcome} from '@hallelujahhomechurch/hhc-web-client'
 import {useAuth} from '../../auth/auth-context'
+import {useOnlineCopy} from './online-copy'
 import {useLocale} from '../../preferences/locale-context'
 import {startBoundedPolling} from '../../lib/bounded-polling'
 import {BulletinPublicationStatus} from './BulletinPublicationStatus'
@@ -25,5 +26,17 @@ export function OnlinePublicationStatus({state,onSourceObservation,advanced=fals
  useEffect(()=>{onOutcome?.(issue?.publicationOutcome)},[issue?.publicationOutcome,onOutcome])
  // A delayed online poll cannot suppress an authoritative issue-level error.
  const hideProgress=hasContextualFeedback&&issue?.publicationOutcome?.status==='preparing'
- return <>{state.contentLocale==='zh-Hans'&&profile?.id&&<QualifiedSimplifiedPublicationRecovery actionContainer={actionContainer} accountId={profile.id} state={state} source={peer.target} canPublish={hasPermission(profile,'cms:bulletins:publish')} showNewOperation={advanced} disabled={disabled||peer.error} api={cmsApi.onlineBulletins} onRefresh={()=>{peer.refresh();onRefresh?.()}}/>}{((!hideProgress&&(!issue||issue.publicationOutcome))||error||refreshError)&&<BulletinPublicationStatus outcome={issue?.publicationOutcome} refreshError={error||refreshError}/>}{issue?.publicationOutcome?.status==='needs_attention'&&<Link to={`/content/bulletins/${state.issueId}`}>{locale==='en'?'Resolve publication issue':'處理發布問題'}</Link>}</>
+ const needsAttention=issue?.publicationOutcome?.status==='needs_attention'
+ const notice=((!hideProgress&&(!issue||issue.publicationOutcome))||error||refreshError)
+   ? <BulletinPublicationStatus outcome={issue?.publicationOutcome} refreshError={error||refreshError}/>
+   : null
+ const {wholeIssue}=useOnlineCopy()
+ return <>
+   {state.contentLocale==='zh-Hans'&&profile?.id&&<QualifiedSimplifiedPublicationRecovery actionContainer={actionContainer} accountId={profile.id} state={state} source={peer.target} canPublish={hasPermission(profile,'cms:bulletins:publish')} showNewOperation={advanced} disabled={disabled||peer.error} api={cmsApi.onlineBulletins} onRefresh={()=>{peer.refresh();onRefresh?.()}}/>}
+   {needsAttention?<section aria-label={wholeIssue}>
+     <strong>{wholeIssue}</strong>
+     {notice}
+     <Link to={`/content/bulletins/${state.issueId}`}>{locale==='en'?'Resolve publication issue':locale==='zh-Hans'?'处理发布问题':'處理發布問題'}</Link>
+   </section>:notice}
+ </>
 }

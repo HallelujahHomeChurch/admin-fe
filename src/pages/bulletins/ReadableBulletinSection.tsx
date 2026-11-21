@@ -8,5 +8,5 @@ export function ReadableBulletinSection({component}:{component:Component}){
  const titleID=component.type==='bodySection'?component.bodySection.title.id:undefined
  const people=component.type==='bodySection'?(component.bodySection.contributors??[]).map(p=>blockText(p.name)).filter(Boolean):[]
  const peopleIDs=new Set(component.type==='bodySection'?(component.bodySection.contributors??[]).map(p=>p.name.id):[])
- return <article className="online-readable-content"><h2>{title||c.bodySection}</h2>{people.length>0&&<p className="online-readable-byline">{people.join('、')}</p>}{bulletinBlocks({components:[component]}).filter(({block})=>block.id!==titleID&&!peopleIDs.has(block.id)).map(({block})=><p key={block.id}>{blockText(block)}</p>)}</article>
+ return <article className="online-readable-content"><h2 tabIndex={-1}>{title||c.bodySection}</h2>{people.length>0&&<p className="online-readable-byline">{people.join('、')}</p>}{bulletinBlocks({components:[component]}).filter(({block})=>block.id!==titleID&&!peopleIDs.has(block.id)).map(({block})=><p key={block.id}>{blockText(block)}</p>)}</article>
 }

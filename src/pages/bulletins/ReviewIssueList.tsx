@@ -1,15 +1,14 @@
 import {useRef,useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument,OnlineBulletinState} from '@hallelujahhomechurch/hhc-web-client'
-import {blockText,canConfirm,reviewAction,resolveReviewIssue,reviewIssueLocation,reviewKey,uniqueIssues,type ReviewIssue} from './online-content'
+import {blockText,canConfirm,reviewAction,resolveReviewIssue,reviewIssueLocation,reviewKey,orderedReviewTasks,uniqueIssues,type ReviewIssue} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
 export function ReviewIssueList({issues,document,canonicalMetadata,currentComponents,accepted,onAccept,onSelect,onSourcePage,onMetadata,onRepair,disabled,confirmed=false,guided=false}:{issues:ReviewIssue[];document?:OnlineBulletinDocument;canonicalMetadata?:OnlineBulletinState['canonicalMetadata'];currentComponents?:OnlineBulletinDocument['components'];accepted:Set<string>;onAccept:(keys:Set<string>)=>void;onSelect?: (id:string,sentenceId?:string,blockId?:string)=>void;onSourcePage?:(page:number)=>void;onMetadata?:()=>void;onRepair?:(issue:ReviewIssue)=>void;disabled:boolean;confirmed?:boolean;guided?:boolean}) {
   const c=useOnlineCopy(),root=useRef<HTMLDivElement>(null)
   const [selectedTask,setSelectedTask]=useState('')
   const components=currentComponents??document?.components??[]
-  const tasks=uniqueIssues(issues)
-  if(guided)tasks.sort((a,b)=>({fix:0,verify:1,info:2}[reviewAction(a)]-{fix:0,verify:1,info:2}[reviewAction(b)])||(reviewIssueLocation(document,a).pages[0]??Infinity)-(reviewIssueLocation(document,b).pages[0]??Infinity))
+  const tasks=guided?orderedReviewTasks(issues,document):uniqueIssues(issues)
   const currentTask=tasks.find(issue=>reviewKey(issue)===selectedTask)??tasks.find(issue=>reviewAction(issue)!=='info'&&!accepted.has(reviewKey(issue)))??tasks[0]
   const currentKey=currentTask?reviewKey(currentTask):''
   function chooseTask(issue:ReviewIssue) {
