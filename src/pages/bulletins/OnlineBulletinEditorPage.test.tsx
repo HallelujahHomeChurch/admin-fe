@@ -81,6 +81,45 @@ describe('online bulletin editor',()=>{
     expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
   })
 
+  it('keeps edits after a standalone save until a read includes the acknowledged revision',async()=>{
+    const old={...structuredClone(state),incomingRevision:null,publishedRevision:1}
+    let current=structuredClone(old),behind=true
+    api.getOnlineBulletinState.mockImplementation(async()=>structuredClone(behind?old:current))
+    api.saveOnlineBulletinDraft.mockImplementation(async(_edition,_version,input)=>{
+      current={...current,version:4,local:{...current.local!,revision:2,document:{...current.local!.document,components:input.components}}}
+      return {documentId:current.documentId,version:4,revision:2,layoutJobId:'layout'}
+    })
+    renderPage()
+    await replaceEditorText(await openEditing(),'Saved correction')
+    fireEvent.click(screen.getByRole('button',{name:'Save draft'}))
+    const notice=await screen.findByRole('alert')
+    expect(notice).toHaveTextContent('Draft version 2 was saved')
+    expect(screen.getByText('Version 2 saved · Checking status')).toBeVisible()
+    expect(textEditor('Saved correction')).toBeVisible()
+    behind=false
+    fireEvent.click(within(notice).getByRole('button'))
+    await screen.findByText('Version 2 · Saved')
+    expect(screen.getByText('Version 1',{selector:'dd'})).toBeVisible()
+    expect(api.saveOnlineBulletinDraft).toHaveBeenCalledTimes(1)
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+  })
+
+  it('prepares new layout evidence before republishing changed metadata',async()=>{
+    const draft={...structuredClone(state),incomingRevision:null,publishedRevision:1,metadataSyncPending:true}
+    api.getOnlineBulletinState.mockImplementation(async()=>structuredClone(draft))
+    api.saveOnlineBulletinDraft.mockImplementation(async()=>{
+      draft.version++
+      draft.local!.revision=2
+      return {documentId:draft.documentId,version:draft.version,revision:2,layoutJobId:'new-layout'}
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button',{name:'Prepare draft with updated details'}))
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Update Traditional online edition'})).toBeEnabled())
+    expect(api.saveOnlineBulletinDraft).toHaveBeenCalledWith(expect.anything(),3,expect.objectContaining({canonicalVersion:5}),expect.any(AbortSignal))
+    expect(screen.getByText('Version 1',{selector:'dd'})).toBeVisible()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
+
   it('returns from the compact original to the same unsaved passage',async()=>{
     renderPage()
     const catalog=await screen.findByRole('button',{name:'Bulletin contents'})
@@ -941,6 +980,18 @@ describe('automatic bulletin operations',()=>{
     const dialog=await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button',{name:'Confirm update'}))
   }
+  it('offers a publisher draft-only saving as a secondary action in automatic mode',async()=>{
+    api.getOnlineBulletinState.mockResolvedValue(automaticState())
+    renderPage()
+    await replaceEditorText(await openEditing(),'First proofreading pass')
+    const more=screen.getByText('More actions').closest('details')!
+    more.open=true
+    fireEvent(more,new Event('toggle'))
+    fireEvent.click(within(more).getByRole('button',{name:'Save draft'}))
+    await waitFor(()=>expect(api.saveOnlineBulletinDraft).toHaveBeenCalledTimes(1))
+    expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+  })
   it('lets the operator cancel an automatic correction without storing or queuing it',async()=>{
     api.getOnlineBulletinState.mockResolvedValue(automaticState())
     renderPage()
@@ -971,14 +1022,59 @@ describe('automatic bulletin operations',()=>{
     expect(await screen.findByRole('heading',{name:'Edit online bulletin'})).toBeVisible()
     expect(screen.queryByText('Unexpected Application Error!')).not.toBeInTheDocument()
   })
+  it('reconciles a committed draft after a queue failure, then retries publication without saving again',async()=>{
+    let current=automaticState()
+    api.getOnlineBulletinState.mockImplementation(()=>Promise.resolve(structuredClone(current)))
+    api.saveOnlineBulletinDraft.mockImplementation(async(_edition,_version,input)=>{
+      current={...current,version:4,local:{...current.local!,revision:2,document:{...current.local!.document,components:input.components}}}
+      return {documentId:'document',version:4,revision:2,layoutJobId:'layout'}
+    })
+    api.startOnlineBulletinExtraction.mockRejectedValueOnce(new Error('queue unavailable')).mockResolvedValueOnce({})
+    renderPage();await replaceEditorText(await openEditing(),'Saved correction')
+    fireEvent.click(screen.getByRole('button',{name:'Save and update Traditional online edition'}))
+    await confirmUpdate()
+    expect(await screen.findByText('Version 2 · Saved')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Publish online'}))
+    await confirmUpdate()
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledTimes(2))
+    expect(api.startOnlineBulletinExtraction).toHaveBeenLastCalledWith(expect.any(Object),4,expect.any(Object),expect.any(AbortSignal))
+    expect(api.saveOnlineBulletinDraft).toHaveBeenCalledTimes(1)
+  })
+  it('keeps a saved correction fenced through stale and unavailable readbacks',async()=>{
+    const original=automaticState()
+    let current=original,committed=false,recovered=false,reads=0
+    api.getOnlineBulletinState.mockImplementation(edition=>{
+      if(edition.contentLocale==='zh-Hans')return Promise.resolve({...original,contentLocale:'zh-Hans',local:null})
+      if(committed&&!recovered&&++reads>1)return Promise.reject(new Error('offline'))
+      return Promise.resolve(recovered?current:original)
+    })
+    api.saveOnlineBulletinDraft.mockImplementation(async(_edition,_version,input)=>{
+      current={...original,version:5,publishedRevision:2,local:{...original.local!,revision:2,document:{...original.local!.document,components:input.components}}}
+      return {documentId:'document',version:4,revision:2,layoutJobId:'layout'}
+    })
+    api.startOnlineBulletinExtraction.mockImplementation(async()=>{committed=true})
+    renderPage();await replaceEditorText(await openEditing(),'Durable correction')
+    fireEvent.click(screen.getByRole('button',{name:'Save and update Traditional online edition'}))
+    await confirmUpdate()
+    const alert=await screen.findByRole('alert')
+    const refresh=within(alert).getByRole('button')
+    await waitFor(()=>expect(refresh).toBeEnabled())
+    expect(textEditor('Durable correction')).toBeVisible()
+    recovered=true
+    fireEvent.click(refresh)
+    expect(await screen.findByText('Version 2 · Saved')).toBeVisible()
+    expect(api.saveOnlineBulletinDraft).toHaveBeenCalledTimes(1)
+    expect(api.startOnlineBulletinExtraction).toHaveBeenCalledTimes(1)
+  })
   it('keeps the saved version fence when another edit follows the save',async()=>{
     let current=automaticState();api.getOnlineBulletinState.mockImplementation(()=>Promise.resolve(structuredClone(current)))
-    api.saveOnlineBulletinDraft.mockImplementation(async()=>{current={...current,version:5};return {documentId:'document',version:4,revision:2,layoutJobId:'layout'}})
+    api.saveOnlineBulletinDraft.mockImplementation(async()=>{current={...current,version:5,local:{...current.local!,revision:3}};return {documentId:'document',version:4,revision:2,layoutJobId:'layout'}})
     api.startOnlineBulletinExtraction.mockRejectedValue({status:412})
     renderPage();await replaceEditorText(await openEditing(),'Corrected paragraph')
     fireEvent.click(await screen.findByRole('button',{name:'Save and update Traditional online edition'}))
     await confirmUpdate()
-    await screen.findByRole('alert')
+    expect(await screen.findByText('Another change was saved. Your edits are retained. Compare with the latest version before saving.')).toBeVisible()
+    expect(screen.getByRole('button',{name:'Publish online'})).toBeDisabled()
     expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith(expect.any(Object),4,expect.objectContaining({canonicalVersion:5,autoPublish:true}),expect.any(AbortSignal))
     expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
   })
@@ -1003,6 +1099,41 @@ describe('automatic bulletin operations',()=>{
     expect((await screen.findAllByText('Finishing publication')).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button',{name:'Confirm reviewed version'})).not.toBeInTheDocument()
+  })
+  it('observes a later legacy layout without locking edits or repeating publication',async()=>{
+    vi.useFakeTimers()
+    try{
+      const snapshot=automaticState()
+      snapshot.local!.revision=4;snapshot.publishedRevision=2
+      snapshot.automation!.update={id:'previous-update',status:'ready',resultRevision:3,attempts:1,errorCode:''}
+      snapshot.layout={...snapshot.layout!,resultRevision:4}
+      let published=false
+      api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve(edition.contentLocale==='zh-Hans'?{...snapshot,contentLocale:'zh-Hans',local:null}:{...snapshot,publishedRevision:published?4:2}))
+      await act(async()=>{renderPage()})
+      expect(screen.getByRole('button',{name:'Update Traditional online edition'})).toBeEnabled()
+      published=true
+      await act(async()=>vi.advanceTimersByTimeAsync(5000))
+      expect(screen.getByText('Version 4',{selector:'dd'})).toBeVisible()
+      expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
+    }finally{vi.useRealTimers()}
+  })
+  it('preserves a local edit while an unbound legacy layout read is in flight',async()=>{
+    const snapshot=automaticState()
+    snapshot.local!.revision=4;snapshot.publishedRevision=2
+    snapshot.automation!.update={id:'older',status:'ready',resultRevision:3,attempts:1,errorCode:''}
+    snapshot.layout={...snapshot.layout!,resultRevision:4}
+    let initial=true,finishObservation:((value:OnlineBulletinState)=>void)|undefined
+    api.getOnlineBulletinState.mockImplementation(edition=>{
+      if(edition.contentLocale==='zh-Hans')return Promise.resolve({...snapshot,contentLocale:'zh-Hans',local:null})
+      if(initial){initial=false;return Promise.resolve(snapshot)}
+      return new Promise<OnlineBulletinState>(resolve=>{finishObservation=resolve})
+    })
+    renderPage()
+    await waitFor(()=>expect(finishObservation).toBeDefined())
+    await replaceEditorText(await openEditing(),'Keep these local edits')
+    await act(async()=>finishObservation!({...snapshot,version:5,publishedRevision:4}))
+    expect(textEditor('Keep these local edits')).toBeVisible()
+    expect(screen.getByRole('button',{name:'Save and update Traditional online edition'})).toBeEnabled()
   })
   it('labels the semantic planning stage while the automatic update runs',async()=>{
     const source=automaticState();source.automation!.update={id:'update',status:'planning',attempts:1,errorCode:'',resultRevision:null}

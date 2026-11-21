@@ -8,7 +8,7 @@ import type {Block} from './online-content'
 import {blockToRichText,richTextToBlock,blocksToRichText,richTextToBlocks,pasteTextHTML} from './bulletin-rich-text'
 import {useOnlineCopy} from './online-copy'
 
-const SentenceIdentity=Mark.create({name:'sentenceIdentity',addAttributes:()=>({id:{default:null}}),renderHTML:()=>['span',{},0]})
+const SentenceIdentity=Mark.create({name:'sentenceIdentity',addAttributes:()=>({id:{default:null}}),renderHTML:({mark})=>['span',{'data-sentence-id':mark.attrs.id},0]})
 const BulletinStyle=Mark.create({name:'bulletinStyle',addAttributes:()=>({fontRole:{default:'body'},fontSize:{default:null}}),renderHTML:({mark})=>['span',{'data-font-role':mark.attrs.fontRole},0]})
 const BlockIdentity=Extension.create({name:'blockIdentity',addGlobalAttributes:()=>[{types:['paragraph'],attributes:{blockId:{default:null,renderHTML:attrs=>attrs.blockId?{'data-edit-block':attrs.blockId}:{}}}}]})
 const extensions=[StarterKit.configure({bold:false,italic:false,link:false,underline:false,strike:false,code:false,codeBlock:false,heading:false,blockquote:false,bulletList:false,orderedList:false,listItem:false,horizontalRule:false}),SentenceIdentity,BulletinStyle,BlockIdentity]

@@ -27,7 +27,7 @@ export function bulletinProductionPending(state:OnlineBulletinState|null):boolea
 }
 
 /** The editor locks edits for online work. A separate PDF workflow can finish later. */
-export function editorPublicationPending(state:OnlineBulletinState|null):boolean {
+export function editorPublicationPending(state:OnlineBulletinState|null,mode:'lock'|'observe'='lock'):boolean {
   if(!state||state.contentLocale!=='zh-Hant'||!state.automation?.autoPublish)return bulletinProductionPending(state)
   if([state.extraction,state.layout,state.automation.update].some(activeBulletinJob))return true
   if(state.production&&['queued','running','waiting'].includes(state.production.status)&&state.production.phase!=='publication')return true
@@ -39,9 +39,10 @@ export function editorPublicationPending(state:OnlineBulletinState|null):boolean
   // Legacy plans expose the ready semantic update before the release worker commits publication.
   const update=state.automation.update,layout=state.layout
   if(update?.status!=='ready'||layout?.status!=='ready')return false
-  // The semantic result is the layout input; the layout result is the final Local revision.
-  const releaseRevision=layout.resultRevision===undefined?update.resultRevision:layout.resultRevision
-  return releaseRevision===state.local.revision
+  // A later manual draft can have a ready layout alongside an unrelated older update.
+  if(layout.resultRevision!==undefined&&layout.resultRevision!==state.local.revision)return false
+  if(update.resultRevision===state.local.revision)return true
+  return mode==='observe'&&update.resultRevision!==null&&update.resultRevision<state.local.revision&&layout.resultRevision===state.local.revision
 }
 
 export type Block = components['schemas']['OnlineBulletinBlock']

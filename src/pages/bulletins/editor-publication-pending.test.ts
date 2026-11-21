@@ -23,6 +23,7 @@ describe('online editor publication polling',()=>{
   })
   it('does not lock a newer local revision for an older ready update',()=>{
     const update={id:'update',status:'ready' as const,attempts:1,errorCode:'',resultRevision:2}
+    expect(editorPublicationPending({...ready,automation:{...ready.automation!,update},layout:{...ready.layout!,resultRevision:ready.local!.revision}})).toBe(false)
     expect(editorPublicationPending({...ready,automation:{...ready.automation!,update},layout:{...ready.layout!,resultRevision:3}})).toBe(false)
     expect(editorPublicationPending({...ready,automation:{...ready.automation!,update},layout:{...ready.layout!,resultRevision:undefined}})).toBe(false)
   })

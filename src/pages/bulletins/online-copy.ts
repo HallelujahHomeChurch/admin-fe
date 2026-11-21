@@ -2,7 +2,9 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  savedAwaitingRead:'Version {n} saved · Checking status',checkSavedDraft:'Draft version {n} was saved. Check the latest draft before continuing.',checkSavedUpdate:'Draft version {n} was saved. Refresh to check publication status.',savedBeforeQueue:'Draft version {n} was saved. Check the publication status before retrying.',
   confirmMemberUpdate:'Confirm update',cancelMemberUpdate:'Cancel',queueMemberUpdate:'Confirm to queue this online edition. Members will see the new version once publication succeeds.',currentMemberVersion:'Members are currently reading version {n}.',
+  prepareMetadataDraft:'Prepare draft with updated details',
   readingEditor:'Edit online bulletin',readerEdition:'Member edition',viewReader:'View member edition',unpublishedVersion:'Unpublished',savedVersion:'Saved',noDraftVersion:'No saved draft',versionNumber:'Version {n}',pendingPublisher:'Awaiting an authorized publisher',memberVersionUpdated:'Member edition updated to version {n}',updateTraditional:'Update Traditional online edition',updateSimplifiedEdition:'Update Simplified online edition',saveUpdateTraditional:'Save and update Traditional online edition',wholeIssue:'Overall bulletin publication',
   catalog:'Bulletin contents',editSection:'Content editing',finishSection:'Finish section editing',returnSection:'Return to section',
   publicationChanged:"Publication details changed. Close this dialog, refresh status and review the current versions.",
@@ -104,7 +106,9 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishTraditionalHint:'Publishing Traditional starts Simplified conversion and automatically publishes it after validation.',publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  savedAwaitingRead:'第 {n} 版已儲存 · 待確認最新狀態',checkSavedDraft:'草稿第 {n} 版已儲存。請按「更新狀態」取得最新草稿。',checkSavedUpdate:'草稿第 {n} 版已儲存。請更新狀態以確認發布結果。',savedBeforeQueue:'草稿第 {n} 版已儲存。請確認發布狀態後再重試。',
   confirmMemberUpdate:'確認更新',cancelMemberUpdate:'取消',queueMemberUpdate:'確認後會排入更新，發布成功後會員才會看到新版。',currentMemberVersion:'目前會員正在閱讀第 {n} 版。',
+  prepareMetadataDraft:'以最新基本資料建立草稿',
   readingEditor:'線上閱讀校訂',readerEdition:'會員版',viewReader:'查看會員版',unpublishedVersion:'尚未發布',savedVersion:'已儲存',noDraftVersion:'尚無草稿',versionNumber:'第 {n} 版',pendingPublisher:'待有權限者發布',memberVersionUpdated:'會員版已更新至第 {n} 版',updateTraditional:'更新繁中線上版',updateSimplifiedEdition:'更新簡中線上版',saveUpdateTraditional:'儲存並更新繁中線上版',wholeIssue:'整期週報發布狀態',
   catalog:'全刊目錄',editSection:'編輯本文',finishSection:'結束段落編輯',returnSection:'返回本文',
   publicationChanged:"發布資料已變更。請關閉對話框、更新狀態後，再確認目前版本。",
