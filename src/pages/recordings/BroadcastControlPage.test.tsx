@@ -710,3 +710,65 @@ it('locks editing in the previous room while preparing a replacement',async()=>{
  await waitFor(()=>expect(api.ensureDirectBroadcast).toHaveBeenCalledTimes(1))
  expect(screen.getByRole('button',{name:'Edit'})).toBeDisabled()
 })
+
+it.each([
+ ['en', 'Stream health', 'Last received segment', 'Last playable segment', 'Receiving media. Viewer publication has stalled.', 'Publishing playable segments. Viewer playback is catching up.'],
+ ['zh-Hant', '串流狀況', '最後收到的片段', '最後可播放的片段', '持續收到片段，觀眾端的片段發布已停滯。', '正在發布片段，觀眾端正在追趕。'],
+ ['zh-Hans', '讯号', '最后收到的片段', '最后可播放的片段', '持续收到片段，观众端的片段发布已停滞。', '正在发布片段，观众端正在追赶。'],
+] as const)('tracks playable progress in %s', async (locale, tab, receivedLabel, playableLabel, stalled, catchingUp) => {
+ document.cookie = getAdminLocaleCookie(locale)
+ vi.useFakeTimers()
+ const start = Date.now()
+ const snapshot = (confirmed:number, published:number, elapsed:number) => {
+  const receivedAt = start + elapsed
+  const sample = liveSnapshot(receivedAt, published === 100 ? start : receivedAt)
+  return {...sample, broadcast:{...sample.broadcast, binding:view.binding, health:{
+   ...sample.broadcast.health, lastConfirmedSequence:confirmed, lastPublishedSequence:published,
+  }}}
+ }
+ api.getStudioBroadcast.mockResolvedValue(snapshot(100, 100, 0))
+ await act(async () => { show() })
+ fireEvent.click(screen.getByRole('tab', {name:tab}))
+ expect(screen.getByText(receivedLabel)).toBeVisible()
+ expect(screen.getByText(playableLabel)).toBeVisible()
+ expect(screen.getAllByText('#100')).toHaveLength(2)
+ expect(document.querySelectorAll('time[datetime="' + new Date(start).toISOString() + '"]')).toHaveLength(2)
+ await act(() => vi.advanceTimersByTimeAsync(25000))
+ expect(screen.queryByText(stalled)).toBeNull()
+ api.getStudioBroadcast.mockResolvedValue(snapshot(106, 100, 30000))
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getAllByText(stalled)).toHaveLength(2)
+ api.getStudioBroadcast.mockResolvedValue(snapshot(107, 103, 35000))
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getAllByText(catchingUp)).toHaveLength(2)
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getAllByText(catchingUp)).toHaveLength(2)
+ api.getStudioBroadcast.mockResolvedValue(snapshot(108, 107, 45000))
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(document.querySelector('.broadcast-signal')).toHaveAttribute('data-state','live')
+})
+
+it('keeps a failed poll separate from a stalled publication until its media evidence ages out', async () => {
+ vi.useFakeTimers()
+ const start = Date.now()
+ const snapshot = (confirmed:number, elapsed:number) => {
+  const sample = liveSnapshot(start + elapsed, null)
+  return {...sample, broadcast:{...sample.broadcast, binding:view.binding, health:{
+   ...sample.broadcast.health, lastConfirmedSequence:confirmed, lastPublishedSequence:-1,
+  }}}
+ }
+ api.getStudioBroadcast.mockResolvedValue(snapshot(100, 0))
+ await act(async () => { show() })
+ fireEvent.click(screen.getByRole('tab', {name:'Stream health'}))
+ expect(screen.getByText('No segments yet')).toBeVisible()
+ await act(() => vi.advanceTimersByTimeAsync(25000))
+ api.getStudioBroadcast.mockResolvedValue(snapshot(103, 30000))
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getAllByText('Receiving media. Viewer publication has stalled.')).toHaveLength(2)
+ api.getStudioBroadcast.mockRejectedValue(new Error('offline'))
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByText(/Showing the last known status/)).toBeVisible()
+ expect(screen.getAllByText('Receiving media. Viewer publication has stalled.')).toHaveLength(2)
+ await act(() => vi.advanceTimersByTimeAsync(85000))
+ expect(screen.getAllByText('No recent stream updates. Check the encoder and viewer playback.')).toHaveLength(2)
+})

@@ -50,3 +50,7 @@
 .broadcast-share-preview figure {margin:12px 0;}
 .broadcast-share-preview img {display:block;max-width:100%;height:auto;border-radius:8px;}
 .broadcast-share-preview figcaption {margin-top:8px;overflow-wrap:anywhere;}
+
+.studio-segment-details { display: grid; gap: .75rem; }
+.studio-segment-details dt { font-weight: 600; }
+.studio-segment-details dd { margin: .25rem 0 0; font-variant-numeric: tabular-nums; }

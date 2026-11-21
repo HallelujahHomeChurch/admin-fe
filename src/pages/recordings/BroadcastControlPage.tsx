@@ -17,7 +17,7 @@ import {BroadcastThumbnailField,type ThumbnailDraft} from './BroadcastThumbnailF
 import './studio-control-room.css'
 import {StudioMetrics} from './StudioMetrics'
 import {studioLabels} from './studio-labels'
-import {liveMediaNotice} from './live-media-notice'
+import {liveMediaNotice, mediaSequence, mediaTime, observePublication, type PublicationProgress, type StudioHealth} from './live-media-notice'
 import {directSignalLabels} from './direct-signal-labels'
 import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
 import {BroadcastCoverPreview} from './BroadcastCoverPreview'
@@ -25,6 +25,8 @@ import {BroadcastCoverPreview} from './BroadcastCoverPreview'
 const mediaNoticeStates = {
  awaitingPublication: 'waiting',
  behind: 'interrupted',
+ stalled: 'interrupted',
+ catchingUp: 'recovering',
  inputUnconfirmed: 'unknown',
  staleMedia: 'unknown',
  noTimestamps: 'unknown',
@@ -58,6 +60,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  },[cmsApi,recordingId,shareRetry])
  const shareUrl=share?.recordingId===recordingId?share.url:''
  const sharePending=share?.recordingId!==recordingId
+ const [progress,setProgress]=useState<PublicationProgress|null>(null)
  const [studio,setStudio]=useState<StudioBroadcast|null>(null)
  const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[title,setTitle]=useState(''),[description,setDescription]=useState(''),[scheduledAt,setScheduledAt]=useState(''),[policy,setPolicy]=useState({autoStart:false,autoEnd:true,autoPublish:true})
  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[readError,setReadError]=useState(false),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[keyDirty,setKeyDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
@@ -73,6 +76,8 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
   const save=intents.current.get('save')
   const savedIntent=save&&save.title===value.title&&save.description===value.description&&sameSchedule(save.scheduledAt,value.scheduledAt)&&(!save.policy||samePolicy(save.policy,value.policy))&&(!save.cover||JSON.stringify(save.cover)===JSON.stringify(value.cover.selection))
   if(!reset&&current.current&&metadataDirtyRef.current&&!sameMetadata(current.current,value)&&!savedIntent)setConflict(true)
+  const observedAt=Date.now()
+  setProgress(previous=>observePublication(previous,value,observedAt))
   current.current=value;setBroadcast(value)
   if(reset||!metadataDirtyRef.current){setTitle(value.title);setDescription(value.description);setScheduledAt(value.scheduledAt??'');setPolicy(value.policy)}
  },[])
@@ -125,7 +130,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const inGrace=studio?.mode==='direct'&&broadcast.phase==='live'&&broadcast.health.reason==='signal_grace'
  const signalLabel=acknowledgeEnd?signalText.ended:directEnding?t.ending:inGrace?signalText.noSignal:terminal||broadcast.phase==='processing'?phases[broadcast.phase]:broadcast.health.state==='healthy'?t.healthy:broadcast.health.state==='recovering'?t.recovering:broadcast.health.state==='waiting'?t.waiting:broadcast.health.state==='interrupted'?t.interrupted:t.unknownSignal
  const liveHealthy=broadcast.phase==='live'&&broadcast.health.state==='healthy'&&!inGrace
- const mediaNotice=liveHealthy?liveMediaNotice(broadcast.health,now):null
+ const mediaNotice=liveHealthy?liveMediaNotice(broadcast.health,now,progress):null
  const monitorLabel=mediaNotice?signalText[mediaNotice]:signalLabel
  const signalState = mediaNotice ? mediaNoticeStates[mediaNotice]
   : acknowledgeEnd ? 'ended'
@@ -185,6 +190,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
      {studio?.mode==='legacy'?<details className="broadcast-diagnostics"><summary>{t.diagnostics}</summary>
       {broadcast.binding?<p className="broadcast-binding">{t.bound}: {broadcast.binding.captureId}</p>:null}
       <p>{t.health}: {broadcast.health.state}</p>
+      <SegmentDetails health={broadcast.health} now={now} locale={locale}/>
       {broadcast.health.reason?<p>{broadcast.health.reason}</p>:null}
       {broadcast.archive.reason?<p>{broadcast.archive.reason}</p>:null}
      </details>:null}
@@ -214,7 +220,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
      {broadcast.scheduledAt?<p>{new Date(broadcast.scheduledAt).toLocaleString(locale)}</p>:null}
     </section></div>},
    {id:'analytics',label:locale==='en'?'Analytics':locale==='zh-Hans'?'数据分析':'數據分析',content:<StudioMetrics recordingId={recordingId}/>},
-   {id:'health',label:t.health,content:<section className="studio-monitor-panel"><h2>{t.health}</h2><StatusBadge tone={signalWarning?'warning':broadcast.phase==='archived'||broadcast.health.state==='healthy'?'success':'neutral'}>{monitorLabel}</StatusBadge><p>{studio?.mode==='direct'&&['draft','scheduled'].includes(broadcast.phase)?t.waiting:phases[broadcast.phase]}</p>{studio?.signalHistory?.length?<><p className="form-hint">{locale==='en'?'Stream activity':'串流狀況紀錄'}</p><ol className="studio-signal-history">{studio.signalHistory.map((entry,index)=><li key={`${entry.observedAt}-${index}`}><time dateTime={entry.observedAt}>{new Date(entry.observedAt).toLocaleString(locale)}</time><span>{phases[entry.phase as keyof typeof phases]??t.unknownSignal} · {entry.signal==='healthy'?t.healthy:entry.signal==='recovering'?t.recovering:entry.signal==='interrupted'?t.interrupted:entry.signal==='waiting'?t.waiting:t.unknownSignal}</span></li>)}</ol></>:null}</section>},
+   {id:'health',label:t.health,content:<section className="studio-monitor-panel"><h2>{t.health}</h2><StatusBadge tone={signalWarning?'warning':broadcast.phase==='archived'||broadcast.health.state==='healthy'?'success':'neutral'}>{monitorLabel}</StatusBadge><p>{studio?.mode==='direct'&&['draft','scheduled'].includes(broadcast.phase)?t.waiting:phases[broadcast.phase]}</p><SegmentDetails health={broadcast.health} now={now} locale={locale}/>{studio?.signalHistory?.length?<><p className="form-hint">{locale==='en'?'Stream activity':'串流狀況紀錄'}</p><ol className="studio-signal-history">{studio.signalHistory.map((entry,index)=><li key={`${entry.observedAt}-${index}`}><time dateTime={entry.observedAt}>{new Date(entry.observedAt).toLocaleString(locale)}</time><span>{phases[entry.phase as keyof typeof phases]??t.unknownSignal} · {entry.signal==='healthy'?t.healthy:entry.signal==='recovering'?t.recovering:entry.signal==='interrupted'?t.interrupted:entry.signal==='waiting'?t.waiting:t.unknownSignal}</span></li>)}</ol></>:null}</section>},
   ]}/>:null}
   {studio?.mode==='scheduled'&&canPublish&&canCancel&&!terminal?<AlertDialog trigger={<Button variant="secondary" isDisabled={disabled||dirty}>{t.cancel}</Button>} title={t.cancel} description={broadcast.title} confirmLabel={t.cancel} cancelLabel={messages.cancel} onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null}
   {!broadcast.policy.autoStart&&canPublish&&broadcast.binding&&['preview','start_pending'].includes(broadcast.phase)&&broadcast.boundaries.startSequence===null?<p className="form-hint">{t.cancelBoundHint}</p>:null}
@@ -223,6 +229,20 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
    {canEmergency?<section className="modal-form-grid"><TextField value={reason} onChange={value=>{setReason(value);intents.current.delete('emergency')}} isDisabled={Boolean(busy)}><Label>{t.reason}</Label><Input maxLength={500}/></TextField><AlertDialog trigger={<Button variant="danger" isDisabled={Boolean(busy)||!reason.trim()}>{t.emergency}</Button>} title={t.emergency} description={locale==='en'?'Blocks new media immediately. Already buffered video cannot be recalled. OBS continues recording.':'立即阻擋新媒體請求，已緩衝內容無法撤回。OBS 繼續收錄。'} confirmLabel={t.emergency} cancelLabel={messages.cancel} onConfirm={()=>mutate('emergency',(input,signal)=>cmsApi.emergencyCloseBroadcast(recordingId,{...input,reason:input.reason!},signal),{reason:reason.trim()})}/></section>:null}
   </details>:null}
  </section>
+}
+function SegmentDetails({health,now,locale}:{health:StudioHealth;now:number;locale:keyof typeof directSignalLabels}) {
+ const text=directSignalLabels[locale]
+ const rows=[
+  {label:text.lastReceived,sequence:health.lastConfirmedSequence,at:health.lastConfirmedAt},
+  {label:text.lastPlayable,sequence:health.lastPublishedSequence,at:health.lastPublishedAt},
+ ]
+ return <dl className="studio-segment-details">{rows.map(row=>{
+  const sequence=mediaSequence(row.sequence),time=mediaTime(row.at,now)
+  return <div key={row.label}><dt>{row.label}</dt><dd>
+   <span>{sequence===null?text.unknownSequence:sequence===-1?text.noneYet:`#${sequence}`}</span>
+   {sequence!==-1 && <> · {time===null?text.unknownTime:<time dateTime={new Date(time).toISOString()}>{new Date(time).toLocaleString(locale)}</time>}</>}
+  </dd></div>
+ })}</dl>
 }
 function StudioShare({url,pending,actions,preview,retry}:{url:string;pending:boolean;actions:ReactNode;preview:ReactNode;retry:()=>void}){
  const {locale}=useLocale(),t=broadcastLabels[locale]
