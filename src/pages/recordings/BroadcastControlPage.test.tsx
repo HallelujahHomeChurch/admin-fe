@@ -156,9 +156,9 @@ it('clears a recovered poll error without losing a dirty form or a write retry',
  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save changes'})))
  api.getBroadcast.mockRejectedValueOnce(new Error('Offline'))
  await act(()=>vi.advanceTimersByTimeAsync(5000))
- expect(screen.getByText('Could not update the broadcast status. Retrying automatically.')).toBeInTheDocument()
+ expect(screen.getByText('Could not refresh monitoring data. Showing the last known status and retrying.')).toBeInTheDocument()
  await act(()=>vi.advanceTimersByTimeAsync(10000))
- expect(screen.queryByText('Could not update the broadcast status. Retrying automatically.')).toBeNull()
+ expect(screen.queryByText('Could not refresh monitoring data. Showing the last known status and retrying.')).toBeNull()
  expect(screen.getByRole('alert')).toHaveTextContent('action did not finish')
  expect(screen.getByLabelText('Title')).toHaveValue('Retry title')
  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save changes'})))
@@ -585,6 +585,102 @@ it('shows viewer publication lag while input is still arriving',async()=>{
  expect(document.querySelector('.broadcast-signal')).toHaveAttribute('data-state','interrupted')
  fireEvent.click(screen.getByRole('tab',{name:'Stream health'}))
  expect(screen.getAllByText('Receiving media. Viewer playback is behind.')).toHaveLength(2)
+})
+
+function liveSnapshot(confirmed: number | null, published: number | null, state = 'healthy', reason: string | null = null) {
+ const timestamp = (value: number | null) => value === null ? null : new Date(value).toISOString()
+ return {mode:'direct', sourceId:'s1', broadcast:{
+  ...view, phase:'live', binding:null,
+  health:{...view.health, state, reason, lastConfirmedAt:timestamp(confirmed), lastPublishedAt:timestamp(published)},
+ }}
+}
+
+it('keeps the studio connected across the observed 42.6s to 8.3s projection refresh', async () => {
+ vi.useFakeTimers()
+ const now = Date.now()
+ api.getStudioBroadcast.mockResolvedValueOnce(liveSnapshot(now - 42600, now - 36000))
+  .mockResolvedValue(liveSnapshot(now + 5000 - 8300, now - 5200))
+ await act(async () => { show() })
+ fireEvent.click(screen.getByRole('tab', {name:'Stream health'}))
+ const signal = document.querySelector('.broadcast-signal')
+ expect(signal).toHaveAttribute('data-state', 'live')
+ expect(screen.getByText('Stream connected')).toBeVisible()
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(signal).toHaveAttribute('data-state', 'live')
+ expect(screen.getByText('Stream connected')).toBeVisible()
+})
+
+it('warns at 90s even when repeated polls succeed with frozen data, and clears on progress', async () => {
+ vi.useFakeTimers()
+ const start = Date.now()
+ api.getStudioBroadcast.mockResolvedValue(liveSnapshot(start - 84000, start - 85000))
+ await act(async () => { show() })
+ fireEvent.click(screen.getByRole('tab', {name:'Stream health'}))
+ await act(() => vi.advanceTimersByTimeAsync(5999))
+ expect(screen.getByText('Stream connected')).toBeVisible()
+ await act(() => vi.advanceTimersByTimeAsync(1))
+ expect(screen.getAllByText('No recent stream updates. Check the encoder and viewer playback.')).toHaveLength(2)
+ api.getStudioBroadcast.mockResolvedValue(liveSnapshot(start + 6000, start + 6000))
+ await act(() => vi.advanceTimersByTimeAsync(4000))
+ expect(screen.getByText('Stream connected')).toBeVisible()
+})
+
+it.each([
+ ['interrupted', 'signal_grace', 'No stream signal'],
+ ['interrupted', null, 'Stream interrupted'],
+ ['recovering', null, 'Reconnecting'],
+] as const)('shows backend %s (%s) on the next poll and preserves it across a failed poll', async (state, reason, label) => {
+ vi.useFakeTimers()
+ const now = Date.now()
+ api.getStudioBroadcast.mockResolvedValueOnce(liveSnapshot(now, now))
+  .mockResolvedValueOnce(liveSnapshot(now, now - 45000, state, reason))
+  .mockRejectedValueOnce(new Error('offline'))
+  .mockResolvedValue(liveSnapshot(now, now))
+ await act(async () => { show() })
+ fireEvent.click(screen.getByRole('tab', {name:'Stream health'}))
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getAllByText(label)).toHaveLength(2)
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getAllByText(label)).toHaveLength(2)
+ expect(screen.getByText('Could not refresh monitoring data. Showing the last known status and retrying.')).toBeVisible()
+ await act(() => vi.advanceTimersByTimeAsync(13000))
+ expect(screen.getByText('Stream connected')).toBeVisible()
+ expect(screen.queryByText(/Showing the last known status/)).toBeNull()
+})
+
+it.each([
+ [null, 5000, 'Recent segments were published. Input signal unconfirmed.'],
+ [95000, 5000, 'Recent segments were published. Input signal unconfirmed.'],
+ [null, null, 'No signal timestamps available.'],
+ [5000, null, 'Receiving media. Waiting for playable segments.'],
+] as const)('distinguishes input age %s from publication age %s', async (inputAge, publicationAge, label) => {
+ const now = Date.now()
+ api.getStudioBroadcast.mockResolvedValue(liveSnapshot(inputAge !== null ? now - inputAge : null, publicationAge !== null ? now - publicationAge : null))
+ show()
+ expect(await screen.findByText(label)).toBeVisible()
+})
+
+it('keeps a transient read failure separate from healthy media and still ages a hung request', async () => {
+ vi.useFakeTimers()
+ const now = Date.now()
+ api.getStudioBroadcast.mockResolvedValueOnce(liveSnapshot(now - 80000, now - 81000))
+  .mockRejectedValueOnce(new Error('offline'))
+  .mockImplementation(() => new Promise(() => {}))
+ await act(async () => { show() })
+ fireEvent.click(screen.getByRole('tab', {name:'Stream health'}))
+ await act(() => vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByText('Stream connected')).toBeVisible()
+ expect(screen.getByText(/Showing the last known status/)).toBeVisible()
+ await act(() => vi.advanceTimersByTimeAsync(15000))
+ expect(screen.getAllByText('No recent stream updates. Check the encoder and viewer playback.')).toHaveLength(2)
+})
+
+it('does not treat malformed or implausibly future timestamps as evidence of a live stream', async () => {
+ const snapshot = liveSnapshot(null, Date.now() + 3600000)
+ snapshot.broadcast.health.lastConfirmedAt = 'invalid'
+ api.getStudioBroadcast.mockResolvedValue(snapshot)
+ show()
+ expect(await screen.findByText('No signal timestamps available.')).toBeVisible()
 })
 
 it('can open the next room when the previous room is unreadable',async()=>{
