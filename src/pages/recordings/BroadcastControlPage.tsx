@@ -17,9 +17,18 @@ import {BroadcastThumbnailField,type ThumbnailDraft} from './BroadcastThumbnailF
 import './studio-control-room.css'
 import {StudioMetrics} from './StudioMetrics'
 import {studioLabels} from './studio-labels'
+import {liveMediaNotice} from './live-media-notice'
 import {directSignalLabels} from './direct-signal-labels'
 import {LiveCoverSettingsEditor} from './LiveCoverSettingsEditor'
 import {BroadcastCoverPreview} from './BroadcastCoverPreview'
+
+const mediaNoticeStates = {
+ awaitingPublication: 'waiting',
+ behind: 'interrupted',
+ inputUnconfirmed: 'unknown',
+ staleMedia: 'unknown',
+ noTimestamps: 'unknown',
+} as const
 
 function samePolicy(a:BroadcastView['policy'],b:BroadcastView['policy']){return a.autoStart===b.autoStart&&a.autoEnd===b.autoEnd&&a.autoPublish===b.autoPublish}
 function sameSchedule(a:string|null|undefined,b:string|null|undefined){return (a??null)===(b??null)||Boolean(a&&b&&Date.parse(a)===Date.parse(b))}
@@ -115,13 +124,15 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const directEnding=studio?.mode==='direct'&&broadcast.phase==='end_pending'
  const inGrace=studio?.mode==='direct'&&broadcast.phase==='live'&&broadcast.health.reason==='signal_grace'
  const signalLabel=acknowledgeEnd?signalText.ended:directEnding?t.ending:inGrace?signalText.noSignal:terminal||broadcast.phase==='processing'?phases[broadcast.phase]:broadcast.health.state==='healthy'?t.healthy:broadcast.health.state==='recovering'?t.recovering:broadcast.health.state==='waiting'?t.waiting:broadcast.health.state==='interrupted'?t.interrupted:t.unknownSignal
- const receivedAt=Date.parse(broadcast.health.lastConfirmedAt??'')
- const publishedAt=Date.parse(broadcast.health.lastPublishedAt??'')
- const freshInput=broadcast.phase==='live'&&broadcast.health.state==='healthy'&&Number.isFinite(receivedAt)&&now-receivedAt<30000
- const waitingForPublication=freshInput&&!Number.isFinite(publishedAt)
- const viewerBehind=freshInput&&receivedAt-publishedAt>=30000
- const signalUnavailable=readError||(!inGrace&&broadcast.phase==='live'&&broadcast.health.state==='healthy'&&Number.isFinite(receivedAt)&&!freshInput)
- const publicationStatus=signalUnavailable?signalText.unknown:waitingForPublication?signalText.awaitingPublication:viewerBehind?signalText.behind:null
+ const liveHealthy=broadcast.phase==='live'&&broadcast.health.state==='healthy'&&!inGrace
+ const mediaNotice=liveHealthy?liveMediaNotice(broadcast.health,now):null
+ const monitorLabel=mediaNotice?signalText[mediaNotice]:signalLabel
+ const signalState = mediaNotice ? mediaNoticeStates[mediaNotice]
+  : acknowledgeEnd ? 'ended'
+  : directEnding || inGrace ? 'interrupted'
+  : liveHealthy ? 'live'
+  : broadcast.health.state
+ const signalWarning=Boolean(mediaNotice)||(!terminal&&!completed&&(signalState==='interrupted'||signalState==='recovering'))
  const directReady=directAction&&(directAction.available||completed||terminal)
  const saveButton=(<Button variant="primary" isPending={busy==='save'} isDisabled={disabled||(studio?.mode==='legacy'?coverDirty:coverBlocked)||keyDirty||(!metadataDirty&&!coverDirty&&!intents.current.has('save'))||!title.trim()||[...title.trim()].length>180||[...description].length>5000} onPress={()=>void mutate('save',(input,signal)=>cmsApi.updateBroadcast(recordingId,input,signal),{title:title.trim(),description,scheduledAt:scheduledAt||null,...(coverDraft?{cover:coverDraft}:{}),...(!broadcast.binding&&policyChanged?{policy}:{})})}>{t.save}</Button>)
  const fieldsDisabled=disabled||intents.current.has('save')
@@ -156,7 +167,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
    </div>
   </header>
   {!editing&&(conflict||error)?<div className="error-notice" role="alert">{conflict?t.conflict:error}<Button size="sm" variant="outline" onPress={()=>unsaved.confirmDiscard(()=>{setConflict(false);setError('');intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button></div>:null}
-  {readError?<p className="error-notice" role="alert">{t.readError}</p>:null}
+  {readError?<p className="error-notice" role="alert">{signalText.refreshFailed}</p>:null}
   {!broadcast.announced&&broadcast.phase==='draft'?<p className="form-hint">{immediateAutoStart?t.immediateSetupNext:t.setupNext}</p>:null}
   {broadcast.phase==='start_pending'?<p role="status">{t.pending}</p>:null}
   {broadcast.phase==='end_pending'&&!directEnding?<p role="status">{t.ending}</p>:null}
@@ -169,7 +180,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
     <section className="bulletin-editor-section broadcast-monitor" aria-label={t.preview}>
      {studio&&studio.mode!=='legacy'?<div className="studio-monitor-key"><StudioEventSource onInputBusy={setInputBusy} onSelectDirect={onSelectSource??(id=>navigate(`/content/studio/direct?source=${encodeURIComponent(id)}`))} studio={{...studio,broadcast}} disabled={!canPublish||controlsDisabled||coverDirty||metadataDirty} onDirtyChange={setKeyDirty} onChanged={()=>refreshAfterPreparation(broadcast.revision)}/></div>:null}
      {broadcast.binding&&!terminal&&broadcast.phase!=='processing'?<BroadcastPreview key={`${profile?.id}:${recordingId}:${broadcast.binding.captureId}:${broadcast.binding.epoch}`} recordingId={recordingId} binding={broadcast.binding} health={broadcast.health} ended={broadcast.boundaries.endSequenceExclusive!==null} label={t.preview} loadingLabel={t.previewWaiting} loadLabel={t.preparePreview} errorLabel={t.previewError} automatic={studio?.mode!=='legacy'}/>:<div className="broadcast-preview-empty">{broadcast.phase==='archived'?<BroadcastCoverPreview api={cmsApi} broadcast={broadcast} label={t.thumbnail}/>:null}<p>{broadcast.phase==='archived'?t.archiveReady:broadcast.phase==='processing'?t.processing:terminal?phases[broadcast.phase]:studio?.mode==='direct'&&inputBusy&&!broadcast.binding?signalText.waitingPrevious:t.connectEncoder}</p>{studio?.mode!=='legacy'&&broadcast.phase==='archived'?<Link to={`/content/recordings/${recordingId}`}>{t.recording}</Link>:null}</div>}
-     {acknowledgeEnd||!terminal&&broadcast.phase!=='processing'?<p role="status" className="broadcast-signal" data-state={signalUnavailable?'unknown':waitingForPublication?'waiting':viewerBehind?'interrupted':acknowledgeEnd?'ended':directEnding||inGrace?'interrupted':broadcast.phase==='live'&&broadcast.health.state==='healthy'?'live':broadcast.health.state}><span className="broadcast-signal-dot" aria-hidden="true"/>{publicationStatus??(broadcast.phase==='live'&&broadcast.health.state==='healthy'&&!inGrace?phases.live:signalLabel)}</p>:null}
+     {acknowledgeEnd||!terminal&&broadcast.phase!=='processing'?<p role="status" className="broadcast-signal" data-state={signalState}><span className="broadcast-signal-dot" aria-hidden="true"/>{liveHealthy&&!mediaNotice?phases.live:monitorLabel}</p>:null}
      {studio?.mode==='legacy'?(broadcast.announced?<BroadcastShare url={shareUrl} pending={sharePending} retry={retryShare} preview={<BroadcastSharePreview url={shareUrl} revision={shareRevision} dirty={dirty} locale={locale}/>}/>:<p className="form-hint">{immediateAutoStart?t.immediateArmHint:t.announceHint}</p>):null}
      {studio?.mode==='legacy'?<details className="broadcast-diagnostics"><summary>{t.diagnostics}</summary>
       {broadcast.binding?<p className="broadcast-binding">{t.bound}: {broadcast.binding.captureId}</p>:null}
@@ -203,7 +214,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
      {broadcast.scheduledAt?<p>{new Date(broadcast.scheduledAt).toLocaleString(locale)}</p>:null}
     </section></div>},
    {id:'analytics',label:locale==='en'?'Analytics':locale==='zh-Hans'?'数据分析':'數據分析',content:<StudioMetrics recordingId={recordingId}/>},
-   {id:'health',label:t.health,content:<section className="studio-monitor-panel"><h2>{t.health}</h2><StatusBadge tone={publicationStatus?'warning':broadcast.phase==='archived'||broadcast.health.state==='healthy'?'success':'neutral'}>{publicationStatus??signalLabel}</StatusBadge><p>{studio?.mode==='direct'&&['draft','scheduled'].includes(broadcast.phase)?t.waiting:phases[broadcast.phase]}</p>{studio?.signalHistory?.length?<><p className="form-hint">{locale==='en'?'Stream activity':'串流狀況紀錄'}</p><ol className="studio-signal-history">{studio.signalHistory.map((entry,index)=><li key={`${entry.observedAt}-${index}`}><time dateTime={entry.observedAt}>{new Date(entry.observedAt).toLocaleString(locale)}</time><span>{phases[entry.phase as keyof typeof phases]??t.unknownSignal} · {entry.signal==='healthy'?t.healthy:entry.signal==='recovering'?t.recovering:entry.signal==='interrupted'?t.interrupted:entry.signal==='waiting'?t.waiting:t.unknownSignal}</span></li>)}</ol></>:null}</section>},
+   {id:'health',label:t.health,content:<section className="studio-monitor-panel"><h2>{t.health}</h2><StatusBadge tone={signalWarning?'warning':broadcast.phase==='archived'||broadcast.health.state==='healthy'?'success':'neutral'}>{monitorLabel}</StatusBadge><p>{studio?.mode==='direct'&&['draft','scheduled'].includes(broadcast.phase)?t.waiting:phases[broadcast.phase]}</p>{studio?.signalHistory?.length?<><p className="form-hint">{locale==='en'?'Stream activity':'串流狀況紀錄'}</p><ol className="studio-signal-history">{studio.signalHistory.map((entry,index)=><li key={`${entry.observedAt}-${index}`}><time dateTime={entry.observedAt}>{new Date(entry.observedAt).toLocaleString(locale)}</time><span>{phases[entry.phase as keyof typeof phases]??t.unknownSignal} · {entry.signal==='healthy'?t.healthy:entry.signal==='recovering'?t.recovering:entry.signal==='interrupted'?t.interrupted:entry.signal==='waiting'?t.waiting:t.unknownSignal}</span></li>)}</ol></>:null}</section>},
   ]}/>:null}
   {studio?.mode==='scheduled'&&canPublish&&canCancel&&!terminal?<AlertDialog trigger={<Button variant="secondary" isDisabled={disabled||dirty}>{t.cancel}</Button>} title={t.cancel} description={broadcast.title} confirmLabel={t.cancel} cancelLabel={messages.cancel} onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null}
   {!broadcast.policy.autoStart&&canPublish&&broadcast.binding&&['preview','start_pending'].includes(broadcast.phase)&&broadcast.boundaries.startSequence===null?<p className="form-hint">{t.cancelBoundHint}</p>:null}
