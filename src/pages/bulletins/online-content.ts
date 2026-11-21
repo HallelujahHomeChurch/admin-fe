@@ -26,6 +26,24 @@ export function bulletinProductionPending(state:OnlineBulletinState|null):boolea
   return Boolean(state.automation?.autoPublish&&(!state.local||state.publishedRevision!==state.local.revision||state.metadataSyncPending||state.pdfStatus==='publishing'))
 }
 
+/** The editor locks edits for online work. A separate PDF workflow can finish later. */
+export function editorPublicationPending(state:OnlineBulletinState|null):boolean {
+  if(!state||state.contentLocale!=='zh-Hant'||!state.automation?.autoPublish)return bulletinProductionPending(state)
+  if([state.extraction,state.layout,state.automation.update].some(activeBulletinJob))return true
+  if(state.production&&['queued','running','waiting'].includes(state.production.status)&&state.production.phase!=='publication')return true
+  if(!state.local)return bulletinProductionPending(state)
+  if(state.publishedRevision===state.local.revision&&!state.metadataSyncPending)return false
+  if(bulletinProductionFailed(state)||state.incomingRevision||state.local.reviewIssues.some(issue=>reviewAction(issue)!=='info'))return false
+  const disposition=state.automation.disposition
+  if(disposition)return disposition.status==='authorized'||disposition.status==='running'
+  // Legacy plans expose the ready semantic update before the release worker commits publication.
+  const update=state.automation.update,layout=state.layout
+  if(update?.status!=='ready'||layout?.status!=='ready')return false
+  // The semantic result is the layout input; the layout result is the final Local revision.
+  const releaseRevision=layout.resultRevision===undefined?update.resultRevision:layout.resultRevision
+  return releaseRevision===state.local.revision
+}
+
 export type Block = components['schemas']['OnlineBulletinBlock']
 export type Component = components['schemas']['OnlineBulletinComponent']
 export type Sentence = components['schemas']['OnlineBulletinSentence']
@@ -37,6 +55,12 @@ export function componentSourcePages(document:OnlineBulletinDocument|undefined,c
   if(!document)return []
   const source=bulletinBlocks(document).filter(entry=>!componentId||entry.componentId===componentId).flatMap(entry=>entry.block.sentences.flatMap(sentence=>sentence.source?[sentence.source.page]:[]))
   return [...new Set(source)].sort((a,b)=>a-b)
+}
+
+export function orderedReviewTasks(issues:ReviewIssue[],document?:OnlineBulletinDocument) {
+  const priority={fix:0,verify:1,info:2}
+  return uniqueIssues(issues).sort((a,b)=>priority[reviewAction(a)]-priority[reviewAction(b)]||
+    (reviewIssueLocation(document,a).pages[0]??Infinity)-(reviewIssueLocation(document,b).pages[0]??Infinity))
 }
 
 export function resolveReviewIssue(components:Component[],issue:ReviewIssue) {
