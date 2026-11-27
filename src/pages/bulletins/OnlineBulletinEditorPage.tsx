@@ -34,6 +34,18 @@ type SavedUpdate=Pick<components['schemas']['OnlineBulletinSavedDraft'],'documen
 type Choices=NonNullable<OnlineBulletinCompareInput['choices']>
 const activeJob=activeBulletinJob
 
+function editorialReviewIssues(localIssues: ReviewIssue[], layout: OnlineBulletinState['layout']) {
+  const failed = layout?.status === 'failed'
+  const issues = uniqueIssues([...localIssues, ...(failed ? layout.reviewIssues ?? [] : [])])
+  return issues.filter(issue => {
+    if (layout && layout.status !== 'ready' && issue.code === 'layout_validation_required') return false
+    if (failed && issue.code === 'layout_validation_failed') {
+      return Boolean(issue.sourcePage || issue.componentId || issue.blockId || ('fixedElement' in issue && issue.fixedElement))
+    }
+    return true
+  })
+}
+
 function ExtractionFailure({job,issueId,issueNumber,hasDraft,loadSource}:{job:NonNullable<OnlineBulletinState['extraction']>;issueId:string;issueNumber:number;hasDraft:boolean;loadSource:(signal:AbortSignal)=>Promise<{bytes:ArrayBuffer}>}) {
   const c=useOnlineCopy()
   const [downloading,setDownloading]=useState(false),[downloadError,setDownloadError]=useState(false)
@@ -157,7 +169,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
     if(next.local&&!initialWorkspaceChosen.current){
       initialWorkspaceChosen.current=true
       if(next.confirmed&&next.publishedRevision!==next.local.revision&&!next.incomingRevision&&next.layout?.status==='ready'&&[next.extraction,next.conversion].some(job=>job?.status==='review_ready'&&job.resultRevision===next.local?.revision))setTrackingPublication(true)
-      const pending=orderedReviewTasks([...(next.confirmed?[]:next.local.reviewIssues),...(next.layout?.status==='failed'?next.layout.reviewIssues??[]:[])],next.local.document)
+      const pending=orderedReviewTasks(editorialReviewIssues(next.confirmed?[]:next.local.reviewIssues,next.layout),next.local.document)
       setMode(next.automation?.autoPublish!==true&&pending.some(issue=>reviewAction(issue)!=='info')?'review':'overview')
       const first=pending.find(issue=>reviewAction(issue)!=='info'&&!restored.has(reviewKey(issue)))??pending[0]
       const locator=first?reviewIssueLocation(next.local.document,first):undefined
@@ -366,9 +378,9 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   useEffect(()=>{const proof=publicationProof.current;if(publication==='publish'&&(!proof||!state||state.documentId!==proof.documentId||state.canonicalVersion!==proof.canonicalVersion||state.version!==proof.version||state.local?.revision!==proof.revision||gate&&!proof.takeover))setPublication(null)},[gate,publication,state])
   const automaticUi=!derived&&state?.automation?.autoPublish===true
   const advancedPublication=!derived&&Boolean(gate)&&(automaticUi||(state?.canonicalMetadata.issueNumber??0)>=1739)
-  const local=state?.local,issues=uniqueIssues([...(local?.reviewIssues??[]),...(state?.layout?.status==='failed'?state.layout.reviewIssues??[]:[])])
+  const local=state?.local,issues=editorialReviewIssues(local?.reviewIssues??[],state?.layout)
   const actionableIssues=issues.filter(issue=>reviewAction(issue)!=='info')
-  const pendingIssueCount=state?.confirmed?state?.layout?.status==='failed'?uniqueIssues(state.layout.reviewIssues??[]).length:0:actionableIssues.length
+  const pendingIssueCount=state?.confirmed?state?.layout?.status==='failed'?editorialReviewIssues([],state.layout).length:0:actionableIssues.length
   const extractionIssues=state?.extraction?.status==='review_ready'?uniqueIssues(state.extraction.reviewIssues??[]):[]
   const conversionIssues=state?.conversion?.status==='failed'&&!state.derivation?.stale?uniqueIssues(state.conversion.reviewIssues??[]):[]
   const sourceDocument=useMemo(()=>local?withSourceEvidence(local.document,sourceEvidence?.document):undefined,[local,sourceEvidence])
@@ -505,7 +517,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
           onCompare={page=>{setSourcePageRequest({page});setPanel('preview')}}
           onClose={()=>{setPanel('content');setSourcePageRequest(undefined)}}/>},
         {id:'preview',label:c.preview,content:preview},
-        {id:'review',label:c.review,content:local?<div className="online-review-workspace"><div>{reviewControls}<ReviewIssueList canonicalMetadata={historical?.canonicalMetadata??state.canonicalMetadata} issues={historical?.reviewIssues??issues} document={historical?.document??sourceDocument??local.document} currentComponents={historical?undefined:content} accepted={historical?new Set():accepted} onAccept={acceptIssues} onRepair={!historical&&!derived?issue=>setSourceRepair({page:reviewIssueLocation(local?.document,issue).pages[0],kind:'image'}):undefined} guided={!historical} onSelect={historical?undefined:select} onSourcePage={showSourcePage} onMetadata={historical?undefined:()=>navigate(`/content/bulletins/${issueId}`)} confirmed={!historical&&state.confirmed} disabled={!canWrite||dirty||busy||Boolean(historical)||comparisonDirty}/></div>{preview}</div>:<p>{c.pending}</p>},
+        {id:'review',label:c.review,content:local?<div className="online-review-workspace"><div>{reviewControls}{!historical&&state.layout?.status==='failed'&&!issues.some(issue=>issue.code==='layout_validation_failed')&&<p role="alert">{c.systemLayoutFailure} · {state.layout.id} · {c.layoutAttempts} {state.layout.attempts}</p>}<ReviewIssueList canonicalMetadata={historical?.canonicalMetadata??state.canonicalMetadata} issues={historical?.reviewIssues??issues} document={historical?.document??sourceDocument??local.document} currentComponents={historical?undefined:content} accepted={historical?new Set():accepted} onAccept={acceptIssues} onRepair={!historical&&!derived?issue=>setSourceRepair({page:reviewIssueLocation(local?.document,issue).pages[0],kind:'image'}):undefined} guided={!historical} onSelect={historical?undefined:select} onSourcePage={showSourcePage} onMetadata={historical?undefined:()=>navigate(`/content/bulletins/${issueId}`)} confirmed={!historical&&state.confirmed} disabled={!canWrite||dirty||busy||Boolean(historical)||comparisonDirty}/></div>{preview}</div>:<p>{c.pending}</p>},
         {id:'compare',label:c.compare,content:localComparison?<ThreeWayCompare components={content} choices={compareChoices} onChoicesChange={changeCompareChoices} key={`local-${localComparison.version}`} comparison={localComparison} disabled={!canWrite||busy} onApply={applyLocal}/>:comparison?<ThreeWayCompare components={content} choices={compareChoices} onChoicesChange={changeCompareChoices} key={`${comparison.version}`} comparison={comparison} disabled={!canWrite||busy||dirty} onApply={choices=>void run(signal=>api.applyOnlineBulletinComparison(edition,comparison.version,{canonicalVersion:comparison.canonicalVersion,baseRevision:comparison.baseRevision,localRevision:comparison.localRevision,incomingRevision:comparison.incomingRevision,choices},signal))}/>:<p>{dirty?c.unsavedHint:state.incomingRevision?c.loading:c.noIssues}</p>},
       ].filter(item=>item.id==='compare'?!derived&&(Boolean(state.incomingRevision)||Boolean(localComparison)||comparisonDirty):item.id==='review'?pendingIssueCount>0||mode==='review':true)}/>
       {derived&&!needsPolling&&!state.confirmed&&<details><summary>{c.advancedHandling}</summary><div className="online-derived-review"><ReviewIssueList canonicalMetadata={state.canonicalMetadata} issues={issues} document={sourceDocument??local.document} accepted={accepted} onAccept={acceptIssues} disabled={!canWrite||busy||Boolean(state.derivation?.stale)}/><Button variant="outline" isDisabled={!canWrite||!reviewReady||state.confirmed||Boolean(state.derivation?.stale)} onPress={()=>void run(signal=>api.confirmOnlineBulletin(edition,state.version,{canonicalVersion:state.canonicalVersion,revision:local.revision,layoutValidationHash:local.document.layoutManifest.layoutValidationHash!,pageCount:local.document.pages.length,acceptedIssues:issues.filter(issue=>reviewAction(issue)==='verify')},signal))}>{c.confirm}</Button></div></details>}

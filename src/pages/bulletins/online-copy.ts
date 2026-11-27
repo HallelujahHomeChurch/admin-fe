@@ -2,6 +2,7 @@ import {useLocale} from '../../preferences/locale-context'
 import {tw2s} from '../../lib/zh-hans'
 
 const en = {
+  systemLayoutFailure:'Layout validation failed without a content location. Support can investigate this job.',layoutAttempts:'Attempts',
   savedAwaitingRead:'Version {n} saved · Checking status',checkSavedDraft:'Draft version {n} was saved. Check the latest draft before continuing.',checkSavedUpdate:'Draft version {n} was saved. Refresh to check publication status.',savedBeforeQueue:'Draft version {n} was saved. Check the publication status before retrying.',
   confirmMemberUpdate:'Confirm update',cancelMemberUpdate:'Cancel',queueMemberUpdate:'Confirm to queue this online edition. Members will see the new version once publication succeeds.',currentMemberVersion:'Members are currently reading version {n}.',
   prepareMetadataDraft:'Prepare draft with updated details',
@@ -106,6 +107,7 @@ const en = {
   currentPdf:'Current uploaded PDF', pdfError:'Current PDF is unavailable. Online content remains available.', checksumMismatch:'This revision comes from a different PDF. Overlay is disabled.', overlayHint:'Source evidence outlines; online pagination may differ from the PDF.', validationRequired:'Save, wait for layout validation, review every issue and confirm before publishing. The matching PDF must be published.', metadataPending:'Canonical metadata changed; the online publication remains unchanged until republished.', publishTraditionalHint:'Publishing Traditional starts Simplified conversion and automatically publishes it after validation.',publishHint:'Publish this reviewed online version? The PDF and notifications are unchanged.', unpublishHint:'Remove online access? The PDF remains unchanged.', done:'Done', loading:'Loading…', savedPreview:'Saved layout',
 }
 const zhHant: typeof en = {
+  systemLayoutFailure:'排版驗證失敗，系統未指出稿件位置。工程人員可依下列工作編號追查。',layoutAttempts:'嘗試次數',
   savedAwaitingRead:'第 {n} 版已儲存 · 待確認最新狀態',checkSavedDraft:'草稿第 {n} 版已儲存。請按「更新狀態」取得最新草稿。',checkSavedUpdate:'草稿第 {n} 版已儲存。請更新狀態以確認發布結果。',savedBeforeQueue:'草稿第 {n} 版已儲存。請確認發布狀態後再重試。',
   confirmMemberUpdate:'確認更新',cancelMemberUpdate:'取消',queueMemberUpdate:'確認後會排入更新，發布成功後會員才會看到新版。',currentMemberVersion:'目前會員正在閱讀第 {n} 版。',
   prepareMetadataDraft:'以最新基本資料建立草稿',
