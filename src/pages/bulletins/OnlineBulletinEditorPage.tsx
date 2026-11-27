@@ -378,7 +378,7 @@ function Editor({accountId,issueId,contentLocale}:{accountId:string;issueId:stri
   useEffect(()=>{const proof=publicationProof.current;if(publication==='publish'&&(!proof||!state||state.documentId!==proof.documentId||state.canonicalVersion!==proof.canonicalVersion||state.version!==proof.version||state.local?.revision!==proof.revision||gate&&!proof.takeover))setPublication(null)},[gate,publication,state])
   const automaticUi=!derived&&state?.automation?.autoPublish===true
   const advancedPublication=!derived&&Boolean(gate)&&(automaticUi||(state?.canonicalMetadata.issueNumber??0)>=1739)
-  const local=state?.local,issues=editorialReviewIssues(local?.reviewIssues??[],state?.layout)
+  const local=state?.local,issues=editorialReviewIssues(local?.reviewIssues??[],state?.layout ?? null)
   const actionableIssues=issues.filter(issue=>reviewAction(issue)!=='info')
   const pendingIssueCount=state?.confirmed?state?.layout?.status==='failed'?editorialReviewIssues([],state.layout).length:0:actionableIssues.length
   const extractionIssues=state?.extraction?.status==='review_ready'?uniqueIssues(state.extraction.reviewIssues??[]):[]
