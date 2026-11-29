@@ -41,6 +41,7 @@ it('preserves IME composition and multiline input, retries the same channel mess
   expect(log.querySelector('img')).toHaveAttribute('src','/assets/brand/logo.png')
   expect(api.postBroadcastChat.mock.calls[0][2]).toBe(api.postBroadcastChat.mock.calls[1][2])
   expect(input).toHaveValue('')
+  expect(input).toHaveFocus()
 })
 it('freezes visible history while reading and returns focus to the latest messages', async () => {
   show(false)

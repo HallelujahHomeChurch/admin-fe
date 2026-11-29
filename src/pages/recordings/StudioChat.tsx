@@ -33,7 +33,7 @@ function ChatConversation({room, editable}: {room: string; editable: boolean}) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<'failed'|'limited'|'denied'|'unavailable'|null>(null)
-  const list = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null), list = useRef<HTMLDivElement>(null)
   const attempt = useRef<{text: string; key: string} | null>(null)
   const sendingRequest = useRef<AbortController | null>(null)
   const cursor = useRef('')
@@ -124,9 +124,14 @@ function ChatConversation({room, editable}: {room: string; editable: boolean}) {
       }}><ArrowDown size={15}/>{t.latest}</button> : null}
     </div>
     {connection !== 'open' ? <p className="studio-chat-notice" role="status">{t[connection]} {connection === 'unavailable' ? <button onClick={() => {setConnection('connecting'); setRetry(n => n + 1)}}>{t.retry}</button> : null}</p> : null}
-    {editable ? <form className="studio-chat-compose" onSubmit={e => {e.preventDefault(); void send()}}>
+    {editable ? <form className="studio-chat-compose" onSubmit={e => {
+      e.preventDefault()
+      // Keep keyboard users in the composer when the pending send disables its button.
+      input.current?.focus({preventScroll:true})
+      void send()
+    }}>
       <div className="studio-chat-sender"><img src={logo} alt=""/><strong>{channel}</strong><span>{t.channel}</span></div>
-      <div className="studio-chat-input"><textarea aria-label={t.placeholder} placeholder={t.placeholder} rows={1}
+      <div className="studio-chat-input"><textarea aria-label={t.placeholder} placeholder={t.placeholder} rows={1} ref={input}
         value={draft} readOnly={sending} onChange={e => {setDraft(e.target.value); setFailure(null)}}
         onKeyDown={e => {
           if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return

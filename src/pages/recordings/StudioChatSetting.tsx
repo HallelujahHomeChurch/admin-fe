@@ -9,7 +9,7 @@ export function ChatSettingControl({setting, editable, defaults = false}: {
   const {enabled, error, saving, load} = setting
   return <div className="studio-chat-setting">
     {enabled !== null ? <label><input type="checkbox" role="switch" checked={enabled}
-      disabled={!editable || saving} onChange={e => void load(e.target.checked)}/>
+      disabled={!editable} aria-disabled={!editable || saving} onChange={e => {if (!saving) void load(e.target.checked)}}/>
       {defaults ? t.defaults : t.setting}</label> : null}
     {defaults ? <small>{t.hint}</small> : null}
     {error ? <p role="status">{t.error} <button type="button" onClick={() => void load()}>{t.retry}</button></p>
