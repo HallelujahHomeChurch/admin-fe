@@ -1,3 +1,4 @@
+import {mockBroadcastChat} from './mock-broadcast-chat'
 import type {BulletinPublicationUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
 import type {BulletinPublishOptions} from '@hallelujahhomechurch/hhc-web-client'
 import {mockStudio} from './mock-studio'
@@ -142,6 +143,9 @@ export function resetMockCmsApi() {
 }
 
 export class MockCmsApi {
+  broadcastChatSetting = mockBroadcastChat.broadcastChatSetting
+  broadcastChatEvents = mockBroadcastChat.broadcastChatEvents
+  postBroadcastChat = mockBroadcastChat.postBroadcastChat
   private readonly entitlementBatches = createMockEntitlementBatches(() => churchUnits)
   listEntitlementBatchCandidates = this.entitlementBatches.listEntitlementBatchCandidates
   getEntitlementBatchOptions = this.entitlementBatches.getEntitlementBatchOptions

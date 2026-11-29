@@ -238,6 +238,32 @@ export class CmsApi {
     this.legal = {getLegalDraft: this.client.getLegalDraft, saveLegalDraft: this.client.saveLegalDraft, publishLegalDraft: this.client.publishLegalDraft, getPublicPage: this.client.getPublicPage}
   }
 
+  async broadcastChatSetting(room: string | null, signal: AbortSignal, enabled?: boolean) {
+    const path = room === null ? '/admin/broadcast-defaults/chat' : `/admin/broadcasts/${encodeURIComponent(room)}/chat`
+    const result = await this.request<{enabled: boolean}>(path, {
+      signal, cache: 'no-store', redirect: 'error',
+      ...(enabled === undefined ? {} : {method: 'PUT', body: JSON.stringify({enabled})}),
+    })
+    if (typeof result?.enabled !== 'boolean') throw new Error('Invalid chat setting')
+    return result.enabled
+  }
+
+  broadcastChatEvents(room: string, cursor: string, signal: AbortSignal) {
+    const headers = new Headers({Accept: 'text/event-stream'})
+    const token = this.getAccessToken()
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    if (cursor) headers.set('Last-Event-ID', cursor)
+    return this.fetcher(new Request(`${this.baseUrl}/admin/broadcasts/${encodeURIComponent(room)}/chat/events`, {
+      headers, signal, cache: 'no-store', redirect: 'error',
+    }))
+  }
+
+  postBroadcastChat(room: string, text: string, clientMessageId: string, signal: AbortSignal) {
+    return this.request<unknown>(`/admin/broadcasts/${encodeURIComponent(room)}/chat/messages`, {
+      method: 'POST', body: JSON.stringify({text, clientMessageId}), signal, cache: 'no-store', redirect: 'error',
+    })
+  }
+
   listBulletinWatermarkVersions(issueId: string, signal?: AbortSignal) { return this.client.listBulletinWatermarkVersions(issueId, signal) }
   listBulletinLearningRules(cursor?:string,signal?:AbortSignal) {return this.client.listBulletinLearningRules(cursor,signal)}
   getBulletinLearningRule(signature:string,signal?:AbortSignal) {return this.client.getBulletinLearningRule(signature,signal)}

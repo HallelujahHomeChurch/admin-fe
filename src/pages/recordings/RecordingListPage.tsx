@@ -1,3 +1,4 @@
+import {BroadcastDefaultsSettings} from './BroadcastDefaultsSettings'
 import { AccountSessionError } from '@hallelujahhomechurch/account-client'
 import { Button, DataTableFrame, Modal, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ScanSearch, Trash2 } from 'lucide-react'
@@ -76,10 +77,11 @@ export function RecordingListPage({origin='upload'}:{origin?:'upload'|'live'}) {
   const canWrite = hasPermission(profile, 'cms:recordings:write')
   const canPublish = hasPermission(profile, 'cms:recordings:publish')
   const canInvestigate = recordingTraceEnabled && hasPermission(profile, 'cms:recordings:investigate')
+  const [defaultsDirty, setDefaultsDirty] = useState(false)
   const [retentionDirty, setRetentionDirty] = useState(false)
   const [deletingProgress, setDeletingProgress] = useState<{ current: number; total: number; retryAfterSeconds?: number } | null>(null)
   const deleting = deletingProgress !== null
-  const unsaved = useUnsavedChanges(retentionDirty, deleting)
+  const unsaved = useUnsavedChanges(retentionDirty || defaultsDirty, deleting)
   const [records, setRecords] = useState<AdminRecording[]>([])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [confirmSnapshot, setConfirmSnapshot] = useState<ConfirmDeleteItem[] | null>(null)
@@ -336,6 +338,7 @@ export function RecordingListPage({origin='upload'}:{origin?:'upload'|'live'}) {
     {unsaved.dialog}
     <h1 className="sr-only">{labels.title}</h1>
     <RecordingNavigation actions={<>
+      {live && !deleting ? <BroadcastDefaultsSettings onDirtyChange={setDefaultsDirty} confirmDiscard={unsaved.confirmDiscard}/> : null}
       {canWrite ? <RecordingSettings isDisabled={deleting} onDirtyChange={setRetentionDirty} confirmDiscard={unsaved.confirmDiscard} onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}
       {canInvestigate ? <Button variant="secondary" isDisabled={deleting} onPress={() => navigate('/content/recordings/investigations')}><ScanSearch size={17} aria-hidden="true"/>{messages.investigate}</Button> : null}
       <VideoCreateMenu isDisabled={deleting} onUpload={live?undefined:()=>{if(!deleting){setCreating(true);setSearchParams({})}}}/>
