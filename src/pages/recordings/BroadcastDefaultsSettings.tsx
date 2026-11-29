@@ -1,3 +1,4 @@
+import {ChatDefaultSetting} from './StudioChatSetting'
 import {Button, Modal} from '@hallelujahhomechurch/ui'
 import {useEffect, useState} from 'react'
 import {useAuth} from '../../auth/auth-context'
@@ -24,6 +25,7 @@ export function BroadcastDefaultsSettings({onDirtyChange, confirmDiscard}: {
       <Modal.Backdrop className="modal-backdrop"><Modal.Container className="modal-container" placement="center"><Modal.Dialog className="modal-dialog">
         <Modal.Header><Modal.Heading>{title}</Modal.Heading></Modal.Header>
         <Modal.Body className="modal-form-grid">
+          {open ? <ChatDefaultSetting editable={canEdit}/> : null}
           {open ? <LiveCoverSettingsEditor api={cmsApi} scope="defaults" disabled={!canEdit} onDirtyChange={setDirty}/> : null}
         </Modal.Body>
         <Modal.Footer className="modal-actions"><Button variant="tertiary" onPress={close}>{messages.cancel}</Button></Modal.Footer>

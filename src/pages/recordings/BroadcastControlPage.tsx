@@ -1,3 +1,4 @@
+import {StudioChat} from './StudioChat'
 import {AlertDialog,Button,Input,Label,Modal,StatusBadge,Tabs,TextField} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type BroadcastView,type StudioBroadcast,type BroadcastMutationResult,type BroadcastUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
@@ -207,6 +208,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
     </section>:null}
    </div>
    <div className="recording-editor-main">
+    <StudioChat key={JSON.stringify([profile?.id,recordingId,canPublish])} room={recordingId} editable={canPublish} ended={terminal||completed||broadcast.boundaries.endSequenceExclusive!==null} live={broadcast.announced&&['live','end_pending'].includes(broadcast.phase)&&broadcast.boundaries.endSequenceExclusive===null}/>
     {studio?.mode==='legacy'?metadataEditor:null}
 
    </div>
