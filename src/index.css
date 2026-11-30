@@ -548,30 +548,66 @@ textarea:focus-visible {
 
 .overview-links {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: start;
   gap: 10px;
 }
 
-.overview-links a {
+.overview-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-paper);
+}
+
+.overview-card a {
   display: grid;
   min-height: 64px;
   align-items: center;
   gap: 10px;
   grid-template-columns: auto 1fr auto;
   padding: 12px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-paper);
   color: var(--color-ink);
 }
 
-.overview-links a:hover {
+.overview-card:has(a:hover) {
   border-color: var(--color-primary);
+}
+
+.overview-card a:hover {
   color: var(--color-primary);
 }
 
 .overview-links strong {
   font-size: 18px;
+}
+
+.overview-count-error,
+.overview-shortcuts,
+.overview-shortcuts a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.overview-count-error {
+  justify-content: space-between;
+  padding: 0 14px 12px;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.overview-count-loading {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.overview-shortcuts {
+  gap: 8px 20px;
+}
+
+.overview-shortcuts a {
+  min-block-size: 36px;
 }
 
 .modal-backdrop {
@@ -3642,4 +3678,78 @@ textarea:focus-visible {
 @media (max-width: 600px) {
   .line-group-panel { padding: 16px; }
   .line-group-panel > .hhc-button { justify-self: stretch; }
+}
+
+.operations-resource-settings {
+  width: min(660px, 100%);
+  max-block-size: calc(100dvh - 40px);
+  overflow: hidden;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border-radius: 12px;
+}
+
+.operations-resource-settings-dialog {
+  display: flex;
+  flex-direction: column;
+  max-block-size: inherit;
+}
+
+.operations-resource-settings-dialog > .hhc-dialog__header {
+  flex-shrink: 0;
+  gap: 12px;
+}
+
+.operations-resource-settings-dialog > .operations-action-feedback {
+  flex-shrink: 0;
+  margin: 12px 20px;
+}
+
+.operations-resource-settings-body {
+  display: grid;
+  min-block-size: 0;
+  gap: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.operations-resource-settings-body h3,
+.operations-maintenance-list {
+  margin: 0;
+}
+
+.operations-maintenance-list {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.operations-maintenance-list li,
+.operations-action-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.operations-maintenance-list li {
+  justify-content: space-between;
+}
+
+.operations-action-feedback {
+  margin-block: 6px;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 560px) {
+  .operations-resource-settings .operations-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.operations-reservation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }

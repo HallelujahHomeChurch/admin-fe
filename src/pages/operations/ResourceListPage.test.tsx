@@ -1,8 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
+
+import { deferred } from '../../test/deferred'
 import { useAuth } from '../../auth/auth-context'
 import { ResourceListPage } from './ResourceListPage'
 
@@ -31,7 +34,7 @@ beforeEach(() => {
 it('manages reservation settings and maintenance only for resource editors', async () => {
   render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
-  await waitFor(() => expect(operationsApi.getResourceReservationSettings).toHaveBeenCalledWith('resource-1'))
+  await waitFor(() => expect(operationsApi.getResourceReservationSettings).toHaveBeenCalledWith('resource-1', expect.any(AbortSignal)))
   expect(await screen.findByText('Floor repair')).toBeInTheDocument()
 
   await userEvent.click(screen.getByLabelText('Reservations enabled'))
@@ -78,4 +81,103 @@ it('confirms cancellation of a new resource and clears only its draft', async ()
   await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
   expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+})
+
+it('discards late settings and maintenance from a closed resource before writing the next one', async () => {
+  const [sanctuary] = await operationsApi.listOperationsResources()
+  operationsApi.listOperationsResources.mockResolvedValue([sanctuary, { ...sanctuary, id: 'resource-2', name: 'Classroom' }])
+  const oldSettings = deferred<unknown>()
+  const oldMaintenance = deferred<unknown>()
+  operationsApi.getResourceReservationSettings
+    .mockReturnValueOnce(oldSettings.promise)
+    .mockResolvedValueOnce({ resourceId: 'resource-2', enabled: true, version: 7 })
+  operationsApi.listResourceMaintenanceBlocks
+    .mockReturnValueOnce(oldMaintenance.promise)
+    .mockResolvedValueOnce([])
+  operationsApi.updateResourceReservationSettings.mockResolvedValue({ resourceId: 'resource-2', enabled: false, version: 8 })
+
+  const user = userEvent.setup()
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  const first = await screen.findByRole('button', { name: 'Configure Sanctuary' })
+  first.focus()
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('dialog', { name: 'Sanctuary' })).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(first).toHaveFocus())
+
+  await user.click(screen.getByRole('button', { name: 'Configure Classroom' }))
+  const room = await screen.findByRole('dialog', { name: 'Classroom' })
+  const toggle = await within(room).findByRole('checkbox', { name: 'Reservations enabled' })
+  await act(async () => {
+    oldSettings.resolve({ resourceId: 'resource-1', enabled: false, version: 2 })
+    oldMaintenance.resolve([{ id: 'maintenance-1', resourceId: 'resource-1', reason: 'Floor repair' }])
+  })
+  expect(toggle).toBeChecked()
+  expect(within(room).queryByText('Floor repair')).not.toBeInTheDocument()
+  await user.click(toggle)
+  await waitFor(() => expect(operationsApi.updateResourceReservationSettings).toHaveBeenCalledWith('resource-2', 7, false))
+  expect(await within(room).findByText('Changes saved.')).toBeInTheDocument()
+})
+
+it('preserves the maintenance draft after a conflict and displays progress and success', async () => {
+  const request = deferred<unknown>()
+  operationsApi.createResourceMaintenanceBlock.mockReturnValueOnce(request.promise)
+    .mockResolvedValueOnce({ id: 'new-block', resourceId: 'resource-1', reason: 'Wiring', startsAt: '2026-09-21T10:00:00Z', endsAt: '2026-09-21T11:00:00Z', status: 'active', version: 1 })
+  const user = userEvent.setup()
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await user.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
+  await user.type(await screen.findByLabelText('Maintenance reason'), 'Wiring')
+  await user.type(screen.getByLabelText('Maintenance starts'), '2026-09-21T10:00')
+  await user.type(screen.getByLabelText('Maintenance ends'), '2026-09-21T11:00')
+  const submit = screen.getByRole('button', { name: 'Add maintenance' })
+  await user.click(submit)
+  expect(submit).toBeDisabled()
+  expect(screen.getByText('Submitting…')).toBeInTheDocument()
+  await act(async () => request.reject(new OperationsApiError(409, 'resource_time_conflict')))
+  expect(await screen.findByRole('alert')).toHaveTextContent('This change conflicts')
+  expect(screen.getByLabelText('Maintenance reason')).toHaveValue('Wiring')
+  await user.click(submit)
+  expect(await screen.findByText('Changes saved.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Maintenance reason')).toHaveValue('')
+})
+
+it('preserves a failed resource creation and reuses its idempotency key on retry', async () => {
+  operationsApi.createOperationsResource.mockRejectedValueOnce(new OperationsApiError(503, 'unavailable'))
+  const user = userEvent.setup()
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await user.click(await screen.findByRole('button', { name: 'Add resource' }))
+  await user.type(screen.getByLabelText('Key'), 'classroom')
+  await user.type(screen.getByLabelText('Name'), 'Classroom')
+  await user.click(screen.getByLabelText('Organization unit'))
+  await user.click(await screen.findByRole('option', { name: 'Main Church' }))
+  const create = screen.getByRole('button', { name: 'Create resource' })
+  await user.click(create)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to complete this action')
+  expect(screen.getByLabelText('Name')).toHaveValue('Classroom')
+  await user.click(create)
+  expect(await screen.findByText('Changes saved.')).toBeInTheDocument()
+  expect(operationsApi.createOperationsResource.mock.calls).toHaveLength(2)
+  expect(operationsApi.createOperationsResource.mock.calls[1]).toEqual(operationsApi.createOperationsResource.mock.calls[0])
+})
+
+it('keeps cancellation feedback outside the scrollable list after a bottom-row action', async () => {
+  const [block] = await operationsApi.listResourceMaintenanceBlocks()
+  const tail = { ...block, id: 'last-block', reason: 'Last maintenance window' }
+  operationsApi.listResourceMaintenanceBlocks.mockResolvedValue([block, tail])
+  operationsApi.cancelResourceMaintenanceBlock
+    .mockRejectedValueOnce(new OperationsApiError(409, 'resource_time_conflict'))
+    .mockResolvedValueOnce({ ...tail, status: 'cancelled', version: 2 })
+  const user = userEvent.setup()
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await user.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
+  const room = screen.getByRole('dialog', { name: 'Sanctuary' })
+  const cancel = await within(room).findByRole('button', { name: 'Cancel Last maintenance window' })
+  await user.click(cancel)
+  const conflict = await within(room).findByRole('alert')
+  expect(conflict).toHaveTextContent('This change conflicts')
+  expect(conflict.closest('.operations-resource-settings-body')).toBeNull()
+  await user.click(cancel)
+  const saved = await within(room).findByText('Changes saved.')
+  expect(saved.closest('.operations-resource-settings-body')).toBeNull()
+  expect(within(room).queryByRole('button', { name: 'Cancel Last maintenance window' })).not.toBeInTheDocument()
 })
