@@ -68,7 +68,7 @@ export function mockAnalyticsRecording(id: string): AdminRecording | undefined {
   if (!item) return undefined
   return {
     id, title: item.title, status: 'published', isBroadcast: item.origin === 'live', featured: false, hidden: false,
-    version: 1, uploadedAt: item.reportAt, readyAt: item.reportAt,
+    version: 1, uploadedAt: item.reportAt, readyAt: item.reportAt ?? undefined,
     expiresAt: id === expired.recordingId ? dayAgo(1) : null,
   }
 }

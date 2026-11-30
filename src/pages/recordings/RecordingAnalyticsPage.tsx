@@ -181,12 +181,12 @@ function AnalyticsResults({query, onChange, api, labels}: {
             <table aria-label={labels.rows}>
               <thead>
                 <tr>{[labels.titleColumn, labels.reportDate, labels.tracked, labels.liveViews, labels.replayViews, labels.total, labels.hours, labels.peak]
-                  .map(label => <th key={label} scope="col">{label}</th>)}</tr>
+                  .map(label => <th key={label} scope="col" data-sort-excluded="recording-analytics-cursor-order">{label}</th>)}</tr>
               </thead>
               <tbody>
                 {report.items.map(item => (
                   <tr key={item.recordingId}>
-                    <th scope="row">
+                    <th scope="row" data-sort-excluded="recording-analytics-cursor-order">
                       <Link to={analyticsDetailHref(item, query)}>{item.title}</Link>
                       <small>{labels[item.origin]}{item.metricStatus === 'not_started' ? ` · ${labels.notMeasured}` : ''}</small>
                     </th>
