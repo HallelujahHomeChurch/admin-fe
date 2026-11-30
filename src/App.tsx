@@ -24,6 +24,7 @@ const BroadcastStudioPage = lazy(() => import('./pages/recordings/BroadcastStudi
 const BroadcastListPage = lazy(() => import('./pages/recordings/BroadcastListPage').then(module=>({default:module.BroadcastListPage})))
 const BroadcastControlPage = lazy(() => import('./pages/recordings/BroadcastControlPage').then(module=>({default:module.BroadcastControlPage})))
 const RecordingListPage = lazy(() => import('./pages/recordings/RecordingListPage').then((module) => ({ default: module.RecordingListPage })))
+const RecordingAnalyticsPage = lazy(() => import('./pages/recordings/RecordingAnalyticsPage').then(module => ({default: module.RecordingAnalyticsPage})))
 const RecordingDetailPage = lazy(() => import('./pages/recordings/RecordingDetailPage').then((module) => ({ default: module.RecordingDetailPage })))
 const BulletinWatermarkLookup = lazy(() => import('./pages/BulletinWatermarkLookup').then((module) => ({ default: module.BulletinWatermarkLookup })))
 const RecordingWatermarkLookup = lazy(() => import('./pages/RecordingWatermarkLookup').then((module) => ({ default: module.RecordingWatermarkLookup })))
@@ -148,6 +149,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/content/broadcasts" element={<Deferred><BroadcastListPage /></Deferred>} />
                 <Route path="/content/broadcasts/:recordingId" element={<Deferred><BroadcastControlPage /></Deferred>} />
                 <Route path="/content/recordings" element={<Deferred><RecordingListPage /></Deferred>} />
+                <Route path="/content/recordings/analytics" element={<Deferred><RecordingAnalyticsPage /></Deferred>} />
                 <Route path="/content/recordings/:recordingId" element={<Deferred><RecordingDetailPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/content/bulletins/investigations']} />}>

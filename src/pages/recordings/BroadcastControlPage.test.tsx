@@ -25,7 +25,7 @@ const view={recordingId:'r1',revision:3,phase:'preview',announced:true,scheduled
 let api:Record<string,ReturnType<typeof vi.fn>>
 beforeEach(()=>{vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('{}',{status:404})));document.cookie=getAdminLocaleCookie('en');api={getRecording:vi.fn().mockResolvedValue({id:'r1',publicId:'Ab_012-xyzQ'}),getBroadcastPreviewAccess:vi.fn().mockRejectedValue(new CmsApiError(404,'preview_unavailable','No media')),listStudioSources:vi.fn().mockResolvedValue([]),getBroadcast:vi.fn().mockResolvedValue(view),updateBroadcast:vi.fn(),startBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'start_pending',pendingCommand:{commandId:'cmd',kind:'start',requestedAt:new Date().toISOString(),status:'pending'}}}),endBroadcast:vi.fn().mockResolvedValue({broadcast:{...view,phase:'end_pending'}})};api.getStudioBroadcast=vi.fn(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'legacy',sourceId:null}));vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read','cms:recordings:write','cms:recordings:publish']}} as unknown as ReturnType<typeof useAuth>)})
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()})
-function show(){const router=createMemoryRouter([{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>},{path:'/content/recordings/:recordingId',element:<p>Recording settings</p>}],{initialEntries:['/content/broadcasts/r1']});return {...render(<RouterProvider router={router}/>),router}}
+function show(initial='/content/broadcasts/r1'){const router=createMemoryRouter([{path:'/content/broadcasts/:recordingId',element:<LocaleProvider><BroadcastControlPage/></LocaleProvider>},{path:'/content/recordings/:recordingId',element:<p>Recording settings</p>}],{initialEntries:[initial]});return {...render(<RouterProvider router={router}/>),router}}
 it('rendersPendingUntilMarkerAndMediaReady',async()=>{show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'Start broadcast'}));expect(await screen.findByText('Preparing to go live…')).toBeInTheDocument();expect(screen.queryByText('Live')).not.toBeInTheDocument()})
 it('explainsEndDoesNotStopOBS and pending is still live',async()=>{api.getBroadcast.mockResolvedValue({...view,phase:'live'});show();await screen.findByDisplayValue('Sunday worship');fireEvent.click(screen.getByRole('button',{name:'End broadcast'}));expect(api.endBroadcast).not.toHaveBeenCalled();expect(screen.getByRole('alertdialog')).toHaveTextContent('Other OBS outputs will continue.');fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'End broadcast'}));expect(await screen.findByText('Ending the broadcast…')).toBeInTheDocument();expect(screen.queryByText('Stop this capture in the OBS plugin to finish the recording.')).toBeNull()})
 it('showsConflictWithoutOverwritingTitle even after a refresh',async()=>{api.updateBroadcast.mockRejectedValue(new CmsApiError(409,'broadcast_revision_conflict','Changed'));show();const field=await screen.findByLabelText('Title');fireEvent.change(field,{target:{value:'My unsaved title'}});fireEvent.click(screen.getByRole('button',{name:'Save changes'}));expect(await screen.findByRole('alert')).toHaveTextContent('changed');expect(field).toHaveValue('My unsaved title');expect(api.updateBroadcast).toHaveBeenCalledOnce()})
@@ -68,6 +68,29 @@ it('separates the unpublished announcement from going live',async()=>{
 it.each(['processing','archived'])('redirects completed %s broadcasts directly to recording management',async phase=>{
  api.getBroadcast.mockResolvedValue({...view,phase,archive:{state:'published',reason:null}})
  const {router}=show();await screen.findByText('Recording settings');expect(router.state.location.pathname).toBe('/content/recordings/r1');expect(screen.queryByRole('button',{name:'Load preview'})).toBeNull()
+})
+it.each(['archived', 'transition'])('preserves report filters through the %s recording handoff', async phase => {
+ const archive = {...view, phase:'archived', revision:4, archive:{state:'published', reason:null}}
+ if (phase === 'archived') api.getBroadcast.mockResolvedValue(archive)
+ api.getStudioBroadcast = vi.fn(async()=>({broadcast:await (api.getBroadcast as ()=>Promise<typeof view>)(),mode:'direct',sourceId:'source-1'}))
+ const report = new URLSearchParams({analytics:'origin=live&date=unknown&cursor=page-two'})
+ const {router} = show(`/content/broadcasts/r1?${report}`)
+ if (phase === 'transition') {
+  expect(await screen.findByRole('link', {name:'Back to media analytics'}))
+   .toHaveAttribute('href','/content/recordings/analytics?origin=live&date=unknown&cursor=page-two')
+  api.getBroadcast.mockResolvedValue(archive)
+  await act(async()=>document.dispatchEvent(new Event('visibilitychange')))
+ }
+ await screen.findByText('Recording settings')
+ expect(router.state.location.search).toBe(`?${report}`)
+})
+it('keeps the valid report return when the broadcast detail is unavailable', async () => {
+ api.getStudioBroadcast.mockRejectedValue(new CmsApiError(404,'broadcast_not_found','Missing'))
+ const report = new URLSearchParams({analytics:'origin=live&date=unknown'})
+ show(`/content/broadcasts/r1?${report}`)
+ expect(await screen.findByRole('alert')).toBeInTheDocument()
+ expect(screen.getByRole('link',{name:'Back to media analytics'}))
+  .toHaveAttribute('href','/content/recordings/analytics?origin=live&date=unknown')
 })
 it('keeps interruption and archive attention visible when diagnostics are collapsed',async()=>{
  api.getBroadcast.mockResolvedValue({...view,phase:'live',health:{...view.health,state:'interrupted'},archive:{state:'failed',reason:'archive_failure'}})

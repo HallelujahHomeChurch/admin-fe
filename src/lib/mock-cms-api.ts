@@ -1,6 +1,6 @@
 import {mockBroadcastChat} from './mock-broadcast-chat'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
-import type {BulletinPublicationUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
+import type {BulletinPublicationUpdateInput, RecordingAnalyticsQuery} from '@hallelujahhomechurch/hhc-web-client'
 import type {BulletinPublishOptions} from '@hallelujahhomechurch/hhc-web-client'
 import {mockStudio} from './mock-studio'
 import { createMockEntitlementBatches, mockBatchMembers } from './mock-entitlement-batches'
@@ -9,6 +9,7 @@ import {createMockBulletinLearning} from './mock-bulletin-learning'
 import type {CmsApi} from './cms-api'
 import type {StatementNotificationRequest} from '@hallelujahhomechurch/hhc-web-client'
 import { mockRecordings } from './mock-recordings'
+import {listMockRecordingAnalytics, mockAnalyticsBroadcast, mockAnalyticsRecording} from './mock-recording-analytics'
 import { createMockOnlineBulletins } from './mock-online-bulletins'
 import { CmsApiError, type TranslationPreview } from './cms-api'
 import type {
@@ -194,6 +195,9 @@ export class MockCmsApi {
   }
   readonly legal: CmsApi['legal'] | undefined = undefined
   async getAdminRecordingMetrics(_id:string,_signal?:AbortSignal) {return {currentViewers:0,peakConcurrent:0,liveViews:0,replayViews:0,totalViews:0,uniqueViewers:0,watchSeconds:0,measuredAt:new Date().toISOString(),trackingSince:new Date().toISOString(),metricVersion:'hhc-video-1' as const,status:'not_started' as const}}
+  async listAdminRecordingAnalytics(query: RecordingAnalyticsQuery, signal?: AbortSignal) {
+    return listMockRecordingAnalytics(query, signal)
+  }
   async listRecordingModeration(_id:string,_options?:unknown) {return {items:[],commentsEnabled:true,revision:1}}
   async moderateRecordingComments(_id:string,_input:unknown,_signal?:AbortSignal) {return {updated:true}}
   listStudioSources = mockStudio.listStudioSources
@@ -204,7 +208,10 @@ export class MockCmsApi {
   setStudioSourceKey = mockStudio.setStudioSourceKey
   ensureDirectBroadcast = mockStudio.ensureDirectBroadcast
   prepareStudioSource = mockStudio.prepareStudioSource
-  getStudioBroadcast = mockStudio.getStudioBroadcast
+  getStudioBroadcast: typeof mockStudio.getStudioBroadcast = async (id) => {
+    const broadcast = mockAnalyticsBroadcast(id)
+    return broadcast ? {broadcast, sourceId: null, mode: 'scheduled'} : mockStudio.getStudioBroadcast(id)
+  }
   createStudioSchedule = mockStudio.createStudioSchedule
   assignStudioSource = mockStudio.assignStudioSource
   getBroadcastSource = mockBroadcasts.getBroadcastSource
@@ -244,7 +251,7 @@ export class MockCmsApi {
   getRecordingCoverContent = mockRecordings.getRecordingCoverContent
   closeRecordingLive = mockRecordings.closeRecordingLive
   cancelRecordingAutoPublish = mockRecordings.cancelRecordingAutoPublish
-  getRecording = mockRecordings.getRecording
+  getRecording: typeof mockRecordings.getRecording = async (id) => mockAnalyticsRecording(id) ?? mockRecordings.getRecording(id)
   createRecording = mockRecordings.createRecording
   updateRecordingTitle = mockRecordings.updateRecordingTitle
   setRecordingExposure = mockRecordings.setRecordingExposure

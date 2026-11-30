@@ -3600,6 +3600,7 @@ textarea:focus-visible {
 .recording-library { position: relative; min-width: 0; }
 .recording-library-actions { position: absolute; right: 0; top: 0; display: flex; align-items: center; gap: 8px; z-index: 1; }
 .recording-library .hhc-tabs__list { min-height: 48px; padding-right: 380px; margin-bottom: 20px; }
+.recording-library--no-actions .hhc-tabs__list { padding-right: 0; }
 .studio-cover-preview { width: min(100%, 360px); aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; }
 @media(max-width: 700px) { .recording-library-actions { position: static; justify-content: flex-end; margin-bottom: 12px; } .recording-library .hhc-tabs__list { padding-right: 0; } }
 

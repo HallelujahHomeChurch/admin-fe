@@ -3,7 +3,7 @@ import { AlertDialog, Button, FieldError, Input, Label, StatusBadge, TextField }
 import { HhcWebApiError } from '@hallelujahhomechurch/hhc-web-client'
 import { ArrowLeft, Check, CloudUpload, FileVideo, RotateCcw, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
 import type { AdminRecording, RecordingSource, RecordingPackageStatus, RecordingCoverSelection } from '../../lib/cms-api'
@@ -18,6 +18,8 @@ import {RecordingComments} from './RecordingComments'
 import {StudioMetrics} from './StudioMetrics'
 import {RecordingCoverEditor} from './RecordingCoverEditor'
 import {formatRecordingProcessingProgress} from './processing-progress'
+import {analyticsLabels} from './analytics-labels'
+import {analyticsReturnHref, recordingAnalyticsPath} from './recording-analytics-query'
 
 type Progress = { stage: 'hashing' | 'uploading' | 'validating'; fraction: number }
 function hasReadyMedia(record: AdminRecording | null) {
@@ -34,6 +36,9 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const { locale } = useLocale()
   const labels = recordingLabels[locale], t = editorLabels[locale]
   const navigate = useNavigate()
+  const {search} = useLocation()
+  const reportLabels = analyticsLabels[locale]
+  const reportReturn = analyticsReturnHref(search)
   const canWrite = hasPermission(profile, 'cms:recordings:write')
   const canPublish = hasPermission(profile, 'cms:recordings:publish')
   const [record, setRecord] = useState<AdminRecording | null>(null)
@@ -277,11 +282,15 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const formatDate=(value:string)=>new Date(value).toLocaleString(locale,{timeZone:'Asia/Taipei',dateStyle:'medium',timeStyle:'short'})
   const formatBytes=(value:number)=>value>=1e9 ? `${(value/1e9).toFixed(2)} GB` : `${(value/1e6).toFixed(1)} MB`
   const processing = formatRecordingProcessingProgress(record?.processingProgress,mediaState??'',now,locale)
-  if (loadError) return <section className="page-stack"><div className="error-notice" role="alert">{labels.loadError}<Button onPress={()=>setReload(value=>value+1)}>{labels.reload}</Button></div></section>
+  if (loadError) return <section className="page-stack">
+    {reportReturn ? <Link className="studio-back" to={reportReturn}>{reportLabels.back}</Link> : null}
+    <div className="error-notice" role="alert">{labels.loadError}<Button onPress={()=>setReload(value=>value+1)}>{labels.reload}</Button></div>
+  </section>
   if (!record) return <section className="page-stack" aria-busy="true" />
   return <section className="page-stack recording-editor">
     <header className="editor-page-header">
-      <Button variant="ghost" aria-label={labels.back} onPress={()=>navigate(libraryPath)}><ArrowLeft size={18}/></Button>
+      {reportReturn ? <Link className="studio-back" to={reportReturn}><ArrowLeft size={18} aria-hidden="true"/>{reportLabels.back}</Link> :
+        <Button variant="ghost" aria-label={labels.back} onPress={()=>navigate(libraryPath)}><ArrowLeft size={18}/></Button>}
       <div className="editor-title-group"><h1>{record.title}</h1><StatusBadge tone={record.status==='published'&&!expired ? 'success':'neutral'}>{expired ? t.expired : labels[record.status]}</StatusBadge></div>
       <div className="editor-header-actions recording-header-actions">
         <span className="recording-save-status" role="status">{busy==='save' ? t.saving : saveFailed ? t.saveFailed : dirty ? t.unsaved : t.saved}</span>
@@ -336,7 +345,10 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
       </aside>
     </div>
     <AlertDialog isOpen={blocker.state==='blocked'} onOpenChange={open=>{if (!open&&blocker.state==='blocked') blocker.reset()}} title={t.leaveTitle} description={[uploadActive?t.leaveUpload:'',dirty?t.leaveChanges:''].filter(Boolean).join(' ')} confirmLabel={t.leave} cancelLabel={t.stay} confirmVariant="danger" onConfirm={()=>{if(blocker.state==='blocked'){uploadAbort.current?.abort();blocker.proceed()}}}/>
-    <details className="bulletin-editor-section" onToggle={e=>setStatsOpen(e.currentTarget.open)}><summary>{locale==='en'?'Viewing statistics':'觀看統計'}</summary>{statsOpen?<StudioMetrics recordingId={recordingId}/>:null}</details>
+    <details className="bulletin-editor-section" onToggle={e=>setStatsOpen(e.currentTarget.open)}>
+      <summary>{locale==='en'?'Viewing statistics':locale==='zh-Hans'?'观看统计':'觀看統計'}</summary>
+      {statsOpen ? <><StudioMetrics recordingId={recordingId}/><Link to={reportReturn ?? recordingAnalyticsPath}>{reportLabels.viewReport}</Link></> : null}
+    </details>
     <details className="bulletin-editor-section" onToggle={e=>setCommentsOpen(e.currentTarget.open)}><summary>{locale==='en'?'Comments':'留言'}</summary>{commentsOpen?<RecordingComments recordingId={recordingId}/>:null}</details>
   </section>
 }

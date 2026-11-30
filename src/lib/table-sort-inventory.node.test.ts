@@ -14,7 +14,9 @@ describe('table sorting inventory', () => {
         const exclusion = tag.match(/data-sort-excluded="([^"]+)"/)?.[1]
         // Email correction cursor pages retain the producer's verifiedAt/ID queue order.
         const correctionQueue = file === join(process.cwd(), 'src/pages/DataRequestsPage.tsx') && exclusion === 'email-correction-queue-order'
-        return !correctionQueue && (!exclusion || !allowedExclusions.has(exclusion))
+        // Recording analytics pages retain the CMS date and recording ID cursor order.
+        const recordingAnalytics = file === join(process.cwd(), 'src/pages/recordings/RecordingAnalyticsPage.tsx') && exclusion === 'recording-analytics-cursor-order'
+        return !correctionQueue && !recordingAnalytics && (!exclusion || !allowedExclusions.has(exclusion))
       })
       .map((match) => `${file.replace(`${process.cwd()}/`, '')}:${readFileSync(file, 'utf8').slice(0, match.index).split('\n').length}`))
     expect(misses).toEqual([])

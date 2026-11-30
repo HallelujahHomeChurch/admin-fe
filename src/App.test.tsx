@@ -91,6 +91,27 @@ describe('App', () => {
     expect(await screen.findByRole('heading', {name: 'Access denied'})).toBeInTheDocument()
     expect(screen.queryByRole('button', {name: 'Look up'})).not.toBeInTheDocument()
   })
+
+  it('opens the fixed analytics route for a recordings reader', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({id: 'reader', email: 'reader@example.test', permissions: ['cms:recordings:read']})
+    const list = vi.spyOn(MockCmsApi.prototype, 'listAdminRecordingAnalytics')
+    const detail = vi.spyOn(MockCmsApi.prototype, 'getAdminRecordingMetrics')
+    window.history.pushState({}, '', '/content/recordings/analytics/?origin=live&date=unknown')
+    render(<App config={{mockApi: true}} />)
+    expect(await screen.findByRole('heading', {name: 'Media analytics'}, {timeout: 4_000})).toBeInTheDocument()
+    expect(await screen.findByRole('link', {name: /Historical broadcast/})).toBeInTheDocument()
+    expect(list).toHaveBeenCalledWith({origin: 'live', date: 'unknown'}, expect.any(AbortSignal))
+    expect(detail).not.toHaveBeenCalled()
+  })
+
+  it('does not fetch the analytics deep link without the recordings read permission', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({id: 'viewer', email: 'viewer@example.test', permissions: ['cms:news:read']})
+    const list = vi.spyOn(MockCmsApi.prototype, 'listAdminRecordingAnalytics')
+    window.history.pushState({}, '', '/content/recordings/analytics')
+    render(<App config={{mockApi: true}} />)
+    expect(await screen.findByRole('heading', {name: 'Access denied'}, {timeout: 4_000})).toBeInTheDocument()
+    expect(list).not.toHaveBeenCalled()
+  })
   it('keeps Sandbox navigation and checkout disabled by default', async () => {
     window.history.pushState({}, '', '/donations/sandbox')
     render(<App config={{mockApi: true}} />)
