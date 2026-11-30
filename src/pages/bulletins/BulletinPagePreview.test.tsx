@@ -11,6 +11,15 @@ import {newBlock} from './online-content'
 const bulletinCss = ['bulletin-paper.css', 'bulletin-paper-v2.css', 'bulletin-paper-v7.css', 'bulletin-ebook.css'].map(file => readFileSync(new URL(import.meta.resolve(`@hallelujahhomechurch/ui/${file}`)), 'utf8')).join('\n')
 
 vi.mock('pdfjs-dist',()=>({GlobalWorkerOptions:{},getDocument:vi.fn()}))
+const sourcePaper = vi.hoisted(() => ({enabled: false}))
+vi.mock('@hallelujahhomechurch/ui', async importOriginal => {
+  const actual = await importOriginal<typeof import('@hallelujahhomechurch/ui')>()
+  return {...actual, getBulletinRendererCapabilities: (version: string) => ({
+    ...actual.getBulletinRendererCapabilities(version),
+    ...(sourcePaper.enabled && {ownsPaperGeometry: true}),
+  })}
+})
+
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
   it('keeps controls and the scrollable paper in the same sticky frame',()=>{
@@ -42,6 +51,29 @@ describe('bulletin preview',()=>{
     expect(container.querySelector('[data-bulletin-mode="paper"]')).toBeNull()
     expect(screen.getByText('Body text')).toBeVisible()
     expect(content).toEqual(before)
+  })
+  it('compares the same physical page when a source-positioned sentence continues from an earlier page',async()=>{
+    sourcePaper.enabled = true
+    try {
+      const content=structuredClone(document),block=newBlock()
+      block.sentences[0]!.spans=[{text:'Two lines',fontRole:'body'}]
+      block.sentences[0]={...block.sentences[0]!,source:{page:1,box:{x:.1,y:.2,width:.7,height:.04}}}
+      content.sourcePageCount=2
+      content.pages.push({id:'p2',width:600,height:800})
+      content.components=[{id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[block]}}]
+      const slot={id:'continuation',componentId:'body',blockId:block.id,box:{x:.1,y:.2,width:.7,height:.04},fragments:[{sentenceId:block.sentences[0]!.id,start:4,end:9}]}
+      content.layoutManifest.pages.push({pageId:'p2',slots:[slot]})
+      const getPage=vi.fn().mockResolvedValue({getViewport:()=>({width:600,height:800}),render:()=>({promise:Promise.resolve(),cancel:vi.fn()})})
+      vi.mocked(getDocument).mockReturnValueOnce({promise:Promise.resolve({numPages:2,getPage}),destroy:async()=>{}} as never)
+      const loadSource=vi.fn().mockResolvedValue({bytes:new ArrayBuffer(8),checksum:content.sourceAssetChecksum,canonicalVersion:2})
+      render(<LocaleProvider><BulletinPagePreview document={content} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={loadSource}/></LocaleProvider>)
+      fireEvent.click(screen.getByRole('button',{name:'Next'}))
+      fireEvent.click(screen.getByRole('button',{name:'Original PDF'}))
+      await waitFor(()=>expect(getPage).toHaveBeenCalledWith(2))
+      expect(screen.getByLabelText('Current uploaded PDF 2')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button',{name:'Online'}))
+      expect(screen.getByText('lines')).toBeVisible()
+    } finally {sourcePaper.enabled = false}
   })
   it('keeps the manually browsed page when switching between online, original and overlay previews',async()=>{
     const content=structuredClone(document)
