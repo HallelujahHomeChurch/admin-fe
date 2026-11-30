@@ -8,6 +8,7 @@ import { readRuntimeConfig, recordingTraceEnabled, type RuntimeConfig } from './
 import { AppLayout } from './components/AppLayout'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
+import { NotFoundPage } from './pages/NotFoundPage'
 import { OAuthCallbackPage } from './pages/OAuthCallbackPage'
 import { LocaleProvider, useLocale } from './preferences/locale-context'
 import { firstAuthorizedAdminRoute, hasCapability, hasConsoleAccess, hasGlobalConsoleAccess, routeCapabilities, type AdminCapability } from './lib/access-control'
@@ -180,6 +181,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/campaign-schedules/:scheduleId" element={<Deferred><CampaignScheduleEditorPage /></Deferred>} />
               </Route>
               <Route path="/cms" element={<Navigate to="/content/bulletins" replace />} />
+              <Route path="*" element={<NotFoundPage donationSandboxEnabled={donationSandboxEnabled} />} />
             </Route>
           </Route>
     </Routes>

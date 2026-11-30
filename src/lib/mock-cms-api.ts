@@ -1,4 +1,5 @@
 import {mockBroadcastChat} from './mock-broadcast-chat'
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import type {BulletinPublicationUpdateInput, RecordingAnalyticsQuery} from '@hallelujahhomechurch/hhc-web-client'
 import type {BulletinPublishOptions} from '@hallelujahhomechurch/hhc-web-client'
 import {mockStudio} from './mock-studio'
@@ -120,7 +121,19 @@ function projectUnitPolicy(unit: ChurchUnit): ChurchUnit {
  return structuredClone({...unit,effectiveGrantableEntitlementCodes:active ? configured.grantableEntitlementCodes : []})
 }
 const initialChurchUnits: ChurchUnit[] = [{ inheritsGrantableEntitlements: false, grantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
-const initialOperationsResources: OperationsResource[] = [{ id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }]
+const initialOperationsResources: OperationsResource[] = [
+  { id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 },
+  { id: 'venue-classroom', key: 'classroom', name: '多功能教室', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'internal', reservationEnabled: true, status: 'active', version: 1 },
+]
+const initialReservations: ResourceReservation[] = ['合唱團排練', '同工訓練'].map((purpose, index) => ({
+  id: `mock-reservation-${index + 1}`, resourceId: 'venue-classroom', requesterUserId: '018f0c1f-18d0-7e81-9f6f-69c456db7003',
+  purpose, startsAt: '2030-12-07T02:00:00Z', endsAt: '2030-12-07T04:00:00Z', status: 'requested', version: 1, createdAt: now, updatedAt: now,
+}))
+const initialMaintenance: ResourceMaintenanceBlock[] = ['音響檢修', '地板清潔', '門禁測試', '空調保養', '照明檢查', '設備盤點'].map((reason, index) => ({
+  id: `mock-maintenance-${index + 1}`, resourceId: 'venue-sanctuary', reason,
+  startsAt: `2030-12-${10 + index}T02:00:00Z`, endsAt: `2030-12-${10 + index}T04:00:00Z`,
+  status: 'active', createdBy: 'mock-admin', version: 1, createdAt: now, updatedAt: now,
+}))
 const initialMeetings: MeetingDetail[] = [{
   id: 'meeting-sunday', key: 'sunday-service', name: '主日聚會', description: '每週主日聚會', churchUnitId: 'unit-main', venueResourceId: 'venue-sanctuary', timezone: 'Asia/Taipei',
   schedule: { type: 'weekly', daysOfWeek: [0], startTime: '10:00' }, durationMinutes: 90, visibility: 'public', status: 'active', version: 1,
@@ -128,6 +141,10 @@ const initialMeetings: MeetingDetail[] = [{
 }]
 let churchUnits = structuredClone(initialChurchUnits)
 let operationsResources = structuredClone(initialOperationsResources)
+let resourceReservations = structuredClone(initialReservations)
+let resourceMaintenance = structuredClone(initialMaintenance)
+const reservationSettings = new Map<string, ReservationSettings>()
+const maintenanceKeys = new Map<string, { id: string; input: string }>()
 let meetings = structuredClone(initialMeetings)
 const newsImageUsages = new Map<string, 'detail' | 'home' | 'inline'>()
 
@@ -139,6 +156,10 @@ export function resetMockCmsApi() {
   campaignSchedules = structuredClone(initialCampaignSchedules)
   churchUnits = structuredClone(initialChurchUnits)
   operationsResources = structuredClone(initialOperationsResources)
+  resourceReservations = structuredClone(initialReservations)
+  resourceMaintenance = structuredClone(initialMaintenance)
+  reservationSettings.clear()
+  maintenanceKeys.clear()
   meetings = structuredClone(initialMeetings)
   newsImageUsages.clear()
 }
@@ -272,16 +293,50 @@ export class MockCmsApi {
   async setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) { const item = findChurchUnit(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; item.updatedAt = new Date().toISOString(); return structuredClone(item) }
   async listOperationsResources(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return structuredClone(operationsResources.filter((item) => params.includeArchived || item.status !== 'archived')) }
   async createOperationsResource(input: OperationsResourceInput) { const item: OperationsResource = { ...structuredClone(input), id: crypto.randomUUID(), reservationEnabled: false, status: 'active', version: 1 }; operationsResources.push(item); return structuredClone(item) }
-  async listResourceReservations(_params: { resourceId?: string; status?: ResourceReservation['status']; signal?: AbortSignal } = {}): Promise<ResourceReservation[]> { return [] }
-  async getResourceReservation(_id: string): Promise<ResourceReservation> { throw new Error('Reservation not found') }
-  async approveResourceReservation(_id: string, _version: number): Promise<ResourceReservation> { throw new Error('Reservation not found') }
-  async rejectResourceReservation(_id: string, _version: number): Promise<ResourceReservation> { throw new Error('Reservation not found') }
-  async cancelResourceReservation(_id: string, _version: number): Promise<ResourceReservation> { throw new Error('Reservation not found') }
-  async getResourceReservationSettings(resourceId: string): Promise<ReservationSettings> { return { resourceId, enabled: false, version: 1 } }
-  async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean): Promise<ReservationSettings> { return { resourceId, enabled, version: version + 1 } }
-  async listResourceMaintenanceBlocks(): Promise<ResourceMaintenanceBlock[]> { return [] }
-  async createResourceMaintenanceBlock(_input: ResourceMaintenanceInput, _key: string): Promise<ResourceMaintenanceBlock> { throw new Error('Mock maintenance creation is unavailable') }
-  async cancelResourceMaintenanceBlock(_id: string, _version: number): Promise<ResourceMaintenanceBlock> { throw new Error('Maintenance block not found') }
+  async listResourceReservations({ resourceId, status }: { resourceId?: string; status?: ResourceReservation['status']; signal?: AbortSignal } = {}) {
+    return structuredClone(resourceReservations.filter((item) => (!resourceId || item.resourceId === resourceId) && (!status || item.status === status)))
+  }
+  async getResourceReservation(id: string) { return structuredClone(findMockOperationItem(resourceReservations, id)) }
+  async approveResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'approved') }
+  async rejectResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'rejected') }
+  async cancelResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'cancelled') }
+  async getResourceReservationSettings(resourceId: string): Promise<ReservationSettings> {
+    return structuredClone(mockResourceSettings(findMockOperationItem(operationsResources, resourceId)))
+  }
+  async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean): Promise<ReservationSettings> {
+    const resource = findMockOperationItem(operationsResources, resourceId)
+    requireOperationVersion(mockResourceSettings(resource), version)
+    const next = { resourceId, enabled, version: version + 1 }
+    reservationSettings.set(resourceId, next)
+    resource.reservationEnabled = enabled
+    return structuredClone(next)
+  }
+  async listResourceMaintenanceBlocks(resourceId?: string) {
+    return structuredClone(resourceMaintenance.filter((item) => !resourceId || item.resourceId === resourceId))
+  }
+  async createResourceMaintenanceBlock(input: ResourceMaintenanceInput, key: string): Promise<ResourceMaintenanceBlock> {
+    findMockOperationItem(operationsResources, input.resourceId)
+    const replay = maintenanceKeys.get(key)
+    const fingerprint = JSON.stringify(input)
+    if (replay) {
+      if (replay.input !== fingerprint) throw new OperationsApiError(409, 'resource_time_conflict')
+      return structuredClone(findMockOperationItem(resourceMaintenance, replay.id))
+    }
+    checkMockBusyTime(input)
+    const timestamp = new Date().toISOString()
+    const block: ResourceMaintenanceBlock = { ...input, id: crypto.randomUUID(), status: 'active', createdBy: 'mock-admin', createdAt: timestamp, updatedAt: timestamp, version: 1 }
+    resourceMaintenance.push(block)
+    maintenanceKeys.set(key, { id: block.id, input: fingerprint })
+    return structuredClone(block)
+  }
+  async cancelResourceMaintenanceBlock(id: string, version: number) {
+    const block = findMockOperationItem(resourceMaintenance, id)
+    requireOperationVersion(block, version)
+    if (block.status !== 'active') throw new OperationsApiError(400, 'invalid_request')
+    const timestamp = new Date().toISOString()
+    Object.assign(block, { status: 'cancelled', cancelledBy: 'mock-admin', cancelledAt: timestamp, updatedAt: timestamp, version: version + 1 })
+    return structuredClone(block)
+  }
   async listOrgRoleAssignments(): Promise<OrgRoleAssignment[]> { return [] }
   async createOrgRoleAssignment(_input: OrgRoleAssignmentInput, _key: string): Promise<OrgRoleAssignment> { throw new Error('Mock assignment creation is unavailable') }
   async revokeOrgRoleAssignment(_id: string, _version: number): Promise<OrgRoleAssignment> { throw new Error('Assignment not found') }
@@ -664,6 +719,37 @@ function findCampaign(id: string) { const item = campaigns.find((value) => value
 function findCampaignSchedule(id: string) { const item = campaignSchedules.find((value) => value.id === id); if (!item) throw new Error('Schedule not found'); return item }
 function findChurchUnit(id: string) { const item = churchUnits.find((value) => value.id === id); if (!item) throw new Error('Church unit not found'); return item }
 function findOperationsResource(id: string) { const item = operationsResources.find((value) => value.id === id); if (!item) throw new Error('Operations resource not found'); return item }
+function findMockOperationItem<T extends { id: string }>(items: readonly T[], id: string) {
+  const item = items.find((candidate) => candidate.id === id)
+  if (!item) throw new OperationsApiError(404, 'not_found')
+  return item
+}
+function mockResourceSettings(resource: OperationsResource): ReservationSettings {
+  return reservationSettings.get(resource.id) ?? { resourceId: resource.id, enabled: resource.reservationEnabled ?? false, version: 1 }
+}
+function requireOperationVersion(item: { version: number }, version: number) {
+  if (item.version !== version) throw new OperationsApiError(412, 'version_mismatch')
+}
+function checkMockBusyTime(input: { resourceId: string; startsAt: string; endsAt: string }) {
+  const overlaps = (item: typeof input) => item.resourceId === input.resourceId
+    && Date.parse(item.startsAt) < Date.parse(input.endsAt) && Date.parse(input.startsAt) < Date.parse(item.endsAt)
+  if (resourceReservations.some((item) => item.status === 'approved' && overlaps(item))
+    || resourceMaintenance.some((item) => item.status === 'active' && overlaps(item))) {
+    throw new OperationsApiError(409, 'resource_time_conflict')
+  }
+}
+function transitionMockReservation(id: string, version: number, status: 'approved' | 'rejected' | 'cancelled') {
+  const reservation = findMockOperationItem(resourceReservations, id)
+  requireOperationVersion(reservation, version)
+  if (reservation.status !== 'requested' && !(reservation.status === 'approved' && status === 'cancelled')) {
+    throw new OperationsApiError(400, 'invalid_request')
+  }
+  if (status === 'approved') checkMockBusyTime(reservation)
+  const updatedAt = new Date().toISOString()
+  Object.assign(reservation, { status, version: version + 1, updatedAt })
+  if (status !== 'cancelled') Object.assign(reservation, { decidedBy: 'mock-admin', decidedAt: updatedAt })
+  return structuredClone(reservation)
+}
 function findMeeting(id: string) { const item = meetings.find((value) => value.id === id); if (!item) throw new Error('Meeting not found'); return item }
 function requireVersion(item: { version: number }, version: number) { if (item.version !== version) throw new CmsApiError(412, 'version_mismatch', 'The item changed.') }
 function statusForAction(action: OperationsStatusAction) { return action === 'pause' ? 'paused' as const : action === 'archive' ? 'archived' as const : 'active' as const }

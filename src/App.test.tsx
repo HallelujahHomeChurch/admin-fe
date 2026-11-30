@@ -73,6 +73,18 @@ describe('App', () => {
     expect(fetcher.mock.calls.every(call => !String((call as unknown[])[0]).includes('/users'))).toBe(true)
   })
 
+  it('recovers an unknown path to the first authorized workspace', async () => {
+    vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'staff', email: 'staff@example.test', permissions: ['operations:resources:read'] })
+    window.history.pushState({}, '', '/misspelled/workspace')
+    render(<App config={{ mockApi: true }} />)
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Access denied' })).not.toBeInTheDocument()
+    const recovery = screen.getByRole('link', { name: 'Open an available workspace' })
+    expect(recovery).toHaveAttribute('href', '/operations/resources')
+    await userEvent.click(recovery)
+    expect(await screen.findByRole('heading', { name: 'Resources', level: 1 })).toBeInTheDocument()
+  })
+
   it('keeps recording investigations unavailable until the privacy rollout is enabled', async () => {
     window.history.pushState({}, '', '/content/recordings/investigations')
     render(<App config={{mockApi: true}} />)
