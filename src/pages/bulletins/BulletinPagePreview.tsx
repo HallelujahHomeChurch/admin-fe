@@ -1,4 +1,4 @@
-import {BulletinDocumentRenderer,BulletinEbook,bulletinChapters,ReaderWatermark,Button,bulletinBlocks,bulletinPaperPresentation,type BulletinCanonicalMetadata} from '@hallelujahhomechurch/ui'
+import {BulletinDocumentRenderer,BulletinEbook,bulletinChapters,ReaderWatermark,Button,bulletinBlocks,bulletinPaperPresentation,getBulletinRendererCapabilities,type BulletinCanonicalMetadata} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {GlobalWorkerOptions,getDocument,type PDFDocumentProxy} from 'pdfjs-dist'
@@ -96,6 +96,13 @@ export function BulletinPagePreview({document:content,sourceDocument,canonicalMe
   const evidence=mode==='overlay'&&matching&&pdf&&!pdfError ? bulletinBlocks(sourceDocument??content).flatMap(({componentId,block})=>block.sentences.flatMap(sentence=>sentence.source?.page===page+1?[{componentId,blockId:block.id,id:sentence.id,box:sentence.source.box}]:[])) : []
   function changeMode(next:typeof mode){
     if(next===mode)return
+    const capabilities=getBulletinRendererCapabilities(content.layoutManifest.rendererVersion)
+    // Source-positioned layouts retain each physical page even when a
+    // continued sentence carries its source location from an earlier page.
+    if('ownsPaperGeometry' in capabilities && capabilities.ownsPaperGeometry && content.pages.length===content.sourcePageCount){
+      setMode(next)
+      return
+    }
     const sentences=bulletinBlocks(sourceDocument??content).flatMap(({block})=>block.sentences)
     if(mode==='online'){
       const fragments=content.layoutManifest.pages.find(entry=>entry.pageId===currentPage?.id)?.slots.flatMap(slot=>slot.fragments)??[]
