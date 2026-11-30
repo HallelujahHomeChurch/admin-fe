@@ -1,13 +1,13 @@
 import {Button,Menu} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type StudioSource,type StudioBroadcast,type StudioSourceAssignment,type BroadcastSourceTargetInput} from '@hallelujahhomechurch/hhc-web-client'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {useAuth} from '../../auth/auth-context'
 import {StudioSourceSettings} from './StudioSourceSettings'
 import {StudioKeyActions} from './StudioKeyActions'
 import {ChevronDown} from 'lucide-react'
 import {useLocale} from '../../preferences/locale-context'
-import {studioLabels} from './studio-labels'
-export function StudioEventSource({studio,disabled,onChanged,onDirtyChange,onSelectDirect,onInputBusy}:{onInputBusy?:(busy:boolean)=>void;onSelectDirect?:(id:string)=>void;studio:StudioBroadcast;disabled:boolean;onChanged:()=>Promise<void>;onDirtyChange:(v:boolean)=>void}){
+import {studioLabels,studioRoomLabels} from './studio-labels'
+export function StudioEventSource({studio,disabled,onChanged,onDirtyChange,onSelectDirect,onInputBusy,children}:{children:(content:{controls:ReactNode;keyActions:ReactNode})=>ReactNode;onInputBusy?:(busy:boolean)=>void;onSelectDirect?:(id:string)=>void;studio:StudioBroadcast;disabled:boolean;onChanged:()=>Promise<void>;onDirtyChange:(v:boolean)=>void}){
  const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale],hasBinding=Boolean(studio.broadcast.binding)
  const [loading,setLoading]=useState(true),[readError,setReadError]=useState(false),[sources,setSources]=useState<StudioSource[]>([]),[childBusy,setChildBusy]=useState(false),[keyBusy,setKeyBusy]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0)
  const intent=useRef<{kind:'assign';input:StudioSourceAssignment}|{kind:'prepare';id:string;input:BroadcastSourceTargetInput}|null>(null),pending=useRef(false),request=useRef<AbortController|null>(null)
@@ -21,9 +21,11 @@ export function StudioEventSource({studio,disabled,onChanged,onDirtyChange,onSel
   const value=intent.current,c=new AbortController();request.current=c;pending.current=true;setBusy(true);setError('')
   try{if(value.kind==='assign')await cmsApi.assignStudioSource(studio.broadcast.recordingId,value.input,c.signal);else await cmsApi.prepareStudioSource(value.id,value.input,c.signal);if(c.signal.aborted)return;intent.current=null;await onChanged();setReload(v=>v+1)}catch(e){if(!c.signal.aborted){const terminal=e instanceof HhcWebApiError&&[400,401,403,404,409,412].includes(e.status);if(terminal)intent.current=null;setError(terminal?t.conflict:t.error)}}finally{pending.current=false;if(!c.signal.aborted)setBusy(false)}
  }
- return <section className="studio-key-control" aria-label={t.key}><StudioSourceSettings onBusyChange={setChildBusy} onChanged={()=>setReload(v=>v+1)} trigger={open=><Menu label={t.selectKey} trigger={<Button variant="secondary" isDisabled={busy||childBusy||keyBusy||Boolean(intent.current)}>{t.key}: {selected?.name??t.loading}<ChevronDown size={16} aria-hidden="true"/></Button>} items={[{id:'create',label:t.newKey,isDisabled:disabled},{id:'manage',label:t.manageKeys},...sources.map(s=>({id:s.id,label:s.name,isDisabled:disabled||studio.mode==='legacy'||Boolean(studio.broadcast.binding)||s.id===studio.sourceId}))]} onAction={id=>id==='create'?open(true):id==='manage'?open():studio.mode==='direct'?onSelectDirect?.(String(id)):void submit(String(id))}/>}/>
- {selected?<StudioKeyActions key={selected.id} source={selected} disabled={disabled||busy||childBusy||Boolean(intent.current)} onChanged={()=>setReload(v=>v+1)} onBusyChange={setKeyBusy}/>:null}
+ const sourceLabel=studioRoomLabels[locale].source
+ const controls=<section className="studio-key-control" aria-label={sourceLabel}><StudioSourceSettings onBusyChange={setChildBusy} onChanged={()=>setReload(v=>v+1)} trigger={open=><Menu label={t.selectKey} trigger={<Button variant="secondary" isDisabled={busy||childBusy||keyBusy||Boolean(intent.current)}>{sourceLabel}: {selected?.name??(loading?t.loading:'—')}<ChevronDown size={16} aria-hidden="true"/></Button>} items={[{id:'create',label:t.newKey,isDisabled:disabled},{id:'manage',label:t.manageKeys},...sources.map(s=>({id:s.id,label:s.name,isDisabled:disabled||studio.mode==='legacy'||Boolean(studio.broadcast.binding)||s.id===studio.sourceId}))]} onAction={id=>id==='create'?open(true):id==='manage'?open():studio.mode==='direct'?onSelectDirect?.(String(id)):void submit(String(id))}/>}/>
  {loading||readError||!selected?<span role="status" className={loading&&!readError?'sr-only':undefined}>{loading?t.loading:t.unavailable}</span>:null}
  {studio.mode==='scheduled'&&!studio.broadcast.binding&&selected?.targetRecordingId!==studio.broadcast.recordingId?<Button isDisabled={disabled||busy||childBusy||keyBusy||loading||readError||Boolean(intent.current)||!selected?.configured||sources.some(s=>s.inputBusy)} onPress={()=>void submit()}>{t.prepare}</Button>:null}
  {error||readError||intent.current?<div role="alert" className="error-notice">{error||t.error}<Button isDisabled={disabled||busy} onPress={()=>intent.current?void submit():setReload(v=>v+1)}>{t.retry}</Button></div>:null}</section>
+ const keyActions=selected?<StudioKeyActions key={selected.id} source={selected} disabled={disabled||busy||childBusy||Boolean(intent.current)} onChanged={()=>setReload(v=>v+1)} onBusyChange={setKeyBusy}/>:null
+ return children({controls,keyActions})
 }

@@ -12,36 +12,36 @@ const studio={sourceId:'s1',mode:'scheduled',broadcast:{recordingId:'r1',revisio
 const api={listStudioSources:vi.fn(),prepareStudioSource:vi.fn(),revealStudioSourceKey:vi.fn()}
 const changed=vi.fn().mockResolvedValue(undefined),dirty=vi.fn()
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.clearAllMocks();api.listStudioSources.mockResolvedValue([source]);vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)})
-function view(value=studio){return <MemoryRouter><LocaleProvider><StudioEventSource studio={value} disabled={false} onChanged={changed} onDirtyChange={dirty}/></LocaleProvider></MemoryRouter>}
+function view(value=studio){return <MemoryRouter><LocaleProvider><StudioEventSource studio={value} disabled={false} onChanged={changed} onDirtyChange={dirty}>{({controls,keyActions})=><>{controls}{keyActions}</>}</StudioEventSource></LocaleProvider></MemoryRouter>}
 it('keeps the uncertain preparation retry after a successful revision poll',async()=>{api.prepareStudioSource.mockRejectedValueOnce(new Error('lost')).mockResolvedValue(source);const ui=render(view());fireEvent.click(await screen.findByRole('button',{name:'Prepare stream'}));await screen.findByRole('alert');ui.rerender(view({...studio,broadcast:{...studio.broadcast,revision:3}}));await waitFor(()=>expect(api.listStudioSources).toHaveBeenCalledTimes(2));fireEvent.click(screen.getByRole('button',{name:'Reload'}));await waitFor(()=>expect(api.prepareStudioSource).toHaveBeenCalledTimes(2));expect(api.prepareStudioSource.mock.calls[0].slice(0,2)).toEqual(api.prepareStudioSource.mock.calls[1].slice(0,2))})
 it('does not infer idle or media signal from a failed source read',async()=>{api.listStudioSources.mockRejectedValue(new Error('unavailable'));render(view());await screen.findByText('Receiving status unavailable');expect(screen.queryByText('No signal')).toBeNull();expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled()})
-it('shows a prepared reservation without claiming received media',async()=>{api.listStudioSources.mockResolvedValue([{...source,targetRecordingId:'r1'}]);render(view());await screen.findByRole('button',{name:'Stream key: Main'});expect(screen.queryByText('Receiving')).toBeNull();expect(screen.queryByRole('button',{name:'Prepare stream'})).toBeNull()})
+it('shows a prepared reservation without claiming received media',async()=>{api.listStudioSources.mockResolvedValue([{...source,targetRecordingId:'r1'}]);render(view());await screen.findByRole('button',{name:'OBS source: Main'});expect(screen.queryByText('Receiving')).toBeNull();expect(screen.queryByRole('button',{name:'Prepare stream'})).toBeNull()})
 
 it('blocks preparation while a key disclosure is pending',async()=>{
- api.revealStudioSourceKey.mockImplementation(()=>new Promise(()=>{}));render(view());await screen.findByRole('button',{name:'Stream key: Main'});fireEvent.click(screen.getByRole('button',{name:'Copy'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled());fireEvent.click(screen.getByRole('button',{name:'Prepare stream'}));expect(api.prepareStudioSource).not.toHaveBeenCalled();
+ api.revealStudioSourceKey.mockImplementation(()=>new Promise(()=>{}));render(view());await screen.findByRole('button',{name:'OBS source: Main'});fireEvent.click(screen.getByRole('button',{name:'Copy'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled());fireEvent.click(screen.getByRole('button',{name:'Prepare stream'}));expect(api.prepareStudioSource).not.toHaveBeenCalled();
 })
 
 it('reports an occupied previous input and clears it after a fresh source read',async()=>{
  const onInputBusy=vi.fn();api.listStudioSources.mockResolvedValueOnce([{...source,inputBusy:true}]).mockResolvedValue([source]);
- const renderSource=(revision:number)=><MemoryRouter><LocaleProvider><StudioEventSource studio={{...studio,broadcast:{...studio.broadcast,revision}}} disabled={false} onChanged={changed} onDirtyChange={dirty} onInputBusy={onInputBusy}/></LocaleProvider></MemoryRouter>;
+ const renderSource=(revision:number)=><MemoryRouter><LocaleProvider><StudioEventSource studio={{...studio,broadcast:{...studio.broadcast,revision}}} disabled={false} onChanged={changed} onDirtyChange={dirty} onInputBusy={onInputBusy}>{({controls,keyActions})=><>{controls}{keyActions}</>}</StudioEventSource></LocaleProvider></MemoryRouter>;
  const ui=render(renderSource(2));await waitFor(()=>expect(onInputBusy).toHaveBeenLastCalledWith(true));expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled();
  ui.rerender(renderSource(3));await waitFor(()=>expect(onInputBusy).toHaveBeenLastCalledWith(false));expect(screen.getByRole('button',{name:'Prepare stream'})).toBeEnabled();
 })
 
 it('does not reload the key controls for an unchanged binding returned by polling',async()=>{
  const bound={...studio,broadcast:{...studio.broadcast,binding:{captureId:'capture',epoch:1,actorId:'staff'}}}
- const ui=render(view(bound));await screen.findByRole('button',{name:'Stream key: Main'})
+ const ui=render(view(bound));await screen.findByRole('button',{name:'OBS source: Main'})
  ui.rerender(view({...bound,broadcast:{...bound.broadcast,binding:{...bound.broadcast.binding}}}))
  expect(api.listStudioSources).toHaveBeenCalledOnce()
 })
 
 it('keeps background refresh status out of the key controls layout',async()=>{
- const ui=render(view());const key=await screen.findByRole('button',{name:'Stream key: Main'})
+ const ui=render(view());const key=await screen.findByRole('button',{name:'OBS source: Main'})
  const buttons=screen.getAllByRole('button').slice()
  api.listStudioSources.mockImplementationOnce(()=>new Promise(()=>{}))
  ui.rerender(view({...studio,broadcast:{...studio.broadcast,revision:3}}))
  await waitFor(()=>expect(api.listStudioSources).toHaveBeenCalledTimes(2))
- expect(screen.getByRole('button',{name:'Stream key: Main'})).toBe(key)
+ expect(screen.getByRole('button',{name:'OBS source: Main'})).toBe(key)
  expect(screen.getAllByRole('button')).toEqual(buttons)
  expect(screen.getByRole('status')).toHaveClass('sr-only')
  expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled()
@@ -49,6 +49,6 @@ it('keeps background refresh status out of the key controls layout',async()=>{
 it('uses only the key selector label for visible initial loading',()=>{
  api.listStudioSources.mockImplementationOnce(()=>new Promise(()=>{}))
  render(view())
- expect(screen.getByRole('button',{name:'Stream key: Loading…'})).toBeInTheDocument()
+ expect(screen.getByRole('button',{name:'OBS source: Loading…'})).toBeInTheDocument()
  expect(screen.getByRole('status')).toHaveClass('sr-only')
 })
