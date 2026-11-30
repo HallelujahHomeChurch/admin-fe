@@ -57,7 +57,7 @@ it('shows pending, conflict and success feedback for the affected reservation', 
   expect(await within(row).findByRole('alert')).toHaveTextContent('This change conflicts')
   await user.click(approve)
   expect(await within(row).findByText('Changes saved.')).toBeInTheDocument()
-  expect(row).toHaveTextContent('approved')
+  expect(row).toHaveTextContent('Confirmed')
 })
 
 it('refreshes the affected reservation after a stale version without resubmitting', async () => {
@@ -70,4 +70,13 @@ it('refreshes the affected reservation after a stale version without resubmittin
   await user.click(screen.getByRole('button', { name: 'Reload' }))
   expect(await screen.findByRole('button', { name: 'Approve Choir practice' })).toBeEnabled()
   expect(operationsApi.getResourceReservation).toHaveBeenCalledTimes(1)
+})
+
+it('shows an already confirmed booking without staff approval actions', async () => {
+  const [prior] = await operationsApi.listResourceReservations()
+  operationsApi.listResourceReservations.mockResolvedValue([{ ...prior, status: 'approved', purpose: 'Van booking' }])
+  render(<ReservationListPage />)
+  const row = await screen.findByRole('row', { name: /Van booking/ })
+  expect(within(row).getByText('Confirmed')).toBeInTheDocument()
+  expect(within(row).queryByRole('button', { name: /Approve|Reject/ })).not.toBeInTheDocument()
 })
