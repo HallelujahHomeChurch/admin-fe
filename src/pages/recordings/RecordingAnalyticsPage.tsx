@@ -1,7 +1,7 @@
 import {Button} from '@hallelujahhomechurch/ui'
 import {AccountSessionError} from '@hallelujahhomechurch/account-client'
 import type {RecordingAnalyticsQuery, RecordingAnalyticsReport} from '@hallelujahhomechurch/hhc-web-client'
-import {useEffect, useMemo, useState, type FormEvent} from 'react'
+import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react'
 import {Link, useSearchParams} from 'react-router-dom'
 import {useAuth, type CmsApiClient} from '../../auth/auth-context'
 import {hasPermission} from '../../lib/access-control'
@@ -25,21 +25,26 @@ export function RecordingAnalyticsPage() {
   const query = useMemo(() => readAnalyticsQuery(search), [search])
   const canonical = query ? analyticsSearch(query).toString() : null
   const allowed = hasPermission(profile, 'cms:recordings:read')
+  const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
     if (allowed && canonical !== null && canonical !== search) setSearchParams(canonical, {replace: true})
   }, [allowed, canonical, search, setSearchParams])
 
   const changeQuery = (next: RecordingAnalyticsQuery) => setSearchParams(analyticsSearch(next))
+  const changePage = (next: RecordingAnalyticsQuery) => {
+    heading.current?.focus()
+    changeQuery(next)
+  }
   return (
     <RecordingNavigation>
       <section className="recording-analytics" aria-labelledby="recording-analytics-title">
-        <h1 id="recording-analytics-title">{labels.title}</h1>
+        <h1 id="recording-analytics-title" ref={heading} tabIndex={-1}>{labels.title}</h1>
         {allowed ? <>
           <AnalyticsFilters key={canonical ?? search} query={query} onChange={changeQuery} labels={labels} />
           {query === null ? <p role="alert">{labels.invalidQuery}</p> :
             canonical !== search ? <p role="status">{messages.loading}</p> :
-              <AnalyticsResults key={`${profile?.id}:${canonical}`} query={query} onChange={changeQuery} api={cmsApi} labels={labels} />}
+              <AnalyticsResults key={`${profile?.id}:${canonical}`} query={query} onChange={changePage} api={cmsApi} labels={labels} />}
           <details className="recording-analytics__scope">
             <summary>{labels.scopeTitle}</summary>
             <p>{labels.scope}</p>

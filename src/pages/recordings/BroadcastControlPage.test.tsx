@@ -84,6 +84,14 @@ it.each(['archived', 'transition'])('preserves report filters through the %s rec
  await screen.findByText('Recording settings')
  expect(router.state.location.search).toBe(`?${report}`)
 })
+it('keeps the valid report return when the broadcast detail is unavailable', async () => {
+ api.getStudioBroadcast.mockRejectedValue(new CmsApiError(404,'broadcast_not_found','Missing'))
+ const report = new URLSearchParams({analytics:'origin=live&date=unknown'})
+ show(`/content/broadcasts/r1?${report}`)
+ expect(await screen.findByRole('alert')).toBeInTheDocument()
+ expect(screen.getByRole('link',{name:'Back to media analytics'}))
+  .toHaveAttribute('href','/content/recordings/analytics?origin=live&date=unknown')
+})
 it('keeps interruption and archive attention visible when diagnostics are collapsed',async()=>{
  api.getBroadcast.mockResolvedValue({...view,phase:'live',health:{...view.health,state:'interrupted'},archive:{state:'failed',reason:'archive_failure'}})
  show();await screen.findByDisplayValue('Sunday worship')

@@ -1,6 +1,6 @@
 import {Tabs} from '@hallelujahhomechurch/ui'
 import type {ReactNode} from 'react'
-import {useLocation,useNavigate} from 'react-router-dom'
+import {matchPath,useLocation,useNavigate} from 'react-router-dom'
 import {useLocale} from '../../preferences/locale-context'
 import {recordingAnalyticsPath} from './recording-analytics-query'
 
@@ -13,7 +13,7 @@ export function RecordingNavigation({children, actions}: {children: ReactNode; a
     {id: '/content/broadcasts', label: locale === 'en' ? 'Live' : '直播'},
     {id: recordingAnalyticsPath, label: messages.recordingAnalytics},
   ]
-  const selected = tabs.find(tab => tab.id === pathname)?.id ?? '/content/recordings'
+  const selected = tabs.find(tab => matchPath(tab.id, pathname))?.id ?? '/content/recordings'
   return (
     <div className={actions ? 'recording-library' : 'recording-library recording-library--no-actions'}>
       {actions ? <div className="recording-library-actions">{actions}</div> : null}

@@ -44,6 +44,7 @@ describe('recording analytics', () => {
     fireEvent.click(screen.getByRole('button', {name: 'Next page'}))
     const expired = await screen.findByRole('link', {name: /Expired replay/})
     expect(router.state.location.search).toContain('cursor=')
+    expect(screen.getByRole('heading', {name: 'Media analytics'})).toHaveFocus()
     expect(expired).toHaveAttribute('href', expect.stringContaining('analytics='))
     expect(screen.getByText(/No measurement yet/)).toBeInTheDocument()
     expect(screen.getAllByRole('definition').map(value => value.textContent)).toEqual(firstSummary)

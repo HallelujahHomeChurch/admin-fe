@@ -125,7 +125,11 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  useEffect(()=>{if(redirectCompleted&&!dirty&&!busy)navigate(recordingHref,{replace:true})},[redirectCompleted,dirty,busy,navigate,recordingHref])
  if(redirectCompleted&&!dirty&&!busy)return <p role="status">{t.loading}</p>
  const nextAction=directAction&&canPublish?<Button variant="secondary" isDisabled={navigationBusy||Boolean(busy)||dirty||directAction.disabled||readError&&!directAction.openExisting} onPress={directAction.prepare}>{directAction.label}</Button>:null
- if(!broadcast)return <section className="page-stack"><h1>{t.title}</h1><p role={readError?'alert':'status'}>{readError?t.readError:t.loading}</p>{readError?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}{directAction?.openExisting?nextAction:null}</section>
+ if(!broadcast)return <section className="page-stack">
+  {analyticsReturn?<Link className="studio-back" to={analyticsReturn}><ArrowLeft size={18} aria-hidden="true"/>{reportLabels.back}</Link>:null}
+  <h1>{t.title}</h1><p role={readError?'alert':'status'}>{readError?t.readError:t.loading}</p>
+  {readError?<Button onPress={()=>setReload(v=>v+1)}>{t.reload}</Button>:null}{directAction?.openExisting?nextAction:null}
+ </section>
  const immediateAutoStart=studio?.mode==='direct'||!broadcast.scheduledAt&&broadcast.policy.autoStart
  const terminal=['cancelled','failed','archived'].includes(broadcast.phase),controlsDisabled=navigationBusy||Boolean(busy)||conflict||terminal,metadataDisabled=navigationBusy||Boolean(busy)||conflict||['cancelled','failed'].includes(broadcast.phase),disabled=!canWrite||metadataDisabled||broadcast.announced&&!canPublish
  const publicationMessage=new Map([['auto_publish_disabled',t.publicationDisabled],['auto_publish_cancelled',t.publicationCancelled],['auto_publish_blocked',t.publicationBlocked],['auto_publish_retrying',t.publicationRetrying]]).get(broadcast.archive.reason??'')

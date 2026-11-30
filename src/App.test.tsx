@@ -84,7 +84,7 @@ describe('App', () => {
     vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({id: 'reader', email: 'reader@example.test', permissions: ['cms:recordings:read']})
     const list = vi.spyOn(MockCmsApi.prototype, 'listAdminRecordingAnalytics')
     const detail = vi.spyOn(MockCmsApi.prototype, 'getAdminRecordingMetrics')
-    window.history.pushState({}, '', '/content/recordings/analytics?origin=live&date=unknown')
+    window.history.pushState({}, '', '/content/recordings/analytics/?origin=live&date=unknown')
     render(<App config={{mockApi: true}} />)
     expect(await screen.findByRole('heading', {name: 'Media analytics'}, {timeout: 4_000})).toBeInTheDocument()
     expect(await screen.findByRole('link', {name: /Historical broadcast/})).toBeInTheDocument()
