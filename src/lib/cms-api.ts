@@ -38,6 +38,7 @@ import {
   type MemberRecording,
   type AdminRecording,
   type RecordingProcessingProgress,
+  type RecordingAnalyticsQuery,
   type RecordingCoverList,
   type RecordingCoverSelection,
   type RecordingCoverSelectionResult,
@@ -279,6 +280,9 @@ export class CmsApi {
   getBroadcastCapabilities(signal?:AbortSignal) {return this.client.getBroadcastCapabilities(signal)}
   listBroadcasts(options:Parameters<HhcWebClient['listBroadcasts']>[0]={}) {return this.client.listBroadcasts(options)}
   getAdminRecordingMetrics(id:string,signal?:AbortSignal) {return this.client.getAdminRecordingMetrics(id,signal)}
+  listAdminRecordingAnalytics(query: RecordingAnalyticsQuery, signal?: AbortSignal) {
+    return this.client.listAdminRecordingAnalytics(query, signal)
+  }
   listRecordingModeration(id:string,options:Parameters<HhcWebClient['listRecordingModeration']>[1]={}) {return this.client.listRecordingModeration(id,options)}
   moderateRecordingComments(id:string,input:Parameters<HhcWebClient['moderateRecordingComments']>[1],signal?:AbortSignal) {return this.client.moderateRecordingComments(id,input,signal)}
   assignStudioSource(id:string,input:Parameters<HhcWebClient['assignStudioSource']>[1],signal?:AbortSignal) {return this.client.assignStudioSource(id,input,signal)}
