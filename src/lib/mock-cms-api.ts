@@ -37,7 +37,7 @@ import type {
   CampaignTranslationTargetLocale,
   NotificationSummary,
 } from './cms-api'
-import type { AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
+import type { ApprovalMode, AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
@@ -273,7 +273,7 @@ export class MockCmsApi {
   async listChurchUnits(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return churchUnits.filter((item) => params.includeArchived || item.status !== 'archived').map(projectUnitPolicy) }
   async getChurchUnit(id: string) { return projectUnitPolicy(findChurchUnit(id)) }
   async getChurchUnitDependencies(): Promise<OrgUnitDependencies> { return { children: { active: 0, total: 0 }, churchMemberships: { active: 0, total: 0 }, affiliations: { active: 0, total: 0 }, responsibilities: { active: 0, total: 0 }, scopedGrants: { active: 0, total: 0 }, meetings: { active: 0, total: 0 }, resources: { active: 0, total: 0 }, transfers: { active: 0, total: 0 }, canArchive: true, canDelete: true } }
-  async getOperationOptions(_domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived')) } }
+  async getOperationOptions(domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived' && (domain !== 'meetings' || item.kind === 'venue'))) } }
   async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), inheritsGrantableEntitlements: Boolean(input.parentId && !input.grantableEntitlementCodes), grantableEntitlementCodes: input.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: input.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: crypto.randomUUID(), status: 'active', version: 1, updatedAt: new Date().toISOString() }; churchUnits.push(item); return projectUnitPolicy(item) }
   async updateChurchUnit(id: string, version: number, input: ChurchUnitInput) { const item = findChurchUnit(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { ...(input.grantableEntitlementCodes ? {inheritsGrantableEntitlements:false} : {}), version: item.version + 1, updatedAt: new Date().toISOString() }); return projectUnitPolicy(item) }
   async deleteChurchUnit(id: string, version: number) { const item = findChurchUnit(id); requireVersion(item, version); churchUnits = churchUnits.filter((unit) => unit.id !== id) }
@@ -303,10 +303,11 @@ export class MockCmsApi {
   async getResourceReservationSettings(resourceId: string): Promise<ReservationSettings> {
     return structuredClone(mockResourceSettings(findMockOperationItem(operationsResources, resourceId)))
   }
-  async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean): Promise<ReservationSettings> {
+  async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean, approvalMode?: ApprovalMode): Promise<ReservationSettings> {
     const resource = findMockOperationItem(operationsResources, resourceId)
-    requireOperationVersion(mockResourceSettings(resource), version)
-    const next = { resourceId, enabled, version: version + 1 }
+    const previous = mockResourceSettings(resource)
+    requireOperationVersion(previous, version)
+    const next = { resourceId, enabled, approvalMode: approvalMode ?? previous.approvalMode, version: version + 1 }
     reservationSettings.set(resourceId, next)
     resource.reservationEnabled = enabled
     return structuredClone(next)
@@ -725,7 +726,7 @@ function findMockOperationItem<T extends { id: string }>(items: readonly T[], id
   return item
 }
 function mockResourceSettings(resource: OperationsResource): ReservationSettings {
-  return reservationSettings.get(resource.id) ?? { resourceId: resource.id, enabled: resource.reservationEnabled ?? false, version: 1 }
+  return reservationSettings.get(resource.id) ?? { resourceId: resource.id, enabled: resource.reservationEnabled ?? false, approvalMode: 'manual', version: 1 }
 }
 function requireOperationVersion(item: { version: number }, version: number) {
   if (item.version !== version) throw new OperationsApiError(412, 'version_mismatch')

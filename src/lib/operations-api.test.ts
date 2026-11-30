@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { createOperationsClient } from '@hallelujahhomechurch/operations-client'
+
 import { OperationsApi } from './operations-api'
 
 function result<T>(data: T, status = 200) {
@@ -7,6 +9,28 @@ function result<T>(data: T, status = 200) {
 }
 
 describe('OperationsApi', () => {
+  it('serializes a vehicle and versioned policy using the published authenticated client', async () => {
+    const requests: Request[] = []
+    const api = new OperationsApi(createOperationsClient({
+      baseUrl: 'https://test.invalid',
+      getAccessToken: async () => 'test-token',
+      refreshAfterUnauthorized: async () => null,
+      fetcher: async (input) => {
+        requests.push(new Request(input))
+        return Response.json({ id: 'resource-1' })
+      },
+    }))
+    await api.createOperationsResource({ key: 'van', name: 'Van', kind: 'vehicle', churchUnitId: 'church', timezone: 'Asia/Taipei', visibility: 'internal' }, 'request-key')
+    await api.updateResourceReservationSettings('resource-1', 2, true, 'automatic')
+    await api.updateResourceReservationSettings('resource-1', 3, false)
+    expect(requests.map((request) => request.method)).toEqual(['POST', 'PUT', 'PUT'])
+    expect(await requests[0].json()).toMatchObject({ kind: 'vehicle' })
+    expect(requests[0].headers.get('Idempotency-Key')).toBe('request-key')
+    expect(await requests[1].json()).toEqual({ enabled: true, approvalMode: 'automatic' })
+    expect(requests[1].headers.get('If-Match')).toBe('"2"')
+    expect(await requests[2].json()).toEqual({ enabled: false })
+  })
+
   it('uses the typed archived filter and quoted optimistic version', async () => {
     const raw = {
       GET: vi.fn().mockReturnValue(result([])),

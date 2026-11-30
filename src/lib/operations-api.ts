@@ -12,9 +12,11 @@ export type ChurchUnit = Schemas['OrgUnit'] & { updatedAt?: string }
 export type ChurchUnitInput = Schemas['OrgUnitInput']
 export type OrgUnitBatchInput = Schemas['OrgUnitBatchInput']
 export type OrgUnitDependencies = Schemas['OrgUnitDependencies']
-export type OperationsResource = Schemas['Resource']
-export type OperationsResourceInput = Schemas['ResourceInput']
-export type OperationOptions = Schemas['OperationOptions']
+// Extend the published client until its generated resource schema includes vehicles.
+type ResourceKind = Schemas['ResourceInput']['kind'] | 'vehicle'
+export type OperationsResource = Omit<Schemas['Resource'], 'kind'> & { kind: ResourceKind }
+export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'kind'> & { kind: ResourceKind }
+export type OperationOptions = Omit<Schemas['OperationOptions'], 'resources'> & { resources: OperationsResource[] }
 export type AccountReference = Schemas['AccountReference']
 export type Member = Schemas['Member']
 export type MemberView = Schemas['MemberView'] & { isResponsible?: boolean }
@@ -36,7 +38,8 @@ export type OrgRoleAssignmentInput = Schemas['OrgRoleInput']
 export type MembershipTransfer = Schemas['MembershipTransfer']
 export type MembershipTransferInput = Schemas['MembershipTransferInput']
 export type ResourceReservation = Schemas['ResourceReservation']
-export type ReservationSettings = Schemas['ReservationSettings']
+export type ApprovalMode = 'manual' | 'automatic'
+export type ReservationSettings = Schemas['ReservationSettings'] & { approvalMode?: ApprovalMode }
 export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock']
 export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput']
 export type Meeting = Schemas['Meeting']
@@ -163,7 +166,7 @@ export class OperationsApi {
 
   createOperationsResource(input: OperationsResourceInput, key: string) {
     return unwrap<OperationsResource>(this.client.raw.POST('/api/admin/operations/resources', {
-      params: { header: { 'Idempotency-Key': key } }, body: input,
+      params: { header: { 'Idempotency-Key': key } }, body: input as Schemas['ResourceInput'],
     }))
   }
 
@@ -175,7 +178,7 @@ export class OperationsApi {
 
   updateOperationsResource(id: string, version: number, input: OperationsResourceInput) {
     return unwrap<OperationsResource>(this.client.raw.PUT('/api/admin/operations/resources/{id}', {
-      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: input,
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: input as Schemas['ResourceInput'],
     }))
   }
 
@@ -418,9 +421,10 @@ export class OperationsApi {
     }))
   }
 
-  updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean) {
+  updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean, approvalMode?: ApprovalMode) {
+    const body = approvalMode === undefined ? { enabled } : { enabled, approvalMode }
     return unwrap<ReservationSettings>(this.client.raw.PUT('/api/admin/operations/resources/{resourceId}/reservation-settings', {
-      params: { path: { resourceId }, header: { 'If-Match': versionHeader(version) } }, body: { enabled },
+      params: { path: { resourceId }, header: { 'If-Match': versionHeader(version) } }, body,
     }))
   }
 

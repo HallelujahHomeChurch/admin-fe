@@ -4,22 +4,22 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
-import { operationFailure, type ChurchUnit, type OperationsResource, type ReservationSettings, type ResourceMaintenanceBlock } from '../../lib/operations-api'
+import { operationFailure, type ApprovalMode, type ChurchUnit, type OperationsResource, type ReservationSettings, type ResourceMaintenanceBlock } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 import { OperationNotice, type OperationFeedback } from './operation-feedback'
 
 const copy = {
-  'zh-Hant': { title: '資源', description: '管理會堂、教室等可預約場地，以及開放預約與維護時段。', add: '新增資源', create: '建立資源', cancel: '取消', key: '識別碼', name: '名稱', unit: '組織單位', timezone: '時區', visibility: '可見範圍', public: '公開', internal: '內部', status: '狀態', reservations: '預約', enabled: '已開啟', disabled: '未開啟', configure: '設定', close: '關閉', reservationEnabled: '開放預約', maintenance: '維護時段', maintenanceReason: '維護原因', maintenanceStarts: '維護開始', maintenanceEnds: '維護結束', addMaintenance: '新增維護時段', actions: '操作', empty: '尚無資源', error: '無法載入資源。' },
-  'zh-Hans': { title: '资源', description: '管理会堂、教室等可预约场地，以及开放预约与维护时段。', add: '新增资源', create: '建立资源', cancel: '取消', key: '识别码', name: '名称', unit: '组织单位', timezone: '时区', visibility: '可见范围', public: '公开', internal: '内部', status: '状态', reservations: '预约', enabled: '已开启', disabled: '未开启', configure: '设置', close: '关闭', reservationEnabled: '开放预约', maintenance: '维护时段', maintenanceReason: '维护原因', maintenanceStarts: '维护开始', maintenanceEnds: '维护结束', addMaintenance: '新增维护时段', actions: '操作', empty: '尚无资源', error: '无法加载资源。' },
-  en: { title: 'Resources', description: 'Manage reservable venues, reservation availability, and maintenance windows.', add: 'Add resource', create: 'Create resource', cancel: 'Cancel', key: 'Key', name: 'Name', unit: 'Organization unit', timezone: 'Timezone', visibility: 'Visibility', public: 'Public', internal: 'Internal', status: 'Status', reservations: 'Reservations', enabled: 'Enabled', disabled: 'Disabled', configure: 'Configure', close: 'Close', reservationEnabled: 'Reservations enabled', maintenance: 'Maintenance', maintenanceReason: 'Maintenance reason', maintenanceStarts: 'Maintenance starts', maintenanceEnds: 'Maintenance ends', addMaintenance: 'Add maintenance', actions: 'Actions', empty: 'No resources yet.', error: 'Resources could not be loaded.' },
-  ja: { title: 'リソース', description: '予約可能な会場、予約可否、メンテナンス時間を管理します。', add: 'リソースを追加', create: 'リソースを作成', cancel: 'キャンセル', key: 'キー', name: '名前', unit: '組織単位', timezone: 'タイムゾーン', visibility: '公開範囲', public: '公開', internal: '内部', status: '状態', reservations: '予約', enabled: '有効', disabled: '無効', configure: '設定', close: '閉じる', reservationEnabled: '予約を有効化', maintenance: 'メンテナンス', maintenanceReason: '理由', maintenanceStarts: '開始', maintenanceEnds: '終了', addMaintenance: 'メンテナンスを追加', actions: '操作', empty: 'リソースはありません。', error: 'リソースを読み込めません。' },
-  ko: { title: '리소스', description: '예약 가능한 장소, 예약 여부, 유지보수 시간을 관리합니다.', add: '리소스 추가', create: '리소스 만들기', cancel: '취소', key: '키', name: '이름', unit: '조직 단위', timezone: '시간대', visibility: '공개 범위', public: '공개', internal: '내부', status: '상태', reservations: '예약', enabled: '사용', disabled: '사용 안 함', configure: '설정', close: '닫기', reservationEnabled: '예약 사용', maintenance: '유지보수', maintenanceReason: '유지보수 사유', maintenanceStarts: '시작', maintenanceEnds: '종료', addMaintenance: '유지보수 추가', actions: '작업', empty: '리소스가 없습니다.', error: '리소스를 불러올 수 없습니다.' },
+  'zh-Hant': { kind: '資源類型', venue: '場地', vehicle: '車輛', approval: '預約審核方式', manual: '由同工審核', automatic: '有空檔即成立', savePolicy: '儲存審核方式', title: '資源', description: '管理場地與車輛，設定預約方式與維護時段。', add: '新增資源', create: '建立資源', cancel: '取消', key: '識別碼', name: '名稱', unit: '組織單位', timezone: '時區', visibility: '可見範圍', public: '公開', internal: '內部', status: '狀態', reservations: '預約', enabled: '已開啟', disabled: '未開啟', configure: '設定', close: '關閉', reservationEnabled: '開放預約', maintenance: '維護時段', maintenanceReason: '維護原因', maintenanceStarts: '維護開始', maintenanceEnds: '維護結束', addMaintenance: '新增維護時段', actions: '操作', empty: '尚無資源', error: '無法載入資源。' },
+  'zh-Hans': { kind: '资源类型', venue: '场地', vehicle: '车辆', approval: '预约审核方式', manual: '由同工审核', automatic: '有空档即成立', savePolicy: '保存审核方式', title: '资源', description: '管理场地与车辆，设置预约方式与维护时段。', add: '新增资源', create: '建立资源', cancel: '取消', key: '识别码', name: '名称', unit: '组织单位', timezone: '时区', visibility: '可见范围', public: '公开', internal: '内部', status: '状态', reservations: '预约', enabled: '已开启', disabled: '未开启', configure: '设置', close: '关闭', reservationEnabled: '开放预约', maintenance: '维护时段', maintenanceReason: '维护原因', maintenanceStarts: '维护开始', maintenanceEnds: '维护结束', addMaintenance: '新增维护时段', actions: '操作', empty: '尚无资源', error: '无法加载资源。' },
+  en: { kind: 'Resource type', venue: 'Venue', vehicle: 'Vehicle', approval: 'Approval policy', manual: 'Staff review', automatic: 'Confirm when available', savePolicy: 'Save approval policy', title: 'Resources', description: 'Manage venues, vehicles, booking policies, and maintenance windows.', add: 'Add resource', create: 'Create resource', cancel: 'Cancel', key: 'Key', name: 'Name', unit: 'Organization unit', timezone: 'Timezone', visibility: 'Visibility', public: 'Public', internal: 'Internal', status: 'Status', reservations: 'Reservations', enabled: 'Enabled', disabled: 'Disabled', configure: 'Configure', close: 'Close', reservationEnabled: 'Reservations enabled', maintenance: 'Maintenance', maintenanceReason: 'Maintenance reason', maintenanceStarts: 'Maintenance starts', maintenanceEnds: 'Maintenance ends', addMaintenance: 'Add maintenance', actions: 'Actions', empty: 'No resources yet.', error: 'Resources could not be loaded.' },
+  ja: { kind: 'リソースの種類', venue: '会場', vehicle: '車両', approval: '予約の承認方法', manual: '担当者が審査', automatic: '空きがあれば確定', savePolicy: '承認方法を保存', title: 'リソース', description: '会場と車両の予約方法やメンテナンス時間を管理します。', add: 'リソースを追加', create: 'リソースを作成', cancel: 'キャンセル', key: 'キー', name: '名前', unit: '組織単位', timezone: 'タイムゾーン', visibility: '公開範囲', public: '公開', internal: '内部', status: '状態', reservations: '予約', enabled: '有効', disabled: '無効', configure: '設定', close: '閉じる', reservationEnabled: '予約を有効化', maintenance: 'メンテナンス', maintenanceReason: '理由', maintenanceStarts: '開始', maintenanceEnds: '終了', addMaintenance: 'メンテナンスを追加', actions: '操作', empty: 'リソースはありません。', error: 'リソースを読み込めません。' },
+  ko: { kind: '리소스 유형', venue: '장소', vehicle: '차량', approval: '예약 승인 방식', manual: '담당자 검토', automatic: '빈 시간대 즉시 확정', savePolicy: '승인 방식 저장', title: '리소스', description: '장소와 차량의 예약 방식 및 유지보수 시간을 관리합니다.', add: '리소스 추가', create: '리소스 만들기', cancel: '취소', key: '키', name: '이름', unit: '조직 단위', timezone: '시간대', visibility: '공개 범위', public: '공개', internal: '내부', status: '상태', reservations: '예약', enabled: '사용', disabled: '사용 안 함', configure: '설정', close: '닫기', reservationEnabled: '예약 사용', maintenance: '유지보수', maintenanceReason: '유지보수 사유', maintenanceStarts: '시작', maintenanceEnds: '종료', addMaintenance: '유지보수 추가', actions: '작업', empty: '리소스가 없습니다.', error: '리소스를 불러올 수 없습니다.' },
 } as const
 
 const emptyMaintenance = { reason: '', startsAt: '', endsAt: '' }
-const emptyResource = { key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', visibility: 'internal' as 'public' | 'internal' }
+const emptyResource = { key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', kind: 'venue' as OperationsResource['kind'], visibility: 'internal' as 'public' | 'internal' }
 
 function requestKey(previous: { payload: string; key: string } | null, input: unknown) {
   const payload = JSON.stringify(input)
@@ -37,6 +37,7 @@ export function ResourceListPage() {
   const [error, setError] = useState(false)
   const [selected, setSelected] = useState<OperationsResource | null>(null)
   const [settings, setSettings] = useState<ReservationSettings | null>(null)
+  const [policyDraft, setPolicyDraft] = useState<ApprovalMode | null>(null)
   const [maintenance, setMaintenance] = useState<ResourceMaintenanceBlock[]>([])
   const [maintenanceDraft, setMaintenanceDraft] = useState(emptyMaintenance)
   const [draft, setDraft] = useState(emptyResource)
@@ -47,12 +48,13 @@ export function ResourceListPage() {
   const resourceSaving = useRef(false)
   const createKey = useRef<{ payload: string; key: string } | null>(null)
   const maintenanceKey = useRef<{ payload: string; key: string } | null>(null)
-  const resourceDirty = creating && (draft.key !== '' || draft.name !== '' || draft.churchUnitId !== '' || draft.timezone !== 'Asia/Taipei' || draft.visibility !== 'internal')
+  const resourceDirty = creating && (draft.key !== '' || draft.name !== '' || draft.churchUnitId !== '' || draft.timezone !== 'Asia/Taipei' || draft.visibility !== 'internal' || draft.kind !== 'venue')
   const maintenanceDirty = Boolean(selected && (maintenanceDraft.reason || maintenanceDraft.startsAt || maintenanceDraft.endsAt))
+  const configurationDirty = maintenanceDirty || Boolean(policyDraft && policyDraft !== settings?.approvalMode)
   const creatingPending = createFeedback === 'pending'
   const configurationPending = configurationFeedback === 'pending'
   const configurationUnavailable = configurationPending || configurationFeedback === 'stale' || configurationFeedback === 'reloadFailed'
-  const unsaved = useUnsavedChanges(resourceDirty || maintenanceDirty, creatingPending || configurationPending)
+  const unsaved = useUnsavedChanges(resourceDirty || configurationDirty, creatingPending || configurationPending)
   const [sort, setSort] = useState<{ key: 'name' | 'unit' | 'timezone' | 'visibility' | 'reservations' | 'status'; direction: SortDirection } | null>(null)
   const canWrite = hasPermission(profile, 'operations:resources:write') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'resource_manager')
 
@@ -72,7 +74,7 @@ export function ResourceListPage() {
       setSelected(null)
       setMaintenanceDraft(emptyMaintenance)
       maintenanceKey.current = null
-    }, maintenanceDirty)
+    }, configurationDirty)
   }
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -102,7 +104,7 @@ export function ResourceListPage() {
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!canWrite || resourceSaving.current || !draft.key.trim() || !draft.name.trim() || !draft.churchUnitId) return
-    const input = { ...draft, key: draft.key.trim(), name: draft.name.trim(), kind: 'venue' as const }
+    const input = { ...draft, key: draft.key.trim(), name: draft.name.trim() }
     createKey.current = requestKey(createKey.current, input)
     resourceSaving.current = true
     setCreateFeedback('pending')
@@ -125,6 +127,7 @@ export function ResourceListPage() {
     const request = new AbortController()
     configurationRequest.current = request
     setSettings(null)
+    setPolicyDraft(null)
     setMaintenance([])
     setConfigurationFeedback('loading')
     try {
@@ -163,12 +166,13 @@ export function ResourceListPage() {
     }
   }
 
-  async function toggleReservations() {
+  async function saveSettings(enabled: boolean, ...policy: [] | [ApprovalMode]) {
     if (!selected || !settings) return
     await updateConfiguration(async (signal) => {
-      const next = await operationsApi.updateResourceReservationSettings(selected.id, settings.version, !settings.enabled)
+      const next = await operationsApi.updateResourceReservationSettings(selected.id, settings.version, enabled, ...policy)
       if (signal.aborted) return
       setSettings(next)
+      if (policy.length) setPolicyDraft(null)
       setResources((current) => current.map((resource) => resource.id === selected.id ? { ...resource, reservationEnabled: next.enabled } : resource))
     })
   }
@@ -210,6 +214,9 @@ export function ResourceListPage() {
     {creating ? <form className="operations-form-grid" onSubmit={(event) => void submit(event)}>
       <label className="operations-field">{labels.key}<input aria-label={labels.key} value={draft.key} disabled={creatingPending} onChange={(event) => setDraft({ ...draft, key: event.target.value })} /></label>
       <label className="operations-field">{labels.name}<input aria-label={labels.name} value={draft.name} disabled={creatingPending} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+      <fieldset disabled={creatingPending}><legend>{labels.kind}</legend>
+        {(['venue', 'vehicle'] as const).map((kind) => <label key={kind}><input name="resource-kind" type="radio" value={kind} checked={draft.kind === kind} onChange={() => setDraft({ ...draft, kind })} /> {labels[kind]}</label>)}
+      </fieldset>
       <Select isDisabled={creatingPending} label={labels.unit} items={[{ id: '', label: '—' }, ...units.filter((unit) => unit.status === 'active').map((unit) => ({ id: unit.id, label: unit.name }))]} selectedKey={draft.churchUnitId} onSelectionChange={(churchUnitId) => setDraft({ ...draft, churchUnitId: String(churchUnitId) })} />
       <label className="operations-field">{labels.timezone}<input aria-label={labels.timezone} value={draft.timezone} disabled={creatingPending} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })} /></label>
       <Select isDisabled={creatingPending} label={labels.visibility} items={[{ id: 'internal', label: labels.internal }, { id: 'public', label: labels.public }]} selectedKey={draft.visibility} onSelectionChange={(visibility) => setDraft({ ...draft, visibility: visibility as 'public' | 'internal' })} />
@@ -218,7 +225,7 @@ export function ResourceListPage() {
     </form> : null}
     {error ? <p role="alert">{labels.error}</p> : null}
     <DataTableFrame><table className="data-table"><thead><tr>{header('name', labels.name)}{header('unit', labels.unit)}{header('timezone', labels.timezone)}{header('visibility', labels.visibility)}{header('reservations', labels.reservations)}{header('status', labels.status)}<th data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-      {visibleResources.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong></td><td>{unitNames.get(resource.churchUnitId) ?? resource.churchUnitId}</td><td>{resource.timezone}</td><td>{labels[resource.visibility]}</td><td>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td><td><StatusBadge tone={resource.status === 'active' ? 'success' : 'neutral'}>{resource.status}</StatusBadge></td><td>{canWrite ? <Button size="sm" variant="outline" onPress={() => unsaved.confirmDiscard(() => configure(resource), maintenanceDirty)}>{labels.configure} {resource.name}</Button> : null}</td></tr>)}
+      {visibleResources.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong></td><td>{unitNames.get(resource.churchUnitId) ?? resource.churchUnitId}</td><td>{resource.timezone}</td><td>{labels[resource.visibility]}</td><td>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td><td><StatusBadge tone={resource.status === 'active' ? 'success' : 'neutral'}>{resource.status}</StatusBadge></td><td>{canWrite ? <Button size="sm" variant="outline" onPress={() => unsaved.confirmDiscard(() => configure(resource), configurationDirty)}>{labels.configure} {resource.name}</Button> : null}</td></tr>)}
       {!resources.length ? <tr><td colSpan={7}>{labels.empty}</td></tr> : null}
     </tbody></table></DataTableFrame>
     {selected ? <Modal isOpen onOpenChange={(open) => { if (!open) closeConfiguration() }}>
@@ -231,7 +238,16 @@ export function ResourceListPage() {
             </Modal.Header>
             <OperationNotice state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />
             {settings ? <Modal.Body className="operations-resource-settings-body">
-                <label><input type="checkbox" checked={settings.enabled} disabled={configurationUnavailable} onChange={() => void toggleReservations()} /> {labels.reservationEnabled}</label>
+                <label><input type="checkbox" checked={settings.enabled} disabled={configurationUnavailable} onChange={() => void saveSettings(!settings.enabled)} /> {labels.reservationEnabled}</label>
+                {settings.approvalMode && <form onSubmit={(event) => {
+                  event.preventDefault()
+                  if (policyDraft && policyDraft !== settings.approvalMode) void saveSettings(settings.enabled, policyDraft)
+                }}>
+                  <fieldset disabled={configurationUnavailable}><legend>{labels.approval}</legend>
+                    {(['manual', 'automatic'] as const).map((mode) => <label key={mode}><input type="radio" name="approval-mode" value={mode} checked={(policyDraft ?? settings.approvalMode) === mode} onChange={() => setPolicyDraft(mode)} /> {labels[mode]}</label>)}
+                  </fieldset>
+                  <Button type="submit" isDisabled={configurationUnavailable || !policyDraft || policyDraft === settings.approvalMode}>{labels.savePolicy}</Button>
+                </form>}
                 <h3>{labels.maintenance}</h3>
                 <form className="operations-form-grid" onSubmit={(event) => void addMaintenance(event)}>
                   <label className="operations-field">{labels.maintenanceReason}<input required value={maintenanceDraft.reason} disabled={configurationUnavailable} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, reason: event.target.value })} /></label>

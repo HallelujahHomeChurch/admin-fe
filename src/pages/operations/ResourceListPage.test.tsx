@@ -181,3 +181,26 @@ it('keeps cancellation feedback outside the scrollable list after a bottom-row a
   expect(saved.closest('.operations-resource-settings-body')).toBeNull()
   expect(within(room).queryByRole('button', { name: 'Cancel Last maintenance window' })).not.toBeInTheDocument()
 })
+
+it('configures instant booking separately from opening reservations', async () => {
+  operationsApi.getResourceReservationSettings.mockResolvedValue({ resourceId: 'resource-1', enabled: true, approvalMode: 'manual', version: 2 })
+  operationsApi.updateResourceReservationSettings.mockResolvedValue({ resourceId: 'resource-1', enabled: true, approvalMode: 'automatic', version: 3 })
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
+  await userEvent.click(await screen.findByRole('radio', { name: 'Confirm when available' }))
+  expect(operationsApi.updateResourceReservationSettings).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Save approval policy' }))
+  await waitFor(() => expect(operationsApi.updateResourceReservationSettings).toHaveBeenCalledWith('resource-1', 2, true, 'automatic'))
+})
+
+it('creates a vehicle as a vehicle', async () => {
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Add resource' }))
+  await userEvent.click(screen.getByRole('radio', { name: 'Vehicle' }))
+  await userEvent.type(screen.getByLabelText('Key'), 'gospel-van')
+  await userEvent.type(screen.getByLabelText('Name'), 'Gospel van')
+  await userEvent.click(screen.getByLabelText('Organization unit'))
+  await userEvent.click(await screen.findByRole('option', { name: 'Main Church' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Create resource' }))
+  await waitFor(() => expect(operationsApi.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ kind: 'vehicle' }), expect.any(String)))
+})
