@@ -278,16 +278,57 @@ it.each([null,'signal_grace'])('shows a pending direct public end instead of sta
  expect(screen.queryByRole('dialog',{name:'Stream ended'})).toBeNull()
  expect(api.endBroadcast).not.toHaveBeenCalled()
 })
-it('scheduled start lives after share in the global header',async()=>{
- const target=document.createElement('div');target.id='studio-header-actions';document.body.append(target)
- try {
- api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'preview'},mode:'scheduled',sourceId:'s1'})
- show();await screen.findByRole('button',{name:'Edit'})
- expect(within(target).getByRole('button',{name:'Start broadcast'})).toBeInTheDocument()
- const buttons=within(target).getAllByRole('button');expect(buttons[0]).toHaveAttribute('aria-label','Share')
- } finally {target.remove()}
+it('keeps the title, phase, share and scheduled start together in the room toolbar',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:view,mode:'scheduled',sourceId:'s1'})
+ show()
+ const toolbar=await screen.findByRole('region',{name:'Broadcast actions'})
+ expect(within(toolbar).getByRole('heading',{level:1,name:'Sunday worship'})).toBeVisible()
+ expect(within(toolbar).getByText('Scheduled stream')).toBeVisible()
+ expect(within(toolbar).getByText('Private preview')).toBeVisible()
+ expect(within(toolbar).getByRole('button',{name:'Share'})).toBeVisible()
+ expect(within(toolbar).getByRole('button',{name:'Start broadcast'})).toBeEnabled()
 })
 
+it.each([['preview','Start broadcast'],['live','End broadcast']])('keeps %s operations available through failed share and metrics reads',async(phase,action)=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase},mode:'scheduled',sourceId:'s1'})
+ api.getRecording.mockRejectedValue(new Error('offline'))
+ api.getAdminRecordingMetrics=vi.fn().mockRejectedValue(new Error('offline'))
+ show()
+ const toolbar=await screen.findByRole('region',{name:'Broadcast actions'})
+ expect(await within(toolbar).findByText('Could not load the share link. Try again.')).toBeVisible()
+ expect(within(toolbar).getByRole('button',{name:'Try again'})).toBeEnabled()
+ fireEvent.click(screen.getByRole('tab',{name:'This broadcast'}))
+ await screen.findByText('Analytics are unavailable.')
+ fireEvent.click(within(toolbar).getByRole('button',{name:action}))
+ if(phase==='live'){
+  const confirmation=screen.getByRole('alertdialog')
+  expect(api.endBroadcast).not.toHaveBeenCalled()
+  fireEvent.click(within(confirmation).getByRole('button',{name:action}))
+ }
+ await waitFor(()=>expect(phase==='live'?api.endBroadcast:api.startBroadcast).toHaveBeenCalledTimes(1))
+})
+
+it('keeps the player, live chat connection and IME draft mounted across workspace panel toggles',async()=>{
+ preparePreview()
+ api.broadcastChatSetting=vi.fn().mockResolvedValue(true)
+ api.broadcastChatEvents=vi.fn().mockImplementation(()=>new Promise(()=>{}))
+ api.postBroadcastChat=vi.fn()
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'live'},mode:'scheduled',sourceId:'s1'})
+ show()
+ const input=await screen.findByRole('textbox',{name:'Send a channel message…'})
+ const player=await screen.findByLabelText('Stream preview',{selector:'video'})
+ fireEvent.change(input,{target:{value:'週日平安'}})
+ fireEvent.keyDown(input,{key:'Enter',isComposing:true})
+ fireEvent.click(screen.getByRole('button',{name:'Stream information'}))
+ fireEvent.click(screen.getByRole('button',{name:'Live chat'}))
+ expect(screen.getByRole('button',{name:'Live chat'})).toHaveAttribute('aria-pressed','true')
+ expect(screen.getByRole('textbox',{name:'Send a channel message…'})).toBe(input)
+ expect(input).toHaveValue('週日平安')
+ expect(screen.getByLabelText('Stream preview',{selector:'video'})).toBe(player)
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(1)
+ expect(api.broadcastChatEvents).toHaveBeenCalledTimes(1)
+ expect(api.postBroadcastChat).not.toHaveBeenCalled()
+})
 it('acknowledges a direct public end on the original page without ending or publishing again',async()=>{
  vi.useFakeTimers()
  const live={...view,phase:'live',boundaries:{startSequence:0,endSequenceExclusive:null,revision:2}}
@@ -523,13 +564,10 @@ it('keeps stream controls independent of share metadata failure',async()=>{
  expect(screen.queryByRole('link',{name:'Open watch page'})).toBeNull()
  expect(screen.getByRole('button',{name:'Start broadcast'})).toBeEnabled()
 })
-it('uses the same canonical URL in the studio header',async()=>{
- const target=document.createElement('div');target.id='studio-header-actions';document.body.append(target)
- try {
-  api.getStudioBroadcast.mockResolvedValue({broadcast:view,mode:'scheduled',sourceId:'s1'})
-  show();fireEvent.click(await screen.findByRole('button',{name:'Share'}))
-  expect(await screen.findByLabelText('Share',{selector:'input'})).toHaveValue('https://www.alive.org.tw/video/Ab_012-xyzQ')
- } finally {target.remove()}
+it('uses the same canonical URL in the room share dialog',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:view,mode:'scheduled',sourceId:'s1'})
+ show();fireEvent.click(await screen.findByRole('button',{name:'Share'}))
+ expect(await screen.findByLabelText('Share',{selector:'input'})).toHaveValue('https://www.alive.org.tw/video/Ab_012-xyzQ')
 })
 it('ignores a previous room share request after navigating to another recording',async()=>{
  let resolve!:(value:{publicId:string})=>void
@@ -542,15 +580,12 @@ it('ignores a previous room share request after navigating to another recording'
 })
 
 it.each(['legacy','scheduled'])('verifies the public preview in the %s share entry',async mode=>{
- const target=document.createElement('div');target.id='studio-header-actions';document.body.append(target)
- try{
-  api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'scheduled',binding:null},mode,sourceId:'s1'})
-  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{title:'Public saved title'}}))))
-  show();if(mode==='scheduled')fireEvent.click(await screen.findByRole('button',{name:'Share'}))
-  const image=await screen.findByRole('img',{name:'Public saved title'})
-  expect(screen.queryByText('Public preview is ready.')).toBeNull()
-  fireEvent.load(image);expect(screen.getByText('Public preview is ready.')).toBeVisible()
- }finally{target.remove()}
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'scheduled',binding:null},mode,sourceId:'s1'})
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{title:'Public saved title'}}))))
+ show();if(mode==='scheduled')fireEvent.click(await screen.findByRole('button',{name:'Share'}))
+ const image=await screen.findByRole('img',{name:'Public saved title'})
+ expect(screen.queryByText('Public preview is ready.')).toBeNull()
+ fireEvent.load(image);expect(screen.getByText('Public preview is ready.')).toBeVisible()
 })
 it('retries a failed share URL lookup independently of live controls',async()=>{
  api.getRecording.mockRejectedValueOnce(new Error('offline'))
@@ -771,4 +806,42 @@ it('keeps a failed poll separate from a stalled publication until its media evid
  expect(screen.getAllByText('Receiving media. Viewer publication has stalled.')).toHaveLength(2)
  await act(() => vi.advanceTimersByTimeAsync(85000))
  expect(screen.getAllByText('No recent stream updates. Check the encoder and viewer playback.')).toHaveLength(2)
+})
+
+it('keeps next-stream preparation unavailable while a finished direct input is still reserved',async()=>{
+ const source={id:'s1',name:'Main',configured:true,revision:1,directHandoffEnabled:true,directRecordingId:'r1',directInputReleased:false}
+ api.listStudioSources.mockResolvedValue([source])
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase:'processing',archive:{state:'validating',reason:null}},mode:'direct',sourceId:'s1'})
+ api.ensureDirectBroadcast=vi.fn()
+ const router=createMemoryRouter([{path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>}],{initialEntries:['/content/studio/direct']})
+ render(<RouterProvider router={router}/>)
+ expect(await screen.findByRole('link',{name:'Manage recording'}, {timeout:5000})).toHaveAttribute('href','/content/recordings/r1')
+ expect(screen.queryByRole('button',{name:'Prepare next stream'})).toBeNull()
+ expect(screen.getByText('Waiting for the previous upload to finish before receiving a new stream.')).toBeVisible()
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+})
+
+it('hands a read-only direct viewer to the same recording when the broadcast ends',async()=>{
+ vi.useFakeTimers()
+ const source={id:'s1',name:'Main',configured:true,revision:1,directHandoffEnabled:true,directRecordingId:'r1',directInputReleased:false}
+ const live={...view,phase:'live',boundaries:{startSequence:0,endSequenceExclusive:null,revision:2}}
+ api.listStudioSources.mockResolvedValue([source])
+ api.getStudioBroadcast.mockResolvedValue({broadcast:live,mode:'direct',sourceId:'s1'})
+ api.ensureDirectBroadcast=vi.fn()
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read']}} as unknown as ReturnType<typeof useAuth>)
+ const router=createMemoryRouter([
+  {path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>},
+  {path:'/content/recordings/:recordingId',element:<p>Recording settings</p>},
+ ],{initialEntries:['/content/studio/direct?source=s1']})
+ await act(async()=>render(<RouterProvider router={router}/>))
+ expect(screen.getByRole('heading',{name:'Sunday worship'})).toBeVisible()
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...live,phase:'processing',revision:4,archive:{state:'validating',reason:null}},mode:'direct',sourceId:'s1'})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(router.state.location.pathname).toBe('/content/recordings/r1')
+ expect(screen.getByText('Recording settings')).toBeVisible()
+ expect(screen.queryByRole('dialog')).toBeNull()
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+ expect(api.startBroadcast).not.toHaveBeenCalled()
+ expect(api.endBroadcast).not.toHaveBeenCalled()
+ expect(api.updateBroadcast).not.toHaveBeenCalled()
 })
