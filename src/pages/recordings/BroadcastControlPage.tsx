@@ -114,7 +114,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  }
  const coverApi=useMemo(()=>({getLiveCoverSettings:async(_scope:unknown,signal?:AbortSignal)=>{const value=await cmsApi.getBroadcast(recordingId,signal);return {...value.cover,revision:value.revision}},setLiveCoverSettings:async(_scope:unknown,revision:number,cover:BroadcastView['cover']['selection'],key:string,signal?:AbortSignal)=>{const result=await cmsApi.updateBroadcast(recordingId,{operationKey:key,expectedRevision:revision,cover},signal);acceptBroadcast(result.broadcast);return {...result.broadcast.cover,revision:result.broadcast.revision}},uploadLiveCover:(_scope:unknown,blob:Blob,key:string,signal?:AbortSignal)=>cmsApi.uploadBroadcastCover(recordingId,blob,key,signal),getLiveCoverUpload:(_scope:unknown,id:string,signal?:AbortSignal)=>cmsApi.getBroadcastCoverUpload(recordingId,id,signal),getLiveCoverContent:(_scope:unknown,id?:string,signal?:AbortSignal,selected=false)=>cmsApi.getBroadcastCoverContent(recordingId,selected?undefined:id,signal)}),[cmsApi,recordingId,acceptBroadcast])
  const completed=broadcast?.phase==='processing'||broadcast?.phase==='archived'
- const acknowledgeEnd=!directAction&&completed&&studio?.mode==='direct'&&observedOpenDirect.current
+ const acknowledgeEnd=canPublish&&!directAction&&completed&&studio?.mode==='direct'&&observedOpenDirect.current
  const redirectCompleted=completed&&!acknowledgeEnd&&!directAction
  useEffect(()=>{if(redirectCompleted&&!dirty&&!busy)navigate(`/content/recordings/${recordingId}`,{replace:true})},[redirectCompleted,dirty,busy,navigate,recordingId])
  if(redirectCompleted&&!dirty&&!busy)return <p role="status">{t.loading}</p>

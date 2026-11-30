@@ -183,3 +183,13 @@ it('keeps the scheduled list read-only even when a writer sends a creation link'
  expect(screen.queryByLabelText('Title')).toBeNull()
  expect(api.createStudioSchedule).not.toHaveBeenCalled()
 })
+
+it('shows the Simplified Chinese scheduled creation entry',async()=>{
+ document.cookie=getAdminLocaleCookie('zh-Hans')
+ const router=createMemoryRouter([
+  {path:'/content/recordings',element:<LocaleProvider><VideoCreateMenu/></LocaleProvider>},
+ ],{initialEntries:['/content/recordings']})
+ render(<RouterProvider router={router}/>)
+ fireEvent.click(screen.getByRole('button',{name:'创建'}))
+ expect(await screen.findByRole('menuitem',{name:'预排直播'})).toBeVisible()
+})

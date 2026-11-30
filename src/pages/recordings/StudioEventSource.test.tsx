@@ -12,7 +12,7 @@ const studio={sourceId:'s1',mode:'scheduled',broadcast:{recordingId:'r1',revisio
 const api={listStudioSources:vi.fn(),prepareStudioSource:vi.fn(),revealStudioSourceKey:vi.fn()}
 const changed=vi.fn().mockResolvedValue(undefined),dirty=vi.fn()
 beforeEach(()=>{document.cookie=getAdminLocaleCookie('en');vi.clearAllMocks();api.listStudioSources.mockResolvedValue([source]);vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:write']}} as unknown as ReturnType<typeof useAuth>)})
-function view(value=studio){return <MemoryRouter><LocaleProvider><StudioEventSource studio={value} disabled={false} onChanged={changed} onDirtyChange={dirty}>{({controls,keyActions})=><>{controls}{keyActions}</>}</StudioEventSource></LocaleProvider></MemoryRouter>}
+function view(value=studio,disabled=false){return <MemoryRouter><LocaleProvider><StudioEventSource studio={value} disabled={disabled} onChanged={changed} onDirtyChange={dirty}>{({controls,keyActions})=><>{controls}{keyActions}</>}</StudioEventSource></LocaleProvider></MemoryRouter>}
 it('keeps the uncertain preparation retry after a successful revision poll',async()=>{api.prepareStudioSource.mockRejectedValueOnce(new Error('lost')).mockResolvedValue(source);const ui=render(view());fireEvent.click(await screen.findByRole('button',{name:'Prepare stream'}));await screen.findByRole('alert');ui.rerender(view({...studio,broadcast:{...studio.broadcast,revision:3}}));await waitFor(()=>expect(api.listStudioSources).toHaveBeenCalledTimes(2));fireEvent.click(screen.getByRole('button',{name:'Reload'}));await waitFor(()=>expect(api.prepareStudioSource).toHaveBeenCalledTimes(2));expect(api.prepareStudioSource.mock.calls[0].slice(0,2)).toEqual(api.prepareStudioSource.mock.calls[1].slice(0,2))})
 it('does not infer idle or media signal from a failed source read',async()=>{api.listStudioSources.mockRejectedValue(new Error('unavailable'));render(view());await screen.findByText('Receiving status unavailable');expect(screen.queryByText('No signal')).toBeNull();expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled()})
 it('shows a prepared reservation without claiming received media',async()=>{api.listStudioSources.mockResolvedValue([{...source,targetRecordingId:'r1'}]);render(view());await screen.findByRole('button',{name:'OBS source: Main'});expect(screen.queryByText('Receiving')).toBeNull();expect(screen.queryByRole('button',{name:'Prepare stream'})).toBeNull()})
@@ -51,4 +51,16 @@ it('uses only the key selector label for visible initial loading',()=>{
  render(view())
  expect(screen.getByRole('button',{name:'OBS source: Loading…'})).toBeInTheDocument()
  expect(screen.getByRole('status')).toHaveClass('sr-only')
+})
+
+it('allows a read-only OBS source retry without enabling preparation',async()=>{
+ api.listStudioSources.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([source])
+ render(view(studio,true))
+ await screen.findByText('Receiving status unavailable')
+ const retry=screen.getByRole('button',{name:'Reload'})
+ expect(retry).toBeEnabled()
+ fireEvent.click(retry)
+ await screen.findByRole('button',{name:'OBS source: Main'})
+ expect(screen.getByRole('button',{name:'Prepare stream'})).toBeDisabled()
+ expect(api.prepareStudioSource).not.toHaveBeenCalled()
 })

@@ -820,3 +820,28 @@ it('keeps next-stream preparation unavailable while a finished direct input is s
  expect(screen.getByText('Waiting for the previous upload to finish before receiving a new stream.')).toBeVisible()
  expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
 })
+
+it('hands a read-only direct viewer to the same recording when the broadcast ends',async()=>{
+ vi.useFakeTimers()
+ const source={id:'s1',name:'Main',configured:true,revision:1,directHandoffEnabled:true,directRecordingId:'r1',directInputReleased:false}
+ const live={...view,phase:'live',boundaries:{startSequence:0,endSequenceExclusive:null,revision:2}}
+ api.listStudioSources.mockResolvedValue([source])
+ api.getStudioBroadcast.mockResolvedValue({broadcast:live,mode:'direct',sourceId:'s1'})
+ api.ensureDirectBroadcast=vi.fn()
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read']}} as unknown as ReturnType<typeof useAuth>)
+ const router=createMemoryRouter([
+  {path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>},
+  {path:'/content/recordings/:recordingId',element:<p>Recording settings</p>},
+ ],{initialEntries:['/content/studio/direct?source=s1']})
+ await act(async()=>render(<RouterProvider router={router}/>))
+ expect(screen.getByRole('heading',{name:'Sunday worship'})).toBeVisible()
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...live,phase:'processing',revision:4,archive:{state:'validating',reason:null}},mode:'direct',sourceId:'s1'})
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(router.state.location.pathname).toBe('/content/recordings/r1')
+ expect(screen.getByText('Recording settings')).toBeVisible()
+ expect(screen.queryByRole('dialog')).toBeNull()
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+ expect(api.startBroadcast).not.toHaveBeenCalled()
+ expect(api.endBroadcast).not.toHaveBeenCalled()
+ expect(api.updateBroadcast).not.toHaveBeenCalled()
+})
