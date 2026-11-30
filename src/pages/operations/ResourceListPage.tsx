@@ -224,13 +224,13 @@ export function ResourceListPage() {
     {selected ? <Modal isOpen onOpenChange={(open) => { if (!open) closeConfiguration() }}>
       <Modal.Backdrop className="modal-backdrop">
         <Modal.Container className="operations-resource-settings">
-          <Modal.Dialog>
+          <Modal.Dialog className="operations-resource-settings-dialog">
             <Modal.Header>
               <Modal.Heading>{selected.name}</Modal.Heading>
               <Button autoFocus variant="ghost" isDisabled={configurationPending} onPress={closeConfiguration}>{labels.close}</Button>
             </Modal.Header>
-            <Modal.Body className="operations-resource-settings-body">
-              {settings ? <>
+            <OperationNotice state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />
+            {settings ? <Modal.Body className="operations-resource-settings-body">
                 <label><input type="checkbox" checked={settings.enabled} disabled={configurationUnavailable} onChange={() => void toggleReservations()} /> {labels.reservationEnabled}</label>
                 <h3>{labels.maintenance}</h3>
                 <form className="operations-form-grid" onSubmit={(event) => void addMaintenance(event)}>
@@ -239,13 +239,11 @@ export function ResourceListPage() {
                   <label className="operations-field">{labels.maintenanceEnds}<input required type="datetime-local" value={maintenanceDraft.endsAt} disabled={configurationUnavailable} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, endsAt: event.target.value })} /></label>
                   <div><Button type="submit" isDisabled={configurationUnavailable}>{labels.addMaintenance}</Button></div>
                 </form>
-                <OperationNotice state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />
                 {maintenance.length ? <ul className="operations-maintenance-list">{maintenance.map((block) => <li key={block.id}>
                   <div><strong>{block.reason}</strong><div>{new Date(block.startsAt).toLocaleString(locale)} – {new Date(block.endsAt).toLocaleString(locale)}</div></div>
                   {block.status === 'active' ? <Button size="sm" variant="danger" isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{labels.cancel} {block.reason}</Button> : null}
                 </li>)}</ul> : null}
-              </> : <OperationNotice state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />}
-            </Modal.Body>
+            </Modal.Body> : null}
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

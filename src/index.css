@@ -3683,25 +3683,34 @@ textarea:focus-visible {
 .operations-resource-settings {
   width: min(660px, 100%);
   max-block-size: calc(100dvh - 40px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block-start: 65px;
+  overflow: hidden;
   background: var(--color-paper);
   color: var(--color-ink);
   border-radius: 12px;
 }
 
-.operations-resource-settings .hhc-dialog__header {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 1;
+.operations-resource-settings-dialog {
+  display: flex;
+  flex-direction: column;
+  max-block-size: inherit;
+}
+
+.operations-resource-settings-dialog > .hhc-dialog__header {
+  flex-shrink: 0;
   gap: 12px;
-  background: var(--color-paper);
+}
+
+.operations-resource-settings-dialog > .operations-action-feedback {
+  flex-shrink: 0;
+  margin: 12px 20px;
 }
 
 .operations-resource-settings-body {
   display: grid;
+  min-block-size: 0;
   gap: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .operations-resource-settings-body h3,

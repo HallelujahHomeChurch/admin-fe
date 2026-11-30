@@ -159,3 +159,25 @@ it('preserves a failed resource creation and reuses its idempotency key on retry
   expect(operationsApi.createOperationsResource.mock.calls).toHaveLength(2)
   expect(operationsApi.createOperationsResource.mock.calls[1]).toEqual(operationsApi.createOperationsResource.mock.calls[0])
 })
+
+it('keeps cancellation feedback outside the scrollable list after a bottom-row action', async () => {
+  const [block] = await operationsApi.listResourceMaintenanceBlocks()
+  const tail = { ...block, id: 'last-block', reason: 'Last maintenance window' }
+  operationsApi.listResourceMaintenanceBlocks.mockResolvedValue([block, tail])
+  operationsApi.cancelResourceMaintenanceBlock
+    .mockRejectedValueOnce(new OperationsApiError(409, 'resource_time_conflict'))
+    .mockResolvedValueOnce({ ...tail, status: 'cancelled', version: 2 })
+  const user = userEvent.setup()
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await user.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
+  const room = screen.getByRole('dialog', { name: 'Sanctuary' })
+  const cancel = await within(room).findByRole('button', { name: 'Cancel Last maintenance window' })
+  await user.click(cancel)
+  const conflict = await within(room).findByRole('alert')
+  expect(conflict).toHaveTextContent('This change conflicts')
+  expect(conflict.closest('.operations-resource-settings-body')).toBeNull()
+  await user.click(cancel)
+  const saved = await within(room).findByText('Changes saved.')
+  expect(saved.closest('.operations-resource-settings-body')).toBeNull()
+  expect(within(room).queryByRole('button', { name: 'Cancel Last maintenance window' })).not.toBeInTheDocument()
+})
