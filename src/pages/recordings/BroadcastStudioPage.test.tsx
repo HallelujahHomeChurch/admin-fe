@@ -2,6 +2,7 @@ import {HhcWebApiError} from '@hallelujahhomechurch/hhc-web-client'
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {beforeEach,expect,it,vi} from 'vitest'
 import {createMemoryRouter,RouterProvider} from 'react-router-dom'
+import {VideoCreateMenu} from './VideoCreateMenu'
 import {BroadcastStudioPage} from './BroadcastStudioPage'
 import {useAuth} from '../../auth/auth-context'
 import {LocaleProvider} from '../../preferences/locale-context'
@@ -134,4 +135,61 @@ it('opens the source named in the URL after navigating between two direct rooms'
  await act(async()=>router.navigate('/content/studio/direct?source=s2'))
  await screen.findByText('Room B')
  expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+})
+
+it.each([['Stream now','direct',''],['Schedule stream','scheduled','?create=1']])('opens %s from the library creation menu',async(label,mode,search)=>{
+ api.ensureDirectBroadcast.mockResolvedValue({recordingId:'existing'})
+ const router=createMemoryRouter([
+  {path:'/content/recordings',element:<LocaleProvider><VideoCreateMenu/></LocaleProvider>},
+  {path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>},
+ ],{initialEntries:['/content/recordings']})
+ render(<RouterProvider router={router}/>)
+ fireEvent.click(screen.getByRole('button',{name:'Create'}))
+ fireEvent.click(await screen.findByRole('menuitem',{name:label}))
+ await waitFor(()=>expect(router.state.location).toMatchObject({pathname:'/content/studio/'+mode,search}))
+ if(mode==='scheduled')expect(await screen.findByLabelText('Title')).toBeVisible()
+})
+
+it('cleans the create parameter only after confirming a dirty scheduled draft',async()=>{
+ const router=show('scheduled?create=1&keep=1')
+ fireEvent.change(await screen.findByLabelText('Title'),{target:{value:'Dirty draft'}})
+ fireEvent.click(screen.getByRole('button',{name:'Cancel'}))
+ await screen.findByRole('alertdialog')
+ fireEvent.click(screen.getByRole('button',{name:'Keep editing'}))
+ expect(screen.getByLabelText('Title')).toHaveValue('Dirty draft')
+ expect(router.state.location.search).toBe('?create=1&keep=1')
+ fireEvent.click(screen.getByRole('button',{name:'Cancel'}))
+ fireEvent.click(await screen.findByRole('button',{name:'Discard changes'}))
+ await screen.findByText('No scheduled streams')
+ expect(router.state.location.search).toBe('?keep=1')
+})
+
+it('opens the current direct room read-only and never prepares another broadcast',async()=>{
+ api.listStudioSources.mockResolvedValue([{...source,directHandoffEnabled:true,directRecordingId:'current',directInputReleased:true}])
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read']}} as unknown as ReturnType<typeof useAuth>)
+ show('direct')
+ expect(await screen.findByText('Room current')).toBeVisible()
+ expect(screen.queryByRole('button',{name:'Prepare next stream'})).toBeNull()
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+})
+
+it('keeps the scheduled list read-only even when a writer sends a creation link',async()=>{
+ api.listStudioSources.mockResolvedValue([])
+ vi.mocked(useAuth).mockReturnValue({cmsApi:api,profile:{permissions:['cms:recordings:read']}} as unknown as ReturnType<typeof useAuth>)
+ show('scheduled?create=1')
+ await screen.findByText('No scheduled streams')
+ expect(screen.queryByRole('button',{name:'Schedule stream'})).toBeNull()
+ expect(screen.queryByRole('button',{name:'New stream key'})).toBeNull()
+ expect(screen.queryByLabelText('Title')).toBeNull()
+ expect(api.createStudioSchedule).not.toHaveBeenCalled()
+})
+
+it('shows the Simplified Chinese scheduled creation entry',async()=>{
+ document.cookie=getAdminLocaleCookie('zh-Hans')
+ const router=createMemoryRouter([
+  {path:'/content/recordings',element:<LocaleProvider><VideoCreateMenu/></LocaleProvider>},
+ ],{initialEntries:['/content/recordings']})
+ render(<RouterProvider router={router}/>)
+ fireEvent.click(screen.getByRole('button',{name:'创建'}))
+ expect(await screen.findByRole('menuitem',{name:'预排直播'})).toBeVisible()
 })

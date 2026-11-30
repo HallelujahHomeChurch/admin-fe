@@ -10,6 +10,7 @@ import {studioLabels} from './studio-labels'
 
 type Props = {
   source: StudioSource
+  canPrepare: boolean
   onSelectSource: (id: string) => void
   onDirtyChange: (dirty: boolean) => void
   navigationBusy: boolean
@@ -19,7 +20,7 @@ function PreparationGuard({busy}: {busy: boolean}) {
   return useUnsavedChanges(false, busy).dialog
 }
 
-export function DirectStudioRoom({source, onSelectSource, onDirtyChange, navigationBusy}: Props) {
+export function DirectStudioRoom({source, canPrepare, onSelectSource, onDirtyChange, navigationBusy}: Props) {
   const {cmsApi} = useAuth()
   const {locale} = useLocale()
   const labels = directSignalLabels[locale]
@@ -66,7 +67,7 @@ export function DirectStudioRoom({source, onSelectSource, onDirtyChange, navigat
 
   const other = current.directRecordingId && current.directRecordingId !== viewing ? current.directRecordingId : null
   const prepare = async () => {
-    if (request.current || navigationBusy || readError) return
+    if (!canPrepare || request.current || navigationBusy || readError) return
     if (other && !intent.current) { setViewing(other); setError(''); return }
     const controller = new AbortController()
     request.current = controller
@@ -107,6 +108,6 @@ export function DirectStudioRoom({source, onSelectSource, onDirtyChange, navigat
     {error ? <p role="alert">{error}</p> : null}</>
   if (!viewing) return <section><PreparationGuard busy={busy || navigationBusy}/>{status}<Button isDisabled={navigationBusy || readError || busy} isPending={busy} onPress={() => void prepare()}>{action}</Button></section>
   return <>{status}<BroadcastControlRoom key={viewing} recordingId={viewing}
-    directAction={{label: action, openExisting: Boolean(other && !intent.current), inputReleased: current.directInputReleased === true && current.directRecordingId === viewing, available: Boolean(other || current.directHandoffEnabled && current.directInputReleased && current.directRecordingId === viewing || intent.current), disabled: readError || busy, prepare: () => void prepare()}}
+    directAction={canPrepare?{label: action, openExisting: Boolean(other && !intent.current), inputReleased: current.directInputReleased === true && current.directRecordingId === viewing, available: Boolean(other || current.directHandoffEnabled && current.directInputReleased && current.directRecordingId === viewing || intent.current), disabled: readError || busy, prepare: () => void prepare()}:undefined}
     onDirtyChange={onDirtyChange} navigationBusy={navigationBusy || busy} onSelectSource={onSelectSource}/></>
 }

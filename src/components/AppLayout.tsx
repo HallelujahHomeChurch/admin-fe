@@ -2,7 +2,7 @@ import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
 import { BookOpen, Building2, CalendarCheck, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { readRuntimeConfig } from '../auth/runtime-config'
@@ -10,7 +10,7 @@ import { displayAccountName } from '../lib/account-display'
 import { canReviewEmailCorrection, hasCapability, hasPermission, routeCapabilities } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
 import { adminUiLocales, localeMetadata, type AdminUiLocale } from '../preferences/preferences'
-import { mobileEditorTitleKey } from '../lib/admin-route-title'
+import { isMediaWorkspacePath, mobileEditorTitleKey } from '../lib/admin-route-title'
 
 const navGroups = [
   { label: 'overview', collapsible: false, items: [{ to: '/', label: 'overview', icon: LayoutDashboard, globalOnly: true }] },
@@ -100,7 +100,6 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
             </a>
           )}
           <HeaderSearch />
-          <div id="studio-header-actions" />
           <AccountMenu
             labels={{
               menu: messages.accountMenu,
@@ -219,15 +218,20 @@ function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', o
     }))
     .filter((group) => group.items.length > 0)
 
+  const mediaWorkspaceActive = isMediaWorkspacePath(location.pathname)
   const links = (group: (typeof groups)[number]) => (
     <div className="sidebar-nav-links">
       {group.items.map((item) => {
         const Icon = item.icon
-        return (
-          <NavLink key={item.to} to={item.to} end={item.to === '/' || item.to === '/memberships'} onClick={onNavigate}>
-            <Icon size={18} aria-hidden="true" />
-            <span>{item.to === '/data-requests' ? emailCorrectionMessages[locale].adminTitle : messages[item.label]}</span>
-          </NavLink>
+        const content = <>
+          <Icon size={18} aria-hidden="true" />
+          <span>{item.to === '/data-requests' ? emailCorrectionMessages[locale].adminTitle : messages[item.label]}</span>
+        </>
+        return item.to === '/content/recordings' ? (
+          <Link key={item.to} to={item.to} className={mediaWorkspaceActive ? 'active' : undefined}
+            aria-current={mediaWorkspaceActive ? 'page' : undefined} onClick={onNavigate}>{content}</Link>
+        ) : (
+          <NavLink key={item.to} to={item.to} end={item.to === '/' || item.to === '/memberships'} onClick={onNavigate}>{content}</NavLink>
         )
       })}
     </div>
@@ -237,7 +241,7 @@ function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', o
     <nav className={`sidebar-nav ${className}`.trim()} aria-label={label}>
       {groups.map((group) => group.collapsible ? (
         <NavigationDisclosure
-          active={group.items.some((item) => location.pathname.startsWith(item.to))}
+          active={group.items.some((item) => item.to === '/content/recordings' ? mediaWorkspaceActive : location.pathname.startsWith(item.to))}
           key={group.label}
           label={messages[group.label]}
         >

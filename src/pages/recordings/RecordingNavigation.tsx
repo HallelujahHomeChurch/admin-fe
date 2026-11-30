@@ -10,7 +10,7 @@ export function RecordingNavigation({children, actions}: {children: ReactNode; a
   const navigate = useNavigate()
   const tabs = [
     {id: '/content/recordings', label: locale === 'en' ? 'Recordings' : locale === 'zh-Hans' ? '录影' : '錄影'},
-    {id: '/content/broadcasts', label: locale === 'en' ? 'Live' : '直播'},
+    {id: '/content/broadcasts', label: messages.liveBroadcasts},
     {id: recordingAnalyticsPath, label: messages.recordingAnalytics},
   ]
   const selected = tabs.find(tab => matchPath(tab.id, pathname))?.id ?? '/content/recordings'
