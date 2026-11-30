@@ -8,23 +8,23 @@ export const studioLabels={
 export const studioRoomLabels = {
  en: {
   actions:'Broadcast actions', direct:'Direct stream', scheduled:'Scheduled stream', legacy:'Earlier broadcast',
-  monitoring:'Stream monitoring', information:'Stream information', metrics:'This broadcast', edit:'Edit',
+  monitoring:'Stream monitoring', information:'Stream information', metrics:'Analytics', edit:'Edit',
   source:'OBS source', memberPlayback:'Member playback', memberWaiting:'Waiting page open',
   memberPrivate:'Private', memberLive:'Live', memberCheck:'Check stream health', memberEnded:'Broadcast ended',
-  activity:'Stream activity', replayDuration:'Replay duration', readOnly:'No current direct stream to view.',
+  technicalDetails:'Technical details', replayDuration:'Replay duration', readOnly:'No current direct stream to view.',
  },
  'zh-Hant': {
   actions:'場次操作', direct:'直接直播', scheduled:'預排直播', legacy:'舊版直播',
-  monitoring:'直播監控', information:'串流資訊', metrics:'本場數據', edit:'編輯',
+  monitoring:'直播監控', information:'串流資訊', metrics:'數據分析', edit:'編輯',
   source:'OBS 來源', memberPlayback:'會員播放', memberWaiting:'等候頁已開放',
   memberPrivate:'未對會員開放', memberLive:'直播中', memberCheck:'請查看串流狀況', memberEnded:'直播已結束',
-  activity:'串流狀況紀錄', replayDuration:'回放長度', readOnly:'目前沒有可查看的直接直播場次。',
+  technicalDetails:'技術詳細資料', replayDuration:'回放長度', readOnly:'目前沒有可查看的直接直播場次。',
  },
  'zh-Hans': {
   actions:'场次操作', direct:'直接直播', scheduled:'预排直播', legacy:'旧版直播',
-  monitoring:'直播监控', information:'串流信息', metrics:'本场数据', edit:'编辑',
+  monitoring:'直播监控', information:'串流信息', metrics:'数据分析', edit:'编辑',
   source:'OBS 来源', memberPlayback:'会员播放', memberWaiting:'等候页已开放',
   memberPrivate:'未对会员开放', memberLive:'直播中', memberCheck:'请查看串流状况', memberEnded:'直播已结束',
-  activity:'串流状态记录', replayDuration:'回放长度', readOnly:'目前没有可查看的直接直播场次。',
+  technicalDetails:'技术详细信息', replayDuration:'回放长度', readOnly:'目前没有可查看的直接直播场次。',
  },
 }

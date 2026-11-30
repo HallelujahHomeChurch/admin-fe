@@ -229,7 +229,7 @@ export const broadcastLabels={
     "share": "分享",
     "waiting": "等待串流信号",
     "bound": "收录 ID",
-    "health": "讯号",
+    "health": "串流状况",
     "empty": "尚无直播。",
     "more": "载入更多",
     "loading": "载入中…",

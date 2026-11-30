@@ -18,6 +18,7 @@ import {StudioEventSource} from './StudioEventSource'
 import {BroadcastThumbnailField,type ThumbnailDraft} from './BroadcastThumbnailField'
 import './studio-control-room.css'
 import {StudioMetrics} from './StudioMetrics'
+import {StudioSignalMessages} from './StudioSignalMessages'
 import {StudioMonitorLayout} from './StudioMonitorLayout'
 import {studioLabels,studioRoomLabels} from './studio-labels'
 import {liveMediaNotice, mediaSequence, mediaTime, observePublication, type PublicationProgress, type StudioHealth} from './live-media-notice'
@@ -57,6 +58,8 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const coverDraftRef=useRef<BroadcastUpdateInput['cover']>(undefined)
  const updateCoverDraft=useCallback((draft:ThumbnailDraft)=>{const next=draft.changed?draft.selection:undefined;if(JSON.stringify(next)!==JSON.stringify(coverDraftRef.current))intents.current.delete('save');coverDraftRef.current=next;setCoverDraft(next);setCoverDirty(draft.changed||draft.blocked);setCoverBlocked(draft.blocked)},[])
  const [monitorTab,setMonitorTab]=useState('settings')
+ const [monitorPanel,setMonitorPanel]=useState<'chat'|'information'>('chat')
+ const observedLive=useRef(false)
  const [shareRetry,setShareRetry]=useState(0)
  const retryShare=()=>{setShare(null);setShareRetry(value=>value+1)}
  const [share,setShare]=useState<{recordingId:string;url:string}|null>(null)
@@ -80,6 +83,13 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const unsaved=useUnsavedChanges(dirty,Boolean(busy)||navigationBusy),request=useRef<AbortController|null>(null),mutationPending=useRef(false),intents=useRef(new Map<string,MutationIntent>())
  const acceptBroadcast=useCallback((value:BroadcastView,reset=false)=>{
   if(current.current&&value.revision<current.current.revision)return
+  if(value.phase==='live'&&!observedLive.current){
+   observedLive.current=true
+   if(current.current){
+    setMonitorTab('health')
+    setMonitorPanel('information')
+   }
+  }
   const save=intents.current.get('save')
   const savedIntent=save&&save.title===value.title&&save.description===value.description&&sameSchedule(save.scheduledAt,value.scheduledAt)&&(!save.policy||samePolicy(save.policy,value.policy))&&(!save.cover||JSON.stringify(save.cover)===JSON.stringify(value.cover.selection))
   if(!reset&&current.current&&metadataDirtyRef.current&&!sameMetadata(current.current,value)&&!savedIntent)setConflict(true)
@@ -149,7 +159,6 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
   : directEnding || inGrace ? 'interrupted'
   : liveHealthy ? 'live'
   : broadcast.health.state
- const signalWarning=Boolean(mediaNotice)||(!terminal&&!completed&&(signalState==='interrupted'||signalState==='recovering'))
  const waitingForRelease=directAction&&!directAction.available&&(completed||terminal)
  const saveButton=(<Button variant="primary" isPending={busy==='save'} isDisabled={disabled||(studio?.mode==='legacy'?coverDirty:coverBlocked)||keyDirty||(!metadataDirty&&!coverDirty&&!intents.current.has('save'))||!title.trim()||[...title.trim()].length>180||[...description].length>5000} onPress={()=>void mutate('save',(input,signal)=>cmsApi.updateBroadcast(recordingId,input,signal),{title:title.trim(),description,scheduledAt:scheduledAt||null,...(coverDraft?{cover:coverDraft}:{}),...(!broadcast.binding&&policyChanged?{policy}:{})})}>{t.save}</Button>)
  const fieldsDisabled=disabled||intents.current.has('save')
@@ -199,27 +208,27 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
     description={broadcast.title} confirmLabel={t.cancel} cancelLabel={messages.cancel}
     onConfirm={()=>mutate('cancel',(input,signal)=>cmsApi.cancelBroadcast(recordingId,input,signal))}/>:null
  const recordingAction=completed?<Link className="broadcast-recording-link" to={recordingHref}>{t.recording}</Link>:null
- const monitor=(controls:ReactNode)=><div className="recording-editor-main">
+ const monitor=(controls:ReactNode,sourceNotices:ReactNode)=><div className="recording-editor-main">
   <section className="bulletin-editor-section broadcast-monitor" aria-label={t.preview}>
-   {preview}
+   <div className="studio-preview-frame">
+    {preview}
+    <div className="studio-preview-toolbar">{signal}{controls}</div>
+   </div>
    <div className="studio-monitor-status">
-    {signal}
     <p className="studio-member-playback">{roomText.memberPlayback}<strong>{memberPlayback}</strong></p>
    </div>
-   {controls}
+   {sourceNotices}
    {inGrace?<p className="studio-signal-notice" role="status">{signalText.grace}</p>:null}
    {waitingForRelease?<p role="status">{signalText.waitingPrevious}</p>:null}
    {directAction?.inputReleased&&!completed&&!terminal&&!readError?<p role="status">{signalText.inputReleased}</p>:null}
   </section>
  </div>
- const information=(keyActions:ReactNode)=><Tabs label={roomText.monitoring} selectedKey={monitorTab}
-  onSelectionChange={key=>{if(!keyDirty)setMonitorTab(String(key))}} items={[
+ const information=<Tabs label={roomText.monitoring} selectedKey={monitorTab}
+  onSelectionChange={key=>setMonitorTab(String(key))} items={[
    {id:'settings',label:t.streamSettings,content:<div className="studio-monitor-panel">
-    {keyActions?<section className="bulletin-editor-section studio-stream-keys">
-     <h2>{studioLabels[locale].keys}</h2>{keyActions}
-    </section>:null}
     <section className="bulletin-editor-section studio-information">
      <div className="list-toolbar"><h2>{t.details}</h2><Button variant="secondary" isDisabled={disabled} onPress={()=>setEditing(true)}>{roomText.edit}</Button></div>
+     <h3 className="studio-broadcast-title">{broadcast.title}</h3>
      <BroadcastCoverPreview api={cmsApi} broadcast={broadcast} label={t.thumbnail}/>
      {broadcast.description?<p className="studio-description">{broadcast.description}</p>:null}
      {studio?.durationSeconds!==undefined?<p>{roomText.replayDuration} {Math.floor(studio.durationSeconds/3600).toString().padStart(2,'0')}:{Math.floor(studio.durationSeconds%3600/60).toString().padStart(2,'0')}:{Math.floor(studio.durationSeconds%60).toString().padStart(2,'0')}</p>:null}
@@ -228,13 +237,10 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
    </div>},
    {id:'analytics',label:roomText.metrics,content:<><StudioMetrics recordingId={recordingId}/><Link to={analyticsReturn ?? recordingAnalyticsPath}>{reportLabels.viewReport}</Link></>},
    {id:'health',label:t.health,content:<section className="studio-monitor-panel">
-    <h2>{t.health}</h2>
-    <StatusBadge tone={signalWarning?'warning':broadcast.phase==='archived'||broadcast.health.state==='healthy'?'success':'neutral'}>{monitorLabel}</StatusBadge>
-    <SegmentDetails health={broadcast.health} now={now} locale={locale}/>
-    {studio?.signalHistory?.length?<><p className="form-hint">{roomText.activity}</p><ol className="studio-signal-history">
-     {studio.signalHistory.map((entry,index)=><li key={`${entry.observedAt}-${index}`}><time dateTime={entry.observedAt}>{new Date(entry.observedAt).toLocaleString(locale)}</time>
-      <span>{phases[entry.phase as keyof typeof phases]??t.unknownSignal} · {entry.signal==='healthy'?t.healthy:entry.signal==='recovering'?t.recovering:entry.signal==='interrupted'?t.interrupted:entry.signal==='waiting'?t.waiting:t.unknownSignal}</span></li>)}
-    </ol></>:null}
+    <StudioSignalMessages broadcast={broadcast} history={studio?.signalHistory} currentMessage={monitorLabel}/>
+    <details className="studio-health-details"><summary>{roomText.technicalDetails}</summary>
+     <SegmentDetails health={broadcast.health} now={now} locale={locale}/>
+    </details>
    </section>},
   ]}/>
  return <section className={`page-stack recording-editor broadcast-editor ${modern?'studio-room':''}`}>{unsaved.dialog}
@@ -264,7 +270,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
    ? <StudioEventSource studio={{...studio,broadcast}} disabled={!canPublish||controlsDisabled||coverDirty||metadataDirty}
       onInputBusy={setInputBusy} onSelectDirect={onSelectSource??(id=>navigate(`/content/studio/direct?source=${encodeURIComponent(id)}`))}
       onDirtyChange={setKeyDirty} onChanged={()=>refreshAfterPreparation(broadcast.revision)}>
-      {({controls,keyActions})=><StudioMonitorLayout preview={monitor(controls)} information={information(keyActions)} chat={chat}/>}
+      {({controls,sourceNotices})=><StudioMonitorLayout panel={monitorPanel} onPanelChange={setMonitorPanel} preview={monitor(controls,sourceNotices)} information={information} chat={chat}/>}
      </StudioEventSource>
    : <div className="recording-editor-grid">
     <div className="recording-editor-main">

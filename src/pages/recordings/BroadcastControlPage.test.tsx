@@ -244,7 +244,30 @@ it('keeps standalone scheduled control rooms on the same mode tabs with a visibl
  show();await screen.findByRole('button',{name:'Edit'})
  expect(screen.getByRole('link',{name:'Back to videos'})).toHaveAttribute('href','/content/broadcasts')
  expect(screen.getByRole('tab',{name:'Scheduled'})).toHaveAttribute('aria-selected','true')
- fireEvent.click(screen.getByRole('tab',{name:'Stream health'}));expect(screen.getByText('Stream activity')).toBeInTheDocument();expect(screen.getByText(/Stream interrupted/)).toBeInTheDocument()
+ fireEvent.click(screen.getByRole('tab',{name:'Stream health'}));expect(screen.getByRole('heading',{name:'Messages'})).toBeVisible();expect(screen.getByText(/Stream interrupted/)).toBeInTheDocument()
+})
+
+it('uses observed times for stream messages and puts the newest first without repeating the current state',async()=>{
+ const newer='2026-10-15T10:05:00Z',older='2026-10-15T10:00:00Z'
+ api.getStudioBroadcast.mockResolvedValue({broadcast:view,mode:'scheduled',sourceId:'s1',signalHistory:[
+  {phase:'future_phase',signal:'waiting',observedAt:older},{phase:'preview',signal:'healthy',observedAt:newer},
+ ]})
+ show();fireEvent.click(await screen.findByRole('tab',{name:'Stream health'}))
+ const rows=within(screen.getByRole('region',{name:'Messages'})).getAllByRole('listitem')
+ expect(rows.map(row=>row.querySelector('time')?.dateTime)).toEqual([newer,older])
+ expect(rows[0]).toHaveTextContent('Stream connected')
+ expect(rows[1]).toHaveTextContent('Waiting for stream')
+ expect(rows[1]).toHaveTextContent('Unknown broadcast status')
+ expect(rows[1]).not.toHaveTextContent('future_phase')
+})
+
+it('explains the current waiting state without inventing an event time',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,binding:null,health:{state:'waiting'}},mode:'scheduled',sourceId:'s1'})
+ show();fireEvent.click(await screen.findByRole('tab',{name:'Stream health'}))
+ const messages=screen.getByRole('region',{name:'Messages'})
+ expect(messages).toHaveTextContent('Waiting for stream')
+ expect(messages).toHaveTextContent('Check that OBS is streaming')
+ expect(messages.querySelector('time')).toBeNull()
 })
 
 it('does not show completed signal history as a current interruption',async()=>{
@@ -312,6 +335,18 @@ it('keeps the title, phase, share and scheduled start together in the room toolb
  expect(within(toolbar).getByRole('button',{name:'Start broadcast'})).toBeEnabled()
 })
 
+it('keeps the signal and stream key on the preview and shows the title in settings',async()=>{
+ api.getStudioBroadcast.mockResolvedValue({broadcast:view,mode:'scheduled',sourceId:'s1'})
+ api.listStudioSources.mockResolvedValue([{id:'s1',name:'Main',revision:1,configured:true,canRotate:true}])
+ const {container}=show()
+ await screen.findByRole('button',{name:'Stream key: Main'})
+ const frame=container.querySelector<HTMLElement>('.studio-preview-frame')!
+ expect(frame.querySelector('.broadcast-signal')).toBeVisible()
+ expect(within(frame).getByRole('button',{name:'Stream key: Main'})).toBeVisible()
+ expect(within(frame).getByRole('button',{name:'Copy'})).toBeVisible()
+ expect(within(screen.getByRole('tabpanel',{name:'Stream settings'})).getByRole('heading',{name:view.title})).toBeVisible()
+})
+
 it.each([['preview','Start broadcast'],['live','End broadcast']])('keeps %s operations available through failed share and metrics reads',async(phase,action)=>{
  api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase},mode:'scheduled',sourceId:'s1'})
  api.getRecording.mockRejectedValue(new Error('offline'))
@@ -320,7 +355,7 @@ it.each([['preview','Start broadcast'],['live','End broadcast']])('keeps %s oper
  const toolbar=await screen.findByRole('region',{name:'Broadcast actions'})
  expect(await within(toolbar).findByText('Could not load the share link. Try again.')).toBeVisible()
  expect(within(toolbar).getByRole('button',{name:'Try again'})).toBeEnabled()
- fireEvent.click(screen.getByRole('tab',{name:'This broadcast'}))
+ fireEvent.click(screen.getByRole('tab',{name:'Analytics'}))
  await screen.findByText('Analytics are unavailable.')
  fireEvent.click(within(toolbar).getByRole('button',{name:action}))
  if(phase==='live'){
@@ -329,6 +364,61 @@ it.each([['preview','Start broadcast'],['live','End broadcast']])('keeps %s oper
   fireEvent.click(within(confirmation).getByRole('button',{name:action}))
  }
  await waitFor(()=>expect(phase==='live'?api.endBroadcast:api.startBroadcast).toHaveBeenCalledTimes(1))
+})
+
+it.each(['direct', 'scheduled'])('opens stream health once when the %s broadcast goes live', async mode => {
+ preparePreview()
+ api.broadcastChatSetting = vi.fn().mockResolvedValue(true)
+ api.broadcastChatEvents = vi.fn().mockImplementation(() => new Promise(() => {}))
+ const update = (phase:string,revision:number) => api.getStudioBroadcast.mockResolvedValue({
+  broadcast:{...view,phase,revision},mode,sourceId:'s1',
+ })
+ const refresh = () => act(async () => {document.dispatchEvent(new Event('visibilitychange'))})
+ update('preview',3)
+ show()
+ const settings = await screen.findByRole('tab',{name:'Stream settings'})
+ const health = screen.getByRole('tab',{name:'Stream health'})
+ const player = await screen.findByLabelText('Stream preview',{selector:'video'})
+ expect(settings).toHaveAttribute('aria-selected','true')
+ update('start_pending',4)
+ await refresh()
+ expect(settings).toHaveAttribute('aria-selected','true')
+
+ update('live',5)
+ await refresh()
+ expect(health).toHaveAttribute('aria-selected','true')
+ expect(screen.getByRole('button',{name:'Stream information'})).toHaveAttribute('aria-pressed','true')
+ fireEvent.click(settings)
+ fireEvent.click(screen.getByRole('button',{name:'Live chat'}))
+ const input = screen.getByRole('textbox',{name:'Send a channel message…'})
+ fireEvent.change(input,{target:{value:'尚未送出的草稿'}})
+ update('live',6)
+ await refresh()
+ expect(settings).toHaveAttribute('aria-selected','true')
+ expect(screen.getByRole('button',{name:'Live chat'})).toHaveAttribute('aria-pressed','true')
+ expect(screen.getByRole('textbox',{name:'Send a channel message…'})).toBe(input)
+ expect(input).toHaveValue('尚未送出的草稿')
+ expect(screen.getByLabelText('Stream preview',{selector:'video'})).toBe(player)
+ expect(api.getBroadcastPreviewAccess).toHaveBeenCalledTimes(1)
+ expect(api.broadcastChatEvents).toHaveBeenCalledTimes(1)
+})
+
+it('preserves the open metadata editor draft when a live transition selects stream health', async () => {
+ const studio = {mode:'scheduled',sourceId:'s1',broadcast:view}
+ api.getStudioBroadcast.mockResolvedValue(studio)
+ show()
+ const health = await screen.findByRole('tab',{name:'Stream health'})
+ fireEvent.click(screen.getByRole('button',{name:'Edit'}))
+ const dialog = await screen.findByRole('dialog',{name:'Details'})
+ const title = within(dialog).getByLabelText('Title')
+ fireEvent.change(title,{target:{value:'草稿標題'}})
+ api.getStudioBroadcast.mockResolvedValue({...studio,broadcast:{...view,revision:4,phase:'live'}})
+ await act(async () => {document.dispatchEvent(new Event('visibilitychange'))})
+ expect(health).toHaveAttribute('aria-selected','true')
+ expect(screen.getByRole('dialog',{name:'Details'})).toBe(dialog)
+ expect(within(dialog).getByLabelText('Title')).toBe(title)
+ expect(title).toHaveValue('草稿標題')
+ expect(api.updateBroadcast).not.toHaveBeenCalled()
 })
 
 it('keeps the player, live chat connection and IME draft mounted across workspace panel toggles',async()=>{
@@ -753,7 +843,7 @@ it('can open the next room when the previous room is unreadable',async()=>{
  const router=createMemoryRouter([{path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>}],{initialEntries:['/content/studio/direct']})
  render(<RouterProvider router={router}/>)
  fireEvent.click(await screen.findByRole('button',{name:'Open current stream'}))
- await screen.findByRole('heading',{name:'Second room'})
+ await screen.findByRole('heading',{level:1,name:'Second room'})
  expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
 })
 
@@ -772,7 +862,7 @@ it('locks editing in the previous room while preparing a replacement',async()=>{
 it.each([
  ['en', 'Stream health', 'Last received segment', 'Last playable segment', 'Receiving media. Viewer publication has stalled.', 'Publishing playable segments. Viewer playback is catching up.'],
  ['zh-Hant', '串流狀況', '最後收到的片段', '最後可播放的片段', '持續收到片段，觀眾端的片段發布已停滯。', '正在發布片段，觀眾端正在追趕。'],
- ['zh-Hans', '讯号', '最后收到的片段', '最后可播放的片段', '持续收到片段，观众端的片段发布已停滞。', '正在发布片段，观众端正在追赶。'],
+ ['zh-Hans', '串流状况', '最后收到的片段', '最后可播放的片段', '持续收到片段，观众端的片段发布已停滞。', '正在发布片段，观众端正在追赶。'],
 ] as const)('tracks playable progress in %s', async (locale, tab, receivedLabel, playableLabel, stalled, catchingUp) => {
  document.cookie = getAdminLocaleCookie(locale)
  vi.useFakeTimers()
@@ -787,6 +877,9 @@ it.each([
  api.getStudioBroadcast.mockResolvedValue(snapshot(100, 100, 0))
  await act(async () => { show() })
  fireEvent.click(screen.getByRole('tab', {name:tab}))
+ const details = screen.getByText(receivedLabel).closest('details')!
+ expect(details.open).toBe(false)
+ fireEvent.click(details.querySelector('summary')!)
  expect(screen.getByText(receivedLabel)).toBeVisible()
  expect(screen.getByText(playableLabel)).toBeVisible()
  expect(screen.getAllByText('#100')).toHaveLength(2)
@@ -818,6 +911,7 @@ it('keeps a failed poll separate from a stalled publication until its media evid
  api.getStudioBroadcast.mockResolvedValue(snapshot(100, 0))
  await act(async () => { show() })
  fireEvent.click(screen.getByRole('tab', {name:'Stream health'}))
+ fireEvent.click(screen.getByText('Technical details'))
  expect(screen.getByText('No segments yet')).toBeVisible()
  await act(() => vi.advanceTimersByTimeAsync(25000))
  api.getStudioBroadcast.mockResolvedValue(snapshot(103, 30000))
@@ -857,7 +951,7 @@ it('hands a read-only direct viewer to the same recording when the broadcast end
   {path:'/content/recordings/:recordingId',element:<p>Recording settings</p>},
  ],{initialEntries:['/content/studio/direct?source=s1']})
  await act(async()=>render(<RouterProvider router={router}/>))
- expect(screen.getByRole('heading',{name:'Sunday worship'})).toBeVisible()
+ expect(screen.getByRole('heading',{level:1,name:'Sunday worship'})).toBeVisible()
  api.getStudioBroadcast.mockResolvedValue({broadcast:{...live,phase:'processing',revision:4,archive:{state:'validating',reason:null}},mode:'direct',sourceId:'s1'})
  await act(()=>vi.advanceTimersByTimeAsync(5000))
  expect(router.state.location.pathname).toBe('/content/recordings/r1')
