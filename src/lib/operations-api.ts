@@ -54,6 +54,14 @@ export type EntitlementBatchItemPage = Schemas['EntitlementBatchItemPage']
 export type EntitlementBatchCode = Schemas['EntitlementBatchCode']
 export type OperationsStatusAction = components['parameters']['StatusAction']
 
+export function operationFailure(error: unknown): 'stale' | 'conflict' | 'failed' {
+  if (error instanceof OperationsApiError) {
+    if (error.status === 412) return 'stale'
+    if (error.status === 409) return 'conflict'
+  }
+  return 'failed'
+}
+
 export class OperationsApi {
   private readonly client: OperationsClient
 

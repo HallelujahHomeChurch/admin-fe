@@ -1,11 +1,12 @@
 import { Button, DataTableFrame, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
-import type { OperationsResource, ResourceReservation } from '../../lib/operations-api'
+import { operationFailure, type OperationsResource, type ResourceReservation } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
+import { OperationNotice, type OperationFeedback } from './operation-feedback'
 
 const copy = {
   'zh-Hant': { title: '資源預約', description: '審核場地預約申請，並查看申請人、用途與使用時段。', resource: '資源', requester: '申請人', purpose: '用途', time: '時間', status: '狀態', actions: '操作', approve: '核准', reject: '拒絕', cancel: '取消', view: '查看', details: '預約詳細資料', created: '建立時間', updated: '更新時間', close: '關閉', empty: '尚無預約申請。', error: '無法載入預約。' },
@@ -24,6 +25,8 @@ export function ReservationListPage() {
   const [detail, setDetail] = useState<ResourceReservation | null>(null)
   const [users, setUsers] = useState<Record<string, string>>({})
   const [error, setError] = useState(false)
+  const [feedback, setFeedback] = useState<Record<string, OperationFeedback | undefined>>({})
+  const acting = useRef(new Set<string>())
   const [loading, setLoading] = useState(true)
   const [sort, setSort] = useState<{ key: 'resource' | 'requester' | 'purpose' | 'time' | 'status'; direction: SortDirection } | null>(null)
   const canApprove = hasPermission(profile, 'operations:reservations:approve') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'reservation_approver')
@@ -31,9 +34,12 @@ export function ReservationListPage() {
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
+    setError(false)
     void Promise.all([operationsApi.listResourceReservations({ signal: controller.signal }), operationsApi.getOperationOptions('reservations', controller.signal)])
       .then(async ([nextReservations, options]) => {
-        setReservations(nextReservations); setResources(options.resources)
+        if (controller.signal.aborted) return
+        setReservations(nextReservations)
+        setResources(options.resources)
         const identities = await Promise.all([...new Set(nextReservations.map((item) => item.requesterUserId))].map(async (id) => [id, (await api.getMembershipDirectoryUser(id, controller.signal)).email] as const).map((request) => request.catch(() => null)))
         if (!controller.signal.aborted) setUsers(Object.fromEntries(identities.filter((item): item is readonly [string, string] => item !== null)))
       })
@@ -42,9 +48,29 @@ export function ReservationListPage() {
     return () => controller.abort()
   }, [api, operationsApi])
 
-  async function transition(reservation: ResourceReservation, action: 'approve' | 'reject' | 'cancel') {
-    const next = await operationsApi[`${action}ResourceReservation`](reservation.id, reservation.version)
-    setReservations((current) => current.map((item) => item.id === reservation.id ? { ...item, ...next } : item))
+  function replaceReservation(next: ResourceReservation) {
+    setReservations((current) => current.map((item) => item.id === next.id ? { ...item, ...next } : item))
+    setDetail((current) => current?.id === next.id ? { ...current, ...next } : current)
+  }
+
+  async function runAction(id: string, success: 'saved' | undefined, onFailure: (error: unknown) => OperationFeedback, action: () => Promise<ResourceReservation>) {
+    if (!canApprove || acting.current.has(id)) return
+    acting.current.add(id)
+    setFeedback((current) => ({ ...current, [id]: success ? 'pending' : 'loading' }))
+    try {
+      replaceReservation(await action())
+      setFeedback((current) => ({ ...current, [id]: success }))
+    } catch (error) {
+      setFeedback((current) => ({ ...current, [id]: onFailure(error) }))
+    } finally {
+      acting.current.delete(id)
+    }
+  }
+
+  function transition(reservation: ResourceReservation, action: 'approve' | 'reject' | 'cancel') {
+    const state = feedback[reservation.id]
+    if (state === 'stale' || state === 'reloadFailed') return
+    return runAction(reservation.id, 'saved', operationFailure, () => operationsApi[`${action}ResourceReservation`](reservation.id, reservation.version))
   }
 
   async function inspect(reservation: ResourceReservation) {
@@ -56,7 +82,27 @@ export function ReservationListPage() {
   const visibleReservations = sort ? sortTableRows(reservations, (reservation) => ({ resource: resourceNames.get(reservation.resourceId) ?? reservation.resourceId, requester: users[reservation.requesterUserId] ?? reservation.requesterUserId, purpose: reservation.purpose, time: Date.parse(reservation.startsAt), status: reservation.status })[sort.key], sort.direction, locale) : reservations
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
   return <section className="page-stack cms-list-page operations-reservation-list"><h1 className="sr-only">{labels.title}</h1>{error ? <div className="error-notice" role="alert">{labels.error}</div> : null}<DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('resource', labels.resource)}{header('requester', labels.requester)}{header('purpose', labels.purpose)}{header('time', labels.time, 'desc')}{header('status', labels.status)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
-    {visibleReservations.map((reservation) => <tr key={reservation.id}><td>{resourceNames.get(reservation.resourceId) ?? reservation.resourceId}</td><td>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td><td><strong>{reservation.purpose}</strong></td><td>{new Date(reservation.startsAt).toLocaleString(locale)} – {new Date(reservation.endsAt).toLocaleString(locale)}</td><td><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{reservation.status}</StatusBadge></td><td><Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button> {canApprove && reservation.status === 'requested' ? <><Button size="sm" aria-label={`${labels.approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{labels.approve}</Button> <Button size="sm" variant="danger" aria-label={`${labels.reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{labels.reject}</Button></> : canApprove && reservation.status === 'approved' ? <Button size="sm" variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}</td></tr>)}
+    {visibleReservations.map((reservation) => {
+      const state = feedback[reservation.id]
+      const blocked = state === 'pending' || state === 'loading' || state === 'stale' || state === 'reloadFailed'
+      return <tr key={reservation.id}>
+        <td>{resourceNames.get(reservation.resourceId) ?? reservation.resourceId}</td>
+        <td>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td>
+        <td><strong>{reservation.purpose}</strong></td>
+        <td>{new Date(reservation.startsAt).toLocaleString(locale)} – {new Date(reservation.endsAt).toLocaleString(locale)}</td>
+        <td><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{reservation.status}</StatusBadge></td>
+        <td>
+          <div className="operations-reservation-actions">
+            <Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button>
+            {canApprove && reservation.status === 'requested' ? <>
+              <Button size="sm" isDisabled={blocked} aria-label={`${labels.approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{labels.approve}</Button>
+              <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{labels.reject}</Button>
+            </> : canApprove && reservation.status === 'approved' ? <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}
+          </div>
+          <OperationNotice state={state} onReload={() => void runAction(reservation.id, undefined, () => 'reloadFailed', () => operationsApi.getResourceReservation(reservation.id))} />
+        </td>
+      </tr>
+    })}
     {!loading && !error && !reservations.length ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
   </tbody></table></DataTableFrame>{detail ? <div aria-labelledby="reservation-detail-title" className="data-request-detail" role="dialog"><header><h2 id="reservation-detail-title">{labels.details}</h2><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></header><dl className="data-request-facts"><div><dt>{labels.resource}</dt><dd>{resourceNames.get(detail.resourceId) ?? detail.resourceId}</dd></div><div><dt>{labels.requester}</dt><dd>{users[detail.requesterUserId] ?? detail.requesterUserId}</dd></div><div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div><div><dt>{labels.status}</dt><dd>{detail.status}</dd></div><div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div><div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div></dl></div> : null}</section>
 }

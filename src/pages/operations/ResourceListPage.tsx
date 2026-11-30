@@ -1,13 +1,14 @@
-import { Button, DataTableFrame, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, Modal, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Plus } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
-import type { ChurchUnit, OperationsResource, ReservationSettings, ResourceMaintenanceBlock } from '../../lib/operations-api'
+import { operationFailure, type ChurchUnit, type OperationsResource, type ReservationSettings, type ResourceMaintenanceBlock } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
+import { OperationNotice, type OperationFeedback } from './operation-feedback'
 
 const copy = {
   'zh-Hant': { title: '資源', description: '管理會堂、教室等可預約場地，以及開放預約與維護時段。', add: '新增資源', create: '建立資源', cancel: '取消', key: '識別碼', name: '名稱', unit: '組織單位', timezone: '時區', visibility: '可見範圍', public: '公開', internal: '內部', status: '狀態', reservations: '預約', enabled: '已開啟', disabled: '未開啟', configure: '設定', close: '關閉', reservationEnabled: '開放預約', maintenance: '維護時段', maintenanceReason: '維護原因', maintenanceStarts: '維護開始', maintenanceEnds: '維護結束', addMaintenance: '新增維護時段', actions: '操作', empty: '尚無資源', error: '無法載入資源。' },
@@ -16,6 +17,14 @@ const copy = {
   ja: { title: 'リソース', description: '予約可能な会場、予約可否、メンテナンス時間を管理します。', add: 'リソースを追加', create: 'リソースを作成', cancel: 'キャンセル', key: 'キー', name: '名前', unit: '組織単位', timezone: 'タイムゾーン', visibility: '公開範囲', public: '公開', internal: '内部', status: '状態', reservations: '予約', enabled: '有効', disabled: '無効', configure: '設定', close: '閉じる', reservationEnabled: '予約を有効化', maintenance: 'メンテナンス', maintenanceReason: '理由', maintenanceStarts: '開始', maintenanceEnds: '終了', addMaintenance: 'メンテナンスを追加', actions: '操作', empty: 'リソースはありません。', error: 'リソースを読み込めません。' },
   ko: { title: '리소스', description: '예약 가능한 장소, 예약 여부, 유지보수 시간을 관리합니다.', add: '리소스 추가', create: '리소스 만들기', cancel: '취소', key: '키', name: '이름', unit: '조직 단위', timezone: '시간대', visibility: '공개 범위', public: '공개', internal: '내부', status: '상태', reservations: '예약', enabled: '사용', disabled: '사용 안 함', configure: '설정', close: '닫기', reservationEnabled: '예약 사용', maintenance: '유지보수', maintenanceReason: '유지보수 사유', maintenanceStarts: '시작', maintenanceEnds: '종료', addMaintenance: '유지보수 추가', actions: '작업', empty: '리소스가 없습니다.', error: '리소스를 불러올 수 없습니다.' },
 } as const
+
+const emptyMaintenance = { reason: '', startsAt: '', endsAt: '' }
+const emptyResource = { key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', visibility: 'internal' as 'public' | 'internal' }
+
+function requestKey(previous: { payload: string; key: string } | null, input: unknown) {
+  const payload = JSON.stringify(input)
+  return previous?.payload === payload ? previous : { payload, key: crypto.randomUUID() }
+}
 
 export function ResourceListPage() {
   const { operationsApi, operationsAccess, profile } = useAuth()
@@ -29,72 +38,167 @@ export function ResourceListPage() {
   const [selected, setSelected] = useState<OperationsResource | null>(null)
   const [settings, setSettings] = useState<ReservationSettings | null>(null)
   const [maintenance, setMaintenance] = useState<ResourceMaintenanceBlock[]>([])
-  const [maintenanceDraft, setMaintenanceDraft] = useState({ reason: '', startsAt: '', endsAt: '' })
-  const [draft, setDraft] = useState({ key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', visibility: 'internal' as 'public' | 'internal' })
+  const [maintenanceDraft, setMaintenanceDraft] = useState(emptyMaintenance)
+  const [draft, setDraft] = useState(emptyResource)
+  const [createFeedback, setCreateFeedback] = useState<OperationFeedback | null>(null)
+  const [configurationFeedback, setConfigurationFeedback] = useState<OperationFeedback | null>(null)
+  const configurationRequest = useRef<AbortController | null>(null)
+  const configurationSaving = useRef(false)
+  const resourceSaving = useRef(false)
+  const createKey = useRef<{ payload: string; key: string } | null>(null)
+  const maintenanceKey = useRef<{ payload: string; key: string } | null>(null)
   const resourceDirty = creating && (draft.key !== '' || draft.name !== '' || draft.churchUnitId !== '' || draft.timezone !== 'Asia/Taipei' || draft.visibility !== 'internal')
   const maintenanceDirty = Boolean(selected && (maintenanceDraft.reason || maintenanceDraft.startsAt || maintenanceDraft.endsAt))
-  const unsaved = useUnsavedChanges(resourceDirty || maintenanceDirty)
-  function closeCreate() { unsaved.confirmDiscard(() => { setCreating(false); setDraft({ key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', visibility: 'internal' }) }, resourceDirty) }
-  function closeConfiguration() { unsaved.confirmDiscard(() => { setSelected(null); setMaintenanceDraft({ reason: '', startsAt: '', endsAt: '' }) }, maintenanceDirty) }
+  const creatingPending = createFeedback === 'pending'
+  const configurationPending = configurationFeedback === 'pending'
+  const configurationUnavailable = configurationPending || configurationFeedback === 'stale' || configurationFeedback === 'reloadFailed'
+  const unsaved = useUnsavedChanges(resourceDirty || maintenanceDirty, creatingPending || configurationPending)
   const [sort, setSort] = useState<{ key: 'name' | 'unit' | 'timezone' | 'visibility' | 'reservations' | 'status'; direction: SortDirection } | null>(null)
   const canWrite = hasPermission(profile, 'operations:resources:write') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'resource_manager')
 
-  const load = useCallback((signal?: AbortSignal) => {
+  function closeCreate() {
+    unsaved.confirmDiscard(() => {
+      setCreating(false)
+      setDraft(emptyResource)
+      setCreateFeedback(null)
+      createKey.current = null
+    }, resourceDirty)
+  }
+
+  function closeConfiguration() {
+    unsaved.confirmDiscard(() => {
+      configurationRequest.current?.abort()
+      configurationRequest.current = null
+      setSelected(null)
+      setMaintenanceDraft(emptyMaintenance)
+      maintenanceKey.current = null
+    }, maintenanceDirty)
+  }
+
+  const load = useCallback(async (signal?: AbortSignal) => {
     setError(false)
-    return Promise.all([
-      operationsApi.listOperationsResources({ signal }),
-      operationsApi.getOperationOptions('resources', signal),
-    ]).then(([nextResources, options]) => { setResources(nextResources); setUnits(options.orgUnits) }).catch(() => setError(true))
+    try {
+      const [nextResources, options] = await Promise.all([
+        operationsApi.listOperationsResources({ signal }),
+        operationsApi.getOperationOptions('resources', signal),
+      ])
+      if (signal?.aborted) return
+      setResources(nextResources)
+      setUnits(options.orgUnits)
+    } catch {
+      if (!signal?.aborted) setError(true)
+    }
   }, [operationsApi])
 
-  useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort() }, [load])
+  useEffect(() => {
+    const controller = new AbortController()
+    void load(controller.signal)
+    return () => {
+      controller.abort()
+      configurationRequest.current?.abort()
+    }
+  }, [load])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (!canWrite || !draft.key.trim() || !draft.name.trim() || !draft.churchUnitId) return
-    await operationsApi.createOperationsResource({ ...draft, key: draft.key.trim(), name: draft.name.trim(), kind: 'venue' }, crypto.randomUUID())
-    setCreating(false)
-    setDraft({ key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', visibility: 'internal' })
-    await load()
+    if (!canWrite || resourceSaving.current || !draft.key.trim() || !draft.name.trim() || !draft.churchUnitId) return
+    const input = { ...draft, key: draft.key.trim(), name: draft.name.trim(), kind: 'venue' as const }
+    createKey.current = requestKey(createKey.current, input)
+    resourceSaving.current = true
+    setCreateFeedback('pending')
+    try {
+      await operationsApi.createOperationsResource(input, createKey.current.key)
+      setCreating(false)
+      setDraft(emptyResource)
+      setCreateFeedback('saved')
+      createKey.current = null
+      await load()
+    } catch (error) {
+      setCreateFeedback(operationFailure(error))
+    } finally {
+      resourceSaving.current = false
+    }
   }
 
-  async function configure(resource: OperationsResource) {
-    setSelected(resource)
+  async function loadConfiguration(resource: OperationsResource) {
+    configurationRequest.current?.abort()
+    const request = new AbortController()
+    configurationRequest.current = request
     setSettings(null)
-    setMaintenanceDraft({ reason: '', startsAt: '', endsAt: '' })
-    setError(false)
+    setMaintenance([])
+    setConfigurationFeedback('loading')
     try {
       const [nextSettings, nextMaintenance] = await Promise.all([
-        operationsApi.getResourceReservationSettings(resource.id),
-        operationsApi.listResourceMaintenanceBlocks(resource.id),
+        operationsApi.getResourceReservationSettings(resource.id, request.signal),
+        operationsApi.listResourceMaintenanceBlocks(resource.id, request.signal),
       ])
+      if (request.signal.aborted) return
       setSettings(nextSettings)
       setMaintenance(nextMaintenance)
-    } catch { setError(true) }
+      setConfigurationFeedback(null)
+    } catch {
+      if (!request.signal.aborted) setConfigurationFeedback('reloadFailed')
+    }
+  }
+
+  function configure(resource: OperationsResource) {
+    setSelected(resource)
+    setMaintenanceDraft(emptyMaintenance)
+    maintenanceKey.current = null
+    void loadConfiguration(resource)
+  }
+
+  async function updateConfiguration(action: (signal: AbortSignal) => Promise<void>) {
+    const request = configurationRequest.current
+    if (!request || request.signal.aborted || !canWrite || configurationUnavailable || configurationSaving.current) return
+    configurationSaving.current = true
+    setConfigurationFeedback('pending')
+    try {
+      await action(request.signal)
+      if (!request.signal.aborted) setConfigurationFeedback('saved')
+    } catch (error) {
+      if (!request.signal.aborted) setConfigurationFeedback(operationFailure(error))
+    } finally {
+      configurationSaving.current = false
+    }
   }
 
   async function toggleReservations() {
-    if (!selected || !settings || !canWrite) return
-    try { setSettings(await operationsApi.updateResourceReservationSettings(selected.id, settings.version, !settings.enabled)) }
-    catch { setError(true) }
+    if (!selected || !settings) return
+    await updateConfiguration(async (signal) => {
+      const next = await operationsApi.updateResourceReservationSettings(selected.id, settings.version, !settings.enabled)
+      if (signal.aborted) return
+      setSettings(next)
+      setResources((current) => current.map((resource) => resource.id === selected.id ? { ...resource, reservationEnabled: next.enabled } : resource))
+    })
   }
 
   async function addMaintenance(event: React.FormEvent) {
     event.preventDefault()
-    if (!selected || !canWrite || !maintenanceDraft.reason.trim() || !maintenanceDraft.startsAt || !maintenanceDraft.endsAt) return
-    try {
-      await operationsApi.createResourceMaintenanceBlock({ resourceId: selected.id, reason: maintenanceDraft.reason.trim(), startsAt: new Date(maintenanceDraft.startsAt).toISOString(), endsAt: new Date(maintenanceDraft.endsAt).toISOString() }, crypto.randomUUID())
-      setMaintenanceDraft({ reason: '', startsAt: '', endsAt: '' })
-      setMaintenance(await operationsApi.listResourceMaintenanceBlocks(selected.id))
-    } catch { setError(true) }
+    if (!selected || !maintenanceDraft.reason.trim() || !maintenanceDraft.startsAt || !maintenanceDraft.endsAt) return
+    const start = Date.parse(maintenanceDraft.startsAt)
+    const end = Date.parse(maintenanceDraft.endsAt)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 366 * 24 * 60 * 60 * 1000) {
+      setConfigurationFeedback('invalidRange')
+      return
+    }
+    const input = { resourceId: selected.id, reason: maintenanceDraft.reason.trim(), startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString() }
+    await updateConfiguration(async (signal) => {
+      maintenanceKey.current = requestKey(maintenanceKey.current, input)
+      const next = await operationsApi.createResourceMaintenanceBlock(input, maintenanceKey.current.key)
+      if (signal.aborted) return
+      setMaintenanceDraft(emptyMaintenance)
+      maintenanceKey.current = null
+      setMaintenance((current) => [...current.filter((block) => block.id !== next.id), next])
+    })
   }
 
   async function cancelMaintenance(block: ResourceMaintenanceBlock) {
-    if (!canWrite) return
-    try {
-      await operationsApi.cancelResourceMaintenanceBlock(block.id, block.version)
-      if (selected) setMaintenance(await operationsApi.listResourceMaintenanceBlocks(selected.id))
-    } catch { setError(true) }
+    if (!selected || block.resourceId !== selected.id) return
+    await updateConfiguration(async (signal) => {
+      const next = await operationsApi.cancelResourceMaintenanceBlock(block.id, block.version)
+      if (!signal.aborted) setMaintenance((current) => current.map((item) => item.id === block.id ? next : item))
+    })
   }
 
   const unitNames = new Map(units.map((unit) => [unit.id, unit.name]))
@@ -102,26 +206,50 @@ export function ResourceListPage() {
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string) => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key))}>{label}</SortableColumnHeader>
   return <section className="page-stack cms-list-page operations-resource-list">
     <h1 className="sr-only">{labels.title}</h1>
-    <div className="list-toolbar"><span />{canWrite ? <Button aria-label={labels.add} className="mobile-icon-action" onPress={() => setCreating(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{createLabel}</span></Button> : null}</div>
+    <div className="list-toolbar"><OperationNotice state={!creating ? createFeedback : null} />{canWrite ? <Button aria-label={labels.add} className="mobile-icon-action" onPress={() => { setCreateFeedback(null); setCreating(true) }}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{createLabel}</span></Button> : null}</div>
     {creating ? <form className="operations-form-grid" onSubmit={(event) => void submit(event)}>
-      <label className="operations-field">{labels.key}<input aria-label={labels.key} value={draft.key} onChange={(event) => setDraft({ ...draft, key: event.target.value })} /></label>
-      <label className="operations-field">{labels.name}<input aria-label={labels.name} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-      <Select label={labels.unit} items={[{ id: '', label: '—' }, ...units.filter((unit) => unit.status === 'active').map((unit) => ({ id: unit.id, label: unit.name }))]} selectedKey={draft.churchUnitId} onSelectionChange={(churchUnitId) => setDraft({ ...draft, churchUnitId: String(churchUnitId) })} />
-      <label className="operations-field">{labels.timezone}<input aria-label={labels.timezone} value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })} /></label>
-      <Select label={labels.visibility} items={[{ id: 'internal', label: labels.internal }, { id: 'public', label: labels.public }]} selectedKey={draft.visibility} onSelectionChange={(visibility) => setDraft({ ...draft, visibility: visibility as 'public' | 'internal' })} />
-      <div><Button type="button" variant="secondary" onPress={closeCreate}>{labels.cancel}</Button> <Button type="submit">{labels.create}</Button></div>
+      <label className="operations-field">{labels.key}<input aria-label={labels.key} value={draft.key} disabled={creatingPending} onChange={(event) => setDraft({ ...draft, key: event.target.value })} /></label>
+      <label className="operations-field">{labels.name}<input aria-label={labels.name} value={draft.name} disabled={creatingPending} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+      <Select isDisabled={creatingPending} label={labels.unit} items={[{ id: '', label: '—' }, ...units.filter((unit) => unit.status === 'active').map((unit) => ({ id: unit.id, label: unit.name }))]} selectedKey={draft.churchUnitId} onSelectionChange={(churchUnitId) => setDraft({ ...draft, churchUnitId: String(churchUnitId) })} />
+      <label className="operations-field">{labels.timezone}<input aria-label={labels.timezone} value={draft.timezone} disabled={creatingPending} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })} /></label>
+      <Select isDisabled={creatingPending} label={labels.visibility} items={[{ id: 'internal', label: labels.internal }, { id: 'public', label: labels.public }]} selectedKey={draft.visibility} onSelectionChange={(visibility) => setDraft({ ...draft, visibility: visibility as 'public' | 'internal' })} />
+      <div><Button type="button" variant="secondary" isDisabled={creatingPending} onPress={closeCreate}>{labels.cancel}</Button> <Button type="submit" isDisabled={creatingPending}>{labels.create}</Button></div>
+      <OperationNotice state={createFeedback} />
     </form> : null}
     {error ? <p role="alert">{labels.error}</p> : null}
     <DataTableFrame><table className="data-table"><thead><tr>{header('name', labels.name)}{header('unit', labels.unit)}{header('timezone', labels.timezone)}{header('visibility', labels.visibility)}{header('reservations', labels.reservations)}{header('status', labels.status)}<th data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-      {visibleResources.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong></td><td>{unitNames.get(resource.churchUnitId) ?? resource.churchUnitId}</td><td>{resource.timezone}</td><td>{labels[resource.visibility]}</td><td>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td><td><StatusBadge tone={resource.status === 'active' ? 'success' : 'neutral'}>{resource.status}</StatusBadge></td><td>{canWrite ? <Button size="sm" variant="outline" onPress={() => unsaved.confirmDiscard(() => void configure(resource), maintenanceDirty)}>{labels.configure} {resource.name}</Button> : null}</td></tr>)}
+      {visibleResources.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong></td><td>{unitNames.get(resource.churchUnitId) ?? resource.churchUnitId}</td><td>{resource.timezone}</td><td>{labels[resource.visibility]}</td><td>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td><td><StatusBadge tone={resource.status === 'active' ? 'success' : 'neutral'}>{resource.status}</StatusBadge></td><td>{canWrite ? <Button size="sm" variant="outline" onPress={() => unsaved.confirmDiscard(() => configure(resource), maintenanceDirty)}>{labels.configure} {resource.name}</Button> : null}</td></tr>)}
       {!resources.length ? <tr><td colSpan={7}>{labels.empty}</td></tr> : null}
     </tbody></table></DataTableFrame>
-    {selected && settings ? <section className="data-request-detail" aria-label={`${labels.configure} ${selected.name}`}><header><h2>{selected.name}</h2><Button variant="ghost" onPress={closeConfiguration}>{labels.close}</Button></header>
-      <label><input aria-label={labels.reservationEnabled} type="checkbox" checked={settings.enabled} onChange={() => void toggleReservations()} /> {labels.reservationEnabled}</label>
-      <h3>{labels.maintenance}</h3>
-      <form className="operations-form-grid" onSubmit={(event) => void addMaintenance(event)}><label className="operations-field">{labels.maintenanceReason}<input aria-label={labels.maintenanceReason} value={maintenanceDraft.reason} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, reason: event.target.value })} /></label><label className="operations-field">{labels.maintenanceStarts}<input aria-label={labels.maintenanceStarts} type="datetime-local" value={maintenanceDraft.startsAt} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, startsAt: event.target.value })} /></label><label className="operations-field">{labels.maintenanceEnds}<input aria-label={labels.maintenanceEnds} type="datetime-local" value={maintenanceDraft.endsAt} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, endsAt: event.target.value })} /></label><div><Button type="submit">{labels.addMaintenance}</Button></div></form>
-      <ul>{maintenance.map((block) => <li key={block.id}><strong>{block.reason}</strong> {new Date(block.startsAt).toLocaleString(locale)} – {new Date(block.endsAt).toLocaleString(locale)} {block.status === 'active' ? <Button size="sm" variant="danger" onPress={() => void cancelMaintenance(block)}>{labels.cancel} {block.reason}</Button> : null}</li>)}</ul>
-    </section> : null}
+    {selected ? <Modal isOpen onOpenChange={(open) => { if (!open) closeConfiguration() }}>
+      <Modal.Backdrop className="modal-backdrop">
+        <Modal.Container className="operations-resource-settings">
+          <Modal.Dialog>
+            <Modal.Header>
+              <Modal.Heading>{selected.name}</Modal.Heading>
+              <Button autoFocus variant="ghost" isDisabled={configurationPending} onPress={closeConfiguration}>{labels.close}</Button>
+            </Modal.Header>
+            <Modal.Body className="operations-resource-settings-body">
+              {settings ? <>
+                <label><input type="checkbox" checked={settings.enabled} disabled={configurationUnavailable} onChange={() => void toggleReservations()} /> {labels.reservationEnabled}</label>
+                <h3>{labels.maintenance}</h3>
+                <form className="operations-form-grid" onSubmit={(event) => void addMaintenance(event)}>
+                  <label className="operations-field">{labels.maintenanceReason}<input required value={maintenanceDraft.reason} disabled={configurationUnavailable} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, reason: event.target.value })} /></label>
+                  <label className="operations-field">{labels.maintenanceStarts}<input required type="datetime-local" value={maintenanceDraft.startsAt} disabled={configurationUnavailable} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, startsAt: event.target.value })} /></label>
+                  <label className="operations-field">{labels.maintenanceEnds}<input required type="datetime-local" value={maintenanceDraft.endsAt} disabled={configurationUnavailable} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, endsAt: event.target.value })} /></label>
+                  <div><Button type="submit" isDisabled={configurationUnavailable}>{labels.addMaintenance}</Button></div>
+                </form>
+                <OperationNotice state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />
+                {maintenance.length ? <ul className="operations-maintenance-list">{maintenance.map((block) => <li key={block.id}>
+                  <div><strong>{block.reason}</strong><div>{new Date(block.startsAt).toLocaleString(locale)} – {new Date(block.endsAt).toLocaleString(locale)}</div></div>
+                  {block.status === 'active' ? <Button size="sm" variant="danger" isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{labels.cancel} {block.reason}</Button> : null}
+                </li>)}</ul> : null}
+              </> : <OperationNotice state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />}
+            </Modal.Body>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </Modal> : null}
     {unsaved.dialog}
   </section>
 }

@@ -1,7 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
+
+import { deferred } from '../../test/deferred'
 import { useAuth } from '../../auth/auth-context'
 import { ReservationListPage } from './ReservationListPage'
 
@@ -37,4 +40,34 @@ it('shows scope-filtered requests and approves with the current version', async 
   expect(operationsApi.listOperationsResources).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Approve Choir practice' }))
   await waitFor(() => expect(operationsApi.approveResourceReservation).toHaveBeenCalledWith('reservation-1', 3))
+})
+
+it('shows pending, conflict and success feedback for the affected reservation', async () => {
+  const request = deferred<unknown>()
+  operationsApi.approveResourceReservation.mockReturnValueOnce(request.promise)
+  const user = userEvent.setup()
+  render(<ReservationListPage />)
+  const approve = await screen.findByRole('button', { name: 'Approve Choir practice' })
+  const row = screen.getByRole('row', { name: /Choir practice/ })
+  await user.click(approve)
+  expect(approve).toBeDisabled()
+  expect(within(row).getByRole('button', { name: 'Reject Choir practice' })).toBeDisabled()
+  expect(within(row).getByText('Submitting…')).toBeInTheDocument()
+  await act(async () => request.reject(new OperationsApiError(409, 'resource_time_conflict')))
+  expect(await within(row).findByRole('alert')).toHaveTextContent('This change conflicts')
+  await user.click(approve)
+  expect(await within(row).findByText('Changes saved.')).toBeInTheDocument()
+  expect(row).toHaveTextContent('approved')
+})
+
+it('refreshes the affected reservation after a stale version without resubmitting', async () => {
+  operationsApi.approveResourceReservation.mockRejectedValueOnce(new OperationsApiError(412, 'version_mismatch'))
+  const user = userEvent.setup()
+  render(<ReservationListPage />)
+  await user.click(await screen.findByRole('button', { name: 'Approve Choir practice' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('This item changed')
+  expect(operationsApi.approveResourceReservation).toHaveBeenCalledTimes(1)
+  await user.click(screen.getByRole('button', { name: 'Reload' }))
+  expect(await screen.findByRole('button', { name: 'Approve Choir practice' })).toBeEnabled()
+  expect(operationsApi.getResourceReservation).toHaveBeenCalledTimes(1)
 })
