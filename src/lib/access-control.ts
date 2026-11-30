@@ -16,6 +16,7 @@ export const routeCapabilities = {
   "/line-harness": "role:admin",
   '/content/bulletins': 'cms:bulletins:read',
   '/content/recordings': 'cms:recordings:read',
+  '/content/recordings/analytics': 'cms:recordings:read',
   '/content/recordings/investigations': 'cms:recordings:investigate',
   '/content/bulletins/investigations': 'cms:bulletins:investigate',
   '/content/news': 'cms:news:read',

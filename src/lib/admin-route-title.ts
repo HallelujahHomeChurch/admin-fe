@@ -6,6 +6,9 @@ export type MobileEditorTitleKey =
   | 'latestNews'
   | 'weeklyBulletins'
   | 'memberVideos'
+  | 'recordingAnalytics'
+  | 'liveBroadcasts'
+  | 'liveControlRoom'
   | 'bulletinInvestigations'
   | 'recordingInvestigations'
   | 'siteSettings'
@@ -15,6 +18,10 @@ export type MobileEditorTitleKey =
   | 'lineHarness'
   | 'meetings'
 
+export function isMediaWorkspacePath(pathname: string): boolean {
+  return /^\/content\/(?:recordings|broadcasts|studio)(?:\/|$)/.test(pathname)
+}
+
 export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | null {
   if (pathname === '/campaigns/new') return 'createNewsletter'
   if (/^\/campaigns\/[^/]+$/.test(pathname)) return 'newsletters'
@@ -23,8 +30,11 @@ export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | n
   if (/^\/content\/news\/[^/]+$/.test(pathname)) return 'latestNews'
   if (pathname === '/content/bulletins/investigations') return 'bulletinInvestigations'
   if (pathname === '/content/recordings/investigations') return 'recordingInvestigations'
+  if (/^\/content\/recordings\/analytics\/?$/i.test(pathname)) return 'recordingAnalytics'
   if (/^\/content\/bulletins\/[^/]+$/.test(pathname)) return 'weeklyBulletins'
-  if (/^\/content\/recordings\/[^/]+$/.test(pathname)) return 'memberVideos'
+  if (/^\/content\/recordings(?:\/[^/]+)?$/.test(pathname)) return 'memberVideos'
+  if (pathname === '/content/broadcasts') return 'liveBroadcasts'
+  if (/^\/content\/(?:broadcasts|studio)\/[^/]+$/.test(pathname)) return 'liveControlRoom'
   if (/^\/content\/pages\/[^/]+(?:\/(?:history|videos)\/(?:new|[^/]+))?$/.test(pathname)) return 'siteSettings'
   if (/^\/users\/[^/]+$/.test(pathname)) return 'users'
   if (/^\/service-principals\/[^/]+$/.test(pathname)) return 'servicePrincipals'

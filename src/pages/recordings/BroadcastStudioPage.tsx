@@ -12,7 +12,7 @@ import {BroadcastControlRoom} from './BroadcastControlPage'
 import {StudioSourceSettings} from './StudioSourceSettings'
 import {RecordingCoverUploadField} from './RecordingCoverUploadField'
 import {broadcastPhases} from './broadcast-labels'
-import {studioLabels} from './studio-labels'
+import {studioLabels,studioRoomLabels} from './studio-labels'
 import {directSignalLabels} from './direct-signal-labels'
 import './studio-schedule.css'
 
@@ -27,14 +27,18 @@ export function BroadcastStudioPage(){
  if(!['direct','scheduled'].includes(mode))return <Navigate to="/content/studio/direct" replace/>
  const requestedSource=params.get('source')
  const source=sources.find(s=>s.configured&&(!requestedSource||s.id===requestedSource)),canPublish=hasPermission(profile,'cms:recordings:write')&&hasPermission(profile,'cms:recordings:publish')
- const DirectRoom=source?.directHandoffEnabled===undefined?StudioDirect:DirectStudioRoom
+ const DirectRoom=canPublish&&source?.directHandoffEnabled===undefined?StudioDirect:DirectStudioRoom
  const content=<div className="studio-content">
  {mode==='scheduled'?<StudioScheduled sources={sources} sourcesLoading={sourcesLoading} sourcesError={error} onReloadSources={()=>setReload(v=>v+1)} canPublish={canPublish} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>:<>
  {sourcesLoading?<p role="status">{t.loading}</p>:error?<p role="alert" className="error-notice">{t.error}<Button onPress={()=>setReload(v=>v+1)}>{t.retry}</Button></p>:!source?<p>{requestedSource?t.unavailable:t.empty}</p>:null}
- {!sourcesLoading&&!error&&source&&canPublish?<DirectRoom key={JSON.stringify([profile?.id,source.id])} source={source} onSelectSource={id=>setParams(previous=>{const next=new URLSearchParams(previous);next.set('source',id);return next})} onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>: <StudioNavigationGuard busy={keyBusy}/>}</>}
+ {!sourcesLoading&&!error&&source&&(canPublish||source.directRecordingId)
+  ?<DirectRoom key={JSON.stringify([profile?.id,source.id,canPublish])} source={source} canPrepare={canPublish}
+    onSelectSource={id=>setParams(previous=>{const next=new URLSearchParams(previous);next.set('source',id);return next})}
+    onDirtyChange={setChildDirty} navigationBusy={keyBusy}/>
+  :<><StudioNavigationGuard busy={keyBusy}/>{!sourcesLoading&&!error&&source&&!canPublish?<p>{studioRoomLabels[locale].readOnly}</p>:null}</>}</>}
 
  </div>
- return <section className="page-stack"><header className="list-toolbar"><div className="studio-heading"><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{t.back}</Link><h1 className="sr-only">{t.studio}</h1></div><StudioSourceSettings trigger={open=>!sourcesLoading&&!error&&!source?<Button variant="secondary" onPress={()=>open(true)}>{t.newKey}</Button>:null} onBusyChange={setKeyBusy} onChanged={()=>setReload(v=>v+1)}/></header><Tabs label={t.studio} selectedKey={mode} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:t.direct,content:mode==='direct'?content:null},{id:'scheduled',label:t.scheduled,content:mode==='scheduled'?content:null}]}/></section>
+ return <section className="page-stack"><header className="list-toolbar"><div className="studio-heading"><Link className="studio-back" to="/content/broadcasts"><ArrowLeft size={18} aria-hidden="true"/>{t.back}</Link><h1 className="sr-only">{t.studio}</h1></div><StudioSourceSettings trigger={open=>canPublish&&!sourcesLoading&&!error&&!source?<Button variant="secondary" onPress={()=>open(true)}>{t.newKey}</Button>:null} onBusyChange={setKeyBusy} onChanged={()=>setReload(v=>v+1)}/></header><Tabs label={t.studio} selectedKey={mode} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:t.direct,content:mode==='direct'?content:null},{id:'scheduled',label:t.scheduled,content:mode==='scheduled'?content:null}]}/></section>
 }
 function StudioDirect({source,onDirtyChange,navigationBusy,onSelectSource}:{onSelectSource:(id:string)=>void;source:StudioSource;onDirtyChange:(v:boolean)=>void;navigationBusy:boolean}){
  const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale],updated=directSignalLabels[locale].updated
@@ -51,12 +55,19 @@ function StudioDirect({source,onDirtyChange,navigationBusy,onSelectSource}:{onSe
 }
 type ScheduleSourcesProps={sources:StudioSource[];sourcesLoading:boolean;sourcesError:boolean;onReloadSources:()=>void}
 function StudioScheduled({sources,sourcesLoading,sourcesError,onReloadSources,canPublish,onDirtyChange,navigationBusy}:ScheduleSourcesProps&{canPublish:boolean;onDirtyChange:(v:boolean)=>void;navigationBusy:boolean}){
- const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale],phases=broadcastPhases[locale],[params]=useSearchParams()
- const [creating,setCreating]=useState(Boolean(params.get('reuse'))),[items,setItems]=useState<BroadcastView[]>([]),[cursor,setCursor]=useState<string|null>(null),[query,setQuery]=useState<string>(),[reload,setReload]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(false)
+ const {cmsApi}=useAuth(),{locale}=useLocale(),t=studioLabels[locale],phases=broadcastPhases[locale],[params,setParams]=useSearchParams()
+ const creating=params.get('create')==='1'||Boolean(params.get('reuse'))
+ const [items,setItems]=useState<BroadcastView[]>([]),[cursor,setCursor]=useState<string|null>(null),[query,setQuery]=useState<string>(),[reload,setReload]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(false)
  useEffect(()=>{const c=new AbortController();setLoading(true);void cmsApi.listBroadcasts({filter:'selectable',limit:20,cursor:query,signal:c.signal}).then(v=>{if(c.signal.aborted)return;setItems(old=>query?[...old,...v.items.filter(item=>!old.some(existing=>existing.recordingId===item.recordingId))]:v.items);setCursor(v.nextCursor);setError(false)}).catch(()=>{if(!c.signal.aborted)setError(true)}).finally(()=>{if(!c.signal.aborted)setLoading(false)});return()=>c.abort()},[cmsApi,query,reload])
- if(creating&&canPublish)return <StudioSchedule sources={sources} sourcesLoading={sourcesLoading} sourcesError={sourcesError} onReloadSources={onReloadSources} onCancel={()=>setCreating(false)} onDirtyChange={onDirtyChange} navigationBusy={navigationBusy}/>
+ const closeSchedule=()=>{
+  const next=new URLSearchParams(params)
+  next.delete('create')
+  next.delete('reuse')
+  setParams(next,{replace:true})
+ }
+ if(creating&&canPublish)return <StudioSchedule sources={sources} sourcesLoading={sourcesLoading} sourcesError={sourcesError} onReloadSources={onReloadSources} onCancel={closeSchedule} onDirtyChange={onDirtyChange} navigationBusy={navigationBusy}/>
  const scheduled=items.filter(item=>item.scheduledAt)
- return <section className="bulletin-editor-section"><StudioNavigationGuard busy={navigationBusy}/><div className="list-toolbar"><h2>{t.scheduled}</h2>{canPublish?<Button onPress={()=>setCreating(true)}>{t.newSchedule}</Button>:null}</div>
+ return <section className="bulletin-editor-section"><StudioNavigationGuard busy={navigationBusy}/><div className="list-toolbar"><h2>{t.scheduled}</h2>{canPublish?<Button onPress={()=>{const next=new URLSearchParams(params);next.set('create','1');setParams(next)}}>{t.newSchedule}</Button>:null}</div>
  {error?<p role="alert">{t.error}<Button onPress={()=>setReload(v=>v+1)}>{t.retry}</Button></p>:null}
  <ul className="studio-schedule-list">{scheduled.map(item=><li key={item.recordingId}><Link to={`/content/broadcasts/${item.recordingId}`}>{item.title}</Link><time dateTime={item.scheduledAt!}>{new Date(item.scheduledAt!).toLocaleString(locale)}</time><span>{phases[item.phase]}</span></li>)}</ul>
  {loading?<p role="status">{t.loading}</p>:!error&&!scheduled.length?<p>{t.noScheduled}</p>:null}
