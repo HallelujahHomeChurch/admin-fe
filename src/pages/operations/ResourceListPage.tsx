@@ -4,11 +4,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
-import { operationFailure, type ApprovalMode, type ChurchUnit, type OperationsResource, type ReservationSettings, type ResourceMaintenanceBlock } from '../../lib/operations-api'
+import { operationFailure, type ApprovalMode, type BookingPolicy, type ChurchUnit, type OperationsResource, type ReservationSettings, type ResourceMaintenanceBlock } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 import { OperationNotice, type OperationFeedback } from './operation-feedback'
+
+import { BookingAudienceFields } from './BookingAudienceFields'
+import { bookingLabels } from './booking-policy-labels'
 
 const copy = {
   'zh-Hant': { kind: '資源類型', venue: '場地', vehicle: '車輛', approval: '預約審核方式', manual: '由同工審核', automatic: '有空檔即成立', savePolicy: '儲存審核方式', title: '資源', description: '管理場地與車輛，設定預約方式與維護時段。', add: '新增資源', create: '建立資源', cancel: '取消', key: '識別碼', name: '名稱', unit: '組織單位', timezone: '時區', visibility: '可見範圍', public: '公開', internal: '內部', status: '狀態', reservations: '預約', enabled: '已開啟', disabled: '未開啟', configure: '設定', close: '關閉', reservationEnabled: '開放預約', maintenance: '維護時段', maintenanceReason: '維護原因', maintenanceStarts: '維護開始', maintenanceEnds: '維護結束', addMaintenance: '新增維護時段', actions: '操作', empty: '尚無資源', error: '無法載入資源。' },
@@ -38,6 +41,7 @@ export function ResourceListPage() {
   const [selected, setSelected] = useState<OperationsResource | null>(null)
   const [settings, setSettings] = useState<ReservationSettings | null>(null)
   const [policyDraft, setPolicyDraft] = useState<ApprovalMode | null>(null)
+  const [accessDraft,setAccessDraft] = useState<BookingPolicy>({})
   const [maintenance, setMaintenance] = useState<ResourceMaintenanceBlock[]>([])
   const [maintenanceDraft, setMaintenanceDraft] = useState(emptyMaintenance)
   const [draft, setDraft] = useState(emptyResource)
@@ -50,7 +54,7 @@ export function ResourceListPage() {
   const maintenanceKey = useRef<{ payload: string; key: string } | null>(null)
   const resourceDirty = creating && (draft.key !== '' || draft.name !== '' || draft.churchUnitId !== '' || draft.timezone !== 'Asia/Taipei' || draft.visibility !== 'internal' || draft.kind !== 'venue')
   const maintenanceDirty = Boolean(selected && (maintenanceDraft.reason || maintenanceDraft.startsAt || maintenanceDraft.endsAt))
-  const configurationDirty = maintenanceDirty || Boolean(policyDraft && policyDraft !== settings?.approvalMode)
+  const configurationDirty = maintenanceDirty || Object.keys(accessDraft).length > 0 || Boolean(policyDraft && policyDraft !== settings?.approvalMode)
   const creatingPending = createFeedback === 'pending'
   const configurationPending = configurationFeedback === 'pending'
   const configurationUnavailable = configurationPending || configurationFeedback === 'stale' || configurationFeedback === 'reloadFailed'
@@ -104,7 +108,7 @@ export function ResourceListPage() {
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!canWrite || resourceSaving.current || !draft.key.trim() || !draft.name.trim() || !draft.churchUnitId) return
-    const input = { ...draft, key: draft.key.trim(), name: draft.name.trim() }
+    const input = { ...draft, ...(draft.kind === 'vehicle' ? {initialBookingPolicy: 'designated_vehicle' as const} : {}), key: draft.key.trim(), name: draft.name.trim() }
     createKey.current = requestKey(createKey.current, input)
     resourceSaving.current = true
     setCreateFeedback('pending')
@@ -128,6 +132,7 @@ export function ResourceListPage() {
     configurationRequest.current = request
     setSettings(null)
     setPolicyDraft(null)
+    setAccessDraft({})
     setMaintenance([])
     setConfigurationFeedback('loading')
     try {
@@ -166,14 +171,30 @@ export function ResourceListPage() {
     }
   }
 
-  async function saveSettings(enabled: boolean, ...policy: [] | [ApprovalMode]) {
+  async function saveSettings(enabled: boolean, ...policy: [mode?: ApprovalMode, access?: BookingPolicy]) {
     if (!selected || !settings) return
     await updateConfiguration(async (signal) => {
       const next = await operationsApi.updateResourceReservationSettings(selected.id, settings.version, enabled, ...policy)
       if (signal.aborted) return
       setSettings(next)
-      if (policy.length) setPolicyDraft(null)
+      if (policy.length) {setPolicyDraft(null);setAccessDraft({})}
       setResources((current) => current.map((resource) => resource.id === selected.id ? { ...resource, reservationEnabled: next.enabled } : resource))
+    })
+  }
+
+  async function makeResourcePublic() {
+    if (!selected || !settings || selected.visibility === 'public' || configurationDirty) return
+    await updateConfiguration(async signal => {
+      const current = await operationsApi.getOperationsResource(selected.id, signal)
+      if (signal.aborted) return
+      const {key, name, description, kind, churchUnitId, locationContentId, timezone} = current
+      const updated = await operationsApi.updateOperationsResource(current.id, settings.version, {
+        key, name, description, kind, churchUnitId, locationContentId, timezone, visibility: 'public',
+      })
+      if (signal.aborted) return
+      setSelected(updated)
+      setSettings({...settings, version: updated.version})
+      setResources(list => list.map(resource => resource.id === updated.id ? updated : resource))
     })
   }
 
@@ -238,15 +259,26 @@ export function ResourceListPage() {
             </Modal.Header>
             <OperationNotice state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />
             {settings ? <Modal.Body className="operations-resource-settings-body">
-                <label><input type="checkbox" checked={settings.enabled} disabled={configurationUnavailable} onChange={() => void saveSettings(!settings.enabled)} /> {labels.reservationEnabled}</label>
+                {settings.audience && selected.visibility === 'internal' && <Button
+                  type="button" variant="outline" isDisabled={configurationUnavailable || configurationDirty}
+                  onPress={() => void makeResourcePublic()}>{bookingLabels[locale].makePublic}</Button>}
+                <label><input type="checkbox" checked={settings.enabled} disabled={configurationUnavailable || Object.keys(accessDraft).length > 0 || Boolean(policyDraft && policyDraft !== settings.approvalMode)} onChange={() => void saveSettings(!settings.enabled)} /> {labels.reservationEnabled}</label>
                 {settings.approvalMode && <form onSubmit={(event) => {
                   event.preventDefault()
-                  if (policyDraft && policyDraft !== settings.approvalMode) void saveSettings(settings.enabled, policyDraft)
+                  if (Object.keys(accessDraft).length && settings.approvalMode) void saveSettings(settings.enabled, policyDraft ?? settings.approvalMode, accessDraft)
+                  else if (policyDraft && policyDraft !== settings.approvalMode) void saveSettings(settings.enabled, policyDraft)
                 }}>
                   <fieldset disabled={configurationUnavailable}><legend>{labels.approval}</legend>
                     {(['manual', 'automatic'] as const).map((mode) => <label key={mode}><input type="radio" name="approval-mode" value={mode} checked={(policyDraft ?? settings.approvalMode) === mode} onChange={() => setPolicyDraft(mode)} /> {labels[mode]}</label>)}
                   </fieldset>
-                  <Button type="submit" isDisabled={configurationUnavailable || !policyDraft || policyDraft === settings.approvalMode}>{labels.savePolicy}</Button>
+                  {settings.audience && <BookingAudienceFields key={settings.resourceId} settings={settings} draft={accessDraft} isPublic={selected.visibility === 'public'} disabled={configurationUnavailable} onChange={draft => {
+                    const normalized = {...draft}
+                    if (normalized.audience === settings.audience) delete normalized.audience
+                    if (normalized.nonmemberLimit === settings.nonmemberLimit) delete normalized.nonmemberLimit
+                    if (normalized.designatedMemberIds && [...normalized.designatedMemberIds].sort().join() === [...(settings.designatedMemberIds ?? [])].sort().join()) delete normalized.designatedMemberIds
+                    setAccessDraft(normalized)
+                  }} />}
+                  <Button type="submit" isDisabled={configurationUnavailable || (!Object.keys(accessDraft).length && (!policyDraft || policyDraft === settings.approvalMode))}>{settings.audience ? bookingLabels[locale].save : labels.savePolicy}</Button>
                 </form>}
                 <h3>{labels.maintenance}</h3>
                 <form className="operations-form-grid" onSubmit={(event) => void addMaintenance(event)}>

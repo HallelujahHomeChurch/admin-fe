@@ -6,6 +6,7 @@ import { hasPermission } from '../../lib/access-control'
 import { operationFailure, type OperationsResource, type ResourceReservation } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
+import { bookingLabels } from './booking-policy-labels'
 import { OperationNotice, type OperationFeedback } from './operation-feedback'
 
 const copy = {
@@ -20,6 +21,8 @@ export function ReservationListPage() {
   const { api, operationsApi, operationsAccess, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
+  const policy = bookingLabels[locale]
+  const refreshGeneration = useRef(0)
   const [reservations, setReservations] = useState<ResourceReservation[]>([])
   const [resources, setResources] = useState<OperationsResource[]>([])
   const [detail, setDetail] = useState<ResourceReservation | null>(null)
@@ -49,8 +52,8 @@ export function ReservationListPage() {
   }, [api, operationsApi])
 
   function replaceReservation(next: ResourceReservation) {
-    setReservations((current) => current.map((item) => item.id === next.id ? { ...item, ...next } : item))
-    setDetail((current) => current?.id === next.id ? { ...current, ...next } : current)
+    setReservations((current) => current.map((item) => item.id === next.id ? next : item))
+    setDetail((current) => current?.id === next.id ? next : current)
   }
 
   async function runAction(id: string, success: 'saved' | undefined, onFailure: (error: unknown) => OperationFeedback, action: () => Promise<ResourceReservation>) {
@@ -58,7 +61,24 @@ export function ReservationListPage() {
     acting.current.add(id)
     setFeedback((current) => ({ ...current, [id]: success ? 'pending' : 'loading' }))
     try {
-      replaceReservation(await action())
+      const updated = await action()
+      replaceReservation(updated)
+      if (success) {
+        const generation = ++refreshGeneration.current
+        // A decision changes conflicts on other pending requests even when their versions stay unchanged.
+        try {
+          const refreshed = await operationsApi.listResourceReservations({})
+          if (generation === refreshGeneration.current) {
+            setReservations(current => {
+              const byID = new Map(current.map(item => [item.id, item]))
+              return refreshed.map(latest => {
+                const item = byID.get(latest.id)
+                return item && item.version > latest.version ? item : latest
+              })
+            })
+          }
+        } catch { setError(true) }
+      }
       setFeedback((current) => ({ ...current, [id]: success }))
     } catch (error) {
       setFeedback((current) => ({ ...current, [id]: onFailure(error) }))
@@ -85,19 +105,25 @@ export function ReservationListPage() {
     {visibleReservations.map((reservation) => {
       const state = feedback[reservation.id]
       const blocked = state === 'pending' || state === 'loading' || state === 'stale' || state === 'reloadFailed'
+      const proposed = reservation.pendingReschedule
+      const approve = proposed ? policy.approveChange : labels.approve
+      const reject = proposed ? policy.rejectChange : labels.reject
       return <tr key={reservation.id}>
         <td>{resourceNames.get(reservation.resourceId) ?? reservation.resourceId}</td>
         <td>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td>
         <td><strong>{reservation.purpose}</strong></td>
-        <td>{new Date(reservation.startsAt).toLocaleString(locale)} – {new Date(reservation.endsAt).toLocaleString(locale)}</td>
-        <td><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{labels.statuses[reservation.status]}</StatusBadge></td>
+        <td>{new Date(reservation.startsAt).toLocaleString(locale)} – {new Date(reservation.endsAt).toLocaleString(locale)}
+          {proposed && <div>{policy.requestedTime} {new Date(proposed.startsAt).toLocaleString(locale)} – {new Date(proposed.endsAt).toLocaleString(locale)}</div>}
+        </td>
+        <td><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{labels.statuses[reservation.status]}</StatusBadge>{reservation.hasConflict && <div>{policy.conflict}</div>}</td>
         <td>
           <div className="operations-reservation-actions">
             <Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button>
-            {canApprove && reservation.status === 'requested' ? <>
-              <Button size="sm" isDisabled={blocked} aria-label={`${labels.approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{labels.approve}</Button>
-              <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{labels.reject}</Button>
-            </> : canApprove && reservation.status === 'approved' ? <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}
+            {canApprove && (reservation.status === 'requested' || proposed) ? <>
+              <Button size="sm" isDisabled={blocked || reservation.hasConflict} aria-label={`${approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{approve}</Button>
+              <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{reject}</Button>
+            </> : null}
+            {canApprove && reservation.status === 'approved' ? <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}
           </div>
           <OperationNotice state={state} onReload={() => void runAction(reservation.id, undefined, () => 'reloadFailed', () => operationsApi.getResourceReservation(reservation.id))} />
         </td>

@@ -14,7 +14,7 @@ vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale:
 
 const operationsApi = {
   listOperationsResources: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), createOperationsResource: vi.fn(),
-  getResourceReservationSettings: vi.fn(), updateResourceReservationSettings: vi.fn(),
+  getOperationsResource: vi.fn(), updateOperationsResource: vi.fn(), getResourceReservationSettings: vi.fn(), updateResourceReservationSettings: vi.fn(),
   listResourceMaintenanceBlocks: vi.fn(), createResourceMaintenanceBlock: vi.fn(), cancelResourceMaintenanceBlock: vi.fn(),
 }
 
@@ -203,4 +203,34 @@ it('creates a vehicle as a vehicle', async () => {
   await userEvent.click(await screen.findByRole('option', { name: 'Main Church' }))
   await userEvent.click(screen.getByRole('button', { name: 'Create resource' }))
   await waitFor(() => expect(operationsApi.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ kind: 'vehicle' }), expect.any(String)))
+})
+
+it('saves a designated audience and a scoped member without changing approval policy', async () => {
+  const policy = {resourceId:'resource-1',enabled:false,approvalMode:'manual',audience:'members',nonmemberLimit:2,designatedMemberIds:[],version:3}
+  operationsApi.getResourceReservationSettings.mockImplementation(async (_id, _signal, search) => search
+    ? {...policy,candidates:[{id:'member-1',displayName:'Mary'}]} : policy)
+  operationsApi.updateResourceReservationSettings.mockResolvedValue({...policy,audience:'designated',version:4,designatedMemberIds:['member-1'],designatedMembers:[{id:'member-1',displayName:'Mary'}]})
+  render(<RouterProvider router={createMemoryRouter([{path:'*',element:<ResourceListPage />}])}/>)
+  await userEvent.click(await screen.findByRole('button',{name:'Configure Sanctuary'}))
+  await userEvent.click(await screen.findByLabelText('Designated members'))
+  await userEvent.type(screen.getByLabelText('Find a member by name or member ID'),'Mary')
+  await userEvent.click(await screen.findByRole('button',{name:'Add Mary'}))
+  await userEvent.click(screen.getByRole('button',{name:'Save booking settings'}))
+  expect(operationsApi.updateResourceReservationSettings).toHaveBeenCalledWith('resource-1',3,false,'manual',{audience:'designated',designatedMemberIds:['member-1']})
+})
+
+it('requires explicit public visibility before the editor may choose visitor bookings', async () => {
+  const item = {id:'resource-1',key:'room',name:'Classroom',description:'Keep this description',kind:'venue',
+    churchUnitId:'unit-1',locationContentId:'location-1',timezone:'Asia/Taipei',visibility:'internal',status:'active',version:3}
+  operationsApi.listOperationsResources.mockResolvedValue([item])
+  operationsApi.getOperationsResource.mockResolvedValue(item)
+  operationsApi.getResourceReservationSettings.mockResolvedValue({resourceId:item.id,enabled:false,version:3,approvalMode:'manual',audience:'members'})
+  operationsApi.updateOperationsResource.mockResolvedValue({...item,visibility:'public',version:4})
+  render(<RouterProvider router={createMemoryRouter([{path:'*',element:<ResourceListPage/>}])}/>)
+  await userEvent.click(await screen.findByRole('button',{name:'Configure Classroom'}))
+  expect(await screen.findByLabelText('Everyone, including visitors')).toBeDisabled()
+  await userEvent.click(screen.getByRole('button',{name:'Make this resource public to allow visitor bookings'}))
+  await waitFor(() => expect(screen.getByLabelText('Everyone, including visitors')).toBeEnabled())
+  expect(operationsApi.updateOperationsResource).toHaveBeenCalledWith(item.id,3,expect.objectContaining({visibility:'public',description:item.description,locationContentId:item.locationContentId}))
+  expect(operationsApi.updateResourceReservationSettings).not.toHaveBeenCalled()
 })

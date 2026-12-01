@@ -15,7 +15,7 @@ export type OrgUnitDependencies = Schemas['OrgUnitDependencies']
 // Extend the published client until its generated resource schema includes vehicles.
 type ResourceKind = Schemas['ResourceInput']['kind'] | 'vehicle'
 export type OperationsResource = Omit<Schemas['Resource'], 'kind'> & { kind: ResourceKind }
-export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'kind'> & { kind: ResourceKind }
+export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'kind'> & { kind: ResourceKind; initialBookingPolicy?: 'designated_vehicle' }
 export type OperationOptions = Omit<Schemas['OperationOptions'], 'resources'> & { resources: OperationsResource[] }
 export type AccountReference = Schemas['AccountReference']
 export type Member = Schemas['Member']
@@ -37,9 +37,11 @@ export type OrgRoleAssignment = Schemas['OrgRole']
 export type OrgRoleAssignmentInput = Schemas['OrgRoleInput']
 export type MembershipTransfer = Schemas['MembershipTransfer']
 export type MembershipTransferInput = Schemas['MembershipTransferInput']
-export type ResourceReservation = Schemas['ResourceReservation']
+export type ResourceReservation = Schemas['ResourceReservation'] & { hasConflict?: boolean; pendingReschedule?: { startsAt: string; endsAt: string } }
 export type ApprovalMode = 'manual' | 'automatic'
-export type ReservationSettings = Schemas['ReservationSettings'] & { approvalMode?: ApprovalMode }
+export type BookingMember = { id: string; displayName: string }
+export type BookingPolicy = { audience?: 'members' | 'designated' | 'everyone'; designatedMemberIds?: string[]; nonmemberLimit?: number }
+export type ReservationSettings = Schemas['ReservationSettings'] & BookingPolicy & { approvalMode?: ApprovalMode; candidates?: BookingMember[]; designatedMembers?: BookingMember[] }
 export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock']
 export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput']
 export type Meeting = Schemas['Meeting']
@@ -415,14 +417,15 @@ export class OperationsApi {
     }))
   }
 
-  getResourceReservationSettings(resourceId: string, signal?: AbortSignal) {
+  getResourceReservationSettings(resourceId: string, signal?: AbortSignal, candidateSearch?: string) {
+    const params = { path: {resourceId}, ...(candidateSearch ? {query: {candidateSearch}} : {}) }
     return unwrap<ReservationSettings>(this.client.raw.GET('/api/admin/operations/resources/{resourceId}/reservation-settings', {
-      params: { path: { resourceId } }, signal,
+      params: params as {path: {resourceId: string}}, signal,
     }))
   }
 
-  updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean, approvalMode?: ApprovalMode) {
-    const body = approvalMode === undefined ? { enabled } : { enabled, approvalMode }
+  updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean, approvalMode?: ApprovalMode, policy?: BookingPolicy) {
+    const body = { enabled, ...(approvalMode ? {approvalMode} : {}), ...policy }
     return unwrap<ReservationSettings>(this.client.raw.PUT('/api/admin/operations/resources/{resourceId}/reservation-settings', {
       params: { path: { resourceId }, header: { 'If-Match': versionHeader(version) } }, body,
     }))

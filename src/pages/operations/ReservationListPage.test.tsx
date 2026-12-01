@@ -80,3 +80,18 @@ it('shows an already confirmed booking without staff approval actions', async ()
   expect(within(row).getByText('Confirmed')).toBeInTheDocument()
   expect(within(row).queryByRole('button', { name: /Approve|Reject/ })).not.toBeInTheDocument()
 })
+
+it('keeps the original interval visible while a conflicting time change awaits review', async () => {
+  const [prior] = await operationsApi.listResourceReservations()
+  operationsApi.listResourceReservations.mockResolvedValue([{...prior, status:'approved', hasConflict:true,
+    pendingReschedule:{startsAt:'2027-02-02T09:00:00Z',endsAt:'2027-02-02T10:00:00Z'}}])
+  operationsApi.rejectResourceReservation.mockResolvedValue({...prior,status:'approved',version:4})
+  render(<ReservationListPage />)
+  const row = await screen.findByRole('row',{name:/Requested new time/})
+  expect(row).toHaveTextContent('Time already occupied')
+  expect(within(row).getByRole('button',{name:'Approve time change Choir practice'})).toBeDisabled()
+  await userEvent.click(within(row).getByRole('button',{name:'Reject time change Choir practice'}))
+  expect(operationsApi.rejectResourceReservation).toHaveBeenCalledWith('reservation-1',3)
+  await waitFor(() => expect(row).not.toHaveTextContent('Requested new time'))
+  expect(row).toHaveTextContent('Confirmed')
+})

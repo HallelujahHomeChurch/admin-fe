@@ -20,15 +20,19 @@ describe('OperationsApi', () => {
         return Response.json({ id: 'resource-1' })
       },
     }))
-    await api.createOperationsResource({ key: 'van', name: 'Van', kind: 'vehicle', churchUnitId: 'church', timezone: 'Asia/Taipei', visibility: 'internal' }, 'request-key')
+    await api.createOperationsResource({ key: 'van', name: 'Van', kind: 'vehicle', initialBookingPolicy:'designated_vehicle', churchUnitId: 'church', timezone: 'Asia/Taipei', visibility: 'internal' }, 'request-key')
     await api.updateResourceReservationSettings('resource-1', 2, true, 'automatic')
     await api.updateResourceReservationSettings('resource-1', 3, false)
-    expect(requests.map((request) => request.method)).toEqual(['POST', 'PUT', 'PUT'])
-    expect(await requests[0].json()).toMatchObject({ kind: 'vehicle' })
+    await api.getResourceReservationSettings('resource-1',undefined,'Mary Lin')
+    await api.updateResourceReservationSettings('resource-1',4,true,'automatic',{audience:'designated',designatedMemberIds:['member-1']})
+    expect(requests.map((request) => request.method)).toEqual(['POST', 'PUT', 'PUT', 'GET', 'PUT'])
+    expect(await requests[0].json()).toMatchObject({ kind: 'vehicle', initialBookingPolicy:'designated_vehicle' })
     expect(requests[0].headers.get('Idempotency-Key')).toBe('request-key')
     expect(await requests[1].json()).toEqual({ enabled: true, approvalMode: 'automatic' })
     expect(requests[1].headers.get('If-Match')).toBe('"2"')
     expect(await requests[2].json()).toEqual({ enabled: false })
+    expect(new URL(requests[3].url).searchParams.get('candidateSearch')).toBe('Mary Lin')
+    expect(await requests[4].json()).toEqual({enabled:true,approvalMode:'automatic',audience:'designated',designatedMemberIds:['member-1']})
   })
 
   it('uses the typed archived filter and quoted optimistic version', async () => {
