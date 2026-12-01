@@ -6,19 +6,19 @@ const timeZone = 'Asia/Taipei'
 export const maintenanceLabels = {
   'zh-Hant': {
     frequency: '重複方式', once: '單次', weekly: '每週', zone: '台北時間（Asia/Taipei）',
-    hint: '填寫第一次的起訖時間，之後每週同時段停用，直到取消。',
+    hint: '填寫第一次的起訖時間，之後每週同時段不開放借用，直到取消。',
     firstStart: '第一次開始', firstEnd: '第一次結束', from: '首次日期',
     cancelSeries: '取消整組每週時段', cancelled: '已取消',
   },
   'zh-Hans': {
     frequency: '重复方式', once: '单次', weekly: '每周', zone: '台北时间（Asia/Taipei）',
-    hint: '填写第一次的起止时间，之后每周同时段停用，直到取消。',
+    hint: '填写第一次的起止时间，之后每周同时段不开放借用，直到取消。',
     firstStart: '第一次开始', firstEnd: '第一次结束', from: '首次日期',
     cancelSeries: '取消整组每周时段', cancelled: '已取消',
   },
   en: {
     frequency: 'Frequency', once: 'One time', weekly: 'Weekly', zone: 'Taipei time (Asia/Taipei)',
-    hint: 'Enter the first occurrence. The resource is unavailable at this time every week until cancelled.',
+    hint: 'Enter the first occurrence. Bookings are blocked at this time every week until cancelled.',
     firstStart: 'First occurrence starts', firstEnd: 'First occurrence ends', from: 'First occurrence',
     cancelSeries: 'Cancel weekly series', cancelled: 'Cancelled',
   },
