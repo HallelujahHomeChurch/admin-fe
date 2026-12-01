@@ -25,6 +25,8 @@ const copy = {
     reload: '重新整理',
     loading: '正在確認…',
     binding: '先私聊小哈傳送「綁定」，連結你的網站帳號後重新整理。',
+    bookingBinding: '先私聊本群的預約官方帳號，傳送「綁定」後重新整理。',
+    bookingBack: '已儲存，請回原群組向預約官方帳號確認啟用。',
     membership: '請使用仍在此 LINE 群組內的綁定帳號。',
     draft: '等待群組確認',
     active: '群組已啟用',
@@ -94,6 +96,8 @@ const copy = {
     loading: 'Checking…',
     binding:
       'Send 綁定 privately to the Bot, link your Website account, then refresh.',
+    bookingBinding: 'Send 綁定 privately to the booking Bot for this group, then refresh.',
+    bookingBack: 'Saved. Confirm activation with the booking Bot in the original group.',
     membership: 'Use a linked LINE account that is still in this group.',
     draft: 'Awaiting group confirmation',
     active: 'Group active',
@@ -331,28 +335,29 @@ function HarnessPanel({ intent }: { intent: string }) {
       })
     if (intent) {
       api
-        .collections()
-        .then((c) => {
-          if (!current || denied) return
-          setCollections(c.collections)
-          setCursor(c.cursor ?? '')
-          setHasMore(c.hasMore)
-        })
-        .catch((e) => {
-          if (!current || denied) return
-          if (authorityFailure(e)) {
-            denied = true
-            failed(e)
-          } else setCollectionError(t.collectionsUnavailable)
-        })
-      api
         .setup(intent)
         .then((s) => {
           if (!current || denied) return
           setSetup(s)
-          setSharing(s.sharing ?? false)
-          setCollection(s.collectionId ?? '')
-          setReader(s.addReader ?? null)
+          setSharing(!s.bookingOnly && Boolean(s.sharing))
+          setCollection(s.bookingOnly ? '' : s.collectionId ?? '')
+          setReader(s.bookingOnly ? null : s.addReader ?? null)
+          if (s.bookingOnly) return
+          api
+            .collections()
+            .then((c) => {
+              if (!current || denied) return
+              setCollections(c.collections)
+              setCursor(c.cursor ?? '')
+              setHasMore(c.hasMore)
+            })
+            .catch((e) => {
+              if (!current || denied) return
+              if (authorityFailure(e)) {
+                denied = true
+                failed(e)
+              } else setCollectionError(t.collectionsUnavailable)
+            })
         })
         .catch((e) => {
           if (!current || denied) return
@@ -384,9 +389,9 @@ function HarnessPanel({ intent }: { intent: string }) {
     await run(async () => {
       setSetup(
         await api.configure(intent, {
-          sharing,
+          sharing: !setup!.bookingOnly && sharing,
           expectedRevision: setup!.revision!,
-          ...(sharing
+          ...(!setup!.bookingOnly && sharing
             ? {
                 collectionId: collection,
                 ...(reader
@@ -396,7 +401,7 @@ function HarnessPanel({ intent }: { intent: string }) {
             : {}),
         }),
       )
-      setStatus(t.back)
+      setStatus(setup?.bookingOnly ? t.bookingBack : t.back)
     })
   }
   async function searchReaders(page = 1) {
@@ -526,7 +531,7 @@ function HarnessPanel({ intent }: { intent: string }) {
               t.setup}
           </h2>
           {setup.state === 'binding_required' ? (
-            <p>{t.binding}</p>
+            <p>{setup.bookingOnly ? t.bookingBinding : t.binding}</p>
           ) : (
             <>
               <p role="status">
@@ -534,7 +539,7 @@ function HarnessPanel({ intent }: { intent: string }) {
               </p>
               {setup.state !== 'active' ? (
                 <>
-                  <Switch
+                  {!setup.bookingOnly && <Switch
                     label={t.share}
                     isSelected={sharing}
                     onChange={(value) => {
@@ -542,8 +547,8 @@ function HarnessPanel({ intent }: { intent: string }) {
                       setReader(null)
                     }}
                     isDisabled={busy}
-                  />
-                  {sharing ? (
+                  />}
+                  {!setup.bookingOnly && sharing ? (
                     <>
                       {collections.length ? (
                         <Select
@@ -751,9 +756,10 @@ function HarnessPanel({ intent }: { intent: string }) {
             <Card key={g.id} className="line-group-panel">
               <h3>{g.display_name ?? t.title}</h3>
               <p>
-                {t.states[g.state as keyof typeof t.states] ?? g.state} ·{' '}
-                {t.sources} {g.source_count}
-                {g.failed_count > 0 ? ` · ${t.failures} ${g.failed_count}` : ''}
+                {t.states[g.state as keyof typeof t.states] ?? g.state}
+                {!g.bookingOnly && <> · {t.sources} {g.source_count}
+                  {g.failed_count > 0 ? ` · ${t.failures} ${g.failed_count}` : ''}
+                </>}
               </p>
               {!['deleting', 'deleted', 'left'].includes(g.state) ? (
                 <Button
@@ -771,7 +777,7 @@ function HarnessPanel({ intent }: { intent: string }) {
               <details className="line-group-details">
                 <summary>{t.advanced}</summary>
                 <div className="line-group-fields">
-                  {g.collection_id &&
+                  {!g.bookingOnly && g.collection_id &&
                   !['deleting', 'deleted'].includes(g.state) ? (
                     <>
                       <Button

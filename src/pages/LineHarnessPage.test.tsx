@@ -21,7 +21,7 @@ afterEach(() => {
   actor = 'admin-a'
 })
 const id = '11111111-1111-4111-8111-111111111111'
-function fixture(state = 'draft') {
+function fixture(state = 'draft', bookingOnly = false) {
   const calls: { url: string; body: unknown }[] = []
   vi.stubGlobal(
     'fetch',
@@ -36,6 +36,7 @@ function fixture(state = 'draft') {
       return Response.json({
         id,
         state,
+        bookingOnly,
         revision: 1,
         sharing: false,
         audience: [],
@@ -728,4 +729,15 @@ it('continues a pending group from its single settings entry without activating 
         c.url === `/api/line/harness/admin/groups/${id}/setup`,
     ),
   ).toBe(true)
+})
+
+it('configures booking groups without loading or offering Presenter access', async () => {
+  const calls = fixture('draft', true)
+  render(<MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('等待群組確認')
+  expect(screen.queryByText('分享媒體到 Presenter')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name:'儲存設定'}))
+  await screen.findByText('已儲存，請回原群組向預約官方帳號確認啟用。')
+  expect(calls.every(call => !call.url.includes('collections') && !call.url.includes('readers'))).toBe(true)
+  expect(calls.at(-1)?.body).toEqual({sharing:false, expectedRevision:1})
 })

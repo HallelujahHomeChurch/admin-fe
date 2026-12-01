@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { createOperationsClient } from '@hallelujahhomechurch/operations-client'
+
 import { OperationsApi } from './operations-api'
 
 function result<T>(data: T, status = 200) {
@@ -7,6 +9,63 @@ function result<T>(data: T, status = 200) {
 }
 
 describe('OperationsApi', () => {
+  it('serializes a vehicle and versioned policy using the published authenticated client', async () => {
+    const requests: Request[] = []
+    const api = new OperationsApi(createOperationsClient({
+      baseUrl: 'https://test.invalid',
+      getAccessToken: async () => 'test-token',
+      refreshAfterUnauthorized: async () => null,
+      fetcher: async (input) => {
+        requests.push(new Request(input))
+        return Response.json({ id: 'resource-1' })
+      },
+    }))
+    await api.createOperationsResource({ key: 'van', name: 'Van', kind: 'vehicle', initialBookingPolicy:'designated_vehicle', timezone: 'Asia/Taipei', visibility: 'internal' }, 'request-key')
+    await api.updateResourceReservationSettings('resource-1', 2, true, 'automatic')
+    await api.updateResourceReservationSettings('resource-1', 3, false)
+    await api.getResourceReservationSettings('resource-1',undefined,'Mary Lin')
+    await api.updateResourceReservationSettings('resource-1',4,true,'automatic',{audience:'designated',designatedMemberIds:['member-1']})
+    expect(requests.map((request) => request.method)).toEqual(['POST', 'PUT', 'PUT', 'GET', 'PUT'])
+    expect(await requests[0].json()).toEqual({ key: 'van', name: 'Van', kind: 'vehicle', initialBookingPolicy:'designated_vehicle', timezone: 'Asia/Taipei', visibility:'internal' })
+    expect(requests[0].headers.get('Idempotency-Key')).toBe('request-key')
+    expect(await requests[1].json()).toEqual({ enabled: true, approvalMode: 'automatic' })
+    expect(requests[1].headers.get('If-Match')).toBe('"2"')
+    expect(await requests[2].json()).toEqual({ enabled: false })
+    expect(new URL(requests[3].url).searchParams.get('candidateSearch')).toBe('Mary Lin')
+    expect(await requests[4].json()).toEqual({enabled:true,approvalMode:'automatic',audience:'designated',designatedMemberIds:['member-1']})
+  })
+
+  it('sends weekly and one-time blocks over the existing resource-scoped maintenance routes', async () => {
+    const requests: Request[] = []
+    const input = { resourceId: 'room', reason: 'Cleaning', startsAt: '2026-12-05T02:00:00Z', endsAt: '2026-12-05T03:00:00Z' }
+    const weekly = { ...input, recurrence: 'weekly' } as const
+    const api = new OperationsApi(createOperationsClient({
+      baseUrl: 'https://test.invalid', getAccessToken: async () => 'test-token', refreshAfterUnauthorized: async () => null,
+      fetcher: async req => {
+        const request = new Request(req)
+        requests.push(request)
+        return Response.json(request.method === 'GET' ? [weekly, input] : weekly)
+      },
+    }))
+    await api.createResourceMaintenanceBlock(weekly, 'weekly-key')
+    await api.createResourceMaintenanceBlock(input, 'once-key')
+    expect(await api.listResourceMaintenanceBlocks('room')).toEqual([weekly, input])
+    await api.cancelResourceMaintenanceBlock('weekly-id', 3)
+    await api.releaseMaintenanceOccurrence('weekly-id', 4, '2099-01-18')
+    const route = '/api/admin/operations/resource-maintenance-blocks'
+    expect(requests.map(r => [r.method, new URL(r.url).pathname])).toEqual([
+      ['POST', route], ['POST', route], ['GET', route], ['POST', route + '/weekly-id/cancel'], ['POST', route + '/weekly-id/exceptions'],
+    ])
+    expect(new URL(requests[2].url).searchParams.get('resourceId')).toBe('room')
+    expect(await requests[0].json()).toEqual(weekly)
+    expect(await requests[1].json()).toEqual(input)
+    expect(requests[0].headers.get('Idempotency-Key')).toBe('weekly-key')
+    expect(requests[1].headers.get('Idempotency-Key')).toBe('once-key')
+    expect(requests[3].headers.get('If-Match')).toBe('"3"')
+    expect(requests[4].headers.get('If-Match')).toBe('"4"')
+    expect(await requests[4].json()).toEqual({date:'2099-01-18'})
+  })
+
   it('uses the typed archived filter and quoted optimistic version', async () => {
     const raw = {
       GET: vi.fn().mockReturnValue(result([])),

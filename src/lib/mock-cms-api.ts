@@ -1,3 +1,5 @@
+import { occurrenceStart, taipeiDate } from './maintenance-occurrences'
+import { fromDate, toCalendarDateTime } from '@internationalized/date'
 import {mockBroadcastChat} from './mock-broadcast-chat'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import type {BulletinPublicationUpdateInput, RecordingAnalyticsQuery} from '@hallelujahhomechurch/hhc-web-client'
@@ -37,7 +39,7 @@ import type {
   CampaignTranslationTargetLocale,
   NotificationSummary,
 } from './cms-api'
-import type { AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
+import type { BookingPolicy, ApprovalMode, AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
@@ -122,8 +124,8 @@ function projectUnitPolicy(unit: ChurchUnit): ChurchUnit {
 }
 const initialChurchUnits: ChurchUnit[] = [{ inheritsGrantableEntitlements: false, grantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
 const initialOperationsResources: OperationsResource[] = [
-  { id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 },
-  { id: 'venue-classroom', key: 'classroom', name: '多功能教室', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'internal', reservationEnabled: true, status: 'active', version: 1 },
+  { id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 },
+  { id: 'venue-classroom', key: 'classroom', name: '多功能教室', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'internal', reservationEnabled: true, status: 'active', version: 1 },
 ]
 const initialReservations: ResourceReservation[] = ['合唱團排練', '同工訓練'].map((purpose, index) => ({
   id: `mock-reservation-${index + 1}`, resourceId: 'venue-classroom', requesterUserId: '018f0c1f-18d0-7e81-9f6f-69c456db7003',
@@ -273,7 +275,7 @@ export class MockCmsApi {
   async listChurchUnits(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return churchUnits.filter((item) => params.includeArchived || item.status !== 'archived').map(projectUnitPolicy) }
   async getChurchUnit(id: string) { return projectUnitPolicy(findChurchUnit(id)) }
   async getChurchUnitDependencies(): Promise<OrgUnitDependencies> { return { children: { active: 0, total: 0 }, churchMemberships: { active: 0, total: 0 }, affiliations: { active: 0, total: 0 }, responsibilities: { active: 0, total: 0 }, scopedGrants: { active: 0, total: 0 }, meetings: { active: 0, total: 0 }, resources: { active: 0, total: 0 }, transfers: { active: 0, total: 0 }, canArchive: true, canDelete: true } }
-  async getOperationOptions(_domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived')) } }
+  async getOperationOptions(domain: 'meetings' | 'resources' | 'reservations') { return { orgUnits: structuredClone(churchUnits.filter((item) => item.status !== 'archived')), resources: structuredClone(operationsResources.filter((item) => item.status !== 'archived' && (domain !== 'meetings' || item.kind === 'venue'))) } }
   async createChurchUnit(input: ChurchUnitInput) { const item: ChurchUnit = { ...structuredClone(input), inheritsGrantableEntitlements: Boolean(input.parentId && !input.grantableEntitlementCodes), grantableEntitlementCodes: input.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: input.grantableEntitlementCodes ?? ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: crypto.randomUUID(), status: 'active', version: 1, updatedAt: new Date().toISOString() }; churchUnits.push(item); return projectUnitPolicy(item) }
   async updateChurchUnit(id: string, version: number, input: ChurchUnitInput) { const item = findChurchUnit(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { ...(input.grantableEntitlementCodes ? {inheritsGrantableEntitlements:false} : {}), version: item.version + 1, updatedAt: new Date().toISOString() }); return projectUnitPolicy(item) }
   async deleteChurchUnit(id: string, version: number) { const item = findChurchUnit(id); requireVersion(item, version); churchUnits = churchUnits.filter((unit) => unit.id !== id) }
@@ -292,21 +294,48 @@ export class MockCmsApi {
   async admitChurchUnitMembers(_id: string, _accountUserIds: string[], _key: string): Promise<MemberBatchResult[]> { return [] }
   async setChurchUnitStatus(id: string, version: number, action: OperationsStatusAction) { const item = findChurchUnit(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; item.updatedAt = new Date().toISOString(); return structuredClone(item) }
   async listOperationsResources(params: { includeArchived?: boolean; signal?: AbortSignal } = {}) { return structuredClone(operationsResources.filter((item) => params.includeArchived || item.status !== 'archived')) }
-  async createOperationsResource(input: OperationsResourceInput) { const item: OperationsResource = { ...structuredClone(input), id: crypto.randomUUID(), reservationEnabled: false, status: 'active', version: 1 }; operationsResources.push(item); return structuredClone(item) }
+  async getOperationsResource(id: string) {return structuredClone(findOperationsResource(id))}
+  async updateOperationsResource(id: string, version: number, input: OperationsResourceInput) {
+    const resource = findOperationsResource(id)
+    requireOperationVersion(resource,version)
+    Object.assign(resource, structuredClone(input), {version:version+1})
+    const policy = reservationSettings.get(id)
+    if (policy) reservationSettings.set(id,{...policy,version:resource.version})
+    return structuredClone(resource)
+  }
+  async createOperationsResource(input: OperationsResourceInput) {
+    const {initialBookingPolicy, ...fields} = input
+    const item: OperationsResource = {...structuredClone(fields), id: crypto.randomUUID(), reservationEnabled: false, status: 'active', version: 1}
+    operationsResources.push(item)
+    if (initialBookingPolicy === 'designated_vehicle') {
+      reservationSettings.set(item.id, {...mockResourceSettings(item), audience: 'designated', approvalMode: 'automatic'})
+    }
+    return structuredClone(item)
+  }
   async listResourceReservations({ resourceId, status }: { resourceId?: string; status?: ResourceReservation['status']; signal?: AbortSignal } = {}) {
-    return structuredClone(resourceReservations.filter((item) => (!resourceId || item.resourceId === resourceId) && (!status || item.status === status)))
+    return resourceReservations.filter(item => (!resourceId || item.resourceId === resourceId) && (!status || item.status === status || status === 'requested' && item.pendingReschedule))
+      .map(item => {
+        const pending = item.status === 'requested' || item.pendingReschedule
+        return structuredClone({...item, hasConflict: !!pending && mockTimeOccupied({...item,...item.pendingReschedule}, item.id)})
+      })
   }
   async getResourceReservation(id: string) { return structuredClone(findMockOperationItem(resourceReservations, id)) }
   async approveResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'approved') }
   async rejectResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'rejected') }
   async cancelResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'cancelled') }
-  async getResourceReservationSettings(resourceId: string): Promise<ReservationSettings> {
-    return structuredClone(mockResourceSettings(findMockOperationItem(operationsResources, resourceId)))
+  async getResourceReservationSettings(resourceId: string, _signal?: AbortSignal, search?: string): Promise<ReservationSettings> {
+    const settings = mockResourceSettings(findMockOperationItem(operationsResources, resourceId))
+    const selected = mockBatchMembers.filter(member => settings.designatedMemberIds?.includes(member.id))
+    const project = (member: typeof mockBatchMembers[number]) => ({id: member.id, displayName: member.account.displayName})
+    const candidates = search && mockBatchMembers.filter(member => member.id === search || member.account.displayName.toLowerCase().includes(search.toLowerCase())).slice(0,30).map(project)
+    return structuredClone({...settings, designatedMembers: selected.map(project), ...(candidates ? {candidates} : {})})
   }
-  async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean): Promise<ReservationSettings> {
+  async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean, approvalMode?: ApprovalMode, policy?: BookingPolicy): Promise<ReservationSettings> {
     const resource = findMockOperationItem(operationsResources, resourceId)
-    requireOperationVersion(mockResourceSettings(resource), version)
-    const next = { resourceId, enabled, version: version + 1 }
+    const previous = mockResourceSettings(resource)
+    requireOperationVersion(previous, version)
+    const next = { ...previous, ...policy, resourceId, enabled, approvalMode: approvalMode ?? previous.approvalMode, version: version + 1 }
+    resource.version = next.version
     reservationSettings.set(resourceId, next)
     resource.reservationEnabled = enabled
     return structuredClone(next)
@@ -322,11 +351,33 @@ export class MockCmsApi {
       if (replay.input !== fingerprint) throw new OperationsApiError(409, 'resource_time_conflict')
       return structuredClone(findMockOperationItem(resourceMaintenance, replay.id))
     }
+    const duration = Date.parse(input.endsAt) - Date.parse(input.startsAt)
+    const day = 24 * 60 * 60 * 1000
+    if (!Number.isFinite(duration) || duration <= 0 || (input.recurrence === 'weekly' ? duration >= day : duration > 366 * day)) {
+      throw new OperationsApiError(400, 'invalid_request')
+    }
     checkMockBusyTime(input)
     const timestamp = new Date().toISOString()
     const block: ResourceMaintenanceBlock = { ...input, id: crypto.randomUUID(), status: 'active', createdBy: 'mock-admin', createdAt: timestamp, updatedAt: timestamp, version: 1 }
     resourceMaintenance.push(block)
     maintenanceKeys.set(key, { id: block.id, input: fingerprint })
+    return structuredClone(block)
+  }
+  async getResourceMaintenanceBlock(id: string) {
+    return structuredClone(findMockOperationItem(resourceMaintenance, id))
+  }
+  async releaseMaintenanceOccurrence(id: string, version: number, date: string) {
+    const block = findMockOperationItem(resourceMaintenance, id)
+    requireOperationVersion(block, version)
+    const start = occurrenceStart(block.startsAt, date)
+    if (block.status !== 'active' || block.recurrence !== 'weekly' || !start || start.getTime() <= Date.now()) {
+      throw new OperationsApiError(400, 'invalid_request')
+    }
+    if (!block.excludedDates?.includes(date)) {
+      block.excludedDates = [...(block.excludedDates ?? []), date].sort()
+      block.version++
+      block.updatedAt = new Date().toISOString()
+    }
     return structuredClone(block)
   }
   async cancelResourceMaintenanceBlock(id: string, version: number) {
@@ -725,26 +776,61 @@ function findMockOperationItem<T extends { id: string }>(items: readonly T[], id
   return item
 }
 function mockResourceSettings(resource: OperationsResource): ReservationSettings {
-  return reservationSettings.get(resource.id) ?? { resourceId: resource.id, enabled: resource.reservationEnabled ?? false, version: 1 }
+  return reservationSettings.get(resource.id) ?? { resourceId: resource.id, enabled: resource.reservationEnabled ?? false, approvalMode: 'manual', version: resource.version, audience: 'members', designatedMemberIds: [], nonmemberLimit: 2 }
 }
 function requireOperationVersion(item: { version: number }, version: number) {
   if (item.version !== version) throw new OperationsApiError(412, 'version_mismatch')
 }
-function checkMockBusyTime(input: { resourceId: string; startsAt: string; endsAt: string }) {
-  const overlaps = (item: typeof input) => item.resourceId === input.resourceId
-    && Date.parse(item.startsAt) < Date.parse(input.endsAt) && Date.parse(input.startsAt) < Date.parse(item.endsAt)
-  if (resourceReservations.some((item) => item.status === 'approved' && overlaps(item))
-    || resourceMaintenance.some((item) => item.status === 'active' && overlaps(item))) {
+type MockInterval = Pick<ResourceMaintenanceBlock, 'resourceId' | 'startsAt' | 'endsAt' | 'recurrence' | 'excludedDates'>
+
+function mockIntervalsOverlap(left: MockInterval, right: MockInterval) {
+  if (left.resourceId !== right.resourceId) return false
+  if (left.recurrence !== 'weekly' && right.recurrence !== 'weekly') {
+    return Date.parse(left.startsAt) < Date.parse(right.endsAt) && Date.parse(right.startsAt) < Date.parse(left.endsAt)
+  }
+  // Finite exceptions cannot remove the overlap of two repeating series.
+  // For two weekly rules, test the later rule's first occurrence against the earlier series.
+  const leftIsSeries = left.recurrence === 'weekly' &&
+    (right.recurrence !== 'weekly' || Date.parse(left.startsAt) <= Date.parse(right.startsAt))
+  const [series, window] = leftIsSeries ? [left, right] : [right, left]
+  // Map each Taipei wall time to a uniform calendar axis for whole-week arithmetic.
+  const civil = (value: string) => toCalendarDateTime(fromDate(new Date(value), 'Asia/Taipei')).toDate('UTC').getTime()
+  const first = civil(series.startsAt)
+  const duration = civil(series.endsAt) - first
+  const windowStart = civil(window.startsAt)
+  const windowEnd = civil(window.endsAt)
+  const week = 7 * 24 * 60 * 60 * 1000
+  const firstWeek = Math.max(0, Math.floor((windowStart - first) / week))
+  for (let offset = firstWeek; first + offset * week < windowEnd; offset++) {
+    const occurrenceEnd = first + offset * week + duration
+    const date = taipeiDate(new Date(series.startsAt)).add({ weeks: offset }).toString()
+    if (occurrenceEnd > windowStart && (window.recurrence === 'weekly' || !series.excludedDates?.includes(date))) return true
+  }
+  return false
+}
+
+function mockTimeOccupied(input: MockInterval, skipID = '') {
+  return resourceReservations.some(item => item.id !== skipID && item.status === 'approved' && mockIntervalsOverlap(input, item))
+    || resourceMaintenance.some(item => item.status === 'active' && mockIntervalsOverlap(input, item))
+}
+function checkMockBusyTime(input: MockInterval, skipID = '') {
+  if (mockTimeOccupied(input, skipID)) {
     throw new OperationsApiError(409, 'resource_time_conflict')
   }
 }
 function transitionMockReservation(id: string, version: number, status: 'approved' | 'rejected' | 'cancelled') {
   const reservation = findMockOperationItem(resourceReservations, id)
   requireOperationVersion(reservation, version)
-  if (reservation.status !== 'requested' && !(reservation.status === 'approved' && status === 'cancelled')) {
+  if (reservation.status !== 'requested' && !(reservation.status === 'approved' && (status === 'cancelled' || reservation.pendingReschedule))) {
     throw new OperationsApiError(400, 'invalid_request')
   }
-  if (status === 'approved') checkMockBusyTime(reservation)
+  const proposed = reservation.pendingReschedule
+  if (status === 'approved') {
+    checkMockBusyTime({...reservation,...proposed}, reservation.id)
+    if (proposed) Object.assign(reservation, proposed)
+  }
+  delete reservation.pendingReschedule
+  if (proposed && status === 'rejected') status = 'approved'
   const updatedAt = new Date().toISOString()
   Object.assign(reservation, { status, version: version + 1, updatedAt })
   if (status !== 'cancelled') Object.assign(reservation, { decidedBy: 'mock-admin', decidedAt: updatedAt })

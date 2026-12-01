@@ -6,6 +6,7 @@ export type HarnessSubject = {
   label: string
 }
 export type HarnessSetup = {
+  bookingOnly?: boolean
   id: string
   state: string
   expiresAt: string
@@ -18,6 +19,7 @@ export type HarnessSetup = {
   groupId?: string
 }
 export type HarnessGroup = {
+  bookingOnly?: boolean
   id: string
   display_name?: string
   state: string

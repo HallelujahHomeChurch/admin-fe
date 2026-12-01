@@ -12,9 +12,11 @@ export type ChurchUnit = Schemas['OrgUnit'] & { updatedAt?: string }
 export type ChurchUnitInput = Schemas['OrgUnitInput']
 export type OrgUnitBatchInput = Schemas['OrgUnitBatchInput']
 export type OrgUnitDependencies = Schemas['OrgUnitDependencies']
-export type OperationsResource = Schemas['Resource']
-export type OperationsResourceInput = Schemas['ResourceInput']
-export type OperationOptions = Schemas['OperationOptions']
+// Extend the published client until its generated resource schema includes vehicles.
+type ResourceKind = Schemas['ResourceInput']['kind'] | 'vehicle'
+export type OperationsResource = Omit<Schemas['Resource'], 'kind' | 'churchUnitId'> & { kind: ResourceKind; canManage?: boolean }
+export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'kind' | 'churchUnitId'> & { kind: ResourceKind; initialBookingPolicy?: 'designated_vehicle' }
+export type OperationOptions = Omit<Schemas['OperationOptions'], 'resources'> & { resources: OperationsResource[] }
 export type AccountReference = Schemas['AccountReference']
 export type Member = Schemas['Member']
 export type MemberView = Schemas['MemberView'] & { isResponsible?: boolean }
@@ -35,10 +37,14 @@ export type OrgRoleAssignment = Schemas['OrgRole']
 export type OrgRoleAssignmentInput = Schemas['OrgRoleInput']
 export type MembershipTransfer = Schemas['MembershipTransfer']
 export type MembershipTransferInput = Schemas['MembershipTransferInput']
-export type ResourceReservation = Schemas['ResourceReservation']
-export type ReservationSettings = Schemas['ReservationSettings']
-export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock']
-export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput']
+export type ResourceReservation = Schemas['ResourceReservation'] & { canReview?: boolean; hasConflict?: boolean; reviewExpired?: boolean; pendingReschedule?: { startsAt: string; endsAt: string } }
+export type ApprovalMode = 'manual' | 'automatic'
+export type BookingMember = { id: string; displayName: string }
+export type BookingPolicy = { audience?: 'members' | 'designated' | 'everyone'; designatedMemberIds?: string[]; nonmemberLimit?: number }
+export type ReservationSettings = Schemas['ReservationSettings'] & BookingPolicy & { approvalMode?: ApprovalMode; candidates?: BookingMember[]; designatedMembers?: BookingMember[] }
+type MaintenanceRecurrence = { recurrence?: '' | 'weekly' }
+export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock'] & MaintenanceRecurrence & { excludedDates?: string[] }
+export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput'] & MaintenanceRecurrence
 export type Meeting = Schemas['Meeting']
 export type MeetingDetail = Schemas['MeetingDetail']
 export type MeetingBindingSummary = Meeting & { collectionIds?: string[] }
@@ -54,8 +60,9 @@ export type EntitlementBatchItemPage = Schemas['EntitlementBatchItemPage']
 export type EntitlementBatchCode = Schemas['EntitlementBatchCode']
 export type OperationsStatusAction = components['parameters']['StatusAction']
 
-export function operationFailure(error: unknown): 'stale' | 'conflict' | 'failed' {
+export function operationFailure(error: unknown): 'stale' | 'conflict' | 'failed' | 'reviewContact' {
   if (error instanceof OperationsApiError) {
+    if (error.status === 428 && error.code === 'verified_review_contact_required') return 'reviewContact'
     if (error.status === 412) return 'stale'
     if (error.status === 409) return 'conflict'
   }
@@ -163,7 +170,7 @@ export class OperationsApi {
 
   createOperationsResource(input: OperationsResourceInput, key: string) {
     return unwrap<OperationsResource>(this.client.raw.POST('/api/admin/operations/resources', {
-      params: { header: { 'Idempotency-Key': key } }, body: input,
+      params: { header: { 'Idempotency-Key': key } }, body: input as Schemas['ResourceInput'],
     }))
   }
 
@@ -175,7 +182,7 @@ export class OperationsApi {
 
   updateOperationsResource(id: string, version: number, input: OperationsResourceInput) {
     return unwrap<OperationsResource>(this.client.raw.PUT('/api/admin/operations/resources/{id}', {
-      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: input,
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: input as Schemas['ResourceInput'],
     }))
   }
 
@@ -412,15 +419,17 @@ export class OperationsApi {
     }))
   }
 
-  getResourceReservationSettings(resourceId: string, signal?: AbortSignal) {
+  getResourceReservationSettings(resourceId: string, signal?: AbortSignal, candidateSearch?: string) {
+    const params = { path: {resourceId}, ...(candidateSearch ? {query: {candidateSearch}} : {}) }
     return unwrap<ReservationSettings>(this.client.raw.GET('/api/admin/operations/resources/{resourceId}/reservation-settings', {
-      params: { path: { resourceId } }, signal,
+      params: params as {path: {resourceId: string}}, signal,
     }))
   }
 
-  updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean) {
+  updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean, approvalMode?: ApprovalMode, policy?: BookingPolicy) {
+    const body = { enabled, ...(approvalMode ? {approvalMode} : {}), ...policy }
     return unwrap<ReservationSettings>(this.client.raw.PUT('/api/admin/operations/resources/{resourceId}/reservation-settings', {
-      params: { path: { resourceId }, header: { 'If-Match': versionHeader(version) } }, body: { enabled },
+      params: { path: { resourceId }, header: { 'If-Match': versionHeader(version) } }, body,
     }))
   }
 
@@ -457,6 +466,21 @@ export class OperationsApi {
     return unwrap<ResourceMaintenanceBlock>(this.client.raw.POST('/api/admin/operations/resource-maintenance-blocks', {
       params: { header: { 'Idempotency-Key': key } }, body: input,
     }))
+  }
+
+  getResourceMaintenanceBlock(blockId: string, signal?: AbortSignal) {
+    return unwrap<ResourceMaintenanceBlock>(this.client.raw.GET('/api/admin/operations/resource-maintenance-blocks/{blockId}', {
+      params: { path: { blockId } }, signal,
+    }))
+  }
+
+  releaseMaintenanceOccurrence(blockId: string, version: number, date: string) {
+    // This additive route uses the published client's authenticated transport.
+    const path = '/api/admin/operations/resource-maintenance-blocks/{blockId}/exceptions'
+    const options = { params: { path: { blockId }, header: { 'If-Match': versionHeader(version) } }, body: { date } }
+    const post = this.client.raw.POST as unknown as (route: typeof path, input: typeof options) =>
+      Promise<{ data?: ResourceMaintenanceBlock; error?: unknown; response: Response }>
+    return unwrap(post(path, options))
   }
 
   cancelResourceMaintenanceBlock(blockId: string, version: number) {

@@ -32,7 +32,7 @@ describe('MeetingEditorPage', () => {
     api.getMeeting.mockResolvedValue(structuredClone(meeting))
     api.getOperationOptions.mockResolvedValue({
       orgUnits: [{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }],
-      resources: [{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }],
+      resources: [{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }],
     })
     api.listPublicMeetings.mockResolvedValue([{ key: 'sunday', name: 'Sunday Service', timezone: 'Asia/Taipei', schedule: meeting.schedule, durationMinutes: 90, nextOccurrence: { occurrenceId: 'occurrence-1', meetingKey: 'sunday', startsAt: '2026-09-13T02:00:00Z', endsAt: '2026-09-13T03:30:00Z', status: 'scheduled' } }])
     api.updateMeeting.mockResolvedValue({ ...meeting, version: 4 })
@@ -41,7 +41,7 @@ describe('MeetingEditorPage', () => {
     api.deleteMeetingOccurrenceOverride.mockResolvedValue({ ...meeting, version: 4 })
     api.setMeetingStatus.mockResolvedValue({ ...meeting, status: 'paused', version: 4 })
     api.createChurchUnit.mockResolvedValue({ id: 'unit-2', key: 'branch', name: 'Branch Church', status: 'active', version: 1 })
-    api.createOperationsResource.mockResolvedValue({ id: 'venue-2', key: 'hall', name: 'Hall', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 })
+    api.createOperationsResource.mockResolvedValue({ id: 'venue-2', key: 'hall', name: 'Hall', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 })
     vi.mocked(useAuth).mockReturnValue({ operationsApi: api, operationsAccess: { status: 'available', snapshot: { orgRoles: [], responsibilities: [] } }, profile: { permissions: ['operations:meetings:read', 'operations:meetings:write'] } } as never)
   })
 
@@ -143,12 +143,16 @@ describe('MeetingEditorPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'createVenue' }))
     dialog = screen.getByRole('dialog', { name: 'createVenue' })
+    expect(within(dialog).queryByLabelText('churchUnit')).not.toBeInTheDocument()
     const venueKey = within(dialog).getByText('stableKey').closest('label')!.querySelector('input')!
     expect(venueKey).toHaveFocus()
     await userEvent.type(venueKey, 'hall')
     await userEvent.type(within(dialog).getByText('name').closest('label')!.querySelector('input')!, 'Hall')
     await userEvent.click(within(dialog).getByRole('button', { name: 'create' }))
-    await waitFor(() => expect(api.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ key: 'hall', name: 'Hall', kind: 'venue' }), expect.any(String)))
+    await waitFor(() => expect(api.createOperationsResource).toHaveBeenCalledWith({ key: 'hall', name: 'Hall', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public' }, expect.any(String)))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
+    await waitFor(() => expect(api.updateMeeting).toHaveBeenCalledWith(meeting.id, 3, expect.objectContaining({ churchUnitId: 'unit-2', venueResourceId: 'venue-2' })))
   })
 it('protects meeting edits until the original value is restored', async () => {
   renderEditor()
