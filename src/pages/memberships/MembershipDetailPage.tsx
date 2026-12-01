@@ -205,7 +205,7 @@ export function MembershipDetailPage() {
 }
 
 function rolesForUnit(kind?: ChurchUnit['kind']): OrgRoleAssignmentInput['role'][] {
-  return kind === 'church' ? extraRoles : extraRoles.filter((role) => role !== 'church_membership_manager')
+  return kind === 'church' ? ['church_membership_manager', 'meeting_manager'] : ['meeting_manager']
 }
 function uniqueBy<T>(items: T[], key: (item: T) => string) { return [...new Map(items.map((item) => [key(item), item])).values()] }
 function churchFor(unitId: string, units: ChurchUnit[]) { const byId = new Map(units.map((unit) => [unit.id, unit])); let current = byId.get(unitId); while (current?.parentId) current = byId.get(current.parentId); return current?.kind === 'church' ? current.id : '' }

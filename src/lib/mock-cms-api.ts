@@ -124,8 +124,8 @@ function projectUnitPolicy(unit: ChurchUnit): ChurchUnit {
 }
 const initialChurchUnits: ChurchUnit[] = [{ inheritsGrantableEntitlements: false, grantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
 const initialOperationsResources: OperationsResource[] = [
-  { id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 },
-  { id: 'venue-classroom', key: 'classroom', name: '多功能教室', kind: 'venue', churchUnitId: 'unit-main', timezone: 'Asia/Taipei', visibility: 'internal', reservationEnabled: true, status: 'active', version: 1 },
+  { id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 },
+  { id: 'venue-classroom', key: 'classroom', name: '多功能教室', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'internal', reservationEnabled: true, status: 'active', version: 1 },
 ]
 const initialReservations: ResourceReservation[] = ['合唱團排練', '同工訓練'].map((purpose, index) => ({
   id: `mock-reservation-${index + 1}`, resourceId: 'venue-classroom', requesterUserId: '018f0c1f-18d0-7e81-9f6f-69c456db7003',

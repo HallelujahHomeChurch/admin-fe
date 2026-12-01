@@ -20,7 +20,7 @@ const operationsApi = {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  operationsApi.listOperationsResources.mockResolvedValue([{ id: 'resource-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }])
+  operationsApi.listOperationsResources.mockResolvedValue([{ id: 'resource-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }])
   operationsApi.getOperationOptions.mockResolvedValue({ orgUnits: [{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }], resources: [] })
   operationsApi.createOperationsResource.mockResolvedValue({})
   operationsApi.getResourceReservationSettings.mockResolvedValue({ resourceId: 'resource-1', enabled: false, version: 2 })
@@ -49,17 +49,17 @@ it('manages reservation settings and maintenance only for resource editors', asy
   }, expect.any(String)))
 })
 
-it('shows scoped resources and creates a venue through Operations', async () => {
+it('creates an independent venue without loading unit options', async () => {
   render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
   expect(await screen.findByText('Sanctuary')).toBeInTheDocument()
   expect(operationsApi.listChurchUnits).not.toHaveBeenCalled()
+  expect(operationsApi.getOperationOptions).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Add resource' }))
   await userEvent.type(screen.getByLabelText('Key'), 'classroom')
   await userEvent.type(screen.getByLabelText('Name'), 'Classroom')
-  await userEvent.click(screen.getByLabelText('Organization unit'))
-  await userEvent.click(await screen.findByRole('option', { name: 'Main Church' }))
+  expect(screen.queryByLabelText('Organization unit')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Create resource' }))
-  await waitFor(() => expect(operationsApi.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ key: 'classroom', name: 'Classroom', churchUnitId: 'unit-1' }), expect.any(String)))
+  await waitFor(() => expect(operationsApi.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ key: 'classroom', name: 'Classroom' }), expect.any(String)))
 })
 
 it('protects unfinished maintenance without guarding immediately persisted settings', async () => {
@@ -150,8 +150,7 @@ it('preserves a failed resource creation and reuses its idempotency key on retry
   await user.click(await screen.findByRole('button', { name: 'Add resource' }))
   await user.type(screen.getByLabelText('Key'), 'classroom')
   await user.type(screen.getByLabelText('Name'), 'Classroom')
-  await user.click(screen.getByLabelText('Organization unit'))
-  await user.click(await screen.findByRole('option', { name: 'Main Church' }))
+  expect(screen.queryByLabelText('Organization unit')).not.toBeInTheDocument()
   const create = screen.getByRole('button', { name: 'Create resource' })
   await user.click(create)
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to complete this action')
@@ -201,13 +200,12 @@ it('creates a vehicle as a vehicle', async () => {
   await userEvent.click(screen.getByRole('radio', { name: 'Vehicle' }))
   await userEvent.type(screen.getByLabelText('Key'), 'gospel-van')
   await userEvent.type(screen.getByLabelText('Name'), 'Gospel van')
-  await userEvent.click(screen.getByLabelText('Organization unit'))
-  await userEvent.click(await screen.findByRole('option', { name: 'Main Church' }))
+  expect(screen.queryByLabelText('Organization unit')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Create resource' }))
   await waitFor(() => expect(operationsApi.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ kind: 'vehicle' }), expect.any(String)))
 })
 
-it('saves a designated audience and a scoped member without changing approval policy', async () => {
+it('saves a designated audience and a selected member without changing approval policy', async () => {
   const policy = {resourceId:'resource-1',enabled:false,approvalMode:'manual',audience:'members',nonmemberLimit:2,designatedMemberIds:[],version:3}
   operationsApi.getResourceReservationSettings.mockImplementation(async (_id, _signal, search) => search
     ? {...policy,candidates:[{id:'member-1',displayName:'Mary'}]} : policy)
@@ -223,7 +221,7 @@ it('saves a designated audience and a scoped member without changing approval po
 
 it('requires explicit public visibility before the editor may choose visitor bookings', async () => {
   const item = {id:'resource-1',key:'room',name:'Classroom',description:'Keep this description',kind:'venue',
-    churchUnitId:'unit-1',locationContentId:'location-1',timezone:'Asia/Taipei',visibility:'internal',status:'active',version:3}
+    locationContentId:'location-1',timezone:'Asia/Taipei',visibility:'internal',status:'active',version:3}
   operationsApi.listOperationsResources.mockResolvedValue([item])
   operationsApi.getOperationsResource.mockResolvedValue(item)
   operationsApi.getResourceReservationSettings.mockResolvedValue({resourceId:item.id,enabled:false,version:3,approvalMode:'manual',audience:'members'})
@@ -322,4 +320,15 @@ it('opens only the selected Taipei start date, preserves its draft across a scop
   expect(screen.getByText(/Dates already opened.*2099-01-11.*2099-01-18/)).toBeInTheDocument()
   expect(operationsApi.cancelResourceMaintenanceBlock).not.toHaveBeenCalled()
   expect(screen.getByRole('button',{name:'Cancel weekly series Floor repair'})).toBeEnabled()
+})
+
+it('shows previously granted resources to scoped managers without allowing creation or managing other rows', async () => {
+  vi.mocked(useAuth).mockReturnValue({operationsApi,profile:{permissions:['operations:resources:read']},operationsAccess:{status:'available',snapshot:{orgRoles:[{role:'resource_manager'}]}}} as never)
+  const [venue] = await operationsApi.listOperationsResources()
+  operationsApi.listOperationsResources.mockResolvedValue([{...venue, canManage:true},{...venue, id:'other',name:'Other venue'}])
+  render(<RouterProvider router={createMemoryRouter([{path:'*',element:<ResourceListPage/>}])}/>)
+  await userEvent.click(await screen.findByRole('button',{name:'Configure Sanctuary'}))
+  expect(await screen.findByLabelText('Reservations enabled')).toBeEnabled()
+  expect(screen.queryByRole('button',{name:'Configure Other venue'})).not.toBeInTheDocument()
+  expect(screen.queryByRole('button',{name:'Add resource'})).not.toBeInTheDocument()
 })

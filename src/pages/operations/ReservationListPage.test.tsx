@@ -160,3 +160,14 @@ it('removes a request exactly at its start without a write or page reload', asyn
   expect(screen.getByText('No reservations need review.')).toBeInTheDocument()
   expect(operationsApi.rejectResourceReservation).not.toHaveBeenCalled()
 })
+
+it('shows approval actions only on individually authorized requests for a global reader', async () => {
+  vi.mocked(useAuth).mockReturnValue({api,operationsApi,profile:{permissions:['operations:reservations:read']},operationsAccess:{status:'available',snapshot:{orgRoles:[{role:'reservation_approver'}]}}} as never)
+  const [request] = await operationsApi.listResourceReservations({})
+  operationsApi.listResourceReservations.mockResolvedValue([{...request,canReview:true},{...request,id:'other',resourceId:'other-room',purpose:'Other booking'}])
+  render(<ReservationListPage />)
+  expect(await screen.findByRole('button',{name:'View Other booking'})).toBeEnabled()
+  expect(screen.queryByRole('button',{name:'Approve Other booking'})).not.toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button',{name:'Approve Choir practice'}))
+  expect(operationsApi.approveResourceReservation).toHaveBeenCalledWith('reservation-1',3)
+})

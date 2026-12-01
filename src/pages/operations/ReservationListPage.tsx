@@ -19,7 +19,7 @@ const copy = {
 } as const
 
 export function ReservationListPage() {
-  const { api, operationsApi, operationsAccess, profile } = useAuth()
+  const { api, operationsApi, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
   const policy = bookingLabels[locale]
@@ -53,7 +53,8 @@ export function ReservationListPage() {
       window.removeEventListener('focus', update)
     }
   }, [reservations, now])
-  const canApprove = hasPermission(profile, 'operations:reservations:approve') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'reservation_approver')
+  const globalApproval = hasPermission(profile, 'operations:reservations:approve')
+  const canReview = (reservation: ResourceReservation) => globalApproval || reservation.canReview === true
 
   const rows = useMemo(() => scope === 'all' ? reservations : reservations.filter(item => awaitsReview(item) && !reviewExpired(item, now)), [scope, reservations, now])
   // Directory entries are scoped to visible requester UUIDs; clock ticks need no extra lookup.
@@ -91,8 +92,9 @@ export function ReservationListPage() {
     setDetail((current) => current?.id === next.id ? next : current)
   }
 
-  async function runAction(id: string, success: 'saved' | undefined, onFailure: (error: unknown) => OperationFeedback, action: () => Promise<ResourceReservation>) {
-    if (!canApprove || acting.current.has(id)) return
+  async function runAction(reservation: ResourceReservation, success: 'saved' | undefined, onFailure: (error: unknown) => OperationFeedback, action: () => Promise<ResourceReservation>) {
+    const id = reservation.id
+    if (!canReview(reservation) || acting.current.has(id)) return
     acting.current.add(id)
     setLastSaved(null)
     setFeedback((current) => ({ ...current, [id]: success ? 'pending' : 'loading' }))
@@ -127,7 +129,7 @@ export function ReservationListPage() {
   function transition(reservation: ResourceReservation, action: 'approve' | 'reject' | 'cancel') {
     const state = feedback[reservation.id]
     if (state === 'stale' || state === 'reloadFailed' || (action === 'approve' && reviewExpired(reservation, Date.now()))) return
-    return runAction(reservation.id, 'saved', operationFailure, () => operationsApi[`${action}ResourceReservation`](reservation.id, reservation.version))
+    return runAction(reservation, 'saved', operationFailure, () => operationsApi[`${action}ResourceReservation`](reservation.id, reservation.version))
   }
 
   async function inspect(reservation: ResourceReservation) {
@@ -174,13 +176,13 @@ export function ReservationListPage() {
         <td>
           <div className="operations-reservation-actions">
             <Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button>
-            {canApprove && (reservation.status === 'requested' || proposed) ? <>
+            {canReview(reservation) && (reservation.status === 'requested' || proposed) ? <>
               {!expired && <Button size="sm" isDisabled={blocked || reservation.hasConflict} aria-label={`${approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{approve}</Button>}
               <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{reject}</Button>
             </> : null}
-            {canApprove && reservation.status === 'approved' ? <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}
+            {canReview(reservation) && reservation.status === 'approved' ? <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}
           </div>
-          <OperationNotice state={state} onReload={() => void runAction(reservation.id, undefined, () => 'reloadFailed', () => operationsApi.getResourceReservation(reservation.id))} />
+          <OperationNotice state={state} onReload={() => void runAction(reservation, undefined, () => 'reloadFailed', () => operationsApi.getResourceReservation(reservation.id))} />
         </td>
       </tr>
     })}
