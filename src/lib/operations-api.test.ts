@@ -51,9 +51,10 @@ describe('OperationsApi', () => {
     await api.createResourceMaintenanceBlock(input, 'once-key')
     expect(await api.listResourceMaintenanceBlocks('room')).toEqual([weekly, input])
     await api.cancelResourceMaintenanceBlock('weekly-id', 3)
+    await api.releaseMaintenanceOccurrence('weekly-id', 4, '2099-01-18')
     const route = '/api/admin/operations/resource-maintenance-blocks'
     expect(requests.map(r => [r.method, new URL(r.url).pathname])).toEqual([
-      ['POST', route], ['POST', route], ['GET', route], ['POST', route + '/weekly-id/cancel'],
+      ['POST', route], ['POST', route], ['GET', route], ['POST', route + '/weekly-id/cancel'], ['POST', route + '/weekly-id/exceptions'],
     ])
     expect(new URL(requests[2].url).searchParams.get('resourceId')).toBe('room')
     expect(await requests[0].json()).toEqual(weekly)
@@ -61,6 +62,8 @@ describe('OperationsApi', () => {
     expect(requests[0].headers.get('Idempotency-Key')).toBe('weekly-key')
     expect(requests[1].headers.get('Idempotency-Key')).toBe('once-key')
     expect(requests[3].headers.get('If-Match')).toBe('"3"')
+    expect(requests[4].headers.get('If-Match')).toBe('"4"')
+    expect(await requests[4].json()).toEqual({date:'2099-01-18'})
   })
 
   it('uses the typed archived filter and quoted optimistic version', async () => {

@@ -1,5 +1,5 @@
 import { Button, DataTableFrame, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
@@ -7,6 +7,7 @@ import { operationFailure, type OperationsResource, type ResourceReservation } f
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
 import { bookingLabels } from './booking-policy-labels'
+import { awaitsReview, queueLabels, reviewDeadline, reviewExpired, reviewTime } from './reservation-queue'
 import { OperationNotice, type OperationFeedback } from './operation-feedback'
 
 const copy = {
@@ -32,19 +33,53 @@ export function ReservationListPage() {
   const acting = useRef(new Set<string>())
   const [loading, setLoading] = useState(true)
   const [sort, setSort] = useState<{ key: 'resource' | 'requester' | 'purpose' | 'time' | 'status'; direction: SortDirection } | null>(null)
+  const [scope, setScope] = useState<'queue' | 'all'>('queue')
+  const [now, setNow] = useState(Date.now)
+  const [lastSaved, setLastSaved] = useState<string | null>(null)
+  const queue = queueLabels[locale]
+  useEffect(() => {
+    const update = () => setNow(Date.now())
+    const current = Date.now()
+    // A suspended tab may wake after the deadline; refresh both on the timer and on return.
+    const deadlines = reservations.filter(awaitsReview).map(reviewDeadline)
+    const next = deadlines.reduce((soonest, value) => value > current ? Math.min(soonest, value) : soonest, Infinity)
+    if (deadlines.some(value => value > now && value <= current)) update()
+    const timer = Number.isFinite(next) ? window.setTimeout(update, Math.min(next - current, 2_147_483_647)) : undefined
+    document.addEventListener('visibilitychange', update)
+    window.addEventListener('focus', update)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('focus', update)
+    }
+  }, [reservations, now])
   const canApprove = hasPermission(profile, 'operations:reservations:approve') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'reservation_approver')
+
+  const rows = useMemo(() => scope === 'all' ? reservations : reservations.filter(item => awaitsReview(item) && !reviewExpired(item, now)), [scope, reservations, now])
+  // Directory entries are scoped to visible requester UUIDs; clock ticks need no extra lookup.
+  const visibleRequesterIds = [...new Set(rows.map(item => item.requesterUserId))].sort().join(',')
+  useEffect(() => {
+    const controller = new AbortController()
+    const ids = visibleRequesterIds ? visibleRequesterIds.split(',') : []
+    setUsers({})
+    void Promise.all(ids.map(async id => {
+      try { return [id, (await api.getMembershipDirectoryUser(id, controller.signal)).email] as const }
+      catch { return null }
+    })).then(entries => {
+      if (!controller.signal.aborted) setUsers(Object.fromEntries(entries.filter(entry => entry !== null)))
+    })
+    return () => controller.abort()
+  }, [api, visibleRequesterIds])
 
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError(false)
     void Promise.all([operationsApi.listResourceReservations({ signal: controller.signal }), operationsApi.getOperationOptions('reservations', controller.signal)])
-      .then(async ([nextReservations, options]) => {
+      .then(([nextReservations, options]) => {
         if (controller.signal.aborted) return
         setReservations(nextReservations)
         setResources(options.resources)
-        const identities = await Promise.all([...new Set(nextReservations.map((item) => item.requesterUserId))].map(async (id) => [id, (await api.getMembershipDirectoryUser(id, controller.signal)).email] as const).map((request) => request.catch(() => null)))
-        if (!controller.signal.aborted) setUsers(Object.fromEntries(identities.filter((item): item is readonly [string, string] => item !== null)))
       })
       .catch(() => { if (!controller.signal.aborted) setError(true) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
@@ -59,11 +94,13 @@ export function ReservationListPage() {
   async function runAction(id: string, success: 'saved' | undefined, onFailure: (error: unknown) => OperationFeedback, action: () => Promise<ResourceReservation>) {
     if (!canApprove || acting.current.has(id)) return
     acting.current.add(id)
+    setLastSaved(null)
     setFeedback((current) => ({ ...current, [id]: success ? 'pending' : 'loading' }))
     try {
       const updated = await action()
       replaceReservation(updated)
       if (success) {
+        setLastSaved(id)
         const generation = ++refreshGeneration.current
         // A decision changes conflicts on other pending requests even when their versions stay unchanged.
         try {
@@ -89,7 +126,7 @@ export function ReservationListPage() {
 
   function transition(reservation: ResourceReservation, action: 'approve' | 'reject' | 'cancel') {
     const state = feedback[reservation.id]
-    if (state === 'stale' || state === 'reloadFailed') return
+    if (state === 'stale' || state === 'reloadFailed' || (action === 'approve' && reviewExpired(reservation, Date.now()))) return
     return runAction(reservation.id, 'saved', operationFailure, () => operationsApi[`${action}ResourceReservation`](reservation.id, reservation.version))
   }
 
@@ -99,9 +136,19 @@ export function ReservationListPage() {
   }
 
   const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
-  const visibleReservations = sort ? sortTableRows(reservations, (reservation) => ({ resource: resourceById.get(reservation.resourceId)?.name ?? reservation.resourceId, requester: users[reservation.requesterUserId] ?? reservation.requesterUserId, purpose: reservation.purpose, time: Date.parse(reservation.startsAt), status: labels.statuses[reservation.status] })[sort.key], sort.direction, locale) : reservations
+  const visibleReservations = sort ? sortTableRows(rows, (reservation) => ({
+    resource: resourceById.get(reservation.resourceId)?.name ?? reservation.resourceId,
+    requester: users[reservation.requesterUserId] ?? reservation.requesterUserId, purpose: reservation.purpose,
+    time: reviewTime(reservation), status: labels.statuses[reservation.status],
+  })[sort.key], sort.direction, locale) : scope === 'queue' ? [...rows].sort((a, b) => reviewTime(a) - reviewTime(b)) : rows
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
-  return <section className="page-stack cms-list-page operations-reservation-list"><h1 className="sr-only">{labels.title}</h1>{error ? <div className="error-notice" role="alert">{labels.error}</div> : null}<DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('resource', labels.resource)}{header('requester', labels.requester)}{header('purpose', labels.purpose)}{header('time', labels.time, 'desc')}{header('status', labels.status)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
+  return <section className="page-stack cms-list-page operations-reservation-list"><h1 className="sr-only">{labels.title}</h1>{error ? <div className="error-notice" role="alert">{labels.error}</div> : null}<div className="operations-review-toolbar">
+    <fieldset className="operations-review-scope"><legend className="sr-only">{queue.view}</legend>
+      {(['queue', 'all'] as const).map(value => <label key={value}><input type="radio" name="reservation-scope" checked={scope === value}
+        onChange={() => { setScope(value); setSort(null); setLastSaved(null) }} />{queue[value]}</label>)}
+    </fieldset>
+    {lastSaved && !visibleReservations.some(item => item.id === lastSaved) && <OperationNotice state="saved" />}
+  </div><DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('resource', labels.resource)}{header('requester', labels.requester)}{header('purpose', labels.purpose)}{header('time', labels.time, 'desc')}{header('status', labels.status)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
     {visibleReservations.map((reservation) => {
       const state = feedback[reservation.id]
       const blocked = state === 'pending' || state === 'loading' || state === 'stale' || state === 'reloadFailed'
@@ -111,22 +158,24 @@ export function ReservationListPage() {
         const timestamp = Date.parse(value)
         return Number.isFinite(timestamp) ? clock.format(timestamp) : '—'
       }
+      const expired = reviewExpired(reservation, now)
       const proposed = reservation.pendingReschedule
       const approve = proposed ? policy.approveChange : labels.approve
       const reject = proposed ? policy.rejectChange : labels.reject
       return <tr key={reservation.id}>
-        <td>{resourceById.get(reservation.resourceId)?.name ?? reservation.resourceId}</td>
-        <td>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td>
-        <td><strong>{reservation.purpose}</strong></td>
-        <td>{formatTime(reservation.startsAt)} – {formatTime(reservation.endsAt)} · {zone}
+        <td data-label={labels.resource}>{resourceById.get(reservation.resourceId)?.name ?? reservation.resourceId}</td>
+        <td data-label={labels.requester}>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td>
+        <td data-label={labels.purpose}><strong>{reservation.purpose}</strong></td>
+        <td data-label={labels.time}>{formatTime(reservation.startsAt)} – {formatTime(reservation.endsAt)} · {zone}
           {proposed && <div>{policy.requestedTime} {formatTime(proposed.startsAt)} – {formatTime(proposed.endsAt)}</div>}
         </td>
-        <td><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{labels.statuses[reservation.status]}</StatusBadge>{reservation.hasConflict && <div>{policy.conflict}</div>}</td>
+        <td data-label={labels.status}><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{expired && !proposed ? queue.expired : labels.statuses[reservation.status]}</StatusBadge>
+          {expired && proposed && <div>{queue.changeExpired}</div>}{reservation.hasConflict && <div>{policy.conflict}</div>}</td>
         <td>
           <div className="operations-reservation-actions">
             <Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button>
             {canApprove && (reservation.status === 'requested' || proposed) ? <>
-              <Button size="sm" isDisabled={blocked || reservation.hasConflict} aria-label={`${approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{approve}</Button>
+              {!expired && <Button size="sm" isDisabled={blocked || reservation.hasConflict} aria-label={`${approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{approve}</Button>}
               <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{reject}</Button>
             </> : null}
             {canApprove && reservation.status === 'approved' ? <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}
@@ -135,6 +184,6 @@ export function ReservationListPage() {
         </td>
       </tr>
     })}
-    {!loading && !error && !reservations.length ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
-  </tbody></table></DataTableFrame>{detail ? <div aria-labelledby="reservation-detail-title" className="data-request-detail" role="dialog"><header><h2 id="reservation-detail-title">{labels.details}</h2><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></header><dl className="data-request-facts"><div><dt>{labels.resource}</dt><dd>{resourceById.get(detail.resourceId)?.name ?? detail.resourceId}</dd></div><div><dt>{labels.requester}</dt><dd>{users[detail.requesterUserId] ?? detail.requesterUserId}</dd></div><div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div><div><dt>{labels.status}</dt><dd>{labels.statuses[detail.status]}</dd></div><div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div><div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div></dl></div> : null}</section>
+    {!loading && !error && !visibleReservations.length ? <tr><td className="empty-table-cell" colSpan={6}>{scope === 'queue' ? queue.empty : labels.empty}</td></tr> : null}
+  </tbody></table></DataTableFrame>{detail ? <div aria-labelledby="reservation-detail-title" className="data-request-detail" role="dialog"><header><h2 id="reservation-detail-title">{labels.details}</h2><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></header><dl className="data-request-facts"><div><dt>{labels.resource}</dt><dd>{resourceById.get(detail.resourceId)?.name ?? detail.resourceId}</dd></div><div><dt>{labels.requester}</dt><dd>{users[detail.requesterUserId] ?? detail.requesterUserId}</dd></div><div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div><div><dt>{labels.status}</dt><dd>{reviewExpired(detail, now) ? (detail.pendingReschedule ? `${labels.statuses[detail.status]} · ${queue.changeExpired}` : queue.expired) : labels.statuses[detail.status]}</dd></div><div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div><div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div></dl></div> : null}</section>
 }

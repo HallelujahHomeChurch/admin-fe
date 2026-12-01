@@ -128,7 +128,12 @@ describe('MockCmsApi weekly maintenance', () => {
     await expect(api.createResourceMaintenanceBlock(nextWeek, 'future')).rejects.toMatchObject({status: 409})
     await expect(api.createResourceMaintenanceBlock({...nextWeek, recurrence: 'weekly'}, 'second')).rejects.toMatchObject({status: 409})
     await api.createResourceMaintenanceBlock({...nextWeek, startsAt: input.endsAt, endsAt: '2099-01-02T18:00:00Z', recurrence:'weekly'}, 'adjacent')
-    await api.cancelResourceMaintenanceBlock(weekly.id, weekly.version)
+    const opened = await api.releaseMaintenanceOccurrence(weekly.id, weekly.version, '2099-01-09')
+    expect(opened.excludedDates).toEqual(['2099-01-09'])
     expect(await api.createResourceMaintenanceBlock(nextWeek, 'future')).toMatchObject(nextWeek)
+    const later = {...nextWeek, startsAt:'2099-01-16T16:00:00Z', endsAt:'2099-01-16T16:15:00Z'}
+    await expect(api.createResourceMaintenanceBlock(later, 'later')).rejects.toMatchObject({status: 409})
+    await api.cancelResourceMaintenanceBlock(weekly.id, opened.version)
+    expect(await api.createResourceMaintenanceBlock(later, 'later')).toMatchObject(later)
   })
 })

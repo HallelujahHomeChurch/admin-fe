@@ -1,3 +1,4 @@
+import { occurrenceStart, taipeiDate } from './maintenance-occurrences'
 import { fromDate, toCalendarDateTime } from '@internationalized/date'
 import {mockBroadcastChat} from './mock-broadcast-chat'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
@@ -360,6 +361,23 @@ export class MockCmsApi {
     const block: ResourceMaintenanceBlock = { ...input, id: crypto.randomUUID(), status: 'active', createdBy: 'mock-admin', createdAt: timestamp, updatedAt: timestamp, version: 1 }
     resourceMaintenance.push(block)
     maintenanceKeys.set(key, { id: block.id, input: fingerprint })
+    return structuredClone(block)
+  }
+  async getResourceMaintenanceBlock(id: string) {
+    return structuredClone(findMockOperationItem(resourceMaintenance, id))
+  }
+  async releaseMaintenanceOccurrence(id: string, version: number, date: string) {
+    const block = findMockOperationItem(resourceMaintenance, id)
+    requireOperationVersion(block, version)
+    const start = occurrenceStart(block.startsAt, date)
+    if (block.status !== 'active' || block.recurrence !== 'weekly' || !start || start.getTime() <= Date.now()) {
+      throw new OperationsApiError(400, 'invalid_request')
+    }
+    if (!block.excludedDates?.includes(date)) {
+      block.excludedDates = [...(block.excludedDates ?? []), date].sort()
+      block.version++
+      block.updatedAt = new Date().toISOString()
+    }
     return structuredClone(block)
   }
   async cancelResourceMaintenanceBlock(id: string, version: number) {
@@ -763,13 +781,14 @@ function mockResourceSettings(resource: OperationsResource): ReservationSettings
 function requireOperationVersion(item: { version: number }, version: number) {
   if (item.version !== version) throw new OperationsApiError(412, 'version_mismatch')
 }
-type MockInterval = Pick<ResourceMaintenanceInput, 'resourceId' | 'startsAt' | 'endsAt' | 'recurrence'>
+type MockInterval = Pick<ResourceMaintenanceBlock, 'resourceId' | 'startsAt' | 'endsAt' | 'recurrence' | 'excludedDates'>
 
 function mockIntervalsOverlap(left: MockInterval, right: MockInterval) {
   if (left.resourceId !== right.resourceId) return false
   if (left.recurrence !== 'weekly' && right.recurrence !== 'weekly') {
     return Date.parse(left.startsAt) < Date.parse(right.endsAt) && Date.parse(right.startsAt) < Date.parse(left.endsAt)
   }
+  // Finite exceptions cannot remove the overlap of two repeating series.
   // For two weekly rules, test the later rule's first occurrence against the earlier series.
   const leftIsSeries = left.recurrence === 'weekly' &&
     (right.recurrence !== 'weekly' || Date.parse(left.startsAt) <= Date.parse(right.startsAt))
@@ -781,8 +800,13 @@ function mockIntervalsOverlap(left: MockInterval, right: MockInterval) {
   const windowStart = civil(window.startsAt)
   const windowEnd = civil(window.endsAt)
   const week = 7 * 24 * 60 * 60 * 1000
-  const occurrence = first + Math.max(0, Math.floor((windowStart - first) / week)) * week
-  return (occurrence < windowEnd && occurrence + duration > windowStart) || occurrence + week < windowEnd
+  const firstWeek = Math.max(0, Math.floor((windowStart - first) / week))
+  for (let offset = firstWeek; first + offset * week < windowEnd; offset++) {
+    const occurrenceEnd = first + offset * week + duration
+    const date = taipeiDate(new Date(series.startsAt)).add({ weeks: offset }).toString()
+    if (occurrenceEnd > windowStart && (window.recurrence === 'weekly' || !series.excludedDates?.includes(date))) return true
+  }
+  return false
 }
 
 function mockTimeOccupied(input: MockInterval, skipID = '') {

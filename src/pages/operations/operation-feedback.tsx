@@ -12,13 +12,13 @@ const copy = {
 
 export type OperationFeedback = Exclude<keyof typeof copy.en, 'reload'>
 
-export function OperationNotice({ id, state, onReload }: { id?: string; state: OperationFeedback | null | undefined; onReload?: () => void }) {
+export function OperationNotice({ id, state, onReload, reloadConflict }: { reloadConflict?: boolean; id?: string; state: OperationFeedback | null | undefined; onReload?: () => void }) {
   const { locale } = useLocale()
   if (!state) return null
   const labels = copy[locale]
   const status = state === 'pending' || state === 'saved' || state === 'loading'
   return <div className={status ? 'operations-action-feedback' : 'operations-action-feedback error-notice'}>
     <span id={id} role={status ? 'status' : 'alert'}>{labels[state]}</span>
-    {onReload && (state === 'stale' || state === 'reloadFailed') ? <Button size="sm" variant="secondary" onPress={onReload}>{labels.reload}</Button> : null}
+    {onReload && (state === 'stale' || state === 'reloadFailed' || (reloadConflict && state === 'conflict')) ? <Button size="sm" variant="secondary" onPress={onReload}>{labels.reload}</Button> : null}
   </div>
 }

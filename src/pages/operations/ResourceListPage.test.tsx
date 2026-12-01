@@ -15,7 +15,7 @@ vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale:
 const operationsApi = {
   listOperationsResources: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), createOperationsResource: vi.fn(),
   getOperationsResource: vi.fn(), updateOperationsResource: vi.fn(), getResourceReservationSettings: vi.fn(), updateResourceReservationSettings: vi.fn(),
-  listResourceMaintenanceBlocks: vi.fn(), createResourceMaintenanceBlock: vi.fn(), cancelResourceMaintenanceBlock: vi.fn(),
+  getResourceMaintenanceBlock: vi.fn(), releaseMaintenanceOccurrence: vi.fn(), listResourceMaintenanceBlocks: vi.fn(), createResourceMaintenanceBlock: vi.fn(), cancelResourceMaintenanceBlock: vi.fn(),
 }
 
 beforeEach(() => {
@@ -290,4 +290,36 @@ it('rejects a zero-length or 24-hour weekly interval and keeps a valid multi-day
   expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
     resourceId: 'resource-1', reason: 'Cleaning', startsAt: '2026-12-05T02:00:00.000Z', endsAt: '2026-12-06T02:00:00.000Z',
   }, expect.any(String))
+})
+
+it('opens only the selected Taipei start date, preserves its draft across a scoped stale-version reload', async () => {
+  const [prior] = await operationsApi.listResourceMaintenanceBlocks()
+  // 00:30 on Sunday in Taipei, still Saturday in UTC.
+  const block = {...prior, id:'weekly', recurrence:'weekly', startsAt:'2099-01-03T16:30:00Z', endsAt:'2099-01-03T17:30:00Z'}
+  operationsApi.listResourceMaintenanceBlocks.mockResolvedValue([prior, block])
+  operationsApi.releaseMaintenanceOccurrence.mockRejectedValueOnce(new OperationsApiError(412,'version_mismatch'))
+    .mockResolvedValueOnce({...block,version:4,excludedDates:['2099-01-11','2099-01-18']})
+  operationsApi.getResourceMaintenanceBlock.mockResolvedValueOnce({...block,version:3,excludedDates:['2099-01-11']})
+  render(<RouterProvider router={createMemoryRouter([{path:'*',element:<ResourceListPage/>}])}/>)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', {name:'Configure Sanctuary'}))
+  await user.click(await screen.findByText('Open one occurrence'))
+  const date = screen.getByLabelText('Date to open (Taipei time)')
+  expect(date).toHaveValue('2099-01-04')
+  ;(date as HTMLInputElement).value = '2099-01-18' // A native picker can commit its visible value immediately before submit.
+  const apply = screen.getByRole('button',{name:'Open this occurrence'})
+  await user.click(apply)
+  expect(operationsApi.releaseMaintenanceOccurrence).toHaveBeenCalledWith('weekly',1,'2099-01-18')
+  expect(apply).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('This item changed')
+  await user.click(screen.getByRole('button',{name:'Reload'}))
+  expect(operationsApi.getResourceMaintenanceBlock).toHaveBeenCalledWith('weekly')
+  expect(screen.getByText(/Dates already opened.*2099-01-11/)).toBeInTheDocument()
+  expect(date).toHaveValue('2099-01-18')
+  await user.click(apply)
+  expect(operationsApi.releaseMaintenanceOccurrence).toHaveBeenLastCalledWith('weekly',3,'2099-01-18')
+  expect(apply).toBeDisabled()
+  expect(screen.getByText(/Dates already opened.*2099-01-11.*2099-01-18/)).toBeInTheDocument()
+  expect(operationsApi.cancelResourceMaintenanceBlock).not.toHaveBeenCalled()
+  expect(screen.getByRole('button',{name:'Cancel weekly series Floor repair'})).toBeEnabled()
 })

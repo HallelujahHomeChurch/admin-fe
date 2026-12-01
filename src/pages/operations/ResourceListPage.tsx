@@ -10,6 +10,7 @@ import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 import { OperationNotice, type OperationFeedback } from './operation-feedback'
 
+import { WeeklyException } from './WeeklyException'
 import { BookingAudienceFields } from './BookingAudienceFields'
 import { formatMaintenance, maintenanceInterval, maintenanceLabels } from './maintenance-schedule'
 import { bookingLabels } from './booking-policy-labels'
@@ -310,8 +311,12 @@ export function ResourceListPage() {
                 </form>
                 {maintenance.length ? <ul className="operations-maintenance-list">{maintenance.map((block) => <li key={block.id}>
                   <div><strong>{block.reason}</strong><div id={`${maintenanceId}-${block.id}`}>{formatMaintenance(block, locale)} · {schedule.zone}</div></div>
+                  {block.recurrence === 'weekly' && <WeeklyException block={block} disabled={configurationUnavailable}
+                    onUpdate={next => setMaintenance(current => current.map(item => item.id === next.id && item.version <= next.version ? next : item))} />}
                   {block.status === 'active'
-                    ? <Button size="sm" variant="danger" aria-describedby={`${maintenanceId}-${block.id}`} isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel} {block.reason}</Button>
+                    ? <Button size="sm" variant="danger" aria-describedby={`${maintenanceId}-${block.id}`}
+                        aria-label={`${block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel} ${block.reason}`}
+                        isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel}</Button>
                     : <span>{schedule.cancelled}</span>}
                 </li>)}</ul> : null}
             </Modal.Body> : null}

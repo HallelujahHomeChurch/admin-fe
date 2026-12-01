@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 
@@ -19,10 +19,10 @@ const api = { getMembershipDirectoryUser: vi.fn() }
 
 beforeEach(() => {
   vi.resetAllMocks()
-  operationsApi.listResourceReservations.mockResolvedValue([{ id: 'reservation-1', resourceId: 'resource-1', requesterUserId: 'user-1', purpose: 'Choir practice', startsAt: '2026-09-20T02:00:00Z', endsAt: '2026-09-20T04:00:00Z', status: 'requested', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T00:00:00Z', version: 3 }])
+  operationsApi.listResourceReservations.mockResolvedValue([{ id: 'reservation-1', resourceId: 'resource-1', requesterUserId: 'user-1', purpose: 'Choir practice', startsAt: '2098-09-20T02:00:00Z', endsAt: '2098-09-20T04:00:00Z', status: 'requested', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T00:00:00Z', version: 3 }])
   operationsApi.getOperationOptions.mockResolvedValue({ orgUnits: [], resources: [{ id: 'resource-1', name: 'Sanctuary' }] })
   operationsApi.approveResourceReservation.mockResolvedValue({ id: 'reservation-1', status: 'approved', version: 4 })
-  operationsApi.getResourceReservation.mockResolvedValue({ id: 'reservation-1', resourceId: 'resource-1', requesterUserId: 'user-1', purpose: 'Choir practice', startsAt: '2026-09-20T02:00:00Z', endsAt: '2026-09-20T04:00:00Z', status: 'requested', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T01:00:00Z', version: 3 })
+  operationsApi.getResourceReservation.mockResolvedValue({ id: 'reservation-1', resourceId: 'resource-1', requesterUserId: 'user-1', purpose: 'Choir practice', startsAt: '2098-09-20T02:00:00Z', endsAt: '2098-09-20T04:00:00Z', status: 'requested', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T01:00:00Z', version: 3 })
   api.getMembershipDirectoryUser.mockResolvedValue({ id: 'user-1', email: 'member@example.test' })
   vi.mocked(useAuth).mockReturnValue({ api, operationsApi, profile: { permissions: ['operations:reservations:read', 'operations:reservations:approve'] }, operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } } } as never)
 })
@@ -56,8 +56,8 @@ it('shows pending, conflict and success feedback for the affected reservation', 
   await act(async () => request.reject(new OperationsApiError(409, 'resource_time_conflict')))
   expect(await within(row).findByRole('alert')).toHaveTextContent('This change conflicts')
   await user.click(approve)
-  expect(await within(row).findByText('Changes saved.')).toBeInTheDocument()
-  expect(row).toHaveTextContent('Confirmed')
+  expect(await screen.findByText('Changes saved.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', {name:'Approve Choir practice'})).not.toBeInTheDocument()
 })
 
 it('refreshes the affected reservation after a stale version without resubmitting', async () => {
@@ -76,6 +76,7 @@ it('shows an already confirmed booking without staff approval actions', async ()
   const [prior] = await operationsApi.listResourceReservations()
   operationsApi.listResourceReservations.mockResolvedValue([{ ...prior, status: 'approved', purpose: 'Van booking' }])
   render(<ReservationListPage />)
+  await userEvent.click(screen.getByRole('radio', { name: 'All reservations' }))
   const row = await screen.findByRole('row', { name: /Van booking/ })
   expect(within(row).getByText('Confirmed')).toBeInTheDocument()
   expect(within(row).queryByRole('button', { name: /Approve|Reject/ })).not.toBeInTheDocument()
@@ -84,7 +85,7 @@ it('shows an already confirmed booking without staff approval actions', async ()
 it('keeps the original interval visible while a conflicting time change awaits review', async () => {
   const [prior] = await operationsApi.listResourceReservations()
   operationsApi.listResourceReservations.mockResolvedValue([{...prior, status:'approved', hasConflict:true,
-    pendingReschedule:{startsAt:'2027-02-02T09:00:00Z',endsAt:'2027-02-02T10:00:00Z'}}])
+    pendingReschedule:{startsAt:'2098-10-02T09:00:00Z',endsAt:'2098-10-02T10:00:00Z'}}])
   operationsApi.rejectResourceReservation.mockResolvedValue({...prior,status:'approved',version:4})
   render(<ReservationListPage />)
   const row = await screen.findByRole('row',{name:/Requested new time/})
@@ -92,14 +93,15 @@ it('keeps the original interval visible while a conflicting time change awaits r
   expect(within(row).getByRole('button',{name:'Approve time change Choir practice'})).toBeDisabled()
   await userEvent.click(within(row).getByRole('button',{name:'Reject time change Choir practice'}))
   expect(operationsApi.rejectResourceReservation).toHaveBeenCalledWith('reservation-1',3)
-  await waitFor(() => expect(row).not.toHaveTextContent('Requested new time'))
-  expect(row).toHaveTextContent('Confirmed')
+  await waitFor(() => expect(screen.queryByRole('row', {name:/Choir practice/})).not.toBeInTheDocument())
+  await userEvent.click(screen.getByRole('radio', { name: 'All reservations' }))
+  expect(screen.getByRole('row', {name:/Choir practice/})).toHaveTextContent('Confirmed')
 })
 
 it('shows the original and proposed intervals in the resource time zone', async () => {
   operationsApi.getOperationOptions.mockResolvedValue({orgUnits: [], resources: [{id: 'resource-1', name: 'Sanctuary', timezone: 'Asia/Taipei'}]})
   const [record] = await operationsApi.listResourceReservations()
-  operationsApi.listResourceReservations.mockResolvedValue([{...record, status: 'approved', pendingReschedule: {startsAt: '2026-09-21T02:00:00Z', endsAt: '2026-09-21T04:00:00Z'}}])
+  operationsApi.listResourceReservations.mockResolvedValue([{...record, status: 'approved', pendingReschedule: {startsAt: '2098-09-21T02:00:00Z', endsAt: '2098-09-21T04:00:00Z'}}])
   render(<ReservationListPage />)
   const row = await screen.findByRole('row', {name: /Choir practice/})
   expect(row).toHaveTextContent('Asia/Taipei')
@@ -112,4 +114,49 @@ it('explains how staff can complete a historical review with a missing contact',
   render(<ReservationListPage />)
   await userEvent.click(await screen.findByRole('button', {name: 'Approve Choir practice'}))
   expect(await screen.findByRole('alert')).toHaveTextContent('Ask the requester to verify their email')
+})
+
+afterEach(() => vi.useRealTimers())
+
+it('sorts outstanding proposals by proposed start and shows elapsed items and original bookings in history', async () => {
+  const [record] = await operationsApi.listResourceReservations()
+  const future = '2098-01-05T04:00:00Z'
+  const expired = '2001-01-05T04:00:00Z'
+  operationsApi.listResourceReservations.mockResolvedValue([
+    {...record, purpose:'Later request'},
+    {...record, id:'change', purpose:'Earlier change', status:'approved', pendingReschedule:{startsAt:future, endsAt:future}},
+    {...record, id:'past-original', purpose:'Original started', startsAt:expired, status:'approved', pendingReschedule:{startsAt:future, endsAt:future}},
+    {...record, id:'past-change', purpose:'Proposal started', status:'approved', pendingReschedule:{startsAt:expired, endsAt:expired}},
+    {...record, id:'server-expired', requesterUserId:'history-user', purpose:'Server deadline', reviewExpired:true},
+    {...record, id:'rejected', purpose:'Declined', startsAt:expired, status:'rejected', reviewExpired:true},
+  ])
+  render(<ReservationListPage />)
+  await screen.findByText('Earlier change')
+  expect(api.getMembershipDirectoryUser).not.toHaveBeenCalledWith('history-user', expect.any(AbortSignal))
+  expect(screen.getAllByRole('row').slice(1).map(row => row.querySelector('strong')?.textContent)).toEqual(['Earlier change','Later request'])
+  await userEvent.click(screen.getByRole('radio', {name:'All reservations'}))
+  for (const reason of ['Original started','Proposal started']) {
+    const row = screen.getByRole('row', {name:new RegExp(reason)})
+    expect(row).toHaveTextContent('Confirmed')
+    expect(row).toHaveTextContent('Time change expired')
+    expect(within(row).queryByRole('button', {name:/Approve/})).toBeNull()
+    expect(within(row).getByRole('button', {name:/Reject time change/})).toBeEnabled()
+  }
+  expect(screen.getByRole('row', {name:/Server deadline/})).toHaveTextContent('Expired')
+  expect(screen.getByRole('row', {name:/Declined/})).not.toHaveTextContent(/expired/i)
+  expect(operationsApi.rejectResourceReservation).not.toHaveBeenCalled()
+})
+
+it('removes a request exactly at its start without a write or page reload', async () => {
+  vi.useFakeTimers()
+  const now = new Date('2031-04-05T01:59:59Z')
+  vi.setSystemTime(now)
+  const [record] = await operationsApi.listResourceReservations()
+  operationsApi.listResourceReservations.mockResolvedValue([{...record, startsAt:'2031-04-05T02:00:00Z'}])
+  await act(async () => { render(<ReservationListPage />) })
+  expect(screen.getByText('Choir practice')).toBeInTheDocument()
+  await act(async () => { vi.advanceTimersByTime(1000) })
+  expect(screen.queryByText('Choir practice')).toBeNull()
+  expect(screen.getByText('No reservations need review.')).toBeInTheDocument()
+  expect(operationsApi.rejectResourceReservation).not.toHaveBeenCalled()
 })
