@@ -98,22 +98,28 @@ export function ReservationListPage() {
     catch { setError(true) }
   }
 
-  const resourceNames = new Map(resources.map((resource) => [resource.id, resource.name]))
-  const visibleReservations = sort ? sortTableRows(reservations, (reservation) => ({ resource: resourceNames.get(reservation.resourceId) ?? reservation.resourceId, requester: users[reservation.requesterUserId] ?? reservation.requesterUserId, purpose: reservation.purpose, time: Date.parse(reservation.startsAt), status: labels.statuses[reservation.status] })[sort.key], sort.direction, locale) : reservations
+  const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
+  const visibleReservations = sort ? sortTableRows(reservations, (reservation) => ({ resource: resourceById.get(reservation.resourceId)?.name ?? reservation.resourceId, requester: users[reservation.requesterUserId] ?? reservation.requesterUserId, purpose: reservation.purpose, time: Date.parse(reservation.startsAt), status: labels.statuses[reservation.status] })[sort.key], sort.direction, locale) : reservations
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
   return <section className="page-stack cms-list-page operations-reservation-list"><h1 className="sr-only">{labels.title}</h1>{error ? <div className="error-notice" role="alert">{labels.error}</div> : null}<DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('resource', labels.resource)}{header('requester', labels.requester)}{header('purpose', labels.purpose)}{header('time', labels.time, 'desc')}{header('status', labels.status)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
     {visibleReservations.map((reservation) => {
       const state = feedback[reservation.id]
       const blocked = state === 'pending' || state === 'loading' || state === 'stale' || state === 'reloadFailed'
+      const zone = resourceById.get(reservation.resourceId)?.timezone || 'UTC'
+      const clock = new Intl.DateTimeFormat(locale, {timeZone: zone, dateStyle: 'medium', timeStyle: 'short'})
+      const formatTime = (value: string) => {
+        const timestamp = Date.parse(value)
+        return Number.isFinite(timestamp) ? clock.format(timestamp) : '—'
+      }
       const proposed = reservation.pendingReschedule
       const approve = proposed ? policy.approveChange : labels.approve
       const reject = proposed ? policy.rejectChange : labels.reject
       return <tr key={reservation.id}>
-        <td>{resourceNames.get(reservation.resourceId) ?? reservation.resourceId}</td>
+        <td>{resourceById.get(reservation.resourceId)?.name ?? reservation.resourceId}</td>
         <td>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td>
         <td><strong>{reservation.purpose}</strong></td>
-        <td>{new Date(reservation.startsAt).toLocaleString(locale)} – {new Date(reservation.endsAt).toLocaleString(locale)}
-          {proposed && <div>{policy.requestedTime} {new Date(proposed.startsAt).toLocaleString(locale)} – {new Date(proposed.endsAt).toLocaleString(locale)}</div>}
+        <td>{formatTime(reservation.startsAt)} – {formatTime(reservation.endsAt)} · {zone}
+          {proposed && <div>{policy.requestedTime} {formatTime(proposed.startsAt)} – {formatTime(proposed.endsAt)}</div>}
         </td>
         <td><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{labels.statuses[reservation.status]}</StatusBadge>{reservation.hasConflict && <div>{policy.conflict}</div>}</td>
         <td>
@@ -130,5 +136,5 @@ export function ReservationListPage() {
       </tr>
     })}
     {!loading && !error && !reservations.length ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
-  </tbody></table></DataTableFrame>{detail ? <div aria-labelledby="reservation-detail-title" className="data-request-detail" role="dialog"><header><h2 id="reservation-detail-title">{labels.details}</h2><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></header><dl className="data-request-facts"><div><dt>{labels.resource}</dt><dd>{resourceNames.get(detail.resourceId) ?? detail.resourceId}</dd></div><div><dt>{labels.requester}</dt><dd>{users[detail.requesterUserId] ?? detail.requesterUserId}</dd></div><div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div><div><dt>{labels.status}</dt><dd>{labels.statuses[detail.status]}</dd></div><div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div><div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div></dl></div> : null}</section>
+  </tbody></table></DataTableFrame>{detail ? <div aria-labelledby="reservation-detail-title" className="data-request-detail" role="dialog"><header><h2 id="reservation-detail-title">{labels.details}</h2><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></header><dl className="data-request-facts"><div><dt>{labels.resource}</dt><dd>{resourceById.get(detail.resourceId)?.name ?? detail.resourceId}</dd></div><div><dt>{labels.requester}</dt><dd>{users[detail.requesterUserId] ?? detail.requesterUserId}</dd></div><div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div><div><dt>{labels.status}</dt><dd>{labels.statuses[detail.status]}</dd></div><div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div><div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div></dl></div> : null}</section>
 }

@@ -95,3 +95,14 @@ it('keeps the original interval visible while a conflicting time change awaits r
   await waitFor(() => expect(row).not.toHaveTextContent('Requested new time'))
   expect(row).toHaveTextContent('Confirmed')
 })
+
+it('shows the original and proposed intervals in the resource time zone', async () => {
+  operationsApi.getOperationOptions.mockResolvedValue({orgUnits: [], resources: [{id: 'resource-1', name: 'Sanctuary', timezone: 'Asia/Taipei'}]})
+  const [record] = await operationsApi.listResourceReservations()
+  operationsApi.listResourceReservations.mockResolvedValue([{...record, status: 'approved', pendingReschedule: {startsAt: '2026-09-21T02:00:00Z', endsAt: '2026-09-21T04:00:00Z'}}])
+  render(<ReservationListPage />)
+  const row = await screen.findByRole('row', {name: /Choir practice/})
+  expect(row).toHaveTextContent('Asia/Taipei')
+  expect(row.textContent?.match(/10:00\s*AM/gi)).toHaveLength(2)
+  expect(row.textContent?.match(/12:00\s*PM/gi)).toHaveLength(2)
+})
