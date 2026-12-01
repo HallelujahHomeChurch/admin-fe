@@ -3723,6 +3723,18 @@ textarea:focus-visible {
   margin: 0;
 }
 
+.operations-maintenance-frequency {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.operations-maintenance-time {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 .operations-maintenance-list {
   display: grid;
   gap: 12px;

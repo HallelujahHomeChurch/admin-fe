@@ -116,3 +116,19 @@ function homeBody(bodyJson: Awaited<ReturnType<MockCmsApi['getContent']>>['trans
   if (!bodyJson || !('template' in bodyJson) || bodyJson.template !== 'home.v2') throw new Error('Expected Home content')
   return { ...bodyJson, data: { ...bodyJson.data, heroTitle } }
 }
+
+describe('MockCmsApi weekly maintenance', () => {
+  beforeEach(resetMockCmsApi)
+
+  it('blocks later occurrences until the selected series is cancelled', async () => {
+    const api = new MockCmsApi()
+    const input = { resourceId: 'venue-classroom', reason: 'Synthetic', startsAt: '2099-01-02T15:30:00Z', endsAt: '2099-01-02T17:00:00Z', recurrence: 'weekly' } as const
+    const weekly = await api.createResourceMaintenanceBlock(input, 'weekly')
+    const nextWeek = { resourceId: input.resourceId, reason: 'Next week', startsAt: '2099-01-09T16:00:00Z', endsAt: '2099-01-09T16:15:00Z' }
+    await expect(api.createResourceMaintenanceBlock(nextWeek, 'future')).rejects.toMatchObject({status: 409})
+    await expect(api.createResourceMaintenanceBlock({...nextWeek, recurrence: 'weekly'}, 'second')).rejects.toMatchObject({status: 409})
+    await api.createResourceMaintenanceBlock({...nextWeek, startsAt: input.endsAt, endsAt: '2099-01-02T18:00:00Z', recurrence:'weekly'}, 'adjacent')
+    await api.cancelResourceMaintenanceBlock(weekly.id, weekly.version)
+    expect(await api.createResourceMaintenanceBlock(nextWeek, 'future')).toMatchObject(nextWeek)
+  })
+})

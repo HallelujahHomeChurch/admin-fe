@@ -1,3 +1,4 @@
+import { fromDate, toCalendarDateTime } from '@internationalized/date'
 import {mockBroadcastChat} from './mock-broadcast-chat'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import type {BulletinPublicationUpdateInput, RecordingAnalyticsQuery} from '@hallelujahhomechurch/hhc-web-client'
@@ -348,6 +349,11 @@ export class MockCmsApi {
     if (replay) {
       if (replay.input !== fingerprint) throw new OperationsApiError(409, 'resource_time_conflict')
       return structuredClone(findMockOperationItem(resourceMaintenance, replay.id))
+    }
+    const duration = Date.parse(input.endsAt) - Date.parse(input.startsAt)
+    const day = 24 * 60 * 60 * 1000
+    if (!Number.isFinite(duration) || duration <= 0 || (input.recurrence === 'weekly' ? duration >= day : duration > 366 * day)) {
+      throw new OperationsApiError(400, 'invalid_request')
     }
     checkMockBusyTime(input)
     const timestamp = new Date().toISOString()
@@ -757,13 +763,33 @@ function mockResourceSettings(resource: OperationsResource): ReservationSettings
 function requireOperationVersion(item: { version: number }, version: number) {
   if (item.version !== version) throw new OperationsApiError(412, 'version_mismatch')
 }
-function mockTimeOccupied(input: { resourceId: string; startsAt: string; endsAt: string }, skipID = '') {
-  const overlaps = (item: typeof input) => item.resourceId === input.resourceId
-    && Date.parse(item.startsAt) < Date.parse(input.endsAt) && Date.parse(input.startsAt) < Date.parse(item.endsAt)
-  return resourceReservations.some(item => item.id !== skipID && item.status === 'approved' && overlaps(item))
-    || resourceMaintenance.some(item => item.status === 'active' && overlaps(item))
+type MockInterval = Pick<ResourceMaintenanceInput, 'resourceId' | 'startsAt' | 'endsAt' | 'recurrence'>
+
+function mockIntervalsOverlap(left: MockInterval, right: MockInterval) {
+  if (left.resourceId !== right.resourceId) return false
+  if (left.recurrence !== 'weekly' && right.recurrence !== 'weekly') {
+    return Date.parse(left.startsAt) < Date.parse(right.endsAt) && Date.parse(right.startsAt) < Date.parse(left.endsAt)
+  }
+  // For two weekly rules, test the later rule's first occurrence against the earlier series.
+  const leftIsSeries = left.recurrence === 'weekly' &&
+    (right.recurrence !== 'weekly' || Date.parse(left.startsAt) <= Date.parse(right.startsAt))
+  const [series, window] = leftIsSeries ? [left, right] : [right, left]
+  // Map each Taipei wall time to a uniform calendar axis for whole-week arithmetic.
+  const civil = (value: string) => toCalendarDateTime(fromDate(new Date(value), 'Asia/Taipei')).toDate('UTC').getTime()
+  const first = civil(series.startsAt)
+  const duration = civil(series.endsAt) - first
+  const windowStart = civil(window.startsAt)
+  const windowEnd = civil(window.endsAt)
+  const week = 7 * 24 * 60 * 60 * 1000
+  const occurrence = first + Math.max(0, Math.floor((windowStart - first) / week)) * week
+  return (occurrence < windowEnd && occurrence + duration > windowStart) || occurrence + week < windowEnd
 }
-function checkMockBusyTime(input: { resourceId: string; startsAt: string; endsAt: string }, skipID = '') {
+
+function mockTimeOccupied(input: MockInterval, skipID = '') {
+  return resourceReservations.some(item => item.id !== skipID && item.status === 'approved' && mockIntervalsOverlap(input, item))
+    || resourceMaintenance.some(item => item.status === 'active' && mockIntervalsOverlap(input, item))
+}
+function checkMockBusyTime(input: MockInterval, skipID = '') {
   if (mockTimeOccupied(input, skipID)) {
     throw new OperationsApiError(409, 'resource_time_conflict')
   }

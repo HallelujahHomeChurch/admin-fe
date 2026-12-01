@@ -35,6 +35,34 @@ describe('OperationsApi', () => {
     expect(await requests[4].json()).toEqual({enabled:true,approvalMode:'automatic',audience:'designated',designatedMemberIds:['member-1']})
   })
 
+  it('sends weekly and one-time blocks over the existing resource-scoped maintenance routes', async () => {
+    const requests: Request[] = []
+    const input = { resourceId: 'room', reason: 'Cleaning', startsAt: '2026-12-05T02:00:00Z', endsAt: '2026-12-05T03:00:00Z' }
+    const weekly = { ...input, recurrence: 'weekly' } as const
+    const api = new OperationsApi(createOperationsClient({
+      baseUrl: 'https://test.invalid', getAccessToken: async () => 'test-token', refreshAfterUnauthorized: async () => null,
+      fetcher: async req => {
+        const request = new Request(req)
+        requests.push(request)
+        return Response.json(request.method === 'GET' ? [weekly, input] : weekly)
+      },
+    }))
+    await api.createResourceMaintenanceBlock(weekly, 'weekly-key')
+    await api.createResourceMaintenanceBlock(input, 'once-key')
+    expect(await api.listResourceMaintenanceBlocks('room')).toEqual([weekly, input])
+    await api.cancelResourceMaintenanceBlock('weekly-id', 3)
+    const route = '/api/admin/operations/resource-maintenance-blocks'
+    expect(requests.map(r => [r.method, new URL(r.url).pathname])).toEqual([
+      ['POST', route], ['POST', route], ['GET', route], ['POST', route + '/weekly-id/cancel'],
+    ])
+    expect(new URL(requests[2].url).searchParams.get('resourceId')).toBe('room')
+    expect(await requests[0].json()).toEqual(weekly)
+    expect(await requests[1].json()).toEqual(input)
+    expect(requests[0].headers.get('Idempotency-Key')).toBe('weekly-key')
+    expect(requests[1].headers.get('Idempotency-Key')).toBe('once-key')
+    expect(requests[3].headers.get('If-Match')).toBe('"3"')
+  })
+
   it('uses the typed archived filter and quoted optimistic version', async () => {
     const raw = {
       GET: vi.fn().mockReturnValue(result([])),

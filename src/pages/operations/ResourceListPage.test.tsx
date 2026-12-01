@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -26,7 +26,7 @@ beforeEach(() => {
   operationsApi.getResourceReservationSettings.mockResolvedValue({ resourceId: 'resource-1', enabled: false, version: 2 })
   operationsApi.updateResourceReservationSettings.mockResolvedValue({ resourceId: 'resource-1', enabled: true, version: 3 })
   operationsApi.listResourceMaintenanceBlocks.mockResolvedValue([{ id: 'maintenance-1', resourceId: 'resource-1', reason: 'Floor repair', startsAt: '2026-09-20T02:00:00Z', endsAt: '2026-09-20T04:00:00Z', status: 'active', createdBy: 'admin-1', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T00:00:00Z', version: 1 }])
-  operationsApi.createResourceMaintenanceBlock.mockResolvedValue({})
+  operationsApi.createResourceMaintenanceBlock.mockImplementation(async input => ({ ...input, id: crypto.randomUUID(), status: 'active', version: 1 }))
   operationsApi.cancelResourceMaintenanceBlock.mockResolvedValue({})
   vi.mocked(useAuth).mockReturnValue({ operationsApi, profile: { permissions: ['operations:resources:read', 'operations:resources:write'] }, operationsAccess: { status: 'available', snapshot: { memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: '1' } } } as never)
 })
@@ -44,7 +44,9 @@ it('manages reservation settings and maintenance only for resource editors', asy
   await userEvent.type(screen.getByLabelText('Maintenance starts'), '2026-09-21T10:00')
   await userEvent.type(screen.getByLabelText('Maintenance ends'), '2026-09-21T11:00')
   await userEvent.click(screen.getByRole('button', { name: 'Add maintenance' }))
-  await waitFor(() => expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith(expect.objectContaining({ resourceId: 'resource-1', reason: 'Audio wiring' }), expect.any(String)))
+  await waitFor(() => expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
+    resourceId: 'resource-1', reason: 'Audio wiring', startsAt: '2026-09-21T02:00:00.000Z', endsAt: '2026-09-21T03:00:00.000Z',
+  }, expect.any(String)))
 })
 
 it('shows scoped resources and creates a venue through Operations', async () => {
@@ -233,4 +235,59 @@ it('requires explicit public visibility before the editor may choose visitor boo
   await waitFor(() => expect(screen.getByLabelText('Everyone, including visitors')).toBeEnabled())
   expect(operationsApi.updateOperationsResource).toHaveBeenCalledWith(item.id,3,expect.objectContaining({visibility:'public',description:item.description,locationContentId:item.locationContentId}))
   expect(operationsApi.updateResourceReservationSettings).not.toHaveBeenCalled()
+})
+
+it('keeps separate weekly rules for a resource, shows Taipei weekdays across midnight, and cancels only the selected series', async () => {
+  const user = userEvent.setup()
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await user.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
+  const form = await screen.findByRole('form', { name: 'Maintenance' })
+  const addRule = async (reason: string, start: string, end: string) => {
+    await user.click(within(form).getByRole('radio', { name: 'Weekly' }))
+    const starts = within(form).getByLabelText('First occurrence starts')
+    expect(starts).toHaveAccessibleDescription(/Taipei time.*every week until cancelled/)
+    await user.type(within(form).getByLabelText('Maintenance reason'), reason)
+    fireEvent.change(starts, { target: { value: start } })
+    fireEvent.change(within(form).getByLabelText('First occurrence ends'), { target: { value: end } })
+    await user.click(within(form).getByRole('button', { name: 'Add maintenance' }))
+    await screen.findByRole('button', { name: `Cancel weekly series ${reason}` })
+  }
+  await addRule('Overnight', '2026-12-05T23:30', '2026-12-06T01:00')
+  await addRule('Afternoon', '2026-12-06T14:00', '2026-12-06T17:00')
+  const overnight = screen.getByRole('button', { name: 'Cancel weekly series Overnight' })
+  expect(overnight).toHaveAccessibleDescription(/Weekly.*Saturday.*23:30.*Sunday.*01:00.*First occurrence Dec 5, 2026.*Asia\/Taipei/)
+  expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
+    resourceId: 'resource-1', reason: 'Overnight', startsAt: '2026-12-05T15:30:00.000Z', endsAt: '2026-12-05T17:00:00.000Z', recurrence: 'weekly',
+  }, expect.any(String))
+  const first = await operationsApi.createResourceMaintenanceBlock.mock.results[0].value
+  operationsApi.cancelResourceMaintenanceBlock.mockResolvedValueOnce({...first, status: 'cancelled', version: 2})
+  await user.click(overnight)
+  expect(operationsApi.cancelResourceMaintenanceBlock).toHaveBeenCalledWith(first.id, 1)
+  expect(screen.getByText('Cancelled')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cancel weekly series Afternoon' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cancel Floor repair' })).toBeInTheDocument()
+})
+
+it('rejects a zero-length or 24-hour weekly interval and keeps a valid multi-day one-time interval', async () => {
+  const user = userEvent.setup()
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await user.click(await screen.findByRole('button', { name: 'Configure Sanctuary' }))
+  await user.click(await screen.findByRole('radio', { name: 'Weekly' }))
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  await user.type(screen.getByLabelText('Maintenance reason'), 'Cleaning')
+  fireEvent.change(screen.getByLabelText('First occurrence starts'), { target: { value: '2026-12-05T10:00' } })
+  const ends = screen.getByLabelText('First occurrence ends')
+  const submit = screen.getByRole('button', { name: 'Add maintenance' })
+  for (const value of ['2026-12-05T10:00', '2026-12-06T10:00']) {
+    fireEvent.change(ends, { target: { value } })
+    await user.click(submit)
+    expect(ends).toHaveFocus()
+    expect(ends).toHaveAccessibleDescription(/less than 24 hours/)
+    expect(operationsApi.createResourceMaintenanceBlock).not.toHaveBeenCalled()
+  }
+  await user.click(screen.getByRole('radio', { name: 'One time' }))
+  await user.click(submit)
+  expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
+    resourceId: 'resource-1', reason: 'Cleaning', startsAt: '2026-12-05T02:00:00.000Z', endsAt: '2026-12-06T02:00:00.000Z',
+  }, expect.any(String))
 })

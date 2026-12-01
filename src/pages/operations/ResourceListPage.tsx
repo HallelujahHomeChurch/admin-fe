@@ -1,6 +1,6 @@
 import { Button, DataTableFrame, Modal, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Plus } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
 import { hasPermission } from '../../lib/access-control'
@@ -11,6 +11,7 @@ import { useLocale } from '../../preferences/locale-context'
 import { OperationNotice, type OperationFeedback } from './operation-feedback'
 
 import { BookingAudienceFields } from './BookingAudienceFields'
+import { formatMaintenance, maintenanceInterval, maintenanceLabels } from './maintenance-schedule'
 import { bookingLabels } from './booking-policy-labels'
 
 const copy = {
@@ -21,7 +22,7 @@ const copy = {
   ko: { kind: '리소스 유형', venue: '장소', vehicle: '차량', approval: '예약 승인 방식', manual: '담당자 검토', automatic: '빈 시간대 즉시 확정', savePolicy: '승인 방식 저장', title: '리소스', description: '장소와 차량의 예약 방식 및 유지보수 시간을 관리합니다.', add: '리소스 추가', create: '리소스 만들기', cancel: '취소', key: '키', name: '이름', unit: '조직 단위', timezone: '시간대', visibility: '공개 범위', public: '공개', internal: '내부', status: '상태', reservations: '예약', enabled: '사용', disabled: '사용 안 함', configure: '설정', close: '닫기', reservationEnabled: '예약 사용', maintenance: '유지보수', maintenanceReason: '유지보수 사유', maintenanceStarts: '시작', maintenanceEnds: '종료', addMaintenance: '유지보수 추가', actions: '작업', empty: '리소스가 없습니다.', error: '리소스를 불러올 수 없습니다.' },
 } as const
 
-const emptyMaintenance = { reason: '', startsAt: '', endsAt: '' }
+const emptyMaintenance = { reason: '', startsAt: '', endsAt: '', weekly: false }
 const emptyResource = { key: '', name: '', churchUnitId: '', timezone: 'Asia/Taipei', kind: 'venue' as OperationsResource['kind'], visibility: 'internal' as 'public' | 'internal' }
 
 function requestKey(previous: { payload: string; key: string } | null, input: unknown) {
@@ -33,6 +34,9 @@ export function ResourceListPage() {
   const { operationsApi, operationsAccess, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
+  const schedule = maintenanceLabels[locale]
+  const maintenanceId = useId()
+  const endField = useRef<HTMLInputElement>(null)
   const createLabel = { 'zh-Hant': '建立', 'zh-Hans': '建立', en: 'Create', ja: '作成', ko: '만들기' }[locale]
   const [resources, setResources] = useState<OperationsResource[]>([])
   const [units, setUnits] = useState<ChurchUnit[]>([])
@@ -53,7 +57,7 @@ export function ResourceListPage() {
   const createKey = useRef<{ payload: string; key: string } | null>(null)
   const maintenanceKey = useRef<{ payload: string; key: string } | null>(null)
   const resourceDirty = creating && (draft.key !== '' || draft.name !== '' || draft.churchUnitId !== '' || draft.timezone !== 'Asia/Taipei' || draft.visibility !== 'internal' || draft.kind !== 'venue')
-  const maintenanceDirty = Boolean(selected && (maintenanceDraft.reason || maintenanceDraft.startsAt || maintenanceDraft.endsAt))
+  const maintenanceDirty = Boolean(selected && (maintenanceDraft.reason || maintenanceDraft.startsAt || maintenanceDraft.endsAt || maintenanceDraft.weekly))
   const configurationDirty = maintenanceDirty || Object.keys(accessDraft).length > 0 || Boolean(policyDraft && policyDraft !== settings?.approvalMode)
   const creatingPending = createFeedback === 'pending'
   const configurationPending = configurationFeedback === 'pending'
@@ -201,13 +205,13 @@ export function ResourceListPage() {
   async function addMaintenance(event: React.FormEvent) {
     event.preventDefault()
     if (!selected || !maintenanceDraft.reason.trim() || !maintenanceDraft.startsAt || !maintenanceDraft.endsAt) return
-    const start = Date.parse(maintenanceDraft.startsAt)
-    const end = Date.parse(maintenanceDraft.endsAt)
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 366 * 24 * 60 * 60 * 1000) {
-      setConfigurationFeedback('invalidRange')
+    const interval = maintenanceInterval(maintenanceDraft.startsAt, maintenanceDraft.endsAt, maintenanceDraft.weekly)
+    if (!interval) {
+      setConfigurationFeedback(maintenanceDraft.weekly ? 'invalidWeeklyRange' : 'invalidRange')
+      endField.current?.focus()
       return
     }
-    const input = { resourceId: selected.id, reason: maintenanceDraft.reason.trim(), startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString() }
+    const input = { resourceId: selected.id, reason: maintenanceDraft.reason.trim(), ...interval }
     await updateConfiguration(async (signal) => {
       maintenanceKey.current = requestKey(maintenanceKey.current, input)
       const next = await operationsApi.createResourceMaintenanceBlock(input, maintenanceKey.current.key)
@@ -226,6 +230,13 @@ export function ResourceListPage() {
     })
   }
 
+  const invalidRange = configurationFeedback === 'invalidRange' || configurationFeedback === 'invalidWeeklyRange'
+  function changeMaintenance(change: Partial<typeof emptyMaintenance>) {
+    setMaintenanceDraft(current => ({ ...current, ...change }))
+    if (invalidRange) setConfigurationFeedback(null)
+  }
+  const timeHint = `${maintenanceId}-time`
+  const rangeError = `${maintenanceId}-error`
   const unitNames = new Map(units.map((unit) => [unit.id, unit.name]))
   const visibleResources = sort ? sortTableRows(resources, (resource) => ({ name: resource.name, unit: unitNames.get(resource.churchUnitId) ?? resource.churchUnitId, timezone: resource.timezone, visibility: labels[resource.visibility], reservations: Number(Boolean(resource.reservationEnabled)), status: resource.status })[sort.key], sort.direction, locale) : resources
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string) => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key))}>{label}</SortableColumnHeader>
@@ -257,7 +268,7 @@ export function ResourceListPage() {
               <Modal.Heading>{selected.name}</Modal.Heading>
               <Button autoFocus variant="ghost" isDisabled={configurationPending} onPress={closeConfiguration}>{labels.close}</Button>
             </Modal.Header>
-            <OperationNotice state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />
+            <OperationNotice id={rangeError} state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />
             {settings ? <Modal.Body className="operations-resource-settings-body">
                 {settings.audience && selected.visibility === 'internal' && <Button
                   type="button" variant="outline" isDisabled={configurationUnavailable || configurationDirty}
@@ -280,16 +291,28 @@ export function ResourceListPage() {
                   }} />}
                   <Button type="submit" isDisabled={configurationUnavailable || (!Object.keys(accessDraft).length && (!policyDraft || policyDraft === settings.approvalMode))}>{settings.audience ? bookingLabels[locale].save : labels.savePolicy}</Button>
                 </form>}
-                <h3>{labels.maintenance}</h3>
-                <form className="operations-form-grid" onSubmit={(event) => void addMaintenance(event)}>
-                  <label className="operations-field">{labels.maintenanceReason}<input required value={maintenanceDraft.reason} disabled={configurationUnavailable} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, reason: event.target.value })} /></label>
-                  <label className="operations-field">{labels.maintenanceStarts}<input required type="datetime-local" value={maintenanceDraft.startsAt} disabled={configurationUnavailable} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, startsAt: event.target.value })} /></label>
-                  <label className="operations-field">{labels.maintenanceEnds}<input required type="datetime-local" value={maintenanceDraft.endsAt} disabled={configurationUnavailable} onChange={(event) => setMaintenanceDraft({ ...maintenanceDraft, endsAt: event.target.value })} /></label>
+                <h3 id={maintenanceId}>{labels.maintenance}</h3>
+                <form className="operations-form-grid" aria-labelledby={maintenanceId} onSubmit={(event) => void addMaintenance(event)}>
+                  <fieldset className="operations-maintenance-frequency" disabled={configurationUnavailable}>
+                    <legend>{schedule.frequency}</legend>
+                    <label><input type="radio" name="maintenance-frequency" checked={!maintenanceDraft.weekly} onChange={() => changeMaintenance({ weekly: false })} /> {schedule.once}</label>
+                    <label><input type="radio" name="maintenance-frequency" checked={maintenanceDraft.weekly} onChange={() => changeMaintenance({ weekly: true })} /> {schedule.weekly}</label>
+                  </fieldset>
+                  <label className="operations-field">{labels.maintenanceReason}<input name="reason" required maxLength={1000} value={maintenanceDraft.reason} disabled={configurationUnavailable} onChange={(event) => changeMaintenance({ reason: event.target.value })} /></label>
+                  <p className="operations-maintenance-time" id={timeHint}>{schedule.zone}{maintenanceDraft.weekly && ` · ${schedule.hint}`}</p>
+                  <label className="operations-field">{maintenanceDraft.weekly ? schedule.firstStart : labels.maintenanceStarts}
+                    <input required name="startsAt" type="datetime-local" aria-describedby={timeHint} value={maintenanceDraft.startsAt} disabled={configurationUnavailable} onChange={(event) => changeMaintenance({ startsAt: event.target.value })} />
+                  </label>
+                  <label className="operations-field">{maintenanceDraft.weekly ? schedule.firstEnd : labels.maintenanceEnds}
+                    <input required name="endsAt" type="datetime-local" ref={endField} aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? `${timeHint} ${rangeError}` : timeHint} value={maintenanceDraft.endsAt} disabled={configurationUnavailable} onChange={(event) => changeMaintenance({ endsAt: event.target.value })} />
+                  </label>
                   <div><Button type="submit" isDisabled={configurationUnavailable}>{labels.addMaintenance}</Button></div>
                 </form>
                 {maintenance.length ? <ul className="operations-maintenance-list">{maintenance.map((block) => <li key={block.id}>
-                  <div><strong>{block.reason}</strong><div>{new Date(block.startsAt).toLocaleString(locale)} – {new Date(block.endsAt).toLocaleString(locale)}</div></div>
-                  {block.status === 'active' ? <Button size="sm" variant="danger" isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{labels.cancel} {block.reason}</Button> : null}
+                  <div><strong>{block.reason}</strong><div id={`${maintenanceId}-${block.id}`}>{formatMaintenance(block, locale)} · {schedule.zone}</div></div>
+                  {block.status === 'active'
+                    ? <Button size="sm" variant="danger" aria-describedby={`${maintenanceId}-${block.id}`} isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel} {block.reason}</Button>
+                    : <span>{schedule.cancelled}</span>}
                 </li>)}</ul> : null}
             </Modal.Body> : null}
           </Modal.Dialog>
