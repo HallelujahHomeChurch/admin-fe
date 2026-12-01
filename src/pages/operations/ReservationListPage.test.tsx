@@ -106,3 +106,10 @@ it('shows the original and proposed intervals in the resource time zone', async 
   expect(row.textContent?.match(/10:00\s*AM/gi)).toHaveLength(2)
   expect(row.textContent?.match(/12:00\s*PM/gi)).toHaveLength(2)
 })
+
+it('explains how staff can complete a historical review with a missing contact', async () => {
+  operationsApi.approveResourceReservation.mockRejectedValue(new OperationsApiError(428, 'verified_review_contact_required'))
+  render(<ReservationListPage />)
+  await userEvent.click(await screen.findByRole('button', {name: 'Approve Choir practice'}))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Ask the requester to verify their email')
+})

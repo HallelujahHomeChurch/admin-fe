@@ -59,8 +59,9 @@ export type EntitlementBatchItemPage = Schemas['EntitlementBatchItemPage']
 export type EntitlementBatchCode = Schemas['EntitlementBatchCode']
 export type OperationsStatusAction = components['parameters']['StatusAction']
 
-export function operationFailure(error: unknown): 'stale' | 'conflict' | 'failed' {
+export function operationFailure(error: unknown): 'stale' | 'conflict' | 'failed' | 'reviewContact' {
   if (error instanceof OperationsApiError) {
+    if (error.status === 428 && error.code === 'verified_review_contact_required') return 'reviewContact'
     if (error.status === 412) return 'stale'
     if (error.status === 409) return 'conflict'
   }
