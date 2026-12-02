@@ -239,3 +239,22 @@ it('sends responsible-person filtering with member search and pagination', async
   await api.listCurrentUnitMembers('unit', 2, 'Alice', undefined, undefined, undefined, true)
   expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members', expect.objectContaining({ params: { path: { id: 'unit' }, query: { page: 2, limit: 50, q: 'Alice', sort: undefined, direction: undefined, responsibilityOnly: true } } }))
 })
+
+it('uses the authenticated client for the authorized return photo and the independent staff decisions', async () => {
+  const requests: Request[] = []
+  const api = new OperationsApi(createOperationsClient({
+    baseUrl:'https://test.invalid', getAccessToken:async () => 'synthetic', refreshAfterUnauthorized:async () => null,
+    fetcher:async input => {
+      const request = new Request(input)
+      requests.push(request)
+      return request.method === 'GET' ? new Response(new Uint8Array([1,2]),{headers:{'Content-Type':'image/jpeg'}}) : Response.json({id:'r'})
+    },
+  }))
+  const blob = await api.getReturnPhoto('r')
+  expect(blob.type).toBe('image/jpeg')
+  expect(blob.size).toBe(2)
+  await api.finishReturnAction('r','resolve-return')
+  await api.finishReturnAction('r','release-return')
+  expect(requests.map(request => [request.method,new URL(request.url).pathname.split('/').pop(),request.headers.get('Authorization')]))
+    .toEqual([['GET','return-photo','Bearer synthetic'],['POST','resolve-return','Bearer synthetic'],['POST','release-return','Bearer synthetic']])
+})

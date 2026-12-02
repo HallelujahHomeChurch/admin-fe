@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -77,24 +77,42 @@ describe('MeetingEditorPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'changeOccurrence' }))
     const dialog = screen.getByRole('dialog', { name: 'changeOccurrence' })
-    expect(within(dialog).getByLabelText('occurrenceDate')).toHaveAttribute('type', 'date')
+    expect(within(dialog).getByRole('button', {name:/occurrenceDate/})).toBeInTheDocument()
     expect(within(dialog).getByLabelText('occurrenceStartsAt')).toHaveAttribute('type', 'datetime-local')
-    expect(within(dialog).getByLabelText('occurrenceDuration')).toHaveAttribute('type', 'number')
+    expect(within(dialog).getByLabelText('End time')).toHaveValue('2026-09-13T11:30')
     expect(within(dialog).getByLabelText('occurrenceVenue')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('occurrenceReason')).toBeInTheDocument()
-    await userEvent.type(within(dialog).getByLabelText('occurrenceDate'), '2026-09-13')
     await userEvent.click(within(dialog).getByRole('button', { name: 'cancelOccurrence' }))
     await waitFor(() => expect(api.putMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-13', 3, expect.objectContaining({ cancelled: true })))
 
     await userEvent.click(screen.getByRole('button', { name: 'changeOccurrence' }))
     const changeDialog = screen.getByRole('dialog', { name: 'changeOccurrence' })
-    await userEvent.type(within(changeDialog).getByLabelText('occurrenceDate'), '2026-09-20')
+    await userEvent.click(within(changeDialog).getByRole('button',{name:/occurrenceDate/}))
+    await userEvent.click(await screen.findByRole('button',{name:/September 20, 2026/}))
     await userEvent.type(within(changeDialog).getByLabelText('occurrenceReason'), 'Guest service')
     await userEvent.click(within(changeDialog).getByRole('button', { name: 'saveOccurrence' }))
-    await waitFor(() => expect(api.putMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-20', 3, { cancelled: false, venueResourceId: 'venue-1', reason: 'Guest service' }))
+    await waitFor(() => expect(api.putMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-20', 3, { cancelled: false, reason: 'Guest service' }))
 
     await userEvent.click(screen.getByRole('button', { name: 'restoreOccurrence 2026-09-06' }))
     await waitFor(() => expect(api.deleteMeetingOccurrenceOverride).toHaveBeenCalledWith('meeting-1', '2026-09-06', 3))
+  })
+
+  it('previews three places in Taipei time and preserves a rejected single-occurrence edit', async () => {
+    const rooms = [{id:'venue-1',name:'Hall'},{id:'class',name:'Classroom'},{id:'dance',name:'Dance room'}].map(item => ({...item,kind:'venue'}))
+    api.getOperationOptions.mockResolvedValue({orgUnits:[],resources:rooms})
+    api.getMeeting.mockResolvedValue({...meeting,additionalVenueResourceIds:['class','dance']})
+    api.putMeetingOccurrenceOverride.mockRejectedValueOnce({status:409,resourceId:'dance',startsAt:'2026-09-13T06:00:00Z',endsAt:'2026-09-13T07:30:00Z'})
+    renderEditor()
+    await userEvent.click(await screen.findByRole('button',{name:'changeOccurrence'}))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('occurrenceStartsAt'),{target:{value:'2026-09-13T14:00'}})
+    expect(within(dialog).getAllByText(/Hall · Classroom · Dance room/)).toHaveLength(2)
+    await userEvent.click(within(dialog).getByRole('button',{name:'saveOccurrence'}))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Dance room 2026-09-13 14:00')
+    await userEvent.click(within(dialog).getByRole('checkbox',{name:'Dance room'}))
+    await userEvent.click(within(dialog).getByRole('button',{name:'saveOccurrence'}))
+    expect(api.putMeetingOccurrenceOverride).toHaveBeenLastCalledWith(meeting.id,'2026-09-13',3,{cancelled:false,startsAt:'2026-09-13T06:00:00.000Z',additionalVenueResourceIds:['class']})
+    expect(api.updateMeeting).not.toHaveBeenCalled()
   })
 
   it('offers a focused reload after an optimistic version conflict', async () => {

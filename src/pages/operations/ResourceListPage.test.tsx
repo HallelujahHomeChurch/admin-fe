@@ -332,3 +332,17 @@ it('shows previously granted resources to scoped managers without allowing creat
   expect(screen.queryByRole('button',{name:'Configure Other venue'})).not.toBeInTheDocument()
   expect(screen.queryByRole('button',{name:'Add venue or vehicle'})).not.toBeInTheDocument()
 })
+
+it('requires a fresh audience choice when replacing a restricted booking church', async () => {
+  operationsApi.getResourceReservationSettings.mockResolvedValue({resourceId:'resource-1', enabled:true, version:3, audience:'church_members', bookingChurchId:'a', approvalMode:'manual', churchOptions:[{id:'a',name:'First Church'},{id:'b',name:'Second Church'}]})
+  render(<RouterProvider router={createMemoryRouter([{path:'*',element:<ResourceListPage/>}])}/>)
+  await userEvent.click(await screen.findByRole('button',{name:'Configure Sanctuary'}))
+  expect(await screen.findByRole('radio',{name:'Active members of First Church'})).toBeChecked()
+  await userEvent.selectOptions(screen.getByLabelText('Church (optional)'), 'b')
+  const save = screen.getByRole('button',{name:'Save booking settings'})
+  expect(save).toBeDisabled()
+  expect(screen.getByRole('radio',{name:'Active members of Second Church'})).not.toBeChecked()
+  await userEvent.click(screen.getByRole('radio',{name:'Active members of Second Church'}))
+  await userEvent.click(save)
+  expect(operationsApi.updateResourceReservationSettings).toHaveBeenCalledWith('resource-1',3,true,'manual',{bookingChurchId:'b',audience:'church_members'})
+})

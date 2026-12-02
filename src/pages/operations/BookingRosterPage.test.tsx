@@ -45,7 +45,7 @@ it('reviews and saves all three vans with one request, then removes a driver wit
   await user.type(screen.getByRole('searchbox'), driver.account.displayName)
   await user.click(await screen.findByRole('button', { name: 'Add Demo member 1' }))
   const group = screen.getByRole('group', { name: 'Venues and vehicles covered' })
-  for (const checkbox of within(group).getAllByRole('checkbox')) {
+  for (const checkbox of within(group).getAllByRole('checkbox',{name:/Van [ABC]/})) {
     checkbox.focus()
     await user.keyboard('[Space]')
     expect(checkbox).toBeChecked()

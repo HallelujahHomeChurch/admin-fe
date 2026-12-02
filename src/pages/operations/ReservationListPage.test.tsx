@@ -171,3 +171,21 @@ it('shows approval actions only on individually authorized requests for a global
   await userEvent.click(await screen.findByRole('button',{name:'Approve Choir practice'}))
   expect(operationsApi.approveResourceReservation).toHaveBeenCalledWith('reservation-1',3)
 })
+
+it('limits the return report and issue queue to the assigned reviewers', async () => {
+  const [base] = await operationsApi.listResourceReservations({})
+  const report = {condition:'issue',note:'Tire warning',returnedAt:'2026-12-02T12:00:00Z',photoId:'photo-1'}
+  const unauthorized = {...base,id:'unassigned',purpose:'Different scope',status:'approved',vehicleReturn:report,canReview:false}
+  const own = {...base,id:'assigned',purpose:'My assignment',status:'approved',vehicleReturn:report,canReview:true}
+  operationsApi.listResourceReservations.mockResolvedValue([own,unauthorized])
+  operationsApi.getResourceReservation.mockResolvedValue(unauthorized)
+  vi.mocked(useAuth).mockReturnValue({api,operationsApi,profile:{permissions:['operations:reservations:read']}} as never)
+  render(<ReservationListPage/>)
+  expect(await screen.findByText('My assignment')).toBeInTheDocument()
+  expect(screen.queryByText('Different scope')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('radio',{name:'All reservations'}))
+  await userEvent.click(await screen.findByRole('button',{name:'View Different scope'}))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).queryByText('Tire warning')).not.toBeInTheDocument()
+  expect(within(dialog).queryByRole('button',{name:'View return photo'})).not.toBeInTheDocument()
+})

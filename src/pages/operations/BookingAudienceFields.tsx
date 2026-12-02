@@ -1,3 +1,4 @@
+import { bookingDetailCopy } from './booking-detail-copy'
 import { useCallback, useState } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import type { BookingMember, BookingPolicy, ReservationSettings } from '../../lib/operations-api'
@@ -18,7 +19,11 @@ export function BookingAudienceFields({settings, draft, isPublic, disabled, onCh
   const {operationsApi} = useAuth()
   const {locale} = useLocale()
   const t = bookingLabels[locale]
-  const audience = draft.audience ?? settings.audience
+  const details = bookingDetailCopy[locale]
+  const churchId = draft.bookingChurchId ?? settings.bookingChurchId ?? ''
+  const church = settings.churchOptions?.find(item => item.id === churchId)
+  const requiresChoice = settings.audience === 'church_members' && churchId !== (settings.bookingChurchId ?? '')
+  const audience = draft.audience ?? (requiresChoice ? undefined : settings.audience)
   const selected = draft.designatedMemberIds ?? settings.designatedMemberIds ?? []
   const [choices, setChoices] = useState<BookingMember[]>([])
   const names = new Map([...(settings.designatedMembers ?? []), ...choices].map(member => [member.id, member.displayName]))
@@ -26,13 +31,27 @@ export function BookingAudienceFields({settings, draft, isPublic, disabled, onCh
     const result = await operationsApi.getResourceReservationSettings(settings.resourceId, signal, term)
     return result.candidates ?? []
   }, [operationsApi, settings.resourceId])
-  return <fieldset disabled={disabled}>
+  return <>
+    {settings.churchOptions && <label className="operations-field">{details.church}
+      <select value={churchId} disabled={disabled} onChange={event => {
+        const next = {...draft, bookingChurchId:event.target.value}
+        if (settings.audience === 'church_members' || draft.audience === 'church_members') delete next.audience
+        onChange(next)
+      }}>
+        <option value="">{details.noChurch}</option>
+        {settings.churchOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label>}
+    <fieldset disabled={disabled}>
     <legend>{t.audience}</legend>
+    {requiresChoice && <p role="status">{details.changeChurch}</p>}
     {(['members','designated','everyone'] as const).map(value =>
-      <label key={value}><input type="radio" name="booking-audience" checked={audience === value}
+      <label key={value}><input type="radio" required name="booking-audience" checked={audience === value}
         disabled={value === 'everyone' && !isPublic}
         onChange={() => onChange({...draft, audience: value})} /> {t[value]}</label>
     )}
+    {church && <label><input type="radio" required name="booking-audience" checked={audience === 'church_members'}
+      onChange={() => onChange({...draft, audience:'church_members'})}/> {details.membersOf(church.name)}</label>}
     {audience === 'everyone' && <label className="operations-field">{t.limit}
       <input type="number" min={1} max={1000} step={1} required value={draft.nonmemberLimit ?? settings.nonmemberLimit ?? 2}
         onChange={event => onChange({...draft, nonmemberLimit: event.target.valueAsNumber || 0})} />
@@ -47,5 +66,5 @@ export function BookingAudienceFields({settings, draft, isPublic, disabled, onCh
           onChange({ ...draft, designatedMemberIds: members.map(member => member.id) })
         }} />
     </>}
-  </fieldset>
+  </fieldset></>
 }
