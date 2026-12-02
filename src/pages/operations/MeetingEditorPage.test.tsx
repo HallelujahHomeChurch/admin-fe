@@ -115,6 +115,19 @@ describe('MeetingEditorPage', () => {
     expect(api.updateMeeting).not.toHaveBeenCalled()
   })
 
+  it('edits a moved occurrence by its original civil date after it crosses midnight', async () => {
+    const moved = {occurrenceDate:'2026-09-13',startsAt:'2026-09-13T16:30:00Z'}
+    api.getMeeting.mockResolvedValue({...meeting,nextOccurrence:moved,overrides:[{...moved,cancelled:false,meetingId:meeting.id,version:1}]})
+    renderEditor()
+    await userEvent.click(await screen.findByRole('button',{name:'changeOccurrence'}))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByLabelText('occurrenceStartsAt')).toHaveValue('2026-09-14T00:30')
+    expect(within(dialog).getByLabelText('End time')).toHaveValue('2026-09-14T02:00')
+    fireEvent.change(within(dialog).getByLabelText('End time'),{target:{value:'2026-09-14T01:00'}})
+    await userEvent.click(within(dialog).getByRole('button',{name:'saveOccurrence'}))
+    expect(api.putMeetingOccurrenceOverride).toHaveBeenCalledWith(meeting.id,'2026-09-13',3,expect.objectContaining({durationMinutes:30}))
+  })
+
   it('offers a focused reload after an optimistic version conflict', async () => {
     api.updateMeeting.mockRejectedValueOnce(new CmsApiError(412, 'version_mismatch', 'conflict'))
     renderEditor()

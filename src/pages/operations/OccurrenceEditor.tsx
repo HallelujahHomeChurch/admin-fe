@@ -32,7 +32,8 @@ export function OccurrenceEditor({meeting, venues, pending, error, conflictRoute
   const {locale, messages} = useLocale()
   const t = bookingDetailCopy[locale ?? 'en']
   const [draft, setDraft] = useState(() => {
-    const nextDate = meeting.nextOccurrence?.startsAt ? instantToWallTime(meeting.nextOccurrence.startsAt,meeting.timezone).date : ''
+    const next = meeting.nextOccurrence
+    const nextDate = next?.occurrenceDate || (next?.startsAt ? instantToWallTime(next.startsAt,meeting.timezone).date : '')
     try { return originalOccurrence(meeting, initialDate || nextDate) } catch { return originalOccurrence(meeting,'') }
   })
   const [invalid, setInvalid] = useState(false)
