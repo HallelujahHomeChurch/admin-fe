@@ -82,7 +82,7 @@ describe('App', () => {
     const recovery = screen.getByRole('link', { name: 'Open an available workspace' })
     expect(recovery).toHaveAttribute('href', '/operations/resources')
     await userEvent.click(recovery)
-    expect(await screen.findByRole('heading', { name: 'Resources', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Venues and vehicles', level: 1 })).toBeInTheDocument()
   })
 
   it('keeps recording investigations unavailable until the privacy rollout is enabled', async () => {
