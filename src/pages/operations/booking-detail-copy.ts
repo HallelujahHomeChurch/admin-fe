@@ -22,3 +22,11 @@ export const bookingDetailCopy = {
   ja: { ...en, additional: '併用する会場', search: '会場を検索', primary: '主会場', viewConflict:'競合を確認', occupied:'使用中', schedule: '利用予定', settings: '予約設定', church: '所属教会（任意）', noChurch: '指定なし', membersOf: (name: string) => `${name}の有効会員`, changeChurch: '所属教会を変更しました。申込対象を選んでください。', timeUsed: 'この時間帯は使用中です。会場か時間を変更してください。', before: '変更前', after: '変更後', end: '終了時刻', period: '適用日時', none: 'この日の利用予定はありません。', date: '日付', meeting: '集会', reservation: '予約', maintenance: '予約不可', attention: '返却時の異常', resolved: '対応済み', resolve: '対応済みにする', normal: '車両は正常', returned: '返却日時', photo: '返却写真を見る', confirmation: '今回のみに適用', confirm:'確認', impact:'アーカイブの影響', clear:'今後の集会・予約はありません。', release: '残りの時間帯を開放', invalid: '日付と開始・終了時刻を確認してください。', close: '閉じる'},
   ko: { ...en, additional: '함께 사용할 장소', search: '장소 검색', primary: '주 장소', viewConflict:'충돌 보기', occupied:'이미 사용 중인 시간', schedule: '사용 일정', settings: '예약 설정', church: '소속 교회 (선택)', noChurch: '지정 안 함', membersOf: (name: string) => `${name}의 유효 회원`, changeChurch: '교회가 변경되었습니다. 새로운 신청 대상을 선택하세요.', timeUsed: '이 시간은 사용 중입니다. 장소나 시간을 변경하세요.', before: '변경 전', after: '변경 후', end: '종료 시간', period: '적용 일정', none: '이 날짜에는 사용 일정이 없습니다.', date: '날짜', meeting: '모임', reservation: '예약', maintenance: '예약 불가', attention: '반납 이상', resolved: '처리 완료', resolve: '처리 완료로 표시', normal: '차량 정상', returned: '실제 반납 시간', photo: '반납 사진 보기', confirmation: '이번 일정에만 적용', confirm:'확인', impact:'보관 영향 검토', clear:'예정된 모임과 예약이 없습니다.', release: '남은 시간 개방', invalid: '날짜와 시작 및 종료 시간을 확인하세요.', close: '닫기'},
 }
+
+export const photoReadCopy = {
+  'zh-Hant': {pending:'照片掃描中，請稍後再開啟。', failed:'無法載入還車照片，請再試一次。'},
+  'zh-Hans': {pending:'照片扫描中，请稍后再打开。', failed:'无法加载还车照片，请重试。'},
+  en: {pending:'The photo is being scanned. Try again shortly.', failed:'Could not load the return photo. Try again.'},
+  ja: {pending:'写真をスキャン中です。しばらくしてから開いてください。', failed:'返却写真を読み込めません。もう一度お試しください。'},
+  ko: {pending:'사진 검사 중입니다. 잠시 후 다시 여세요.', failed:'반납 사진을 불러오지 못했습니다. 다시 시도하세요.'},
+}

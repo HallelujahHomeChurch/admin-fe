@@ -9,7 +9,7 @@ import { useAuth } from '../../auth/auth-context'
 import { ReservationListPage } from './ReservationListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages:{loading:'Loading'} }) }))
 
 const operationsApi = {
   listResourceReservations: vi.fn(), getOperationOptions: vi.fn(), listOperationsResources: vi.fn(), approveResourceReservation: vi.fn(),
@@ -188,4 +188,20 @@ it('limits the return report and issue queue to the assigned reviewers', async (
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).queryByText('Tire warning')).not.toBeInTheDocument()
   expect(within(dialog).queryByRole('button',{name:'View return photo'})).not.toBeInTheDocument()
+})
+
+it('lets the reviewer retry a photo that is still being scanned', async () => {
+  const [base] = await operationsApi.listResourceReservations({})
+  const row = {...base,status:'approved',vehicleReturn:{condition:'issue',note:'Tire warning',returnedAt:'2026-12-02T12:00:00Z',photoId:'p'}}
+  const read = vi.fn().mockRejectedValue(new OperationsApiError(409,'photo_scan_pending'))
+  vi.mocked(useAuth).mockReturnValue({api,operationsApi:{...operationsApi,getReturnPhoto:read},profile:{permissions:['operations:reservations:approve']}} as never)
+  operationsApi.listResourceReservations.mockResolvedValue([row])
+  operationsApi.getResourceReservation.mockResolvedValue(row)
+  render(<ReservationListPage/>)
+  await userEvent.click(await screen.findByRole('button',{name:'View Choir practice'}))
+  const dialog = screen.getByRole('dialog')
+  await userEvent.click(within(dialog).getByRole('button',{name:'View return photo'}))
+  expect(await within(dialog).findByRole('status')).toHaveTextContent('The photo is being scanned')
+  await userEvent.click(within(dialog).getByRole('button',{name:'View return photo'}))
+  expect(read).toHaveBeenCalledTimes(2)
 })
