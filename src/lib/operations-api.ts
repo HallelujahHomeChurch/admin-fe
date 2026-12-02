@@ -40,8 +40,26 @@ export type MembershipTransferInput = Schemas['MembershipTransferInput']
 export type ResourceReservation = Schemas['ResourceReservation'] & { canReview?: boolean; hasConflict?: boolean; reviewExpired?: boolean; pendingReschedule?: { startsAt: string; endsAt: string } }
 export type ApprovalMode = 'manual' | 'automatic'
 export type BookingMember = { id: string; displayName: string }
+export type BookingRosterResource = { id: string; name: string }
+export type BookingRosterSummary = { id: string; name: string; version: number; memberCount: number }
+export type BookingRosterPage = { items: BookingRosterSummary[]; resources: BookingRosterResource[] }
+export type BookingRosterInput = { name: string; memberIds: string[]; resourceIds?: string[] }
+export type BookingRoster = BookingRosterSummary & { memberIds: string[]; members: BookingMember[]; resourceIds: string[]; resources: BookingRosterResource[] }
+
+// Extend the published SDK's authenticated transport for these additive producer routes.
+const rosterPath = '/api/admin/operations/booking-rosters'
+type RosterResult<T> = Promise<{ data?: T; error?: unknown; response: Response }>
+type RosterTransport = {
+  GET: {
+    (route: typeof rosterPath, options: { signal?: AbortSignal }): RosterResult<BookingRosterPage>
+    (route: `${typeof rosterPath}/{id}`, options: { params: { path: { id: string } }; signal?: AbortSignal }): RosterResult<BookingRoster>
+    (route: `${typeof rosterPath}/candidates`, options: { params: { query: { q: string } }; signal?: AbortSignal }): RosterResult<{ items: BookingMember[] }>
+  }
+  POST(route: typeof rosterPath, options: { params: { header: { 'Idempotency-Key': string } }; body: BookingRosterInput }): RosterResult<BookingRoster>
+  PUT(route: `${typeof rosterPath}/{id}`, options: { params: { path: { id: string }; header: { 'If-Match': string } }; body: BookingRosterInput }): RosterResult<BookingRoster>
+}
 export type BookingPolicy = { audience?: 'members' | 'designated' | 'everyone'; designatedMemberIds?: string[]; nonmemberLimit?: number }
-export type ReservationSettings = Schemas['ReservationSettings'] & BookingPolicy & { approvalMode?: ApprovalMode; candidates?: BookingMember[]; designatedMembers?: BookingMember[] }
+export type ReservationSettings = Schemas['ReservationSettings'] & BookingPolicy & { approvalMode?: ApprovalMode; candidates?: BookingMember[]; designatedMembers?: BookingMember[]; bookingRosterIds?: string[]; bookingRosters?: BookingRosterResource[] }
 type MaintenanceRecurrence = { recurrence?: '' | 'weekly' }
 export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock'] & MaintenanceRecurrence & { excludedDates?: string[] }
 export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput'] & MaintenanceRecurrence
@@ -416,6 +434,31 @@ export class OperationsApi {
   revokeOrgRoleAssignment(id: string, version: number) {
     return unwrap<OrgRoleAssignment>(this.client.raw.DELETE('/api/admin/operations/org-role-assignments/{id}', {
       params: { path: { id }, header: { 'If-Match': versionHeader(version) } },
+    }))
+  }
+
+  private get rosterTransport() { return this.client.raw as unknown as RosterTransport }
+
+  listBookingRosters(signal?: AbortSignal) {
+    return unwrap(this.rosterTransport.GET(rosterPath, { signal }))
+  }
+
+  getBookingRoster(id: string, signal?: AbortSignal) {
+    return unwrap(this.rosterTransport.GET(`${rosterPath}/{id}`, { params: { path: { id } }, signal }))
+  }
+
+  async findBookingRosterMembers(q: string, signal?: AbortSignal) {
+    const page = await unwrap(this.rosterTransport.GET(`${rosterPath}/candidates`, { params: { query: { q } }, signal }))
+    return page.items
+  }
+
+  createBookingRoster(input: BookingRosterInput, key: string) {
+    return unwrap(this.rosterTransport.POST(rosterPath, { params: { header: { 'Idempotency-Key': key } }, body: input }))
+  }
+
+  updateBookingRoster(id: string, version: number, input: BookingRosterInput) {
+    return unwrap(this.rosterTransport.PUT(`${rosterPath}/{id}`, {
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: input,
     }))
   }
 

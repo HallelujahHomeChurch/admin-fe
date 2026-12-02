@@ -1,8 +1,9 @@
-import { Button } from '@hallelujahhomechurch/ui'
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import type { BookingMember, BookingPolicy, ReservationSettings } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
+import { rosterLabels } from './booking-roster-labels'
+import { BookingMemberPicker } from './BookingMemberPicker'
 import { bookingLabels } from './booking-policy-labels'
 
 type Props = {
@@ -19,33 +20,12 @@ export function BookingAudienceFields({settings, draft, isPublic, disabled, onCh
   const t = bookingLabels[locale]
   const audience = draft.audience ?? settings.audience
   const selected = draft.designatedMemberIds ?? settings.designatedMemberIds ?? []
-  const [query, setQuery] = useState('')
-  const [candidates, setCandidates] = useState<BookingMember[]>([])
-  const [directory, setDirectory] = useState<Record<string, string>>({})
-  const [state, setState] = useState<'idle'|'loading'|'ready'|'error'>('idle')
-  const term = query.trim()
-  useEffect(() => {
-    setCandidates([])
-    setState('idle')
-    if (audience !== 'designated' || term.length < 2) return
-    const controller = new AbortController()
-    const timer = window.setTimeout(async () => {
-      setState('loading')
-      try {
-        const result = await operationsApi.getResourceReservationSettings(settings.resourceId, controller.signal, term)
-        if (controller.signal.aborted) return
-        const options = result.candidates ?? []
-        setCandidates(options)
-        setDirectory(previous => ({...previous, ...Object.fromEntries(options.map(member => [member.id, member.displayName]))}))
-        setState('ready')
-      } catch {
-        if (!controller.signal.aborted) setState('error')
-      }
-    }, 250)
-    return () => { window.clearTimeout(timer); controller.abort() }
-  }, [audience, operationsApi, settings.resourceId, term])
-
-  const names = {...Object.fromEntries((settings.designatedMembers ?? []).map(member => [member.id, member.displayName])), ...directory}
+  const [choices, setChoices] = useState<BookingMember[]>([])
+  const names = new Map([...(settings.designatedMembers ?? []), ...choices].map(member => [member.id, member.displayName]))
+  const search = useCallback(async (term: string, signal: AbortSignal) => {
+    const result = await operationsApi.getResourceReservationSettings(settings.resourceId, signal, term)
+    return result.candidates ?? []
+  }, [operationsApi, settings.resourceId])
   return <fieldset disabled={disabled}>
     <legend>{t.audience}</legend>
     {(['members','designated','everyone'] as const).map(value =>
@@ -58,16 +38,14 @@ export function BookingAudienceFields({settings, draft, isPublic, disabled, onCh
         onChange={event => onChange({...draft, nonmemberLimit: event.target.valueAsNumber || 0})} />
     </label>}
     {audience === 'designated' && <>
-      <ul>{selected.map(id => <li key={id}>{names[id] || id}{' '}
-        <Button size="sm" type="button" variant="ghost" aria-label={`${t.remove} ${names[id] || id}`} onPress={() => onChange({...draft, designatedMemberIds:selected.filter(value => value !== id)})}>{t.remove}</Button>
-      </li>)}</ul>
-      <label className="operations-field">{t.find}<input type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /></label>
-      {state === 'error' && <p role="alert">{t.unavailable}</p>}
-      {state === 'ready' && !candidates.length && <p role="status">{t.none}</p>}
-      <ul aria-busy={state === 'loading'}>{candidates.filter(item => !selected.includes(item.id)).map(item =>
-        <li key={item.id}>{item.displayName || item.id}{' '}
-          <Button type="button" size="sm" variant="outline" aria-label={`${t.add} ${item.displayName || item.id}`} onPress={() => onChange({...draft, designatedMemberIds:[...selected,item.id]})}>{t.add}</Button>
-        </li>)}</ul>
+      {!!settings.bookingRosters?.length && <div><strong>{rosterLabels[locale].title}</strong>
+        <ul>{settings.bookingRosters.map(item => <li key={item.id}>{item.name}</li>)}</ul>
+      </div>}
+      <BookingMemberPicker legend={rosterLabels[locale].individual} disabled={disabled} search={search}
+        members={selected.map(id => ({ id, displayName: names.get(id) || id }))} onChange={members => {
+          setChoices(members)
+          onChange({ ...draft, designatedMemberIds: members.map(member => member.id) })
+        }} />
     </>}
   </fieldset>
 }

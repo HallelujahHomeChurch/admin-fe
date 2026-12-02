@@ -39,7 +39,7 @@ import type {
   CampaignTranslationTargetLocale,
   NotificationSummary,
 } from './cms-api'
-import type { BookingPolicy, ApprovalMode, AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
+import type { BookingRoster, BookingRosterInput, BookingPolicy, ApprovalMode, AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
@@ -145,6 +145,8 @@ let churchUnits = structuredClone(initialChurchUnits)
 let operationsResources = structuredClone(initialOperationsResources)
 let resourceReservations = structuredClone(initialReservations)
 let resourceMaintenance = structuredClone(initialMaintenance)
+const bookingRosters = new Map<string, BookingRoster>()
+const rosterKeys = new Map<string, { input: string; result: BookingRoster }>()
 const reservationSettings = new Map<string, ReservationSettings>()
 const maintenanceKeys = new Map<string, { id: string; input: string }>()
 let meetings = structuredClone(initialMeetings)
@@ -160,6 +162,8 @@ export function resetMockCmsApi() {
   operationsResources = structuredClone(initialOperationsResources)
   resourceReservations = structuredClone(initialReservations)
   resourceMaintenance = structuredClone(initialMaintenance)
+  bookingRosters.clear()
+  rosterKeys.clear()
   reservationSettings.clear()
   maintenanceKeys.clear()
   meetings = structuredClone(initialMeetings)
@@ -323,12 +327,51 @@ export class MockCmsApi {
   async approveResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'approved') }
   async rejectResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'rejected') }
   async cancelResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'cancelled') }
+  async listBookingRosters() {
+    return {
+      items: [...bookingRosters.values()].map(({ id, name, version, memberCount }) => ({ id, name, version, memberCount })),
+      resources: operationsResources.filter(item => item.status === 'active' && mockResourceSettings(item).audience === 'designated')
+        .map(({ id, name }) => ({ id, name })),
+    }
+  }
+
+  async getBookingRoster(id: string) {
+    const roster = bookingRosters.get(id)
+    if (!roster) throw new OperationsApiError(404, 'not_found')
+    return structuredClone(roster)
+  }
+
+  async findBookingRosterMembers(q: string) {
+    if (q.trim().length < 2) return []
+    return mockBatchMembers.filter(member => member.id === q || member.account.displayName.toLowerCase().includes(q.toLowerCase()))
+      .slice(0, 30).map(member => ({ id: member.id, displayName: member.account.displayName }))
+  }
+
+  async createBookingRoster(input: BookingRosterInput, key: string) {
+    const replay = rosterKeys.get(key)
+    if (replay) {
+      if (replay.input !== JSON.stringify(input)) throw new OperationsApiError(409, 'idempotency_conflict')
+      return structuredClone(replay.result)
+    }
+    const result = saveMockRoster(crypto.randomUUID(), 1, input)
+    rosterKeys.set(key, { input: JSON.stringify(input), result })
+    return structuredClone(result)
+  }
+
+  async updateBookingRoster(id: string, version: number, input: BookingRosterInput) {
+    const current = bookingRosters.get(id)
+    if (!current) throw new OperationsApiError(404, 'not_found')
+    requireOperationVersion(current, version)
+    return structuredClone(saveMockRoster(id, version + 1, input, current))
+  }
+
   async getResourceReservationSettings(resourceId: string, _signal?: AbortSignal, search?: string): Promise<ReservationSettings> {
     const settings = mockResourceSettings(findMockOperationItem(operationsResources, resourceId))
     const selected = mockBatchMembers.filter(member => settings.designatedMemberIds?.includes(member.id))
     const project = (member: typeof mockBatchMembers[number]) => ({id: member.id, displayName: member.account.displayName})
     const candidates = search && mockBatchMembers.filter(member => member.id === search || member.account.displayName.toLowerCase().includes(search.toLowerCase())).slice(0,30).map(project)
-    return structuredClone({...settings, designatedMembers: selected.map(project), ...(candidates ? {candidates} : {})})
+    const rosters = [...bookingRosters.values()].filter(item => item.resourceIds.includes(resourceId)).map(({ id, name }) => ({ id, name }))
+    return structuredClone({...settings, bookingRosters: rosters, bookingRosterIds: rosters.map(item => item.id), designatedMembers: selected.map(project), ...(candidates ? {candidates} : {})})
   }
   async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean, approvalMode?: ApprovalMode, policy?: BookingPolicy): Promise<ReservationSettings> {
     const resource = findMockOperationItem(operationsResources, resourceId)
@@ -338,7 +381,7 @@ export class MockCmsApi {
     resource.version = next.version
     reservationSettings.set(resourceId, next)
     resource.reservationEnabled = enabled
-    return structuredClone(next)
+    return this.getResourceReservationSettings(resourceId)
   }
   async listResourceMaintenanceBlocks(resourceId?: string) {
     return structuredClone(resourceMaintenance.filter((item) => !resourceId || item.resourceId === resourceId))
@@ -775,6 +818,24 @@ function findMockOperationItem<T extends { id: string }>(items: readonly T[], id
   if (!item) throw new OperationsApiError(404, 'not_found')
   return item
 }
+function saveMockRoster(id: string, version: number, input: BookingRosterInput, previous?: BookingRoster): BookingRoster {
+  const resourceIds = input.resourceIds ?? previous?.resourceIds ?? []
+  const resources = resourceIds.map(resourceId => {
+    const resource = findOperationsResource(resourceId)
+    if (!previous?.resourceIds.includes(resourceId) && (resource.status !== 'active' || mockResourceSettings(resource).audience !== 'designated')) {
+      throw new OperationsApiError(409, 'resource_ineligible')
+    }
+    return { id: resource.id, name: resource.name }
+  })
+  const members = input.memberIds.map(memberId => {
+    const member = findMockOperationItem(mockBatchMembers, memberId)
+    return { id: member.id, displayName: member.account.displayName }
+  })
+  const roster = { id, version, name: input.name, members, memberIds: [...input.memberIds], memberCount: members.length, resources, resourceIds: [...resourceIds] }
+  bookingRosters.set(id, roster)
+  return roster
+}
+
 function mockResourceSettings(resource: OperationsResource): ReservationSettings {
   return reservationSettings.get(resource.id) ?? { resourceId: resource.id, enabled: resource.reservationEnabled ?? false, approvalMode: 'manual', version: resource.version, audience: 'members', designatedMemberIds: [], nonmemberLimit: 2 }
 }

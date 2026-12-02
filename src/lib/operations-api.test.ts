@@ -35,6 +35,29 @@ describe('OperationsApi', () => {
     expect(await requests[4].json()).toEqual({enabled:true,approvalMode:'automatic',audience:'designated',designatedMemberIds:['member-1']})
   })
 
+  it('sends one versioned roster mutation for members and multiple assets through the authenticated transport', async () => {
+    const requests: Request[] = []
+    const api = new OperationsApi(createOperationsClient({
+      baseUrl: 'https://test.invalid', getAccessToken: async () => 'test-token', refreshAfterUnauthorized: async () => null,
+      fetcher: async req => { requests.push(new Request(req)); return Response.json({ items: [], resources: [] }) },
+    }))
+    const input = { name: 'Drivers', memberIds: ['member'], resourceIds: ['van-a', 'van-b', 'van-c'] }
+    await api.listBookingRosters()
+    await api.findBookingRosterMembers('Demo Member')
+    await api.getBookingRoster('test/id')
+    await api.createBookingRoster(input, 'test-key')
+    await api.updateBookingRoster('test/id', 3, input)
+    const prefix = '/api/admin/operations/booking-rosters'
+    expect(requests.map(req => [req.method, new URL(req.url).pathname])).toEqual([
+      ['GET', prefix], ['GET', prefix + '/candidates'], ['GET', prefix + '/test%2Fid'], ['POST', prefix], ['PUT', prefix + '/test%2Fid'],
+    ])
+    expect(new URL(requests[1].url).searchParams.get('q')).toBe('Demo Member')
+    expect(requests[3].headers.get('Idempotency-Key')).toBe('test-key')
+    expect(requests[4].headers.get('If-Match')).toBe('"3"')
+    expect(await requests[3].json()).toEqual(input)
+    expect(await requests[4].json()).toEqual(input)
+  })
+
   it('sends weekly and one-time blocks over the existing resource-scoped maintenance routes', async () => {
     const requests: Request[] = []
     const input = { resourceId: 'room', reason: 'Cleaning', startsAt: '2026-12-05T02:00:00Z', endsAt: '2026-12-05T03:00:00Z' }

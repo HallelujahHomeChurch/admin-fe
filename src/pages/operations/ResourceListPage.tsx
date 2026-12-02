@@ -1,4 +1,6 @@
 import { Button, DataTableFrame, Modal, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Link } from 'react-router-dom'
+import { rosterLabels } from './booking-roster-labels'
 import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
@@ -239,7 +241,7 @@ export function ResourceListPage() {
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string) => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key))}>{label}</SortableColumnHeader>
   return <section className="page-stack cms-list-page operations-resource-list">
     <h1 className="sr-only">{labels.title}</h1>
-    <div className="list-toolbar"><OperationNotice state={!creating ? createFeedback : null} />{canCreate ? <Button aria-label={labels.add} className="mobile-icon-action" onPress={() => { setCreateFeedback(null); setCreating(true) }}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{createLabel}</span></Button> : null}</div>
+    <div className="list-toolbar">{canCreate && <Link className="hhc-button hhc-button--secondary hhc-button--md" to="/operations/resources/rosters">{rosterLabels[locale].title}</Link>}<OperationNotice state={!creating ? createFeedback : null} />{canCreate ? <Button aria-label={labels.add} className="mobile-icon-action" onPress={() => { setCreateFeedback(null); setCreating(true) }}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{createLabel}</span></Button> : null}</div>
     {creating ? <form className="operations-form-grid" aria-label={labels.create} onSubmit={(event) => void submit(event)}>
       <label className="operations-field">{labels.key}<input required aria-label={labels.key} value={draft.key} disabled={creatingPending} onChange={(event) => setDraft({ ...draft, key: event.target.value })} /></label>
       <label className="operations-field">{labels.name}<input required aria-label={labels.name} value={draft.name} disabled={creatingPending} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
