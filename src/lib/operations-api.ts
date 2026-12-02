@@ -12,11 +12,9 @@ export type ChurchUnit = Schemas['OrgUnit'] & { updatedAt?: string }
 export type ChurchUnitInput = Schemas['OrgUnitInput']
 export type OrgUnitBatchInput = Schemas['OrgUnitBatchInput']
 export type OrgUnitDependencies = Schemas['OrgUnitDependencies']
-// Extend the published client until its generated resource schema includes vehicles.
-type ResourceKind = Schemas['ResourceInput']['kind'] | 'vehicle'
-export type OperationsResource = Omit<Schemas['Resource'], 'kind' | 'churchUnitId'> & { kind: ResourceKind; canManage?: boolean }
-export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'kind' | 'churchUnitId'> & { kind: ResourceKind; initialBookingPolicy?: 'designated_vehicle' }
-export type OperationOptions = Omit<Schemas['OperationOptions'], 'resources'> & { resources: OperationsResource[] }
+export type OperationsResource = Schemas['Resource']
+export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'churchUnitId'>
+export type OperationOptions = Schemas['OperationOptions']
 export type AccountReference = Schemas['AccountReference']
 export type Member = Schemas['Member']
 export type MemberView = Schemas['MemberView'] & { isResponsible?: boolean }
@@ -37,14 +35,20 @@ export type OrgRoleAssignment = Schemas['OrgRole']
 export type OrgRoleAssignmentInput = Schemas['OrgRoleInput']
 export type MembershipTransfer = Schemas['MembershipTransfer']
 export type MembershipTransferInput = Schemas['MembershipTransferInput']
-export type ResourceReservation = Schemas['ResourceReservation'] & { canReview?: boolean; hasConflict?: boolean; reviewExpired?: boolean; pendingReschedule?: { startsAt: string; endsAt: string } }
-export type ApprovalMode = 'manual' | 'automatic'
-export type BookingMember = { id: string; displayName: string }
-export type BookingPolicy = { audience?: 'members' | 'designated' | 'everyone'; designatedMemberIds?: string[]; nonmemberLimit?: number }
-export type ReservationSettings = Schemas['ReservationSettings'] & BookingPolicy & { approvalMode?: ApprovalMode; candidates?: BookingMember[]; designatedMembers?: BookingMember[] }
-type MaintenanceRecurrence = { recurrence?: '' | 'weekly' }
-export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock'] & MaintenanceRecurrence & { excludedDates?: string[] }
-export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput'] & MaintenanceRecurrence
+export type ResourceReservation = Schemas['ResourceReservation']
+export type ApprovalMode = Schemas['ApprovalMode']
+export type BookingMember = Schemas['BookingMemberOption']
+export type BookingRosterResource = Schemas['BookingRosterReference']
+export type BookingRosterPage = Schemas['BookingRosterDirectory']
+export type BookingRosterInput = Schemas['BookingRosterInput']
+export type BookingRoster = Schemas['BookingRoster']
+const rosterPath = '/api/admin/operations/booking-rosters'
+export type ArchiveImpact = {items: Schemas['ArchiveImpactItem'][]}
+export type ResourceScheduleItem = Schemas['ResourceScheduleItem']
+export type BookingPolicy = Omit<operations['updateResourceReservationSettings']['requestBody']['content']['application/json'], 'enabled'|'approvalMode'>
+export type ReservationSettings = Schemas['ReservationSettings']
+export type ResourceMaintenanceBlock = Schemas['ResourceMaintenanceBlock']
+export type ResourceMaintenanceInput = Schemas['ResourceMaintenanceInput']
 export type Meeting = Schemas['Meeting']
 export type MeetingDetail = Schemas['MeetingDetail']
 export type MeetingBindingSummary = Meeting & { collectionIds?: string[] }
@@ -419,10 +423,40 @@ export class OperationsApi {
     }))
   }
 
+  listBookingRosters(signal?: AbortSignal) {
+    return unwrap(this.client.raw.GET(rosterPath, { signal }))
+  }
+
+  getBookingRoster(id: string, signal?: AbortSignal) {
+    return unwrap(this.client.raw.GET(`${rosterPath}/{id}`, { params: { path: { id } }, signal }))
+  }
+
+  async findBookingRosterMembers(q: string, signal?: AbortSignal) {
+    const page = await unwrap(this.client.raw.GET(`${rosterPath}/candidates`, { params: { query: { q } }, signal }))
+    return page.items
+  }
+
+  createBookingRoster(input: BookingRosterInput, key: string) {
+    return unwrap(this.client.raw.POST(rosterPath, { params: { header: { 'Idempotency-Key': key } }, body: input }))
+  }
+
+  updateBookingRoster(id: string, version: number, input: BookingRosterInput) {
+    return unwrap(this.client.raw.PUT(`${rosterPath}/{id}`, {
+      params: { path: { id }, header: { 'If-Match': versionHeader(version) } }, body: input,
+    }))
+  }
+
+  getArchiveImpact(id: string, signal?: AbortSignal) {
+    return unwrap(this.client.raw.GET('/api/admin/operations/resources/{id}/archive-impact', {params:{path:{id}}, signal}))
+  }
+
+  listResourceSchedule(id: string, from: string, to: string, signal?: AbortSignal) {
+    return unwrap(this.client.raw.GET('/api/admin/operations/resources/{id}/schedule', {params:{path:{id}, query:{from,to}}, signal}))
+  }
+
   getResourceReservationSettings(resourceId: string, signal?: AbortSignal, candidateSearch?: string) {
-    const params = { path: {resourceId}, ...(candidateSearch ? {query: {candidateSearch}} : {}) }
-    return unwrap<ReservationSettings>(this.client.raw.GET('/api/admin/operations/resources/{resourceId}/reservation-settings', {
-      params: params as {path: {resourceId: string}}, signal,
+    return unwrap(this.client.raw.GET('/api/admin/operations/resources/{resourceId}/reservation-settings', {
+      params: { path: {resourceId}, ...(candidateSearch ? {query: {candidateSearch}} : {}) }, signal,
     }))
   }
 
@@ -433,7 +467,19 @@ export class OperationsApi {
     }))
   }
 
-  listResourceReservations(params: { resourceId?: string; status?: Schemas['ReservationStatus']; signal?: AbortSignal } = {}) {
+  finishReturnAction(reservationId: string, action: 'resolve-return'|'release-return') {
+    const path = `/api/admin/operations/resource-reservations/{reservationId}/${action}` as const
+    const options = {params: {path: {reservationId}}}
+    return unwrap(this.client.raw.POST(path,options))
+  }
+
+  getReturnPhoto(reservationId: string, signal?: AbortSignal) {
+    const path = '/api/admin/operations/resource-reservations/{reservationId}/return-photo'
+    const options = {params: {path: {reservationId}}, parseAs: 'blob' as const, signal}
+    return unwrap(this.client.raw.GET(path,options))
+  }
+
+  listResourceReservations(params: { returnStatus?: 'needs_attention'; resourceId?: string; status?: Schemas['ReservationStatus']; signal?: AbortSignal } = {}) {
     const { signal, ...query } = params
     return unwrap<ResourceReservation[]>(this.client.raw.GET('/api/admin/operations/resource-reservations', { params: { query }, signal }))
   }
@@ -475,12 +521,9 @@ export class OperationsApi {
   }
 
   releaseMaintenanceOccurrence(blockId: string, version: number, date: string) {
-    // This additive route uses the published client's authenticated transport.
-    const path = '/api/admin/operations/resource-maintenance-blocks/{blockId}/exceptions'
-    const options = { params: { path: { blockId }, header: { 'If-Match': versionHeader(version) } }, body: { date } }
-    const post = this.client.raw.POST as unknown as (route: typeof path, input: typeof options) =>
-      Promise<{ data?: ResourceMaintenanceBlock; error?: unknown; response: Response }>
-    return unwrap(post(path, options))
+    return unwrap(this.client.raw.POST('/api/admin/operations/resource-maintenance-blocks/{blockId}/exceptions', {
+      params:{path:{blockId}, header:{'If-Match':versionHeader(version)}}, body:{date},
+    }))
   }
 
   cancelResourceMaintenanceBlock(blockId: string, version: number) {
@@ -520,5 +563,9 @@ async function operationError(response: Response, body: unknown) {
   }
   const record = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
   const code = typeof record.error_code === 'string' && record.error_code ? record.error_code : typeof record.error === 'string' ? record.error : undefined
-  return new OperationsApiError(response.status, code, typeof record.message === 'string' ? record.message : undefined)
+  const error = new OperationsApiError(response.status, code, typeof record.message === 'string' ? record.message : undefined)
+  if (response.status === 409 && typeof record.resourceId === 'string' && typeof record.startsAt === 'string' && typeof record.endsAt === 'string') {
+    return Object.assign(error, { resourceId: record.resourceId, startsAt: record.startsAt, endsAt: record.endsAt })
+  }
+  return error
 }

@@ -1,0 +1,12 @@
+.booking-roster-page { max-inline-size: 54rem; }
+.booking-roster-page > h1:focus { outline: none; }
+.booking-roster-group { min-inline-size: 0; display: grid; gap: .5rem; }
+.booking-roster-group legend { font-weight: 600; }
+.booking-roster-group ul:empty { display: none; }
+.booking-resource-option { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
+.booking-roster-actions, .booking-member-list li, .booking-roster-rows li {
+  display: flex; align-items: center; gap: .75rem; flex-wrap: wrap;
+}
+.booking-member-list, .booking-roster-rows { padding: 0; display: grid; gap: .5rem; }
+.booking-roster-rows li { border-block-end: 1px solid var(--color-border); padding-block: .75rem; }
+.booking-roster-rows li > button { margin-inline-start: auto; }

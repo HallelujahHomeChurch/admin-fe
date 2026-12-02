@@ -1,3 +1,5 @@
+import { wallTimeToISOString } from './schedule-time'
+import { mockBookingSchedule } from './mock-booking-schedule'
 import { occurrenceStart, taipeiDate } from './maintenance-occurrences'
 import { fromDate, toCalendarDateTime } from '@internationalized/date'
 import {mockBroadcastChat} from './mock-broadcast-chat'
@@ -39,7 +41,7 @@ import type {
   CampaignTranslationTargetLocale,
   NotificationSummary,
 } from './cms-api'
-import type { BookingPolicy, ApprovalMode, AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
+import type { ArchiveImpact, BookingRoster, BookingRosterInput, BookingPolicy, ApprovalMode, AccountReference, ChurchMembership, ChurchUnit, ChurchUnitInput, EntitlementAssignment, EntitlementAssignmentInput, JoinCandidatePage, MemberBatchInput, MemberBatchResult, MemberView, MembershipTransfer, MembershipTransferInput, Meeting, MeetingDetail, MeetingInput, MeetingOccurrenceOverrideInput, OperationsResource, OperationsResourceInput, OperationsStatusAction, OrgMembership, OrgMembershipInput, OrgRoleAssignment, OrgRoleAssignmentInput, OrgUnitBatchInput, OrgUnitDependencies, PublicMeeting, ReservationSettings, ResourceMaintenanceBlock, ResourceMaintenanceInput, ResourceReservation, UnitMemberPage, UnitResponsibility, UnitResponsibilityInput } from './operations-api'
 import type { TranslationTargetLocale } from './translation-previews'
 
 const now = new Date().toISOString()
@@ -124,13 +126,20 @@ function projectUnitPolicy(unit: ChurchUnit): ChurchUnit {
 }
 const initialChurchUnits: ChurchUnit[] = [{ inheritsGrantableEntitlements: false, grantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], effectiveGrantableEntitlementCodes: ['bulletin.general.zh-Hant.access','bulletin.general.zh-Hans.access','bulletin.general.en.access'], id: 'unit-main', kind: 'church', name: '台北家教會', status: 'active', version: 1, updatedAt: now }]
 const initialOperationsResources: OperationsResource[] = [
-  { id: 'venue-sanctuary', key: 'sanctuary', name: '主堂', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 },
-  { id: 'venue-classroom', key: 'classroom', name: '多功能教室', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'internal', reservationEnabled: true, status: 'active', version: 1 },
+  { id: 'venue-sanctuary', key: 'sanctuary', name: '台北會堂', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public', approvalMode: 'manual', reservationEnabled: false, status: 'active', version: 1 },
+  { id: 'venue-classroom', key: 'classroom', name: '多功能教室', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'internal', approvalMode: 'manual', reservationEnabled: true, status: 'active', version: 1 },
+  { id: 'venue-dance', key: 'dance', name: '舞蹈教室', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'internal', approvalMode: 'manual', reservationEnabled: true, status: 'active', version: 1 },
+  { id: 'vehicle-demo', key: 'demo-van', name: '小白', kind: 'vehicle', timezone: 'Asia/Taipei', visibility: 'internal', approvalMode: 'automatic', reservationEnabled: true, status: 'active', version: 1 },
 ]
 const initialReservations: ResourceReservation[] = ['合唱團排練', '同工訓練'].map((purpose, index) => ({
   id: `mock-reservation-${index + 1}`, resourceId: 'venue-classroom', requesterUserId: '018f0c1f-18d0-7e81-9f6f-69c456db7003',
   purpose, startsAt: '2030-12-07T02:00:00Z', endsAt: '2030-12-07T04:00:00Z', status: 'requested', version: 1, createdAt: now, updatedAt: now,
 }))
+initialReservations.push({
+  ...initialReservations[0], id:'demo-vehicle-return', resourceId:'vehicle-demo', purpose:'探訪接送', status:'approved',
+  startsAt:new Date(Date.now()-2*3600_000).toISOString(), endsAt:new Date(Date.now()+3600_000).toISOString(),
+  canReview:true, vehicleReturn:{condition:'issue',note:'左後輪胎壓警示亮起。', returnedAt:new Date(Date.now()-600_000).toISOString()},
+})
 const initialMaintenance: ResourceMaintenanceBlock[] = ['音響檢修', '地板清潔', '門禁測試', '空調保養', '照明檢查', '設備盤點'].map((reason, index) => ({
   id: `mock-maintenance-${index + 1}`, resourceId: 'venue-sanctuary', reason,
   startsAt: `2030-12-${10 + index}T02:00:00Z`, endsAt: `2030-12-${10 + index}T04:00:00Z`,
@@ -138,13 +147,15 @@ const initialMaintenance: ResourceMaintenanceBlock[] = ['音響檢修', '地板�
 }))
 const initialMeetings: MeetingDetail[] = [{
   id: 'meeting-sunday', key: 'sunday-service', name: '主日聚會', description: '每週主日聚會', churchUnitId: 'unit-main', venueResourceId: 'venue-sanctuary', timezone: 'Asia/Taipei',
-  schedule: { type: 'weekly', daysOfWeek: [0], startTime: '10:00' }, durationMinutes: 90, visibility: 'public', status: 'active', version: 1,
+  schedule: { type: 'weekly', daysOfWeek: [0], startTime: '09:00' }, additionalVenueResourceIds:['venue-classroom','venue-dance'], durationMinutes: 180, visibility: 'public', status: 'active', version: 1,
   overrides: [], collectionIds: ['collection-1'],
 }]
 let churchUnits = structuredClone(initialChurchUnits)
 let operationsResources = structuredClone(initialOperationsResources)
 let resourceReservations = structuredClone(initialReservations)
 let resourceMaintenance = structuredClone(initialMaintenance)
+const bookingRosters = new Map<string, BookingRoster>()
+const rosterKeys = new Map<string, { input: string; result: BookingRoster }>()
 const reservationSettings = new Map<string, ReservationSettings>()
 const maintenanceKeys = new Map<string, { id: string; input: string }>()
 let meetings = structuredClone(initialMeetings)
@@ -160,6 +171,8 @@ export function resetMockCmsApi() {
   operationsResources = structuredClone(initialOperationsResources)
   resourceReservations = structuredClone(initialReservations)
   resourceMaintenance = structuredClone(initialMaintenance)
+  bookingRosters.clear()
+  rosterKeys.clear()
   reservationSettings.clear()
   maintenanceKeys.clear()
   meetings = structuredClone(initialMeetings)
@@ -305,7 +318,7 @@ export class MockCmsApi {
   }
   async createOperationsResource(input: OperationsResourceInput) {
     const {initialBookingPolicy, ...fields} = input
-    const item: OperationsResource = {...structuredClone(fields), id: crypto.randomUUID(), reservationEnabled: false, status: 'active', version: 1}
+    const item: OperationsResource = {...structuredClone(fields), id: crypto.randomUUID(), approvalMode: initialBookingPolicy === 'designated_vehicle' ? 'automatic':'manual', reservationEnabled: false, status: 'active', version: 1}
     operationsResources.push(item)
     if (initialBookingPolicy === 'designated_vehicle') {
       reservationSettings.set(item.id, {...mockResourceSettings(item), audience: 'designated', approvalMode: 'automatic'})
@@ -319,16 +332,77 @@ export class MockCmsApi {
         return structuredClone({...item, hasConflict: !!pending && mockTimeOccupied({...item,...item.pendingReschedule}, item.id)})
       })
   }
+  async getArchiveImpact(id: string, _signal?: AbortSignal): Promise<ArchiveImpact> {
+    return {items:[
+      ...meetings.filter(item => item.status === 'active' && [item.venueResourceId,...item.additionalVenueResourceIds ?? []].includes(id)).map(item => ({kind:'meeting' as const,sourceId:item.id,status:'scheduled' as const})),
+      ...resourceReservations.filter(item => item.resourceId === id && Date.parse(item.endsAt)>Date.now() && (item.status === 'requested'||item.status === 'approved')).map(item => ({kind:'reservation' as const,sourceId:item.id,status:item.status as 'requested'|'approved'})),
+    ]}
+  }
+  async listResourceSchedule(id: string, from: string, to: string, _signal?: AbortSignal) {
+    return mockBookingSchedule(id, from, to, meetings, resourceReservations, resourceMaintenance)
+  }
+  async finishReturnAction(id: string, action: 'resolve-return'|'release-return') {
+    const item = findMockOperationItem(resourceReservations,id)
+    const result = item.vehicleReturn
+    if (!result) throw new OperationsApiError(409,'no_return')
+    if (action === 'resolve-return') result.resolvedAt ??= new Date().toISOString()
+    else if (!result.releasedAt) {
+      result.releasedAt = new Date().toISOString()
+      result.originalEndsAt = item.endsAt
+      item.endsAt = result.releasedAt
+    }
+    return structuredClone(item)
+  }
+  async getReturnPhoto(_id: string, _signal?: AbortSignal): Promise<Blob> { throw new OperationsApiError(404, 'photo_not_found') }
   async getResourceReservation(id: string) { return structuredClone(findMockOperationItem(resourceReservations, id)) }
   async approveResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'approved') }
   async rejectResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'rejected') }
   async cancelResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'cancelled') }
+  async listBookingRosters() {
+    return {
+      items: [...bookingRosters.values()].map(({ id, name, version, memberCount }) => ({ id, name, version, memberCount })),
+      resources: operationsResources.filter(item => item.status === 'active' && mockResourceSettings(item).audience === 'designated')
+        .map(({ id, name }) => ({ id, name })),
+    }
+  }
+
+  async getBookingRoster(id: string) {
+    const roster = bookingRosters.get(id)
+    if (!roster) throw new OperationsApiError(404, 'not_found')
+    return structuredClone(roster)
+  }
+
+  async findBookingRosterMembers(q: string) {
+    if (q.trim().length < 2) return []
+    return mockBatchMembers.filter(member => member.id === q || member.account.displayName.toLowerCase().includes(q.toLowerCase()))
+      .slice(0, 30).map(member => ({ id: member.id, displayName: member.account.displayName }))
+  }
+
+  async createBookingRoster(input: BookingRosterInput, key: string) {
+    const replay = rosterKeys.get(key)
+    if (replay) {
+      if (replay.input !== JSON.stringify(input)) throw new OperationsApiError(409, 'idempotency_conflict')
+      return structuredClone(replay.result)
+    }
+    const result = saveMockRoster(crypto.randomUUID(), 1, input)
+    rosterKeys.set(key, { input: JSON.stringify(input), result })
+    return structuredClone(result)
+  }
+
+  async updateBookingRoster(id: string, version: number, input: BookingRosterInput) {
+    const current = bookingRosters.get(id)
+    if (!current) throw new OperationsApiError(404, 'not_found')
+    requireOperationVersion(current, version)
+    return structuredClone(saveMockRoster(id, version + 1, input, current))
+  }
+
   async getResourceReservationSettings(resourceId: string, _signal?: AbortSignal, search?: string): Promise<ReservationSettings> {
     const settings = mockResourceSettings(findMockOperationItem(operationsResources, resourceId))
     const selected = mockBatchMembers.filter(member => settings.designatedMemberIds?.includes(member.id))
     const project = (member: typeof mockBatchMembers[number]) => ({id: member.id, displayName: member.account.displayName})
     const candidates = search && mockBatchMembers.filter(member => member.id === search || member.account.displayName.toLowerCase().includes(search.toLowerCase())).slice(0,30).map(project)
-    return structuredClone({...settings, designatedMembers: selected.map(project), ...(candidates ? {candidates} : {})})
+    const rosters = [...bookingRosters.values()].filter(item => item.resourceIds.includes(resourceId)).map(({ id, name }) => ({ id, name }))
+    return structuredClone({...settings, churchOptions:churchUnits.filter(item => item.kind === 'church' && item.status === 'active').map(({id,name}) => ({id,name})), bookingRosters: rosters, bookingRosterIds: rosters.map(item => item.id), designatedMembers: selected.map(project), ...(candidates ? {candidates} : {})})
   }
   async updateResourceReservationSettings(resourceId: string, version: number, enabled: boolean, approvalMode?: ApprovalMode, policy?: BookingPolicy): Promise<ReservationSettings> {
     const resource = findMockOperationItem(operationsResources, resourceId)
@@ -337,8 +411,9 @@ export class MockCmsApi {
     const next = { ...previous, ...policy, resourceId, enabled, approvalMode: approvalMode ?? previous.approvalMode, version: version + 1 }
     resource.version = next.version
     reservationSettings.set(resourceId, next)
+    resource.approvalMode = next.approvalMode
     resource.reservationEnabled = enabled
-    return structuredClone(next)
+    return this.getResourceReservationSettings(resourceId)
   }
   async listResourceMaintenanceBlocks(resourceId?: string) {
     return structuredClone(resourceMaintenance.filter((item) => !resourceId || item.resourceId === resourceId))
@@ -424,7 +499,27 @@ export class MockCmsApi {
   async createMeeting(input: MeetingInput) { const item: MeetingDetail = { ...structuredClone(input), id: crypto.randomUUID(), status: 'active', version: 1, overrides: [], collectionIds: [] }; meetings.unshift(item); return structuredClone(item) }
   async updateMeeting(id: string, version: number, input: MeetingInput) { const item = findMeeting(id); requireVersion(item, version); Object.assign(item, structuredClone(input), { version: item.version + 1 }); return structuredClone(item) }
   async setMeetingStatus(id: string, version: number, action: OperationsStatusAction) { const item = findMeeting(id); requireVersion(item, version); item.status = statusForAction(action); item.version++; return structuredClone(item) }
-  async putMeetingOccurrenceOverride(id: string, date: string, version: number, input: MeetingOccurrenceOverrideInput) { const item = findMeeting(id); requireVersion(item, version); const previous = item.overrides.find((value) => value.occurrenceDate === date); const override = { ...structuredClone(input), meetingId: id, occurrenceDate: date, version: (previous?.version ?? 0) + 1 }; item.overrides = [...item.overrides.filter((value) => value.occurrenceDate !== date), override]; item.version++; return structuredClone(override) }
+  async putMeetingOccurrenceOverride(id: string, date: string, version: number, input: MeetingOccurrenceOverrideInput) {
+    const item = findMeeting(id)
+    requireVersion(item, version)
+    const previous = item.overrides.find(value => value.occurrenceDate === date)
+    const override = {...structuredClone(input), meetingId:id, occurrenceDate:date, version:(previous?.version ?? 0) + 1}
+    if (input.additionalVenueResourceIds === undefined && previous?.additionalVenueResourceIds) override.additionalVenueResourceIds = previous.additionalVenueResourceIds
+    if (!override.cancelled) {
+      const startsAt = override.startsAt || item.schedule.startsAt || wallTimeToISOString(date,item.schedule.startTime!,item.timezone)
+      const endsAt = new Date(Date.parse(startsAt)+(override.durationMinutes ?? item.durationMinutes)*60_000).toISOString()
+      const venues = [override.venueResourceId || item.venueResourceId,...override.additionalVenueResourceIds ?? item.additionalVenueResourceIds ?? []]
+      for (const resourceId of venues) {
+        const conflicts = mockBookingSchedule(resourceId, startsAt, endsAt, meetings, resourceReservations, resourceMaintenance).items
+        if (conflicts.some(entry => entry.kind !== 'meeting' || entry.sourceId !== id || entry.occurrenceDate !== date)) {
+          throw Object.assign(new OperationsApiError(409,'conflict'), {resourceId,startsAt,endsAt})
+        }
+      }
+    }
+    item.overrides = [...item.overrides.filter(value => value.occurrenceDate !== date),override]
+    item.version++
+    return structuredClone(override)
+  }
   async deleteMeetingOccurrenceOverride(id: string, date: string, version: number) { const item = findMeeting(id); requireVersion(item, version); item.overrides = item.overrides.filter((value) => value.occurrenceDate !== date); item.version++; return structuredClone(item) }
   async replaceMeetingCollectionBindings(id: string, version: number, collectionIds: string[]) { const item = findMeeting(id); requireVersion(item, version); item.collectionIds = [...collectionIds]; item.version++; return structuredClone(item) }
   async listCampaigns(page = 1, perPage = 20, query = '', _signal?: AbortSignal, bulletinIssueId?: string) {
@@ -775,8 +870,26 @@ function findMockOperationItem<T extends { id: string }>(items: readonly T[], id
   if (!item) throw new OperationsApiError(404, 'not_found')
   return item
 }
+function saveMockRoster(id: string, version: number, input: BookingRosterInput, previous?: BookingRoster): BookingRoster {
+  const resourceIds = input.resourceIds ?? previous?.resourceIds ?? []
+  const resources = resourceIds.map(resourceId => {
+    const resource = findOperationsResource(resourceId)
+    if (!previous?.resourceIds.includes(resourceId) && (resource.status !== 'active' || mockResourceSettings(resource).audience !== 'designated')) {
+      throw new OperationsApiError(409, 'resource_ineligible')
+    }
+    return { id: resource.id, name: resource.name }
+  })
+  const members = input.memberIds.map(memberId => {
+    const member = findMockOperationItem(mockBatchMembers, memberId)
+    return { id: member.id, displayName: member.account.displayName }
+  })
+  const roster = { id, version, name: input.name, members, memberIds: [...input.memberIds], memberCount: members.length, resources, resourceIds: [...resourceIds] }
+  bookingRosters.set(id, roster)
+  return roster
+}
+
 function mockResourceSettings(resource: OperationsResource): ReservationSettings {
-  return reservationSettings.get(resource.id) ?? { resourceId: resource.id, enabled: resource.reservationEnabled ?? false, approvalMode: 'manual', version: resource.version, audience: 'members', designatedMemberIds: [], nonmemberLimit: 2 }
+  return reservationSettings.get(resource.id) ?? { resourceId: resource.id, enabled: resource.reservationEnabled ?? false, approvalMode: resource.approvalMode, version: resource.version, audience: resource.kind === 'vehicle' ? 'designated':'members', designatedMemberIds: [], nonmemberLimit: 2 }
 }
 function requireOperationVersion(item: { version: number }, version: number) {
   if (item.version !== version) throw new OperationsApiError(412, 'version_mismatch')

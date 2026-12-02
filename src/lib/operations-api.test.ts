@@ -35,6 +35,29 @@ describe('OperationsApi', () => {
     expect(await requests[4].json()).toEqual({enabled:true,approvalMode:'automatic',audience:'designated',designatedMemberIds:['member-1']})
   })
 
+  it('sends one versioned roster mutation for members and multiple assets through the authenticated transport', async () => {
+    const requests: Request[] = []
+    const api = new OperationsApi(createOperationsClient({
+      baseUrl: 'https://test.invalid', getAccessToken: async () => 'test-token', refreshAfterUnauthorized: async () => null,
+      fetcher: async req => { requests.push(new Request(req)); return Response.json({ items: [], resources: [] }) },
+    }))
+    const input = { name: 'Drivers', memberIds: ['member'], resourceIds: ['van-a', 'van-b', 'van-c'] }
+    await api.listBookingRosters()
+    await api.findBookingRosterMembers('Demo Member')
+    await api.getBookingRoster('test/id')
+    await api.createBookingRoster(input, 'test-key')
+    await api.updateBookingRoster('test/id', 3, input)
+    const prefix = '/api/admin/operations/booking-rosters'
+    expect(requests.map(req => [req.method, new URL(req.url).pathname])).toEqual([
+      ['GET', prefix], ['GET', prefix + '/candidates'], ['GET', prefix + '/test%2Fid'], ['POST', prefix], ['PUT', prefix + '/test%2Fid'],
+    ])
+    expect(new URL(requests[1].url).searchParams.get('q')).toBe('Demo Member')
+    expect(requests[3].headers.get('Idempotency-Key')).toBe('test-key')
+    expect(requests[4].headers.get('If-Match')).toBe('"3"')
+    expect(await requests[3].json()).toEqual(input)
+    expect(await requests[4].json()).toEqual(input)
+  })
+
   it('sends weekly and one-time blocks over the existing resource-scoped maintenance routes', async () => {
     const requests: Request[] = []
     const input = { resourceId: 'room', reason: 'Cleaning', startsAt: '2026-12-05T02:00:00Z', endsAt: '2026-12-05T03:00:00Z' }
@@ -215,4 +238,23 @@ it('sends responsible-person filtering with member search and pagination', async
   const api = new OperationsApi({ raw } as never)
   await api.listCurrentUnitMembers('unit', 2, 'Alice', undefined, undefined, undefined, true)
   expect(raw.GET).toHaveBeenCalledWith('/api/admin/operations/org-units/{id}/members', expect.objectContaining({ params: { path: { id: 'unit' }, query: { page: 2, limit: 50, q: 'Alice', sort: undefined, direction: undefined, responsibilityOnly: true } } }))
+})
+
+it('uses the authenticated client for the authorized return photo and the independent staff decisions', async () => {
+  const requests: Request[] = []
+  const api = new OperationsApi(createOperationsClient({
+    baseUrl:'https://test.invalid', getAccessToken:async () => 'synthetic', refreshAfterUnauthorized:async () => null,
+    fetcher:async input => {
+      const request = new Request(input)
+      requests.push(request)
+      return request.method === 'GET' ? new Response(new Uint8Array([1,2]),{headers:{'Content-Type':'image/jpeg'}}) : Response.json({id:'r'})
+    },
+  }))
+  const blob = await api.getReturnPhoto('r')
+  expect(blob.type).toBe('image/jpeg')
+  expect(blob.size).toBe(2)
+  await api.finishReturnAction('r','resolve-return')
+  await api.finishReturnAction('r','release-return')
+  expect(requests.map(request => [request.method,new URL(request.url).pathname.split('/').pop(),request.headers.get('Authorization')]))
+    .toEqual([['GET','return-photo','Bearer synthetic'],['POST','resolve-return','Bearer synthetic'],['POST','release-return','Bearer synthetic']])
 })

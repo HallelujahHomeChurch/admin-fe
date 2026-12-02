@@ -9,7 +9,7 @@ import { useAuth } from '../../auth/auth-context'
 import { ReservationListPage } from './ReservationListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en' }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages:{loading:'Loading'} }) }))
 
 const operationsApi = {
   listResourceReservations: vi.fn(), getOperationOptions: vi.fn(), listOperationsResources: vi.fn(), approveResourceReservation: vi.fn(),
@@ -170,4 +170,38 @@ it('shows approval actions only on individually authorized requests for a global
   expect(screen.queryByRole('button',{name:'Approve Other booking'})).not.toBeInTheDocument()
   await userEvent.click(await screen.findByRole('button',{name:'Approve Choir practice'}))
   expect(operationsApi.approveResourceReservation).toHaveBeenCalledWith('reservation-1',3)
+})
+
+it('limits the return report and issue queue to the assigned reviewers', async () => {
+  const [base] = await operationsApi.listResourceReservations({})
+  const report = {condition:'issue',note:'Tire warning',returnedAt:'2026-12-02T12:00:00Z',photoId:'photo-1'}
+  const unauthorized = {...base,id:'unassigned',purpose:'Different scope',status:'approved',vehicleReturn:report,canReview:false}
+  const own = {...base,id:'assigned',purpose:'My assignment',status:'approved',vehicleReturn:report,canReview:true}
+  operationsApi.listResourceReservations.mockResolvedValue([own,unauthorized])
+  operationsApi.getResourceReservation.mockResolvedValue(unauthorized)
+  vi.mocked(useAuth).mockReturnValue({api,operationsApi,profile:{permissions:['operations:reservations:read']}} as never)
+  render(<ReservationListPage/>)
+  expect(await screen.findByText('My assignment')).toBeInTheDocument()
+  expect(screen.queryByText('Different scope')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('radio',{name:'All reservations'}))
+  await userEvent.click(await screen.findByRole('button',{name:'View Different scope'}))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).queryByText('Tire warning')).not.toBeInTheDocument()
+  expect(within(dialog).queryByRole('button',{name:'View return photo'})).not.toBeInTheDocument()
+})
+
+it('lets the reviewer retry a photo that is still being scanned', async () => {
+  const [base] = await operationsApi.listResourceReservations({})
+  const row = {...base,status:'approved',vehicleReturn:{condition:'issue',note:'Tire warning',returnedAt:'2026-12-02T12:00:00Z',photoId:'p'}}
+  const read = vi.fn().mockRejectedValue(new OperationsApiError(409,'photo_scan_pending'))
+  vi.mocked(useAuth).mockReturnValue({api,operationsApi:{...operationsApi,getReturnPhoto:read},profile:{permissions:['operations:reservations:approve']}} as never)
+  operationsApi.listResourceReservations.mockResolvedValue([row])
+  operationsApi.getResourceReservation.mockResolvedValue(row)
+  render(<ReservationListPage/>)
+  await userEvent.click(await screen.findByRole('button',{name:'View Choir practice'}))
+  const dialog = screen.getByRole('dialog')
+  await userEvent.click(within(dialog).getByRole('button',{name:'View return photo'}))
+  expect(await within(dialog).findByRole('status')).toHaveTextContent('The photo is being scanned')
+  await userEvent.click(within(dialog).getByRole('button',{name:'View return photo'}))
+  expect(read).toHaveBeenCalledTimes(2)
 })

@@ -41,6 +41,7 @@ const PageListPage = lazy(() => import('./pages/pages/PageListPage').then((modul
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
 const MeetingListPage = lazy(() => import('./pages/operations/MeetingListPage').then((module) => ({ default: module.MeetingListPage })))
 const MeetingEditorPage = lazy(() => import('./pages/operations/MeetingEditorPage').then((module) => ({ default: module.MeetingEditorPage })))
+const BookingRosterPage = lazy(() => import('./pages/operations/BookingRosterPage').then(module => ({ default: module.BookingRosterPage })))
 const ResourceListPage = lazy(() => import('./pages/operations/ResourceListPage').then((module) => ({ default: module.ResourceListPage })))
 const ReservationListPage = lazy(() => import('./pages/operations/ReservationListPage').then((module) => ({ default: module.ReservationListPage })))
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
@@ -129,6 +130,9 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
               <Route element={<RequireCapability capability={routeCapabilities['/operations/meetings']} />}>
                 <Route path="/operations/meetings" element={<Deferred><MeetingListPage /></Deferred>} />
                 <Route path="/operations/meetings/:meetingId" element={<Deferred><MeetingEditorPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability="operations:resources:write" />}>
+                <Route path="/operations/resources/rosters" element={<Deferred><BookingRosterPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/resources']} />}>
                 <Route path="/operations/resources" element={<Deferred><ResourceListPage /></Deferred>} />

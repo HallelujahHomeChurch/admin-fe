@@ -39,7 +39,8 @@ export function MeetingListPage() {
 
   const unitNames = new Map(units.map((item) => [item.id, item.name]))
   const venueNames = new Map(venues.map((item) => [item.id, item.name]))
-  const visibleMeetings = sort ? sortTableRows(meetings, (item) => ({ name: item.name, unit: unitNames.get(item.churchUnitId) ?? item.churchUnitId, venue: venueNames.get(item.venueResourceId) ?? item.venueResourceId, schedule: scheduleLabel(item, messages), next: item.nextOccurrence?.startsAt ? Date.parse(item.nextOccurrence.startsAt) : 0, visibility: item.visibility, status: item.status })[sort.key], sort.direction, locale) : meetings
+  const venueList = (item: Meeting) => [item.venueResourceId, ...(item.additionalVenueResourceIds ?? [])].map(id => venueNames.get(id) ?? id).join(' · ')
+  const visibleMeetings = sort ? sortTableRows(meetings, (item) => ({ name: item.name, unit: unitNames.get(item.churchUnitId) ?? item.churchUnitId, venue: venueList(item), schedule: scheduleLabel(item, messages), next: item.nextOccurrence?.startsAt ? Date.parse(item.nextOccurrence.startsAt) : 0, visibility: item.visibility, status: item.status })[sort.key], sort.direction, locale) : meetings
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
 
   return <section className="page-stack cms-list-page operations-meeting-list">
@@ -57,7 +58,7 @@ export function MeetingListPage() {
         <tbody>{visibleMeetings.map((item) => <tr key={item.id}>
           <td data-column-kind="primary"><strong>{item.name}</strong></td>
           <td>{unitNames.get(item.churchUnitId) ?? item.churchUnitId}</td>
-          <td>{venueNames.get(item.venueResourceId) ?? item.venueResourceId}</td>
+          <td>{venueList(item)}</td>
           <td>{scheduleLabel(item, messages)}</td>
           <td>{formatDateTime(item.nextOccurrence?.startsAt)}</td>
           <td>{messages[item.visibility === 'public' ? 'publicVisibility' : 'internalVisibility']}</td>

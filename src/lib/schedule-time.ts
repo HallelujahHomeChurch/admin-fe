@@ -10,3 +10,9 @@ export function instantToWallTime(value: string, timeZone: string) {
 }
 
 function pad(value: number) { return String(value).padStart(2, '0') }
+
+export function wallInput(value?: string, zone = 'Asia/Taipei') {
+  if (!value) return ''
+  const { date, time } = instantToWallTime(value, zone)
+  return `${date}T${time}`
+}
