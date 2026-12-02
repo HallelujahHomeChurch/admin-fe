@@ -1,3 +1,4 @@
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -31,6 +32,7 @@ function BookingRosterWorkspace() {
   const [catalog, setCatalog] = useState<RosterList | null>(null)
   const [original, setOriginal] = useState<BookingRoster | null>(null)
   const [draft, setDraft] = useState<Draft>(blank)
+  const [uncertainCreate, setUncertainCreate] = useState(false)
   const [feedback, setFeedback] = useState<OperationFeedback | null>(null)
   const request = useRef<AbortController | null>(null)
   const opening = useRef<string | null>(null)
@@ -62,6 +64,7 @@ function BookingRosterWorkspace() {
         name: detail.name, members: detail.memberIds.map(id => directory.get(id) ?? { id, displayName: id }), resourceIds: detail.resourceIds,
       } : blank)
       key.current = null
+      setUncertainCreate(false)
       setScreen(edit ? 'edit' : 'list')
       setFeedback(null)
     } catch {
@@ -77,6 +80,7 @@ function BookingRosterWorkspace() {
 
   function showList() {
     setScreen('list')
+    setUncertainCreate(false)
     setOriginal(null)
     setDraft(blank)
     opening.current = null
@@ -99,13 +103,16 @@ function BookingRosterWorkspace() {
       showList()
       setFeedback('saved')
     } catch (error) {
-      if (!active?.signal.aborted) setFeedback(operationFailure(error))
+      if (active?.signal.aborted) return
+      const definitiveRejection = error instanceof OperationsApiError && error.status >= 400 && error.status < 500 && error.status !== 408
+      if (!original && !definitiveRejection) setUncertainCreate(true)
+      setFeedback(operationFailure(error))
     } finally {
       saving.current = false
     }
   }
 
-  const resources = new Map([...original?.resources ?? [], ...catalog?.resources ?? []].map(item => [item.id, item.name]))
+  const resources = new Map([...(original?.resources ?? []), ...(catalog?.resources ?? [])].map(item => [item.id, item.name]))
   const eligible = new Set(catalog?.resources.map(item => item.id))
   const resourceName = (id: string) => eligible.has(id) ? resources.get(id) ?? id : `${resources.get(id) ?? id} (${t.paused})`
   const paused = original?.resourceIds.some(id => !eligible.has(id))
@@ -117,7 +124,9 @@ function BookingRosterWorkspace() {
   return <section className="page-stack booking-roster-page">
     <Link to="/operations/resources">{t.back}</Link>
     <h1 ref={heading} tabIndex={-1}>{screen === 'review' ? t.reviewTitle : screen === 'edit' ? original?.name || t.create : t.title}</h1>
-    <OperationNotice state={feedback} reloadConflict onReload={() => unsaved.confirmDiscard(() => void load(opening.current, screen !== 'list' || opening.current !== null))} />
+    {uncertainCreate && feedback === 'failed' && <p role="alert">{t.retryCreate}</p>}
+    <OperationNotice state={uncertainCreate && feedback === 'failed' ? null : feedback} reloadConflict
+      onReload={() => unsaved.confirmDiscard(() => uncertainCreate ? void load(null, false) : void load(opening.current, screen !== 'list' || opening.current !== null))} />
     {screen === 'list' && catalog && <>
       <div><Button isDisabled={unavailable} onPress={() => void load(null, true)}>{t.create}</Button></div>
       {catalog.items.length ? <ul className="booking-roster-rows">{catalog.items.map(item => <li key={item.id}>
@@ -149,7 +158,7 @@ function BookingRosterWorkspace() {
       <section><h3>{t.resources}</h3>{names(draft.resourceIds.map(resourceName))}</section>
       {!!removed.length && <section><h3>{t.removed}</h3>{names(removed.map(member => member.displayName || member.id))}</section>}
       {!!detached.length && <section><h3>{t.detached}</h3>{names(detached.map(item => item.name))}</section>}
-      <div className="booking-roster-actions"><Button variant="secondary" isDisabled={busy} onPress={() => { setScreen('edit') }}>{messages.edit}</Button>
+      <div className="booking-roster-actions"><Button variant="secondary" isDisabled={busy || uncertainCreate} onPress={() => setScreen('edit')}>{messages.edit}</Button>
         <Button isDisabled={unavailable} onPress={() => void save()}>{t.confirm}</Button></div>
     </div>}
     {unsaved.dialog}
