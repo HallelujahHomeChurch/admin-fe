@@ -13,7 +13,7 @@ vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: { discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } }) }))
 
 const operationsApi = {
-  listOperationsResources: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), createOperationsResource: vi.fn(),
+  listOperationsResources: vi.fn(), listResourceSchedule: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), createOperationsResource: vi.fn(),
   getOperationsResource: vi.fn(), updateOperationsResource: vi.fn(), getResourceReservationSettings: vi.fn(), updateResourceReservationSettings: vi.fn(),
   getResourceMaintenanceBlock: vi.fn(), releaseMaintenanceOccurrence: vi.fn(), listResourceMaintenanceBlocks: vi.fn(), createResourceMaintenanceBlock: vi.fn(), cancelResourceMaintenanceBlock: vi.fn(),
 }
@@ -47,6 +47,20 @@ it('manages reservation settings and maintenance only for resource editors', asy
   await waitFor(() => expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
     resourceId: 'resource-1', reason: 'Audio wiring', startsAt: '2026-09-21T02:00:00.000Z', endsAt: '2026-09-21T03:00:00.000Z',
   }, expect.any(String)))
+})
+
+it('shows maintenance as plain text for a resource reader', async () => {
+  const auth = vi.mocked(useAuth).getMockImplementation()!()
+  vi.mocked(useAuth).mockReturnValue({ ...auth, profile: { permissions: ['operations:resources:read'] } } as never)
+  operationsApi.listResourceSchedule.mockImplementation(async (_id, from) => {
+    const start = Date.parse(from) + 3_600_000
+    return { items: [{ kind: 'maintenance', sourceId: 'block-1', startsAt: new Date(start).toISOString(), endsAt: new Date(start + 3_600_000).toISOString() }] }
+  })
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <ResourceListPage /> }])} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Sanctuary' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Sanctuary' })
+  expect(await within(dialog).findByText(/Blocked · One time/)).toBeVisible()
+  expect(within(dialog).queryByRole('button', { name: /Blocked · One time/ })).toBeNull()
 })
 
 it('creates an independent venue without loading unit options', async () => {

@@ -296,10 +296,9 @@ export function ResourceListPage() {
               <Button size="sm" aria-pressed={tab === 'schedule'} variant={tab === 'schedule' ? 'primary' : 'outline'} onPress={() => setTab('schedule')}>{details.schedule}</Button>
               {canManage(selected) && <Button size="sm" aria-pressed={tab === 'settings'} variant={tab === 'settings' ? 'primary' : 'outline'} onPress={() => { setTab('settings'); if (!settings) void loadConfiguration(selected) }}>{details.settings}</Button>}
             </div>
-            {tab === 'schedule' && <Modal.Body className="operations-resource-settings-body"><ResourceSchedule key={selected.id} id={selected.id} date={scheduleDate} onMaintenance={id => {
-              if (!canManage(selected)) return
+            {tab === 'schedule' && <Modal.Body className="operations-resource-settings-body"><ResourceSchedule key={selected.id} id={selected.id} date={scheduleDate} onMaintenance={canManage(selected) ? id => {
               setSourceBlock(id); setTab('settings'); if (!settings) void loadConfiguration(selected)
-            }} /></Modal.Body>}
+            } : undefined} /></Modal.Body>}
             {tab === 'settings' && <OperationNotice id={rangeError} state={configurationFeedback} onReload={() => void loadConfiguration(selected)} />}
             {tab === 'settings' && settings ? <Modal.Body className="operations-resource-settings-body">
                 {settings.audience && selected.visibility === 'internal' && <Button

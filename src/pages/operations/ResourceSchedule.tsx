@@ -20,7 +20,7 @@ function shiftDate(value: string, days: number) {
 function narrow() { return window.matchMedia?.('(max-width: 700px)').matches ?? false }
 const icons = {meeting: CalendarDays, reservation: CarFront, maintenance: Wrench}
 
-export function ResourceSchedule({id, date, onMaintenance}: {id: string; date?: string; onMaintenance: (id: string) => void}) {
+export function ResourceSchedule({id, date, onMaintenance}: {id: string; date?: string; onMaintenance?: (id: string) => void}) {
   const {operationsApi} = useAuth()
   const {locale, messages} = useLocale()
   const t = bookingDetailCopy[locale]
@@ -72,7 +72,7 @@ export function ResourceSchedule({id, date, onMaintenance}: {id: string; date?: 
               const path = item.sourceId && (item.kind === 'meeting' ? '/operations/meetings/' + encodeURIComponent(item.sourceId) + (item.occurrenceDate ? '?date=' + encodeURIComponent(item.occurrenceDate) : '')
                 : item.kind === 'reservation' ? '/operations/reservations?id=' + encodeURIComponent(item.sourceId) : '')
               return <li key={index}><time>{Date.parse(item.startsAt) < Date.parse(start) ? '00:00' : clock(item.startsAt)} – {Date.parse(item.endsAt) >= Date.parse(end) ? '24:00' : clock(item.endsAt)}</time>
-                {path ? <Link to={path}>{title}</Link> : item.kind === 'maintenance' && item.sourceId ? <button type="button" onClick={() => onMaintenance(item.sourceId!)}>{title}</button> : <span>{title}</span>}</li>
+                {path ? <Link to={path}>{title}</Link> : item.kind === 'maintenance' && item.sourceId && onMaintenance ? <button type="button" onClick={() => onMaintenance(item.sourceId!)}>{title}</button> : <span>{title}</span>}</li>
             })}</ul> : <p>{t.none}</p>}
           </section>
         })}
