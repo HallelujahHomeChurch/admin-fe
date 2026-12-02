@@ -15,11 +15,11 @@ const copy = {
 } as const
 
 const dependencyLabels = {
-  'zh-Hant': { children: '下層單位', memberships: '會員資格', affiliations: '單位歸屬', responsibilities: '負責人', scopedGrants: '範圍權限', meetings: '聚會', resources: '資源', transfers: '轉移申請' },
-  'zh-Hans': { children: '下层单位', memberships: '会员资格', affiliations: '单位归属', responsibilities: '负责人', scopedGrants: '范围权限', meetings: '聚会', resources: '资源', transfers: '转移申请' },
-  en: { children: 'Children', memberships: 'Memberships', affiliations: 'Affiliations', responsibilities: 'Responsibilities', scopedGrants: 'Scoped grants', meetings: 'Meetings', resources: 'Resources', transfers: 'Transfers' },
-  ja: { children: '下位組織', memberships: '会員資格', affiliations: '所属', responsibilities: '担当者', scopedGrants: '範囲権限', meetings: '集会', resources: 'リソース', transfers: '移籍申請' },
-  ko: { children: '하위 조직', memberships: '회원 자격', affiliations: '소속', responsibilities: '담당자', scopedGrants: '범위 권한', meetings: '모임', resources: '자원', transfers: '이동 요청' },
+  'zh-Hant': { children: '下層單位', memberships: '會員資格', affiliations: '單位歸屬', responsibilities: '負責人', scopedGrants: '範圍權限', meetings: '聚會', resources: '場地與車輛', transfers: '轉移申請' },
+  'zh-Hans': { children: '下层单位', memberships: '会员资格', affiliations: '单位归属', responsibilities: '负责人', scopedGrants: '范围权限', meetings: '聚会', resources: '场地与车辆', transfers: '转移申请' },
+  en: { children: 'Children', memberships: 'Memberships', affiliations: 'Affiliations', responsibilities: 'Responsibilities', scopedGrants: 'Scoped grants', meetings: 'Meetings', resources: 'Venues and vehicles', transfers: 'Transfers' },
+  ja: { children: '下位組織', memberships: '会員資格', affiliations: '所属', responsibilities: '担当者', scopedGrants: '範囲権限', meetings: '集会', resources: '会場・車両', transfers: '移籍申請' },
+  ko: { children: '하위 조직', memberships: '회원 자격', affiliations: '소속', responsibilities: '담당자', scopedGrants: '범위 권한', meetings: '모임', resources: '장소 및 차량', transfers: '이동 요청' },
 } as const
 
 export function OrgUnitDeleteAction({ unit, allowed, onDeleted }: { unit: ChurchUnit; allowed: boolean; onDeleted: () => void | Promise<void> }) {

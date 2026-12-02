@@ -18,11 +18,11 @@ const entitlementCodes = ['bulletin.general.zh-Hant.access', 'bulletin.general.z
 const extraRoleLabels = { 'zh-Hant': '額外權限', 'zh-Hans': '额外权限', en: 'Extra permissions', ja: '追加権限', ko: '추가 권한' } as const
 const extraRoles: OrgRoleAssignmentInput['role'][] = ['church_membership_manager', 'meeting_manager', 'resource_manager', 'reservation_approver']
 const roleLabels = {
-  'zh-Hant': { church_membership_manager: '教會會員管理者', meeting_manager: '聚會管理者', resource_manager: '資源管理者', reservation_approver: '預約審核者' },
-  'zh-Hans': { church_membership_manager: '教会会员管理者', meeting_manager: '聚会管理者', resource_manager: '资源管理者', reservation_approver: '预约审核者' },
-  en: { church_membership_manager: 'Church membership manager', meeting_manager: 'Meeting manager', resource_manager: 'Resource manager', reservation_approver: 'Reservation approver' },
-  ja: { church_membership_manager: '教会会員管理者', meeting_manager: '集会管理者', resource_manager: 'リソース管理者', reservation_approver: '予約承認者' },
-  ko: { church_membership_manager: '교회 회원 관리자', meeting_manager: '모임 관리자', resource_manager: '자원 관리자', reservation_approver: '예약 승인자' },
+  'zh-Hant': { church_membership_manager: '教會會員管理者', meeting_manager: '聚會管理者', resource_manager: '場地與車輛管理者', reservation_approver: '預約審核者' },
+  'zh-Hans': { church_membership_manager: '教会会员管理者', meeting_manager: '聚会管理者', resource_manager: '场地与车辆管理者', reservation_approver: '预约审核者' },
+  en: { church_membership_manager: 'Church membership manager', meeting_manager: 'Meeting manager', resource_manager: 'Venue and vehicle manager', reservation_approver: 'Reservation approver' },
+  ja: { church_membership_manager: '教会会員管理者', meeting_manager: '集会管理者', resource_manager: '会場・車両管理者', reservation_approver: '予約承認者' },
+  ko: { church_membership_manager: '교회 회원 관리자', meeting_manager: '모임 관리자', resource_manager: '장소 및 차량 관리자', reservation_approver: '예약 승인자' },
 } satisfies Record<string, Record<OrgRoleAssignmentInput['role'], string>>
 const entitlementLabels = {
   'zh-Hant': { 'bulletin.general.zh-Hant.access': '繁體週報下載', 'bulletin.general.zh-Hans.access': '簡體週報下載', 'bulletin.general.en.access': '英文週報下載', 'video.meeting-recordings.access': '影音專區觀看' },
