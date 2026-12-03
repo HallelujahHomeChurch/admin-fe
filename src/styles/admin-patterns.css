@@ -835,8 +835,12 @@ body {
 /* Header Expandable Searchbar (compact 38px console density) */
 
 .hhc-expandable-search {
-  width: 38px;
   height: 38px;
+}
+
+/* Scope collapsed width so @layer hhc.components [data-expanded='true'] can expand natively. */
+.hhc-expandable-search:not([data-expanded="true"]) {
+  width: 38px;
 }
 
 .hhc-expandable-search__field input {
@@ -861,7 +865,8 @@ body {
   height: 36px;
 }
 
-.hhc-expandable-search__trigger[data-hovered],
+/* Keep expanded trigger hover transparent via @layer hhc.components. */
+.hhc-expandable-search:not([data-expanded="true"]) .hhc-expandable-search__trigger[data-hovered],
 .hhc-expandable-search__close[data-hovered] {
   background: var(--admin-primary-soft);
   color: var(--admin-primary-text);
@@ -922,7 +927,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .hhc-account-menu__trigger .hhc-avatar,
   .hhc-menu__item,
-  .hhc-listbox__item {
+  .hhc-listbox__item,
+  .hhc-searchable-select__option {
     transition: none;
   }
 }
@@ -933,13 +939,12 @@ body {
 
 @media (max-width: 960px) {
   .hhc-expandable-search--header-overlay {
-    width: 40px;
     height: 40px;
     background: var(--admin-surface-raised);
   }
 
-  .hhc-expandable-search--header-overlay[data-expanded="true"] {
-    width: calc(100% - 84px);
+  .hhc-expandable-search--header-overlay:not([data-expanded="true"]) {
+    width: 40px;
   }
 
   .hhc-expandable-search--header-overlay .hhc-expandable-search__trigger,
