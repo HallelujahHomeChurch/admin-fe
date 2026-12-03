@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 
 import { AuthProvider, useAuth } from './auth/auth-context'
 import { readRuntimeConfig, recordingTraceEnabled, type RuntimeConfig } from './auth/runtime-config'
+import { reservationDetailPath, reservationListPath } from './pages/operations/resource-routes'
 import { AppLayout } from './components/AppLayout'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
@@ -45,6 +46,7 @@ const BookingRosterPage = lazy(() => import('./pages/operations/BookingRosterPag
 const ResourceCreatePage = lazy(() => import('./pages/operations/ResourceCreatePage').then(module => ({ default: module.ResourceCreatePage })))
 const ResourceDetailPage = lazy(() => import('./pages/operations/ResourceDetailPage').then(module => ({ default: module.ResourceDetailPage })))
 const ResourceListPage = lazy(() => import('./pages/operations/ResourceListPage').then((module) => ({ default: module.ResourceListPage })))
+const ReservationDetailPage = lazy(() => import('./pages/operations/ReservationDetailPage').then(module => ({ default: module.ReservationDetailPage })))
 const ReservationListPage = lazy(() => import('./pages/operations/ReservationListPage').then((module) => ({ default: module.ReservationListPage })))
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
 const UserDetailPage = lazy(() => import('./pages/UserDetailPage').then((module) => ({ default: module.UserDetailPage })))
@@ -143,8 +145,10 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/operations/resources/:resourceId" element={<Deferred><ResourceDetailPage /></Deferred>} />
                 <Route path="/operations/resources" element={<Deferred><ResourceListPage /></Deferred>} />
               </Route>
-              <Route element={<RequireCapability capability={routeCapabilities['/operations/reservations']} />}>
-                <Route path="/operations/reservations" element={<Deferred><ReservationListPage /></Deferred>} />
+              <Route element={<RequireCapability capability={routeCapabilities[reservationListPath]} />}>
+                <Route path="/operations/reservations" element={<LegacyReservationRedirect />} />
+                <Route path={reservationListPath} element={<Deferred><ReservationListPage /></Deferred>} />
+                <Route path={reservationListPath + '/:reservationId'} element={<Deferred><ReservationDetailPage /></Deferred>} />
               </Route>
               <Route path="/operations/helper-search" element={<Navigate to="/line-harness" replace />} />
               <Route path="/operations/media-sync/*" element={<Navigate to="/line-harness" replace />} />
@@ -248,6 +252,14 @@ function RequireAdmin() {
   if (!hasConsoleAccess(profile, operationsAccess)) return <PublicSiteRedirect redirect={redirectToPublicSite} />
 
   return <Outlet />
+}
+
+function LegacyReservationRedirect() {
+  const { search, hash } = useLocation()
+  const params = new URLSearchParams(search)
+  const id = params.get('id')
+  params.delete('id')
+  return <Navigate replace to={{ pathname: id ? reservationDetailPath(id) : reservationListPath, search: params.toString(), hash }} />
 }
 
 function AdminIndex({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) {

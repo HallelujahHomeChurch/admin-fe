@@ -1,5 +1,5 @@
-import { Button, StatusBadge } from '@hallelujahhomechurch/ui'
-import { CalendarDays, Pencil, Plus } from 'lucide-react'
+import { Button, Field, Menu, StatusBadge, Switch } from '@hallelujahhomechurch/ui'
+import { MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
@@ -17,9 +17,11 @@ import { OperationNotice, type OperationFeedback } from './operation-feedback'
 import { ResourceBackLink } from './ResourceBackLink'
 import { resourceListPath, resourceListReturn } from './resource-routes'
 import { resourceLabels } from './resource-labels'
+import { MaintenanceDateTime } from './MaintenanceDateTime'
+import { workspaceLabels } from './resource-workspace-labels'
 import './resource-pages.css'
 
-const emptyMaintenance = { reason: '', startsAt: '', endsAt: '', weekly: false }
+const emptyMaintenance = { reason: '', startDate: '', startTime: '', endDate: '', endTime: '', weekly: false }
 function requestKey(previous: { payload: string; key: string } | null, input: unknown) {
   const payload = JSON.stringify(input)
   return previous?.payload === payload ? previous : { payload, key: crypto.randomUUID() }
@@ -36,10 +38,6 @@ export function ResourceDetailPage({ edit = false }: { edit?: boolean }) {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    if (resource?.id === resourceId) heading.current?.focus()
-  }, [resource?.id, resourceId, edit])
   // The detail response includes the current actor's resource-specific management grant.
   useEffect(() => {
     const controller = new AbortController()
@@ -57,37 +55,34 @@ export function ResourceDetailPage({ edit = false }: { edit?: boolean }) {
   const basePath = resourceListPath + '/' + encodeURIComponent(resourceId)
   if (resource?.id === resourceId && edit && !canManage) return <Navigate replace to={basePath + location.search} state={location.state} />
 
-  return <section className="page-stack resource-editor-page" aria-label={resource?.name ?? labels.title}>
-    <header className="editor-page-header">
-      <ResourceBackLink /><h1 tabIndex={-1} ref={heading} className="editor-page-title">{resource?.name ?? labels.title}</h1>
-      {resource?.id === resourceId && canManage && <div className="editor-header-actions">
-        <Link className="hhc-button hhc-button--secondary hhc-button--md" replace state={{ fromResourceList: location.state?.fromResourceList }}
-          to={basePath + (edit ? '' : '/edit') + location.search}>
-          {edit ? <CalendarDays size={17} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
-          {edit ? details.schedule : details.settings}
-        </Link>
-      </div>}
-    </header>
-    {failed ? <div className="error-notice" role="alert">{labels.error} <Button size="sm" variant="secondary" onPress={() => setAttempt(current => current + 1)}>{messages.retry}</Button></div>
-      : resource?.id !== resourceId ? <p role="status">{messages.loading}</p>
-      : edit ? <ResourceSettings key={resource.id} resource={resource} onMetadata={setResource} />
-      : <section className="operations-editor-card">
-        <div className="resource-section-title"><h2>{details.schedule}</h2><StatusBadge tone={resource.reservationEnabled ? 'success' : 'neutral'}>{resource.reservationEnabled ? labels.enabled : labels.disabled}</StatusBadge></div>
-        <ResourceCalendar resourceId={resource.id} canManage={canManage} />
-      </section>}
+  if (failed) return <section className="page-stack"><ResourceBackLink /><div className="error-notice" role="alert">{labels.error} <Button size="sm" variant="secondary" onPress={() => setAttempt(current => current + 1)}>{messages.retry}</Button></div></section>
+  if (resource?.id !== resourceId) return <p role="status">{messages.loading}</p>
+  if (canManage) return <ResourceSettings key={resource.id} resource={resource} onMetadata={setResource} edit={edit} />
+  return <section className="page-stack resource-editor-page" aria-label={resource.name}>
+    <ResourceHeading resource={resource} />
+    <section className="operations-editor-card resource-agenda"><h2>{details.schedule}</h2>
+      <ResourceSchedule key={resource.id + location.search} id={resource.id} date={new URLSearchParams(location.search).get('date') ?? undefined} />
+    </section>
   </section>
 }
 
-function ResourceCalendar({ resourceId, canManage }: { resourceId: string; canManage: boolean }) {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const date = new URLSearchParams(location.search).get('date') ?? ''
-  return <ResourceSchedule key={resourceId + date} id={resourceId} date={date} onMaintenance={canManage ? sourceBlock => {
-    void navigate(resourceListPath + '/' + encodeURIComponent(resourceId) + '/edit' + location.search, { replace: true, state: { fromResourceList: location.state?.fromResourceList, sourceBlock } })
-  } : undefined} />
+function ResourceHeading({resource, action}: {resource: OperationsResource; action?: React.ReactNode}) {
+  const { locale } = useLocale()
+  const labels = resourceLabels[locale]
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { title.current?.focus() }, [])
+  return <header className="editor-page-header resource-workspace-header">
+    <ResourceBackLink />
+    <div className="resource-identity"><h1 tabIndex={-1} ref={title} className="editor-page-title">{resource.name}</h1>
+      <div className="resource-identity-meta"><span>{labels[resource.kind]}</span>
+        <StatusBadge tone={resource.reservationEnabled ? 'success' : 'neutral'}>{resource.reservationEnabled ? labels.enabled : labels.disabled}</StatusBadge>
+      </div>
+    </div>
+    {action && <div className="editor-header-actions">{action}</div>}
+  </header>
 }
 
-function ResourceSettings({ resource: selected, onMetadata: setSelected }: { resource: OperationsResource; onMetadata: (resource: OperationsResource) => void }) {
+function ResourceSettings({ resource: selected, onMetadata: setSelected, edit }: { resource: OperationsResource; onMetadata: (resource: OperationsResource) => void; edit: boolean }) {
   const { operationsApi } = useAuth()
   const { locale, messages } = useLocale()
   const labels = resourceLabels[locale]
@@ -96,10 +91,23 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
   const location = useLocation()
   const navigate = useNavigate()
   const resourceId = selected.id
-  const [sourceBlock, setSourceBlock] = useState(location.state?.sourceBlock ?? '')
+  const text = workspaceLabels[locale]
+  const policyLabels = bookingLabels[locale]
+  const [panel, setPanel] = useState<'metadata' | 'archive' | null>(null)
+  const [editingPolicy, setEditingPolicy] = useState(edit)
+  const [rulesOpen, setRulesOpen] = useState(Boolean(location.state?.sourceBlock))
+  const [sourceBlock, setSourceBlock] = useState<string>(location.state?.sourceBlock ?? '')
+  const [activeDate, setActiveDate] = useState(new URLSearchParams(location.search).get('date') ?? '')
+  const [agendaRevision, setAgendaRevision] = useState(0)
+  const [enabledDraft, setEnabledDraft] = useState<boolean | null>(null)
+  const [feedbackSection, setFeedbackSection] = useState<'metadata' | 'archive' | 'policy' | 'schedule'>('policy')
+  const policyHeading = useRef<HTMLHeadingElement>(null)
+  const openPolicyOnLoad = useRef(edit)
+  const panelHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (panel) panelHeading.current?.focus() }, [panel])
   const [impact, setImpact] = useState<ArchiveImpact | null>(null)
   const maintenanceId = useId()
-  const endField = useRef<HTMLInputElement>(null)
+  const endField = useRef<HTMLDivElement>(null)
   const [settings, setSettings] = useState<ReservationSettings | null>(null)
   const [rename, setRename] = useState(selected.name)
   const [policyDraft, setPolicyDraft] = useState<ApprovalMode | null>(null)
@@ -111,9 +119,17 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
   const configurationRequest = useRef<AbortController | null>(null)
   const configurationSaving = useRef(false)
   const maintenanceKey = useRef<{ payload: string; key: string } | null>(null)
-  const maintenanceDirty = Boolean(maintenanceDraft.reason || maintenanceDraft.startsAt || maintenanceDraft.endsAt || maintenanceDraft.weekly)
+  const maintenanceDirty = Boolean(maintenanceDraft.reason || maintenanceDraft.startDate || maintenanceDraft.endDate || maintenanceDraft.startTime || maintenanceDraft.endTime || maintenanceDraft.weekly)
   const nameDirty = rename !== selected.name
-  const configurationDirty = nameDirty || maintenanceDirty || Object.keys(accessDraft).length > 0 || Boolean(policyDraft && policyDraft !== settings?.approvalMode)
+  const policyDirty = Object.keys(accessDraft).length > 0 || (enabledDraft !== null && enabledDraft !== settings?.enabled) || Boolean(policyDraft && policyDraft !== settings?.approvalMode)
+  const configurationDirty = nameDirty || maintenanceDirty || policyDirty
+  useEffect(() => {
+    if (openPolicyOnLoad.current && settings) {
+      openPolicyOnLoad.current = false
+      policyHeading.current?.focus()
+      policyHeading.current?.scrollIntoView?.({block: 'start'})
+    }
+  }, [settings])
   const configurationPending = configurationFeedback === 'pending'
   const configurationUnavailable = configurationPending || configurationFeedback === 'loading' || configurationFeedback === 'stale' || configurationFeedback === 'reloadFailed'
   const unsaved = useUnsavedChanges(configurationDirty, configurationPending)
@@ -138,10 +154,12 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
         setRename(nextResource.name)
         setAccessDraft({})
         setPolicyDraft(null)
+        setEnabledDraft(null)
         setMaintenanceDraft(emptyMaintenance)
         setAddingMaintenance(false)
         maintenanceKey.current = null
         setImpact(null)
+        setAgendaRevision(value => value + 1)
       }
       setSettings(nextSettings)
       setMaintenance(nextMaintenance)
@@ -156,14 +174,15 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
     return () => configurationRequest.current?.abort()
   }, [loadConfiguration])
 
-  async function updateConfiguration(action: (signal: AbortSignal) => Promise<void>) {
+  async function updateConfiguration(section: typeof feedbackSection, action: (signal: AbortSignal) => Promise<void>, savedNotice = true) {
     const request = configurationRequest.current
     if (!request || request.signal.aborted || configurationUnavailable || configurationSaving.current) return
     configurationSaving.current = true
+    setFeedbackSection(section)
     setConfigurationFeedback('pending')
     try {
       await action(request.signal)
-      if (!request.signal.aborted) setConfigurationFeedback('saved')
+      if (!request.signal.aborted) setConfigurationFeedback(savedNotice ? 'saved' : null)
     } catch (error) {
       if (!request.signal.aborted) setConfigurationFeedback(operationFailure(error))
     } finally {
@@ -173,7 +192,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
 
   async function saveSettings(enabled: boolean, ...policy: [mode?: ApprovalMode, access?: BookingPolicy]) {
     if (!settings) return
-    await updateConfiguration(async (signal) => {
+    await updateConfiguration('policy', async (signal) => {
       const next = await operationsApi.updateResourceReservationSettings(selected.id, settings.version, enabled, ...policy)
       if (signal.aborted) return
       setSettings(next)
@@ -181,16 +200,17 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
         ...selected, reservationEnabled: next.enabled,
         version: selected.version === settings.version ? next.version : selected.version,
       })
-      if (policy.length) {
-        setPolicyDraft(null)
-        setAccessDraft({})
-      }
+      setEnabledDraft(null)
+      setPolicyDraft(null)
+      setAccessDraft({})
+      setEditingPolicy(false)
+      policyHeading.current?.focus()
     })
   }
 
   async function updateResourceMetadata(change: {name: string} | {visibility: 'public'}) {
     if (!settings) return
-    await updateConfiguration(async signal => {
+    await updateConfiguration('metadata', async signal => {
       const current = await operationsApi.getOperationsResource(selected.id, signal)
       if (signal.aborted) return
       const {key, name, description, kind, locationContentId, timezone} = current
@@ -206,15 +226,16 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
 
   async function addMaintenance(event: React.FormEvent) {
     event.preventDefault()
-    if (!maintenanceDraft.reason.trim() || !maintenanceDraft.startsAt || !maintenanceDraft.endsAt) return
-    const interval = maintenanceInterval(maintenanceDraft.startsAt, maintenanceDraft.endsAt, maintenanceDraft.weekly)
+    if (!maintenanceDraft.reason.trim()) return
+    const interval = maintenanceInterval(maintenanceDraft.startDate + 'T' + maintenanceDraft.startTime, maintenanceDraft.endDate + 'T' + maintenanceDraft.endTime, maintenanceDraft.weekly)
     if (!interval) {
       setConfigurationFeedback(maintenanceDraft.weekly ? 'invalidWeeklyRange' : 'invalidRange')
-      endField.current?.focus()
+      setFeedbackSection('schedule')
+      endField.current?.querySelector<HTMLButtonElement>('.resource-clock button')?.focus()
       return
     }
     const input = { resourceId: selected.id, reason: maintenanceDraft.reason.trim(), ...interval }
-    await updateConfiguration(async (signal) => {
+    await updateConfiguration('schedule', async (signal) => {
       maintenanceKey.current = requestKey(maintenanceKey.current, input)
       const next = await operationsApi.createResourceMaintenanceBlock(input, maintenanceKey.current.key)
       if (signal.aborted) return
@@ -222,14 +243,19 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
       setAddingMaintenance(false)
       maintenanceKey.current = null
       setMaintenance((current) => [...current.filter((block) => block.id !== next.id), next])
+      setActiveDate(maintenanceDraft.startDate)
+      setAgendaRevision(value => value + 1)
     })
   }
 
   async function cancelMaintenance(block: ResourceMaintenanceBlock) {
     if (block.resourceId !== selected.id) return
-    await updateConfiguration(async (signal) => {
-      const next = await operationsApi.cancelResourceMaintenanceBlock(block.id, block.version)
-      if (!signal.aborted) setMaintenance((current) => current.map((item) => item.id === block.id ? next : item))
+    await updateConfiguration('schedule', async (signal) => {
+      await operationsApi.cancelResourceMaintenanceBlock(block.id, block.version)
+      if (!signal.aborted) {
+        setMaintenance(current => current.filter(item => item.id !== block.id))
+        setAgendaRevision(value => value + 1)
+      }
     })
   }
 
@@ -240,12 +266,38 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
   }
   const timeHint = `${maintenanceId}-time`
   const rangeError = `${maintenanceId}-error`
-  return <>
-    <OperationNotice id={rangeError} state={configurationFeedback} onReload={() => unsaved.confirmDiscard(() => void loadConfiguration(true), configurationDirty)} />
-    {settings && <div className="resource-settings-grid">
-      <div className="resource-settings-column">
-        <section className="operations-editor-card">
-          <div className="resource-section-title"><h2>{labels.metadata}</h2><StatusBadge tone={settings.enabled ? 'success' : 'neutral'}>{settings.enabled ? labels.enabled : labels.disabled}</StatusBadge></div>
+  const notice = (section: typeof feedbackSection) => feedbackSection === section &&
+    <OperationNotice id={section === 'schedule' ? rangeError : undefined} state={configurationFeedback}
+      onReload={() => unsaved.confirmDiscard(() => void loadConfiguration(true), configurationDirty)} />
+  const activeRules = maintenance.filter(block => block.status === 'active')
+  async function previewArchive() {
+    setPanel('archive')
+    setImpact(null)
+    await updateConfiguration('archive', async signal => {
+      const next = await operationsApi.getArchiveImpact(selected.id, signal)
+      if (!signal.aborted) setImpact(next)
+    }, false)
+  }
+  function openAction(key: string) {
+    if (key === 'metadata') {
+      setPanel('metadata')
+      return
+    }
+    if (!configurationDirty) void previewArchive()
+  }
+  const audienceName = settings?.audience === 'church_members'
+    ? details.membersOf(settings.churchOptions?.find(church => church.id === settings.bookingChurchId)?.name ?? '')
+    : settings?.audience && policyLabels[settings.audience]
+  return <section className="page-stack resource-editor-page resource-workspace" aria-label={selected.name}>
+    <ResourceHeading resource={selected} action={<Menu label={text.more}
+      trigger={<Button variant="secondary" aria-label={text.more}><MoreHorizontal size={18} aria-hidden="true" /><span>{text.more}</span></Button>}
+      items={[{id:'metadata', label:labels.metadata}, {id:'archive', label:text.archive, isDisabled: configurationDirty || !settings || configurationUnavailable}]}
+      onAction={key => openAction(String(key))} />} />
+    {panel === 'metadata' && <section className="operations-editor-card resource-inline-panel">
+      <div className="resource-section-title"><h2 ref={panelHeading} tabIndex={-1}>{labels.metadata}</h2>
+        <Button size="sm" variant="ghost" isDisabled={configurationPending || configurationFeedback === 'stale'} onPress={() => unsaved.confirmDiscard(() => {
+          setRename(selected.name); setPanel(null)
+        }, nameDirty)}>{details.close}</Button></div>
           <dl className="resource-metadata">
             <div><dt>{labels.kind}</dt><dd>{labels[selected.kind]}</dd></div>
             <div><dt>{labels.key}</dt><dd>{selected.key}</dd></div>
@@ -255,66 +307,51 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
           <form className="operations-form-grid" onSubmit={event => {
             event.preventDefault()
             if (nameDirty && rename.trim()) void updateResourceMetadata({name:rename.trim()})
-          }}><label className="operations-field">{labels.name}<input required value={rename} disabled={configurationUnavailable} onChange={event => setRename(event.target.value)}/></label>
+          }}><Field label={labels.name} value={rename} isRequired isDisabled={!settings || configurationUnavailable} onChange={setRename} />
             <Button type="submit" isDisabled={configurationUnavailable || !nameDirty || !rename.trim()}>{messages.save} {labels.name}</Button>
           </form>
-          {settings.audience && selected.visibility === 'internal' && <Button
+          {settings?.audience && selected.visibility === 'internal' && <Button
             type="button" className="resource-card-action" variant="outline" isDisabled={configurationUnavailable || configurationDirty}
-            onPress={() => void updateResourceMetadata({visibility:'public'})}>{bookingLabels[locale].makePublic}</Button>}
-        </section>
-        <section className="operations-editor-card"><h2>{details.settings}</h2>
-          <label><input type="checkbox" checked={settings.enabled} disabled={configurationUnavailable || Object.keys(accessDraft).length > 0 || Boolean(policyDraft && policyDraft !== settings.approvalMode)} onChange={() => void saveSettings(!settings.enabled)} /> {labels.reservationEnabled}</label>
-          {settings.approvalMode && <form className="resource-policy-form" onSubmit={(event) => {
-            event.preventDefault()
-            if (Object.keys(accessDraft).length && settings.approvalMode) void saveSettings(settings.enabled, policyDraft ?? settings.approvalMode, accessDraft)
-            else if (policyDraft && policyDraft !== settings.approvalMode) void saveSettings(settings.enabled, policyDraft)
-          }}>
-            {settings.audience && <BookingAudienceFields key={settings.resourceId} settings={settings} draft={accessDraft} isPublic={selected.visibility === 'public'} disabled={configurationUnavailable} onChange={draft => {
-              const normalized = {...draft}
-              if (normalized.bookingChurchId === (settings.bookingChurchId ?? '')) delete normalized.bookingChurchId
-              if (normalized.audience === settings.audience && !(settings.audience === 'church_members' && normalized.bookingChurchId !== undefined)) delete normalized.audience
-              if (normalized.nonmemberLimit === settings.nonmemberLimit) delete normalized.nonmemberLimit
-              if (normalized.designatedMemberIds && [...normalized.designatedMemberIds].sort().join() === [...(settings.designatedMemberIds ?? [])].sort().join()) delete normalized.designatedMemberIds
-              setAccessDraft(normalized)
-            }} />}
-            <fieldset disabled={configurationUnavailable}><legend>{labels.approval}</legend>
-              {(['manual', 'automatic'] as const).map((mode) => <label key={mode}><input type="radio" name="approval-mode" value={mode} checked={(policyDraft ?? settings.approvalMode) === mode} onChange={() => setPolicyDraft(mode)} /> {labels[mode]}</label>)}
-            </fieldset>
-            <Button type="submit" isDisabled={configurationUnavailable || (settings.audience === 'church_members' && accessDraft.bookingChurchId !== undefined && !accessDraft.audience) || (!Object.keys(accessDraft).length && (!policyDraft || policyDraft === settings.approvalMode))}>{settings.audience ? bookingLabels[locale].save : labels.savePolicy}</Button>
-          </form>}
-        </section>
-      </div>
-      <div className="resource-settings-column">
-        <section className="operations-editor-card">
-          <div className="resource-section-title"><h2 id={maintenanceId}>{labels.maintenance}</h2>
-            {!addingMaintenance && <Button size="sm" variant="outline" isDisabled={configurationUnavailable} onPress={() => setAddingMaintenance(true)}>
-              <Plus size={15} aria-hidden="true" />{labels.addMaintenance}
-            </Button>}
-          </div>
-          {maintenance.length ? <ul className="operations-maintenance-list">{maintenance.map((block) => <li key={block.id} tabIndex={-1} ref={node => { if (node && sourceBlock === block.id) { node.focus(); setSourceBlock('') } }}>
-            <div><strong>{block.reason}</strong><div id={`${maintenanceId}-${block.id}`}>{formatMaintenance(block, locale)} · {schedule.zone}</div></div>
-            {block.recurrence === 'weekly' && <WeeklyException block={block} disabled={configurationUnavailable}
-              onUpdate={next => setMaintenance(current => current.map(item => item.id === next.id && item.version <= next.version ? next : item))} />}
-            {block.status === 'active'
-              ? <Button size="sm" variant="danger" aria-describedby={`${maintenanceId}-${block.id}`}
-                  aria-label={`${block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel} ${block.reason}`}
-                  isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel}</Button>
-              : <span>{schedule.cancelled}</span>}
-          </li>)}</ul> : <p className="resource-maintenance-empty">{labels.emptyMaintenance}</p>}
-          {addingMaintenance && <form className="operations-form-grid" aria-labelledby={maintenanceId} onSubmit={(event) => void addMaintenance(event)}>
+            onPress={() => void updateResourceMetadata({visibility:'public'})}>{text.public}</Button>}
+          {notice('metadata')}
+    </section>}
+    {panel === 'archive' && <section className="operations-editor-card resource-inline-panel">
+      <div className="resource-section-title"><h2 ref={panelHeading} tabIndex={-1}>{text.archive}</h2>
+        <Button variant="ghost" size="sm" isDisabled={configurationPending} onPress={() => setPanel(null)}>{details.close}</Button></div>
+      {notice('archive')}
+      {impact && <><p>{impact.items.length ? details.impact + ' · ' + impact.items.length : details.clear}</p>
+        {impact.items.length ? <ul>{impact.items.map((item,index) => <li key={index}>{item.sourceId
+          ? <Link to={item.kind === 'meeting' ? '/operations/meetings/'+encodeURIComponent(item.sourceId) : '/operations/resources/reservations/'+encodeURIComponent(item.sourceId)}>{details[item.kind]} · {item.status}</Link>
+          : <span>{details[item.kind]}</span>}</li>)}</ul>
+          : <Button variant="danger" isDisabled={configurationUnavailable || configurationDirty || !settings} onPress={() => void updateConfiguration('archive', async signal => {
+            if (!settings) return
+            await operationsApi.setOperationsResourceStatus(selected.id, settings.version, 'archive')
+            if (!signal.aborted) unsaved.allowNavigation(() => void navigate(resourceListReturn(location.search), { replace: true, state: { resourceSaved: true } }))
+          })}>{messages.archive} {selected.name}</Button>}</>}
+    </section>}
+    <section className="operations-editor-card resource-agenda"><div className="resource-section-title"><h2>{details.schedule}</h2>
+      {!addingMaintenance && settings && <Button size="sm" variant="secondary" isDisabled={configurationUnavailable} onPress={() => setAddingMaintenance(true)}>
+        <Plus size={16} aria-hidden="true" />{labels.addMaintenance}</Button>}</div>
+          {addingMaintenance && <form className="resource-block-form" aria-label={labels.maintenance} onSubmit={(event) => void addMaintenance(event)}>
+            <h3>{labels.addMaintenance}</h3>
             <fieldset className="operations-maintenance-frequency" disabled={configurationUnavailable}>
               <legend>{schedule.frequency}</legend>
               <label><input type="radio" name="maintenance-frequency" checked={!maintenanceDraft.weekly} onChange={() => changeMaintenance({ weekly: false })} /> {schedule.once}</label>
               <label><input type="radio" name="maintenance-frequency" checked={maintenanceDraft.weekly} onChange={() => changeMaintenance({ weekly: true })} /> {schedule.weekly}</label>
             </fieldset>
-            <label className="operations-field">{labels.maintenanceReason}<input autoFocus name="reason" required maxLength={1000} value={maintenanceDraft.reason} disabled={configurationUnavailable} onChange={(event) => changeMaintenance({ reason: event.target.value })} /></label>
+            <Field label={labels.maintenanceReason} autoFocus name="reason" isRequired maxLength={1000} value={maintenanceDraft.reason} isDisabled={configurationUnavailable} onChange={reason => changeMaintenance({ reason })} />
             <p className="operations-maintenance-time" id={timeHint}>{schedule.zone}{maintenanceDraft.weekly && ` · ${schedule.hint}`}</p>
-            <label className="operations-field">{maintenanceDraft.weekly ? schedule.firstStart : labels.maintenanceStarts}
-              <input required name="startsAt" type="datetime-local" aria-describedby={timeHint} value={maintenanceDraft.startsAt} disabled={configurationUnavailable} onChange={(event) => changeMaintenance({ startsAt: event.target.value })} />
-            </label>
-            <label className="operations-field">{maintenanceDraft.weekly ? schedule.firstEnd : labels.maintenanceEnds}
-              <input required name="endsAt" type="datetime-local" ref={endField} aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? `${timeHint} ${rangeError}` : timeHint} value={maintenanceDraft.endsAt} disabled={configurationUnavailable} onChange={(event) => changeMaintenance({ endsAt: event.target.value })} />
-            </label>
+            <div className="resource-range">
+              <MaintenanceDateTime dateLabel={text.startDate} timeLabel={maintenanceDraft.weekly ? schedule.firstStart : labels.maintenanceStarts}
+                date={maintenanceDraft.startDate} time={maintenanceDraft.startTime} hint={timeHint} disabled={configurationUnavailable}
+                onDate={startDate => changeMaintenance({startDate, endDate: !maintenanceDraft.endDate || maintenanceDraft.endDate === maintenanceDraft.startDate ? startDate : maintenanceDraft.endDate})}
+                onTime={startTime => changeMaintenance({startTime})} />
+              <div ref={endField}><MaintenanceDateTime dateLabel={text.endDate} timeLabel={maintenanceDraft.weekly ? schedule.firstEnd : labels.maintenanceEnds}
+                date={maintenanceDraft.endDate} time={maintenanceDraft.endTime} disabled={configurationUnavailable}
+                invalid={invalidRange} hint={invalidRange ? rangeError : timeHint}
+                onDate={endDate => changeMaintenance({endDate})} onTime={endTime => changeMaintenance({endTime})} /></div>
+            </div>
+            {notice('schedule')}
             <div className="toolbar-actions resource-maintenance-actions">
               <Button type="button" variant="secondary" isDisabled={configurationPending} onPress={() => unsaved.confirmDiscard(() => {
                 setMaintenanceDraft(emptyMaintenance)
@@ -325,25 +362,62 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected }: { res
               <Button type="submit" isDisabled={configurationUnavailable}>{labels.addMaintenance}</Button>
             </div>
           </form>}
-        </section>
-        <section className="operations-editor-card">
-          <div className="resource-section-title"><h2>{labels.management}</h2>
-            <Button size="sm" variant="outline" isDisabled={configurationUnavailable || configurationDirty} onPress={() => void updateConfiguration(async signal => {
-            const next = await operationsApi.getArchiveImpact(selected.id,signal)
-            if (!signal.aborted) setImpact(next)
-          })}>{details.impact}</Button></div>
-            {impact && <div><p>{impact.items.length ? details.impact + ' · ' + impact.items.length : details.clear}</p>
-              {impact.items.length > 0 ? <ul>{impact.items.map((item,index) => <li key={index}>{item.sourceId
-                ? <Link to={item.kind === 'meeting' ? '/operations/meetings/'+encodeURIComponent(item.sourceId) : '/operations/reservations?id='+encodeURIComponent(item.sourceId)}>{details[item.kind]} · {item.status}</Link>
-                : <span>{details[item.kind]} · {item.status}</span>}</li>)}</ul>
-              : <Button variant="danger" isDisabled={configurationUnavailable || configurationDirty} onPress={() => void updateConfiguration(async signal => {
-                await operationsApi.setOperationsResourceStatus(selected.id,settings.version,'archive')
-                if (!signal.aborted) unsaved.allowNavigation(() => void navigate(resourceListReturn(location.search), { replace: true, state: { resourceSaved: true } }))
-              })}>{messages.archive} {selected.name}</Button>}
-            </div>}
-        </section>
-      </div>
-    </div>}
+
+      <ResourceSchedule key={selected.id + activeDate} id={selected.id} date={activeDate} refreshKey={agendaRevision}
+        maintenanceBlocks={activeRules} onMaintenance={id => { setRulesOpen(true); setSourceBlock(id) }} />
+      {activeRules.length > 0 && <details className="resource-rules" open={rulesOpen} onToggle={event => setRulesOpen(event.currentTarget.open)}>
+        <summary>{text.rules} ({activeRules.length})</summary>
+          <ul className="operations-maintenance-list">{activeRules.map((block) => <li key={block.id} tabIndex={-1} ref={node => { if (node && sourceBlock === block.id) { node.focus(); setSourceBlock('') } }}>
+            <div><strong>{block.reason}</strong><div id={`${maintenanceId}-${block.id}`}>{formatMaintenance(block, locale)} · {schedule.zone}</div></div>
+            {block.recurrence === 'weekly' && <WeeklyException block={block} disabled={configurationUnavailable}
+              onUpdate={next => { setMaintenance(current => current.map(item => item.id === next.id && item.version <= next.version ? next : item)); setAgendaRevision(value => value + 1) }} />}
+            <Button size="sm" variant="danger" aria-describedby={`${maintenanceId}-${block.id}`}
+                  aria-label={`${block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel} ${block.reason}`}
+                  isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel}</Button>
+          </li>)}</ul>
+      </details>}
+      {!addingMaintenance && notice('schedule')}
+    </section>
+    <section className="operations-editor-card resource-booking-policy">
+      <div className="resource-section-title"><h2 ref={policyHeading} tabIndex={-1}>{details.settings}</h2>
+        {!editingPolicy && settings && <Button size="sm" variant="secondary" isDisabled={configurationUnavailable} onPress={() => setEditingPolicy(true)}>
+          <Pencil size={15} aria-hidden="true"/>{text.edit}</Button>}</div>
+      {notice('policy')}
+      {settings && !editingPolicy && <dl className="resource-policy-summary">
+        {audienceName && <div><dt>{text.members}</dt><dd>{audienceName}</dd></div>}
+        {settings.approvalMode && <div><dt>{text.policy}</dt><dd>{labels[settings.approvalMode]}</dd></div>}
+      </dl>}
+      {settings && editingPolicy && <form className="resource-policy-form" onSubmit={event => {
+        event.preventDefault()
+        const enabled = enabledDraft ?? settings.enabled
+        const mode = policyDraft ?? settings.approvalMode
+        if (Object.keys(accessDraft).length && mode) void saveSettings(enabled, mode, accessDraft)
+        else if (policyDraft) void saveSettings(enabled, policyDraft)
+        else void saveSettings(enabled)
+      }}>
+        <Switch label={labels.reservationEnabled} isSelected={enabledDraft ?? settings.enabled} isDisabled={configurationUnavailable} onChange={setEnabledDraft} />
+        <div className="resource-policy-columns"><div>
+            {settings.audience && <BookingAudienceFields key={settings.resourceId} settings={settings} draft={accessDraft} isPublic={selected.visibility === 'public'} disabled={configurationUnavailable} onChange={draft => {
+              const normalized = {...draft}
+              if (normalized.bookingChurchId === (settings.bookingChurchId ?? '')) delete normalized.bookingChurchId
+              if (normalized.audience === settings.audience && !(settings.audience === 'church_members' && normalized.bookingChurchId !== undefined)) delete normalized.audience
+              if (normalized.nonmemberLimit === settings.nonmemberLimit) delete normalized.nonmemberLimit
+              if (normalized.designatedMemberIds && [...normalized.designatedMemberIds].sort().join() === [...(settings.designatedMemberIds ?? [])].sort().join()) delete normalized.designatedMemberIds
+              setAccessDraft(normalized)
+            }} />}
+        </div>
+            {settings.approvalMode && <fieldset disabled={configurationUnavailable}><legend>{labels.approval}</legend>
+              {(['manual', 'automatic'] as const).map((mode) => <label key={mode}><input type="radio" name="approval-mode" value={mode} checked={(policyDraft ?? settings.approvalMode) === mode} onChange={() => setPolicyDraft(mode)} /> {labels[mode]}</label>)}
+            </fieldset>}
+        </div>
+            <div className="toolbar-actions resource-policy-actions">
+              <Button type="submit" isDisabled={configurationUnavailable || !policyDirty || (settings.audience === 'church_members' && accessDraft.bookingChurchId !== undefined && !accessDraft.audience)}>{policyLabels.save}</Button>
+              <Button variant="ghost" isDisabled={configurationPending} onPress={() => unsaved.confirmDiscard(() => {
+                setEnabledDraft(null); setPolicyDraft(null); setAccessDraft({}); setEditingPolicy(false); policyHeading.current?.focus()
+              }, policyDirty)}>{labels.cancel}</Button>
+            </div>
+      </form>}
+    </section>
     {unsaved.dialog}
-  </>
+  </section>
 }

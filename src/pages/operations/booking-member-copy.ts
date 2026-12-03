@@ -1,0 +1,42 @@
+export const bookingMemberCopy = {
+  'zh-Hant': {
+    addMember: '新增會員', close: '收合搜尋', empty: '尚未加入會員。', emptyIndividual: '這個項目尚未單獨指定會員。',
+    noRoster: '這個項目尚未套用共用名單。', manageRosters: '管理共用名單',
+    inherited: '名單內的會員具有指定會員資格。移除個別指定後，仍在共用名單內的會員會保留資格。',
+    publicOnly: '若要開放訪客申請，請在「更多操作」的「基本資料」將項目設為公開。', churchHint: '選擇教會後，可將申請對象限於該教會的有效會員。',
+    searching: '正在搜尋會員…', allSelected: '搜尋到的會員都已加入。', retry: '重新搜尋',
+    count: (n: number) => `${n} 人`, added: (name: string) => `已加入 ${name}`, removed: (name: string) => `已移除 ${name}`,
+  },
+  'zh-Hans': {
+    addMember: '添加会员', close: '收起搜索', empty: '尚未添加会员。', emptyIndividual: '此项目尚未单独指定会员。',
+    noRoster: '此项目尚未应用共用名单。', manageRosters: '管理共用名单',
+    inherited: '名单内的会员具有指定会员资格。移除单独指定后，仍在共用名单内的会员会保留资格。',
+    publicOnly: '要允许访客申请，请在“更多操作”的“基本资料”中将项目设为公开。', churchHint: '选择教会后，可将申请对象限于该教会的有效会员。',
+    searching: '正在搜索会员…', allSelected: '搜索到的会员均已添加。', retry: '重新搜索',
+    count: (n: number) => `${n} 人`, added: (name: string) => `已添加 ${name}`, removed: (name: string) => `已移除 ${name}`,
+  },
+  en: {
+    addMember: 'Add member', close: 'Close search', empty: 'No members added yet.', emptyIndividual: 'No members designated individually for this item.',
+    noRoster: 'No shared rosters apply to this item.', manageRosters: 'Manage shared rosters',
+    inherited: 'Members on linked rosters qualify as designated members. Removing an individual designation preserves eligibility through any linked roster.',
+    publicOnly: 'To allow visitor bookings, open Resource details under More actions and make this item public.', churchHint: 'Select a church to make its active members an audience option.',
+    searching: 'Searching for members…', allSelected: 'All matching members have already been added.', retry: 'Retry search',
+    count: (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`, added: (name: string) => `Added ${name}`, removed: (name: string) => `Removed ${name}`,
+  },
+  ja: {
+    addMember: '会員を追加', close: '検索を閉じる', empty: '会員はまだ追加されていません。', emptyIndividual: 'この項目に個別指定された会員はいません。',
+    noRoster: 'この項目に適用される共通名簿はありません。', manageRosters: '共通名簿を管理',
+    inherited: '関連付けた名簿の会員は指定会員に含まれます。個別指定を解除しても、名簿に登録されていれば資格は保持されます。',
+    publicOnly: '訪問者の予約を受け付けるには、「その他の操作」の「基本情報」でこの項目を公開してください。', churchHint: '教会を選択すると、その教会の有効会員を予約対象に指定できます。',
+    searching: '会員を検索中…', allSelected: '該当する会員はすべて追加済みです。', retry: '再検索',
+    count: (n: number) => `${n}人`, added: (name: string) => `${name}を追加しました`, removed: (name: string) => `${name}を削除しました`,
+  },
+  ko: {
+    addMember: '회원 추가', close: '검색 닫기', empty: '아직 추가한 회원이 없습니다.', emptyIndividual: '이 항목에 개별 지정된 회원이 없습니다.',
+    noRoster: '이 항목에 적용되는 공용 명단이 없습니다.', manageRosters: '공용 명단 관리',
+    inherited: '연결된 명단의 회원은 지정 회원에 포함됩니다. 개별 지정을 해제해도 공용 명단에 포함된 회원은 자격을 유지합니다.',
+    publicOnly: '방문자 예약을 허용하려면 ‘추가 작업’의 ‘기본 정보’에서 이 항목을 공개하세요.', churchHint: '교회를 선택하면 해당 교회의 유효 회원을 신청 대상으로 지정할 수 있습니다.',
+    searching: '회원 검색 중…', allSelected: '검색된 회원이 모두 추가되어 있습니다.', retry: '다시 검색',
+    count: (n: number) => `${n}명`, added: (name: string) => `${name} 회원을 추가했습니다`, removed: (name: string) => `${name} 회원을 제외했습니다`,
+  },
+} as const

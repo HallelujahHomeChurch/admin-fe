@@ -35,6 +35,6 @@ it('keeps successful counts visible when another fails, and retries only that co
   for (const load of [listBulletins, listUsers, listRoles]) expect(load).toHaveBeenCalledTimes(1)
 
   const shortcuts = screen.getByRole('navigation', { name: 'Common tasks' })
-  expect(within(shortcuts).getByRole('link', { name: 'Booking requests' })).toHaveAttribute('href', '/operations/reservations')
-  expect(within(shortcuts).queryByRole('link', { name: 'Venues and vehicles' })).not.toBeInTheDocument()
+  expect(within(shortcuts).getByRole('link', { name: 'Venues and vehicles' })).toHaveAttribute('href', '/operations/resources/reservations')
+  expect(within(shortcuts).getAllByRole('link')).toHaveLength(1)
 })

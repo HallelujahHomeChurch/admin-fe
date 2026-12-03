@@ -1,8 +1,9 @@
+import { resourceListPath, resourceWorkspaceEntry } from '../pages/operations/resource-routes'
 import { resourceLabels } from '../pages/operations/resource-labels'
 import { rosterLabels } from '../pages/operations/booking-roster-labels'
 import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, Building2, CalendarCheck, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
+import { BookOpen, Building2, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
@@ -40,7 +41,6 @@ const navGroups = [
   { label: 'operationsManagement', collapsible: true, items: [
     { to: '/operations/meetings', label: 'meetings', icon: CalendarClock, capability: routeCapabilities['/operations/meetings'] },
     { to: '/operations/resources', label: 'resources', icon: Warehouse, capability: routeCapabilities['/operations/resources'] },
-    { to: '/operations/reservations', label: 'reservations', icon: CalendarCheck, capability: routeCapabilities['/operations/reservations'] },
     { to: '/line-harness', label: 'lineHarness', icon: FolderCog, capability: routeCapabilities['/line-harness'] },
     { to: '/donations/sandbox', label: 'donationSandbox', icon: ShieldCheck, capability: routeCapabilities['/donations/sandbox'], feature: 'donationSandbox' },
   ] },
@@ -216,10 +216,22 @@ function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', o
   const { messages } = useLocale()
   const location = useLocation()
   const { locale } = useLocale()
+  const hasNavigationId = (path: string) => Boolean(navigation && Object.values(navigation.sources).some(source => source.ids.includes(path)))
+  const workspaceEntry = resourceWorkspaceEntry(path =>
+    navigation ? hasNavigationId(path) : hasCapability(profile, routeCapabilities[path], operationsAccess))
   const groups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => item.to === '/data-requests' ? correctionEnabled && correctionEligible && (!navigation || navigation.sources.account?.ids.includes(item.to) === true) : (navigation ? Object.values(navigation.sources).some(source => source.ids.includes(item.to)) : (!('globalOnly' in item) || !item.globalOnly || hasPermission(profile, '*')) && (!('capability' in item) || hasCapability(profile, item.capability, operationsAccess))) && (!('feature' in item) || donationSandboxEnabled)),
+      items: group.items.filter(item => {
+        if (item.to === resourceListPath) return Boolean(workspaceEntry)
+        if (item.to === '/data-requests') {
+          return correctionEnabled && correctionEligible && (!navigation || navigation.sources.account?.ids.includes(item.to))
+        }
+        if ('feature' in item && !donationSandboxEnabled) return false
+        if (navigation) return hasNavigationId(item.to)
+        if ('globalOnly' in item) return hasPermission(profile, '*')
+        return hasCapability(profile, item.capability, operationsAccess)
+      }),
     }))
     .filter((group) => group.items.length > 0)
 
@@ -236,7 +248,7 @@ function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', o
           <Link key={item.to} to={item.to} className={mediaWorkspaceActive ? 'active' : undefined}
             aria-current={mediaWorkspaceActive ? 'page' : undefined} onClick={onNavigate}>{content}</Link>
         ) : (
-          <NavLink key={item.to} to={item.to} end={item.to === '/' || item.to === '/memberships'} onClick={onNavigate}>{content}</NavLink>
+          <NavLink key={item.to} to={item.to === resourceListPath ? workspaceEntry ?? resourceListPath : item.to} end={item.to === '/' || item.to === '/memberships'} onClick={onNavigate}>{content}</NavLink>
         )
       })}
     </div>

@@ -1,0 +1,131 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { today } from '@internationalized/date'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAuth } from '../../auth/auth-context'
+import { MockCmsApi } from '../../lib/mock-cms-api'
+import type { ResourceScheduleItem } from '../../lib/operations-api'
+import { deferred } from '../../test/deferred'
+import { ResourceSchedule } from './ResourceSchedule'
+
+vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: { loading: 'Loading', retry: 'Retry', previous: 'Previous', next: 'Next' } }) }))
+
+const api = { listResourceSchedule: vi.fn(), listMeetings: vi.fn(), listResourceReservations: vi.fn() }
+const meeting: ResourceScheduleItem = { kind: 'meeting', startsAt: '2028-02-02T00:30:00Z', endsAt: '2028-02-02T01:30:00Z', sourceId: 'meeting/1', recurring: true, occurrenceDate: '2028-02-02' }
+const booking: ResourceScheduleItem = { ...meeting, kind: 'reservation', sourceId: 'booking/2', recurring: false }
+
+function authorize(permissions: string[], roles: string[] = [], actor = 'actor') {
+  vi.mocked(useAuth).mockReturnValue({ profile: { id: actor, permissions }, operationsApi: api,
+    operationsAccess: { status: 'available', snapshot: { version: '1', orgRoles: roles.map(role => ({ role })) } } } as never)
+}
+
+function renderSchedule() {
+  return render(<ResourceSchedule id="room" date="2028-02-02" />, { wrapper: MemoryRouter })
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  authorize(['operations:resources:read'])
+  api.listResourceSchedule.mockResolvedValue({ items: [] })
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+it('names scoped sources in one read per kind and only links records returned by the authorized list', async () => {
+  authorize([], ['meeting_manager', 'reservation_approver'])
+  api.listResourceSchedule.mockResolvedValue({ items: [meeting, { ...meeting, sourceId: 'missing' }, booking, { ...booking, sourceId: 'wrong-room' }] })
+  api.listMeetings.mockResolvedValue([{ id: meeting.sourceId, name: 'Choir rehearsal' }])
+  api.listResourceReservations.mockResolvedValue([
+    { id: booking.sourceId, resourceId: 'room', purpose: 'Youth service' },
+    { id: 'wrong-room', resourceId: 'hall', purpose: 'Private class' },
+  ])
+  renderSchedule()
+  const entry = await screen.findByRole('link', { name: 'Choir rehearsal' })
+  expect(entry).toHaveAttribute('href', '/operations/meetings/meeting%2F1?date=2028-02-02')
+  const event = within(entry.closest('li')!)
+  expect(event.getByText('08:30 – 09:30')).toBeVisible()
+  expect(event.getByText('Meeting')).toBeVisible()
+  expect(event.getByText('Weekly')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Youth service' })).toHaveAttribute('href', '/operations/resources/reservations/booking%2F2')
+  expect(screen.getAllByText('Occupied')).toHaveLength(2)
+  expect(screen.queryByText('Private class')).toBeNull()
+  expect(api.listMeetings).toHaveBeenCalledTimes(1)
+  expect(api.listResourceReservations).toHaveBeenCalledTimes(1)
+  expect(api.listResourceReservations).toHaveBeenCalledWith({ resourceId: 'room', status: 'approved', signal: expect.any(AbortSignal) })
+})
+
+it('retains occupied times without reading or disclosing inaccessible and redacted sources', async () => {
+  authorize(['operations:meetings:read'])
+  api.listResourceSchedule.mockResolvedValue({ items: [{ ...meeting, sourceId: undefined }, booking] })
+  renderSchedule()
+  expect(await screen.findAllByText('Occupied')).toHaveLength(2)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(screen.queryByText('Weekly')).toBeNull()
+  expect(api.listMeetings).not.toHaveBeenCalled()
+  expect(api.listResourceReservations).not.toHaveBeenCalled()
+})
+
+it('shows the other source and correctly splits an overnight period when one lookup fails', async () => {
+  authorize(['operations:meetings:read', 'operations:reservations:read'])
+  api.listResourceSchedule.mockResolvedValue({ items: [meeting, { ...booking, startsAt: '2028-02-02T15:30:00Z', endsAt: '2028-02-02T17:00:00Z' }] })
+  api.listMeetings.mockRejectedValue(new Error('forbidden'))
+  api.listResourceReservations.mockResolvedValue([{ id: booking.sourceId, resourceId: 'room', purpose: 'Overnight' }])
+  renderSchedule()
+  expect(await screen.findAllByRole('link', { name: 'Overnight' })).toHaveLength(2)
+  expect(screen.getByText('Occupied')).toBeVisible()
+  expect(screen.getByText('23:30 – 24:00')).toBeVisible()
+  expect(screen.getByText('00:00 – 01:00')).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('discards in-flight source names following an account change', async () => {
+  authorize(['operations:meetings:read'])
+  const pending = deferred<{ id: string; name: string }[]>()
+  api.listResourceSchedule.mockResolvedValue({ items: [meeting] })
+  api.listMeetings.mockReturnValue(pending.promise)
+  const { rerender } = renderSchedule()
+  await waitFor(() => expect(api.listMeetings).toHaveBeenCalledTimes(1))
+  authorize(['operations:resources:read'], [], 'other')
+  rerender(<ResourceSchedule id="room" date="2028-02-02" />)
+  await act(async () => pending.resolve([{ id: 'meeting/1', name: 'Former account' }]))
+  expect(await screen.findByText('Occupied')).toBeVisible()
+  expect(screen.queryByText('Former account')).toBeNull()
+  expect(api.listMeetings.mock.calls[0][0].signal.aborted).toBe(true)
+})
+
+it('navigates whole weeks on desktop and retries a failed schedule', async () => {
+  api.listResourceSchedule.mockRejectedValueOnce(new Error('offline'))
+  renderSchedule()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this schedule.')
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findAllByRole('heading', { level: 3 })).toHaveLength(7)
+  await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-05T16:00:00.000Z', '2028-02-12T16:00:00.000Z', expect.any(AbortSignal))
+  await userEvent.click(screen.getByRole('button', { name: 'Previous week' }))
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-01-29T16:00:00.000Z', '2028-02-05T16:00:00.000Z', expect.any(AbortSignal))
+})
+
+it('shows the linked Taipei day on mobile and navigates by day including Today', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  renderSchedule()
+  expect(await screen.findAllByRole('heading', { level: 3 })).toHaveLength(1)
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-01T16:00:00.000Z', '2028-02-02T16:00:00.000Z', expect.any(AbortSignal))
+  await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-02T16:00:00.000Z', '2028-02-03T16:00:00.000Z', expect.any(AbortSignal))
+  await userEvent.click(screen.getByRole('button', { name: 'Today' }))
+  const current = today('Asia/Taipei')
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', current.toDate('Asia/Taipei').toISOString(), current.add({ days: 1 }).toDate('Asia/Taipei').toISOString(), expect.any(AbortSignal))
+})
+
+it('shows the mock Operations meeting and booking titles through the same schedule interface', async () => {
+  const operationsApi = new MockCmsApi()
+  authorize(['operations:meetings:read', 'operations:reservations:read'])
+  const auth = vi.mocked(useAuth).getMockImplementation()!()
+  vi.mocked(useAuth).mockReturnValue({ ...auth, operationsApi })
+  const { rerender } = render(<ResourceSchedule id="venue-classroom" date="2028-02-02" />, { wrapper: MemoryRouter })
+  expect(await screen.findByRole('link', { name: '主日聚會' })).toHaveAttribute('href', '/operations/meetings/meeting-sunday?date=2028-01-30')
+  rerender(<ResourceSchedule key="vehicle-demo" id="vehicle-demo" />)
+  const [bookingLink] = await screen.findAllByRole('link', { name: '探訪接送' })
+  expect(bookingLink).toHaveAttribute('href', '/operations/resources/reservations/demo-vehicle-return')
+})

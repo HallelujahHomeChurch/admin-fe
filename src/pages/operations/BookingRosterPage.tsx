@@ -147,7 +147,8 @@ function BookingRosterWorkspace({ rosterId, savedListKey, onSave }: { rosterId?:
   const resourceName = (id: string) => eligible.has(id) ? resources.get(id) ?? id : `${resources.get(id) ?? id} (${t.paused})`
   const paused = original?.resourceIds.some(id => !eligible.has(id))
   const unavailable = busy || feedback === 'stale' || feedback === 'loading' || feedback === 'reloadFailed' || feedback === 'conflict'
-  const removed = original?.members.filter(member => !memberIds.includes(member.id)) ?? []
+  const originalNames = new Map(original?.members.map(member => [member.id, member.displayName]))
+  const removed = original?.memberIds.filter(id => !memberIds.includes(id)).map(id => originalNames.get(id)?.trim() || id) ?? []
   const detached = original?.resources.filter(item => !draft.resourceIds.includes(item.id)) ?? []
   const names = (values: string[]) => values.length ? <ul>{values.map((value, index) => <li key={index}>{value}</li>)}</ul> : <p>{t.none}</p>
 
@@ -196,7 +197,7 @@ function BookingRosterWorkspace({ rosterId, savedListKey, onSave }: { rosterId?:
       <div className="operations-form-grid">
         <section><h3>{t.members}</h3>{names(draft.members.map(member => member.displayName || member.id))}</section>
         <section><h3>{t.resources}</h3>{names(draft.resourceIds.map(resourceName))}</section>
-        {!!removed.length && <section><h3>{t.removed}</h3>{names(removed.map(member => member.displayName || member.id))}</section>}
+        {!!removed.length && <section><h3>{t.removed}</h3>{names(removed)}</section>}
         {!!detached.length && <section><h3>{t.detached}</h3>{names(detached.map(item => item.name))}</section>}
       </div>
     </section>}

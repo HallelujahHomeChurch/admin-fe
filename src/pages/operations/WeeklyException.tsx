@@ -1,4 +1,4 @@
-import { Button } from '@hallelujahhomechurch/ui'
+import { Button, DatePicker } from '@hallelujahhomechurch/ui'
 import { useEffect, useId, useRef, useState } from 'react'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 
@@ -20,11 +20,11 @@ type Props = { block: ResourceMaintenanceBlock; disabled: boolean; onUpdate: (ne
 
 export function WeeklyException({ block, disabled, onUpdate }: Props) {
   const { operationsApi } = useAuth()
-  const { locale } = useLocale()
+  const { locale, messages } = useLocale()
   const labels = copy[locale]
   const [date, setDate] = useState(() => nextClosedDate(block, new Date()))
   const [feedback, setFeedback] = useState<OperationFeedback | 'invalidDate' | null>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const dateGroup = useRef<HTMLDivElement>(null)
   const active = useRef(false)
   const mounted = useRef(false)
   const hint = useId()
@@ -33,13 +33,13 @@ export function WeeklyException({ block, disabled, onUpdate }: Props) {
   const needsReload = feedback === 'stale' || feedback === 'conflict' || feedback === 'reloadFailed'
   async function apply(reload: boolean) {
     if (active.current || disabled || (!reload && needsReload)) return
-    const selectedDate = input.current?.value ?? date
+    const selectedDate = date
     if (!reload) {
       setDate(selectedDate)
       const start = selectedDate && occurrenceStart(block.startsAt, selectedDate)
       if (!start || start.getTime() <= Date.now() || block.excludedDates?.includes(selectedDate)) {
         setFeedback('invalidDate')
-        input.current?.focus()
+        dateGroup.current?.querySelector<HTMLElement>('[role="spinbutton"]')?.focus()
         return
       }
     }
@@ -68,11 +68,12 @@ export function WeeklyException({ block, disabled, onUpdate }: Props) {
     {block.status === 'active' && <details><summary>{labels.open}</summary>
       <form aria-label={`${labels.open} · ${block.reason}`} onSubmit={event => { event.preventDefault(); void apply(false) }}>
         <p id={hint}>{labels.hint}</p>
-        <label className="operations-field">{labels.date}
-          <input ref={input} name="date" type="date" required step={7} min={taipeiDate(new Date(block.startsAt)).toString()}
-            disabled={disabled || busy || needsReload} value={date} aria-describedby={hint} aria-invalid={feedback === 'invalidDate' || undefined}
-            onInput={event => { setDate(event.currentTarget.value); setFeedback(null) }}/>
-        </label>
+        <div ref={dateGroup} aria-describedby={hint}>
+          <DatePicker label={labels.date} isRequired minValue={taipeiDate(new Date(block.startsAt)).toString()}
+            labels={{ calendar: labels.date, previous: messages.previous, next: messages.next }}
+            isDisabled={disabled || busy || needsReload} value={date || null}
+            onChange={value => { setDate(value ?? ''); setFeedback(null) }} />
+        </div>
         <Button type="submit" size="sm" isDisabled={disabled || busy || needsReload || block.excludedDates?.includes(date)}>{labels.submit}</Button>
         {feedback === 'invalidDate' ? <span role="alert">{labels.invalid}</span>
           : <OperationNotice state={feedback} onReload={() => void apply(true)} reloadConflict/>}

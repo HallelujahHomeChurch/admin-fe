@@ -1,0 +1,25 @@
+.cms-list-page.operations-resource-list {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.cms-list-page.operations-resource-list:has(> .error-notice) {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+.resource-workspace-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  border-bottom: 1px solid var(--color-line);
+}
+.resource-workspace-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border-bottom: 2px solid transparent;
+  color: var(--color-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+.resource-workspace-nav a[aria-current="page"] {
+  border-bottom-color: currentColor;
+  color: var(--color-ink);
+}

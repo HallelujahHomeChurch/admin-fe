@@ -1,81 +1,173 @@
 import { Button, DatePicker } from '@hallelujahhomechurch/ui'
-import { CalendarDays, CarFront, Clock, Wrench } from 'lucide-react'
-import { parseDate } from '@internationalized/date'
+import { getDayOfWeek, parseDate, today } from '@internationalized/date'
+import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Clock, Ticket, Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useAuth } from '../../auth/auth-context'
-import { instantToWallTime, wallTimeToISOString } from '../../lib/schedule-time'
-import type { ResourceScheduleItem } from '../../lib/operations-api'
+import { useAuth, type OperationsApiClient } from '../../auth/auth-context'
+import { hasCapability, routeCapabilities } from '../../lib/access-control'
+import type { ResourceMaintenanceBlock, ResourceScheduleItem } from '../../lib/operations-api'
+import { instantToWallTime } from '../../lib/schedule-time'
 import { useLocale } from '../../preferences/locale-context'
 import { bookingDetailCopy } from './booking-detail-copy'
 import { maintenanceLabels } from './maintenance-schedule'
+import { reservationDetailPath, reservationListPath } from './resource-routes'
+import { resourceScheduleLabels } from './resource-schedule-labels'
 import './booking-schedule.css'
 
 const zone = 'Asia/Taipei'
-function shiftDate(value: string, days: number) {
-  const date = new Date(value + 'T00:00:00Z')
-  date.setUTCDate(date.getUTCDate() + days)
-  return date.toISOString().slice(0,10)
-}
-function narrow() { return window.matchMedia?.('(max-width: 700px)').matches ?? false }
-const icons = {meeting: CalendarDays, reservation: CarFront, maintenance: Wrench}
+const mobileQuery = '(max-width: 700px)'
+const sourceIcons = { meeting: CalendarDays, reservation: Ticket, maintenance: Wrench }
 
-export function ResourceSchedule({id, date, onMaintenance}: {id: string; date?: string; onMaintenance?: (id: string) => void}) {
-  const {operationsApi} = useAuth()
-  const {locale, messages} = useLocale()
+type ScheduleProps = {
+  id: string
+  date?: string
+  onMaintenance?: (id: string) => void
+  maintenanceBlocks?: readonly ResourceMaintenanceBlock[]
+  refreshKey?: number
+}
+
+function initialDate(date?: string) {
+  if (date) {
+    try { return parseDate(date) } catch { /* Invalid bookmarked dates open today. */ }
+  }
+  return today(zone)
+}
+
+export function ResourceSchedule({ id, date, onMaintenance, maintenanceBlocks, refreshKey = 0 }: ScheduleProps) {
+  const { profile, operationsAccess } = useAuth()
+  const { locale, messages } = useLocale()
   const t = bookingDetailCopy[locale]
-  const labels = maintenanceLabels[locale]
-  const [selected, setSelected] = useState(() => {
-    if (date) { try { return parseDate(date).toString() } catch { /* Fall back to today for invalid links. */ } }
-    return instantToWallTime(new Date().toISOString(), zone).date
-  })
-  const [mobile, setMobile] = useState(narrow)
-  const [items, setItems] = useState<ResourceScheduleItem[] | null>(null)
-  const [failed, setFailed] = useState(false)
+  const labels = resourceScheduleLabels[locale]
+  const [selected, setSelected] = useState(() => initialDate(date))
+  const [mobile, setMobile] = useState(() => window.matchMedia?.(mobileQuery).matches ?? false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    const media = window.matchMedia?.('(max-width: 700px)')
-    const change = () => setMobile(narrow())
+    const media = window.matchMedia?.(mobileQuery)
+    const change = (event: MediaQueryListEvent) => setMobile(event.matches)
     media?.addEventListener?.('change', change)
     return () => media?.removeEventListener?.('change', change)
   }, [])
   const days = mobile ? 1 : 7
-  const first = mobile ? selected : shiftDate(selected,-new Date(selected + 'T00:00:00Z').getUTCDay())
+  const first = mobile ? selected : selected.subtract({ days: getDayOfWeek(selected, 'en-US') })
+  const format = new Intl.DateTimeFormat(locale, { timeZone: zone, year: 'numeric', month: 'short', day: 'numeric', weekday: mobile ? 'long' : undefined })
+  const range = mobile ? format.format(first.toDate(zone)) : format.formatRange(first.toDate(zone), first.add({ days: 6 }).toDate(zone))
+  const prev = mobile ? labels.previousDay : labels.previousWeek
+  const next = mobile ? labels.nextDay : labels.nextWeek
+  const canReadMeetings = hasCapability(profile, routeCapabilities['/operations/meetings'], operationsAccess)
+  const canReadBookings = hasCapability(profile, routeCapabilities[reservationListPath], operationsAccess)
+  const scopeVersion = operationsAccess?.status === 'available' ? operationsAccess.snapshot.version : ''
+
+  return <section className="booking-schedule" aria-label={t.schedule}>
+    <div className="booking-schedule-toolbar">
+      <div className="booking-schedule-range">
+        <p aria-live="polite">{range}</p>
+        <span><Clock size={14} aria-hidden="true" /> {maintenanceLabels[locale].zone}</span>
+      </div>
+      <div className="booking-schedule-controls">
+        <div className="booking-schedule-nav">
+          <Button size="sm" variant="outline" aria-label={prev} onPress={() => setSelected(selected.subtract({ days }))}><ChevronLeft size={17} aria-hidden="true" /></Button>
+          <Button size="sm" variant="outline" onPress={() => setSelected(today(zone))}>{labels.today}</Button>
+          <Button size="sm" variant="outline" aria-label={next} onPress={() => setSelected(selected.add({ days }))}><ChevronRight size={17} aria-hidden="true" /></Button>
+        </div>
+        <DatePicker label={t.date} value={selected.toString()} onChange={value => value && setSelected(parseDate(value))}
+          labels={{ calendar: t.date, previous: messages.previous, next: messages.next }} />
+      </div>
+    </div>
+    <ScheduleDays key={JSON.stringify([id, profile?.id, scopeVersion, canReadMeetings, canReadBookings, first.toString(), days, refreshKey, attempt])}
+      id={id} firstDate={first.toString()} days={days} selected={selected.toString()} onMaintenance={onMaintenance} maintenanceBlocks={maintenanceBlocks}
+      canReadMeetings={canReadMeetings} canReadBookings={canReadBookings} retry={() => setAttempt(current => current + 1)} />
+  </section>
+}
+
+type DayProps = Pick<ScheduleProps, 'id' | 'onMaintenance' | 'maintenanceBlocks'> & {
+  firstDate: string; days: number; selected: string; canReadMeetings: boolean; canReadBookings: boolean; retry: () => void
+}
+
+type SourceNames = Partial<Record<ResourceScheduleItem['kind'], Map<string, string>>>
+
+async function loadSourceNames(api: OperationsApiClient, id: string, items: ResourceScheduleItem[], canReadMeetings: boolean, canReadBookings: boolean, signal: AbortSignal) {
+  const needs = (kind: ResourceScheduleItem['kind']) => items.some(item => item.kind === kind && item.sourceId)
+  const [meetings, bookings] = await Promise.allSettled([
+    canReadMeetings && needs('meeting') ? api.listMeetings({ signal }) : [],
+    canReadBookings && needs('reservation') ? api.listResourceReservations({ resourceId: id, status: 'approved', signal }) : [],
+  ])
+  const meetingNames = new Map(meetings.status === 'fulfilled' ? meetings.value.map(item => [item.id, item.name]) : [])
+  const bookingNames = new Map(bookings.status === 'fulfilled' ? bookings.value.filter(item => item.resourceId === id).map(item => [item.id, item.purpose]) : [])
+  return { meeting: meetingNames, reservation: bookingNames }
+}
+
+function ScheduleDays({ id, firstDate, days, selected, onMaintenance, maintenanceBlocks, canReadMeetings, canReadBookings, retry }: DayProps) {
+  const { operationsApi } = useAuth()
+  const { locale, messages } = useLocale()
+  const labels = resourceScheduleLabels[locale]
+  const [items, setItems] = useState<ResourceScheduleItem[] | null>(null)
+  const [names, setNames] = useState<SourceNames>({})
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    setItems(null); setFailed(false)
-    const from = wallTimeToISOString(first, '00:00', zone)
-    const to = wallTimeToISOString(shiftDate(first, days), '00:00', zone)
-    void operationsApi.listResourceSchedule(id,from,to,controller.signal).then(result => {
-      if (!controller.signal.aborted) setItems(result.items)
-    }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    const { signal } = controller
+    async function load() {
+      const first = parseDate(firstDate)
+      const from = first.toDate(zone).toISOString()
+      const to = first.add({ days }).toDate(zone).toISOString()
+      const result = await operationsApi.listResourceSchedule(id, from, to, signal)
+      if (signal.aborted) return
+      const sorted = [...result.items].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+      setItems(sorted)
+      const named = await loadSourceNames(operationsApi, id, sorted, canReadMeetings, canReadBookings, signal)
+      if (!signal.aborted) setNames(named)
+    }
+    void load().catch(() => { if (!signal.aborted) setFailed(true) })
     return () => controller.abort()
-  }, [operationsApi,id,first,days,attempt])
-  const clock = (value: string) => instantToWallTime(value, zone).time
-  return <section className="booking-schedule" aria-label={t.schedule}>
-    <div className="booking-schedule-toolbar"><Button size="sm" variant="outline" onPress={() => setSelected(shiftDate(selected,-days))}>{messages.previous}</Button>
-      <DatePicker label={t.date} value={selected} onChange={date => date && setSelected(date)} labels={{calendar:t.date, previous:messages.previous, next:messages.next}}/>
-      <Button size="sm" variant="outline" onPress={() => setSelected(shiftDate(selected,days))}>{messages.next}</Button></div>
-    <p><Clock size={14} aria-hidden="true"/> {labels.zone}</p>
-    {failed ? <p role="alert">{messages.loadMeetingError} <Button size="sm" variant="outline" onPress={() => setAttempt(attempt+1)}>{messages.reloadMeeting}</Button></p>
-      : !items ? <p role="status">{messages.loading}</p> : <div className="booking-schedule-days">
-        {Array.from({length: days}, (_, offset) => {
-          const day = shiftDate(first, offset)
-          const start = wallTimeToISOString(day,'00:00',zone)
-          const end = wallTimeToISOString(shiftDate(day,1),'00:00',zone)
-          const entries = items.filter(item => Date.parse(item.startsAt) < Date.parse(end) && Date.parse(item.endsAt) > Date.parse(start))
-            .sort((a,b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
-          return <section key={day}><h3>{new Date(start).toLocaleDateString(locale, {timeZone:zone,weekday:'short', month:'numeric',day:'numeric'})}</h3>
-            {entries.length ? <ul>{entries.map((item,index) => {
-              const Icon = icons[item.kind]
-              const title = !item.sourceId ? t.occupied : <><Icon size={15} aria-hidden="true"/> {t[item.kind]} · {item.recurring ? labels.weekly : labels.once}</>
-              const path = item.sourceId && (item.kind === 'meeting' ? '/operations/meetings/' + encodeURIComponent(item.sourceId) + (item.occurrenceDate ? '?date=' + encodeURIComponent(item.occurrenceDate) : '')
-                : item.kind === 'reservation' ? '/operations/reservations?id=' + encodeURIComponent(item.sourceId) : '')
-              return <li key={index}><time>{Date.parse(item.startsAt) < Date.parse(start) ? '00:00' : clock(item.startsAt)} – {Date.parse(item.endsAt) >= Date.parse(end) ? '24:00' : clock(item.endsAt)}</time>
-                {path ? <Link to={path}>{title}</Link> : item.kind === 'maintenance' && item.sourceId && onMaintenance ? <button type="button" onClick={() => onMaintenance(item.sourceId!)}>{title}</button> : <span>{title}</span>}</li>
-            })}</ul> : <p>{t.none}</p>}
-          </section>
-        })}
-      </div>}
-  </section>
+  }, [operationsApi, id, firstDate, days, canReadMeetings, canReadBookings])
+
+  if (failed) return <p role="alert">{labels.failed} <Button size="sm" variant="outline" onPress={retry}>{messages.retry}</Button></p>
+  if (!items) return <p role="status">{messages.loading}</p>
+  const reasons = new Map(maintenanceBlocks?.filter(block => block.resourceId === id).map(block => [block.id, block.reason]))
+  const first = parseDate(firstDate)
+  const formatDay = new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'short', month: 'numeric', day: 'numeric' })
+  return <div className="booking-schedule-days">
+    {Array.from({ length: days }, (_, offset) => {
+      const day = first.add({ days: offset })
+      const start = day.toDate(zone).valueOf()
+      const end = day.add({ days: 1 }).toDate(zone).valueOf()
+      const entries = items.filter(item => Date.parse(item.startsAt) < end && Date.parse(item.endsAt) > start)
+      return <section className="booking-schedule-day" key={day.toString()} data-empty={!entries.length} data-selected={day.toString() === selected}>
+        <h3><time dateTime={day.toString()}>{formatDay.format(start)}</time></h3>
+        {entries.length ? <ul>{entries.map((item, index) => <ScheduleEvent key={`${item.startsAt}-${item.sourceId ?? item.kind}-${index}`} item={item}
+          start={start} end={end} name={item.sourceId && names[item.kind]?.get(item.sourceId)?.trim()}
+          reason={item.sourceId && reasons.get(item.sourceId)} onMaintenance={onMaintenance} />)}</ul>
+          : <p>{labels.empty}</p>}
+      </section>
+    })}
+  </div>
+}
+
+function ScheduleEvent({ item, start, end, name, reason, onMaintenance }: {
+  item: ResourceScheduleItem; start: number; end: number; name?: string; reason?: string; onMaintenance?: (id: string) => void
+}) {
+  const { locale } = useLocale()
+  const t = bookingDetailCopy[locale]
+  const sourceId = item.sourceId
+  const maintenance = item.kind === 'maintenance' && sourceId
+  const visible = Boolean(maintenance || name)
+  const title = maintenance ? reason?.trim() || t.maintenance : name || t.occupied
+  const source = sourceId && name && (item.kind === 'meeting'
+    ? `/operations/meetings/${encodeURIComponent(sourceId)}${item.occurrenceDate ? '?date=' + encodeURIComponent(item.occurrenceDate) : ''}`
+    : item.kind === 'reservation' ? reservationDetailPath(sourceId) : undefined)
+  const Icon = sourceIcons[item.kind]
+  const from = Date.parse(item.startsAt) < start ? '00:00' : instantToWallTime(item.startsAt, zone).time
+  const to = Date.parse(item.endsAt) >= end ? '24:00' : instantToWallTime(item.endsAt, zone).time
+  return <li className="booking-schedule-event" data-kind={visible ? item.kind : 'occupied'}>
+    <span className="booking-event-time">{from} – {to}</span>
+    <div className="booking-event-detail">
+      {source ? <Link className="booking-event-title" to={source}>{title}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+        : maintenance && reason !== undefined && onMaintenance ? <button type="button" className="booking-event-title" onClick={() => onMaintenance(sourceId)}>{title}<ChevronRight size={14} aria-hidden="true" /></button>
+        : <span className="booking-event-title">{title}</span>}
+      {visible && <span className="booking-event-source">
+        {title !== t[item.kind] && <span><Icon size={13} aria-hidden="true" />{t[item.kind]}</span>}
+        {item.recurring && <span>{maintenanceLabels[locale].weekly}</span>}
+      </span>}
+    </div>
+  </li>
 }

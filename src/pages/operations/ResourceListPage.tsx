@@ -7,6 +7,7 @@ import { hasPermission } from '../../lib/access-control'
 import type { OperationsResource } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
+import { ResourceWorkspaceNav } from './ResourceWorkspaceNav'
 import { rosterLabels } from './booking-roster-labels'
 import { OperationNotice } from './operation-feedback'
 import { resourceLabels } from './resource-labels'
@@ -70,7 +71,7 @@ export function ResourceListPage() {
     return { id: elementId, onClick: () => { returnFocus = { listKey: location.key, elementId } } }
   }
   return <section className="page-stack cms-list-page operations-resource-list">
-    <h1 className="sr-only">{labels.title}</h1>
+    <ResourceWorkspaceNav />
     <div className="list-toolbar resource-list-toolbar">
       <OperationNotice state={location.state?.resourceSaved ? 'saved' : null} />
       {canCreate && <div className="toolbar-actions">

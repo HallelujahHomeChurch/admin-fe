@@ -14,3 +14,29 @@
   .booking-roster-editor .editor-header-actions,
   .booking-roster-list .editor-header-actions { flex-shrink: 0; }
 }
+
+.booking-designated-sources, .booking-member-picker, .booking-member-search, .booking-roster-source,
+.booking-church-field { display: grid; min-inline-size: 0; gap: .6rem; }
+
+.booking-designated-sources { gap: 1rem; }
+.booking-roster-source { padding-inline-start: .85rem; border-inline-start: 3px solid var(--color-line-strong); }
+.booking-roster-source h3, .booking-member-header h3 { margin: 0; font-size: .95rem; line-height: 1.4; }
+.booking-roster-sources { display: flex; flex-wrap: wrap; gap: .25rem .85rem; margin: 0; padding: 0; list-style: none; }
+.booking-roster-sources li, .booking-roster-source p { overflow-wrap: anywhere; }
+.booking-member-header { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; justify-content: space-between; }
+.booking-member-count { display: inline-block; margin-inline-start: .25rem; color: var(--color-muted); font-weight: 500; font-size: .85rem; }
+.booking-member-hint { margin: 0; color: var(--color-muted); font-size: .875rem; line-height: 1.5; }
+.booking-audience-hint { display: block; margin-inline-start: 1.6rem; }
+.booking-member-picker .booking-member-list { margin: 0; gap: 0; }
+.booking-member-picker .booking-member-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: .75rem; padding-block: .5rem; border-block-end: 1px solid var(--color-line);
+}
+.booking-member-name { display: grid; gap: .15rem; overflow-wrap: anywhere; min-inline-size: 0; }
+.booking-member-name strong { font-weight: 550; }
+.booking-member-name small { color: var(--color-muted); font-size: .8rem; }
+.booking-member-picker [hidden] { display: none; }
+.booking-member-search { border: 1px solid var(--color-line); border-radius: .5rem; padding: .85rem; }
+.booking-member-search .hhc-field, .booking-member-search input { min-inline-size: 0; }
+.booking-member-error { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.booking-member-error [role="alert"] { color: var(--hhc-danger); }
