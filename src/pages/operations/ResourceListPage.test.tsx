@@ -113,6 +113,7 @@ it('confirms cancellation of a new resource and clears only its draft', async ()
   expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Draft resource')
   await userEvent.click(screen.getByRole('link', { name: 'Back' }))
   await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+  expect(await screen.findByRole('link', { name: 'Edit Sanctuary' })).toBeVisible()
   expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
 })
@@ -396,8 +397,8 @@ it('opens a filtered row in a full editor and restores the filtered list when re
   expect(await screen.findByRole('heading', { name: 'Resource details' })).toBeVisible()
   expect(screen.queryByRole('dialog')).toBeNull()
   await userEvent.click(screen.getByRole('link', { name: 'Back' }))
-  expect(router.state.location.search).toBe('?q=Sanct&sort=name&dir=desc')
   expect(await screen.findByRole('link', { name: 'Edit Sanctuary' })).toHaveFocus()
+  expect(router.state.location.search).toBe('?q=Sanct&sort=name&dir=desc')
 })
 
 it('preserves the date on a legacy conflict link and never fetches settings for an unauthorized editor URL', async () => {
