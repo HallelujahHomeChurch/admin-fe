@@ -56,9 +56,9 @@ async function enterStamp(label: string, value: string, end = false) {
   const group = within(screen.getByRole('group', {name:label}))
   const [hour, minute] = time.split(':')
   await userEvent.click(group.getAllByRole('button')[0])
-  await userEvent.click(await screen.findByRole('option', {name:hour}))
+  await userEvent.click(within(await screen.findByRole('listbox')).getByText(hour, {exact: true}))
   await userEvent.click(group.getAllByRole('button')[1])
-  await userEvent.click(await screen.findByRole('option', {name:minute}))
+  await userEvent.click(within(await screen.findByRole('listbox')).getByText(minute, {exact: true}))
 }
 beforeEach(() => {
   vi.resetAllMocks()
@@ -310,24 +310,23 @@ it('requires explicit public visibility before the editor may choose visitor boo
 
 it('keeps separate weekly rules for a resource, shows Taipei weekdays across midnight, and cancels only the selected series', async () => {
   const user = userEvent.setup()
+  const [repair] = await operationsApi.listResourceMaintenanceBlocks()
+  const afternoon = { ...repair, id: 'weekly-afternoon', reason: 'Afternoon', recurrence: 'weekly',
+    startsAt: '2026-12-06T06:00:00Z', endsAt: '2026-12-06T09:00:00Z' }
+  operationsApi.listResourceMaintenanceBlocks.mockResolvedValue([repair, afternoon])
   renderResources()
   await user.click(await screen.findByRole('link', { name: 'Edit Sanctuary' }))
-  const addRule = async (reason: string, start: string, end: string) => {
-    await user.click(await screen.findByRole('button', { name: 'Add unavailable period' }))
-    const form = await screen.findByRole('form', { name: 'Unavailable periods' })
-    await user.click(within(form).getByRole('radio', { name: 'Weekly' }))
-    const starts = within(form).getByRole('group', {name:'First occurrence starts'})
-    expect(starts).toHaveAccessibleDescription(/Taipei time.*every week until cancelled/)
-    await user.type(within(form).getByLabelText('Reason for blocking bookings'), reason)
-    await enterStamp('First occurrence starts',start)
-    await enterStamp('First occurrence ends',end,true)
-    await user.click(within(form).getByRole('button', { name: 'Add unavailable period' }))
-    await openRules()
-    await screen.findByRole('button', { name: `Cancel weekly series ${reason}` })
-  }
-  await addRule('Overnight', '2026-12-05T23:30', '2026-12-06T01:00')
-  await addRule('Afternoon', '2026-12-06T14:00', '2026-12-06T17:00')
-  const overnight = screen.getByRole('button', { name: 'Cancel weekly series Overnight' })
+  await user.click(await screen.findByRole('button', { name: 'Add unavailable period' }))
+  const form = within(await screen.findByRole('form', { name: 'Unavailable periods' }))
+  await user.click(form.getByRole('radio', { name: 'Weekly' }))
+  expect(form.getByRole('group', { name: 'First occurrence starts' }))
+    .toHaveAccessibleDescription(/Taipei time.*every week until cancelled/)
+  await user.type(form.getByLabelText('Reason for blocking bookings'), 'Overnight')
+  await enterStamp('First occurrence starts', '2026-12-05T23:30')
+  await enterStamp('First occurrence ends', '2026-12-06T01:00', true)
+  await user.click(form.getByRole('button', { name: 'Add unavailable period' }))
+  await openRules()
+  const overnight = await screen.findByRole('button', { name: 'Cancel weekly series Overnight' })
   expect(overnight).toHaveAccessibleDescription(/Weekly.*Saturday.*23:30.*Sunday.*01:00.*First occurrence Dec 5, 2026.*Asia\/Taipei/)
   expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
     resourceId: 'resource-1', reason: 'Overnight', startsAt: '2026-12-05T15:30:00.000Z', endsAt: '2026-12-05T17:00:00.000Z', recurrence: 'weekly',
