@@ -2,7 +2,7 @@
 .booking-meeting-venues > div { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
 .booking-meeting-venues > div label { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; }
 .booking-meeting-venues input[type=checkbox] { width: 1rem; height: 1rem; }
-.booking-period-summary { grid-column: 1/-1; border-inline-start: 3px solid var(--hhc-color-primary, #52735b); padding-inline-start: .85rem; }
+.booking-period-summary { grid-column: 1/-1; border-inline-start: 3px solid var(--color-primary); padding-inline-start: .85rem; }
 .booking-period-summary dt { font-weight: 600; }
 .booking-period-summary dd { margin: 0 0 .5rem; }
 .booking-schedule { display: grid; gap: 1rem; min-inline-size: 0; }

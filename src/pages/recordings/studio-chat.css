@@ -1,4 +1,4 @@
-.studio-chat { display: flex; flex-direction: column; min-width: 0; height: clamp(330px, 48dvh, 520px); background: var(--color-paper-raised); color: var(--color-ink); border: 1px solid var(--color-line); border-radius: 14px; overflow: hidden; }
+.studio-chat { display: flex; flex-direction: column; min-width: 0; height: clamp(330px, 48dvh, 520px); background: var(--color-paper-raised); color: var(--color-ink); border: 1px solid var(--admin-border, var(--color-line)); border-radius: var(--admin-radius-lg, 12px); overflow: hidden; box-shadow: var(--admin-shadow-subtle, none); }
 .studio-chat header, .studio-chat-sender { display: flex; align-items: center; gap: 8px; }
 .studio-chat header { padding: 14px 16px 8px; }
 .studio-chat header h2 { margin: 0; font-size: 1rem; }

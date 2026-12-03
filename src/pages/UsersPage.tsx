@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Pencil, Star } from 'lucide-react'
 
 import { useAuth } from '../auth/auth-context'
+import { AdminListPageLayout } from '../components/patterns'
 import type { AdminUserSummary, Role } from '../lib/api'
 import { roleLabel } from '../lib/rbac-catalog'
 import { nextSort, type SortDirection } from '../lib/table-sort'
@@ -113,33 +114,38 @@ export function UsersPage() {
   }
 
   return (
-    <section className="page-stack cms-list-page">
-      <h1 className="sr-only">{messages.users}</h1>
-
-      <div className="list-toolbar"><div className="toolbar-left">
-        <SharedSelect
-          label={messages.filterByRole}
-          items={[{ id: 'all', label: messages.allRoles }, ...roles.map((role) => ({ id: role.name, label: `${roleLabel(messages, role.name)} · ${role.name}` }))]}
-          selectedKey={roleFilter || 'all'}
-          onSelectionChange={(key) => updateSearchParams({ role: key === 'all' ? '' : key, page: 1 })}
-        />
-        <SharedSelect
-          label={messages.rowsPerPage}
-          items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))}
-          selectedKey={String(perPage)}
-          onSelectionChange={(key) => updateSearchParams({ perPage: Number(key), page: 1 })}
-        />
-      </div></div>
-
-      {message ? <p className="notice">{message}</p> : null}
-      {memberVerificationWarning ? <p className="notice">{memberVerificationWarning}</p> : null}
-      {error ? (
-        <div className="error-notice" role="alert">
-          <span>{error}</span>
-          <Button size="sm" variant="outline" onPress={() => setRetryKey((current) => current + 1)}>{messages.retry}</Button>
-        </div>
+    <AdminListPageLayout
+      title={messages.users}
+      countLabel={`${total} ${messages.users}`}
+      toolbarLeft={(
+        <>
+          <SharedSelect
+            label={messages.filterByRole}
+            items={[{ id: 'all', label: messages.allRoles }, ...roles.map((role) => ({ id: role.name, label: `${roleLabel(messages, role.name)} · ${role.name}` }))]}
+            selectedKey={roleFilter || 'all'}
+            onSelectionChange={(key) => updateSearchParams({ role: key === 'all' ? '' : key, page: 1 })}
+          />
+          <SharedSelect
+            label={messages.rowsPerPage}
+            items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))}
+            selectedKey={String(perPage)}
+            onSelectionChange={(key) => updateSearchParams({ perPage: Number(key), page: 1 })}
+          />
+        </>
+      )}
+      notices={message || memberVerificationWarning || error ? (
+        <>
+          {message ? <p className="notice">{message}</p> : null}
+          {memberVerificationWarning ? <p className="notice">{memberVerificationWarning}</p> : null}
+          {error ? (
+            <div className="error-notice" role="alert">
+              <span>{error}</span>
+              <Button size="sm" variant="outline" onPress={() => setRetryKey((current) => current + 1)}>{messages.retry}</Button>
+            </div>
+          ) : null}
+        </>
       ) : null}
-
+    >
       <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.users}`} page={page} totalPages={Math.max(1, Math.ceil(total / perPage))} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
           <table className="data-table">
             <thead>
@@ -175,7 +181,7 @@ export function UsersPage() {
             </tbody>
           </table>
       </DataTableFrame>
-    </section>
+    </AdminListPageLayout>
   )
 }
 

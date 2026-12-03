@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
+import { AdminListPageLayout } from '../../components/patterns'
 import { hasPermission } from '../../lib/access-control'
 import { canManageRoster } from '../../lib/membership-access'
 import type { ChurchMembership, ChurchUnit, MemberView } from '../../lib/operations-api'
@@ -98,20 +99,31 @@ export function MembershipListPage() {
   const canApprove = (item: ChurchMembership) => globalManage || approvalChurches.has(item.churchOrgUnitId)
   const canCancel = (item: ChurchMembership) => item.requestedBy === profile?.id && Boolean(item.requestedOrgUnitId) && canManageRoster(scoped, item.requestedOrgUnitId ?? '', units)
 
-  return <section className="page-stack cms-list-page membership-list-page">
-    <h1 className="sr-only">{labels.title}</h1>
-    <div className="list-toolbar"><MemberFeatureGrantAction />
-      {canCreate ? <Link aria-label={labels.create} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/memberships/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.create}</span></Link> : null}
-    </div>
-    {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
-    {pending.length ? <section className="operations-editor-card"><h2>{labels.pendingTitle}</h2><DataTableFrame><table className="data-table"><thead><tr>{(['member', 'email', 'church', 'status'] as const).map((key) => <SortableColumnHeader key={key} direction={pendingSort?.key === key ? pendingSort.direction : undefined} onSort={() => setPendingSort((current) => nextSort(current, key))}>{key === 'email' ? 'Email' : labels[key]}</SortableColumnHeader>)}<th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>{sortedPending.map((item) => <tr key={item.id}><td>{memberNames.get(item.memberId) ?? labels.unknownMember}</td><td>{memberEmails.get(item.memberId) ?? ''}</td><td>{churchNames.get(item.churchOrgUnitId) ?? labels.unknownChurch}</td><td><StatusBadge tone="warning">{labels.pending}</StatusBadge></td><td className="data-table-actions">{canApprove(item) ? <><AlertDialog trigger={<Button size="sm"><Check size={15} aria-hidden="true" />{labels.approve}</Button>} title={labels.approve} description={memberNames.get(item.memberId) ?? labels.unknownMember} confirmLabel={labels.approve} cancelLabel={labels.reject} onConfirm={() => decide(item, 'approve')} /><AlertDialog trigger={<Button size="sm" variant="danger"><X size={15} aria-hidden="true" />{labels.reject}</Button>} title={labels.reject} description={memberNames.get(item.memberId) ?? labels.unknownMember} confirmLabel={labels.reject} cancelLabel={labels.approve} confirmVariant="danger" onConfirm={() => decide(item, 'reject')} /></> : canCancel(item) ? <Button size="sm" variant="danger" onPress={() => void decide(item, 'cancel')}>{labels.cancel}</Button> : null}</td></tr>)}</tbody></table></DataTableFrame></section> : null}
-    <DataTableFrame className="cms-list-frame" footer={searchQuery ? <div className="table-static-footer">{members.length} {labels.count}</div> : <PaginationBar countLabel={`${members.length} ${labels.count}`} page={page} totalPages={page + Number(hasNext)} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}>
-      <table className="data-table membership-table" aria-busy={loading}><thead><tr>{(['displayName', 'email', 'church', 'status'] as const).map((key) => <SortableColumnHeader key={key} direction={memberSortKey === key ? memberSortDirection : undefined} onSort={() => changeMemberSort(key)}>{key === 'displayName' ? labels.member : key === 'email' ? 'Email' : labels[key]}</SortableColumnHeader>)}<th data-sort-excluded="detail">{labels.latestUpdate}</th><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-        {!loading && !error && members.length === 0 ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
-        {members.map((member) => { const membership = currentByMember.get(member.id); const churchStatus = member.churchStatus ?? membership?.status; const churchName = member.churchName ?? (membership ? churchNames.get(membership.churchOrgUnitId) ?? labels.unknownChurch : labels.noChurch); const memberName = member.account?.displayName || member.account?.email || labels.unknownMember; return <tr key={member.id}><td data-column-kind="primary"><strong>{memberName}</strong></td><td>{member.account?.email ?? ''}</td><td>{churchName}</td><td><StatusBadge tone={churchStatus === 'active' ? 'success' : churchStatus === 'pending' ? 'warning' : 'neutral'}>{churchStatus ? labels[churchStatus] : labels.noChurch}</StatusBadge></td><td>{member.updatedAt ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(member.updatedAt)) : '—'}</td><td className="data-table-actions"><Link aria-label={`${labels.edit} ${member.account?.email ?? memberName}`} className="table-icon-action" to={`/memberships/${member.id}`}><Pencil size={16} aria-hidden="true" /></Link></td></tr> })}
-      </tbody></table>
-    </DataTableFrame>
-  </section>
+  return (
+    <AdminListPageLayout
+      className="membership-list-page"
+      title={labels.title}
+      headerActions={(
+        <>
+          <MemberFeatureGrantAction />
+          {canCreate ? <Link aria-label={labels.create} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/memberships/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.create}</span></Link> : null}
+        </>
+      )}
+      notices={error || pending.length ? (
+        <>
+          {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
+          {pending.length ? <section className="operations-editor-card"><h2>{labels.pendingTitle}</h2><DataTableFrame><table className="data-table"><thead><tr>{(['member', 'email', 'church', 'status'] as const).map((key) => <SortableColumnHeader key={key} direction={pendingSort?.key === key ? pendingSort.direction : undefined} onSort={() => setPendingSort((current) => nextSort(current, key))}>{key === 'email' ? 'Email' : labels[key]}</SortableColumnHeader>)}<th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>{sortedPending.map((item) => <tr key={item.id}><td>{memberNames.get(item.memberId) ?? labels.unknownMember}</td><td>{memberEmails.get(item.memberId) ?? ''}</td><td>{churchNames.get(item.churchOrgUnitId) ?? labels.unknownChurch}</td><td><StatusBadge tone="warning">{labels.pending}</StatusBadge></td><td className="data-table-actions">{canApprove(item) ? <><AlertDialog trigger={<Button size="sm"><Check size={15} aria-hidden="true" />{labels.approve}</Button>} title={labels.approve} description={memberNames.get(item.memberId) ?? labels.unknownMember} confirmLabel={labels.approve} cancelLabel={labels.reject} onConfirm={() => decide(item, 'approve')} /><AlertDialog trigger={<Button size="sm" variant="danger"><X size={15} aria-hidden="true" />{labels.reject}</Button>} title={labels.reject} description={memberNames.get(item.memberId) ?? labels.unknownMember} confirmLabel={labels.reject} cancelLabel={labels.approve} confirmVariant="danger" onConfirm={() => decide(item, 'reject')} /></> : canCancel(item) ? <Button size="sm" variant="danger" onPress={() => void decide(item, 'cancel')}>{labels.cancel}</Button> : null}</td></tr>)}</tbody></table></DataTableFrame></section> : null}
+        </>
+      ) : null}
+    >
+      <DataTableFrame className="cms-list-frame" footer={searchQuery ? <div className="table-static-footer">{members.length} {labels.count}</div> : <PaginationBar countLabel={`${members.length} ${labels.count}`} page={page} totalPages={page + Number(hasNext)} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}>
+        <table className="data-table membership-table" aria-busy={loading}><thead><tr>{(['displayName', 'email', 'church', 'status'] as const).map((key) => <SortableColumnHeader key={key} direction={memberSortKey === key ? memberSortDirection : undefined} onSort={() => changeMemberSort(key)}>{key === 'displayName' ? labels.member : key === 'email' ? 'Email' : labels[key]}</SortableColumnHeader>)}<th data-sort-excluded="detail">{labels.latestUpdate}</th><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
+          {!loading && !error && members.length === 0 ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
+          {members.map((member) => { const membership = currentByMember.get(member.id); const churchStatus = member.churchStatus ?? membership?.status; const churchName = member.churchName ?? (membership ? churchNames.get(membership.churchOrgUnitId) ?? labels.unknownChurch : labels.noChurch); const memberName = member.account?.displayName || member.account?.email || labels.unknownMember; return <tr key={member.id}><td data-column-kind="primary"><strong>{memberName}</strong></td><td>{member.account?.email ?? ''}</td><td>{churchName}</td><td><StatusBadge tone={churchStatus === 'active' ? 'success' : churchStatus === 'pending' ? 'warning' : 'neutral'}>{churchStatus ? labels[churchStatus] : labels.noChurch}</StatusBadge></td><td>{member.updatedAt ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(member.updatedAt)) : '—'}</td><td className="data-table-actions"><Link aria-label={`${labels.edit} ${member.account?.email ?? memberName}`} className="table-icon-action" to={`/memberships/${member.id}`}><Pencil size={16} aria-hidden="true" /></Link></td></tr> })}
+        </tbody></table>
+      </DataTableFrame>
+    </AdminListPageLayout>
+  )
 }
 
 function uniqueBy<T>(items: T[], key: (item: T) => string) { return [...new Map(items.map((item) => [key(item), item])).values()] }

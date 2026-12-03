@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { AdminListPageLayout } from '../components/patterns'
 import { hasPermission } from '../lib/access-control'
 import type { BulletinIssue, BulletinStatus } from '../lib/cms-api'
 import { useUnsavedChanges } from '../lib/use-unsaved-changes'
@@ -174,20 +175,34 @@ export function CmsPage() {
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   return (
-    <section className="page-stack cms-list-page bulletin-list-page">
+    <>
       {dialog}
-      <h1 className="sr-only">{messages.weeklyBulletins}</h1>
-      <div className="list-toolbar"><div className="toolbar-left">
-        <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...bulletinStatuses.map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })} />
-        <Select label={messages.rowsPerPage} hideLabel items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))} selectedKey={String(pageSize)} onSelectionChange={(key) => updateSearchParams({ pageSize: Number(key), page: 1 })} />
-      </div><div className="toolbar-actions"><BulletinLearningRules onBusyChange={setLearningBusy}/>{canInvestigate ? <Button aria-label={messages.investigate} className="mobile-icon-action" variant="secondary" onPress={() => navigate('/content/bulletins/investigations')}><ScanSearch size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.investigate}</span></Button> : null}{canWrite ? <Button aria-label={messages.createIssue} className="mobile-icon-action" onPress={() => setCreateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}</div></div>
-      {error && !isCreateOpen ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
-      <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.issues}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
-        <table className="data-table" aria-busy={isLoading}><thead><tr><SortableColumnHeader direction={sort === 'issueNumber' ? direction : undefined} onSort={() => changeSort('issueNumber', 'desc')}>{messages.issueNumber}</SortableColumnHeader><SortableColumnHeader direction={sort === 'date' ? direction : undefined} onSort={() => changeSort('date', 'desc')}>{messages.date}</SortableColumnHeader><SortableColumnHeader direction={sort === 'title' ? direction : undefined} onSort={() => changeSort('title')}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort === 'languages' ? direction : undefined} onSort={() => changeSort('languages', 'desc')}>{messages.languages}</SortableColumnHeader><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updated' ? direction : undefined} onSort={() => changeSort('updated', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead><tbody>
-          {issues.map((issue) => { const title = issue.versions.find((version) => version.series === 'general' && version.locale === 'zh-Hant')?.title ?? issue.versions.find((version) => version.series === 'children' && version.locale === 'zh-Hant')?.title ?? ''; const hasLegacyEditions = issue.versions.some((version) => !isBulletinEdition(version)); const generalCount = issue.versions.filter((version) => isBulletinEdition(version) && version.series === 'general').length; const childrenCount = issue.versions.filter((version) => isBulletinEdition(version) && version.series === 'children').length; const canDelete = canWrite && !hasLegacyEditions && (issue.deletion?.allowed ?? (!issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status))); return <tr key={issue.id}><td><strong>{issue.issueNumber ?? messages.none}</strong></td><td>{issue.issueDate}</td><td data-column-kind="primary">{title}</td><td>{messages.generalBulletin} {generalCount}/3 · {messages.childrenBulletin} {childrenCount}/2{hasLegacyEditions ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}</td><td><IssueStatus status={issue.status} label={issue.publicationOutcome?.status==='preparing'?(locale==='en'?'Preparing':'製作中'):issue.publicationOutcome?.status==='needs_attention'?(locale==='en'?'Needs attention':'需要處理'):issue.publicationOutcome?.status==='published'?messages.publishedStatus:issue.publicationOutcome?.status==='withdrawn'?messages.unpublishedStatus:bulletinStatusLabel(issue.status, messages)} /></td><td>{issue.updatedAt.slice(0, 10)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteIssue(issue)} /> : null}</div></td></tr> })}
-          {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.createFirstIssue}</td></tr> : null}
-        </tbody></table>
-      </DataTableFrame>
+      <AdminListPageLayout
+        className="bulletin-list-page"
+        title={messages.weeklyBulletins}
+        countLabel={`${total} ${messages.issues}`}
+        headerActions={(
+          <>
+            <BulletinLearningRules onBusyChange={setLearningBusy}/>
+            {canInvestigate ? <Button aria-label={messages.investigate} className="mobile-icon-action" variant="secondary" onPress={() => navigate('/content/bulletins/investigations')}><ScanSearch size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.investigate}</span></Button> : null}
+            {canWrite ? <Button aria-label={messages.createIssue} className="mobile-icon-action" onPress={() => setCreateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}
+          </>
+        )}
+        toolbarLeft={(
+          <>
+            <Select label={messages.status} hideLabel items={[{ id: 'all', label: messages.allStatuses }, ...bulletinStatuses.map((value) => ({ id: value, label: bulletinStatusLabel(value, messages) }))]} selectedKey={status ?? 'all'} onSelectionChange={(key) => updateSearchParams({ status: key === 'all' ? '' : key, page: 1 })} />
+            <Select label={messages.rowsPerPage} hideLabel items={PAGE_SIZES.map((size) => ({ id: String(size), label: String(size) }))} selectedKey={String(pageSize)} onSelectionChange={(key) => updateSearchParams({ pageSize: Number(key), page: 1 })} />
+          </>
+        )}
+        notices={error && !isCreateOpen ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => setReloadKey((key) => key + 1)}>{messages.retry}</Button></div> : null}
+      >
+        <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.issues}`} page={page} totalPages={totalPages} onPageChange={(nextPage) => updateSearchParams({ page: nextPage })} labels={{ previous: messages.previous, next: messages.next }} />}>
+          <table className="data-table" aria-busy={isLoading}><thead><tr><SortableColumnHeader direction={sort === 'issueNumber' ? direction : undefined} onSort={() => changeSort('issueNumber', 'desc')}>{messages.issueNumber}</SortableColumnHeader><SortableColumnHeader direction={sort === 'date' ? direction : undefined} onSort={() => changeSort('date', 'desc')}>{messages.date}</SortableColumnHeader><SortableColumnHeader direction={sort === 'title' ? direction : undefined} onSort={() => changeSort('title')}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort === 'languages' ? direction : undefined} onSort={() => changeSort('languages', 'desc')}>{messages.languages}</SortableColumnHeader><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updated' ? direction : undefined} onSort={() => changeSort('updated', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead><tbody>
+            {issues.map((issue) => { const title = issue.versions.find((version) => version.series === 'general' && version.locale === 'zh-Hant')?.title ?? issue.versions.find((version) => version.series === 'children' && version.locale === 'zh-Hant')?.title ?? ''; const hasLegacyEditions = issue.versions.some((version) => !isBulletinEdition(version)); const generalCount = issue.versions.filter((version) => isBulletinEdition(version) && version.series === 'general').length; const childrenCount = issue.versions.filter((version) => isBulletinEdition(version) && version.series === 'children').length; const canDelete = canWrite && !hasLegacyEditions && (issue.deletion?.allowed ?? (!issue.versions.some((version) => version.status === 'published') && !isPublicationPending(issue.status))); return <tr key={issue.id}><td><strong>{issue.issueNumber ?? messages.none}</strong></td><td>{issue.issueDate}</td><td data-column-kind="primary">{title}</td><td>{messages.generalBulletin} {generalCount}/3 · {messages.childrenBulletin} {childrenCount}/2{hasLegacyEditions ? <StatusBadge tone="warning">{messages.legacyBulletinEditionsFound}</StatusBadge> : null}</td><td><IssueStatus status={issue.status} label={issue.publicationOutcome?.status==='preparing'?(locale==='en'?'Preparing':'製作中'):issue.publicationOutcome?.status==='needs_attention'?(locale==='en'?'Needs attention':'需要處理'):issue.publicationOutcome?.status==='published'?messages.publishedStatus:issue.publicationOutcome?.status==='withdrawn'?messages.unpublishedStatus:bulletinStatusLabel(issue.status, messages)} /></td><td>{issue.updatedAt.slice(0, 10)}</td><td className="data-table-actions"><div className="table-row-actions"><Link className="table-icon-action" to={`/content/bulletins/${issue.id}`} aria-label={formatMessage(messages.viewBulletin, { date: issue.issueDate })}><Pencil size={16} aria-hidden="true" /></Link>{canDelete ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={messages.deleteIssueTitle} description={messages.deleteIssueDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => deleteIssue(issue)} /> : null}</div></td></tr> })}
+            {!isLoading && issues.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.createFirstIssue}</td></tr> : null}
+          </tbody></table>
+        </DataTableFrame>
+      </AdminListPageLayout>
       <Modal isOpen={isCreateOpen} onOpenChange={(open) => { if (open) setCreateOpen(true); else closeCreate() }}>
         <Modal.Backdrop className="modal-backdrop">
           <Modal.Container className="modal-container" placement="center">
@@ -229,7 +244,7 @@ export function CmsPage() {
           </Modal.Container>
         </Modal.Backdrop>
       </Modal>
-    </section>
+    </>
   )
 }
 

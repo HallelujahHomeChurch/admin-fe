@@ -1,0 +1,33 @@
+{
+  "projectId": "15163824884326833081",
+  "title": "HHC Admin Console",
+  "screens": [
+    {
+      "screenId": "f574986bfa6f470982d3d88cc3a6a339",
+      "slug": "overview",
+      "title": "總覽 | 哈利路亞家教會管理中心",
+      "deviceType": "DESKTOP"
+    },
+    {
+      "screenId": "cba743329d5b4e4390f5f9cdd9b2f553",
+      "slug": "bulletins-list",
+      "title": "每週週報 | 哈利路亞家教會管理中心",
+      "deviceType": "DESKTOP"
+    },
+    {
+      "screenId": "567f69cd970e46cf946401efa6f0ea1c",
+      "slug": "news-editor",
+      "title": "最新消息編輯 | 哈利路亞家教會管理中心",
+      "deviceType": "DESKTOP"
+    }
+  ],
+  "designSystem": {
+    "assetId": "2a56d85a79c14c4ebe6f411b949f3873",
+    "displayName": "Warm Editorial Administration Console",
+    "primaryColor": "#AD493F",
+    "secondaryColor": "#3A7E7A",
+    "backgroundColor": "#FBF6EE",
+    "surfaceColor": "#FFFFFF",
+    "fontFamily": "PLUS_JAKARTA_SANS"
+  }
+}

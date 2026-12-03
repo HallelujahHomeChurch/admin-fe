@@ -126,10 +126,10 @@
   font-weight: 600;
 }
 .broadcast-signal-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; flex: none; }
-.broadcast-signal[data-state="live"] .broadcast-signal-dot { background: #c72b28; }
-.broadcast-signal[data-state="healthy"] .broadcast-signal-dot { background: #118754; }
+.broadcast-signal[data-state="live"] .broadcast-signal-dot { background: var(--hhc-danger, #c72b28); }
+.broadcast-signal[data-state="healthy"] .broadcast-signal-dot { background: var(--hhc-success, #118754); }
 .broadcast-signal[data-state="recovering"] .broadcast-signal-dot,
-.broadcast-signal[data-state="interrupted"] .broadcast-signal-dot { background: #a85b00; }
+.broadcast-signal[data-state="interrupted"] .broadcast-signal-dot { background: var(--hhc-warning, #a85b00); }
 .studio-member-playback { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: .875rem; color: var(--color-muted); }
 .studio-member-playback strong { color: var(--color-ink); }
 .studio-broadcast-title { margin: 0; overflow-wrap: anywhere; }
@@ -145,7 +145,7 @@
 .studio-details-form > section { min-width: 0; }
 .studio-details-form h2 { font-size: 1rem; margin: 0 0 16px; }
 .studio-description-field { display: grid; gap: 8px; font-size: .875rem; font-weight: 500; }
-.studio-description-field textarea { width: 100%; min-height: 112px; padding: 12px; box-sizing: border-box; border: 1px solid var(--color-line); border-radius: 10px; color: var(--color-ink); background: var(--color-paper-raised); font: inherit; font-weight: 400; resize: vertical; }
+.studio-description-field textarea { width: 100%; min-height: 112px; padding: 12px; box-sizing: border-box; border: 1px solid var(--admin-control-border, var(--color-line)); border-radius: var(--admin-radius-md, 8px); color: var(--color-ink); background: var(--color-paper-raised); font: inherit; font-weight: 400; resize: vertical; }
 .studio-description-field textarea:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .studio-thumbnail-field { display: grid; gap: 16px; }
 .studio-thumbnail-field .recording-cover-image { max-width: 320px; }

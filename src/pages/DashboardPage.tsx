@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { AdminPageHeader, AdminStatLinkCard } from '../components/patterns'
 import { hasCapability, routeCapabilities } from '../lib/access-control'
 import { resourceListPath, resourceWorkspaceEntry } from './operations/resource-routes'
 import { useLocale } from '../preferences/locale-context'
@@ -12,10 +13,10 @@ type CountClients = Pick<ReturnType<typeof useAuth>, 'api' | 'cmsApi'>
 type CountState = { status: 'loading' | 'failed' } | { status: 'ready'; count: number }
 
 const countCards = {
-  news: { to: '/content/news', label: 'latestNews', icon: Newspaper, read: ({ cmsApi }: CountClients, signal: AbortSignal) => cmsApi.listContent('news', { pageSize: 1, signal }).then((result) => result.meta.total) },
-  bulletins: { to: '/content/bulletins', label: 'weeklyBulletins', icon: BookOpen, read: ({ cmsApi }: CountClients, signal: AbortSignal) => cmsApi.listBulletins({ pageSize: 1, signal }).then((result) => result.meta.total) },
-  users: { to: '/users', label: 'users', icon: Users, read: ({ api }: CountClients, signal: AbortSignal) => api.listUsers({ perPage: 1, signal }).then((result) => result.total) },
-  roles: { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, read: ({ api }: CountClients, signal: AbortSignal) => api.listRoles(signal).then((result) => result.length) },
+  news: { to: '/content/news', label: 'latestNews', icon: Newspaper, tone: 'primary' as const, read: ({ cmsApi }: CountClients, signal: AbortSignal) => cmsApi.listContent('news', { pageSize: 1, signal }).then((result) => result.meta.total) },
+  bulletins: { to: '/content/bulletins', label: 'weeklyBulletins', icon: BookOpen, tone: 'teal' as const, read: ({ cmsApi }: CountClients, signal: AbortSignal) => cmsApi.listBulletins({ pageSize: 1, signal }).then((result) => result.meta.total) },
+  users: { to: '/users', label: 'users', icon: Users, tone: 'teal' as const, read: ({ api }: CountClients, signal: AbortSignal) => api.listUsers({ perPage: 1, signal }).then((result) => result.total) },
+  roles: { to: '/access', label: 'rolesPermissions', icon: ShieldCheck, tone: 'primary' as const, read: ({ api }: CountClients, signal: AbortSignal) => api.listRoles(signal).then((result) => result.length) },
 } as const
 type CountKey = keyof typeof countCards
 
@@ -46,9 +47,7 @@ export function DashboardPage() {
 
   return (
     <section className="page-stack">
-      <header className="page-header">
-        <h1>{messages.overview}</h1>
-      </header>
+      <AdminPageHeader title={messages.overview} />
       {availableShortcuts.length ? <nav className="overview-group" aria-labelledby="overview-tasks">
         <h2 id="overview-tasks">{copy[locale].tasks}</h2>
         <div className="overview-shortcuts">{availableShortcuts.map(({ to, label, icon: Icon }) => (
@@ -75,7 +74,7 @@ function OverviewGroup({ title, items }: { title: string; items: readonly CountK
 function OverviewCard({ item }: { item: CountKey }) {
   const { api, cmsApi, profile } = useAuth()
   const { locale, messages } = useLocale()
-  const { to, label: labelKey, icon: Icon, read } = countCards[item]
+  const { to, label: labelKey, icon: Icon, tone, read } = countCards[item]
   const label = messages[labelKey]
   const labels = copy[locale]
   const [state, setState] = useState<CountState>({ status: 'loading' })
@@ -95,17 +94,27 @@ function OverviewCard({ item }: { item: CountKey }) {
   }, [api, cmsApi, profile?.id, read, attempt])
 
   return (
-    <article className="overview-card">
-      <Link to={to} aria-label={state.status === 'ready' ? `${label} ${state.count}` : undefined}>
-        <Icon size={19} aria-hidden="true" />
-        <span>{label}</span>
-        {state.status === 'ready' ? <strong>{state.count}</strong> : null}
-        {state.status === 'loading' ? <span className="overview-count-loading" role="status">{messages.loading}</span> : null}
-      </Link>
-      {state.status === 'failed' ? <div className="overview-count-error">
-        <span role="status">{labels.failed}</span>
-        <Button size="sm" variant="secondary" aria-label={labels.retry(label)} onPress={() => setAttempt((value) => value + 1)}>{messages.tryAgain}</Button>
-      </div> : null}
-    </article>
+    <AdminStatLinkCard
+      to={to}
+      tone={tone}
+      icon={<Icon size={19} aria-hidden="true" />}
+      label={label}
+      ariaLabel={state.status === 'ready' ? `${label} ${state.count}` : undefined}
+      count={
+        state.status === 'ready'
+          ? state.count
+          : state.status === 'loading'
+            ? <span className="overview-count-loading" role="status">{messages.loading}</span>
+            : null
+      }
+      footer={
+        state.status === 'failed' ? (
+          <div className="overview-count-error" style={{ padding: 0 }}>
+            <span role="status">{labels.failed}</span>
+            <Button size="sm" variant="secondary" aria-label={labels.retry(label)} onPress={() => setAttempt((value) => value + 1)}>{messages.tryAgain}</Button>
+          </div>
+        ) : null
+      }
+    />
   )
 }

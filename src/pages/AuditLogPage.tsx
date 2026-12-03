@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { AdminPageHeader } from '../components/patterns'
 import type { AuditEvent, AuditEventQuery } from '../lib/audit-api'
 import { nextSort, type SortDirection } from '../lib/table-sort'
 import { useLocale } from '../preferences/locale-context'
@@ -86,7 +87,7 @@ export function AuditLogPage() {
   }
 
   return <section className="page-stack audit-log-page">
-    <h1 className="sr-only">{labels.title}</h1>
+    <AdminPageHeader title={labels.title} countLabel={`${events.length} ${labels.title}`} />
     <form className="audit-filter-card" onSubmit={(event) => { event.preventDefault(); applyFilters() }}>
       <DatePicker label={labels.from} value={filters.from} onChange={(from) => setFilters({ ...filters, from: from ?? '' })} isRequired labels={{ calendar: labels.from, previous: labels.previous, next: labels.next }} />
       <DatePicker label={labels.to} value={filters.to} onChange={(to) => setFilters({ ...filters, to: to ?? '' })} isRequired labels={{ calendar: labels.to, previous: labels.previous, next: labels.next }} />
