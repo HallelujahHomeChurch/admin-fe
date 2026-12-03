@@ -11,7 +11,7 @@ import { BookingRosterPage } from './BookingRosterPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: {
-  edit: 'Edit', cancel: 'Cancel', discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes',
+  edit: 'Edit', back: 'Back', cancel: 'Cancel', discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes',
   discardChanges: 'Discard changes', keepEditing: 'Keep editing',
 } }) }))
 
@@ -28,8 +28,14 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ operationsApi: api, profile: { permissions: ['operations:resources:write'] } } as never)
 })
 
-function mount() {
-  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <BookingRosterPage /> }])} />)
+const listPath = '/operations/resources/rosters'
+function mount(initial = listPath) {
+  const router = createMemoryRouter([
+    { path: listPath, element: <BookingRosterPage /> },
+    { path: listPath + '/:rosterId', element: <BookingRosterPage /> },
+  ], { initialEntries: [initial] })
+  render(<RouterProvider router={router} />)
+  return router
 }
 
 it('reviews and saves all three vans with one request, then removes a driver without touching individually designated members', async () => {
@@ -40,7 +46,7 @@ it('reviews and saves all three vans with one request, then removes a driver wit
   const create = vi.spyOn(api, 'createBookingRoster')
   const update = vi.spyOn(api, 'updateBookingRoster')
   mount()
-  await user.click(await screen.findByRole('button', { name: 'Create roster' }))
+  await user.click(await screen.findByRole('link', { name: 'Create roster' }))
   await user.type(await screen.findByRole('textbox', { name: 'Roster name' }), 'Van drivers')
   await user.type(screen.getByRole('searchbox'), driver.account.displayName)
   await user.click(await screen.findByRole('button', { name: 'Add Demo member 1' }))
@@ -55,7 +61,7 @@ it('reviews and saves all three vans with one request, then removes a driver wit
   expect(create).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Confirm and save roster' }))
   expect(create).toHaveBeenCalledExactlyOnceWith({ name: 'Van drivers', memberIds: [driver.id], resourceIds: resources.map(item => item.id) }, expect.any(String))
-  await user.click(await screen.findByRole('button', { name: 'Edit Van drivers' }))
+  await user.click(await screen.findByRole('link', { name: 'Edit Van drivers' }))
   await user.click(await screen.findByRole('button', { name: 'Remove Demo member 1' }))
   await user.click(screen.getByRole('button', { name: 'Review changes' }))
   expect(screen.getByRole('heading', { name: 'Members removed from this roster' })).toBeVisible()
@@ -78,7 +84,7 @@ it('keeps the same key after a failed create and requires reload after a stale u
     throw new Error('Response lost after commit')
   })
   mount()
-  await user.click(await screen.findByRole('button', { name: 'Create roster' }))
+  await user.click(await screen.findByRole('link', { name: 'Create roster' }))
   await user.type(await screen.findByRole('textbox', { name: 'Roster name' }), 'Drivers')
   await user.click(screen.getByRole('button', { name: 'Review changes' }))
   const confirm = screen.getByRole('button', { name: 'Confirm and save roster' })
@@ -88,7 +94,7 @@ it('keeps the same key after a failed create and requires reload after a stale u
   await user.click(confirm)
   expect(create.mock.calls[1]).toEqual(create.mock.calls[0])
   expect((await api.listBookingRosters()).items).toHaveLength(1)
-  await user.click(await screen.findByRole('button', { name: 'Edit Drivers' }))
+  await user.click(await screen.findByRole('link', { name: 'Edit Drivers' }))
   const input = await screen.findByRole('textbox', { name: 'Roster name' })
   await user.type(input, ' B')
   await user.click(screen.getByRole('button', { name: 'Review changes' }))
@@ -107,7 +113,7 @@ it('preserves a paused link until explicitly detached and lists it in the impact
   const roster = await api.createBookingRoster({ name: 'Drivers', memberIds: [], resourceIds: [first.id] }, 'setup')
   await api.updateResourceReservationSettings(first.id, 1, true, 'manual', { audience: 'members' })
   mount()
-  await user.click(await screen.findByRole('button', { name: 'Edit Drivers' }))
+  await user.click(await screen.findByRole('link', { name: 'Edit Drivers' }))
   const paused = await screen.findByRole('checkbox', { name: 'Van A (Paused)' })
   expect(paused).toBeChecked()
   await user.click(paused)
@@ -127,7 +133,7 @@ it('retains an existing member without a display name on rename and allows expli
     return { ...detail, members: detail.memberIds.map(id => ({ id, displayName: '' })) }
   })
   mount()
-  await user.click(await screen.findByRole('button', { name: 'Edit Drivers' }))
+  await user.click(await screen.findByRole('link', { name: 'Edit Drivers' }))
   const input = await screen.findByRole('textbox', { name: 'Roster name' })
   expect(screen.getByRole('button', { name: 'Remove ' + driver.id })).toBeVisible()
   await user.type(input, ' A')
@@ -135,11 +141,43 @@ it('retains an existing member without a display name on rename and allows expli
   expect(screen.getByText(driver.id)).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Confirm and save roster' }))
   expect((await read(roster.id)).memberIds).toEqual([driver.id])
-  await user.click(await screen.findByRole('button', { name: 'Edit Drivers A' }))
+  await user.click(await screen.findByRole('link', { name: 'Edit Drivers A' }))
   await user.click(await screen.findByRole('button', { name: 'Remove ' + driver.id }))
   await user.click(screen.getByRole('button', { name: 'Review changes' }))
   expect(screen.getByRole('heading', { name: 'Members removed from this roster' })).toBeVisible()
   expect(screen.getByText(driver.id)).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Confirm and save roster' }))
   expect((await read(roster.id)).memberIds).toEqual([])
+})
+
+it('opens a filtered row in its own editor and preserves the list search when discarding a change', async () => {
+  const user = userEvent.setup()
+  await api.createBookingRoster({ name: 'Welcomers', memberIds: [] }, 'welcome')
+  const roster = await api.createBookingRoster({ name: 'Van drivers', memberIds: [driver.id] }, 'drivers')
+  const router = mount(listPath + '?q=DRIVER')
+  const table = await screen.findByRole('table', { name: 'Shared rosters' })
+  const edit = await within(table).findByRole('link', { name: 'Edit Van drivers' })
+  expect(within(table).queryByText('Welcomers')).toBeNull()
+  expect(edit.closest('td')).toBe(edit.closest('tr')?.lastElementChild)
+  expect(screen.getByRole('link', { name: 'Create roster' })).toHaveAttribute('href', listPath + '/new?q=DRIVER')
+  await user.click(within(table).getByRole('button', { name: /Roster name/ }))
+  await user.click(edit)
+  expect(router.state.location.pathname).toBe(listPath + '/' + roster.id)
+  await user.type(await screen.findByRole('textbox', { name: 'Roster name' }), ' A')
+  await user.click(screen.getByRole('link', { name: 'Back' }))
+  await user.click(await screen.findByRole('button', { name: 'Keep editing' }))
+  expect(screen.getByRole('textbox', { name: 'Roster name' })).toHaveValue('Van drivers A')
+  await user.click(screen.getByRole('link', { name: 'Back' }))
+  await user.click(await screen.findByRole('button', { name: 'Discard changes' }))
+  expect(await screen.findByRole('link', { name: 'Edit Van drivers' })).toBeVisible()
+  expect(router.state.location.pathname + router.state.location.search).toBe(listPath + '?q=DRIVER&sort=name&direction=asc')
+  expect(router.state.historyAction).toBe('POP')
+})
+
+it('loads a roster directly by URL without opening the list first', async () => {
+  const roster = await api.createBookingRoster({ name: 'Direct access', memberIds: [] }, 'direct')
+  mount(listPath + '/' + roster.id)
+  expect(await screen.findByRole('textbox', { name: 'Roster name' })).toHaveValue('Direct access')
+  expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', listPath)
+  expect(screen.queryByRole('table')).toBeNull()
 })

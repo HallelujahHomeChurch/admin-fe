@@ -427,19 +427,12 @@ textarea:focus-visible {
 .bulletin-list-page { grid-template-rows: auto auto minmax(0, 1fr); }
 .bulletin-list-page:has(> .error-notice) { grid-template-rows: auto auto auto minmax(0, 1fr); }
 
-.operations-meeting-list,
-.operations-resource-list {
+.operations-meeting-list {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
 
-.operations-meeting-list:has(> .error-notice),
-.operations-resource-list:has(> .operations-form-grid),
-.operations-resource-list:has(> [role="alert"]) {
+.operations-meeting-list:has(> .error-notice) {
   grid-template-rows: auto auto auto minmax(0, 1fr);
-}
-
-.operations-resource-list:has(> .operations-form-grid):has(> [role="alert"]) {
-  grid-template-rows: auto auto auto auto minmax(0, 1fr);
 }
 
 .list-toolbar,
