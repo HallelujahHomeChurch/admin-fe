@@ -48,7 +48,10 @@ it('reviews and saves all three vans with one request, then removes a driver wit
   mount()
   await user.click(await screen.findByRole('link', { name: 'Create roster' }))
   await user.type(await screen.findByRole('textbox', { name: 'Roster name' }), 'Van drivers')
-  await user.type(screen.getByRole('searchbox'), driver.account.displayName)
+  await user.click(screen.getByRole('button', { name: 'Add member' }))
+  const search = screen.getByRole('searchbox')
+  expect(search).toHaveFocus()
+  await user.type(search, driver.account.displayName)
   await user.click(await screen.findByRole('button', { name: 'Add Demo member 1' }))
   const group = screen.getByRole('group', { name: 'Venues and vehicles covered' })
   for (const checkbox of within(group).getAllByRole('checkbox',{name:/Van [ABC]/})) {
@@ -130,7 +133,7 @@ it('retains an existing member without a display name on rename and allows expli
   const read = api.getBookingRoster.bind(api)
   vi.spyOn(api, 'getBookingRoster').mockImplementation(async id => {
     const detail = await read(id)
-    return { ...detail, members: detail.memberIds.map(id => ({ id, displayName: '' })) }
+    return { ...detail, members: [] }
   })
   mount()
   await user.click(await screen.findByRole('link', { name: 'Edit Drivers' }))

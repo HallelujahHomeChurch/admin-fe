@@ -20,6 +20,8 @@ describe('mobileEditorTitleKey', () => {
     ['/access/roles/role-1', 'rolesPermissions'],
     ['/line-harness', 'lineHarness'],
     ['/operations/resources/new', 'resources'],
+    ['/operations/resources/reservations', 'reservations'],
+    ['/operations/resources/reservations/request-1', 'reservations'],
     ['/operations/resources/venue-1/edit', 'resources'],
     ['/operations/resources/venue-1', 'resources'],
     ['/operations/meetings/new', 'meetings'],

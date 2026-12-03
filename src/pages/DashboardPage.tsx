@@ -1,11 +1,12 @@
 import { Button } from '@hallelujahhomechurch/ui'
-import { BookOpen, CalendarCheck, CalendarDays, MapPin, Newspaper, PlaySquare, ShieldCheck, Users } from 'lucide-react'
+import { BookOpen, CalendarDays, MapPin, Newspaper, PlaySquare, ShieldCheck, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
 import { AdminPageHeader, AdminStatLinkCard } from '../components/patterns'
 import { hasCapability, routeCapabilities } from '../lib/access-control'
+import { resourceListPath, resourceWorkspaceEntry } from './operations/resource-routes'
 import { useLocale } from '../preferences/locale-context'
 
 type CountClients = Pick<ReturnType<typeof useAuth>, 'api' | 'cmsApi'>
@@ -22,8 +23,7 @@ type CountKey = keyof typeof countCards
 const shortcuts = [
   { to: '/content/recordings', label: 'memberVideos', icon: PlaySquare },
   { to: '/operations/meetings', label: 'meetings', icon: CalendarDays },
-  { to: '/operations/resources', label: 'resources', icon: MapPin },
-  { to: '/operations/reservations', label: 'reservations', icon: CalendarCheck },
+  { to: resourceListPath, label: 'resources', icon: MapPin },
 ] as const
 
 const copy = {
@@ -40,7 +40,10 @@ export function DashboardPage() {
   const canOpen = (route: keyof typeof routeCapabilities) => hasCapability(profile, routeCapabilities[route], operationsAccess)
   const content = (['news', 'bulletins'] as const).filter((key) => canOpen(countCards[key].to))
   const access = (['users', 'roles'] as const).filter((key) => canOpen(countCards[key].to))
-  const availableShortcuts = shortcuts.filter(({ to }) => canOpen(to))
+  const availableShortcuts = shortcuts.flatMap(item => {
+    const to = item.to === resourceListPath ? resourceWorkspaceEntry(canOpen) : canOpen(item.to) ? item.to : null
+    return to ? [{ ...item, to }] : []
+  })
 
   return (
     <section className="page-stack">
