@@ -1,3 +1,5 @@
+import { resourceLabels } from '../pages/operations/resource-labels'
+import { rosterLabels } from '../pages/operations/booking-roster-labels'
 import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
 import { BookOpen, Building2, CalendarCheck, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
@@ -52,7 +54,8 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
   const displayName = displayAccountName(profile, messages.memberFallback)
   const runtimeConfig = readRuntimeConfig()
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
-  const mobileTitle = mobileTitleKey ? messages[mobileTitleKey] : null
+  const mobileTitle = /^\/operations\/resources\/rosters(?:\/|$)/.test(location.pathname)
+    ? rosterLabels[locale].title : mobileTitleKey ? messages[mobileTitleKey] : null
 
   return (
     <div className="admin-shell">
@@ -157,12 +160,14 @@ function SidebarFooter({ className = '' }: { className?: string }) {
 function HeaderSearch() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { messages } = useLocale()
+  const { messages, locale } = useLocale()
   const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
   const isMemberList = location.pathname === '/memberships'
   const isOrganizationRoute = location.pathname === '/memberships/organization-units' || (location.pathname.startsWith('/memberships/organization-units/') && !location.pathname.endsWith('/new'))
   const isAuditRoute = location.pathname === '/audit'
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/audit'].includes(location.pathname) || isMemberList || isOrganizationRoute ? 'q' : null
+  const resourceSearch = location.pathname === '/operations/resources' ? resourceLabels[locale].search
+    : location.pathname === '/operations/resources/rosters' ? rosterLabels[locale].search : null
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/audit'].includes(location.pathname) || isMemberList || isOrganizationRoute || resourceSearch ? 'q' : null
   const label = searchKey === 'search' || isMemberList ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isAuditRoute ? messages.searchAudit : messages.searchContent
   const placeholder = searchKey === 'search' || isMemberList ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isAuditRoute ? messages.searchAuditPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
@@ -177,18 +182,18 @@ function HeaderSearch() {
       if (value.trim()) next.set(searchKey, value.trim())
       else next.delete(searchKey)
       next.delete('page')
-      setSearchParams(next, { replace: true })
+      setSearchParams(next, { replace: true, state: resourceSearch ? location.state : undefined })
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [parameterValue, searchKey, searchParams, setSearchParams, value])
+  }, [location.state, parameterValue, resourceSearch, searchKey, searchParams, setSearchParams, value])
 
   if (!searchKey) return null
   return (
     <ExpandableSearchField
-      label={label}
-      submitLabel={label}
+      label={resourceSearch ?? label}
+      submitLabel={resourceSearch ?? label}
       clearLabel={messages.clearSearch}
-      placeholder={placeholder}
+      placeholder={resourceSearch ?? placeholder}
       value={value}
       onChange={setValue}
       onClear={() => setValue('')}

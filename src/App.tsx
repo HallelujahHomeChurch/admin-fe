@@ -42,6 +42,8 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) =
 const MeetingListPage = lazy(() => import('./pages/operations/MeetingListPage').then((module) => ({ default: module.MeetingListPage })))
 const MeetingEditorPage = lazy(() => import('./pages/operations/MeetingEditorPage').then((module) => ({ default: module.MeetingEditorPage })))
 const BookingRosterPage = lazy(() => import('./pages/operations/BookingRosterPage').then(module => ({ default: module.BookingRosterPage })))
+const ResourceCreatePage = lazy(() => import('./pages/operations/ResourceCreatePage').then(module => ({ default: module.ResourceCreatePage })))
+const ResourceDetailPage = lazy(() => import('./pages/operations/ResourceDetailPage').then(module => ({ default: module.ResourceDetailPage })))
 const ResourceListPage = lazy(() => import('./pages/operations/ResourceListPage').then((module) => ({ default: module.ResourceListPage })))
 const ReservationListPage = lazy(() => import('./pages/operations/ReservationListPage').then((module) => ({ default: module.ReservationListPage })))
 const RoleDetailPage = lazy(() => import('./pages/RoleDetailPage').then((module) => ({ default: module.RoleDetailPage })))
@@ -132,9 +134,13 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/operations/meetings/:meetingId" element={<Deferred><MeetingEditorPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability="operations:resources:write" />}>
+                <Route path="/operations/resources/new" element={<Deferred><ResourceCreatePage /></Deferred>} />
+                <Route path="/operations/resources/rosters/:rosterId" element={<Deferred><BookingRosterPage /></Deferred>} />
                 <Route path="/operations/resources/rosters" element={<Deferred><BookingRosterPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/resources']} />}>
+                <Route path="/operations/resources/:resourceId/edit" element={<Deferred><ResourceDetailPage edit /></Deferred>} />
+                <Route path="/operations/resources/:resourceId" element={<Deferred><ResourceDetailPage /></Deferred>} />
                 <Route path="/operations/resources" element={<Deferred><ResourceListPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/reservations']} />}>

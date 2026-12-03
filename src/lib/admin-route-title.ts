@@ -17,6 +17,7 @@ export type MobileEditorTitleKey =
   | 'servicePrincipals'
   | 'lineHarness'
   | 'meetings'
+  | 'resources'
 
 export function isMediaWorkspacePath(pathname: string): boolean {
   return /^\/content\/(?:recordings|broadcasts|studio)(?:\/|$)/.test(pathname)
@@ -41,5 +42,6 @@ export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | n
   if (/^\/access\/roles\/[^/]+$/.test(pathname)) return 'rolesPermissions'
   if (pathname === '/line-harness' || pathname === '/line-harness/setup') return 'lineHarness'
   if (/^\/operations\/meetings\/(?:new|[^/]+)$/.test(pathname)) return 'meetings'
+  if (/^\/operations\/resources\/[^/]+(?:\/edit)?$/.test(pathname)) return 'resources'
   return null
 }

@@ -1362,6 +1362,24 @@ describe('App', () => {
     expect(screen.getByRole('searchbox', { name: 'Search content' })).toHaveValue('summer')
   })
 
+  it('filters resources from the shared account header and restores the query after visiting the full editor', async () => {
+    window.history.pushState({}, '', '/operations/resources')
+    render(<App config={{ mockApi: true }} />)
+    const search = await screen.findByRole('searchbox', { name: 'Search venues and vehicles' })
+    expect(search.closest('.account-header')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '多功能教室' })).toBeVisible()
+    await userEvent.type(search, '台北')
+    await waitFor(() => expect(screen.queryByRole('link', { name: '多功能教室' })).toBeNull())
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('台北')
+    const edit = screen.getByRole('link', { name: 'Edit 台北會堂' })
+    await userEvent.click(edit)
+    expect(await screen.findByRole('heading', { name: 'Resource details' })).toBeVisible()
+    expect(screen.queryByRole('searchbox', { name: 'Search venues and vehicles' })).toBeNull()
+    await userEvent.click(screen.getByRole('link', { name: 'Back' }))
+    expect(await screen.findByRole('searchbox', { name: 'Search venues and vehicles' })).toHaveValue('台北')
+    expect(await screen.findByRole('link', { name: '台北會堂' })).toBeVisible()
+  })
+
   it('uses the shared header search for audit queries', async () => {
     window.history.pushState({}, '', '/audit?q=member')
     render(<App config={{ mockApi: true }} />)
