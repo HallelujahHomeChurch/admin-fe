@@ -54,7 +54,7 @@ describe('canonical Admin access control', () => {
       '/content/recordings/investigations': 'cms:recordings:investigate',
       '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
       '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
-      '/operations/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
+      '/operations/resources/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
       '/memberships': { global: 'memberships:read', grantRoles: ['church_membership_manager'], responsibilities: true },
       '/audit': 'audit:read',
     })
@@ -75,10 +75,11 @@ describe('canonical Admin access control', () => {
   it.each([
     ['meeting_manager', '/operations/meetings'],
     ['resource_manager', '/operations/resources'],
-    ['reservation_approver', '/operations/reservations'],
+    ['reservation_approver', '/operations/resources/reservations'],
   ] as const)('allows %s only into its matching scoped destination', (role, allowedPath) => {
     const operations = scoped(role)
-    for (const path of ['/operations/meetings', '/operations/resources', '/operations/reservations'] as const) {
+    expect(firstAuthorizedAdminRoute(profile(), operations)).toBe(allowedPath)
+    for (const path of ['/operations/meetings', '/operations/resources', '/operations/resources/reservations'] as const) {
       expect(hasCapability(profile(), routeCapabilities[path], operations)).toBe(path === allowedPath)
     }
     expect(hasCapability(profile(), routeCapabilities['/content/bulletins'], operations)).toBe(false)

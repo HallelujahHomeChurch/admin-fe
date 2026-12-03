@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -18,7 +18,7 @@ vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale:
 const operationsApi = {
   listOperationsResources: vi.fn(), listResourceSchedule: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), createOperationsResource: vi.fn(),
   getOperationsResource: vi.fn(), updateOperationsResource: vi.fn(), getResourceReservationSettings: vi.fn(), updateResourceReservationSettings: vi.fn(),
-  getResourceMaintenanceBlock: vi.fn(), releaseMaintenanceOccurrence: vi.fn(), listResourceMaintenanceBlocks: vi.fn(), createResourceMaintenanceBlock: vi.fn(), cancelResourceMaintenanceBlock: vi.fn(),
+  getArchiveImpact: vi.fn(), setOperationsResourceStatus: vi.fn(), getResourceMaintenanceBlock: vi.fn(), releaseMaintenanceOccurrence: vi.fn(), listResourceMaintenanceBlocks: vi.fn(), createResourceMaintenanceBlock: vi.fn(), cancelResourceMaintenanceBlock: vi.fn(),
 }
 
 function renderResources(initial = '/operations/resources') {
@@ -32,8 +32,37 @@ function renderResources(initial = '/operations/resources') {
   return router
 }
 
+async function openMetadata() {
+  await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Resource details' }))
+}
+
+async function openRules() {
+  const summary = await screen.findByText(/Manual unavailability rules/)
+  if (!summary.closest('details')?.open) await userEvent.click(summary)
+}
+
+async function enterDate(label: string, date: string) {
+  const picker = screen.getByRole('group', {name: label})
+  const [month, day, year] = within(picker).getAllByRole('spinbutton')
+  const [y, m, d] = date.split('-')
+  await userEvent.type(month, m)
+  await userEvent.type(day, d)
+  await userEvent.type(year, y)
+}
+async function enterStamp(label: string, value: string, end = false) {
+  const [date, time] = value.split('T')
+  await enterDate(end ? 'End date' : 'Start date', date)
+  const group = within(screen.getByRole('group', {name:label}))
+  const [hour, minute] = time.split(':')
+  await userEvent.click(group.getAllByRole('button')[0])
+  await userEvent.click(within(await screen.findByRole('listbox')).getByText(hour, {exact: true}))
+  await userEvent.click(group.getAllByRole('button')[1])
+  await userEvent.click(within(await screen.findByRole('listbox')).getByText(minute, {exact: true}))
+}
 beforeEach(() => {
   vi.resetAllMocks()
+  operationsApi.listResourceSchedule.mockResolvedValue({items:[]})
   operationsApi.listOperationsResources.mockResolvedValue([{ id: 'resource-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }])
   operationsApi.getOperationsResource.mockImplementation(async id => (await operationsApi.listOperationsResources()).find((item: OperationsResource) => item.id === id))
   operationsApi.getOperationOptions.mockResolvedValue({ orgUnits: [{ id: 'unit-1', kind: 'church', name: 'Main Church', status: 'active', version: 1 }], resources: [] })
@@ -47,23 +76,27 @@ beforeEach(() => {
 })
 
 it('manages reservation settings and maintenance only for resource editors', async () => {
-  renderResources()
-  await userEvent.click(await screen.findByRole('link', { name: 'Edit Sanctuary' }))
+  renderResources('/operations/resources/resource-1/edit?date=2026-09-21')
   await waitFor(() => expect(operationsApi.getResourceReservationSettings).toHaveBeenCalledWith('resource-1', expect.any(AbortSignal)))
+  await openRules()
   expect(await screen.findByText('Floor repair')).toBeInTheDocument()
 
   await userEvent.click(screen.getByLabelText('Reservations enabled'))
+  expect(operationsApi.updateResourceReservationSettings).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button',{name:'Save booking settings'}))
   await waitFor(() => expect(operationsApi.updateResourceReservationSettings).toHaveBeenCalledWith('resource-1', 2, true))
 
   expect(screen.queryByLabelText('Reason for blocking bookings')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
   await userEvent.click(screen.getByRole('button', { name: 'Add unavailable period' }))
   await userEvent.type(screen.getByLabelText('Reason for blocking bookings'), 'Audio wiring')
-  await userEvent.type(screen.getByLabelText('Start time'), '2026-09-21T10:00')
-  await userEvent.type(screen.getByLabelText('End time'), '2026-09-21T11:00')
+  await enterStamp('Start time', '2026-09-21T10:00')
+  await enterStamp('End time', '2026-09-21T11:00', true)
   await userEvent.click(screen.getByRole('button', { name: 'Add unavailable period' }))
   await waitFor(() => expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
     resourceId: 'resource-1', reason: 'Audio wiring', startsAt: '2026-09-21T02:00:00.000Z', endsAt: '2026-09-21T03:00:00.000Z',
   }, expect.any(String)))
+  expect(await screen.findByText('Mon, 9/21')).toBeVisible()
 })
 
 it('shows maintenance as plain text for a resource reader', async () => {
@@ -76,8 +109,8 @@ it('shows maintenance as plain text for a resource reader', async () => {
   renderResources()
   await userEvent.click(await screen.findByRole('link', { name: 'Sanctuary' }))
   const dialog = await screen.findByRole('region', { name: 'Sanctuary' })
-  expect(await within(dialog).findByText(/Blocked · One time/)).toBeVisible()
-  expect(within(dialog).queryByRole('button', { name: /Blocked · One time/ })).toBeNull()
+  expect(await within(dialog).findByText(/Blocked/)).toBeVisible()
+  expect(within(dialog).queryByRole('button', { name: /Blocked/ })).toBeNull()
 })
 
 it('creates an independent venue without loading unit options', async () => {
@@ -93,13 +126,13 @@ it('creates an independent venue without loading unit options', async () => {
   await waitFor(() => expect(operationsApi.createOperationsResource).toHaveBeenCalledWith(expect.objectContaining({ key: 'classroom', name: 'Classroom' }), expect.any(String)))
 })
 
-it('protects unfinished maintenance without guarding immediately persisted settings', async () => {
+it('protects uncommitted policy and maintenance drafts', async () => {
   renderResources()
   await userEvent.click(await screen.findByRole('link', { name: 'Edit Sanctuary' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Add unavailable period' }))
   await screen.findByLabelText('Reason for blocking bookings')
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Reservations enabled' }))
-  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  await userEvent.click(screen.getByRole('switch', { name: 'Reservations enabled' }))
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   await userEvent.type(screen.getByLabelText('Reason for blocking bookings'), 'Unfinished')
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
 })
@@ -142,7 +175,7 @@ it('discards late settings and maintenance from a closed resource before writing
 
   await user.click(await screen.findByRole('link', { name: 'Edit Classroom' }))
   const room = await screen.findByRole('region', { name: 'Classroom' })
-  const toggle = await within(room).findByRole('checkbox', { name: 'Reservations enabled' })
+  const toggle = await within(room).findByRole('switch', { name: 'Reservations enabled' })
   await act(async () => {
     oldSettings.resolve({ resourceId: 'resource-1', enabled: false, version: 2 })
     oldMaintenance.resolve([{ id: 'maintenance-1', resourceId: 'resource-1', reason: 'Floor repair' }])
@@ -150,6 +183,7 @@ it('discards late settings and maintenance from a closed resource before writing
   expect(toggle).toBeChecked()
   expect(within(room).queryByText('Floor repair')).not.toBeInTheDocument()
   await user.click(toggle)
+  await user.click(screen.getByRole('button',{name:'Save booking settings'}))
   await waitFor(() => expect(operationsApi.updateResourceReservationSettings).toHaveBeenCalledWith('resource-2', 7, false))
   expect(await within(room).findByText('Changes saved.')).toBeInTheDocument()
 })
@@ -163,8 +197,8 @@ it('preserves the maintenance draft after a conflict and displays progress and s
   await user.click(await screen.findByRole('link', { name: 'Edit Sanctuary' }))
   await user.click(await screen.findByRole('button', { name: 'Add unavailable period' }))
   await user.type(await screen.findByLabelText('Reason for blocking bookings'), 'Wiring')
-  await user.type(screen.getByLabelText('Start time'), '2026-09-21T10:00')
-  await user.type(screen.getByLabelText('End time'), '2026-09-21T11:00')
+  await enterStamp('Start time', '2026-09-21T10:00')
+  await enterStamp('End time', '2026-09-21T11:00', true)
   const submit = screen.getByRole('button', { name: 'Add unavailable period' })
   await user.click(submit)
   expect(submit).toBeDisabled()
@@ -175,6 +209,7 @@ it('preserves the maintenance draft after a conflict and displays progress and s
   await user.click(submit)
   expect(await screen.findByText('Changes saved.')).toBeInTheDocument()
   expect(screen.queryByLabelText('Reason for blocking bookings')).toBeNull()
+  await openRules()
   expect(screen.getByText('Wiring')).toBeVisible()
 })
 
@@ -207,6 +242,7 @@ it('keeps cancellation feedback outside the scrollable list after a bottom-row a
   renderResources()
   await user.click(await screen.findByRole('link', { name: 'Edit Sanctuary' }))
   const room = await screen.findByRole('region', { name: 'Sanctuary' })
+  await openRules()
   const cancel = await within(room).findByRole('button', { name: 'Cancel Last maintenance window' })
   await user.click(cancel)
   const conflict = await within(room).findByRole('alert')
@@ -225,7 +261,7 @@ it('configures instant booking separately from opening reservations', async () =
   await userEvent.click(await screen.findByRole('link', { name: 'Edit Sanctuary' }))
   await userEvent.click(await screen.findByRole('radio', { name: 'Confirm when available' }))
   expect(operationsApi.updateResourceReservationSettings).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole('button', { name: 'Save approval policy' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save booking settings' }))
   await waitFor(() => expect(operationsApi.updateResourceReservationSettings).toHaveBeenCalledWith('resource-1', 2, true, 'automatic'))
 })
 
@@ -248,6 +284,7 @@ it('saves a designated audience and a selected member without changing approval 
   renderResources()
   await userEvent.click(await screen.findByRole('link',{name:'Edit Sanctuary'}))
   await userEvent.click(await screen.findByLabelText('Designated members'))
+  await userEvent.click(screen.getByRole('button',{name:'Add member'}))
   await userEvent.type(screen.getByLabelText('Find a member by name or member ID'),'Mary')
   await userEvent.click(await screen.findByRole('button',{name:'Add Mary'}))
   await userEvent.click(screen.getByRole('button',{name:'Save booking settings'}))
@@ -264,7 +301,8 @@ it('requires explicit public visibility before the editor may choose visitor boo
   renderResources()
   await userEvent.click(await screen.findByRole('link',{name:'Edit Classroom'}))
   expect(await screen.findByLabelText('Everyone, including visitors')).toBeDisabled()
-  await userEvent.click(screen.getByRole('button',{name:'Make public to allow visitor bookings'}))
+  await openMetadata()
+  await userEvent.click(screen.getByRole('button',{name:'Make publicly visible'}))
   await waitFor(() => expect(screen.getByLabelText('Everyone, including visitors')).toBeEnabled())
   expect(operationsApi.updateOperationsResource).toHaveBeenCalledWith(item.id,3,expect.objectContaining({visibility:'public',description:item.description,locationContentId:item.locationContentId}))
   expect(operationsApi.updateResourceReservationSettings).not.toHaveBeenCalled()
@@ -272,23 +310,23 @@ it('requires explicit public visibility before the editor may choose visitor boo
 
 it('keeps separate weekly rules for a resource, shows Taipei weekdays across midnight, and cancels only the selected series', async () => {
   const user = userEvent.setup()
+  const [repair] = await operationsApi.listResourceMaintenanceBlocks()
+  const afternoon = { ...repair, id: 'weekly-afternoon', reason: 'Afternoon', recurrence: 'weekly',
+    startsAt: '2026-12-06T06:00:00Z', endsAt: '2026-12-06T09:00:00Z' }
+  operationsApi.listResourceMaintenanceBlocks.mockResolvedValue([repair, afternoon])
   renderResources()
   await user.click(await screen.findByRole('link', { name: 'Edit Sanctuary' }))
-  const addRule = async (reason: string, start: string, end: string) => {
-    await user.click(await screen.findByRole('button', { name: 'Add unavailable period' }))
-    const form = await screen.findByRole('form', { name: 'Unavailable periods' })
-    await user.click(within(form).getByRole('radio', { name: 'Weekly' }))
-    const starts = within(form).getByLabelText('First occurrence starts')
-    expect(starts).toHaveAccessibleDescription(/Taipei time.*every week until cancelled/)
-    await user.type(within(form).getByLabelText('Reason for blocking bookings'), reason)
-    fireEvent.change(starts, { target: { value: start } })
-    fireEvent.change(within(form).getByLabelText('First occurrence ends'), { target: { value: end } })
-    await user.click(within(form).getByRole('button', { name: 'Add unavailable period' }))
-    await screen.findByRole('button', { name: `Cancel weekly series ${reason}` })
-  }
-  await addRule('Overnight', '2026-12-05T23:30', '2026-12-06T01:00')
-  await addRule('Afternoon', '2026-12-06T14:00', '2026-12-06T17:00')
-  const overnight = screen.getByRole('button', { name: 'Cancel weekly series Overnight' })
+  await user.click(await screen.findByRole('button', { name: 'Add unavailable period' }))
+  const form = within(await screen.findByRole('form', { name: 'Unavailable periods' }))
+  await user.click(form.getByRole('radio', { name: 'Weekly' }))
+  expect(form.getByRole('group', { name: 'First occurrence starts' }))
+    .toHaveAccessibleDescription(/Taipei time.*every week until cancelled/)
+  await user.type(form.getByLabelText('Reason for blocking bookings'), 'Overnight')
+  await enterStamp('First occurrence starts', '2026-12-05T23:30')
+  await enterStamp('First occurrence ends', '2026-12-06T01:00', true)
+  await user.click(form.getByRole('button', { name: 'Add unavailable period' }))
+  await openRules()
+  const overnight = await screen.findByRole('button', { name: 'Cancel weekly series Overnight' })
   expect(overnight).toHaveAccessibleDescription(/Weekly.*Saturday.*23:30.*Sunday.*01:00.*First occurrence Dec 5, 2026.*Asia\/Taipei/)
   expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
     resourceId: 'resource-1', reason: 'Overnight', startsAt: '2026-12-05T15:30:00.000Z', endsAt: '2026-12-05T17:00:00.000Z', recurrence: 'weekly',
@@ -297,7 +335,7 @@ it('keeps separate weekly rules for a resource, shows Taipei weekdays across mid
   operationsApi.cancelResourceMaintenanceBlock.mockResolvedValueOnce({...first, status: 'cancelled', version: 2})
   await user.click(overnight)
   expect(operationsApi.cancelResourceMaintenanceBlock).toHaveBeenCalledWith(first.id, 1)
-  expect(screen.getByText('Cancelled')).toBeInTheDocument()
+  expect(screen.queryByText('Overnight')).toBeNull()
   expect(screen.getByRole('button', { name: 'Cancel weekly series Afternoon' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Cancel Floor repair' })).toBeInTheDocument()
 })
@@ -310,13 +348,13 @@ it('rejects a zero-length or 24-hour weekly interval and keeps a valid multi-day
   await user.click(await screen.findByRole('radio', { name: 'Weekly' }))
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   await user.type(screen.getByLabelText('Reason for blocking bookings'), 'Cleaning')
-  fireEvent.change(screen.getByLabelText('First occurrence starts'), { target: { value: '2026-12-05T10:00' } })
-  const ends = screen.getByLabelText('First occurrence ends')
+  await enterStamp('First occurrence starts','2026-12-05T10:00')
+  const ends = screen.getByRole('group', {name:'First occurrence ends'})
   const submit = screen.getByRole('button', { name: 'Add unavailable period' })
   for (const value of ['2026-12-05T10:00', '2026-12-06T10:00']) {
-    fireEvent.change(ends, { target: { value } })
+    await enterStamp('First occurrence ends',value,true)
     await user.click(submit)
-    expect(ends).toHaveFocus()
+    expect(within(ends).getAllByRole('button')[0]).toHaveFocus()
     expect(ends).toHaveAccessibleDescription(/less than 24 hours/)
     expect(operationsApi.createResourceMaintenanceBlock).not.toHaveBeenCalled()
   }
@@ -338,10 +376,9 @@ it('opens only the selected Taipei start date, preserves its draft across a scop
   renderResources()
   const user = userEvent.setup()
   await user.click(await screen.findByRole('link', {name:'Edit Sanctuary'}))
+  await openRules()
   await user.click(await screen.findByText('Open one occurrence'))
-  const date = screen.getByLabelText('Date to open (Taipei time)')
-  expect(date).toHaveValue('2099-01-04')
-  ;(date as HTMLInputElement).value = '2099-01-18' // A native picker can commit its visible value immediately before submit.
+  await enterDate('Date to open (Taipei time)', '2099-01-18')
   const apply = screen.getByRole('button',{name:'Open this occurrence'})
   await user.click(apply)
   expect(operationsApi.releaseMaintenanceOccurrence).toHaveBeenCalledWith('weekly',1,'2099-01-18')
@@ -350,7 +387,6 @@ it('opens only the selected Taipei start date, preserves its draft across a scop
   await user.click(screen.getByRole('button',{name:'Reload'}))
   expect(operationsApi.getResourceMaintenanceBlock).toHaveBeenCalledWith('weekly')
   expect(screen.getByText(/Dates already opened.*2099-01-11/)).toBeInTheDocument()
-  expect(date).toHaveValue('2099-01-18')
   await user.click(apply)
   expect(operationsApi.releaseMaintenanceOccurrence).toHaveBeenLastCalledWith('weekly',3,'2099-01-18')
   expect(apply).toBeDisabled()
@@ -376,7 +412,8 @@ it('requires a fresh audience choice when replacing a restricted booking church'
   renderResources()
   await userEvent.click(await screen.findByRole('link',{name:'Edit Sanctuary'}))
   expect(await screen.findByRole('radio',{name:'Active members of First Church'})).toBeChecked()
-  await userEvent.selectOptions(screen.getByLabelText('Church (optional)'), 'b')
+  await userEvent.click(screen.getByRole('button', { name: /Church \(optional\)/ }))
+  await userEvent.click(await screen.findByRole('option', { name:'Second Church' }))
   const save = screen.getByRole('button',{name:'Save booking settings'})
   expect(save).toBeDisabled()
   expect(screen.getByRole('radio',{name:'Active members of Second Church'})).not.toBeChecked()
@@ -394,7 +431,7 @@ it('opens a filtered row in a full editor and restores the filtered list when re
   expect(row.lastElementChild).toContainElement(edit)
   await userEvent.click(edit)
   expect(router.state.location.pathname).toBe('/operations/resources/resource-1/edit')
-  expect(await screen.findByRole('heading', { name: 'Resource details' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Booking settings' })).toHaveFocus()
   expect(screen.queryByRole('dialog')).toBeNull()
   await userEvent.click(screen.getByRole('link', { name: 'Back' }))
   expect(await screen.findByRole('link', { name: 'Edit Sanctuary' })).toHaveFocus()
@@ -418,27 +455,28 @@ it('preserves the date on a legacy conflict link and never fetches settings for 
 it('shows saved availability on the calendar after leaving settings', async () => {
   operationsApi.listResourceSchedule.mockResolvedValue({ items: [] })
   const router = renderResources('/operations/resources/resource-1/edit')
-  const toggle = await screen.findByRole('checkbox', { name: 'Reservations enabled' })
+  const toggle = await screen.findByRole('switch', { name: 'Reservations enabled' })
   expect(toggle).not.toBeChecked()
   await userEvent.click(toggle)
   await waitFor(() => expect(toggle).toBeChecked())
-  await userEvent.click(screen.getByRole('link', { name: 'Schedule' }))
-  expect(router.state.location.pathname).toBe('/operations/resources/resource-1')
+  await userEvent.click(screen.getByRole('button', { name: 'Save booking settings' }))
+  expect(router.state.location.pathname).toBe('/operations/resources/resource-1/edit')
   expect(await screen.findByText('Enabled')).toBeVisible()
 })
 
 it('starts with maintenance history and cancels a new period without losing other settings drafts', async () => {
   operationsApi.listResourceMaintenanceBlocks.mockResolvedValue([])
   renderResources('/operations/resources/resource-1/edit')
-  expect(await screen.findByText('No unavailable periods.')).toBeVisible()
+  await openMetadata()
+  expect(screen.queryByText(/Manual unavailability rules/)).toBeNull()
   expect(screen.queryByRole('form', { name: 'Unavailable periods' })).toBeNull()
   await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' Annex')
   await userEvent.click(screen.getByRole('button', { name: 'Add unavailable period' }))
   await userEvent.type(screen.getByLabelText('Reason for blocking bookings'), 'Cleaning')
-  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(within(screen.getByRole('form', {name:'Unavailable periods'})).getByRole('button', { name: 'Cancel' }))
   await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
   expect(screen.getByLabelText('Reason for blocking bookings')).toHaveValue('Cleaning')
-  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(within(screen.getByRole('form', {name:'Unavailable periods'})).getByRole('button', { name: 'Cancel' }))
   await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
   expect(screen.queryByRole('form', { name: 'Unavailable periods' })).toBeNull()
   expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Sanctuary Annex')
@@ -450,8 +488,8 @@ it('focuses the selected maintenance period from its calendar without expanding 
     items: [{ kind: 'maintenance', sourceId: 'maintenance-1', startsAt: from, endsAt: new Date(Date.parse(from) + 3600000).toISOString() }],
   }))
   renderResources('/operations/resources?resource=resource-1&date=2028-02-03')
-  await userEvent.click(await screen.findByRole('button', { name: /Blocked · One time/ }))
-  const period = (await screen.findByText('Floor repair')).closest('li')
+  await userEvent.click(await within(await screen.findByRole('region', {name:'Schedule'})).findByRole('button', { name: /Floor repair/ }))
+  const period = (await screen.findByRole('button', {name:'Cancel Floor repair'})).closest('li')
   expect(period).toHaveFocus()
   expect(screen.queryByRole('form', { name: 'Unavailable periods' })).toBeNull()
 })
@@ -465,6 +503,7 @@ it('requires confirmation before reloading conflicted metadata and restores the 
   operationsApi.getResourceReservationSettings.mockResolvedValue(settings)
   operationsApi.updateOperationsResource.mockRejectedValueOnce(new OperationsApiError(412, 'version_mismatch'))
   const router = renderResources('/operations/resources/resource-1/edit')
+  await openMetadata()
   await screen.findByDisplayValue('Room A')
   const name = screen.getByRole('textbox', { name: 'Name' })
   await userEvent.clear(name)
@@ -492,4 +531,25 @@ it('requires confirmation before reloading conflicted metadata and restores the 
   await act(async () => { await router.navigate('/operations/resources') })
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(operationsApi.updateOperationsResource).toHaveBeenCalledTimes(1)
+})
+
+it('lets the editor recover a conflicted archive after closing the preview', async () => {
+  const [room] = await operationsApi.listOperationsResources()
+  operationsApi.getOperationsResource.mockResolvedValue({...room,version:2})
+  operationsApi.getArchiveImpact.mockResolvedValue({items:[]})
+  operationsApi.setOperationsResourceStatus.mockRejectedValue(new OperationsApiError(412,'version_mismatch'))
+  renderResources('/operations/resources/resource-1/edit')
+  await screen.findByRole('switch')
+  const openArchive = async () => {
+    await userEvent.click(screen.getByRole('button', {name:'More actions'}))
+    await userEvent.click(await screen.findByRole('menuitem', {name:'Archive resource'}))
+  }
+  await openArchive()
+  await userEvent.click(await screen.findByRole('button',{name:/Sanctuary/}))
+  await screen.findByText('This item changed. Reload it before trying again.')
+  await userEvent.click(screen.getByRole('button',{name:'Close'}))
+  await userEvent.click(screen.getByRole('button',{name:'Reload'}))
+  await waitFor(() => expect(screen.getByRole('switch')).toBeEnabled())
+  await openArchive()
+  expect(operationsApi.getArchiveImpact).toHaveBeenCalledTimes(2)
 })

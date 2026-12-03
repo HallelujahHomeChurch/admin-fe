@@ -33,7 +33,7 @@ export const routeCapabilities = {
   '/presenter/line': 'presenter:line:manage',
   '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
   '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
-  '/operations/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
+  '/operations/resources/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
   '/memberships': { global: 'memberships:read', grantRoles: membershipGrantRoles, responsibilities: true },
   '/audit': 'audit:read',
   '/donations/sandbox': 'donations:sandbox:test',
@@ -77,7 +77,7 @@ export function firstScopedOperationsRoute(operations: OperationsAccessState) {
   if (operations.snapshot.responsibilities.length || roles.has('church_membership_manager')) return '/memberships'
   if (roles.has('meeting_manager')) return '/operations/meetings'
   if (roles.has('resource_manager')) return '/operations/resources'
-  if (roles.has('reservation_approver')) return '/operations/reservations'
+  if (roles.has('reservation_approver')) return '/operations/resources/reservations'
   return null
 }
 
@@ -89,7 +89,7 @@ export function firstAuthorizedAdminRoute(
   if (hasPermission(profile, '*')) return '/'
   const routes = [
     '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', ...(recordingTraceEnabled ? ['/content/recordings/investigations'] : []), '/content/bulletins/investigations', '/campaigns',
-    '/operations/meetings', '/operations/resources', '/operations/reservations',
+    '/operations/meetings', '/operations/resources', '/operations/resources/reservations',
     '/memberships', '/users', '/access', '/service-principals', '/audit', '/line-harness',
     ...(donationSandboxEnabled ? ['/donations/sandbox'] : []),
   ] as Array<keyof typeof routeCapabilities>
