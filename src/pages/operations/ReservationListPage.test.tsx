@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
@@ -7,6 +8,7 @@ import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 
 import { deferred } from '../../test/deferred'
 import { useAuth } from '../../auth/auth-context'
+import { ResourceAccessBoundary } from './ResourceAccessBoundary'
 import { ReservationDetailPage } from './ReservationDetailPage'
 import { reservationListPath } from './resource-routes'
 import { ReservationListPage } from './ReservationListPage'
@@ -231,4 +233,33 @@ it('opens an individual reservation directly without fetching the queue or resou
   expect(operationsApi.getResourceReservation).toHaveBeenCalledWith('reservation-1', expect.any(AbortSignal))
   expect(operationsApi.listResourceReservations).not.toHaveBeenCalled()
   expect(operationsApi.listOperationsResources).not.toHaveBeenCalled()
+})
+
+it('discards private return details when a scoped approval grant is revoked on the same route', async () => {
+  const getSnapshot = (version: string) => ({
+    api, operationsApi, profile: {id:'staff', permissions:['operations:reservations:read']},
+    operationsAccess:{status:'available',snapshot:{version}},
+  })
+  let auth = getSnapshot('with-approval')
+  const listeners = new Set<() => void>()
+  function subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => { listeners.delete(listener) }
+  }
+  vi.mocked(useAuth).mockImplementation(() => useSyncExternalStore(subscribe, () => auth) as never)
+  const [row] = await operationsApi.listResourceReservations()
+  const limited = deferred<typeof row>()
+  operationsApi.getResourceReservation.mockResolvedValueOnce({...row, canReview:true,
+    vehicleReturn:{condition:'issue',note:'Inspection note',returnedAt:'2026-12-02T12:00:00Z'}})
+    .mockReturnValueOnce(limited.promise)
+  const router = createMemoryRouter([{element:<ResourceAccessBoundary />,children:[
+    {path:reservationListPath + '/:reservationId',element:<ReservationDetailPage />},
+  ]}], {initialEntries:[reservationListPath + '/' + row.id]})
+  render(<RouterProvider router={router} />)
+  expect(await screen.findByText('Inspection note')).toBeVisible()
+  act(() => { auth = getSnapshot('read-only'); listeners.forEach(listener => listener()) })
+  expect(screen.queryByText('Inspection note')).toBeNull()
+  await act(async () => limited.resolve({...row, canReview:false}))
+  expect(operationsApi.getResourceReservation).toHaveBeenCalledTimes(2)
+  expect(screen.queryByText('Inspection note')).toBeNull()
 })

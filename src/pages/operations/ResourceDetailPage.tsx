@@ -57,7 +57,7 @@ export function ResourceDetailPage({ edit = false }: { edit?: boolean }) {
 
   if (failed) return <section className="page-stack"><ResourceBackLink /><div className="error-notice" role="alert">{labels.error} <Button size="sm" variant="secondary" onPress={() => setAttempt(current => current + 1)}>{messages.retry}</Button></div></section>
   if (resource?.id !== resourceId) return <p role="status">{messages.loading}</p>
-  if (canManage) return <ResourceSettings key={resource.id} resource={resource} onMetadata={setResource} edit={edit} />
+  if (canManage) return <ResourceSettings key={JSON.stringify([resource.id, new URLSearchParams(location.search).get('date')])} resource={resource} onMetadata={setResource} edit={edit} />
   return <section className="page-stack resource-editor-page" aria-label={resource.name}>
     <ResourceHeading resource={resource} />
     <section className="operations-editor-card resource-agenda"><h2>{details.schedule}</h2>
@@ -97,7 +97,8 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit }:
   const [editingPolicy, setEditingPolicy] = useState(edit)
   const [rulesOpen, setRulesOpen] = useState(Boolean(location.state?.sourceBlock))
   const [sourceBlock, setSourceBlock] = useState<string>(location.state?.sourceBlock ?? '')
-  const [activeDate, setActiveDate] = useState(new URLSearchParams(location.search).get('date') ?? '')
+  const [createdDate, setCreatedDate] = useState<{day: string; sequence: number} | null>(null)
+  const activeDate = createdDate?.day ?? new URLSearchParams(location.search).get('date') ?? ''
   const [agendaRevision, setAgendaRevision] = useState(0)
   const [enabledDraft, setEnabledDraft] = useState<boolean | null>(null)
   const [feedbackSection, setFeedbackSection] = useState<'metadata' | 'archive' | 'policy' | 'schedule'>('policy')
@@ -159,6 +160,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit }:
         setAddingMaintenance(false)
         maintenanceKey.current = null
         setImpact(null)
+        setPanel(current => current === 'archive' ? null : current)
         setAgendaRevision(value => value + 1)
       }
       setSettings(nextSettings)
@@ -243,7 +245,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit }:
       setAddingMaintenance(false)
       maintenanceKey.current = null
       setMaintenance((current) => [...current.filter((block) => block.id !== next.id), next])
-      setActiveDate(maintenanceDraft.startDate)
+      setCreatedDate(previous => ({day: maintenanceDraft.startDate, sequence: (previous?.sequence ?? 0) + 1}))
       setAgendaRevision(value => value + 1)
     })
   }
@@ -266,9 +268,11 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit }:
   }
   const timeHint = `${maintenanceId}-time`
   const rangeError = `${maintenanceId}-error`
-  const notice = (section: typeof feedbackSection) => feedbackSection === section &&
+  const needsReload = configurationFeedback === 'stale' || configurationFeedback === 'reloadFailed'
+  const reload = () => unsaved.confirmDiscard(() => void loadConfiguration(true), configurationDirty)
+  const notice = (section: typeof feedbackSection) => !needsReload && feedbackSection === section &&
     <OperationNotice id={section === 'schedule' ? rangeError : undefined} state={configurationFeedback}
-      onReload={() => unsaved.confirmDiscard(() => void loadConfiguration(true), configurationDirty)} />
+      onReload={reload} />
   const activeRules = maintenance.filter(block => block.status === 'active')
   async function previewArchive() {
     setPanel('archive')
@@ -293,6 +297,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit }:
       trigger={<Button variant="secondary" aria-label={text.more}><MoreHorizontal size={18} aria-hidden="true" /><span>{text.more}</span></Button>}
       items={[{id:'metadata', label:labels.metadata}, {id:'archive', label:text.archive, isDisabled: configurationDirty || !settings || configurationUnavailable}]}
       onAction={key => openAction(String(key))} />} />
+    {needsReload && <OperationNotice state={configurationFeedback} onReload={reload} />}
     {panel === 'metadata' && <section className="operations-editor-card resource-inline-panel">
       <div className="resource-section-title"><h2 ref={panelHeading} tabIndex={-1}>{labels.metadata}</h2>
         <Button size="sm" variant="ghost" isDisabled={configurationPending || configurationFeedback === 'stale'} onPress={() => unsaved.confirmDiscard(() => {
@@ -363,7 +368,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit }:
             </div>
           </form>}
 
-      <ResourceSchedule key={selected.id + activeDate} id={selected.id} date={activeDate} refreshKey={agendaRevision}
+      <ResourceSchedule key={JSON.stringify([selected.id, activeDate, createdDate?.sequence])} id={selected.id} date={activeDate} refreshKey={agendaRevision}
         maintenanceBlocks={activeRules} onMaintenance={id => { setRulesOpen(true); setSourceBlock(id) }} />
       {activeRules.length > 0 && <details className="resource-rules" open={rulesOpen} onToggle={event => setRulesOpen(event.currentTarget.open)}>
         <summary>{text.rules} ({activeRules.length})</summary>

@@ -18,7 +18,7 @@ vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale:
 const operationsApi = {
   listOperationsResources: vi.fn(), listResourceSchedule: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), createOperationsResource: vi.fn(),
   getOperationsResource: vi.fn(), updateOperationsResource: vi.fn(), getResourceReservationSettings: vi.fn(), updateResourceReservationSettings: vi.fn(),
-  getResourceMaintenanceBlock: vi.fn(), releaseMaintenanceOccurrence: vi.fn(), listResourceMaintenanceBlocks: vi.fn(), createResourceMaintenanceBlock: vi.fn(), cancelResourceMaintenanceBlock: vi.fn(),
+  getArchiveImpact: vi.fn(), setOperationsResourceStatus: vi.fn(), getResourceMaintenanceBlock: vi.fn(), releaseMaintenanceOccurrence: vi.fn(), listResourceMaintenanceBlocks: vi.fn(), createResourceMaintenanceBlock: vi.fn(), cancelResourceMaintenanceBlock: vi.fn(),
 }
 
 function renderResources(initial = '/operations/resources') {
@@ -76,8 +76,7 @@ beforeEach(() => {
 })
 
 it('manages reservation settings and maintenance only for resource editors', async () => {
-  renderResources()
-  await userEvent.click(await screen.findByRole('link', { name: 'Edit Sanctuary' }))
+  renderResources('/operations/resources/resource-1/edit?date=2026-09-21')
   await waitFor(() => expect(operationsApi.getResourceReservationSettings).toHaveBeenCalledWith('resource-1', expect.any(AbortSignal)))
   await openRules()
   expect(await screen.findByText('Floor repair')).toBeInTheDocument()
@@ -88,6 +87,7 @@ it('manages reservation settings and maintenance only for resource editors', asy
   await waitFor(() => expect(operationsApi.updateResourceReservationSettings).toHaveBeenCalledWith('resource-1', 2, true))
 
   expect(screen.queryByLabelText('Reason for blocking bookings')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
   await userEvent.click(screen.getByRole('button', { name: 'Add unavailable period' }))
   await userEvent.type(screen.getByLabelText('Reason for blocking bookings'), 'Audio wiring')
   await enterStamp('Start time', '2026-09-21T10:00')
@@ -96,6 +96,7 @@ it('manages reservation settings and maintenance only for resource editors', asy
   await waitFor(() => expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
     resourceId: 'resource-1', reason: 'Audio wiring', startsAt: '2026-09-21T02:00:00.000Z', endsAt: '2026-09-21T03:00:00.000Z',
   }, expect.any(String)))
+  expect(await screen.findByText('Mon, 9/21')).toBeVisible()
 })
 
 it('shows maintenance as plain text for a resource reader', async () => {
@@ -531,4 +532,25 @@ it('requires confirmation before reloading conflicted metadata and restores the 
   await act(async () => { await router.navigate('/operations/resources') })
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(operationsApi.updateOperationsResource).toHaveBeenCalledTimes(1)
+})
+
+it('lets the editor recover a conflicted archive after closing the preview', async () => {
+  const [room] = await operationsApi.listOperationsResources()
+  operationsApi.getOperationsResource.mockResolvedValue({...room,version:2})
+  operationsApi.getArchiveImpact.mockResolvedValue({items:[]})
+  operationsApi.setOperationsResourceStatus.mockRejectedValue(new OperationsApiError(412,'version_mismatch'))
+  renderResources('/operations/resources/resource-1/edit')
+  await screen.findByRole('switch')
+  const openArchive = async () => {
+    await userEvent.click(screen.getByRole('button', {name:'More actions'}))
+    await userEvent.click(await screen.findByRole('menuitem', {name:'Archive resource'}))
+  }
+  await openArchive()
+  await userEvent.click(await screen.findByRole('button',{name:/Sanctuary/}))
+  await screen.findByText('This item changed. Reload it before trying again.')
+  await userEvent.click(screen.getByRole('button',{name:'Close'}))
+  await userEvent.click(screen.getByRole('button',{name:'Reload'}))
+  await waitFor(() => expect(screen.getByRole('switch')).toBeEnabled())
+  await openArchive()
+  expect(operationsApi.getArchiveImpact).toHaveBeenCalledTimes(2)
 })
