@@ -2,6 +2,7 @@ import { Button, DataTableFrame, Modal, SortableColumnHeader, StatusBadge } from
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useAuth } from '../../auth/auth-context'
+import { AdminListPageLayout } from '../../components/patterns'
 import { hasPermission } from '../../lib/access-control'
 import { operationFailure, type OperationsResource, type ResourceReservation } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
@@ -159,66 +160,79 @@ export function ReservationListPage() {
     time: reviewTime(reservation), status: labels.statuses[reservation.status],
   })[sort.key], sort.direction, locale) : scope === 'queue' ? [...rows].sort((a, b) => reviewTime(a) - reviewTime(b)) : rows
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
-  return <section className="page-stack cms-list-page operations-reservation-list"><h1 className="sr-only">{labels.title}</h1>{error ? <div className="error-notice" role="alert">{labels.error}</div> : null}<div className="operations-review-toolbar">
-    <fieldset className="operations-review-scope"><legend className="sr-only">{queue.view}</legend>
-      {(['queue', 'all'] as const).map(value => <label key={value}><input type="radio" name="reservation-scope" checked={scope === value}
-        onChange={() => { setScope(value); setSort(null); setLastSaved(null) }} />{queue[value]}</label>)}
-    </fieldset>
-    {lastSaved && !visibleReservations.some(item => item.id === lastSaved) && <OperationNotice state="saved" />}
-  </div><DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('resource', labels.resource)}{header('requester', labels.requester)}{header('purpose', labels.purpose)}{header('time', labels.time, 'desc')}{header('status', labels.status)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
-    {visibleReservations.map((reservation) => {
-      const state = feedback[reservation.id]
-      const blocked = state === 'pending' || state === 'loading' || state === 'stale' || state === 'reloadFailed'
-      const zone = resourceById.get(reservation.resourceId)?.timezone || 'UTC'
-      const clock = new Intl.DateTimeFormat(locale, {timeZone: zone, dateStyle: 'medium', timeStyle: 'short'})
-      const formatTime = (value: string) => {
-        const timestamp = Date.parse(value)
-        return Number.isFinite(timestamp) ? clock.format(timestamp) : '—'
-      }
-      const expired = reviewExpired(reservation, now)
-      const proposed = reservation.pendingReschedule
-      const approve = proposed ? policy.approveChange : labels.approve
-      const reject = proposed ? policy.rejectChange : labels.reject
-      return <tr key={reservation.id}>
-        <td data-label={labels.resource}>{resourceById.get(reservation.resourceId)?.name ?? reservation.resourceId}</td>
-        <td data-label={labels.requester}>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td>
-        <td data-label={labels.purpose}><strong>{reservation.purpose}</strong></td>
-        <td data-label={labels.time}>{formatTime(reservation.startsAt)} – {formatTime(reservation.endsAt)} · {zone}
-          {proposed && <div>{policy.requestedTime} {formatTime(proposed.startsAt)} – {formatTime(proposed.endsAt)}</div>}
-        </td>
-        <td data-label={labels.status}><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{expired && !proposed ? queue.expired : labels.statuses[reservation.status]}</StatusBadge>
-          {canReview(reservation) && reservation.vehicleReturn?.condition === 'issue' && !reservation.vehicleReturn.resolvedAt && <div>{details.attention}</div>}
-          {expired && proposed && <div>{queue.changeExpired}</div>}{reservation.hasConflict && <div>{policy.conflict}</div>}</td>
-        <td>
-          <div className="operations-reservation-actions">
-            <Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button>
-            {canReview(reservation) && (reservation.status === 'requested' || proposed) ? <>
-              {!expired && <Button size="sm" isDisabled={blocked || reservation.hasConflict} aria-label={`${approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{approve}</Button>}
-              <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{reject}</Button>
-            </> : null}
-            {canReview(reservation) && reservation.status === 'approved' && !reservation.vehicleReturn ? <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}
+  return (
+    <>
+      <AdminListPageLayout
+        className="operations-reservation-list"
+        title={labels.title}
+        countLabel={`${visibleReservations.length}`}
+        toolbarLeft={(
+          <div className="operations-review-toolbar">
+            <fieldset className="operations-review-scope"><legend className="sr-only">{queue.view}</legend>
+              {(['queue', 'all'] as const).map(value => <label key={value}><input type="radio" name="reservation-scope" checked={scope === value}
+                onChange={() => { setScope(value); setSort(null); setLastSaved(null) }} />{queue[value]}</label>)}
+            </fieldset>
+            {lastSaved && !visibleReservations.some(item => item.id === lastSaved) && <OperationNotice state="saved" />}
           </div>
-          <OperationNotice state={state} onReload={() => void runAction(reservation, undefined, () => 'reloadFailed', () => operationsApi.getResourceReservation(reservation.id))} />
-        </td>
-      </tr>
-    })}
-    {!loading && !error && !visibleReservations.length ? <tr><td className="empty-table-cell" colSpan={6}>{scope === 'queue' ? queue.empty : labels.empty}</td></tr> : null}
-  </tbody></table></DataTableFrame>
-    {detail && <Modal isOpen onOpenChange={open => { if (!open) setDetail(null) }}>
-      <Modal.Backdrop className="modal-backdrop"><Modal.Container className="operations-resource-settings"><Modal.Dialog className="operations-resource-settings-dialog">
-        <Modal.Header><Modal.Heading>{labels.details}</Modal.Heading><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></Modal.Header>
-        <Modal.Body className="operations-resource-settings-body">
-          <dl className="data-request-facts">
-            <div><dt>{labels.resource}</dt><dd>{resourceById.get(detail.resourceId)?.name ?? detail.resourceName ?? detail.resourceId}</dd></div>
-            <div><dt>{labels.requester}</dt><dd>{users[detail.requesterUserId] ?? detail.requesterUserId}</dd></div>
-            <div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div>
-            <div><dt>{labels.status}</dt><dd>{reviewExpired(detail, now) ? (detail.pendingReschedule ? `${labels.statuses[detail.status]} · ${queue.changeExpired}` : queue.expired) : labels.statuses[detail.status]}</dd></div>
-            <div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div>
-            <div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div>
-          </dl>
-          <VehicleReturnDetail key={detail.id} reservation={detail} canReview={canReview(detail)} onUpdated={replaceReservation} />
-        </Modal.Body>
-      </Modal.Dialog></Modal.Container></Modal.Backdrop>
-    </Modal>}
-  </section>
+        )}
+        notices={error ? <div className="error-notice" role="alert">{labels.error}</div> : null}
+      >
+        <DataTableFrame className="cms-list-frame"><table className="data-table" aria-busy={loading}><thead><tr>{header('resource', labels.resource)}{header('requester', labels.requester)}{header('purpose', labels.purpose)}{header('time', labels.time, 'desc')}{header('status', labels.status)}<th data-sort-excluded="action">{labels.actions}</th></tr></thead><tbody>
+          {visibleReservations.map((reservation) => {
+            const state = feedback[reservation.id]
+            const blocked = state === 'pending' || state === 'loading' || state === 'stale' || state === 'reloadFailed'
+            const zone = resourceById.get(reservation.resourceId)?.timezone || 'UTC'
+            const clock = new Intl.DateTimeFormat(locale, {timeZone: zone, dateStyle: 'medium', timeStyle: 'short'})
+            const formatTime = (value: string) => {
+              const timestamp = Date.parse(value)
+              return Number.isFinite(timestamp) ? clock.format(timestamp) : '—'
+            }
+            const expired = reviewExpired(reservation, now)
+            const proposed = reservation.pendingReschedule
+            const approve = proposed ? policy.approveChange : labels.approve
+            const reject = proposed ? policy.rejectChange : labels.reject
+            return <tr key={reservation.id}>
+              <td data-label={labels.resource}>{resourceById.get(reservation.resourceId)?.name ?? reservation.resourceId}</td>
+              <td data-label={labels.requester}>{users[reservation.requesterUserId] ?? reservation.requesterUserId}</td>
+              <td data-label={labels.purpose}><strong>{reservation.purpose}</strong></td>
+              <td data-label={labels.time}>{formatTime(reservation.startsAt)} – {formatTime(reservation.endsAt)} · {zone}
+                {proposed && <div>{policy.requestedTime} {formatTime(proposed.startsAt)} – {formatTime(proposed.endsAt)}</div>}
+              </td>
+              <td data-label={labels.status}><StatusBadge tone={reservation.status === 'approved' ? 'success' : reservation.status === 'requested' ? 'warning' : 'neutral'}>{expired && !proposed ? queue.expired : labels.statuses[reservation.status]}</StatusBadge>
+                {canReview(reservation) && reservation.vehicleReturn?.condition === 'issue' && !reservation.vehicleReturn.resolvedAt && <div>{details.attention}</div>}
+                {expired && proposed && <div>{queue.changeExpired}</div>}{reservation.hasConflict && <div>{policy.conflict}</div>}</td>
+              <td>
+                <div className="operations-reservation-actions">
+                  <Button size="sm" variant="outline" aria-label={`${labels.view} ${reservation.purpose}`} onPress={() => void inspect(reservation)}>{labels.view}</Button>
+                  {canReview(reservation) && (reservation.status === 'requested' || proposed) ? <>
+                    {!expired && <Button size="sm" isDisabled={blocked || reservation.hasConflict} aria-label={`${approve} ${reservation.purpose}`} onPress={() => void transition(reservation, 'approve')}>{approve}</Button>}
+                    <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${reject} ${reservation.purpose}`} onPress={() => void transition(reservation, 'reject')}>{reject}</Button>
+                  </> : null}
+                  {canReview(reservation) && reservation.status === 'approved' && !reservation.vehicleReturn ? <Button size="sm" isDisabled={blocked} variant="danger" aria-label={`${labels.cancel} ${reservation.purpose}`} onPress={() => void transition(reservation, 'cancel')}>{labels.cancel}</Button> : null}
+                </div>
+                <OperationNotice state={state} onReload={() => void runAction(reservation, undefined, () => 'reloadFailed', () => operationsApi.getResourceReservation(reservation.id))} />
+              </td>
+            </tr>
+          })}
+          {!loading && !error && !visibleReservations.length ? <tr><td className="empty-table-cell" colSpan={6}>{scope === 'queue' ? queue.empty : labels.empty}</td></tr> : null}
+        </tbody></table></DataTableFrame>
+      </AdminListPageLayout>
+      {detail && <Modal isOpen onOpenChange={open => { if (!open) setDetail(null) }}>
+        <Modal.Backdrop className="modal-backdrop"><Modal.Container className="operations-resource-settings"><Modal.Dialog className="operations-resource-settings-dialog">
+          <Modal.Header><Modal.Heading>{labels.details}</Modal.Heading><Button variant="ghost" onPress={() => setDetail(null)}>{labels.close}</Button></Modal.Header>
+          <Modal.Body className="operations-resource-settings-body">
+            <dl className="data-request-facts">
+              <div><dt>{labels.resource}</dt><dd>{resourceById.get(detail.resourceId)?.name ?? detail.resourceName ?? detail.resourceId}</dd></div>
+              <div><dt>{labels.requester}</dt><dd>{users[detail.requesterUserId] ?? detail.requesterUserId}</dd></div>
+              <div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div>
+              <div><dt>{labels.status}</dt><dd>{reviewExpired(detail, now) ? (detail.pendingReschedule ? `${labels.statuses[detail.status]} · ${queue.changeExpired}` : queue.expired) : labels.statuses[detail.status]}</dd></div>
+              <div><dt>{labels.created}</dt><dd>{new Date(detail.createdAt).toLocaleString(locale)}</dd></div>
+              <div><dt>{labels.updated}</dt><dd>{new Date(detail.updatedAt).toLocaleString(locale)}</dd></div>
+            </dl>
+            <VehicleReturnDetail key={detail.id} reservation={detail} canReview={canReview(detail)} onUpdated={replaceReservation} />
+          </Modal.Body>
+        </Modal.Dialog></Modal.Container></Modal.Backdrop>
+      </Modal>}
+    </>
+  )
 }

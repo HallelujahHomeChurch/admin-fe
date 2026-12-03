@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { AdminListPageLayout } from '../components/patterns'
 import { CampaignDeliveryFields } from '../components/CampaignDeliveryFields'
 import { CampaignTranslationSection } from '../components/CampaignTranslationSection'
 import { hasPermission } from '../lib/access-control'
@@ -88,18 +89,16 @@ export function CampaignSchedulesPage() {
   }, [items, locale, query, sort])
   const header = (key: typeof sort extends { key: infer K } | null ? K : never, label: string, firstDirection: SortDirection = 'asc') => <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, key, firstDirection))}>{label}</SortableColumnHeader>
   return (
-    <section className="page-stack cms-list-page">
-      <h1 className="sr-only">{messages.schedules}</h1>
-      <div className="list-toolbar">
-        <span />
-        {canWrite && canSend ? (
-          <Link aria-label={messages.createSchedule} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/campaign-schedules/new">
-            <Plus size={17} aria-hidden="true" />
-            <span className="mobile-action-label">{messages.create}</span>
-          </Link>
-        ) : null}
-      </div>
-      {error ? (
+    <AdminListPageLayout
+      title={messages.schedules}
+      countLabel={`${visibleItems.length} ${messages.items}`}
+      headerActions={canWrite && canSend ? (
+        <Link aria-label={messages.createSchedule} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/campaign-schedules/new">
+          <Plus size={17} aria-hidden="true" />
+          <span className="mobile-action-label">{messages.create}</span>
+        </Link>
+      ) : null}
+      notices={error ? (
         <div className="error-notice" role="alert">
           <span>{messages.loadSchedulesError}</span>
           <Button variant="secondary" onPress={() => setReload((value) => value + 1)}>
@@ -107,6 +106,7 @@ export function CampaignSchedulesPage() {
           </Button>
         </div>
       ) : null}
+    >
       <DataTableFrame
         className="cms-list-frame"
         footer={
@@ -166,7 +166,7 @@ export function CampaignSchedulesPage() {
           </tbody>
         </table>
       </DataTableFrame>
-    </section>
+    </AdminListPageLayout>
   )
 }
 

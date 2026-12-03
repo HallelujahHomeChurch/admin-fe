@@ -1,0 +1,1126 @@
+/* Warm Editorial Admin Console — global shell unification & reusable page patterns.
+ * Loaded after index.css so existing pages inherit the unified visual system while
+ * new pages compose components from src/components/patterns/.
+ */
+
+:root {
+  font-family: var(--admin-font-sans);
+}
+
+body {
+  background: var(--admin-workspace-bg);
+}
+
+/* ==========================================================================
+   1. Global App Shell Unification
+   ========================================================================== */
+
+.admin-shell {
+  grid-template-columns: var(--admin-sidebar-width) minmax(0, 1fr);
+  background: var(--admin-workspace-bg);
+}
+
+.sidebar {
+  background: var(--admin-rail-bg);
+  border-inline-end: 1px solid var(--admin-border);
+  padding: 20px 16px;
+  gap: 20px;
+}
+
+.brand {
+  min-height: 44px;
+  padding-inline: 6px;
+}
+
+.brand strong {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.brand img {
+  width: 34px;
+  height: 34px;
+}
+
+.sidebar-nav {
+  gap: 14px;
+}
+
+.sidebar-nav-group-label {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.sidebar-nav a {
+  min-height: 38px;
+  gap: 9px;
+  padding: 0 12px;
+  border-radius: var(--admin-radius-md);
+  font-weight: 600;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.sidebar-nav a:hover {
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary-text);
+}
+
+.sidebar-nav a[aria-current="page"] {
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary-text);
+  font-weight: 700;
+}
+
+.sidebar-footer {
+  border-top-color: var(--admin-border);
+  padding-top: 12px;
+}
+
+.account-header {
+  min-height: var(--admin-header-height);
+  padding: 10px 28px;
+  background: var(--admin-workspace-bg);
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.workspace {
+  background: var(--admin-workspace-bg);
+  padding: 24px 28px 28px;
+}
+
+/* ==========================================================================
+   2. Global Typography, Cards & Hairline Elevation Unification
+   ========================================================================== */
+
+.page-header {
+  min-height: 44px;
+}
+
+.page-header h1 {
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.page-header p {
+  margin-top: 4px;
+  font-size: 14px;
+}
+
+.metric-card,
+.table-card,
+.empty-card,
+.login-card,
+.work-panel,
+.loading-panel {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-subtle);
+}
+
+.metric-card strong,
+.overview-links strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-group {
+  gap: 12px;
+}
+
+.overview-group h2 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.overview-links {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+}
+
+.overview-card {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-subtle);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.overview-card:has(a:hover) {
+  border-color: var(--color-primary);
+}
+
+.overview-shortcuts a {
+  padding: 6px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-surface-raised);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.overview-shortcuts a:hover {
+  border-color: var(--color-primary);
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary-text);
+}
+
+/* Overlays alone retain elevated diffused shadow. */
+.admin-select-popover,
+.operations-meeting-editor > dialog {
+  border-radius: var(--admin-radius-lg);
+  border-color: var(--admin-border);
+  box-shadow: var(--admin-shadow-overlay);
+}
+
+/* ==========================================================================
+   2b. Interactive Form Control Contrast (WCAG 2.1 SC 1.4.11)
+       Separates interactive input boundaries (--admin-control-border, >= 3:1)
+       from quiet structural dividers (--admin-border).
+   ========================================================================== */
+
+.hhc-field input,
+.hhc-input,
+.content-field input,
+.content-field textarea,
+.content-field select,
+.operations-field input,
+.operations-field textarea,
+.operations-field select,
+.legal-paragraph-card textarea,
+.studio-description-field textarea,
+.studio-keys-dialog .studio-key-create input,
+.fixed-editor-jump select,
+.statement-editor,
+.hhc-select__trigger:not(.hhc-select__trigger--utility),
+.hhc-searchable-select__trigger,
+.hhc-searchable-select__input,
+.hhc-date-picker__group,
+.search-field,
+.toolbar select,
+.admin-select-trigger,
+.online-text-surface,
+.recording-analytics__filters input[type="date"],
+.recording-analytics__filters select,
+.studio-schedule-form select {
+  border-color: var(--admin-control-border);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-control-shadow);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.hhc-field input:hover:not(:disabled):not(:read-only),
+.hhc-input:hover:not(:disabled):not(:read-only),
+.content-field input:hover:not(:disabled):not(:read-only),
+.content-field textarea:hover:not(:disabled):not(:read-only),
+.content-field select:hover:not(:disabled),
+.operations-field input:hover:not(:disabled):not(:read-only),
+.operations-field textarea:hover:not(:disabled):not(:read-only),
+.operations-field select:hover:not(:disabled),
+.legal-paragraph-card textarea:hover:not(:disabled):not(:read-only),
+.studio-description-field textarea:hover:not(:disabled),
+.studio-keys-dialog .studio-key-create input:hover:not(:disabled),
+.fixed-editor-jump select:hover:not(:disabled),
+.hhc-select__trigger:not(.hhc-select__trigger--utility)[data-hovered]:not([data-disabled]),
+.hhc-searchable-select__trigger[data-hovered],
+.hhc-date-picker__group:hover,
+.search-field:hover,
+.toolbar select:hover:not(:disabled) {
+  border-color: var(--admin-control-border-hover);
+}
+
+.hhc-field input:focus,
+.hhc-field input:focus-visible,
+.hhc-input:focus,
+.hhc-input:focus-visible,
+.content-field input:focus,
+.content-field input:focus-visible,
+.content-field textarea:focus,
+.content-field textarea:focus-visible,
+.content-field select:focus,
+.content-field select:focus-visible,
+.operations-field input:focus,
+.operations-field textarea:focus,
+.operations-field select:focus,
+.legal-paragraph-card textarea:focus,
+.studio-description-field textarea:focus-visible,
+.studio-keys-dialog .studio-key-create input:focus,
+.fixed-editor-jump select:focus,
+.hhc-select__trigger:not(.hhc-select__trigger--utility)[data-focus-visible],
+.hhc-searchable-select__trigger[data-focus-visible],
+.hhc-searchable-select__input[data-focus-visible],
+.hhc-date-picker__group[data-focus-within],
+.search-field:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--admin-primary-soft);
+}
+
+.hhc-field input:disabled,
+.hhc-field input:read-only,
+.hhc-input:disabled,
+.hhc-input:read-only,
+.content-field input:disabled,
+.content-field input:read-only,
+.content-field textarea:disabled,
+.content-field textarea:read-only,
+.operations-field input:disabled,
+.operations-field input:read-only,
+.operations-field textarea:disabled,
+.legal-paragraph-card textarea:disabled,
+.hhc-select__trigger[data-disabled],
+.hhc-date-picker[data-disabled] .hhc-date-picker__group {
+  border-color: var(--admin-border);
+  background: var(--admin-surface-disabled);
+  box-shadow: none;
+}
+
+.hhc-button--secondary {
+  border-color: color-mix(in srgb, var(--admin-control-border) 62%, var(--admin-border));
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-subtle);
+}
+
+.hhc-button--secondary[data-hovered]:not([data-disabled]) {
+  border-color: var(--admin-control-border);
+  background: var(--admin-surface-well);
+}
+
+/* Inline danger actions use outlined crimson to remain clearly distinct from
+ * solid Terracotta primary CTAs (e.g., Approve vs Reject). Final confirmation
+ * dialogs retain solid crimson fill for irreversible operations.
+ */
+.hhc-button--danger {
+  border-color: color-mix(in srgb, var(--hhc-danger) 55%, var(--admin-border));
+  background: var(--admin-surface-raised);
+  color: var(--hhc-danger);
+  box-shadow: var(--admin-shadow-subtle);
+}
+
+.hhc-button--danger[data-hovered]:not([data-disabled]) {
+  border-color: var(--hhc-danger);
+  background: var(--color-danger-soft);
+  color: var(--hhc-danger);
+}
+
+.hhc-dialog__actions .hhc-button--danger,
+.hhc-dialog__footer .hhc-button--danger {
+  border-color: transparent;
+  background: var(--hhc-danger);
+  color: var(--hhc-danger-foreground);
+}
+
+.hhc-dialog__actions .hhc-button--danger[data-hovered]:not([data-disabled]),
+.hhc-dialog__footer .hhc-button--danger[data-hovered]:not([data-disabled]) {
+  background: color-mix(in srgb, var(--hhc-danger) 88%, #000);
+  color: var(--hhc-danger-foreground);
+}
+
+.verified-member-star,
+.verified-membership-indicator {
+  color: var(--color-teal);
+}
+
+/* ==========================================================================
+   3. Global Data Table & List Toolbar Unification
+   ========================================================================== */
+
+.hhc-data-table-frame {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-subtle);
+}
+
+.data-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table th {
+  background: var(--admin-surface-well);
+  border-bottom: 1px solid var(--admin-border);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  padding: 11px 12px;
+}
+
+.data-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--admin-border-subtle);
+}
+
+.data-table th:first-child,
+.data-table td:first-child {
+  padding-inline-start: 16px;
+}
+
+.data-table th:last-child,
+.data-table td:last-child {
+  padding-inline-end: 16px;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover {
+  background: var(--admin-row-hover);
+}
+
+.data-table tbody tr.is-selected {
+  background: var(--admin-primary-soft);
+}
+
+.hhc-data-table-frame > .hhc-pagination,
+.hhc-data-table-frame > .hhc-pagination-bar,
+.hhc-data-table-frame > .table-static-footer {
+  background: var(--admin-surface-well);
+  border-top: 1px solid var(--admin-border);
+  padding: 10px 16px;
+}
+
+/* ==========================================================================
+   4. Global Editor & Section Card Unification
+   ========================================================================== */
+
+.editor-page-header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.editor-page-header h1 {
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.content-editor {
+  max-width: var(--admin-editor-max-width);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.content-editor-fields {
+  gap: 18px;
+}
+
+.content-editor-section,
+.bulletin-editor-section,
+.operations-editor-card,
+.fixed-editor-card,
+.campaign-editor-card,
+.user-settings-section,
+.user-settings-advanced,
+.audit-filter-card,
+.permission-group-card,
+.location-card,
+.location-list,
+.location-editor {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-subtle);
+}
+
+.campaign-channel-card {
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-subtle);
+}
+
+.content-editor-section,
+.bulletin-editor-section {
+  padding: 20px 24px;
+}
+
+.content-editor-section:last-child {
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.content-editor-section h2,
+.bulletin-editor-section h2 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.content-editor-danger,
+.user-settings-danger {
+  border: 1px solid var(--admin-border-danger);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-danger-surface);
+  box-shadow: var(--admin-shadow-subtle);
+}
+
+.content-editor-danger {
+  max-width: var(--admin-editor-max-width);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 24px;
+}
+
+/* ==========================================================================
+   5. Reusable Pattern Components (src/components/patterns/)
+   ========================================================================== */
+
+.admin-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.admin-page-header--bordered {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-page-header__main {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 280px;
+  gap: 4px;
+}
+
+.admin-page-header__back {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: color 140ms ease;
+}
+
+.admin-page-header__back:hover {
+  color: var(--admin-primary-text);
+}
+
+.admin-page-header__eyebrow {
+  margin: 0;
+  color: var(--color-teal);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.admin-page-header__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-page-header__title {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.admin-page-header__count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: var(--admin-radius-pill);
+  background: var(--admin-surface-well);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-page-header__description {
+  max-width: 72ch;
+  margin: 2px 0 0;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.admin-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Section Card Pattern */
+
+.admin-section-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px 24px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-subtle);
+}
+
+.admin-section-card--flush {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.admin-section-card--danger {
+  border-color: var(--admin-border-danger);
+  background: var(--admin-danger-surface);
+}
+
+.admin-section-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-section-card--flush > .admin-section-card__header {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-section-card__heading {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-section-card__title {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.admin-section-card--danger .admin-section-card__title {
+  color: var(--color-danger);
+}
+
+.admin-section-card__description {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-section-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.admin-section-card__body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Standard Resource List Page Layout Pattern */
+
+.admin-list-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+}
+
+.admin-list-page__notices {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-list-page__body {
+  display: grid;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.operations-reservation-list .cms-list-frame {
+  flex: 1;
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+/* Standard Editor Page Layout Pattern */
+
+.admin-editor-page {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.admin-editor-page__body {
+  display: grid;
+  gap: 18px;
+  max-width: var(--admin-editor-max-width);
+  width: 100%;
+  min-width: 0;
+}
+
+/* Overview Stat Navigation Card Pattern */
+
+.admin-stat-card {
+  display: grid;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-subtle);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.admin-stat-card:has(.admin-stat-card__link:hover) {
+  border-color: var(--color-primary);
+}
+
+.admin-stat-card__link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+  padding: 16px 18px;
+  color: var(--color-ink);
+}
+
+.admin-stat-card__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary-text);
+  flex-shrink: 0;
+}
+
+.admin-stat-card--teal .admin-stat-card__icon {
+  background: var(--admin-teal-soft);
+  color: var(--color-teal);
+}
+
+.admin-stat-card--neutral .admin-stat-card__icon {
+  background: var(--admin-surface-well);
+  color: var(--color-muted);
+}
+
+.admin-stat-card__copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-stat-card__label {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--color-ink);
+  transition: color 140ms ease;
+}
+
+.admin-stat-card__link:hover .admin-stat-card__label {
+  color: var(--admin-primary-text);
+}
+
+.admin-stat-card__description {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.admin-stat-card__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-muted);
+}
+
+.admin-stat-card__count {
+  color: var(--color-ink);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-stat-card__footer {
+  border-top: 1px solid var(--admin-border-subtle);
+  padding: 10px 18px;
+}
+
+/* ==========================================================================
+   6. Shared Header Controls & Popover Refinements
+      Self-contained overrides for @hallelujahhomechurch/ui ExpandableSearchField,
+      AccountMenu, and Popover surfaces. Ready for future upstream sync to
+      frontend-platform (hhc-web, account-fe).
+   ========================================================================== */
+
+.hhc-popover,
+.hhc-modal {
+  border-color: var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-overlay);
+}
+
+.hhc-select__popover,
+.hhc-searchable-select__popover {
+  min-width: max(var(--trigger-width, 0px), 180px);
+  max-width: calc(100vw - 24px);
+  max-height: min(360px, calc(100dvh - 24px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.hhc-searchable-select__popover[data-entering],
+.hhc-searchable-select__popover[data-exiting] {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.hhc-searchable-select__trigger[data-hovered]:not([data-disabled]) {
+  background: var(--admin-surface-raised);
+  border-color: var(--admin-control-border-hover);
+}
+
+.hhc-searchable-select__trigger > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  color: var(--color-muted);
+  transform: translateY(-2px);
+}
+
+.hhc-switch__track {
+  border-color: var(--admin-control-border);
+  background: var(--admin-surface-well);
+}
+
+.hhc-file-upload__dropzone {
+  border-color: var(--admin-control-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface-well);
+}
+
+.hhc-file-upload__dropzone[data-dragging] {
+  border-color: var(--color-primary);
+  background: var(--admin-primary-soft);
+}
+
+.hhc-searchable-select__search {
+  padding: 8px;
+  border-bottom: 1px solid var(--admin-border);
+  background: var(--admin-surface-well);
+}
+
+.hhc-searchable-select__input {
+  min-height: 36px;
+  border-radius: var(--admin-radius-md);
+  font-size: 14px;
+}
+
+.hhc-menu,
+.hhc-listbox,
+.hhc-searchable-select__listbox {
+  padding: 6px;
+}
+
+.hhc-menu__item,
+.hhc-listbox__item,
+.hhc-searchable-select__option {
+  min-height: 38px;
+  padding: 8px 10px;
+  border-radius: var(--admin-radius-md);
+  font-size: 14px;
+  font-weight: 550;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.hhc-searchable-select__option-label {
+  font-weight: 550;
+}
+
+.hhc-menu__item[data-hovered],
+.hhc-menu__item[data-focused],
+.hhc-listbox__item[data-hovered],
+.hhc-listbox__item[data-focused],
+.hhc-searchable-select__option[data-hovered],
+.hhc-searchable-select__option[data-focused] {
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary-text);
+}
+
+.hhc-listbox__item[data-selected],
+.hhc-searchable-select__option--selected {
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary-text);
+}
+
+.hhc-searchable-select__section + .hhc-searchable-select__section {
+  border-top-color: var(--admin-border-subtle);
+}
+
+.hhc-searchable-select__heading {
+  padding: 6px 10px 4px;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hhc-menu__item--danger {
+  position: relative;
+  margin-top: 9px;
+  color: var(--color-danger);
+}
+
+.hhc-menu__item--danger::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  inset-inline: 4px;
+  height: 1px;
+  background: var(--admin-border-subtle);
+  pointer-events: none;
+}
+
+.hhc-menu__item--danger[data-hovered],
+.hhc-menu__item--danger[data-focused] {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* Header Expandable Searchbar */
+
+.hhc-expandable-search {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--admin-control-border);
+  border-radius: var(--admin-radius-pill);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-control-shadow);
+  transition:
+    width 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.hhc-expandable-search:hover {
+  border-color: var(--admin-control-border-hover);
+}
+
+.hhc-expandable-search[data-expanded="true"] {
+  width: min(340px, 70vw);
+}
+
+.hhc-expandable-search:has(.hhc-expandable-search__field[data-focus-within]) {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--admin-primary-soft);
+}
+
+.hhc-expandable-search__field input {
+  padding: 0 70px 0 14px;
+  font-size: 14px;
+}
+
+.hhc-expandable-search__field input:focus,
+.hhc-expandable-search__field input:focus-visible {
+  border: 0;
+  box-shadow: none;
+}
+
+.hhc-expandable-search__field input::placeholder {
+  color: var(--color-muted);
+}
+
+.hhc-expandable-search__trigger,
+.hhc-expandable-search__clear,
+.hhc-expandable-search__close {
+  width: 36px;
+  height: 36px;
+  color: var(--color-muted);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.hhc-expandable-search__trigger[data-hovered],
+.hhc-expandable-search__close[data-hovered] {
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary-text);
+}
+
+.hhc-expandable-search[data-expanded="true"] .hhc-expandable-search__trigger {
+  color: var(--color-ink);
+}
+
+.hhc-expandable-search__clear {
+  right: 34px;
+  font-size: 16px;
+}
+
+.hhc-expandable-search__clear[data-hovered] {
+  background: var(--admin-surface-well);
+  color: var(--color-ink);
+}
+
+.hhc-expandable-search__icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* Header Account Avatar Menu */
+
+.hhc-account-menu__trigger {
+  inline-size: 38px;
+  block-size: 38px;
+  min-inline-size: 38px;
+  min-block-size: 38px;
+}
+
+.hhc-account-menu__trigger .hhc-avatar {
+  width: 38px;
+  height: 38px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 0 0 2px var(--admin-workspace-bg),
+    0 0 0 3px var(--admin-border);
+  transition: box-shadow 140ms ease;
+}
+
+.hhc-account-menu__trigger[data-hovered] .hhc-avatar,
+.hhc-account-menu__trigger[aria-expanded="true"] .hhc-avatar {
+  box-shadow:
+    0 0 0 2px var(--admin-workspace-bg),
+    0 0 0 4px var(--admin-primary-soft-hover);
+}
+
+.hhc-account-menu__trigger[data-focus-visible] .hhc-avatar {
+  box-shadow:
+    0 0 0 2px var(--admin-workspace-bg),
+    0 0 0 4px var(--color-primary);
+}
+
+.hhc-menu__popover:has(.hhc-account-menu__identity) {
+  width: 264px;
+  overflow: hidden;
+}
+
+.hhc-menu__header:has(.hhc-account-menu__identity) {
+  padding: 12px 14px;
+  background: var(--admin-surface-well);
+  border-bottom: 1px solid var(--admin-border);
+  text-align: left;
+}
+
+.hhc-account-menu__identity {
+  gap: 3px;
+}
+
+.hhc-account-menu__identity-text {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.hhc-account-menu__identity-text:first-child {
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hhc-expandable-search,
+  .hhc-expandable-search__trigger,
+  .hhc-expandable-search__clear,
+  .hhc-expandable-search__close,
+  .hhc-account-menu__trigger .hhc-avatar,
+  .hhc-select__popover,
+  .hhc-searchable-select__popover,
+  .hhc-menu__item,
+  .hhc-listbox__item,
+  .hhc-searchable-select__option {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   7. Responsive Adjustments
+   ========================================================================== */
+
+@media (max-width: 960px) {
+  .hhc-expandable-search--header-overlay {
+    width: 40px;
+    height: 40px;
+    background: var(--admin-surface-raised);
+  }
+
+  .hhc-expandable-search--header-overlay[data-expanded="true"] {
+    width: calc(100% - 84px);
+  }
+
+  .hhc-expandable-search--header-overlay .hhc-expandable-search__trigger,
+  .hhc-expandable-search--header-overlay .hhc-expandable-search__clear,
+  .hhc-expandable-search--header-overlay .hhc-expandable-search__close {
+    width: 38px;
+    height: 38px;
+  }
+  .admin-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .account-header {
+    min-height: 60px;
+    padding: 10px 16px;
+  }
+
+  .workspace {
+    padding: 14px 16px 24px;
+  }
+
+  .editor-page-header {
+    background: var(--admin-workspace-bg);
+    padding-bottom: 10px;
+  }
+
+  .admin-list-page {
+    height: auto;
+  }
+
+  .admin-section-card,
+  .content-editor-section,
+  .bulletin-editor-section,
+  .content-editor-danger {
+    padding: 16px;
+  }
+}

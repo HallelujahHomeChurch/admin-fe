@@ -1,0 +1,90 @@
+/* Semantic design tokens for the Warm Editorial Admin Console.
+ * Mapped onto @hallelujahhomechurch/ui (--hhc-*) tokens to preserve Light/Dark
+ * brand continuity while establishing clear console surface and elevation tiers.
+ * Source of truth: DESIGN.md
+ */
+
+:root {
+  --admin-font-sans:
+    "Plus Jakarta Sans", "Noto Sans TC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --admin-font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --admin-rail-bg: #f5ede2;
+  --admin-workspace-bg: #fbf6ee;
+  --admin-surface: #ffffff;
+  --admin-surface-raised: var(--hhc-surface-raised);
+  --admin-surface-well: #f4ece0;
+  --admin-surface-disabled: #f5efe6;
+  --admin-row-hover: rgb(55 45 43 / 3.5%);
+
+  --admin-border: #e7dccf;
+  --admin-border-subtle: color-mix(in srgb, var(--admin-border) 72%, transparent);
+  --admin-border-danger: color-mix(in srgb, var(--hhc-danger) 32%, var(--admin-border));
+
+  /* Interactive control borders satisfy WCAG 2.1 SC 1.4.11 (>= 3:1 against #FFFFFF). */
+  --admin-control-border: #9c8b7b;
+  --admin-control-border-hover: #746c67;
+  --admin-control-shadow: inset 0 1px 2px rgb(55 45 43 / 6%);
+
+  --admin-primary-text: var(--hhc-primary-solid);
+  --admin-primary-soft: rgb(207 104 95 / 12%);
+  --admin-primary-soft-hover: rgb(207 104 95 / 20%);
+  --admin-teal-soft: rgb(58 126 122 / 12%);
+  --admin-danger-surface: color-mix(in srgb, var(--hhc-danger) 4%, var(--admin-surface));
+
+  --admin-shadow-subtle: 0 1px 2px rgb(55 45 43 / 5%);
+  --admin-shadow-overlay: var(--hhc-shadow-raised);
+
+  --admin-radius-sm: 6px;
+  --admin-radius-md: 8px;
+  --admin-radius-lg: 12px;
+  --admin-radius-pill: 999px;
+
+  --admin-sidebar-width: 248px;
+  --admin-header-height: 64px;
+  --admin-editor-max-width: 1040px;
+
+  /* Defensive aliases for legacy selectors in index.css. */
+  --color-border: var(--admin-border);
+  --color-line-strong: var(--admin-control-border);
+  --color-surface: var(--admin-surface);
+  --danger-border: var(--admin-border-danger);
+  --danger-text: var(--hhc-danger);
+  --danger-soft: var(--color-danger-soft);
+}
+
+[data-theme="dark"] {
+  --admin-rail-bg: var(--hhc-canvas);
+  --admin-workspace-bg: #221e1c;
+  --admin-surface: var(--hhc-surface);
+  --admin-surface-raised: var(--hhc-surface-raised);
+  --admin-surface-well: #231f1d;
+  --admin-surface-disabled: #26211f;
+  --admin-row-hover: rgb(243 236 231 / 4%);
+
+  --admin-border: var(--hhc-border);
+  --admin-border-subtle: color-mix(in srgb, var(--admin-border) 72%, transparent);
+  --admin-border-danger: color-mix(in srgb, var(--hhc-danger) 38%, var(--admin-border));
+
+  /* Interactive control borders satisfy WCAG 2.1 SC 1.4.11 (>= 3:1 against #312A27). */
+  --admin-control-border: #84766e;
+  --admin-control-border-hover: #a3958c;
+  --admin-control-shadow: inset 0 1px 2px rgb(0 0 0 / 22%);
+
+  --admin-primary-text: var(--hhc-primary);
+  --admin-primary-soft: rgb(223 122 112 / 16%);
+  --admin-primary-soft-hover: rgb(223 122 112 / 24%);
+  --admin-teal-soft: rgb(101 170 164 / 14%);
+  --admin-danger-surface: color-mix(in srgb, var(--hhc-danger) 7%, var(--admin-surface));
+
+  --admin-shadow-subtle: 0 1px 2px rgb(0 0 0 / 24%);
+  --admin-shadow-overlay: var(--hhc-shadow-raised);
+  --color-border: var(--admin-border);
+  --color-line-strong: var(--admin-control-border);
+  --color-surface: var(--admin-surface);
+  --danger-border: var(--admin-border-danger);
+  --danger-text: var(--hhc-danger);
+  --danger-soft: var(--color-danger-soft);
+}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
+import { AdminListPageLayout } from '../../components/patterns'
 import { hasPermission } from '../../lib/access-control'
 import type { ChurchUnit } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
@@ -42,17 +43,23 @@ export function OrgUnitPage() {
   const roots = units.filter((unit) => (scopedOnly ? managedIds.has(unit.id) : unit.kind === 'church') && (!query || unit.name.toLocaleLowerCase(locale).includes(query)))
   const visible = roots.slice((page - 1) * 50, page * 50)
 
-  return <section className="page-stack cms-list-page organization-units-page">
-    <h1 className="sr-only">{labels.title}</h1>
-    <header className="organization-folder-header"><nav aria-label={labels.title} className="organization-breadcrumb"><span aria-current="page">{scopedOnly ? labels.scope : labels.church}</span></nav><div className="organization-folder-actions">{canCreate ? <Link aria-label={`+ ${labels.create}`} className="hhc-button hhc-button--primary hhc-button--md" to="/memberships/organization-units/new"><Plus size={17} aria-hidden="true" />{labels.create}</Link> : null}</div></header>
-    {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
-    <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${roots.length} ${labels.count}`} page={page} totalPages={Math.max(1, Math.ceil(roots.length / 50))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}>
-      <table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-sort-excluded="organization-order">{labels.name}</th><th data-sort-excluded="organization-order">{labels.email}</th><th data-sort-excluded="organization-order">{labels.type}</th><th data-sort-excluded="organization-order">{labels.kind}</th><th data-sort-excluded="organization-order">{labels.latestUpdate}</th><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-        {visible.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><Link to={`/memberships/organization-units/${unit.id}`}><strong>{unit.name}</strong></Link></td><td>{unit.email ?? ''}</td><td>{labels.unit}</td><td>{labels[unit.kind]}</td><td>{formatUpdatedAt(unit.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link><OrgUnitDeleteAction unit={unit} allowed={hasPermission(profile, '*')} onDeleted={load} /></div></td></tr>)}
-        {!loading && !error && !roots.length ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
-      </tbody></table>
-    </DataTableFrame>
-  </section>
+  return (
+    <AdminListPageLayout
+      className="organization-units-page"
+      title={labels.title}
+      countLabel={`${roots.length} ${labels.count}`}
+      headerActions={canCreate ? <Link aria-label={`+ ${labels.create}`} className="hhc-button hhc-button--primary hhc-button--md" to="/memberships/organization-units/new"><Plus size={17} aria-hidden="true" />{labels.create}</Link> : null}
+      toolbarLeft={<nav aria-label={labels.title} className="organization-breadcrumb"><span aria-current="page">{scopedOnly ? labels.scope : labels.church}</span></nav>}
+      notices={error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
+    >
+      <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${roots.length} ${labels.count}`} page={page} totalPages={Math.max(1, Math.ceil(roots.length / 50))} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}>
+        <table className="data-table organization-units-table" aria-busy={loading}><thead><tr><th data-sort-excluded="organization-order">{labels.name}</th><th data-sort-excluded="organization-order">{labels.email}</th><th data-sort-excluded="organization-order">{labels.type}</th><th data-sort-excluded="organization-order">{labels.kind}</th><th data-sort-excluded="organization-order">{labels.latestUpdate}</th><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
+          {visible.map((unit) => <tr key={unit.id}><td data-column-kind="primary"><Link to={`/memberships/organization-units/${unit.id}`}><strong>{unit.name}</strong></Link></td><td>{unit.email ?? ''}</td><td>{labels.unit}</td><td>{labels[unit.kind]}</td><td>{formatUpdatedAt(unit.updatedAt, locale)}</td><td className="data-table-actions"><div className="table-row-actions"><Link aria-label={`${labels.edit} ${unit.name}`} className="table-icon-action" to={`/memberships/organization-units/${unit.id}`}><Pencil size={16} aria-hidden="true" /></Link><OrgUnitDeleteAction unit={unit} allowed={hasPermission(profile, '*')} onDeleted={load} /></div></td></tr>)}
+          {!loading && !error && !roots.length ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
+        </tbody></table>
+      </DataTableFrame>
+    </AdminListPageLayout>
+  )
 }
 
 function formatUpdatedAt(value: string | undefined, locale: string) { return value ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—' }

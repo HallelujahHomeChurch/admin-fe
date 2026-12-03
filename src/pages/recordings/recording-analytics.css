@@ -72,10 +72,11 @@
 }
 
 .recording-analytics__summary div {
-  padding: 12px;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  background: var(--color-paper);
+  padding: 14px 16px;
+  border: 1px solid var(--admin-border, var(--color-line));
+  border-radius: var(--admin-radius-lg, 12px);
+  background: var(--admin-surface, var(--color-paper));
+  box-shadow: var(--admin-shadow-subtle, none);
 }
 
 .recording-analytics__summary dd {
@@ -90,8 +91,9 @@
   max-inline-size: 100%;
   overflow: auto;
   overscroll-behavior-inline: contain;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border: 1px solid var(--admin-border, var(--color-line));
+  border-radius: var(--admin-radius-lg, 12px);
+  box-shadow: var(--admin-shadow-subtle, none);
 }
 
 .recording-analytics__table table {
@@ -102,15 +104,19 @@
 }
 
 .recording-analytics__table :is(th, td) {
-  padding: 10px 12px;
-  border-block-end: 1px solid var(--color-line);
+  padding: 11px 14px;
+  border-block-end: 1px solid var(--admin-border-subtle, var(--color-line));
   background: var(--color-paper-raised);
   text-align: start;
   vertical-align: top;
 }
 
 .recording-analytics__table thead th {
-  background: var(--color-paper);
+  background: var(--admin-surface-well, var(--color-paper));
+  border-block-end: 1px solid var(--admin-border, var(--color-line));
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
 }
 

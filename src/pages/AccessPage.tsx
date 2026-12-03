@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { AdminListPageLayout } from '../components/patterns'
 import { hasPermission } from '../lib/access-control'
 import type { Role } from '../lib/api'
 import { permissionLabel, roleLabel } from '../lib/rbac-catalog'
@@ -70,69 +71,68 @@ export function AccessPage() {
   }
 
   return (
-    <section className="page-stack cms-list-page">
-      <h1 className="sr-only">{heading}</h1>
-      <div className="list-toolbar">
-        <span />
-        <div className="page-actions">
-          {canManage ? (
-            <Button aria-label={messages.createRole} className="mobile-icon-action" onPress={() => setRoleDialogOpen(true)}>
-              <Plus size={17} aria-hidden="true" />
-              <span className="mobile-action-label">{messages.create}</span>
-            </Button>
-          ) : null}
-        </div>
-      </div>
-      {error ? (
-        <div className="error-notice" role="alert">
-          <span>{error}</span>
-          <Button size="sm" variant="outline" onPress={() => void load()}>
-            {messages.retry}
+    <>
+      <AdminListPageLayout
+        title={heading}
+        countLabel={`${filteredRoles.length} ${messages.roles}`}
+        headerActions={canManage ? (
+          <Button aria-label={messages.createRole} className="mobile-icon-action" onPress={() => setRoleDialogOpen(true)}>
+            <Plus size={17} aria-hidden="true" />
+            <span className="mobile-action-label">{messages.create}</span>
           </Button>
-        </div>
-      ) : null}
-      <DataTableFrame
-        className="cms-list-frame"
-        footer={
-          <div className="table-static-footer">
-            {filteredRoles.length} {messages.roles}
+        ) : null}
+        notices={error ? (
+          <div className="error-notice" role="alert">
+            <span>{error}</span>
+            <Button size="sm" variant="outline" onPress={() => void load()}>
+              {messages.retry}
+            </Button>
           </div>
-        }
+        ) : null}
       >
-        <table className="data-table access-roles-table" aria-busy={isLoading}>
-          <thead>
-            <tr>
-              <SortableColumnHeader direction={sort?.key === 'name' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'name'))}>{messages.roleName}</SortableColumnHeader>
-              <SortableColumnHeader direction={sort?.key === 'permissions' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'permissions'))}>{messages.permissions}</SortableColumnHeader>
-              <th className="data-table-actions" data-sort-excluded="action">
-                <span className="sr-only">{messages.editRole}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleRoles.map((role) => (
-              <tr key={role.id}>
-                <td data-column-kind="primary">
-                  <span className="role-identity">
-                    <strong>{roleLabel(messages, role.name)}</strong>
-                  </span>
-                </td>
-                <td>
-                  {role.permissions
-                    ?.filter((permission) => !permission.code.startsWith('oauth:'))
-                    ?.map((permission) => permissionLabel(messages, permission.code))
-                    .join(', ') || messages.noPermissions}
-                </td>
-                <td className="data-table-actions">
-                  <Link className="table-icon-action" aria-label={`${messages.editRole} ${roleLabel(messages, role.name)}`} title={`${messages.editRole} ${roleLabel(messages, role.name)}`} to={`/access/roles/${encodeURIComponent(role.id)}`}>
-                    <Pencil size={16} aria-hidden="true" />
-                  </Link>
-                </td>
+        <DataTableFrame
+          className="cms-list-frame"
+          footer={
+            <div className="table-static-footer">
+              {filteredRoles.length} {messages.roles}
+            </div>
+          }
+        >
+          <table className="data-table access-roles-table" aria-busy={isLoading}>
+            <thead>
+              <tr>
+                <SortableColumnHeader direction={sort?.key === 'name' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'name'))}>{messages.roleName}</SortableColumnHeader>
+                <SortableColumnHeader direction={sort?.key === 'permissions' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'permissions'))}>{messages.permissions}</SortableColumnHeader>
+                <th className="data-table-actions" data-sort-excluded="action">
+                  <span className="sr-only">{messages.editRole}</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </DataTableFrame>
+            </thead>
+            <tbody>
+              {visibleRoles.map((role) => (
+                <tr key={role.id}>
+                  <td data-column-kind="primary">
+                    <span className="role-identity">
+                      <strong>{roleLabel(messages, role.name)}</strong>
+                    </span>
+                  </td>
+                  <td>
+                    {role.permissions
+                      ?.filter((permission) => !permission.code.startsWith('oauth:'))
+                      ?.map((permission) => permissionLabel(messages, permission.code))
+                      .join(', ') || messages.noPermissions}
+                  </td>
+                  <td className="data-table-actions">
+                    <Link className="table-icon-action" aria-label={`${messages.editRole} ${roleLabel(messages, role.name)}`} title={`${messages.editRole} ${roleLabel(messages, role.name)}`} to={`/access/roles/${encodeURIComponent(role.id)}`}>
+                      <Pencil size={16} aria-hidden="true" />
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </DataTableFrame>
+      </AdminListPageLayout>
       <Modal isOpen={isRoleDialogOpen} onOpenChange={(open) => { if (!open) closeRole() }}>
         <Modal.Backdrop className="modal-backdrop">
           <Modal.Container className="modal-container" placement="center">
@@ -159,6 +159,6 @@ export function AccessPage() {
         </Modal.Backdrop>
       </Modal>
       {dialog}
-    </section>
+    </>
   )
 }

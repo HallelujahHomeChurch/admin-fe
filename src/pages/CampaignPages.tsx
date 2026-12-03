@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import { AdminListPageLayout } from '../components/patterns'
 import { CampaignDeliveryFields } from '../components/CampaignDeliveryFields'
 import { CampaignTranslationSection } from '../components/CampaignTranslationSection'
 import { TemplateSelectorDialog } from '../components/TemplateSelectorDialog'
@@ -54,17 +55,23 @@ export function CampaignsPage() {
   const changeSort = (key: CampaignSort, firstDirection: 'asc' | 'desc' = 'asc') => { const next = new URLSearchParams(params); next.set('sort', key); next.set('direction', sort === key ? (direction === 'asc' ? 'desc' : 'asc') : firstDirection); next.delete('page'); setParams(next, { replace: true }) }
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  return <section className="page-stack cms-list-page">
-    <h1 className="sr-only">{messages.newsletters}</h1>
-    <div className="list-toolbar"><span />{canWrite ? <Button aria-label={messages.createNewsletter} className="mobile-icon-action" onPress={() => setTemplateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}</div>
-    <TemplateSelectorDialog isOpen={templateOpen} onOpenChange={setTemplateOpen} onSelect={(template) => { setTemplateOpen(false); navigate(`/campaigns/new?template=${template}`) }} />
-    {error ? <div className="error-notice" role="alert"><span>{messages.loadNewslettersError}</span><Button variant="secondary" onPress={() => setReload((value) => value + 1)}>{messages.retry}</Button></div> : null}
-    <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setCampaignPage(params, setParams, next)} labels={{ previous: messages.previous, next: messages.next }} />}>
-      <table className="data-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={sort === 'name' ? direction : undefined} onSort={() => changeSort('name')}>{messages.newsletterName}</SortableColumnHeader><th data-sort-excluded="channel">{messages.channel}</th><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'deliveryResult' ? direction : undefined} onSort={() => changeSort('deliveryResult', 'desc')}>{messages.deliveryResult}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updatedAt' ? direction : undefined} onSort={() => changeSort('updatedAt', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
-        <tbody>{items.map((item) => <tr key={item.key}><td data-column-kind="primary"><Link className="table-row-action" to={`/campaigns/${item.primaryCampaignId}`}>{item.name}</Link></td><td>{summaryChannelLabel(item, messages)}</td><td><StatusBadge tone={notificationTone(item.status)}>{notificationStatusLabel(item.status, messages)}</StatusBadge></td><td>{item.deliverySummary.sent} / {item.deliverySummary.total}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><Link className="table-icon-action" to={`/campaigns/${item.primaryCampaignId}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={6}>{messages.noContent}</td></tr> : null}</tbody>
-      </table>
-    </DataTableFrame>
-  </section>
+  return (
+    <>
+      <AdminListPageLayout
+        title={messages.newsletters}
+        countLabel={`${total} ${messages.items}`}
+        headerActions={canWrite ? <Button aria-label={messages.createNewsletter} className="mobile-icon-action" onPress={() => setTemplateOpen(true)}><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Button> : null}
+        notices={error ? <div className="error-notice" role="alert"><span>{messages.loadNewslettersError}</span><Button variant="secondary" onPress={() => setReload((value) => value + 1)}>{messages.retry}</Button></div> : null}
+      >
+        <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel={`${total} ${messages.items}`} page={page} totalPages={pages} onPageChange={(next) => setCampaignPage(params, setParams, next)} labels={{ previous: messages.previous, next: messages.next }} />}>
+          <table className="data-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={sort === 'name' ? direction : undefined} onSort={() => changeSort('name')}>{messages.newsletterName}</SortableColumnHeader><th data-sort-excluded="channel">{messages.channel}</th><SortableColumnHeader direction={sort === 'status' ? direction : undefined} onSort={() => changeSort('status')}>{messages.status}</SortableColumnHeader><SortableColumnHeader direction={sort === 'deliveryResult' ? direction : undefined} onSort={() => changeSort('deliveryResult', 'desc')}>{messages.deliveryResult}</SortableColumnHeader><SortableColumnHeader direction={sort === 'updatedAt' ? direction : undefined} onSort={() => changeSort('updatedAt', 'desc')}>{messages.recentlyUpdated}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{messages.selectItem}</span></th></tr></thead>
+            <tbody>{items.map((item) => <tr key={item.key}><td data-column-kind="primary"><Link className="table-row-action" to={`/campaigns/${item.primaryCampaignId}`}>{item.name}</Link></td><td>{summaryChannelLabel(item, messages)}</td><td><StatusBadge tone={notificationTone(item.status)}>{notificationStatusLabel(item.status, messages)}</StatusBadge></td><td>{item.deliverySummary.sent} / {item.deliverySummary.total}</td><td>{formatDate(item.updatedAt, locale)}</td><td className="data-table-actions"><Link className="table-icon-action" to={`/campaigns/${item.primaryCampaignId}`} aria-label={messages.selectItem}><Pencil size={16} aria-hidden="true" /></Link></td></tr>)}{!loading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={6}>{messages.noContent}</td></tr> : null}</tbody>
+          </table>
+        </DataTableFrame>
+      </AdminListPageLayout>
+      <TemplateSelectorDialog isOpen={templateOpen} onOpenChange={setTemplateOpen} onSelect={(template) => { setTemplateOpen(false); navigate(`/campaigns/new?template=${template}`) }} />
+    </>
+  )
 }
 
 export function CampaignEditorPage() {

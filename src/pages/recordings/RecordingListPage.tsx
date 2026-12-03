@@ -5,6 +5,7 @@ import { ScanSearch, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
+import { AdminPageHeader } from '../../components/patterns'
 import { recordingTraceEnabled } from '../../auth/runtime-config'
 import { hasPermission } from '../../lib/access-control'
 import { CmsApiError, type AdminRecording } from '../../lib/cms-api'
@@ -334,9 +335,9 @@ export function RecordingListPage({origin='upload'}:{origin?:'upload'|'live'}) {
     general: labels.deleteFailureGeneral,
   })[reason]
 
-  return <section className="page-stack cms-list-page recording-list-page">
+  return <section className="page-stack cms-list-page admin-list-page recording-list-page">
     {unsaved.dialog}
-    <h1 className="sr-only">{labels.title}</h1>
+    <AdminPageHeader title={labels.title} countLabel={records.length ? String(records.length) : undefined} />
     <RecordingNavigation actions={<>
       {live && !deleting ? <BroadcastDefaultsSettings onDirtyChange={setDefaultsDirty} confirmDiscard={unsaved.confirmDiscard}/> : null}
       {canWrite ? <RecordingSettings isDisabled={deleting} onDirtyChange={setRetentionDirty} confirmDiscard={unsaved.confirmDiscard} onSaved={()=>{setLoading(true);setRetry(value=>value+1)}} /> : null}

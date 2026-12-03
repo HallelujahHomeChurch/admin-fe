@@ -15,11 +15,11 @@
 .online-language-status { display:flex; flex-wrap:wrap; gap:12px 32px; margin-block:16px; }
 .online-language-status dt { font-size:.8rem; color:var(--color-muted); }
 .online-language-status dd { margin:4px 0 0; font-size:.875rem; }
-.online-editor-chrome { position:sticky; top:var(--online-shell-top); z-index:5; isolation:isolate; background:var(--color-canvas); padding-bottom:12px; }
-.online-editor-chrome::before { content:""; position:absolute; inset:-24px -1px 0; z-index:-1; background:var(--color-canvas); pointer-events:none; }
-.online-editor-header { background:var(--color-canvas); padding-block:16px; }
+.online-editor-chrome { position:sticky; top:var(--online-shell-top); z-index:5; isolation:isolate; background:var(--admin-workspace-bg,var(--color-canvas)); padding-bottom:12px; }
+.online-editor-chrome::before { content:""; position:absolute; inset:-24px -1px 0; z-index:-1; background:var(--admin-workspace-bg,var(--color-canvas)); pointer-events:none; }
+.online-editor-header { background:var(--admin-workspace-bg,var(--color-canvas)); padding-block:16px; }
 .online-editor-header.editor-page-header { display:grid; position:static; }
-.online-editor > .hhc-tabs > .hhc-tabs__list { position:sticky; top:calc(var(--online-shell-top) + var(--online-header-height,150px)); z-index:4; background:var(--color-canvas); margin:0; padding-block:8px 12px; }
+.online-editor > .hhc-tabs > .hhc-tabs__list { position:sticky; top:calc(var(--online-shell-top) + var(--online-header-height,150px)); z-index:4; background:var(--admin-workspace-bg,var(--color-canvas)); margin:0; padding-block:8px 12px; }
 .online-editor-title { min-width:0; }
 .online-back-link { display:grid; place-items:center; width:40px; height:40px; border-radius:8px; color:var(--color-ink); }
 .online-back-link:hover { background:var(--color-neutral-soft); }
@@ -35,7 +35,7 @@
 .online-cover-section > .online-array > h3 { display:none; }
 .online-row-actions > span { margin-inline-end:auto; font-size:.875rem; font-weight:600; }
 .online-editor [aria-invalid="true"] { border-color:var(--hhc-danger,#b42318); }
-.online-editor [data-mapping-id]:focus { outline:2px solid var(--hhc-focus,#2563eb); outline-offset:3px; }
+.online-editor [data-mapping-id]:focus { outline:2px solid var(--color-primary); outline-offset:3px; }
 .online-component-tree ol { list-style:none; padding:0; margin:0; }
 .online-component-tree > details + details { margin-top:16px; }
 .online-component-tree > details > summary { display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer; padding:12px 8px; font-weight:600; border-bottom:1px solid var(--color-line); }
@@ -96,7 +96,7 @@
 .online-checksum { overflow-wrap:anywhere; font-size:.75rem; }
 .online-review-workspace { display:grid; grid-template-columns:minmax(260px,1fr) minmax(320px,1.5fr); gap:24px; align-items:start; }
 .online-review-issue,.online-recovery,.online-compare-unit { border:1px solid var(--hhc-border,#ddd); border-radius:8px; padding:16px; margin-block:12px; min-width:0; }
-.online-review-issue:focus { outline:2px solid #2563eb; outline-offset:2px; }
+.online-review-issue:focus { outline:2px solid var(--color-primary); outline-offset:2px; }
 .online-review-choice { display:flex; gap:8px; padding-block:12px; }
 .online-review-issue h3 { margin:0; font-size:1rem; }
 .online-review-issue[data-reviewed] { border-color:var(--color-primary); }

@@ -3,6 +3,7 @@ import { Pencil, Plus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
+import { AdminListPageLayout } from '../../components/patterns'
 import { hasPermission } from '../../lib/access-control'
 import type { OperationsResource } from '../../lib/operations-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
@@ -69,32 +70,41 @@ export function ResourceListPage() {
   function focusReturn(elementId: string) {
     return { id: elementId, onClick: () => { returnFocus = { listKey: location.key, elementId } } }
   }
-  return <section className="page-stack cms-list-page operations-resource-list">
-    <h1 className="sr-only">{labels.title}</h1>
-    <div className="list-toolbar resource-list-toolbar">
-      <OperationNotice state={location.state?.resourceSaved ? 'saved' : null} />
-      {canCreate && <div className="toolbar-actions">
-        <Link className="hhc-button hhc-button--secondary hhc-button--md" state={{ ...fromList, resourceSearch: location.search }} to={resourceListPath + '/rosters'}><Users size={16} aria-hidden="true" />{rosterLabels[locale].title}</Link>
-        <Link className="hhc-button hhc-button--primary hhc-button--md" {...focusReturn('resource-create-action')} state={fromList} to={resourceListPath + '/new' + listSearch}><Plus size={17} aria-hidden="true" />{labels.createAction}</Link>
-      </div>}
-    </div>
-    {error && <p role="alert" className="error-notice">{labels.error}</p>}
-    <DataTableFrame className="cms-list-frame"><table className="data-table resource-table" aria-busy={resources === null && !error}>
-      <thead><tr>{header('name', labels.name)}{header('timezone', labels.timezone)}{header('visibility', labels.visibility)}{header('reservations', labels.reservations)}{header('status', labels.status)}<th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead>
-      <tbody>{visibleResources.map(resource => {
-        const path = resourceListPath + '/' + encodeURIComponent(resource.id)
-        return <tr key={resource.id}>
-          <td data-column-kind="primary"><Link {...focusReturn('resource-calendar-' + resource.id)} state={fromList} to={path + listSearch}><strong>{resource.name}</strong></Link></td>
-          <td data-label={labels.timezone}>{resource.timezone}</td><td data-label={labels.visibility}>{labels[resource.visibility]}</td>
-          <td data-label={labels.reservations}>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td>
-          <td data-label={labels.status}><StatusBadge tone={resource.status === 'active' ? 'success' : resource.status === 'paused' ? 'warning' : 'neutral'}>{messages[`${resource.status}MeetingStatus`]}</StatusBadge></td>
-          <td className="data-table-actions">{(canCreate || resource.canManage) && <div className="table-row-actions">
-            <Link className="table-icon-action" {...focusReturn('resource-edit-' + resource.id)} aria-label={messages.edit + ' ' + resource.name} state={fromList} to={path + '/edit' + listSearch}><Pencil size={16} aria-hidden="true" /></Link>
-          </div>}</td>
-        </tr>
-      })}
-      {resources && !visibleResources.length && <tr><td className="empty-table-cell" colSpan={6}>{query ? labels.noMatch : labels.empty}</td></tr>}
-      </tbody>
-    </table></DataTableFrame>
-  </section>
+  return (
+    <AdminListPageLayout
+      className="operations-resource-list"
+      title={labels.title}
+      countLabel={resources ? `${visibleResources.length} ${messages.items}` : undefined}
+      headerActions={canCreate ? (
+        <>
+          <Link className="hhc-button hhc-button--secondary hhc-button--md" state={{ ...fromList, resourceSearch: location.search }} to={resourceListPath + '/rosters'}><Users size={16} aria-hidden="true" />{rosterLabels[locale].title}</Link>
+          <Link className="hhc-button hhc-button--primary hhc-button--md" {...focusReturn('resource-create-action')} state={fromList} to={resourceListPath + '/new' + listSearch}><Plus size={17} aria-hidden="true" />{labels.createAction}</Link>
+        </>
+      ) : null}
+      notices={location.state?.resourceSaved || error ? (
+        <>
+          <OperationNotice state={location.state?.resourceSaved ? 'saved' : null} />
+          {error && <p role="alert" className="error-notice">{labels.error}</p>}
+        </>
+      ) : null}
+    >
+      <DataTableFrame className="cms-list-frame"><table className="data-table resource-table" aria-busy={resources === null && !error}>
+        <thead><tr>{header('name', labels.name)}{header('timezone', labels.timezone)}{header('visibility', labels.visibility)}{header('reservations', labels.reservations)}{header('status', labels.status)}<th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead>
+        <tbody>{visibleResources.map(resource => {
+          const path = resourceListPath + '/' + encodeURIComponent(resource.id)
+          return <tr key={resource.id}>
+            <td data-column-kind="primary"><Link {...focusReturn('resource-calendar-' + resource.id)} state={fromList} to={path + listSearch}><strong>{resource.name}</strong></Link></td>
+            <td data-label={labels.timezone}>{resource.timezone}</td><td data-label={labels.visibility}>{labels[resource.visibility]}</td>
+            <td data-label={labels.reservations}>{resource.reservationEnabled ? labels.enabled : labels.disabled}</td>
+            <td data-label={labels.status}><StatusBadge tone={resource.status === 'active' ? 'success' : resource.status === 'paused' ? 'warning' : 'neutral'}>{messages[`${resource.status}MeetingStatus`]}</StatusBadge></td>
+            <td className="data-table-actions">{(canCreate || resource.canManage) && <div className="table-row-actions">
+              <Link className="table-icon-action" {...focusReturn('resource-edit-' + resource.id)} aria-label={messages.edit + ' ' + resource.name} state={fromList} to={path + '/edit' + listSearch}><Pencil size={16} aria-hidden="true" /></Link>
+            </div>}</td>
+          </tr>
+        })}
+        {resources && !visibleResources.length && <tr><td className="empty-table-cell" colSpan={6}>{query ? labels.noMatch : labels.empty}</td></tr>}
+        </tbody>
+      </table></DataTableFrame>
+    </AdminListPageLayout>
+  )
 }

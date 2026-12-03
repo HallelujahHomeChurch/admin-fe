@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../../auth/auth-context'
+import { AdminListPageLayout } from '../../components/patterns'
 import type { ContentItem, ContentStatus } from '../../lib/cms-api'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { useLocale } from '../../preferences/locale-context'
@@ -29,22 +30,31 @@ export function PageListPage() {
   const titleFor = (item: ContentItem) => item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled
   const visibleItems = sort ? sortTableRows(items, (item) => sort.key === 'title' ? titleFor(item) : item.status, sort.direction, locale) : items
 
-  return <section className="page-stack cms-list-page">
-    <h1 className="sr-only">{messages.siteSettings}</h1>
-    <div className="page-actions"><Link to="/content/legal/common">{messages.fixedPagePrivacy} / {messages.fixedPageTerms}</Link><Link to="/content/legal/verified-member">{messages.fixedPagePrivacy} / {messages.fixedPageTerms} — verified-member</Link></div>
-    {error ? <div className="error-notice" role="alert">{error}</div> : null}
-    <DataTableFrame className="cms-list-frame">
-      <table className="data-table" aria-busy={loading}>
-        <thead><tr><SortableColumnHeader direction={sort?.key === 'title' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'title'))}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort?.key === 'status' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'status'))}>{messages.status}</SortableColumnHeader><th data-sort-excluded="action">{messages.edit}</th></tr></thead>
-        <tbody>
-          {visibleItems.map((item) => {
-            const title = titleFor(item)
-            return <tr key={item.id}><td data-column-kind="primary">{title}</td><td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td><td><Link aria-label={`${messages.edit} ${title}`} className="table-row-action" to={`/content/pages/${item.id}`}>{messages.edit}</Link></td></tr>
-          })}
-        </tbody>
-      </table>
-    </DataTableFrame>
-  </section>
+  return (
+    <AdminListPageLayout
+      title={messages.siteSettings}
+      countLabel={`${visibleItems.length} ${messages.items}`}
+      headerActions={(
+        <div className="page-actions">
+          <Link className="hhc-button hhc-button--secondary hhc-button--sm" to="/content/legal/common">{messages.fixedPagePrivacy} / {messages.fixedPageTerms}</Link>
+          <Link className="hhc-button hhc-button--secondary hhc-button--sm" to="/content/legal/verified-member">{messages.fixedPagePrivacy} / {messages.fixedPageTerms} — verified-member</Link>
+        </div>
+      )}
+      notices={error ? <div className="error-notice" role="alert">{error}</div> : null}
+    >
+      <DataTableFrame className="cms-list-frame">
+        <table className="data-table" aria-busy={loading}>
+          <thead><tr><SortableColumnHeader direction={sort?.key === 'title' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'title'))}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort?.key === 'status' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'status'))}>{messages.status}</SortableColumnHeader><th data-sort-excluded="action">{messages.edit}</th></tr></thead>
+          <tbody>
+            {visibleItems.map((item) => {
+              const title = titleFor(item)
+              return <tr key={item.id}><td data-column-kind="primary">{title}</td><td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td><td><Link aria-label={`${messages.edit} ${title}`} className="table-row-action" to={`/content/pages/${item.id}`}>{messages.edit}</Link></td></tr>
+            })}
+          </tbody>
+        </table>
+      </DataTableFrame>
+    </AdminListPageLayout>
+  )
 }
 
 function publicationLabel(item: ContentItem, messages: ReturnType<typeof useLocale>['messages']) { if (item.isPublished && item.status === 'draft') return messages.draftChangesLive; if (item.status === 'publishing' && item.isPublished) return messages.publishingChangesLive; return contentStatusLabel(item.status, messages) }

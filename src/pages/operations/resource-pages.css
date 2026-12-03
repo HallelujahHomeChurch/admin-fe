@@ -26,9 +26,10 @@
   top: 0;
   z-index: 2;
   padding: .7rem 1rem;
-  border-radius: .5rem;
-  background: var(--color-paper);
-  box-shadow: 0 1px 4px var(--color-line);
+  border: 1px solid var(--admin-border, var(--color-line));
+  border-radius: var(--admin-radius-md, .5rem);
+  background: var(--admin-surface, var(--color-paper));
+  box-shadow: var(--admin-shadow-subtle, 0 1px 2px rgb(55 45 43 / 5%));
 }
 @media (max-width: 1180px) {
   .resource-settings-grid { grid-template-columns: minmax(0, 1fr); }
