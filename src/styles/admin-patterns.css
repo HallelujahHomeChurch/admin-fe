@@ -778,83 +778,21 @@ body {
 }
 
 /* ==========================================================================
-   6. Shared Header Controls & Popover Refinements
-      Self-contained overrides for @hallelujahhomechurch/ui ExpandableSearchField,
-      AccountMenu, and Popover surfaces. Ready for future upstream sync to
-      frontend-platform (hhc-web, account-fe).
+   6. Admin Console Density & Token Overrides for @hallelujahhomechurch/ui
+      Shared Popover, AccountMenu, SearchableSelect, ExpandableSearchField,
+      and WCAG 3:1 control borders are inherited from @hallelujahhomechurch/ui
+      >= 1.1.51; this section keeps only admin-specific density and tokens.
    ========================================================================== */
 
 .hhc-popover,
 .hhc-modal {
   border-color: var(--admin-border);
-  border-radius: var(--admin-radius-lg);
-  background: var(--admin-surface-raised);
   box-shadow: var(--admin-shadow-overlay);
-}
-
-.hhc-select__popover,
-.hhc-searchable-select__popover {
-  min-width: max(var(--trigger-width, 0px), 180px);
-  max-width: calc(100vw - 24px);
-  max-height: min(360px, calc(100dvh - 24px));
-  overflow: auto;
-  overscroll-behavior: contain;
-  opacity: 1;
-  transform: translateY(0);
-  transition: opacity 120ms ease, transform 120ms ease;
-}
-
-.hhc-searchable-select__popover[data-entering],
-.hhc-searchable-select__popover[data-exiting] {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-
-.hhc-searchable-select__trigger[data-hovered]:not([data-disabled]) {
-  background: var(--admin-surface-raised);
-  border-color: var(--admin-control-border-hover);
-}
-
-.hhc-searchable-select__trigger > span:last-child {
-  display: inline-flex;
-  align-items: center;
-  line-height: 1;
-  color: var(--color-muted);
-  transform: translateY(-2px);
-}
-
-.hhc-switch__track {
-  border-color: var(--admin-control-border);
-  background: var(--admin-surface-well);
-}
-
-.hhc-file-upload__dropzone {
-  border-color: var(--admin-control-border);
-  border-radius: var(--admin-radius-lg);
-  background: var(--admin-surface-well);
-}
-
-.hhc-file-upload__dropzone[data-dragging] {
-  border-color: var(--color-primary);
-  background: var(--admin-primary-soft);
-}
-
-.hhc-searchable-select__search {
-  padding: 8px;
-  border-bottom: 1px solid var(--admin-border);
-  background: var(--admin-surface-well);
 }
 
 .hhc-searchable-select__input {
   min-height: 36px;
-  border-radius: var(--admin-radius-md);
   font-size: 14px;
-}
-
-.hhc-menu,
-.hhc-listbox,
-.hhc-searchable-select__listbox {
-  padding: 6px;
 }
 
 .hhc-menu__item,
@@ -877,11 +815,7 @@ body {
 .hhc-listbox__item[data-hovered],
 .hhc-listbox__item[data-focused],
 .hhc-searchable-select__option[data-hovered],
-.hhc-searchable-select__option[data-focused] {
-  background: var(--admin-primary-soft);
-  color: var(--admin-primary-text);
-}
-
+.hhc-searchable-select__option[data-focused],
 .hhc-listbox__item[data-selected],
 .hhc-searchable-select__option--selected {
   background: var(--admin-primary-soft);
@@ -892,62 +826,17 @@ body {
   border-top-color: var(--admin-border-subtle);
 }
 
-.hhc-searchable-select__heading {
-  padding: 6px 10px 4px;
-  color: var(--color-muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.hhc-menu__item--danger {
-  position: relative;
-  margin-top: 9px;
-  color: var(--color-danger);
-}
-
-.hhc-menu__item--danger::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  inset-inline: 4px;
-  height: 1px;
-  background: var(--admin-border-subtle);
-  pointer-events: none;
-}
-
 .hhc-menu__item--danger[data-hovered],
 .hhc-menu__item--danger[data-focused] {
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
 
-/* Header Expandable Searchbar */
+/* Header Expandable Searchbar (compact 38px console density) */
 
 .hhc-expandable-search {
   width: 38px;
   height: 38px;
-  border: 1px solid var(--admin-control-border);
-  border-radius: var(--admin-radius-pill);
-  background: var(--admin-surface-raised);
-  box-shadow: var(--admin-control-shadow);
-  transition:
-    width 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 140ms ease,
-    box-shadow 140ms ease;
-}
-
-.hhc-expandable-search:hover {
-  border-color: var(--admin-control-border-hover);
-}
-
-.hhc-expandable-search[data-expanded="true"] {
-  width: min(340px, 70vw);
-}
-
-.hhc-expandable-search:has(.hhc-expandable-search__field[data-focus-within]) {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--admin-primary-soft);
 }
 
 .hhc-expandable-search__field input {
@@ -970,18 +859,12 @@ body {
 .hhc-expandable-search__close {
   width: 36px;
   height: 36px;
-  color: var(--color-muted);
-  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .hhc-expandable-search__trigger[data-hovered],
 .hhc-expandable-search__close[data-hovered] {
   background: var(--admin-primary-soft);
   color: var(--admin-primary-text);
-}
-
-.hhc-expandable-search[data-expanded="true"] .hhc-expandable-search__trigger {
-  color: var(--color-ink);
 }
 
 .hhc-expandable-search__clear {
@@ -999,7 +882,7 @@ body {
   height: 17px;
 }
 
-/* Header Account Avatar Menu */
+/* Header Account Avatar Menu (compact 38px console density & workspace ring) */
 
 .hhc-account-menu__trigger {
   inline-size: 38px;
@@ -1032,44 +915,14 @@ body {
     0 0 0 4px var(--color-primary);
 }
 
-.hhc-menu__popover:has(.hhc-account-menu__identity) {
-  width: 264px;
-  overflow: hidden;
-}
-
-.hhc-menu__header:has(.hhc-account-menu__identity) {
-  padding: 12px 14px;
-  background: var(--admin-surface-well);
-  border-bottom: 1px solid var(--admin-border);
-  text-align: left;
-}
-
-.hhc-account-menu__identity {
-  gap: 3px;
-}
-
-.hhc-account-menu__identity-text {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-.hhc-account-menu__identity-text:first-child {
-  color: var(--color-ink);
-  font-size: 14px;
-  font-weight: 700;
+.hhc-account-menu__popover .hhc-menu__header {
+  border-bottom-color: var(--admin-border);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hhc-expandable-search,
-  .hhc-expandable-search__trigger,
-  .hhc-expandable-search__clear,
-  .hhc-expandable-search__close,
   .hhc-account-menu__trigger .hhc-avatar,
-  .hhc-select__popover,
-  .hhc-searchable-select__popover,
   .hhc-menu__item,
-  .hhc-listbox__item,
-  .hhc-searchable-select__option {
+  .hhc-listbox__item {
     transition: none;
   }
 }
