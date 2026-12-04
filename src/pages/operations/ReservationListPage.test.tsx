@@ -18,7 +18,7 @@ vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale:
 
 const operationsApi = {
   listResourceReservations: vi.fn(), getOperationOptions: vi.fn(), listOperationsResources: vi.fn(), approveResourceReservation: vi.fn(),
-  rejectResourceReservation: vi.fn(), cancelResourceReservation: vi.fn(), getResourceReservation: vi.fn(),
+  rejectResourceReservation: vi.fn(), cancelResourceReservation: vi.fn(), getResourceReservation: vi.fn(), finishReturnAction: vi.fn(),
 }
 const api = { getMembershipDirectoryUser: vi.fn() }
 
@@ -43,9 +43,13 @@ function renderReservations(initial = reservationListPath as string) {
 
 it('loads reservation detail only when requested', async () => {
   const router = renderReservations()
-  const view = await screen.findByRole('link', { name: 'View Choir practice' })
+  const view = await screen.findByRole('button', { name: 'View Choir practice' })
   expect(operationsApi.getResourceReservation).not.toHaveBeenCalled()
   await userEvent.click(view)
+  expect(router.state.location.pathname).toBe(reservationListPath)
+  const drawer = await screen.findByRole('complementary', { name: 'Reservation details' })
+  expect(await within(drawer).findByText('member@example.test')).toBeVisible()
+  await userEvent.click(within(drawer).getByRole('link', { name: 'Full page' }))
   expect(router.state.location.pathname).toBe(reservationListPath + '/reservation-1')
   expect(operationsApi.getResourceReservation).toHaveBeenCalledWith('reservation-1', expect.any(AbortSignal))
   expect(await screen.findByRole('heading', { name: 'Reservation details' })).toBeVisible()
@@ -67,7 +71,7 @@ it('shows pending, conflict and success feedback for the affected reservation', 
   const user = userEvent.setup()
   renderReservations()
   const approve = await screen.findByRole('button', { name: 'Approve Choir practice' })
-  const row = screen.getByRole('row', { name: /Choir practice/ })
+  const row = screen.getByRole('article', { name: /Choir practice/ })
   await user.click(approve)
   expect(approve).toBeDisabled()
   expect(within(row).getByRole('button', { name: 'Reject Choir practice' })).toBeDisabled()
@@ -96,7 +100,7 @@ it('shows an already confirmed booking without staff approval actions', async ()
   operationsApi.listResourceReservations.mockResolvedValue([{ ...prior, status: 'approved', purpose: 'Van booking' }])
   renderReservations()
   await userEvent.click(screen.getByRole('radio', { name: 'All reservations' }))
-  const row = await screen.findByRole('row', { name: /Van booking/ })
+  const row = await screen.findByRole('article', { name: /Van booking/ })
   expect(within(row).getByText('Confirmed')).toBeInTheDocument()
   expect(within(row).queryByRole('button', { name: /Approve|Reject/ })).not.toBeInTheDocument()
 })
@@ -107,14 +111,14 @@ it('keeps the original interval visible while a conflicting time change awaits r
     pendingReschedule:{startsAt:'2098-10-02T09:00:00Z',endsAt:'2098-10-02T10:00:00Z'}}])
   operationsApi.rejectResourceReservation.mockResolvedValue({...prior,status:'approved',version:4})
   renderReservations()
-  const row = await screen.findByRole('row',{name:/Requested new time/})
-  expect(row).toHaveTextContent('Time already occupied')
+  const row = await screen.findByRole('article',{name:/Choir practice/})
+  expect(row).toHaveTextContent('Time conflict')
   expect(within(row).getByRole('button',{name:'Approve time change Choir practice'})).toBeDisabled()
   await userEvent.click(within(row).getByRole('button',{name:'Reject time change Choir practice'}))
   expect(operationsApi.rejectResourceReservation).toHaveBeenCalledWith('reservation-1',3)
-  await waitFor(() => expect(screen.queryByRole('row', {name:/Choir practice/})).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('article', {name:/Choir practice/})).not.toBeInTheDocument())
   await userEvent.click(screen.getByRole('radio', { name: 'All reservations' }))
-  expect(screen.getByRole('row', {name:/Choir practice/})).toHaveTextContent('Confirmed')
+  expect(screen.getByRole('article', {name:/Choir practice/})).toHaveTextContent('Confirmed')
 })
 
 it('shows the original and proposed intervals in the resource time zone', async () => {
@@ -122,9 +126,9 @@ it('shows the original and proposed intervals in the resource time zone', async 
   const [record] = await operationsApi.listResourceReservations()
   operationsApi.listResourceReservations.mockResolvedValue([{...record, status: 'approved', pendingReschedule: {startsAt: '2098-09-21T02:00:00Z', endsAt: '2098-09-21T04:00:00Z'}}])
   renderReservations()
-  const row = await screen.findByRole('row', {name: /Choir practice/})
-  expect(row).toHaveTextContent('Asia/Taipei')
-  expect(row.textContent?.match(/10:00\s*AM/gi)).toHaveLength(2)
+  const row = await screen.findByRole('article', {name: /Choir practice/})
+  expect(row).toHaveTextContent('GMT+8')
+  expect(row.textContent?.match(/10:00/gi)).toHaveLength(2)
   expect(row.textContent?.match(/12:00\s*PM/gi)).toHaveLength(2)
 })
 
@@ -152,17 +156,16 @@ it('sorts outstanding proposals by proposed start and shows elapsed items and or
   renderReservations()
   await screen.findByText('Earlier change')
   expect(api.getMembershipDirectoryUser).not.toHaveBeenCalledWith('history-user', expect.any(AbortSignal))
-  expect(screen.getAllByRole('row').slice(1).map(row => row.querySelector('strong')?.textContent)).toEqual(['Earlier change','Later request'])
+  expect(screen.getAllByRole('article').map(row => row.querySelector('strong')?.textContent)).toEqual(['Earlier change','Later request'])
   await userEvent.click(screen.getByRole('radio', {name:'All reservations'}))
   for (const reason of ['Original started','Proposal started']) {
-    const row = screen.getByRole('row', {name:new RegExp(reason)})
-    expect(row).toHaveTextContent('Confirmed')
+    const row = screen.getByRole('article', {name:new RegExp(reason)})
     expect(row).toHaveTextContent('Time change expired')
-    expect(within(row).queryByRole('button', {name:/Approve/})).toBeNull()
+    expect(within(row).getByRole('button', {name:/Approve/})).toBeDisabled()
     expect(within(row).getByRole('button', {name:/Reject time change/})).toBeEnabled()
   }
-  expect(screen.getByRole('row', {name:/Server deadline/})).toHaveTextContent('Expired')
-  expect(screen.getByRole('row', {name:/Declined/})).not.toHaveTextContent(/expired/i)
+  expect(screen.getByRole('article', {name:/Server deadline/})).toHaveTextContent('Expired')
+  expect(screen.getByRole('article', {name:/Declined/})).not.toHaveTextContent(/expired/i)
   expect(operationsApi.rejectResourceReservation).not.toHaveBeenCalled()
 })
 
@@ -185,7 +188,7 @@ it('shows approval actions only on individually authorized requests for a global
   const [request] = await operationsApi.listResourceReservations({})
   operationsApi.listResourceReservations.mockResolvedValue([{...request,canReview:true},{...request,id:'other',resourceId:'other-room',purpose:'Other booking'}])
   renderReservations()
-  expect(await screen.findByRole('link',{name:'View Other booking'})).toBeVisible()
+  expect(await screen.findByRole('button',{name:'View Other booking'})).toBeVisible()
   expect(screen.queryByRole('button',{name:'Approve Other booking'})).not.toBeInTheDocument()
   await userEvent.click(await screen.findByRole('button',{name:'Approve Choir practice'}))
   expect(operationsApi.approveResourceReservation).toHaveBeenCalledWith('reservation-1',3)
@@ -203,11 +206,12 @@ it('limits the return report and issue queue to the assigned reviewers', async (
   expect(await screen.findByText('My assignment')).toBeInTheDocument()
   expect(screen.queryByText('Different scope')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('radio',{name:'All reservations'}))
-  await userEvent.click(await screen.findByRole('link',{name:'View Different scope'}))
-  expect(await screen.findByText('Different scope')).toBeVisible()
+  await userEvent.click(await screen.findByRole('button',{name:'View Different scope'}))
+  const drawer = await screen.findByRole('complementary')
+  expect(await within(drawer).findByText('Different scope')).toBeVisible()
   expect(screen.queryByText('Tire warning')).not.toBeInTheDocument()
   expect(screen.queryByRole('button',{name:'View return photo'})).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('link', { name:'Back' }))
+  await userEvent.click(within(drawer).getAllByRole('button', {name:'Close'})[0])
   expect(await screen.findByRole('radio', {name:'All reservations'})).toBeChecked()
 })
 
@@ -219,9 +223,8 @@ it('lets the reviewer retry a photo that is still being scanned', async () => {
   operationsApi.listResourceReservations.mockResolvedValue([row])
   operationsApi.getResourceReservation.mockResolvedValue(row)
   renderReservations()
-  await userEvent.click(await screen.findByRole('link',{name:'View Choir practice'}))
-  await userEvent.click(screen.getByRole('button',{name:'View return photo'}))
-  expect(await screen.findByRole('status')).toHaveTextContent('The photo is being scanned')
+  await userEvent.click(await screen.findByRole('button',{name:'View Choir practice'}))
+  expect(await screen.findByText(/The photo is being scanned/)).toHaveAttribute('role', 'status')
   await userEvent.click(screen.getByRole('button',{name:'View return photo'}))
   expect(read).toHaveBeenCalledTimes(2)
 })
@@ -262,4 +265,172 @@ it('discards private return details when a scoped approval grant is revoked on t
   await act(async () => limited.resolve({...row, canReview:false}))
   expect(operationsApi.getResourceReservation).toHaveBeenCalledTimes(2)
   expect(screen.queryByText('Inspection note')).toBeNull()
+})
+
+it('filters the queue by resource type and requester or purpose without changing totals', async () => {
+  const [record] = await operationsApi.listResourceReservations()
+  operationsApi.listResourceReservations.mockResolvedValue([
+    {...record, resourceKind:'venue'},
+    {...record, id:'van', resourceKind:'vehicle', purpose:'Van ride', requesterUserId:'driver'},
+  ])
+  api.getMembershipDirectoryUser.mockImplementation(async (id: string) => ({email: id + '@example.test'}))
+  renderReservations()
+  await screen.findByText('Van ride')
+  await userEvent.click(screen.getByRole('button', {name:/Type/}))
+  await userEvent.click(screen.getByRole('option', {name:'Vehicle'}))
+  expect(screen.queryByText('Choir practice')).toBeNull()
+  const search = screen.getByRole('searchbox')
+  await userEvent.type(search, 'DRIVER@')
+  expect(screen.getByText('Van ride')).toBeVisible()
+  await userEvent.type(search, 'missing')
+  expect(screen.getByText('No matching reservations.')).toBeVisible()
+  expect(screen.getByRole('radio', {name:'Needs review'}).parentElement).toHaveTextContent('2')
+})
+
+it.each(['approve', 'reject'] as const)('lets a reviewer %s in the drawer using the detail version', async decision => {
+  const item = await operationsApi.getResourceReservation()
+  operationsApi.getResourceReservation.mockResolvedValue({...item, version:8})
+  operationsApi[`${decision}ResourceReservation`].mockResolvedValue({...item, version:9, status:decision === 'approve' ? 'approved' : 'rejected'})
+  renderReservations()
+  await userEvent.click(await screen.findByRole('button', {name:'View Choir practice'}))
+  const drawer = within(screen.getByRole('complementary'))
+  await userEvent.click(await drawer.findByRole('button', {name: new RegExp('^' + decision + ' Choir', 'i')}))
+  expect(operationsApi[`${decision}ResourceReservation`]).toHaveBeenCalledWith('reservation-1', 8)
+  expect(await drawer.findByText('Changes saved.')).toBeVisible()
+})
+
+it('resolves a return issue and confirms releasing the remaining slot in the same drawer', async () => {
+  const [base] = await operationsApi.listResourceReservations({})
+  const result = {condition:'issue',note:'Tire warning',returnedAt:'2026-12-02T12:00:00Z'}
+  const item = {...base, status:'approved', vehicleReturn:result}
+  operationsApi.getResourceReservation.mockResolvedValue(item)
+  operationsApi.listResourceReservations.mockResolvedValue([item])
+  const resolved = {...item, version:4, vehicleReturn:{...result, resolvedAt:'2026-12-02T13:00:00Z'}}
+  operationsApi.finishReturnAction.mockResolvedValueOnce(resolved).mockResolvedValueOnce({...resolved, version:5, vehicleReturn:{...resolved.vehicleReturn, releasedAt:'2026-12-02T14:00:00Z'}})
+  renderReservations()
+  await userEvent.click(await screen.findByRole('button', {name:'View Choir practice'}))
+  const drawer = within(screen.getByRole('complementary'))
+  await userEvent.click(await drawer.findByRole('button', {name:'Mark as resolved'}))
+  expect(await drawer.findByText('Resolved')).toBeVisible()
+  await userEvent.click(drawer.getByRole('button', {name:'Release remaining time'}))
+  expect(operationsApi.finishReturnAction).toHaveBeenCalledTimes(1)
+  await userEvent.click(drawer.getByRole('button', {name:'Confirm'}))
+  expect(operationsApi.finishReturnAction.mock.calls).toEqual([['reservation-1','resolve-return'],['reservation-1','release-return']])
+  await waitFor(() => expect(drawer.queryByRole('button', {name:'Release remaining time'})).toBeNull())
+})
+
+it('keeps approval blocked for a conflict on the standalone detail route', async () => {
+  const item = await operationsApi.getResourceReservation()
+  operationsApi.getResourceReservation.mockResolvedValue({...item, hasConflict:true})
+  operationsApi.rejectResourceReservation.mockResolvedValue({...item,status:'rejected',version:4})
+  renderReservations(reservationListPath + '/reservation-1')
+  expect(await screen.findByRole('button', {name:'Approve Choir practice'})).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', {name:'Reject Choir practice'}))
+  expect(operationsApi.rejectResourceReservation).toHaveBeenCalledWith('reservation-1', 3)
+})
+
+it('opens the full-width mobile drawer and returns focus after dismissal', async () => {
+  const media = window.matchMedia
+  window.matchMedia = vi.fn((query: string) => ({
+    matches:query === '(max-width: 900px)',media:query,onchange:null,addListener:vi.fn(),removeListener:vi.fn(),
+    addEventListener:vi.fn(),removeEventListener:vi.fn(),dispatchEvent:vi.fn(),
+  }))
+  try {
+    renderReservations()
+    const trigger = await screen.findByRole('button', {name:'View Choir practice'})
+    await userEvent.click(trigger)
+    const drawer = await screen.findByRole('dialog', {name:'Reservation details'})
+    expect(await within(drawer).findByRole('button', {name:'Approve Choir practice'})).toBeVisible()
+    await userEvent.click(within(drawer).getAllByRole('button', {name:'Close'})[0])
+    await waitFor(() => expect(drawer).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
+  } finally {
+    window.matchMedia = media
+  }
+})
+
+it('shows a private return preview and opens the original in a dialog', async () => {
+  const [base] = await operationsApi.listResourceReservations({})
+  const item = {...base,status:'approved',vehicleReturn:{condition:'issue',returnedAt:'2026-12-02T12:00:00Z',photoId:'p'}}
+  operationsApi.listResourceReservations.mockResolvedValue([item])
+  operationsApi.getResourceReservation.mockResolvedValue(item)
+  const read = vi.fn().mockResolvedValue(new Blob(['photo'], {type:'image/jpeg'}))
+  vi.mocked(useAuth).mockReturnValue({api, operationsApi:{...operationsApi,getReturnPhoto:read}, profile:{permissions:['operations:reservations:approve']}} as never)
+  const createURL = URL.createObjectURL
+  const revokeURL = URL.revokeObjectURL
+  URL.createObjectURL = vi.fn(() => 'blob:private-return')
+  URL.revokeObjectURL = vi.fn()
+  try {
+    renderReservations()
+    await userEvent.click(await screen.findByRole('button', {name:'View Choir practice'}))
+    const panel = within(screen.getByRole('complementary'))
+    expect(await panel.findByRole('img', {name:'View return photo'})).toHaveAttribute('src','blob:private-return')
+    await userEvent.click(panel.getByRole('button', {name:'Original photo'}))
+    const dialog = within(screen.getByRole('dialog', {name:'View return photo'}))
+    expect(dialog.getByRole('img')).toHaveAttribute('src','blob:private-return')
+    await userEvent.click(dialog.getByRole('button',{name:'Close'}))
+    await userEvent.click(panel.getAllByRole('button',{name:'Close'})[0])
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:private-return')
+    expect(read).toHaveBeenCalledTimes(1)
+  } finally {
+    URL.createObjectURL = createURL
+    URL.revokeObjectURL = revokeURL
+  }
+})
+
+it('keeps a newer drawer decision when an earlier cross-booking conflict read returns late', async () => {
+  const [base] = await operationsApi.listResourceReservations({})
+  const other = {...base, id:'other', purpose:'Other booking'}
+  const latestRead = deferred<typeof base>()
+  const approval = deferred<typeof base>()
+  operationsApi.listResourceReservations.mockResolvedValue([base,other])
+  operationsApi.getResourceReservation.mockResolvedValueOnce(base).mockReturnValueOnce(latestRead.promise)
+  operationsApi.approveResourceReservation.mockReturnValueOnce(approval.promise)
+  operationsApi.rejectResourceReservation.mockResolvedValue({...other, version:4, status:'rejected'})
+  renderReservations()
+  await userEvent.click(await screen.findByRole('button',{name:'View Choir practice'}))
+  const panel = within(screen.getByRole('complementary'))
+  await userEvent.click(await panel.findByRole('button',{name:'Approve Choir practice'}))
+  await userEvent.click(screen.getByRole('button',{name:'Reject Other booking'}))
+  await waitFor(() => expect(operationsApi.getResourceReservation).toHaveBeenCalledTimes(2))
+  await act(async () => approval.resolve({...base, version:4, status:'approved'}))
+  expect(await panel.findByText('Confirmed')).toBeVisible()
+  await act(async () => latestRead.resolve({...base, hasConflict:true}))
+  expect(panel.getByText('Confirmed')).toBeVisible()
+  expect(panel.queryByRole('button',{name:'Approve Choir practice'})).toBeNull()
+})
+
+it.each(['return', 'decision'] as const)('synchronizes a pending %s action after closing and reopening its drawer', async type => {
+  const [base] = await operationsApi.listResourceReservations({})
+  const isReturn = type === 'return'
+  const item = isReturn ? {...base, status:'approved', vehicleReturn:{condition:'issue', returnedAt:'2026-12-02T12:00:00Z'}} : base
+  // Return metadata can change without incrementing the booking version.
+  const updated = isReturn ? {...item, vehicleReturn:{...item.vehicleReturn, resolvedAt:'2026-12-02T12:15:00Z'}} : {...item, version:4, status:'approved'}
+  const completion = deferred<typeof item>()
+  const refresh = deferred<Array<typeof item>>()
+  const reopeningRead = deferred<typeof item>()
+  const mutate = isReturn ? operationsApi.finishReturnAction : operationsApi.approveResourceReservation
+  mutate.mockReturnValue(completion.promise)
+  operationsApi.listResourceReservations.mockResolvedValueOnce([item]).mockReturnValueOnce(refresh.promise)
+  operationsApi.getResourceReservation.mockResolvedValueOnce(item).mockReturnValueOnce(reopeningRead.promise).mockResolvedValue(updated)
+  const actionName = isReturn ? 'Mark as resolved' : 'Approve Choir practice'
+  renderReservations()
+  const open = () => userEvent.click(screen.getByRole('button', {name:'View Choir practice'}))
+  await screen.findByText('Choir practice')
+  await open()
+  const first = within(screen.getByRole('complementary'))
+  await userEvent.click(await first.findByRole('button', {name:actionName}))
+  await userEvent.click(first.getAllByRole('button', {name:'Close'})[0])
+  await open()
+  const second = within(screen.getByRole('complementary'))
+  await act(async () => reopeningRead.resolve(item))
+  const pending = await second.findByRole('button', {name:actionName})
+  expect(pending).toBeDisabled()
+  await userEvent.click(pending)
+  expect(mutate).toHaveBeenCalledTimes(1)
+  await act(async () => completion.resolve(updated))
+  expect(await second.findByText(isReturn ? 'Resolved' : 'Confirmed')).toBeVisible()
+  expect(second.queryByRole('button', {name:actionName})).toBeNull()
+  await act(async () => refresh.resolve([updated]))
+  expect(await second.findByText(isReturn ? 'Resolved' : 'Confirmed')).toBeVisible()
 })

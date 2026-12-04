@@ -4,7 +4,7 @@ import { useLocale } from '../../preferences/locale-context'
 
 import { resourceListReturn } from './resource-routes'
 
-export function ResourceBackLink({ to, fromList, label }: { to?: string; fromList?: boolean; label?: string } = {}) {
+export function ResourceBackLink({ to, fromList, label, text }: { to?: string; fromList?: boolean; label?: string; text?: string } = {}) {
   const { messages } = useLocale()
   const location = useLocation()
   const navigate = useNavigate()
@@ -15,5 +15,5 @@ export function ResourceBackLink({ to, fromList, label }: { to?: string; fromLis
         event.preventDefault()
         void navigate(-1)
       }
-    }}><ArrowLeft size={17} aria-hidden="true" />{messages.back}</Link>
+    }}><ArrowLeft size={17} aria-hidden="true" />{text ?? messages.back}</Link>
 }

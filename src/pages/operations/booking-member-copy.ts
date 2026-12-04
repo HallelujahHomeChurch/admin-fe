@@ -1,16 +1,16 @@
 export const bookingMemberCopy = {
   'zh-Hant': {
     addMember: '新增會員', close: '收合搜尋', empty: '尚未加入會員。', emptyIndividual: '這個項目尚未單獨指定會員。',
-    noRoster: '這個項目尚未套用共用名單。', manageRosters: '管理共用名單',
-    inherited: '名單內的會員具有指定會員資格。移除個別指定後，仍在共用名單內的會員會保留資格。',
+    noRoster: '這個項目尚未套用共用名冊。', manageRosters: '管理共用名冊',
+    inherited: '名冊內的會員具有指定會員資格。移除個別指定後，仍在共用名冊內的會員會保留資格。',
     publicOnly: '若要開放訪客申請，請在「更多操作」的「基本資料」將項目設為公開。', churchHint: '選擇教會後，可將申請對象限於該教會的有效會員。',
     searching: '正在搜尋會員…', allSelected: '搜尋到的會員都已加入。', retry: '重新搜尋',
     count: (n: number) => `${n} 人`, added: (name: string) => `已加入 ${name}`, removed: (name: string) => `已移除 ${name}`,
   },
   'zh-Hans': {
     addMember: '添加会员', close: '收起搜索', empty: '尚未添加会员。', emptyIndividual: '此项目尚未单独指定会员。',
-    noRoster: '此项目尚未应用共用名单。', manageRosters: '管理共用名单',
-    inherited: '名单内的会员具有指定会员资格。移除单独指定后，仍在共用名单内的会员会保留资格。',
+    noRoster: '此项目尚未应用共用名册。', manageRosters: '管理共用名册',
+    inherited: '名册内的会员具有指定会员资格。移除单独指定后，仍在共用名册内的会员会保留资格。',
     publicOnly: '要允许访客申请，请在“更多操作”的“基本资料”中将项目设为公开。', churchHint: '选择教会后，可将申请对象限于该教会的有效会员。',
     searching: '正在搜索会员…', allSelected: '搜索到的会员均已添加。', retry: '重新搜索',
     count: (n: number) => `${n} 人`, added: (name: string) => `已添加 ${name}`, removed: (name: string) => `已移除 ${name}`,

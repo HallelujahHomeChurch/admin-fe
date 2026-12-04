@@ -1,5 +1,4 @@
 import { resourceListPath, resourceWorkspaceEntry } from '../pages/operations/resource-routes'
-import { resourceLabels } from '../pages/operations/resource-labels'
 import { rosterLabels } from '../pages/operations/booking-roster-labels'
 import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
@@ -160,14 +159,12 @@ function SidebarFooter({ className = '' }: { className?: string }) {
 function HeaderSearch() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { messages, locale } = useLocale()
+  const { messages } = useLocale()
   const isNotificationRoute = ['/campaigns', '/campaign-schedules'].includes(location.pathname)
   const isMemberList = location.pathname === '/memberships'
   const isOrganizationRoute = location.pathname === '/memberships/organization-units' || (location.pathname.startsWith('/memberships/organization-units/') && !location.pathname.endsWith('/new'))
   const isAuditRoute = location.pathname === '/audit'
-  const resourceSearch = location.pathname === '/operations/resources' ? resourceLabels[locale].search
-    : location.pathname === '/operations/resources/rosters' ? rosterLabels[locale].search : null
-  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/audit'].includes(location.pathname) || isMemberList || isOrganizationRoute || resourceSearch ? 'q' : null
+  const searchKey = location.pathname === '/users' ? 'search' : ['/content/news', '/content/bulletins', '/access', '/campaigns', '/campaign-schedules', '/audit'].includes(location.pathname) || isMemberList || isOrganizationRoute ? 'q' : null
   const label = searchKey === 'search' || isMemberList ? messages.searchUsers : isNotificationRoute ? messages.searchNotifications : isAuditRoute ? messages.searchAudit : messages.searchContent
   const placeholder = searchKey === 'search' || isMemberList ? messages.searchUsersPlaceholder : isNotificationRoute ? messages.searchNotificationsPlaceholder : isAuditRoute ? messages.searchAuditPlaceholder : messages.searchContentPlaceholder
   const parameterValue = searchKey ? searchParams.get(searchKey) ?? '' : ''
@@ -182,18 +179,18 @@ function HeaderSearch() {
       if (value.trim()) next.set(searchKey, value.trim())
       else next.delete(searchKey)
       next.delete('page')
-      setSearchParams(next, { replace: true, state: resourceSearch ? location.state : undefined })
+      setSearchParams(next, { replace: true })
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [location.state, parameterValue, resourceSearch, searchKey, searchParams, setSearchParams, value])
+  }, [parameterValue, searchKey, searchParams, setSearchParams, value])
 
   if (!searchKey) return null
   return (
     <ExpandableSearchField
-      label={resourceSearch ?? label}
-      submitLabel={resourceSearch ?? label}
+      label={label}
+      submitLabel={label}
       clearLabel={messages.clearSearch}
-      placeholder={resourceSearch ?? placeholder}
+      placeholder={placeholder}
       value={value}
       onChange={setValue}
       onClear={() => setValue('')}

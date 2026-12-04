@@ -1,19 +1,9 @@
-.booking-roster-list:has(> .operations-action-feedback) { grid-template-rows: auto auto minmax(0, 1fr); }
-.booking-roster-table.data-table { min-width: 0; }
-.booking-roster-table [data-column-kind="primary"] { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.booking-roster-editor .operations-editor-card { min-inline-size: 0; overflow-wrap: anywhere; }
-.booking-roster-editor .booking-roster-group { margin: 0; padding: 0; border: 0; }
 .booking-roster-group { min-inline-size: 0; display: grid; gap: .5rem; }
 .booking-roster-group legend { font-weight: 600; }
 .booking-roster-group ul:empty { display: none; }
 .booking-resource-option { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
 .booking-member-list li { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .booking-member-list { padding: 0; display: grid; gap: .5rem; }
-
-@media (max-width: 760px) {
-  .booking-roster-editor .editor-header-actions,
-  .booking-roster-list .editor-header-actions { flex-shrink: 0; }
-}
 
 .booking-designated-sources, .booking-member-picker, .booking-member-search, .booking-roster-source,
 .booking-church-field { display: grid; min-inline-size: 0; gap: .6rem; }
@@ -40,3 +30,41 @@
 .booking-member-search .hhc-field, .booking-member-search input { min-inline-size: 0; }
 .booking-member-error { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
 .booking-member-error [role="alert"] { color: var(--hhc-danger); }
+
+.booking-roster-workspace { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.booking-roster-toolbar, .booking-roster-panel-header, .booking-roster-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+}
+.booking-roster-toolbar { flex-wrap: wrap; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.booking-roster-toolbar .hhc-field { position: relative; width: min(100%, 19rem); }
+.booking-roster-toolbar .hhc-field svg { position: absolute; left: .75rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.booking-roster-toolbar .hhc-field input { padding-inline-start: 2.25rem; width: 100%; }
+.booking-roster-split { display: grid; grid-template-columns: minmax(0, 56fr) minmax(0, 44fr); align-items: start; gap: 1rem; }
+.booking-roster-workspace[data-editor="false"] .booking-roster-directory { grid-column: 1 / -1; }
+.booking-roster-directory, .booking-roster-editor {
+  border: 1px solid var(--admin-border); border-radius: var(--admin-radius-lg); background: var(--admin-surface);
+  min-inline-size: 0; overflow-wrap: anywhere;
+}
+.booking-roster-directory ul { padding: 0; margin: 0; list-style: none; }
+.booking-roster-directory li { border-top: 1px solid var(--admin-border); }
+.booking-roster-directory li:last-child a { border-radius: 0 0 var(--admin-radius-lg) var(--admin-radius-lg); }
+.booking-roster-directory a { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; gap: 1rem; color: inherit; text-decoration: none; }
+.booking-roster-directory a > span { display: grid; gap: .35rem; }
+.booking-roster-directory a:hover { background: var(--admin-row-hover); }
+.booking-roster-directory a[aria-current] { background: var(--admin-surface-well); }
+.booking-roster-directory a small, .booking-roster-footer small { color: var(--color-muted); }
+.booking-roster-directory a[aria-current] > small { color: var(--admin-primary-text); font-weight: 600; }
+.booking-roster-sort { display: flex; gap: .25rem; padding: .4rem .75rem; }
+.booking-roster-directory > p { padding: 0 1rem; }
+.booking-roster-section, .booking-roster-panel-header, .booking-roster-footer { padding: 1rem 1.25rem; }
+.booking-roster-editor .booking-roster-section, .booking-roster-editor .booking-roster-footer { border-top: 1px solid var(--admin-border); }
+.booking-roster-panel-header h2 { font-size: 1.1rem; margin: 0; }
+.booking-roster-form fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.booking-roster-form .booking-member-search { border: 0; padding: 0; }
+.booking-roster-group p { margin: 0; font-size: .875rem; color: var(--color-muted); }
+.booking-roster-footer { flex-wrap: wrap; justify-content: flex-end; }
+.booking-roster-footer small { margin-inline-end: auto; }
+@media (max-width: 900px) {
+  .booking-roster-split { grid-template-columns: minmax(0, 1fr); }
+  .booking-roster-workspace[data-editor="true"] :is(.booking-roster-directory, .booking-roster-toolbar) { display: none; }
+}
