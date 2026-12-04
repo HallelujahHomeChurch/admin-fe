@@ -327,10 +327,7 @@ export class MockCmsApi {
   }
   async listResourceReservations({ resourceId, status }: { resourceId?: string; status?: ResourceReservation['status']; signal?: AbortSignal } = {}) {
     return resourceReservations.filter(item => (!resourceId || item.resourceId === resourceId) && (!status || item.status === status || status === 'requested' && item.pendingReschedule))
-      .map(item => {
-        const pending = item.status === 'requested' || item.pendingReschedule
-        return structuredClone({...item, hasConflict: !!pending && mockTimeOccupied({...item,...item.pendingReschedule}, item.id)})
-      })
+      .map(mockReviewProjection)
   }
   async getArchiveImpact(id: string, _signal?: AbortSignal): Promise<ArchiveImpact> {
     return {items:[
@@ -354,7 +351,7 @@ export class MockCmsApi {
     return structuredClone(item)
   }
   async getReturnPhoto(_id: string, _signal?: AbortSignal): Promise<Blob> { throw new OperationsApiError(404, 'photo_not_found') }
-  async getResourceReservation(id: string) { return structuredClone(findMockOperationItem(resourceReservations, id)) }
+  async getResourceReservation(id: string) { return mockReviewProjection(findMockOperationItem(resourceReservations, id)) }
   async approveResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'approved') }
   async rejectResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'rejected') }
   async cancelResourceReservation(id: string, version: number) { return transitionMockReservation(id, version, 'cancelled') }
@@ -922,6 +919,10 @@ function mockIntervalsOverlap(left: MockInterval, right: MockInterval) {
   return false
 }
 
+function mockReviewProjection(item: ResourceReservation) {
+  const pending = item.status === 'requested' || Boolean(item.pendingReschedule)
+  return structuredClone({ ...item, hasConflict: pending && mockTimeOccupied({ ...item, ...item.pendingReschedule }, item.id) })
+}
 function mockTimeOccupied(input: MockInterval, skipID = '') {
   return resourceReservations.some(item => item.id !== skipID && item.status === 'approved' && mockIntervalsOverlap(input, item))
     || resourceMaintenance.some(item => item.status === 'active' && mockIntervalsOverlap(input, item))

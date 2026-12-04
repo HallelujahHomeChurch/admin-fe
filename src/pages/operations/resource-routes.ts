@@ -15,7 +15,7 @@ export function resourceWorkspaceEntry(canOpen: (path: typeof resourceListPath |
 export function resourceListSearch(search: string) {
   const params = new URLSearchParams(search)
   const list = new URLSearchParams()
-  for (const key of ['q', 'sort', 'dir']) {
+  for (const key of ['q', 'kind', 'sort', 'dir']) {
     const value = params.get(key)
     if (value) list.set(key, value)
   }

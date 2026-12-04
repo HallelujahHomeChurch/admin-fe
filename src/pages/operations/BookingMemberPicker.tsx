@@ -11,6 +11,7 @@ import './booking-roster.css'
 
 type Props = {
   legend: string
+  inlineSearch?: boolean
   emptyLabel?: string
   members: BookingMember[]
   disabled: boolean
@@ -26,7 +27,7 @@ function MemberName({ member }: { member: BookingMember }) {
   </span>
 }
 
-export function BookingMemberPicker({ legend, emptyLabel, members, disabled, search, onChange }: Props) {
+export function BookingMemberPicker({ legend, emptyLabel, inlineSearch = false, members, disabled, search, onChange }: Props) {
   const { locale } = useLocale()
   const t = bookingLabels[locale]
   const copy = bookingMemberCopy[locale]
@@ -38,7 +39,8 @@ export function BookingMemberPicker({ legend, emptyLabel, members, disabled, sea
   const [feedback, setFeedback] = useState('')
   const [result, setResult] = useState<{ items: BookingMember[]; error?: boolean } | null>(null)
   const term = query.trim()
-  const searchable = expanded && !disabled && term.length >= 2
+  const searchVisible = inlineSearch || expanded
+  const searchable = searchVisible && !disabled && term.length >= 2
 
   useEffect(() => {
     if (!searchable) return
@@ -63,29 +65,32 @@ export function BookingMemberPicker({ legend, emptyLabel, members, disabled, sea
   const selected = new Set(members.map(member => member.id))
   const candidates = result?.items.filter(item => !selected.has(item.id)) ?? []
 
+  const selectedMembers = members.length ? <ul role="list" className="booking-member-list">
+    {members.map(member => <li key={member.id}>
+      <MemberName member={member} />
+      <Button type="button" size="sm" variant="ghost" isDisabled={disabled} aria-label={`${t.remove} ${member.displayName?.trim() || member.id}`}
+        onPress={() => {
+          onChange(members.filter(item => item.id !== member.id))
+          setFeedback(copy.removed(member.displayName?.trim() || member.id))
+          if (inlineSearch) input.current?.focus()
+          else document.getElementById(id + '-toggle')?.focus()
+        }}>{t.remove}</Button>
+    </li>)}
+  </ul> : <p className="booking-member-hint">{emptyLabel ?? copy.empty}</p>
+
   return <section className="booking-member-picker" aria-labelledby={id + '-title'}>
     <div className="booking-member-header">
       <h3 id={id + '-title'}>{legend} <span className="booking-member-count">{copy.count(members.length)}</span></h3>
-      <Button type="button" id={id + '-toggle'} size="sm" variant="outline" isDisabled={disabled} aria-expanded={expanded}
+      {!inlineSearch && <Button type="button" id={id + '-toggle'} size="sm" variant="outline" isDisabled={disabled} aria-expanded={expanded}
         aria-controls={id + '-search'} onPress={() => expanded ? closeSearch() : setExpanded(true)}>
         {expanded ? <X size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
         {expanded ? copy.close : copy.addMember}
-      </Button>
+      </Button>}
     </div>
-    {members.length ? <ul role="list" className="booking-member-list">
-      {members.map(member => <li key={member.id}>
-        <MemberName member={member} />
-        <Button type="button" size="sm" variant="ghost" isDisabled={disabled} aria-label={`${t.remove} ${member.displayName?.trim() || member.id}`}
-          onPress={() => {
-            onChange(members.filter(item => item.id !== member.id))
-            setFeedback(copy.removed(member.displayName?.trim() || member.id))
-            document.getElementById(id + '-toggle')?.focus()
-          }}>{t.remove}</Button>
-      </li>)}
-    </ul> : <p className="booking-member-hint">{emptyLabel ?? copy.empty}</p>}
-    <div id={id + '-search'} hidden={!expanded}>
-      {expanded && <div className="booking-member-search" onKeyDown={event => {
-        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+    {!inlineSearch && selectedMembers}
+    <div id={id + '-search'} hidden={!searchVisible}>
+      {searchVisible && <div className="booking-member-search" onKeyDown={event => {
+        if (!inlineSearch && event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.preventDefault()
           closeSearch()
         }
@@ -96,7 +101,7 @@ export function BookingMemberPicker({ legend, emptyLabel, members, disabled, sea
           setFeedback('')
         }}>
           <Label>{t.find}</Label>
-          <Input autoFocus ref={input} maxLength={100} aria-describedby={id + '-hint'} onKeyDown={event => {
+          <Input autoFocus={!inlineSearch} ref={input} maxLength={100} aria-describedby={id + '-hint'} onKeyDown={event => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault()
           }} />
         </TextField>
@@ -125,6 +130,7 @@ export function BookingMemberPicker({ legend, emptyLabel, members, disabled, sea
         </ul>}
       </div>}
     </div>
+    {inlineSearch && selectedMembers}
     <span role="status" className="sr-only">{feedback}</span>
   </section>
 }

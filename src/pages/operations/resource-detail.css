@@ -1,0 +1,44 @@
+.resource-detail-columns { display: grid; align-items: start; grid-template-columns: minmax(0,1fr) clamp(300px,32%,380px); gap: 1.25rem; }
+.resource-detail-agenda, .resource-detail-sidebar { display: grid; gap: 1.25rem; min-width: 0; }
+.resource-detail-sidebar { position: sticky; top: 1rem; }
+.resource-detail-sidebar .admin-section-card__body { display: grid; gap: 1rem; }
+.resource-detail-sidebar section { display: grid; gap: .85rem; min-width: 0; }
+.resource-detail-sidebar section + section { border-top: 1px solid var(--admin-border); padding-top: 1rem; }
+.resource-detail-sidebar .resource-policy-summary, .resource-detail-sidebar .resource-metadata { display: grid; gap: .65rem; }
+.resource-detail-sidebar dl > div { display: flex; gap: 1rem; justify-content: space-between; align-items: baseline; }
+.resource-detail-sidebar dt { flex-shrink: 0; font-size: .82rem; }
+.resource-detail-sidebar dd { margin: 0; text-align: end; font-size: .87rem; overflow-wrap: anywhere; }
+.resource-detail-sidebar dd span + span::before { content: '、'; }
+.resource-detail-sidebar .resource-policy-columns, .resource-detail-sidebar .operations-form-grid { grid-template-columns: minmax(0,1fr); gap: .8rem; }
+.resource-detail-sidebar code { font-family: var(--admin-font-mono); }
+.resource-archive-action { justify-self: start; color: var(--hhc-danger); }
+.resource-detail-agenda .booking-schedule { gap: 0; }
+.resource-detail-agenda .booking-schedule-toolbar { padding: .75rem; }
+.resource-detail-agenda .booking-schedule-days, .resource-detail-agenda .resource-week-grid { border: 0; border-top: 1px solid var(--admin-border); border-radius: 0; }
+.resource-detail-agenda .operations-maintenance-list > li:first-child { border-top: 0; }
+.resource-detail-agenda .operations-maintenance-list > li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+.resource-detail-agenda .operations-maintenance-list > li > div:first-child { flex: 1 1 11rem; }
+.resource-detail-agenda .operations-maintenance-list > li > div:first-child div { color: var(--hhc-text-muted); font-size: .8rem; }
+.resource-identity-meta .resource-availability::before { content:''; display: inline-block; width: .48rem; height: .48rem; margin-inline-end: .3rem; border-radius: 50%; background: currentColor; }
+.resource-availability[data-enabled=true]::before { color: var(--hhc-success); }
+.resource-maintenance-modal { width: min(32rem,calc(100vw - 2rem)); max-height: 90dvh; overflow: auto; }
+.resource-maintenance-modal header > span { margin-inline-end: auto; color: var(--hhc-text-muted); font-size: .85rem; }
+.resource-maintenance-modal .resource-block-form { padding: 0; border: 0; }
+.resource-maintenance-modal fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+.resource-maintenance-modal .resource-range { grid-template-columns: minmax(0,1fr); gap: .75rem; }
+.resource-rule-preview { color: var(--hhc-text-muted); font-size: .85rem; }
+.resource-maintenance-modal .operations-maintenance-frequency { display: flex; gap: .25rem; }
+.resource-maintenance-modal .operations-maintenance-frequency label { flex: 1; padding: .45rem; text-align: center; cursor: pointer; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
+.resource-maintenance-modal .operations-maintenance-frequency label:has(:checked) { background: var(--admin-primary-soft); border-color: var(--hhc-primary); }
+@media (max-width:1024px) {
+  .resource-detail-columns { grid-template-columns: minmax(0,1fr); }
+  .resource-detail-sidebar { position: static; }
+}
+@media (max-width:760px) {
+  .resource-workspace .resource-workspace-header { display: flex; flex-wrap: wrap; }
+  .resource-workspace .editor-header-actions { flex-wrap: wrap; }
+}
+.resource-detail-agenda .operations-weekly-exception { flex: 0 1 auto; }
+.resource-detail-agenda .operations-weekly-exception:has(details[open]) { flex: 1 0 100%; order: 1; }
+.resource-detail-agenda .operations-weekly-exception summary { display: list-item; font-size: .85rem; }
+.resource-detail-agenda .resource-rule-cancel { color: var(--hhc-danger); }

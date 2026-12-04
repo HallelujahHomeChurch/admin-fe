@@ -1,24 +1,26 @@
-import { Button } from '@hallelujahhomechurch/ui'
+import { Button, Dialog } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import type { ResourceReservation } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
-import { OperationNotice } from './operation-feedback'
+import { reviewCopy } from './reservation-review-copy'
+import type { ReviewControls } from './useReservationReview'
 import { bookingDetailCopy, photoReadCopy } from './booking-detail-copy'
 
-export function VehicleReturnDetail({reservation, canReview, onUpdated}: {
+export function VehicleReturnDetail({reservation, controls}: {
   reservation: ResourceReservation
-  canReview: boolean
-  onUpdated: (next: ResourceReservation) => void
+  controls: ReviewControls
 }) {
   const {operationsApi} = useAuth()
   const {locale, messages} = useLocale()
   const t = bookingDetailCopy[locale]
-  const [showPhoto, setShowPhoto] = useState(false)
+  const [showPhoto, setShowPhoto] = useState(true)
   const [photo, setPhoto] = useState('')
   const [confirmRelease, setConfirmRelease] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<'failed'|'pending'|'action'|null>(null)
+  const canReview = controls.canReview(reservation)
+  const state = controls.states[reservation.id]
+  const pending = state === 'pending' || state === 'loading' || state === 'stale' || state === 'reloadFailed'
+  const [error, setError] = useState<'failed'|'pending'|null>(null)
   const result = reservation.vehicleReturn
   useEffect(() => {
     if (!canReview || !showPhoto || !result?.photoId) return
@@ -35,28 +37,27 @@ export function VehicleReturnDetail({reservation, canReview, onUpdated}: {
     })
     return () => { request.abort(); if (url) URL.revokeObjectURL(url) }
   }, [canReview, operationsApi, reservation.id, result?.photoId, showPhoto])
-  async function finish(action: 'resolve-return'|'release-return') {
-    setPending(true); setError(null)
-    try { onUpdated(await operationsApi.finishReturnAction(reservation.id, action)) }
-    catch { setError('action') }
-    finally { setPending(false) }
-  }
   if (!result || !canReview) return null
-  return <section className="operations-editor-card">
+  return <section className="reservation-return-report">
     <h3>{result.condition === 'issue' ? t.attention : t.normal}</h3>
     <p>{t.returned} · {new Date(result.returnedAt).toLocaleString(locale, {timeZone:'Asia/Taipei'})}</p>
     {result.note && <p>{result.note}</p>}
     {result.photoId && (!showPhoto ? <Button variant="outline" onPress={() => { setError(null); setShowPhoto(true) }}>{t.photo}</Button>
-      : photo ? <img alt={t.photo} src={photo} style={{maxWidth:'100%',maxHeight:'24rem'}}/> : <p role="status">{messages.loading}</p>)}
-    {result.condition === 'issue' && (result.resolvedAt ? <p>{t.resolved}</p> : canReview && <Button isDisabled={pending} onPress={() => void finish('resolve-return')}>{t.resolve}</Button>)}
+       : photo ? <div className="reservation-photo-preview">
+        <img alt={t.photo} src={photo} />
+        <Dialog title={t.photo} closeLabel={t.close} trigger={<Button size="sm" variant="secondary">{reviewCopy[locale].original}</Button>}>
+          <img className="reservation-photo-original" alt={t.photo} src={photo} />
+        </Dialog>
+      </div> : <p role="status">{messages.loading}</p>)}
+    {result.condition === 'issue' && (result.resolvedAt ? <p>{t.resolved}</p> : canReview && <Button isDisabled={pending} onPress={() => void controls.run(reservation, 'resolve-return')}>{t.resolve}</Button>)}
     {canReview && !result.releasedAt && Date.parse(reservation.endsAt) > Date.now() && <div>
       {confirmRelease && <p>{t.release} · {new Date(reservation.endsAt).toLocaleString(locale,{timeZone:'Asia/Taipei'})}</p>}
       <Button isDisabled={pending} variant={confirmRelease ? 'danger' : 'outline'} onPress={() => {
-        if (confirmRelease) void finish('release-return')
+        if (confirmRelease) void controls.run(reservation, 'release-return')
         else setConfirmRelease(true)
       }}>{confirmRelease ? t.confirm : t.release}</Button>
       {confirmRelease && <Button isDisabled={pending} variant="ghost" onPress={() => setConfirmRelease(false)}>{messages.cancel}</Button>}
     </div>}
-    {error === 'action' ? <OperationNotice state="failed"/> : error && <p role={error === 'pending' ? 'status' : 'alert'}>{photoReadCopy[locale][error]}</p>}
+    {error && <p role={error === 'pending' ? 'status' : 'alert'}>{photoReadCopy[locale][error]}</p>}
   </section>
 }

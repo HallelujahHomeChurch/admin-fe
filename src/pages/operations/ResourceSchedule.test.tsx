@@ -107,7 +107,7 @@ it('navigates whole weeks on desktop and retries a failed schedule', async () =>
 })
 
 it('shows the linked Taipei day on mobile and navigates by day including Today', async () => {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(width < 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   renderSchedule()
   expect(await screen.findAllByRole('heading', { level: 3 })).toHaveLength(1)
   expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-01T16:00:00.000Z', '2028-02-02T16:00:00.000Z', expect.any(AbortSignal))
@@ -128,4 +128,36 @@ it('shows the mock Operations meeting and booking titles through the same schedu
   rerender(<ResourceSchedule key="vehicle-demo" id="vehicle-demo" />)
   const [bookingLink] = await screen.findAllByRole('link', { name: '探訪接送' })
   expect(bookingLink).toHaveAttribute('href', '/operations/resources/reservations/demo-vehicle-return')
+})
+
+it('positions overlapping week events, extends the hours for overnight use, and reuses authorized links and rule actions', async () => {
+  authorize(['operations:meetings:read'])
+  api.listMeetings.mockResolvedValue([{id: meeting.sourceId, name: 'Choir'}])
+  const overnight = {...booking, kind: 'maintenance', startsAt: '2028-02-02T15:30:00Z', endsAt: '2028-02-02T17:00:00Z', sourceId: 'rule'}
+  api.listResourceSchedule.mockResolvedValue({items: [meeting, booking, overnight]})
+  const onMaintenance = vi.fn()
+  render(<ResourceSchedule id="room" date="2028-02-02" onMaintenance={onMaintenance}
+    maintenanceBlocks={[{ id: 'rule', resourceId: 'room', reason: 'Cleaning' } as never]} />, {wrapper: MemoryRouter})
+  await screen.findByRole('link', {name: 'Choir'})
+  await userEvent.click(screen.getByRole('button', {name: 'Week'}))
+  expect(screen.getByText('00:00')).toBeVisible()
+  expect(screen.getByText('24:00')).toBeVisible()
+  const choir = screen.getByRole('link', {name: 'Choir'})
+  expect(choir).toHaveAttribute('href', '/operations/meetings/meeting%2F1?date=2028-02-02')
+  expect(choir.closest('li')).toHaveStyle({top: '25.5rem', height: '3rem', width: '50%'})
+  await userEvent.click(screen.getAllByRole('button', {name: 'Cleaning'})[0])
+  expect(onMaintenance).toHaveBeenCalledWith('rule')
+  expect(api.listResourceSchedule).toHaveBeenCalledTimes(1)
+})
+
+it('falls back from a selected week grid to the selected day when the viewport narrows', async () => {
+  const media = new EventTarget()
+  vi.stubGlobal('matchMedia', (query: string) => query === '(width < 700px)' ? media : {matches: false})
+  renderSchedule()
+  await userEvent.click(screen.getByRole('button', {name: 'Week'}))
+  expect(await screen.findAllByRole('heading', {level: 3})).toHaveLength(7)
+  act(() => { media.dispatchEvent(Object.assign(new Event('change'), {matches: true})) })
+  expect(screen.queryByRole('button', {name: 'Week'})).toBeNull()
+  expect(await screen.findAllByRole('heading', {level: 3})).toHaveLength(1)
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-01T16:00:00.000Z', '2028-02-02T16:00:00.000Z', expect.any(AbortSignal))
 })

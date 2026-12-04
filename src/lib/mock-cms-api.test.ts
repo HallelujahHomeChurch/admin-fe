@@ -137,3 +137,12 @@ describe('MockCmsApi weekly maintenance', () => {
     expect(await api.createResourceMaintenanceBlock(later, 'later')).toMatchObject(later)
   })
 })
+
+it('projects the same newly occupied time slot in reservation details and the review queue', async () => {
+  resetMockCmsApi()
+  const api = new MockCmsApi()
+  const [first, second] = await api.listResourceReservations({ status: 'requested' })
+  await api.approveResourceReservation(first.id, first.version)
+  expect(await api.getResourceReservation(second.id)).toMatchObject({ hasConflict: true })
+  expect((await api.listResourceReservations()).find(item => item.id === second.id)).toMatchObject({ hasConflict: true })
+})
