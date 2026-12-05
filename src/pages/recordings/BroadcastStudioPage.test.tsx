@@ -94,14 +94,20 @@ it('views a current direct room without preparing a stream, even when its input 
  show('direct')
  await screen.findByText('Room old')
  expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
- api.ensureDirectBroadcast.mockResolvedValueOnce({recordingId:'next'})
+ api.ensureDirectBroadcast.mockImplementationOnce(async()=>{
+  api.listStudioSources.mockResolvedValue([{...source,directHandoffEnabled:true,directInputReleased:false,directRecordingId:'next',revision:4}])
+  return {recordingId:'next'}
+ })
  fireEvent.click(screen.getByRole('button',{name:'Prepare next stream'}))
  await screen.findByText('Room next')
  expect(api.ensureDirectBroadcast.mock.calls[0][1]).toMatchObject({expectedRevision:3,prepareNext:true})
 })
 it('requires an explicit first preparation and retains its operation when the response was lost',async()=>{
  api.listStudioSources.mockResolvedValue([{...source,directHandoffEnabled:false,directInputReleased:false,directRecordingId:null}])
- api.ensureDirectBroadcast.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValue({recordingId:'room'})
+ api.ensureDirectBroadcast.mockRejectedValueOnce(new Error('Response lost')).mockImplementationOnce(async()=>{
+  api.listStudioSources.mockResolvedValue([{...source,directHandoffEnabled:false,directInputReleased:false,directRecordingId:'room',revision:4}])
+  return {recordingId:'room'}
+ })
  show('direct')
  const prepare=await screen.findByRole('button',{name:'Prepare stream'})
  expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
@@ -192,4 +198,23 @@ it('shows the Simplified Chinese scheduled creation entry',async()=>{
  render(<RouterProvider router={router}/>)
  fireEvent.click(screen.getByRole('button',{name:'创建'}))
  expect(await screen.findByRole('menuitem',{name:'预排直播'})).toBeVisible()
+})
+
+it('keeps a replayed preparation receipt separate from the newer current stream',async()=>{
+ const sourceA={...source,directHandoffEnabled:true,directRecordingId:'A',directInputReleased:true}
+ api.listStudioSources.mockResolvedValue([sourceA])
+ api.ensureDirectBroadcast.mockRejectedValueOnce(new Error('Lost response')).mockImplementationOnce(async()=>{
+  api.listStudioSources.mockResolvedValue([{...sourceA,revision:6,directRecordingId:'C',directInputReleased:false}])
+  return {recordingId:'B'}
+ })
+ show('direct')
+ fireEvent.click(await screen.findByRole('button',{name:'Prepare next stream'}))
+ await screen.findByRole('alert')
+ fireEvent.click(screen.getByRole('button',{name:'Prepare next stream'}))
+ const open=await screen.findByRole('button',{name:'Open current stream'})
+ expect(screen.getByText('Room A')).toBeVisible()
+ expect(screen.queryByText('Room B')).toBeNull()
+ fireEvent.click(open)
+ expect(await screen.findByText('Room C')).toBeVisible()
+ expect(api.ensureDirectBroadcast).toHaveBeenCalledTimes(2)
 })
