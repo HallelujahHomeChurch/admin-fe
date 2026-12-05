@@ -5,8 +5,9 @@ import {useLocale} from '../../preferences/locale-context'
 import {recordingLabels} from './labels'
 import {editorLabels} from './editor-labels'
 
-export function RecordingRetentionControl({permanent, disabled, now, onChange}: {
+export function RecordingRetentionControl({permanent, ready, disabled, now, onChange}: {
   permanent: boolean
+  ready: boolean
   disabled: boolean
   now: number
   onChange: (permanent: boolean) => Promise<void>
@@ -40,7 +41,7 @@ export function RecordingRetentionControl({permanent, disabled, now, onChange}: 
         <Modal.Header><Modal.Heading>{t.endPermanent}</Modal.Heading></Modal.Header>
         <Modal.Body>
           {failed ? <p role="alert">{recordingLabels[locale].loadError}</p> : <p role="status">
-            {days === null ? messages.loading : t.resetPeriod.replace('{days}', String(days)).replace('{date}', estimate)}
+            {days === null ? messages.loading : (ready ? t.resetPeriod : t.pendingResetPeriod).replace('{days}', String(days)).replace('{date}', estimate)}
           </p>}
         </Modal.Body>
         <Modal.Footer className="modal-actions">

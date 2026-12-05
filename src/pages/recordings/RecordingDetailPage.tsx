@@ -344,7 +344,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         {!record.isBroadcast && !uploadActive && !canResume && ((!source && !mediaPackage && !record.sourceId && !record.packageId) || mediaState==='expired' || (mediaState==='failed' && !(source?.failureCode==='retry' && Date.parse(source.retryUntil??'')>now))) ? <p className="form-hint">{t.newRecordingHint}</p>:null}
         <dl className="recording-summary"><div><dt>{record.isBroadcast?(locale==='en'?'Live started':'直播開始時間'):labels.uploadedAt}</dt><dd>{record.isBroadcast?(record.broadcastStartedAt?formatDate(record.broadcastStartedAt):(locale==='en'?'Not recorded':'未記錄')):record.uploadedAt?formatDate(record.uploadedAt):t.pendingCompletion}</dd></div><div><dt>{labels.expires}</dt><dd>{record.permanentRetention?t.permanent:record.expiresAt?formatDate(record.expiresAt):t.pendingCompletion}</dd></div></dl>
         {editable && typeof record.permanentRetention === 'boolean' ?
-          <RecordingRetentionControl key={record.id + ':' + record.version} permanent={record.permanentRetention}
+          <RecordingRetentionControl key={record.id + ':' + record.version} permanent={record.permanentRetention} ready={ready}
             disabled={Boolean(busy) || dirty || uploadActive || coverBusy} now={now}
             onChange={permanent => mutate('retention', value => cmsApi.setRecordingPermanentRetention(value.id, value.version, permanent))} />
           : null}

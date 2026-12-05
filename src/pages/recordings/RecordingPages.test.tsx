@@ -1038,3 +1038,12 @@ it('can request permanent retention for a draft before its media is ready', asyn
   expect(await screen.findByText('Permanent')).toBeInTheDocument()
   expect(screen.getByRole('button', {name:'Publish'})).toBeDisabled()
 })
+it('does not promise a fixed expiry for a permanent draft without media', async () => {
+  api.getRecording.mockResolvedValue({...draft, permanentRetention:true})
+  api.getRecordingRetentionPolicy.mockResolvedValue({retentionDays:7})
+  show()
+  await userEvent.click(await screen.findByRole('button', {name:'End permanent retention'}))
+  const dialog = await screen.findByRole('dialog')
+  expect(await within(dialog).findByText(/7-day retention period.*when the video is ready/)).toBeInTheDocument()
+  expect(within(dialog).queryByText(/Estimated expiry/)).not.toBeInTheDocument()
+})
