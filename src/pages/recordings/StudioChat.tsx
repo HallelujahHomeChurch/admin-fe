@@ -17,8 +17,8 @@ export function StudioChat({room, live, ended, editable}: {room: string; live: b
   const {locale} = useLocale(), t = chatText[locale]
   const setting = useChatSetting(room)
   return <aside className="studio-chat" aria-label={t.title}>
-    <header><MessageSquare size={19} aria-hidden="true"/><h2>{t.title}</h2></header>
-    <ChatSettingControl setting={setting} editable={editable}/>
+    <div className="studio-chat-heading"><header><MessageSquare size={19} aria-hidden="true"/><h2>{t.title}</h2></header>
+    <ChatSettingControl setting={setting} editable={editable}/></div>
     {setting.enabled && live ? <ChatConversation room={room} editable={editable}/> :
       <div className="studio-chat-empty">{setting.enabled === false ? t.closed : setting.enabled ? ended ? t.ended : t.waiting : null}</div>}
   </aside>

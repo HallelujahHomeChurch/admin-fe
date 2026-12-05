@@ -38,10 +38,10 @@ export function StudioMonitorLayout({preview,information,chat,panel,onPanelChang
      </nav>}
      <div className="studio-workspace-preview">{preview}</div>
      <div className="studio-workspace-switch" role="group" aria-label={text.monitoring}>
-      <Button variant={panel==='chat'?'secondary':'tertiary'} aria-pressed={panel==='chat'}
-        aria-controls={`${id}-chat`} onPress={()=>onPanelChange('chat')}>{chatText[locale].title}</Button>
       <Button variant={panel==='information'?'secondary':'tertiary'} aria-pressed={panel==='information'}
         aria-controls={`${id}-information`} onPress={()=>onPanelChange('information')}>{text.information}</Button>
+      <Button variant={panel==='chat'?'secondary':'tertiary'} aria-pressed={panel==='chat'}
+        aria-controls={`${id}-chat`} onPress={()=>onPanelChange('chat')}>{chatText[locale].shortTitle}</Button>
      </div>
      <div className="studio-workspace-information" id={`${id}-information`} onFocusCapture={()=>onPanelChange('information')}>{information}</div>
     </div>
