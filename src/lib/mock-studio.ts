@@ -12,7 +12,8 @@ export const mockStudio={
  renameStudioSource:async(id:string,input:Parameters<CmsApi['renameStudioSource']>[1])=>{const s=check(id,input.expectedRevision);s.name=input.name??s.name;s.revision++;return structuredClone(s)},
  deleteStudioSource:async(id:string,input:Parameters<CmsApi['deleteStudioSource']>[1])=>{const s=check(id,input.expectedRevision);if(s.inputBusy)throw new CmsApiError(409,'broadcast_source_busy','In use');sources.delete(id);keys.delete(id);return structuredClone(s)},
  setStudioSourceKey:async(id:string,input:Parameters<CmsApi['setStudioSourceKey']>[1])=>{const s=check(id,input.expectedRevision);if(s.inputBusy)throw new CmsApiError(409,'broadcast_source_busy','In use');s.suffix=input.streamKey?.slice(-4)??null;s.configured=true;keys.set(id,input.streamKey??'');s.revision++;return structuredClone(s)},
- ensureDirectBroadcast:async(id:string,input:Parameters<CmsApi['ensureDirectBroadcast']>[1]&{title?:string})=>{
+ ensureDirectBroadcast:async(id:string,input:Parameters<CmsApi['ensureDirectBroadcast']>[1]&{title?:string},signal?:AbortSignal)=>{
+  signal?.throwIfAborted()
   const s=check(id,input.expectedRevision),prior=direct.get(id),previous=prior?await mockBroadcasts.getBroadcast(prior):null
   if(previous&&!['archived','cancelled','failed','processing'].includes(previous.phase)){
    if(input.title!==undefined)throw new CmsApiError(412,'broadcast_revision_conflict','Changed')
