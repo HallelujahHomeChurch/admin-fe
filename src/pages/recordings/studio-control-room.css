@@ -5,7 +5,7 @@
 .studio-workspace-preview { grid-area: preview; }
 .studio-workspace-switch { grid-area: switch; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .studio-workspace-information, .studio-workspace-chat { grid-area: panel; align-self: start; }
-.studio-workspace-grid[data-panel="chat"] > .studio-workspace-information,
+.studio-workspace-grid[data-panel="chat"] .studio-workspace-information,
 .studio-workspace-grid[data-panel="information"] > .studio-workspace-chat {
   contain: size;
   overflow: clip;
@@ -21,7 +21,7 @@
   .studio-workspace-information { grid-area: information; }
   .studio-workspace-chat { grid-area: chat; }
   .studio-workspace-switch { display: none; }
-  .studio-workspace-grid[data-panel] > .studio-workspace-information,
+  .studio-workspace-grid[data-panel] .studio-workspace-information,
   .studio-workspace-grid[data-panel] > .studio-workspace-chat {
     contain: none;
     overflow: visible;
@@ -163,3 +163,89 @@
 .studio-segment-details { display: grid; gap: .75rem; }
 .studio-segment-details dt { font-weight: 600; }
 .studio-segment-details dd { margin: .25rem 0 0; font-variant-numeric: tabular-nums; }
+
+.studio-scroll, .studio-canvas { display: contents; }
+.studio-rail, .studio-source-state { display: none; }
+
+@media (min-width: 961px) {
+  /* The control room has its own navigation. Scope the immersive shell to an
+     actual modern room, including a room opened from the recordings library. */
+  .admin-shell:has(.studio-room) { grid-template-columns: minmax(0, 1fr); }
+  .admin-shell:has(.studio-room) > .sidebar,
+  .admin-content:has(.studio-room) > .account-header,
+  .studio-entry:has(.studio-room) > .list-toolbar,
+  .studio-entry:has(.studio-room) > .hhc-tabs > .hhc-tabs__list,
+  .studio-room > .studio-back, .studio-room > .hhc-tabs { display: none; }
+  .admin-content:has(.studio-room) { grid-template-rows: minmax(0, 1fr); }
+  .workspace:has(.studio-room),
+  .studio-entry:has(.studio-room) > .hhc-tabs > [role="tabpanel"] { padding: 0; }
+  .workspace .studio-room { display: flex; flex-direction: column; gap: 0; height: 100dvh; min-height: 32rem; }
+  .studio-room > .studio-room-toolbar {
+    min-height: 64px; align-items: center; flex: none; margin: 0;
+    padding: 8px 24px; background: var(--color-paper-raised); border-bottom: 1px solid var(--color-line);
+  }
+  .studio-room-toolbar > .editor-title-group { display: flex; align-items: center; gap: 16px; }
+  .studio-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+  .studio-brand img { width: 32px; height: 32px; border-radius: 8px; }
+  .studio-room .studio-workspace { flex: 1; min-height: 0; }
+  .studio-workspace-grid {
+    --chat-width: 400px; --studio-inset: 24px;
+    display: block; position: relative; isolation: isolate; height: 100%; min-height: 0;
+  }
+  .studio-scroll {
+    display: block; height: 100%; margin-inline-end: var(--studio-inset); overflow: auto;
+    overscroll-behavior: contain; scroll-padding-inline-end: calc(var(--chat-width) + var(--studio-inset));
+  }
+  .studio-scroll:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+  .studio-canvas {
+    box-sizing: border-box; min-width: 1356px; min-height: 100%; display: grid;
+    grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: auto 1fr;
+    grid-template-areas: "rail preview" "rail information"; gap: 16px 24px;
+    padding: var(--studio-inset) var(--chat-width) var(--studio-inset) 0;
+  }
+  .studio-rail {
+    grid-area: rail; display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+    padding: 0 4px; border-inline-end: 1px solid var(--color-line);
+  }
+  .studio-rail a {
+    display: grid; justify-items: center; text-align: center; padding: 8px 3px; gap: 4px;
+    color: var(--color-ink); font-size: .75rem; text-decoration: none; border-radius: 8px;
+  }
+  .studio-rail a[aria-current], .studio-rail a:hover { background: var(--color-primary-soft); color: var(--color-primary); }
+  .studio-rail a:last-child { margin-top: auto; }
+  .studio-workspace-preview, .studio-workspace-information { min-width: 0; }
+  .studio-workspace .studio-workspace-switch { display: none; }
+  .studio-workspace-grid[data-panel] > .studio-workspace-chat,
+  .studio-workspace-grid[data-panel] .studio-workspace-information {
+    contain: none; visibility: visible; pointer-events: auto; overflow: visible;
+  }
+  .studio-workspace-grid > .studio-workspace-chat {
+    position: absolute; align-self: stretch; z-index: 2; inset: var(--studio-inset) var(--studio-inset) var(--studio-inset) auto;
+    width: var(--chat-width);
+  }
+  .studio-workspace .studio-workspace-chat > .studio-chat {
+    height: 100%; border: 1px solid var(--color-line); border-radius: 12px; overflow: hidden;
+    background: var(--color-paper-raised);
+  }
+  .studio-chat-input textarea {
+    padding: 8px 14px; border: 1px solid var(--color-line); border-radius: 20px; background: var(--color-paper);
+  }
+  .studio-room .studio-preview-frame { max-width: 750px; }
+  .studio-room .studio-monitor-status {
+    display: flex; align-items: center; gap: 24px; min-height: 42px; padding: 8px 16px;
+    border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-paper-raised);
+  }
+  .studio-source-state { display: inline-flex; gap: 8px; margin: 0; font-size: .875rem; color: var(--color-muted); }
+  .studio-source-state strong { color: var(--color-ink); }
+  .studio-workspace-information {
+    align-self: stretch; border: 1px solid var(--color-line); border-radius: 12px;
+    background: var(--color-paper-raised); padding: 8px 16px 20px;
+  }
+  .studio-settings-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  .studio-settings-source h2, .studio-settings-panel h2 { margin: 0; font-size: 1rem; }
+  .studio-settings-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .studio-settings-panel .studio-information { padding: 0 0 0 20px; border: 0; border-left: 1px solid var(--color-line); border-radius: 0; }
+  .studio-workspace .studio-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+  .studio-workspace .studio-metrics > div { padding: 8px 16px; background: transparent; border: 0; border-radius: 0; }
+  .studio-workspace .studio-metrics > div + div { border-inline-start: 1px solid var(--color-line); }
+}

@@ -7,8 +7,8 @@ import { useLocale } from '../../preferences/locale-context'
 import { studioLabels } from './studio-labels'
 import { newKey } from './studio-key'
 
-export function StudioKeyActions({ source, disabled, onChanged, onBusyChange }: {
-  source: StudioSource; disabled: boolean; onChanged: () => void; onBusyChange: (busy: boolean) => void
+export function StudioKeyActions({ source, disabled, onChanged, onBusyChange, copyOnly = false }: {
+  source: StudioSource; disabled: boolean; copyOnly?: boolean; onChanged?: () => void; onBusyChange: (busy: boolean) => void
 }) {
   const { cmsApi } = useAuth(), { locale } = useLocale(), t = studioLabels[locale]
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [copied, setCopied] = useState(false)
@@ -31,7 +31,7 @@ export function StudioKeyActions({ source, disabled, onChanged, onBusyChange }: 
         pending.current ??= { operationKey: crypto.randomUUID(), expectedRevision: source.revision, streamKey: newKey() }
         await cmsApi.setStudioSourceKey(source.id, pending.current, c.signal)
         key = pending.current.streamKey!; pending.current = null
-        if (!c.signal.aborted) onChanged()
+        if (!c.signal.aborted) onChanged?.()
       } else key = (await cmsApi.revealStudioSourceKey(source.id, c.signal)).streamKey
       if (c.signal.aborted || document.hidden || generation !== disclosure.current) return
       if (action === 'copy') { await navigator.clipboard.writeText(key); if (!c.signal.aborted) setCopied(true) }
@@ -43,10 +43,10 @@ export function StudioKeyActions({ source, disabled, onChanged, onBusyChange }: 
     } finally { request.current = null; if (!c.signal.aborted) setBusy(false) }
   }
   return <div className="studio-key-actions">
-    <AlertDialog title={t.rotate} description={t.rotateConfirm} confirmLabel={t.rotate} cancelLabel={t.cancel}
+    {!copyOnly && <AlertDialog title={t.rotate} description={t.rotateConfirm} confirmLabel={t.rotate} cancelLabel={t.cancel}
       trigger={<Button className="studio-icon-button" variant="secondary" aria-label={t.rotate} isDisabled={disabled || busy || !source.canRotate || Boolean(pending.current)}><RotateCw size={18}/></Button>}
-      onConfirm={() => act('reset')}/>
-    <Button className="studio-icon-button" variant="secondary" aria-label={copied ? t.copied : t.copy} isDisabled={disabled || busy || Boolean(pending.current)} onPress={() => void act('copy')}><Copy size={18}/></Button>
+      onConfirm={() => act('reset')}/>}
+    <Button className={copyOnly?undefined:"studio-icon-button"} variant="secondary" aria-label={copied ? t.copied : t.copy} isDisabled={disabled || busy || Boolean(pending.current)} onPress={() => void act('copy')}>{copyOnly?(copied?t.copied:t.copy):<Copy size={18}/>}</Button>
     {copied ? <span role="status">{t.copied}</span> : null}
     {error ? <div role="alert" className="error-notice">{error}{pending.current ? <Button isDisabled={busy} onPress={() => void act('reset')}>{t.retry}</Button> : null}</div> : null}
   </div>
