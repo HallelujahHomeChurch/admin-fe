@@ -71,7 +71,7 @@ it('restores uploader retry controls when processing becomes failed',async()=>{
     expect(uploadRecording).not.toHaveBeenCalled()
   }finally{vi.useRealTimers()}
 })
-const api = {getBroadcast:vi.fn(),getLiveCoverSettings:vi.fn(),closeRecordingLive:vi.fn(),cancelRecordingAutoPublish:vi.fn(),listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
+const api = {getRecordingRetentionPolicy:vi.fn(),setRecordingPermanentRetention:vi.fn(),getBroadcast:vi.fn(),getLiveCoverSettings:vi.fn(),closeRecordingLive:vi.fn(),cancelRecordingAutoPublish:vi.fn(),listRecordingCovers:vi.fn(),setRecordingCover:vi.fn(),uploadRecordingCover:vi.fn(),getRecordingCoverContent:vi.fn(),deleteRecording:vi.fn(),unpublishRecording:vi.fn(),listRecordings: vi.fn(), getRecordingSource:vi.fn(), getRecordingPackage:vi.fn(), retryRecordingSource:vi.fn(), createRecording: vi.fn(), getRecording: vi.fn(), listRecordingFiles: vi.fn(), updateRecordingTitle: vi.fn(), setRecordingExposure: vi.fn(), publishRecording: vi.fn()}
 function ChangeLocale() {
   const {setLocale} = useLocale()
   return <button onClick={()=>setLocale('zh-Hant')}>Change language</button>
@@ -1011,4 +1011,39 @@ it('ignores a late delete response after an account switch and never sends the n
   expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
   expect(document.querySelector('.recording-batch-result')).toBeNull()
   expect(screen.queryByText('First')).not.toBeInTheDocument()
+})
+
+it('shows permanent media as ready and previews the reset period before confirming', async () => {
+  const permanent = {...draft, packageId:'p1', readyAt:new Date().toISOString(), uploadedAt:new Date().toISOString(), permanentRetention:true}
+  api.getRecording.mockResolvedValue(permanent)
+  api.getRecordingRetentionPolicy.mockResolvedValue({retentionDays:14})
+  api.setRecordingPermanentRetention.mockResolvedValue({...permanent, version:2, permanentRetention:false, expiresAt:'2030-01-15T00:00:00Z'})
+  show()
+  expect(await screen.findByRole('button', {name:'Publish'})).toBeEnabled()
+  expect(screen.getByText('Permanent')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', {name:'End permanent retention'}))
+  const dialog = await screen.findByRole('dialog')
+  expect(await within(dialog).findByText(/new 14-day period/)).toBeInTheDocument()
+  expect(api.setRecordingPermanentRetention).not.toHaveBeenCalled()
+  await userEvent.click(within(dialog).getByRole('button', {name:'End permanent retention'}))
+  expect(api.setRecordingPermanentRetention).toHaveBeenCalledWith('r1', 1, false)
+  expect(await screen.findByRole('button', {name:'Keep permanently'})).toBeEnabled()
+})
+it('can request permanent retention for a draft before its media is ready', async () => {
+  api.getRecording.mockResolvedValue({...draft, permanentRetention:false})
+  api.setRecordingPermanentRetention.mockResolvedValue({...draft, version:2, permanentRetention:true})
+  show()
+  await userEvent.click(await screen.findByRole('button', {name:'Keep permanently'}))
+  expect(api.setRecordingPermanentRetention).toHaveBeenCalledWith('r1', 1, true)
+  expect(await screen.findByText('Permanent')).toBeInTheDocument()
+  expect(screen.getByRole('button', {name:'Publish'})).toBeDisabled()
+})
+it('does not promise a fixed expiry for a permanent draft without media', async () => {
+  api.getRecording.mockResolvedValue({...draft, permanentRetention:true})
+  api.getRecordingRetentionPolicy.mockResolvedValue({retentionDays:7})
+  show()
+  await userEvent.click(await screen.findByRole('button', {name:'End permanent retention'}))
+  const dialog = await screen.findByRole('dialog')
+  expect(await within(dialog).findByText(/7-day retention period.*when the video is ready/)).toBeInTheDocument()
+  expect(within(dialog).queryByText(/Estimated expiry/)).not.toBeInTheDocument()
 })

@@ -268,6 +268,7 @@ export class MockCmsApi {
   cancelRecordingAutoPublish = mockRecordings.cancelRecordingAutoPublish
   getRecording: typeof mockRecordings.getRecording = async (id) => mockAnalyticsRecording(id) ?? mockRecordings.getRecording(id)
   createRecording = mockRecordings.createRecording
+  setRecordingPermanentRetention: CmsApi['setRecordingPermanentRetention'] = (id, version, permanent) => mockRecordings.setPermanentRetention(id, version, permanent, this.retentionPolicy.retentionDays)
   updateRecordingTitle = mockRecordings.updateRecordingTitle
   setRecordingExposure = mockRecordings.setRecordingExposure
   publishRecording = mockRecordings.publishRecording
