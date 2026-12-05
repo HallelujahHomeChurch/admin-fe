@@ -2,6 +2,7 @@ import type { AdminUiLocale } from '../../preferences/preferences'
 
 export const editorLabels = {
   'zh-Hant': {
+    permanent: '永久保留', keepPermanently: '設為永久保留', endPermanent: '取消永久保留', resetPeriod: '確認後重新起算 {days} 天，預計於 {date}（台灣時間）到期。', awaitingCleanup: '待清理',
     capture:"OBS 收錄狀態",
     closeLive:"停止直播觀看",
     closeLiveHint:"停止會員直播觀看，收錄與自動發布會繼續。已核發的觀看授權最長五分鐘後到期。",
@@ -45,6 +46,7 @@ export const editorLabels = {
     hiddenHint: '隱藏後會員不會在影音專區看到這部影片。', remove: '移除檔案', conflict: '資料已被更新，請重新載入後再編輯。',
   },
   'zh-Hans': {
+    permanent: '永久保留', keepPermanently: '设为永久保留', endPermanent: '取消永久保留', resetPeriod: '确认后重新计算 {days} 天，预计于 {date}（台湾时间）到期。', awaitingCleanup: '待清理',
     capture:"OBS 收录状态",
     closeLive:"停止直播观看",
     closeLiveHint:"停止会员直播观看，收录与自动发布会继续。已核发的观看授权最长五分钟后到期。",
@@ -85,6 +87,7 @@ export const editorLabels = {
     needFile: '视频检查通过后即可发布。', needSave: '请先完成资料保存。', draft: '草稿，会员不可见', expired: '已到下架时间', expiredHint: '保留期限已到，无法再编辑或发布。', mock: '演示模式：资料与上传均为本机模拟。', hiddenHint: '隐藏后会员不会在影音专区看到这部视频。', remove: '移除文件', conflict: '资料已被更新，请重新载入后再编辑。',
   },
   en: {
+    permanent: 'Permanent', keepPermanently: 'Keep permanently', endPermanent: 'End permanent retention', resetPeriod: 'A new {days}-day period starts on confirmation. Estimated expiry is {date} (Taipei time).', awaitingCleanup: 'Awaiting cleanup',
     capture:"OBS capture status",
     closeLive:"Stop live viewing",
     closeLiveHint:"Stop member live viewing. Recording and automatic publication continue. Existing viewing grants expire within five minutes.",

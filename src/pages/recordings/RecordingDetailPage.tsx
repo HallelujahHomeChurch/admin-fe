@@ -21,9 +21,11 @@ import {formatRecordingProcessingProgress} from './processing-progress'
 import {analyticsLabels} from './analytics-labels'
 import {analyticsReturnHref, recordingAnalyticsPath} from './recording-analytics-query'
 
+import {RecordingRetentionControl} from './RecordingRetentionControl'
+
 type Progress = { stage: 'hashing' | 'uploading' | 'validating'; fraction: number }
 function hasReadyMedia(record: AdminRecording | null) {
-  return Boolean(record?.packageId && record.readyAt && record.uploadedAt && record.expiresAt)
+  return Boolean(record?.packageId && record.readyAt && record.uploadedAt && (record.permanentRetention || record.expiresAt))
 }
 export function RecordingDetailPage() {
   const { recordingId = '' } = useParams<{recordingId: string}>()
@@ -101,7 +103,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
   const applyMetadata = useCallback((value: AdminRecording) => {
     const current = recordRef.current
     const merged = {...value,isBroadcast:value.isBroadcast??current?.isBroadcast,broadcastStartedAt:value.broadcastStartedAt??current?.broadcastStartedAt,sourceId:value.sourceId??current?.sourceId,packageId:value.packageId??current?.packageId}
-    if (current?.readyAt && !value.readyAt) Object.assign(merged,{readyAt:current.readyAt,uploadedAt:current.uploadedAt,expiresAt:current.expiresAt})
+    if (current?.readyAt && !value.readyAt) Object.assign(merged,{readyAt:current.readyAt,uploadedAt:current.uploadedAt,expiresAt:value.permanentRetention ? null : (value.expiresAt ?? current.expiresAt)})
     recordRef.current = merged; setRecord(merged)
     return merged
   }, [])
@@ -174,7 +176,7 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
       if(value.version!==current.version&&!dirtyRef.current&&!mutationPending.current){
         applyMetadata(value);setTitle(value.title);setDescription(value.description??'')
       }else{
-        applyMetadata({...current,sourceId:value.sourceId,packageId:value.packageId,readyAt:value.readyAt,uploadedAt:value.uploadedAt,expiresAt:value.expiresAt,processingProgress:value.processingProgress,capture:value.capture})
+        applyMetadata({...current,sourceId:value.sourceId,packageId:value.packageId,readyAt:value.readyAt,uploadedAt:value.uploadedAt,expiresAt:value.expiresAt,permanentRetention:value.permanentRetention,processingProgress:value.processingProgress,capture:value.capture})
         if(value.version!==current.version)setError(t.conflict)
       }
     }
@@ -340,7 +342,12 @@ function RecordingEditor({recordingId}: {recordingId: string}) {
         {source?.state==='failed' && source.retryUntil ? <p className="form-hint">{t.retryUntil} {formatDate(source.retryUntil)}</p>:null}
         {canWrite && source?.state==='failed' && source.failureCode==='retry' && Date.parse(source.retryUntil??'')>now ? <Button variant="outline" isPending={busy==='retry'} isDisabled={Boolean(busy)} onPress={()=>void retryProcessing()}><RotateCcw size={15}/>{t.retryProcessing}</Button>:null}
         {!record.isBroadcast && !uploadActive && !canResume && ((!source && !mediaPackage && !record.sourceId && !record.packageId) || mediaState==='expired' || (mediaState==='failed' && !(source?.failureCode==='retry' && Date.parse(source.retryUntil??'')>now))) ? <p className="form-hint">{t.newRecordingHint}</p>:null}
-        <dl className="recording-summary"><div><dt>{record.isBroadcast?(locale==='en'?'Live started':'直播開始時間'):labels.uploadedAt}</dt><dd>{record.isBroadcast?(record.broadcastStartedAt?formatDate(record.broadcastStartedAt):(locale==='en'?'Not recorded':'未記錄')):record.uploadedAt?formatDate(record.uploadedAt):t.pendingCompletion}</dd></div><div><dt>{labels.expires}</dt><dd>{record.expiresAt?formatDate(record.expiresAt):t.pendingCompletion}</dd></div></dl>
+        <dl className="recording-summary"><div><dt>{record.isBroadcast?(locale==='en'?'Live started':'直播開始時間'):labels.uploadedAt}</dt><dd>{record.isBroadcast?(record.broadcastStartedAt?formatDate(record.broadcastStartedAt):(locale==='en'?'Not recorded':'未記錄')):record.uploadedAt?formatDate(record.uploadedAt):t.pendingCompletion}</dd></div><div><dt>{labels.expires}</dt><dd>{record.permanentRetention?t.permanent:record.expiresAt?formatDate(record.expiresAt):t.pendingCompletion}</dd></div></dl>
+        {editable && typeof record.permanentRetention === 'boolean' ?
+          <RecordingRetentionControl key={record.id + ':' + record.version} permanent={record.permanentRetention}
+            disabled={Boolean(busy) || dirty || uploadActive || coverBusy} now={now}
+            onChange={permanent => mutate('retention', value => cmsApi.setRecordingPermanentRetention(value.id, value.version, permanent))} />
+          : null}
         {record.status!=='published' ? <p className="recording-publish-hint">{reason || <><Check size={16}/>{t.ready} · {t.draft}</>}</p>:null}
       </aside>
     </div>

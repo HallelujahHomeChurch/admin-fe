@@ -1,4 +1,4 @@
-import type { CmsApi, MemberRecording, RecordingSourceInput, RecordingSource, RecordingPackageStatus } from './cms-api'
+import type { CmsApi, RecordingSourceInput, RecordingSource, RecordingPackageStatus } from './cms-api'
 import {CmsApiError,type AdminRecording,type LiveCoverSettings,type LiveCoverScope,type RecordingCoverUpload} from './cms-api'
 
 const now=Date.now(), day=86400000
@@ -27,7 +27,7 @@ function create(title:string,key:string) {
   if(keys.has(key))return get(keys.get(key)!)
   if(!title.trim())throw new Error('Title required')
   const id=crypto.randomUUID()
-  const value:MemberRecording={id,title,uploadedAt:null,expiresAt:null,status:'draft',featured:false,hidden:false,version:1}
+  const value:AdminRecording={id,title,permanentRetention:false,uploadedAt:null,expiresAt:null,status:'draft',featured:false,hidden:false,version:1}
   records.set(id,value);keys.set(key,id);return structuredClone(value)
 }
 const sample=create('主日聚會','demo-seed')
@@ -108,6 +108,13 @@ export const mockRecordings={
   async getRecording(id:string){return get(id)},
   async createRecording(title:string,key:string){return create(title,key)},
   async updateRecordingTitle(id:string,version:number,title:string,description?:string){if(!title.trim()||[...title.trim()].length>180||description!==undefined&&[...description].length>5000)throw new Error('Invalid recording details');return update(id,version,{title,...(description!==undefined?{description}:{})})},
+  async setPermanentRetention(id: string, version: number, permanentRetention: boolean, days: number) {
+    const value = get(id)
+    if (value.version !== version) throw new CmsApiError(412, 'version_conflict', 'Version changed')
+    if (value.permanentRetention === permanentRetention) return value
+    const expiresAt = permanentRetention || !value.readyAt ? null : new Date(Date.now() + days * day).toISOString()
+    return update(id, version, {permanentRetention, expiresAt})
+  },
   async setRecordingExposure(id:string,version:number,featured:boolean,hidden:boolean){return update(id,version,{featured,hidden})},
   async publishRecording(id:string,version:number){const record=get(id);if(!record.uploadedAt||!record.packageId||packages.get(record.packageId)?.state!=='ready')throw new Error('Not ready');return update(id,version,{status:'published',hidden:false})},
   async unpublishRecording(id:string,version:number){return update(id,version,{status:'draft',hidden:false})},
@@ -124,7 +131,8 @@ export const mockRecordings={
       if(!records.has(id))return
       const readyAt=new Date().toISOString(), expiresAt=new Date(Date.now()+30*day).toISOString(), packageId=crypto.randomUUID().replaceAll('-','')
       source.state='ready';source.packageId=packageId
-      records.set(id,{...get(id),packageId,readyAt,uploadedAt:readyAt,expiresAt})
+      const current = get(id)
+      records.set(id,{...current,packageId,readyAt,uploadedAt:readyAt,expiresAt:current.permanentRetention ? null : expiresAt})
       packages.set(packageId,{packageId,sessionId:packageId,recordingId:id,state:'ready',sizeBytes:input.sizeBytes,expiresAt,readyAt,mediaExpiresAt:expiresAt,confirmedObjects:[],nextCursor:''})
     },4000)
     return getSource(id,sourceId)

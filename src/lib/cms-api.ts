@@ -36,7 +36,7 @@ import {
   type CreatedBulletinUpload,
   type HhcWebClient,
   type MemberRecording,
-  type AdminRecording,
+  type AdminRecording as ClientAdminRecording,
   type RecordingProcessingProgress,
   type RecordingAnalyticsQuery,
   type RecordingCoverList,
@@ -106,7 +106,6 @@ export type {
   HomeBannerUploadInput,
   HomeBannerCompleteInput,
   MemberRecording,
-  AdminRecording,
   RecordingProcessingProgress,
   RecordingCoverList,
   RecordingCoverSelection,
@@ -116,6 +115,8 @@ export type {
   RecordingSourceStatus,
   RecordingPackageStatus,
 }
+
+export type AdminRecording = ClientAdminRecording & { permanentRetention?: boolean }
 
 export type CampaignStatus = 'draft' | 'queued' | 'sending' | 'completed' | 'completed_with_failures' | 'failed' | 'cancelled'
 export type CampaignClickBehavior = 'home' | 'url' | 'dismiss'
@@ -325,6 +326,16 @@ export class CmsApi {
   cancelRecordingAutoPublish(id:string,captureId:string,key:string,signal?:AbortSignal) {return this.client.cancelRecordingAutoPublish(id,captureId,key,signal)}
   getRecording(id: string, signal?: AbortSignal) { return this.client.getAdminRecording(id, signal) }
   createRecording(title: string, key: string) { return this.client.createAdminRecording(title, key) }
+  async setRecordingPermanentRetention(id: string, version: number, permanentRetention: boolean) {
+    const value = await this.request<AdminRecording>(`/admin/recordings/${encodeURIComponent(id)}`, {
+      method: 'PATCH', headers: {'If-Match': `"${version}"`}, body: JSON.stringify({permanentRetention}),
+      cache: 'no-store', redirect: 'error',
+    })
+    if (value?.id !== id || value.permanentRetention !== permanentRetention) {
+      throw new Error('Recording retention change was not acknowledged')
+    }
+    return value
+  }
   updateRecordingTitle(id: string, version: number, title: string, description?:string) { return this.client.updateAdminRecordingTitle(id, version, title, description) }
   setRecordingExposure(id: string, version: number, featured: boolean, hidden: boolean) { return this.client.setAdminRecordingExposure(id, version, featured, hidden) }
   publishRecording(id: string, version: number) { return this.client.publishAdminRecording(id, version) }

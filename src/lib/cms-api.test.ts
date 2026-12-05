@@ -3,6 +3,22 @@ import { describe, expect, it, vi } from 'vitest'
 import { CmsApi, CmsApiError } from './cms-api'
 
 describe('CmsApi', () => {
+  it('requires a versioned retention acknowledgment and preserves the field on reads', async () => {
+    const saved = {id:'r1', permanentRetention:true, expiresAt:null, version:4}
+    const data = (value: unknown) => new Response(JSON.stringify({data:value}), {headers:{'Content-Type':'application/json'}})
+    const fetcher = vi.fn().mockResolvedValueOnce(data(saved)).mockResolvedValueOnce(data(saved))
+      .mockResolvedValueOnce(data([saved])).mockResolvedValueOnce(data({id:'r1', version:5}))
+    const api = new CmsApi({baseUrl:'https://admin.example.test/api',fetcher,getAccessToken:()=>null})
+    await expect(api.setRecordingPermanentRetention('r1', 3, true)).resolves.toEqual(saved)
+    const request = fetcher.mock.calls[0][0] as Request
+    expect(request.method).toBe('PATCH')
+    expect(request.headers.get('If-Match')).toBe('"3"')
+    expect(await request.json()).toEqual({permanentRetention:true})
+    await expect(api.getRecording('r1')).resolves.toMatchObject(saved)
+    await expect(api.listRecordings()).resolves.toMatchObject([saved])
+    await expect(api.setRecordingPermanentRetention('r1', 4, false)).rejects.toThrow('not acknowledged')
+  })
+
   it.each([
     ['5', 5],
     ['Sun, 18 Oct 2026 00:00:05 GMT', 5],
