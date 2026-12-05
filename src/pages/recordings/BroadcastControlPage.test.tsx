@@ -403,6 +403,30 @@ it.each(['direct', 'scheduled'])('opens stream health once when the %s broadcast
  expect(api.broadcastChatEvents).toHaveBeenCalledTimes(1)
 })
 
+it.each(['Stream settings','Analytics','Stream health'])('keeps desktop tab intent when going live from %s',async initial=>{
+ const original=window.matchMedia
+ window.matchMedia=vi.fn(query=>({matches:query==='(min-width: 961px)',addEventListener:vi.fn(),removeEventListener:vi.fn()} as unknown as MediaQueryList))
+ try {
+  preparePreview()
+  const update=(phase:string,revision:number)=>api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,phase,revision},mode:'scheduled',sourceId:'s1'})
+  const refresh=()=>act(async()=>{document.dispatchEvent(new Event('visibilitychange'))})
+  update('preview',3)
+  show()
+  const settings=await screen.findByRole('tab',{name:'Stream settings'})
+  fireEvent.click(screen.getByRole('tab',{name:initial}))
+  update('start_pending',4)
+  await refresh()
+  expect(screen.getByRole('tab',{name:initial})).toHaveAttribute('aria-selected','true')
+  update('live',5)
+  await refresh()
+  expect(screen.getByRole('tab',{name:initial==='Stream settings'?'Analytics':initial})).toHaveAttribute('aria-selected','true')
+  fireEvent.click(settings)
+  update('live',6)
+  await refresh()
+  expect(settings).toHaveAttribute('aria-selected','true')
+ } finally { window.matchMedia=original }
+})
+
 it('preserves the open metadata editor draft when a live transition selects stream health', async () => {
  const studio = {mode:'scheduled',sourceId:'s1',broadcast:view}
  api.getStudioBroadcast.mockResolvedValue(studio)

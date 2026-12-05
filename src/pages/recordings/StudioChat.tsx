@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {Avatar} from '@hallelujahhomechurch/ui'
 import {ArrowDown, BadgeCheck, MessageSquare, SendHorizontal} from 'lucide-react'
 import {useAuth} from '../../auth/auth-context'
@@ -26,6 +26,7 @@ export function StudioChat({room, live, ended, editable}: {room: string; live: b
 
 function ChatConversation({room, editable}: {room: string; editable: boolean}) {
   const {cmsApi} = useAuth(), {locale} = useLocale(), t = chatText[locale]
+  const clock = useMemo(() => new Intl.DateTimeFormat(locale, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}), [locale])
   const [connection, setConnection] = useState<'connecting'|'open'|'reconnecting'|'unavailable'>('connecting')
   const [retry, setRetry] = useState(0)
   const [messages, setMessages] = useState<StudioChatMessage[]>([])
@@ -113,9 +114,11 @@ function ChatConversation({room, editable}: {room: string; editable: boolean}) {
         {(frozen ?? messages).map(msg => {
           const official = msg.authorKind === 'official'
           const name = official ? channel : msg.displayName || t.member
+          const sentAt = msg.createdAt ? Date.parse(msg.createdAt) : NaN
           return <div key={msg.id} className="studio-chat-line">
             {official ? <img src={logo} alt=""/> : <span className="studio-chat-member" aria-hidden="true"><Avatar size="sm" name={name} src={msg.avatarUrl?.startsWith('https://') ? msg.avatarUrl : undefined}/></span>}
             <p><strong data-official={official}>{name}{official ? <BadgeCheck size={13} aria-label={t.channel}/> : null}</strong>{' '}{msg.text}</p>
+            {Number.isFinite(sentAt) && <time className="studio-chat-time" dateTime={msg.createdAt}>{clock.format(sentAt)}</time>}
           </div>
         })}
       </div>
