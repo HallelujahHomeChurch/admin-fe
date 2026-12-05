@@ -165,7 +165,7 @@
 .studio-segment-details dd { margin: .25rem 0 0; font-variant-numeric: tabular-nums; }
 
 .studio-scroll, .studio-canvas { display: contents; }
-.studio-rail, .studio-source-state { display: none; }
+.studio-rail, .studio-source-state, .studio-chat-time { display: none; }
 
 @media (min-width: 961px) {
   /* The control room has its own navigation. Scope the immersive shell to an
@@ -227,7 +227,13 @@
     height: 100%; border: 1px solid var(--color-line); border-radius: 12px; overflow: hidden;
     background: var(--color-paper-raised);
   }
-  .studio-chat-input textarea {
+  .studio-workspace .studio-chat-log { display: flex; flex-direction: column; }
+  .studio-workspace .studio-chat-line { flex: none; padding-block: 6px; }
+  .studio-workspace .studio-chat-line:first-child { margin-top: auto; }
+  .studio-workspace .studio-chat-line p { min-width: 0; flex: 1; }
+  .studio-workspace .studio-chat-line strong { display: block; }
+  .studio-chat-time { display: block; color: var(--color-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+  .studio-workspace .studio-chat-input textarea {
     padding: 8px 14px; border: 1px solid var(--color-line); border-radius: 20px; background: var(--color-paper);
   }
   .studio-room .studio-preview-frame { max-width: 750px; }
