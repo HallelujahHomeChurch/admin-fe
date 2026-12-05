@@ -901,16 +901,23 @@ it('can open the next room when the previous room is unreadable',async()=>{
  expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
 })
 
-it('locks editing in the previous room while preparing a replacement',async()=>{
+it('opens next-stream preparation on reentry and saves the new title only through prepare',async()=>{
  const source={id:'s1',configured:true,revision:1,directHandoffEnabled:true,directRecordingId:'A',directInputReleased:true}
  api.listStudioSources.mockResolvedValue([source])
  api.getStudioBroadcast.mockResolvedValue({broadcast:{...view,recordingId:'A',phase:'live'},mode:'direct',sourceId:'s1'})
  api.ensureDirectBroadcast=vi.fn(()=>new Promise(()=>{}))
  const router=createMemoryRouter([{path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>}],{initialEntries:['/content/studio/direct']})
  render(<RouterProvider router={router}/>)
- fireEvent.click(await screen.findByRole('button',{name:'Prepare next stream'}))
+ const title=await screen.findByLabelText('Title for the next stream')
+ expect(title).toHaveValue('Sunday worship')
+ expect(api.ensureDirectBroadcast).not.toHaveBeenCalled()
+ fireEvent.change(title,{target:{value:'New service'}})
+ fireEvent.click(screen.getByRole('button',{name:'Prepare next stream'}))
  await waitFor(()=>expect(api.ensureDirectBroadcast).toHaveBeenCalledTimes(1))
- expect(screen.getByRole('button',{name:'Edit'})).toBeDisabled()
+ expect(api.ensureDirectBroadcast.mock.calls[0][1]).toMatchObject({prepareNext:true,title:'New service',expectedRevision:1})
+ expect(api.updateBroadcast).not.toHaveBeenCalled()
+ expect(title).toBeDisabled()
+ expect(screen.queryByRole('button',{name:'Edit'})).toBeNull()
 })
 
 it.each([
@@ -1015,4 +1022,25 @@ it('hands a read-only direct viewer to the same recording when the broadcast end
  expect(api.startBroadcast).not.toHaveBeenCalled()
  expect(api.endBroadcast).not.toHaveBeenCalled()
  expect(api.updateBroadcast).not.toHaveBeenCalled()
+})
+
+it('lets the operator discard an uncertain save after another tab changes rooms',async()=>{
+ vi.useFakeTimers()
+ const source={id:'s1',name:'Main',configured:true,revision:1,directHandoffEnabled:true,directRecordingId:'r1',directInputReleased:false}
+ api.listStudioSources.mockResolvedValue([source])
+ api.getStudioBroadcast.mockResolvedValue({broadcast:view,mode:'direct',sourceId:'s1'})
+ api.updateBroadcast.mockRejectedValue(new Error('Response lost'))
+ const router=createMemoryRouter([{path:'/content/studio/:mode',element:<LocaleProvider><BroadcastStudioPage/></LocaleProvider>}],{initialEntries:['/content/studio/direct']})
+ await act(async()=>render(<RouterProvider router={router}/>))
+ fireEvent.click(screen.getByRole('button',{name:'Edit'}))
+ fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Unsaved draft'}})
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save changes'})))
+ api.listStudioSources.mockResolvedValue([{...source,directRecordingId:'next',revision:2}])
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ expect(screen.getByLabelText('Title')).toHaveValue('Unsaved draft')
+ expect(screen.getByRole('button',{name:'Save changes'})).toBeDisabled()
+ fireEvent.click(screen.getByRole('button',{name:'Cancel'}))
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Discard changes'})))
+ expect(screen.getByRole('button',{name:'Open current stream'})).toBeEnabled()
+ expect(api.updateBroadcast).toHaveBeenCalledTimes(1)
 })

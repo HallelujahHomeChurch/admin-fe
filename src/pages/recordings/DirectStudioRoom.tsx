@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom'
 import {Button} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError, type StudioSource} from '@hallelujahhomechurch/hhc-web-client'
 import {useEffect, useRef, useState} from 'react'
@@ -26,6 +27,7 @@ export function DirectStudioRoom({source, canPrepare, onSelectSource, onDirtyCha
   const labels = directSignalLabels[locale]
   const t = studioLabels[locale]
   const [current, setCurrent] = useState(source)
+  const latestRevision = useRef(source.revision)
   const [viewing, setViewing] = useState(source.directRecordingId ?? null)
   const [readError, setReadError] = useState(false)
   const [error, setError] = useState('')
@@ -33,7 +35,7 @@ export function DirectStudioRoom({source, canPrepare, onSelectSource, onDirtyCha
   const committed = useRef<{id:string; expectedRevision:number} | null>(null)
   const [reload, setReload] = useState(0)
   const request = useRef<AbortController | null>(null)
-  const intent = useRef<{operationKey: string; expectedRevision: number; prepareNext: true} | null>(null)
+  const intent = useRef<{operationKey: string; expectedRevision: number; prepareNext: true; title?: string} | null>(null)
 
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
@@ -48,8 +50,16 @@ export function DirectStudioRoom({source, canPrepare, onSelectSource, onDirtyCha
         const snapshot = (await cmsApi.listStudioSources(controller.signal)).find(item => item.id === source.id)
         if (controller.signal.aborted) return
         if (!snapshot || !snapshot.configured) throw new Error('Source unavailable')
-        if (committed.current && snapshot.revision <= committed.current.expectedRevision && snapshot.directRecordingId !== committed.current.id) return
-        committed.current = null
+        if (snapshot.revision < latestRevision.current) return
+        latestRevision.current = snapshot.revision
+        const receipt = committed.current
+        if (receipt) {
+          if (snapshot.directRecordingId === receipt.id) setViewing(receipt.id)
+          else if (snapshot.revision <= receipt.expectedRevision) return
+          else setError(t.conflict)
+          committed.current = null
+          setBusy(false)
+        }
         setCurrent(previous => previous.revision > snapshot.revision ? previous : snapshot)
         setReadError(false)
       } catch {
@@ -63,27 +73,23 @@ export function DirectStudioRoom({source, canPrepare, onSelectSource, onDirtyCha
     void read()
     document.addEventListener('visibilitychange', visible)
     return () => { controller.abort(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', visible) }
-  }, [cmsApi, source.id, reload])
+  }, [cmsApi, source.id, reload, t.conflict])
 
   const other = current.directRecordingId && current.directRecordingId !== viewing ? current.directRecordingId : null
-  const prepare = async () => {
-    if (!canPrepare || request.current || navigationBusy || readError) return
+  const prepare = async (title?: string) => {
+    if (!canPrepare || committed.current || request.current || navigationBusy || readError) return
     if (other && !intent.current) { setViewing(other); setError(''); return }
     const controller = new AbortController()
     request.current = controller
     setBusy(true)
     setError('')
-    intent.current ??= {operationKey: crypto.randomUUID(), expectedRevision: current.revision, prepareNext: true}
+    intent.current ??= {operationKey: crypto.randomUUID(), expectedRevision: current.revision, prepareNext: true, ...(title ? {title} : {})}
     try {
       const result = await cmsApi.ensureDirectBroadcast(source.id, intent.current, controller.signal)
       if (controller.signal.aborted) return
       const consumedRevision = intent.current.expectedRevision
       intent.current = null
       committed.current = {id: result.recordingId, expectedRevision: consumedRevision}
-      setCurrent(previous => previous.directRecordingId === result.recordingId || previous.revision > consumedRevision ? previous : {
-        ...previous, directRecordingId: result.recordingId, directInputReleased: false
-      })
-      setViewing(result.recordingId)
       setReload(value => value + 1)
     } catch (cause) {
       if (controller.signal.aborted) return
@@ -100,14 +106,16 @@ export function DirectStudioRoom({source, canPrepare, onSelectSource, onDirtyCha
       }
     } finally {
       request.current = null
-      if (!controller.signal.aborted) setBusy(false)
+      if (!controller.signal.aborted && !committed.current) setBusy(false)
     }
   }
+  const reserved = 'reservedTargetId' in current && typeof current.reservedTargetId === 'string' ? current.reservedTargetId : null
   const action = other && !intent.current ? labels.openCurrent : viewing ? labels.prepareNext : labels.prepareFirst
   const status = <>{readError ? <p role="alert">{t.unavailable} <Button variant="tertiary" onPress={() => setReload(value => value + 1)}>{t.retry}</Button></p> : null}
     {error ? <p role="alert">{error}</p> : null}</>
+  if (!viewing && reserved) return <section>{status}<p>{labels.occupied}</p><Link to={`/content/broadcasts/${reserved}`}>{t.scheduled}</Link></section>
   if (!viewing) return <section><PreparationGuard busy={busy || navigationBusy}/>{status}<Button isDisabled={navigationBusy || readError || busy} isPending={busy} onPress={() => void prepare()}>{action}</Button></section>
   return <>{status}<BroadcastControlRoom key={viewing} recordingId={viewing}
-    directAction={canPrepare?{label: action, openExisting: Boolean(other && !intent.current), inputReleased: current.directInputReleased === true && current.directRecordingId === viewing, available: Boolean(other || current.directHandoffEnabled && current.directInputReleased && current.directRecordingId === viewing || intent.current), disabled: readError || busy, prepare: () => void prepare()}:undefined}
+    directAction={canPrepare?{label: action, openExisting: Boolean(other && !intent.current), inputReleased: current.directInputReleased === true && current.directRecordingId === viewing, available: Boolean(other || current.directHandoffEnabled && current.directInputReleased && current.directRecordingId === viewing || intent.current), disabled: readError || busy, retryPending: Boolean(intent.current), scheduledTarget: reserved, prepare: (title?: string) => void prepare(title)}:undefined}
     onDirtyChange={onDirtyChange} navigationBusy={navigationBusy || busy} onSelectSource={onSelectSource}/></>
 }
