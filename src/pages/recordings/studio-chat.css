@@ -44,7 +44,3 @@
   .studio-chat-setting input[role=switch] { appearance: auto; }
   .studio-chat-setting input[role=switch]::before { display: none; }
 }
-
-@container studio-workspace (min-width: 44rem) {
-  .studio-workspace-chat .studio-chat { height: clamp(25rem, 62dvh, 42rem); }
-}

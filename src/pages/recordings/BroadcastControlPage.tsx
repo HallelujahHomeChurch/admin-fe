@@ -1,7 +1,7 @@
 import {StudioChat} from './StudioChat'
 import {AlertDialog,Button,Input,Label,Modal,StatusBadge,Tabs,TextField} from '@hallelujahhomechurch/ui'
 import {HhcWebApiError,type BroadcastView,type StudioBroadcast,type BroadcastMutationResult,type BroadcastUpdateInput} from '@hallelujahhomechurch/hhc-web-client'
-import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
+import {Fragment,useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {BroadcastPreview} from './BroadcastPreview'
 import {BroadcastSharePreview} from './BroadcastSharePreview'
 import {ArrowLeft,Share2} from 'lucide-react'
@@ -60,7 +60,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const coverDraftRef=useRef<BroadcastUpdateInput['cover']>(undefined)
  const updateCoverDraft=useCallback((draft:ThumbnailDraft)=>{const next=draft.changed?draft.selection:undefined;if(JSON.stringify(next)!==JSON.stringify(coverDraftRef.current))intents.current.delete('save');coverDraftRef.current=next;setCoverDraft(next);setCoverDirty(draft.changed||draft.blocked);setCoverBlocked(draft.blocked)},[])
  const [monitorTab,setMonitorTab]=useState('settings')
- const [monitorPanel,setMonitorPanel]=useState<'chat'|'information'>('chat')
+ const [monitorPanel,setMonitorPanel]=useState<'chat'|'information'>('information')
  const observedLive=useRef(false)
  const [shareRetry,setShareRetry]=useState(0)
  const retryShare=()=>{setShare(null);setShareRetry(value=>value+1)}
@@ -76,6 +76,20 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const [studio,setStudio]=useState<StudioBroadcast|null>(null)
  const [broadcast,setBroadcast]=useState<BroadcastView|null>(null),[title,setTitle]=useState(''),[description,setDescription]=useState(''),[scheduledAt,setScheduledAt]=useState(''),[policy,setPolicy]=useState({autoStart:false,autoEnd:true,autoPublish:true})
  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[readError,setReadError]=useState(false),[conflict,setConflict]=useState(false),[reload,setReload]=useState(0),[coverDirty,setCoverDirty]=useState(false),[keyDirty,setKeyDirty]=useState(false),[reason,setReason]=useState(''),[now,setNow]=useState(Date.now())
+ const room=useRef<HTMLElement>(null)
+ const phoneRoom=Boolean(studio&&studio.mode!=='legacy'&&broadcast&&!desktop)
+ useEffect(()=>{
+  const viewport=window.visualViewport,element=room.current
+  if(!phoneRoom||!viewport||!element)return
+  // iOS can resize just the visual viewport when the chat keyboard opens.
+  const fit=()=>{
+   if(viewport.scale!==1){element.style.removeProperty('--studio-visible-height');return}
+   element.style.setProperty('--studio-visible-height',viewport.height+'px')
+  }
+  fit()
+  viewport.addEventListener('resize',fit)
+  return ()=>{viewport.removeEventListener('resize',fit);element.style.removeProperty('--studio-visible-height')}
+ },[phoneRoom])
  const current=useRef(broadcast);current.current=broadcast
  const policyChanged=Boolean(broadcast&&!samePolicy(policy,broadcast.policy))
  const metadataDirty=Boolean(broadcast&&(title!==broadcast.title||description!==broadcast.description||scheduledAt!==(broadcast.scheduledAt??'')||policyChanged))
@@ -179,7 +193,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
  const shareRevision=JSON.stringify([broadcast.title,broadcast.announced,broadcast.phase,broadcast.cover])
  const publicActions=studio?.mode==='direct'?null:<>
   {broadcast.announced&&canPublish&&['preview','start_pending'].includes(broadcast.phase)?<Button variant="primary" isPending={busy==='start'||broadcast.phase==='start_pending'} isDisabled={controlsDisabled||dirty||broadcast.phase==='start_pending'} onPress={()=>void mutate('start',(input,signal)=>cmsApi.startBroadcast(recordingId,input,signal))}>{t.start}</Button>:null}
-  {canPublish&&['live','end_pending'].includes(broadcast.phase)?<AlertDialog trigger={<Button variant="danger" isPending={busy==='end'||broadcast.phase==='end_pending'} isDisabled={controlsDisabled||dirty||broadcast.phase==='end_pending'}>{t.end}</Button>} title={t.end} description={t.endConfirm} confirmLabel={t.end} cancelLabel={t.keepWatching} onConfirm={()=>mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}/>:null}
+  {canPublish&&['live','end_pending'].includes(broadcast.phase)?<AlertDialog trigger={<Button variant="danger" isPending={busy==='end'||broadcast.phase==='end_pending'} isDisabled={controlsDisabled||dirty||broadcast.phase==='end_pending'}>{t.end}</Button>} title={t.end} description={modern?broadcast.title+" — "+t.endConfirm:t.endConfirm} confirmLabel={t.end} cancelLabel={t.keepWatching} onConfirm={()=>mutate('end',(input,signal)=>cmsApi.endBroadcast(recordingId,input,signal))}/>:null}
   {unconfirmed&&canPublish?<Button isDisabled={controlsDisabled} onPress={()=>void mutate('cancel-start',(input,signal)=>cmsApi.cancelBroadcastCommand(recordingId,broadcast.pendingCommand!.commandId,input,signal))}>{t.cancelStart}</Button>:null}
  </>
  const sharePreview=<BroadcastSharePreview url={shareUrl} revision={shareRevision} dirty={dirty} locale={locale}/>
@@ -232,7 +246,7 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
     <div className="studio-preview-toolbar">{signal}{controls}</div>
    </div>
    <div className="studio-monitor-status">
-    {desktop&&<p className="studio-source-state">{roomText.source}<strong>{signalLabel}</strong></p>}
+    <p className="studio-source-state">{roomText.source}<strong>{signalLabel}</strong></p>
     <p className="studio-member-playback">{roomText.memberPlayback}<strong>{memberPlayback}</strong></p>
    </div>
    {desktop&&roomNotices}
@@ -243,18 +257,21 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
    {directAction?.inputReleased&&!completed&&!terminal&&!readError?<p role="status">{signalText.inputReleased}</p>:null}
   </section>
  </div>
- const information=(sourceSettings:ReactNode)=><Tabs label={roomText.monitoring} selectedKey={monitorTab}
-  onSelectionChange={key=>setMonitorTab(String(key))} items={[
-   {id:'settings',label:t.streamSettings,content:<div className="studio-monitor-panel studio-settings-panel">
-    {desktop&&sourceSettings}
-    <section className="bulletin-editor-section studio-information">
-     <div className="list-toolbar"><h2>{desktop?studioLabels[locale].title:t.details}</h2><Button variant="secondary" isDisabled={disabled} onPress={()=>setEditing(true)}>{roomText.edit}</Button></div>
+ const metadataSummary=<section key="metadata" className="bulletin-editor-section studio-information">
+     <div className="list-toolbar"><h2>{desktop?studioLabels[locale].title:roomText.broadcastTitle}</h2><Button variant="secondary" isDisabled={disabled} onPress={()=>setEditing(true)}>{roomText.edit}</Button></div>
      <h3 className="studio-broadcast-title">{broadcast.title}</h3>
+     <div className="studio-metadata">
      <BroadcastCoverPreview api={cmsApi} broadcast={broadcast} label={t.thumbnail}/>
      {broadcast.description?<p className="studio-description">{broadcast.description}</p>:null}
      {studio?.durationSeconds!==undefined?<p>{roomText.replayDuration} {Math.floor(studio.durationSeconds/3600).toString().padStart(2,'0')}:{Math.floor(studio.durationSeconds%3600/60).toString().padStart(2,'0')}:{Math.floor(studio.durationSeconds%60).toString().padStart(2,'0')}</p>:null}
      {broadcast.scheduledAt?<p><time dateTime={broadcast.scheduledAt}>{new Date(broadcast.scheduledAt).toLocaleString(locale)}</time></p>:null}
-    </section>
+     </div>
+ </section>
+ const information=(sourceSettings:ReactNode)=><Tabs label={roomText.monitoring} selectedKey={monitorTab}
+  onSelectionChange={key=>setMonitorTab(String(key))} items={[
+   {id:'settings',label:t.streamSettings,content:<div className="studio-monitor-panel studio-settings-panel">
+    {desktop? [<Fragment key="source">{sourceSettings}</Fragment>,metadataSummary]
+      : [metadataSummary,<Fragment key="source">{sourceSettings}</Fragment>]}
    </div>},
    {id:'analytics',label:roomText.metrics,content:<><StudioMetrics recordingId={recordingId}/><Link to={analyticsReturn ?? recordingAnalyticsPath}>{reportLabels.viewReport}</Link></>},
    {id:'health',label:t.health,content:<section className="studio-monitor-panel">
@@ -264,14 +281,15 @@ export function BroadcastControlRoom({recordingId,onDirtyChange,navigationBusy=f
     </details>
    </section>},
   ]}/>
- return <section className={`page-stack recording-editor broadcast-editor ${modern?'studio-room':''}`}>{unsaved.dialog}
+ return <section ref={room} data-layout={modern?(desktop?'desktop':'phone'):undefined} className={`page-stack recording-editor broadcast-editor ${modern?'studio-room':''}`}>{unsaved.dialog}
   {acknowledgeEnd?<Modal isOpen onOpenChange={()=>{}}><Modal.Backdrop className="modal-backdrop" isDismissable={false}><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog"><Modal.Header><Modal.Heading>{signalText.ended}</Modal.Heading></Modal.Header><Modal.Body><p>{publicationMessage??signalText.description}</p></Modal.Body><Modal.Footer><Button variant="primary" isDisabled={Boolean(busy)||navigationBusy} onPress={()=>{const next=()=>{if(onDirectComplete)onDirectComplete();else navigate(`/content/studio/direct${studio?.sourceId?`?source=${encodeURIComponent(studio.sourceId)}`:''}`,{replace:true})};if(dirty)unsaved.confirmDiscard(next);else next()}}>{signalText.confirm}</Button></Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
   {modern?<Modal isOpen={editing} onOpenChange={value=>{if(!value)closeEditor()}}><Modal.Backdrop className="modal-backdrop"><Modal.Container placement="center" className="modal-container studio-details-container"><Modal.Dialog className="modal-dialog studio-details-dialog"><Modal.Header><Modal.Heading>{t.details}</Modal.Heading></Modal.Header><Modal.Body>{metadataEditor}{conflict||error?<div className="error-notice" role="alert">{conflict?t.conflict:error}{conflict?<Button variant="tertiary" onPress={()=>unsaved.confirmDiscard(()=>{setEditing(false);setConflict(false);setError('');setCoverDirty(false);setCoverDraft(undefined);coverDraftRef.current=undefined;intents.current.clear();setReload(v=>v+1)})}>{t.reload}</Button>:null}</div>:null}</Modal.Body><Modal.Footer><Button variant="secondary" isDisabled={Boolean(busy)||intents.current.has('save')} onPress={closeEditor}>{messages.cancel}</Button>{saveButton}</Modal.Footer></Modal.Dialog></Modal.Container></Modal.Backdrop></Modal>:null}
-  {!onDirtyChange&&(!modern||!desktop)?<><Link className="studio-back" to={analyticsReturn ?? "/content/broadcasts"}><ArrowLeft size={18} aria-hidden="true"/>{analyticsReturn ? reportLabels.back : studioLabels[locale].back}</Link>{modern?<Tabs label={studioLabels[locale].studio} selectedKey={mode==='direct'?'direct':'scheduled'} onSelectionChange={key=>navigate(`/content/studio/${key}`)} items={[{id:'direct',label:studioLabels[locale].direct,content:null},{id:'scheduled',label:studioLabels[locale].scheduled,content:null}]}/>:null}</>:null}
-  <header className="editor-page-header studio-room-toolbar" role="region" aria-label={roomText.actions}>
+  {!onDirtyChange&&!modern?<Link className="studio-back" to={analyticsReturn ?? "/content/broadcasts"}><ArrowLeft size={18} aria-hidden="true"/>{analyticsReturn ? reportLabels.back : studioLabels[locale].back}</Link>:null}
+  <header className="editor-page-header studio-room-toolbar" data-phase={broadcast.phase} role="region" aria-label={roomText.actions}>
    <div className="editor-title-group">
+    {modern&&!desktop&&<Link className="studio-room-back" to={analyticsReturn ?? "/content/broadcasts"} aria-label={analyticsReturn?reportLabels.back:studioLabels[locale].back}><ArrowLeft size={20} aria-hidden="true"/></Link>}
     {modern&&desktop&&<span className="studio-brand"><img src="/assets/brand/logo.png" alt=""/>{messages.brand}<span aria-hidden="true">/</span></span>}
-    <h1>{modern&&desktop?studioLabels[locale].studio:broadcast.title}</h1>
+    <h1>{modern?studioLabels[locale].studio:broadcast.title}</h1>
     <div className="studio-room-phase"><span>{roomText[mode]}</span><StatusBadge tone={phaseTone}>{phases[broadcast.phase]}</StatusBadge></div>
    </div>
    <div className="toolbar-actions">
@@ -345,7 +363,7 @@ function StudioShare({url,pending,preview,retry}:{url:string;pending:boolean;pre
   {!pending?<Button variant="secondary" onPress={retry}>{t.shareRetry}</Button>:null}
  </div>
  return <>
-  <Button variant="secondary" onPress={()=>setOpen(true)}><Share2 size={17} aria-hidden="true"/>{t.share}</Button>
+  <Button className="studio-share-trigger" aria-label={t.share} variant="secondary" onPress={()=>setOpen(true)}><Share2 size={17} aria-hidden="true"/><span className="studio-share-label">{t.share}</span></Button>
   <Modal isOpen={open} onOpenChange={setOpen}>
    <Modal.Backdrop><Modal.Container placement="center" className="modal-container"><Modal.Dialog className="modal-dialog">
     <Modal.Header><Modal.Heading>{t.share}</Modal.Heading></Modal.Header>
