@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import { hasConsoleAccess } from '../lib/access-control'
 import { AuthProvider, useAuth } from './auth-context'
 import browserTokenResponse from './testdata/browser-access-token.json'
 import { readRuntimeConfig } from './runtime-config'
@@ -96,6 +97,71 @@ it('keeps the refreshed token after focus revalidation', async () => {
 
   expect(screen.getByRole('status')).toHaveTextContent('fresh-token')
   expect(meTokens).toEqual(['Bearer expired-token', 'Bearer fresh-token'])
+})
+
+const noOperationsGrants = {
+  memberDetailsEligible: false,
+  memberships: [],
+  orgRoles: [],
+  responsibilities: [],
+  entitlements: [],
+  version: 'v1',
+}
+
+function renderOperationsProbe(operations: () => Response | Promise<Response>) {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.endsWith('/session')) return json({
+      authenticated: true,
+      user: { id: 'staff-1', email: 'staff@example.test', display_name: 'Staff', avatar_url: null },
+      permissions: [],
+      permission_availability: { status: 'available' },
+    })
+    if (url.endsWith('/csrf-token')) return json({ csrf_token: 'csrf-1' })
+    if (url.endsWith('/session/access-token')) return json(browserTokenResponse)
+    if (url.endsWith('/me')) return json({ id: 'staff-1', email: 'staff@example.test', permissions: [] })
+    if (url.endsWith('/api/operations/me/access')) return operations()
+    throw new Error(`Unexpected request: ${url}`)
+  }))
+  function OperationsProbe() {
+    const { operationsAccess, profile } = useAuth()
+    return <output>{operationsAccess.status}:{hasConsoleAccess(profile, operationsAccess) ? 'admin' : 'member'}</output>
+  }
+  render(<AuthProvider config={readRuntimeConfig({}, new URL('https://admin.alive.org.tw'))}><OperationsProbe /></AuthProvider>)
+}
+
+it('ignores older scoped access after the same account revalidates with a failed lookup', async () => {
+  let resolvePrevious!: (response: Response) => void
+  const previous = new Promise<Response>((resolve) => { resolvePrevious = resolve })
+  const operations = vi.fn()
+    .mockReturnValueOnce(previous)
+    .mockReturnValueOnce(json({ error: { code: 'temporarily_unavailable' } }, 503))
+  renderOperationsProbe(operations)
+  await waitFor(() => expect(operations).toHaveBeenCalledTimes(1))
+  expect(screen.getByRole('status')).toHaveTextContent('loading:member')
+
+  window.dispatchEvent(new Event('focus'))
+  await screen.findByText('unavailable:member')
+  expect(operations).toHaveBeenCalledTimes(2)
+
+  await act(async () => resolvePrevious(json({
+    ...noOperationsGrants,
+    orgRoles: [{
+      assignmentId: 'assignment-1',
+      role: 'resource_manager',
+      orgUnit: { id: 'church-1', kind: 'church', name: 'Church' },
+    }],
+  })))
+  expect(screen.getByRole('status')).toHaveTextContent('unavailable:member')
+})
+
+it.each([
+  { responsibilities: [{}] },
+  { orgRoles: [{ role: 42 }] },
+  { orgRoles: [{ role: 'resource_manager', assignmentId: 'assignment-1' }] },
+])('marks malformed Operations authorization as unavailable (%j)', async (malformed) => {
+  renderOperationsProbe(() => json({ ...noOperationsGrants, ...malformed }))
+  expect(await screen.findByText('unavailable:member')).toBeInTheDocument()
 })
 
 function StatusProbe() {

@@ -32,8 +32,8 @@ importers:
         specifier: 1.0.37
         version: 1.0.37
       '@hallelujahhomechurch/ui':
-        specifier: 1.1.51
-        version: 1.1.51(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 1.1.54
+        version: 1.1.54(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@internationalized/date':
         specifier: 3.12.3
         version: 3.12.3
@@ -267,8 +267,8 @@ packages:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@hallelujahhomechurch/ui@1.1.51':
-    resolution: {integrity: sha512-RArIy32gQX4wE/tLagqAyk4rnHbUFo1628pINgqj+gXNUgKYvxRs7u7KBvtpdUxtLKm3K0pUEFMScwqD5BohEg==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.1.51/748698ef983fd5aba1f6780037536a99cf3e9618}
+  '@hallelujahhomechurch/ui@1.1.54':
+    resolution: {integrity: sha512-xiAUTC7E6pUlo1384sHLDhnASrLQBcoznWRt/yYeuqVJN1vc32MgCBzl/cSVbyYKUGl5TL9CfhjUs9TaRS8txQ==, tarball: https://npm.pkg.github.com/download/@hallelujahhomechurch/ui/1.1.54/6daf7fbe1b16e19f346c49f81a24edf41a2ad80a}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -1898,7 +1898,7 @@ snapshots:
       react-aria-components: 1.21.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react-dom: 19.2.7(react@19.2.7)
 
-  '@hallelujahhomechurch/ui@1.1.51(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@hallelujahhomechurch/ui@1.1.54(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@internationalized/date': 3.12.3
       hls.js: 1.7.3

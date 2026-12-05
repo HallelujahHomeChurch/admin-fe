@@ -1,25 +1,137 @@
-import {render,screen,waitFor,within} from '@testing-library/react'
+import type { OperationsAccessState } from '@hallelujahhomechurch/operations-client'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {MemoryRouter} from 'react-router-dom'
-import {it,expect,vi} from 'vitest'
-import {AppLayout} from './AppLayout'
-import {useAuth} from '../auth/auth-context'
-vi.mock('../auth/auth-context',()=>({useAuth:vi.fn()}))
-vi.mock('../preferences/locale-context',()=>({useLocale:()=>({locale:'en',setLocale:vi.fn(),messages:{brand:'Admin',memberVideos:'Member videos',websiteContent:'Website content',liveBroadcasts:'Live',liveControlRoom:'Live control room',accountMenu:'Account menu',memberFallback:'Member',officialSite:'Official site',projectionSystem:'Projection system',projectionWindowLabel:'New window',projectionPopupBlocked:'Blocked',manageAccount:'Manage account',menuAccount:'Account',menuOrganizations:'Small group',signOut:'Sign out',closeNavigation:'Close',openNavigation:'Navigation',adminNavigation:'Admin navigation'}})}))
-it.each([true,false])('shows only authorized small groups (%s) in the ordered product menu',async(allowed)=>{
- vi.mocked(useAuth).mockReturnValue({status:'authenticated',authorizationStatus:'available',isBootstrapping:false,profile:{id:'one',email:'member@example.test',permissions:['*']},logout:vi.fn(),operationsAccess:{status:'available',snapshot:{churchMembership:allowed?{membershipId:'member'}:undefined,responsibilities:allowed?[{responsibilityId:'r'}]:[],orgRoles:[],entitlements:[],memberships:[],version:'1'}}} as never)
- render(<MemoryRouter><AppLayout><p>Fixture</p></AppLayout></MemoryRouter>)
- await userEvent.click(screen.getByRole('button',{name:'Account menu'}))
- await waitFor(()=>expect(screen.getAllByRole('menuitem').map(x=>x.textContent)).toEqual(['Official site','Account',...(allowed?['Small group']:[]),'Sign out']))
- expect(screen.queryByRole('menuitem',{name:'Admin'})).not.toBeInTheDocument()
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import { useAuth } from '../auth/auth-context'
+import { MockAdminApi } from '../lib/mock-api'
+import { AppLayout } from './AppLayout'
+
+vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
+afterEach(() => vi.unstubAllEnvs())
+
+const verifiedAuth = {
+  status: 'authenticated',
+  authorizationStatus: 'available',
+  isBootstrapping: false,
+  api: new MockAdminApi(),
+  profile: { id: 'one', email: 'member@example.test', permissions: [] },
+  operationsAccess: { status: 'unavailable' },
+  logout: vi.fn(),
+} satisfies Partial<ReturnType<typeof useAuth>>
+
+const scopedAccess: OperationsAccessState = {
+  status: 'available',
+  snapshot: {
+    memberDetailsEligible: false,
+    entitlements: [],
+    memberships: [],
+    responsibilities: [],
+    orgRoles: [{
+      assignmentId: 'assignment-1',
+      role: 'resource_manager',
+      orgUnit: { id: 'church-1', kind: 'church', name: 'Church' },
+    }],
+    version: '1',
+  },
+}
+
+function setAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
+  vi.mocked(useAuth).mockReturnValue({ ...verifiedAuth, ...overrides } as ReturnType<typeof useAuth>)
+}
+
+function layout() {
+  return <MemoryRouter><AppLayout><p>Fixture</p></AppLayout></MemoryRouter>
+}
+
+it('shows the ordered cross-site destinations and runs the existing sign-out action', async () => {
+  vi.stubEnv('VITE_PUBLIC_SITE_URL', 'https://www-test.alive.org.tw')
+  vi.stubEnv('VITE_ACCOUNT_SITE_URL', 'https://account-test.alive.org.tw')
+  vi.stubEnv('VITE_BOOKING_SITE_URL', 'https://booking-test.alive.org.tw/')
+  const logout = vi.fn().mockResolvedValue(undefined)
+  setAuth({ profile: { ...verifiedAuth.profile, permissions: ['audit:read'] }, logout })
+  render(layout())
+
+  const user = userEvent.setup()
+  const trigger = screen.getByRole('button', { name: 'Account menu' })
+  await user.click(trigger)
+  expect(screen.getAllByRole('menuitem').map(item => [item.textContent, item.getAttribute('href')])).toEqual([
+    ['Official site', 'https://www-test.alive.org.tw/en'],
+    ['Account', 'https://account-test.alive.org.tw/profile'],
+    ['Booking', 'https://booking-test.alive.org.tw/'],
+    ['Admin', '/'],
+    ['Sign out', null],
+  ])
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  expect(trigger).toHaveFocus()
+
+  await user.click(trigger)
+  await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+  expect(logout).toHaveBeenCalledTimes(1)
 })
 
-it.each(['loading', 'unavailable'])('hides previously authorized small groups while session is %s', async (status) => {
- vi.mocked(useAuth).mockReturnValue({status,authorizationStatus:'available',isBootstrapping:status==='loading',profile:{id:'one',email:'member@example.test'},logout:vi.fn(),operationsAccess:{status:'available',snapshot:{churchMembership:{membershipId:'member'},responsibilities:[{responsibilityId:'r'}],orgRoles:[],entitlements:[],memberships:[],version:'1'}}} as never);
- render(<MemoryRouter><AppLayout><p>Fixture</p></AppLayout></MemoryRouter>);
- await userEvent.click(screen.getByRole('button',{name:'Account menu'}));
- expect(screen.queryByRole('menuitem',{name:'Small group'})).not.toBeInTheDocument();
-});
+it('updates the admin destination when the current scoped projection resolves or becomes unavailable', async () => {
+  setAuth({ operationsAccess: { status: 'loading' } })
+  const view = render(layout())
+  await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+  expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument()
+
+  setAuth({ operationsAccess: scopedAccess })
+  view.rerender(layout())
+  expect(screen.getByRole('menuitem', { name: 'Admin' })).toHaveAttribute('href', '/')
+
+  setAuth()
+  view.rerender(layout())
+  expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument()
+  expect(screen.getByRole('menuitem', { name: 'Account' })).toBeInTheDocument()
+})
+
+it.each([
+  { status: 'loading', isBootstrapping: true },
+  { status: 'unavailable' },
+  { status: 'anonymous' },
+] as const)('hides the avatar while the current session is unverified (%j)', (state) => {
+  setAuth({ operationsAccess: scopedAccess })
+  const view = render(layout())
+  expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
+
+  setAuth({ operationsAccess: scopedAccess, ...state })
+  view.rerender(layout())
+  expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
+})
+
+it('keeps the verified identity and sign-out available when permissions cannot be checked', async () => {
+  const logout = vi.fn().mockResolvedValue(undefined)
+  setAuth({
+    authorizationStatus: 'unavailable',
+    profile: { ...verifiedAuth.profile, permissions: ['audit:read'] },
+    operationsAccess: scopedAccess,
+    logout,
+  })
+  render(layout())
+
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Account menu' }))
+  expect(screen.getByText('member@example.test')).toBeInTheDocument()
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Booking', 'Sign out'])
+  await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+  expect(logout).toHaveBeenCalledTimes(1)
+})
+
+it('closes an open menu when the verified account changes', async () => {
+  setAuth({ operationsAccess: scopedAccess })
+  const view = render(layout())
+  await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+
+  setAuth({ profile: { id: 'two', email: 'other@example.test', permissions: [] } })
+  view.rerender(layout())
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+  expect(screen.getByText('other@example.test')).toBeInTheDocument()
+  expect(screen.queryByText('member@example.test')).not.toBeInTheDocument()
+})
 
 it.each([
  ['/content/recordings','Member videos'],

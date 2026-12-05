@@ -1,7 +1,7 @@
 import { resourceListPath, resourceWorkspaceEntry } from '../pages/operations/resource-routes'
 import { rosterLabels } from '../pages/operations/booking-roster-labels'
 import { emailCorrectionMessages } from '../features/email-correction/messages'
-import { AccountMenu, Button, Drawer, ExpandableSearchField, Select, Toast } from '@hallelujahhomechurch/ui'
+import { Button, Drawer, ExpandableSearchField, ProductAccountMenu, Select, Toast } from '@hallelujahhomechurch/ui'
 import { BookOpen, Building2, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
@@ -9,7 +9,7 @@ import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-route
 import { useAuth } from '../auth/auth-context'
 import { readRuntimeConfig } from '../auth/runtime-config'
 import { displayAccountName } from '../lib/account-display'
-import { canReviewEmailCorrection, hasCapability, hasPermission, routeCapabilities } from '../lib/access-control'
+import { canReviewEmailCorrection, hasCapability, hasConsoleAccess, hasPermission, routeCapabilities } from '../lib/access-control'
 import { useLocale } from '../preferences/locale-context'
 import { adminUiLocales, localeMetadata, type AdminUiLocale } from '../preferences/preferences'
 import { isMediaWorkspacePath, mobileEditorTitleKey } from '../lib/admin-route-title'
@@ -49,9 +49,9 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
 	const { status, isBootstrapping, authorizationStatus, profile, operationsAccess, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
-  const canManageOrganizations = status === 'authenticated' && !isBootstrapping && authorizationStatus === 'available' && operationsAccess.status === 'available' && Boolean(operationsAccess.snapshot.churchMembership && operationsAccess.snapshot.responsibilities.length);
-  const displayName = displayAccountName(profile, messages.memberFallback)
-  const runtimeConfig = readRuntimeConfig()
+  const verifiedProfile = status === 'authenticated' && !isBootstrapping ? profile : null
+  const displayName = displayAccountName(verifiedProfile, messages.memberFallback)
+  const { publicSiteUrl, accountSiteUrl, bookingSiteUrl } = readRuntimeConfig()
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
   const mobileTitle = /^\/operations\/resources\/rosters(?:\/|$)/.test(location.pathname)
     ? rosterLabels[locale].title : mobileTitleKey ? messages[mobileTitleKey] : null
@@ -102,24 +102,29 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
             </a>
           )}
           <HeaderSearch />
-          <AccountMenu
-            labels={{
-              menu: messages.accountMenu,
-              greeting: `Hi ${displayName}`,
-              signOut: messages.signOut,
-            }}
-            links={[
-              { id: 'official-site', label: messages.officialSite, href: `${runtimeConfig.publicSiteUrl}/${locale}` },
-              { id: 'account', label: messages.menuAccount, href: `${runtimeConfig.accountSiteUrl}/profile` },
-              ...(canManageOrganizations ? [{ id: 'organizations', label: messages.menuOrganizations, href: `${runtimeConfig.accountSiteUrl}/organizations` }] : []),
-            ]}
-            onSignOut={() => void logout()}
-            user={{
-              name: displayName,
-              email: profile?.email ?? '',
-              avatarUrl: profile ? profile.avatar_url : '/assets/brand/account-placeholder.svg',
-            }}
-          />
+          {verifiedProfile ? (
+            <ProductAccountMenu
+              key={verifiedProfile.id}
+              labels={{
+                menu: messages.accountMenu,
+                greeting: displayName,
+                signOut: messages.signOut,
+              }}
+              destinations={{
+                website: { label: messages.officialSite, href: `${publicSiteUrl}/${locale}` },
+                account: { label: messages.menuAccount, href: `${accountSiteUrl}/profile` },
+                booking: bookingSiteUrl ? { label: messages.menuBooking, href: `${bookingSiteUrl}/` } : undefined,
+                admin: authorizationStatus === 'available' && hasConsoleAccess(verifiedProfile, operationsAccess)
+                  ? { label: messages.menuAdmin, href: '/' } : undefined,
+              }}
+              onSignOut={() => void logout()}
+              user={{
+                name: displayName,
+                email: verifiedProfile.email,
+                avatarUrl: verifiedProfile.avatar_url,
+              }}
+            />
+          ) : null}
 					{logoutError ? <div className="auth-error-toast"><Toast tone="danger">{logoutError}</Toast></div> : null}
         </header>
         <main className="workspace">

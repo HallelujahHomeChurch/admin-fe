@@ -69,8 +69,23 @@ describe('App', () => {
     expect(screen.getByRole('link', {name: 'Users'})).toBeInTheDocument()
     expect(screen.queryByRole('heading', {name: 'Users'})).not.toBeInTheDocument()
     expect(screen.queryByText('old-user')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: 'Account menu'})).not.toBeInTheDocument()
     await waitFor(() => expect(fetcher).toHaveBeenCalled())
     expect(fetcher.mock.calls.every(call => !String((call as unknown[])[0]).includes('/users'))).toBe(true)
+  })
+
+  it('offers navigation for an authenticated identity when permissions fail on first load', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      ...authenticatedSession([]),
+      permission_availability: { status: 'unavailable', code: 'permission_unavailable' },
+    })))
+    window.history.pushState({}, '', '/users')
+    render(<App config={{ mockApi: false }} />)
+
+    expect(await screen.findByRole('heading', { name: 'Unable to check access' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', {name: 'Users'})).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Booking', 'Sign out'])
   })
 
   it('recovers an unknown path to the first authorized workspace', async () => {
@@ -152,7 +167,7 @@ describe('App', () => {
 		const navigateExternal = vi.fn()
 		render(<App config={{ mockApi: true }} navigateExternal={navigateExternal} />)
 
-		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www.alive.org.tw', true))
+		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www-test.alive.org.tw', true))
 		expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
 		expect(screen.queryByRole('link', { name: 'Data requests' })).not.toBeInTheDocument()
 	})
@@ -257,7 +272,7 @@ describe('App', () => {
 
 		render(<App config={{ mockApi: false }} navigateExternal={navigateExternal} />)
 
-		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www.alive.org.tw', true))
+		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www-test.alive.org.tw', true))
 		expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
 		expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
 		expect(screen.queryByText('Your account does not have permission to access this area.')).not.toBeInTheDocument()
@@ -286,7 +301,7 @@ describe('App', () => {
 
 		render(<App config={{ mockApi: false }} navigateExternal={navigateExternal} />)
 
-		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www.alive.org.tw', true))
+		await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www-test.alive.org.tw', true))
 		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/oauth/token'))).toBe(true)
 		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/session/access-token'))).toBe(false)
 		expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/me'))).toBe(true)
@@ -457,11 +472,13 @@ describe('App', () => {
     expect(productLinks.map((item) => item.textContent)).toEqual([
       'Official site',
       'Account',
+      'Booking',
+      'Admin',
       'Sign out',
     ])
     expect(screen.getByRole('menuitem', { name: 'Official site' })).toHaveAttribute(
       'href',
-      'https://www.alive.org.tw/en',
+      'https://www-test.alive.org.tw/en',
     )
     expect(screen.queryByRole('menuitem', { name: /Projection system/ })).not.toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Account' })).toHaveAttribute(
@@ -470,7 +487,7 @@ describe('App', () => {
     )
 
     await userEvent.keyboard('{Escape}')
-    expect(screen.queryByText('Hi HHC Admin')).not.toBeInTheDocument()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
   it('keeps legal links and the locale selector together in desktop and mobile sidebar footers', async () => {
@@ -805,11 +822,11 @@ describe('App', () => {
     expect(screen.queryByText('Hallelujah Home Church')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: '隱私權' })).toHaveAttribute(
       'href',
-      'https://www.alive.org.tw/zh-Hant/privacy-policy',
+      'https://www-test.alive.org.tw/zh-Hant/privacy-policy',
     )
     expect(screen.getByRole('link', { name: '使用條款' })).toHaveAttribute(
       'href',
-      'https://www.alive.org.tw/zh-Hant/terms-of-use',
+      'https://www-test.alive.org.tw/zh-Hant/terms-of-use',
     )
     expect(screen.getByRole('button', { name: '帳號選單' }).querySelector('.hhc-avatar')).toBeInTheDocument()
   })

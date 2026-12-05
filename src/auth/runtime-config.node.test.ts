@@ -23,6 +23,29 @@ describe('readRuntimeConfig', () => {
     expect(config.oauthScope).not.toMatch(/:/)
   })
 
+  it.each([
+    ['admin.alive.org.tw', 'https://www.alive.org.tw', 'https://account.alive.org.tw', 'https://booking.alive.org.tw'],
+    ['admin-test.alive.org.tw', 'https://www-test.alive.org.tw', 'https://account-test.alive.org.tw', 'https://booking-test.alive.org.tw'],
+  ])('keeps cross-site navigation in the environment for %s', (hostname, publicSiteUrl, accountSiteUrl, bookingSiteUrl) => {
+    expect(readRuntimeConfig({}, new URL(`https://${hostname}/memberships`))).toMatchObject({
+      publicSiteUrl, accountSiteUrl, bookingSiteUrl,
+    })
+  })
+
+  it('uses explicitly configured destinations for a custom preview', () => {
+    const config = readRuntimeConfig({
+      VITE_PUBLIC_SITE_URL: 'https://website.example.test/',
+      VITE_ACCOUNT_SITE_URL: 'https://account.example.test/',
+      VITE_BOOKING_SITE_URL: 'https://booking.example.test/',
+    }, new URL('https://admin.example.test/'))
+
+    expect(config).toMatchObject({
+      publicSiteUrl: 'https://website.example.test',
+      accountSiteUrl: 'https://account.example.test',
+      bookingSiteUrl: 'https://booking.example.test',
+    })
+  })
+
   it('can run fully mocked for local UI testing', () => {
     const config = readRuntimeConfig(
       {

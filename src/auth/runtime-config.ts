@@ -11,6 +11,7 @@ export type RuntimeConfig = {
   oauthScope: string
   mockApi: boolean
   publicSiteUrl: string
+  bookingSiteUrl?: string
   donationSandboxEnabled?: boolean
 }
 
@@ -26,16 +27,21 @@ export function readRuntimeConfig(
 ): RuntimeConfig {
   const origin = currentUrl.origin
   const accountApiBaseUrl = stringEnv(env.VITE_ACCOUNT_API_BASE_URL, '/api/account/v1')
+  const production = currentUrl.hostname === 'admin.alive.org.tw'
+  const test = ['admin-test.alive.org.tw', 'localhost', '127.0.0.1', '[::1]'].includes(currentUrl.hostname)
+  const bookingDefault = production ? 'https://booking.alive.org.tw' : test ? 'https://booking-test.alive.org.tw' : ''
+  const bookingSiteUrl = stringEnv(env.VITE_BOOKING_SITE_URL, bookingDefault).replace(/\/$/, '')
   return {
     accountApiBaseUrl,
 		hhcWebApiBaseUrl: stringEnv(env.VITE_HHC_WEB_API_BASE_URL, '/api'),
     operationsApiBaseUrl: stringEnv(env.VITE_OPERATIONS_API_BASE_URL, ''),
-		accountSiteUrl: stringEnv(env.VITE_ACCOUNT_SITE_URL, defaultAccountSiteUrl(currentUrl)),
+		accountSiteUrl: stringEnv(env.VITE_ACCOUNT_SITE_URL, defaultAccountSiteUrl(currentUrl)).replace(/\/$/, ''),
     adminClientId: stringEnv(env.VITE_ADMIN_CLIENT_ID, 'admin-web'),
     redirectUri: stringEnv(env.VITE_ADMIN_REDIRECT_URI, `${origin}/oauth/callback`),
     oauthScope: stringEnv(env.VITE_ADMIN_OAUTH_SCOPE, 'openid profile email'),
     mockApi: env.VITE_ACCOUNT_API_MOCK === 'true' || env.VITE_ACCOUNT_API_MOCK === true,
-    publicSiteUrl: stringEnv(env.VITE_PUBLIC_SITE_URL, 'https://www.alive.org.tw').replace(/\/$/, ''),
+    publicSiteUrl: stringEnv(env.VITE_PUBLIC_SITE_URL, production ? 'https://www.alive.org.tw' : 'https://www-test.alive.org.tw').replace(/\/$/, ''),
+    bookingSiteUrl: bookingSiteUrl || undefined,
     donationSandboxEnabled: env.VITE_DONATION_SANDBOX_ENABLED === 'true',
   }
 }

@@ -44,7 +44,7 @@ it.each(['cms:recordings:read', 'cms:recordings:write', 'cms:bulletins:investiga
   const navigateExternal = vi.fn()
   render(<App config={{mockApi: true}} navigateExternal={navigateExternal}/>)
   if (permission === 'cms:recordings:write') {
-    await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www.alive.org.tw', true))
+    await waitFor(() => expect(navigateExternal).toHaveBeenCalledWith('https://www-test.alive.org.tw', true))
   } else {
     expect(await screen.findByRole('heading', {name: 'Access denied'})).toBeVisible()
     expect(navigateExternal).not.toHaveBeenCalled()
