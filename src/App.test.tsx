@@ -74,6 +74,20 @@ describe('App', () => {
     expect(fetcher.mock.calls.every(call => !String((call as unknown[])[0]).includes('/users'))).toBe(true)
   })
 
+  it('offers navigation for an authenticated identity when permissions fail on first load', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      ...authenticatedSession([]),
+      permission_availability: { status: 'unavailable', code: 'permission_unavailable' },
+    })))
+    window.history.pushState({}, '', '/users')
+    render(<App config={{ mockApi: false }} />)
+
+    expect(await screen.findByRole('heading', { name: 'Unable to check access' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', {name: 'Users'})).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Booking', 'Sign out'])
+  })
+
   it('recovers an unknown path to the first authorized workspace', async () => {
     vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({ id: 'staff', email: 'staff@example.test', permissions: ['operations:resources:read'] })
     window.history.pushState({}, '', '/misspelled/workspace')

@@ -49,7 +49,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
 	const { status, isBootstrapping, authorizationStatus, profile, operationsAccess, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
-  const verifiedProfile = status === 'authenticated' && !isBootstrapping && authorizationStatus === 'available' ? profile : null
+  const verifiedProfile = status === 'authenticated' && !isBootstrapping ? profile : null
   const displayName = displayAccountName(verifiedProfile, messages.memberFallback)
   const { publicSiteUrl, accountSiteUrl, bookingSiteUrl } = readRuntimeConfig()
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
@@ -114,7 +114,8 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
                 website: { label: messages.officialSite, href: `${publicSiteUrl}/${locale}` },
                 account: { label: messages.menuAccount, href: `${accountSiteUrl}/profile` },
                 booking: bookingSiteUrl ? { label: messages.menuBooking, href: `${bookingSiteUrl}/` } : undefined,
-                admin: hasConsoleAccess(verifiedProfile, operationsAccess) ? { label: messages.menuAdmin, href: '/' } : undefined,
+                admin: authorizationStatus === 'available' && hasConsoleAccess(verifiedProfile, operationsAccess)
+                  ? { label: messages.menuAdmin, href: '/' } : undefined,
               }}
               onSignOut={() => void logout()}
               user={{

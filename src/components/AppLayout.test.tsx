@@ -91,7 +91,6 @@ it('updates the admin destination when the current scoped projection resolves or
 it.each([
   { status: 'loading', isBootstrapping: true },
   { status: 'unavailable' },
-  { authorizationStatus: 'unavailable' },
   { status: 'anonymous' },
 ] as const)('hides the avatar while the current session is unverified (%j)', (state) => {
   setAuth({ operationsAccess: scopedAccess })
@@ -101,6 +100,24 @@ it.each([
   setAuth({ operationsAccess: scopedAccess, ...state })
   view.rerender(layout())
   expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
+})
+
+it('keeps the verified identity and sign-out available when permissions cannot be checked', async () => {
+  const logout = vi.fn().mockResolvedValue(undefined)
+  setAuth({
+    authorizationStatus: 'unavailable',
+    profile: { ...verifiedAuth.profile, permissions: ['audit:read'] },
+    operationsAccess: scopedAccess,
+    logout,
+  })
+  render(layout())
+
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Account menu' }))
+  expect(screen.getByText('member@example.test')).toBeInTheDocument()
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Booking', 'Sign out'])
+  await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+  expect(logout).toHaveBeenCalledTimes(1)
 })
 
 it('closes an open menu when the verified account changes', async () => {

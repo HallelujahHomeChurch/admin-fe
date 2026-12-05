@@ -73,6 +73,10 @@ function defaultNavigateExternal(url: string, replace = false) {
   else window.location.assign(url)
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
 function hasSharedSignOut() {
   return document.cookie.split(';').some((cookie) => cookie.trim() === 'hhc_sso_hint=0')
 }
@@ -87,6 +91,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const tokenRef = useRef<string | null>(null)
   const stateRef = useRef<AuthState>(emptyState)
   const revisionRef = useRef(0)
+  const operationsAccessRequestRef = useRef(0)
   const callbackRef = useRef<Promise<string> | null>(null)
   const hydrationRef = useRef<Promise<void> | null>(null)
   const [state, setState] = useState<AuthState>(emptyState)
@@ -156,7 +161,11 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     if (config.mockApi) return { status: 'available', snapshot: { memberDetailsEligible: false, memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: 'mock' } }
     try {
       const snapshot = await operationsClient.getMyAccess()
-      if (!Array.isArray(snapshot.orgRoles) || !Array.isArray(snapshot.responsibilities)) return { status: 'unavailable' }
+      if (!Array.isArray(snapshot.orgRoles) || !snapshot.orgRoles.every((grant) =>
+        isNonEmptyString(grant?.role) && isNonEmptyString(grant.assignmentId) && isNonEmptyString(grant.orgUnit?.id),
+      ) || !Array.isArray(snapshot.responsibilities) || !snapshot.responsibilities.every((responsibility) =>
+        isNonEmptyString(responsibility?.responsibilityId) && isNonEmptyString(responsibility.orgUnit?.id),
+      )) return { status: 'unavailable' }
       return { status: 'available', snapshot }
     }
     catch { return { status: 'unavailable' } }
@@ -176,6 +185,8 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     }
     if (hydrationRef.current) return hydrationRef.current
     const revision = revisionRef.current
+    // A same-account revalidation can start while the previous Operations request is still pending.
+    const accessRequest = ++operationsAccessRequestRef.current
     const pending = (async () => {
       if (snapshot.status === 'checking') { patchState({ status: 'loading' }); return }
       if (snapshot.status === 'unavailable') {
@@ -192,6 +203,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
         commitState({ ...emptyState, status: 'authenticated', profile: identityProfile, authorizationStatus: 'unavailable', operationsAccess: { status: 'unavailable' }, authError: 'Unable to check account permissions. Try again.' })
         return
       }
+      if (stateRef.current.operationsAccess.status !== 'loading') patchState({ operationsAccess: { status: 'loading' } })
       try {
         const token = await authRuntime.getAccessToken()
         if (!token) throw new AccountSessionError(401, 'ACCESS_TOKEN_REQUIRED')
@@ -203,8 +215,10 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
         commitNavigation('account', accountNavigation(profile))
         commitState({ ...emptyState, status: 'authenticated', accessToken: tokenRef.current, profile })
         void loadOperationsAccess().then((operationsAccess) => {
-          if (revision !== revisionRef.current) return
-          if (operationsAccess.status === 'available') commitNavigation('operations', operationsNavigation(operationsAccess))
+          if (revision !== revisionRef.current || accessRequest !== operationsAccessRequestRef.current
+            || stateRef.current.status !== 'authenticated' || stateRef.current.profile?.id !== profile.id
+            || stateRef.current.authorizationStatus !== 'available') return
+          commitNavigation('operations', operationsNavigation(operationsAccess))
           patchState({ operationsAccess })
         })
       } catch (error) {

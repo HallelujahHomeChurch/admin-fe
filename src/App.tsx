@@ -244,14 +244,16 @@ function RequireAdmin() {
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 
-  if (authorizationStatus === 'unavailable') {
-    return <main className="center-screen"><div className="loading-panel" role="alert"><h1>{messages.accessUnavailable}</h1><p>{authError ?? messages.authUnavailable}</p><Button variant="primary" onPress={() => void retrySession()}>{messages.tryAgain}</Button></div></main>
+  const globalAccess = hasGlobalConsoleAccess(profile)
+  if (authorizationStatus === 'unavailable' || (!globalAccess && operationsAccess.status === 'unavailable')) {
+    return <AppLayout><div className="loading-panel" role="alert">
+      <h1>{messages.accessUnavailable}</h1>
+      <p>{authError ?? messages.authUnavailable}</p>
+      <Button variant="primary" onPress={() => void retrySession()}>{messages.tryAgain}</Button>
+    </div></AppLayout>
   }
 
-  if (!hasGlobalConsoleAccess(profile) && operationsAccess.status === 'loading') return <BrandLoadingScreen label={messages.checkingSession} />
-  if (!hasGlobalConsoleAccess(profile) && operationsAccess.status === 'unavailable') {
-    return <main className="center-screen"><div className="loading-panel" role="alert"><h1>{messages.accessUnavailable}</h1><p>{messages.authUnavailable}</p><Button variant="primary" onPress={() => void retrySession()}>{messages.tryAgain}</Button></div></main>
-  }
+  if (!globalAccess && operationsAccess.status === 'loading') return <BrandLoadingScreen label={messages.checkingSession} />
   if (!hasConsoleAccess(profile, operationsAccess)) return <PublicSiteRedirect redirect={redirectToPublicSite} />
 
   return <Outlet />
