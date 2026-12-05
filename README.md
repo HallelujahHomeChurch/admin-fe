@@ -52,7 +52,9 @@ The Vite dev server proxies `/api/account/*` to `http://127.0.0.1:8080`.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `VITE_ACCOUNT_API_BASE_URL` | `/api/account/v1` | API base for token exchange, refresh, `/me`, and admin APIs. |
-| `VITE_ACCOUNT_SITE_URL` | environment account host | Hosted sign-in origin. |
+| `VITE_ACCOUNT_SITE_URL` | environment account host | Hosted sign-in and account navigation origin. |
+| `VITE_PUBLIC_SITE_URL` | production website on the production admin host, test website elsewhere | Official site and legal links. |
+| `VITE_BOOKING_SITE_URL` | matching booking tier on known admin hosts, test booking on loopback | Booking navigation origin. Set explicitly on custom previews to enable the link. |
 | `VITE_HHC_WEB_API_BASE_URL` | `/api` | Website CMS API base. |
 | `VITE_OPERATIONS_API_BASE_URL` | same origin | Operations API base. |
 | `VITE_ADMIN_CLIENT_ID` | `admin-web` | OAuth client id seeded by account-api. |

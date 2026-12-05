@@ -779,12 +779,12 @@ body {
 
 /* ==========================================================================
    6. Admin Console Density & Token Overrides for @hallelujahhomechurch/ui
-      Shared Popover, AccountMenu, SearchableSelect, ExpandableSearchField,
+      Shared Popover, SearchableSelect, ExpandableSearchField,
       and WCAG 3:1 control borders are inherited from @hallelujahhomechurch/ui
       >= 1.1.51; this section keeps only admin-specific density and tokens.
    ========================================================================== */
 
-.hhc-popover,
+.hhc-popover:not(:where(.hhc-account-menu__popover)),
 .hhc-modal {
   border-color: var(--admin-border);
   box-shadow: var(--admin-shadow-overlay);
@@ -795,7 +795,7 @@ body {
   font-size: 14px;
 }
 
-.hhc-menu__item,
+.hhc-menu__item:not(:where(.hhc-account-menu__popover *)),
 .hhc-listbox__item,
 .hhc-searchable-select__option {
   min-height: 38px;
@@ -810,8 +810,8 @@ body {
   font-weight: 550;
 }
 
-.hhc-menu__item[data-hovered],
-.hhc-menu__item[data-focused],
+.hhc-menu__item:not(:where(.hhc-account-menu__popover *))[data-hovered],
+.hhc-menu__item:not(:where(.hhc-account-menu__popover *))[data-focused],
 .hhc-listbox__item[data-hovered],
 .hhc-listbox__item[data-focused],
 .hhc-searchable-select__option[data-hovered],
@@ -826,8 +826,8 @@ body {
   border-top-color: var(--admin-border-subtle);
 }
 
-.hhc-menu__item--danger[data-hovered],
-.hhc-menu__item--danger[data-focused] {
+.hhc-menu__item--danger:not(:where(.hhc-account-menu__popover *))[data-hovered],
+.hhc-menu__item--danger:not(:where(.hhc-account-menu__popover *))[data-focused] {
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
@@ -887,46 +887,8 @@ body {
   height: 17px;
 }
 
-/* Header Account Avatar Menu (compact 38px console density & workspace ring) */
-
-.hhc-account-menu__trigger {
-  inline-size: 38px;
-  block-size: 38px;
-  min-inline-size: 38px;
-  min-block-size: 38px;
-}
-
-.hhc-account-menu__trigger .hhc-avatar {
-  width: 38px;
-  height: 38px;
-  font-size: 13px;
-  letter-spacing: 0.02em;
-  box-shadow:
-    0 0 0 2px var(--admin-workspace-bg),
-    0 0 0 3px var(--admin-border);
-  transition: box-shadow 140ms ease;
-}
-
-.hhc-account-menu__trigger[data-hovered] .hhc-avatar,
-.hhc-account-menu__trigger[aria-expanded="true"] .hhc-avatar {
-  box-shadow:
-    0 0 0 2px var(--admin-workspace-bg),
-    0 0 0 4px var(--admin-primary-soft-hover);
-}
-
-.hhc-account-menu__trigger[data-focus-visible] .hhc-avatar {
-  box-shadow:
-    0 0 0 2px var(--admin-workspace-bg),
-    0 0 0 4px var(--color-primary);
-}
-
-.hhc-account-menu__popover .hhc-menu__header {
-  border-bottom-color: var(--admin-border);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .hhc-account-menu__trigger .hhc-avatar,
-  .hhc-menu__item,
+  .hhc-menu__item:not(:where(.hhc-account-menu__popover *)),
   .hhc-listbox__item,
   .hhc-searchable-select__option {
     transition: none;
