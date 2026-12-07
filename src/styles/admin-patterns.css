@@ -937,6 +937,15 @@ body {
     height: auto;
   }
 
+  .admin-list-page .admin-page-header__actions {
+    max-inline-size: 100%;
+  }
+
+  /* An auto-height page has no spare height to distribute from a zero basis. */
+  .admin-list-page__body {
+    flex-basis: auto;
+  }
+
   .admin-section-card,
   .content-editor-section,
   .bulletin-editor-section,

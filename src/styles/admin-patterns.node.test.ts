@@ -51,6 +51,18 @@ describe('admin-patterns CSS cascade safety against @layer hhc.components', () =
   const css = stripCssComments(readFileSync(join(process.cwd(), 'src/styles/admin-patterns.css'), 'utf8'))
   const rules = extractCssRules(css)
 
+  it('sizes list bodies from their content when the mobile page has auto height', () => {
+    const mobile = rules.filter(rule => rule.media === '@media (max-width: 960px)')
+    expect(mobile.find(rule => rule.selectors.includes('.admin-list-page__body'))?.body)
+      .toMatch(/flex-basis:\s*auto;/u)
+  })
+
+  it('keeps wrapped list header actions within the mobile workspace', () => {
+    expect(rules.find(rule => rule.media === '@media (max-width: 960px)' &&
+      rule.selectors.includes('.admin-list-page .admin-page-header__actions'))?.body)
+      .toMatch(/max-inline-size:\s*100%;/u)
+  })
+
   it('does not override .hhc-switch__track colors in unlayered rules', () => {
     // Unlayered .hhc-switch__track color overrides beat @layer hhc.components [data-selected] rules.
     const clobberingRules = rules.filter(
