@@ -275,7 +275,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     [setupError, setSetupError] = useState(''),
     [collectionError, setCollectionError] = useState(''),
     [loadingFolders, setLoadingFolders] = useState(false),
-    [status, setStatus] = useState(''),
+    [notice, setNotice] = useState<'savedDraft' | 'changedDestination' | 'completed' | null>(null),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0)
   const [readerType, setReaderType] = useState<'user' | 'role'>('role'),
@@ -311,6 +311,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     return t.groupBinding
   }
   function failed(e: unknown, scope = setupBindingScope.current) {
+    setNotice(null)
     if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
       setSetup(null)
       setGroups([])
@@ -432,7 +433,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   async function run(action: () => Promise<void>, scope = setupBindingScope.current) {
     setBusy(true)
     setError('')
-    setStatus('')
+    setNotice(null)
     try {
       await action()
     } catch (e) {
@@ -475,13 +476,11 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           setCurrentReaders(null)
         }
         if (awaitingGroupConfirmation(updated.state)) {
-          setStatus(updated.bookingOnly ? t.bookingBack : t.back)
+          setNotice('savedDraft')
         }
       } catch (e) {
         if (setup?.bookingOnly || !sharing || !(e instanceof ApiError) || e.status !== 409) throw e
-        setStatus(locale.startsWith('zh')
-          ? '設定或資料夾可用性已變更。請重新選擇資料夾並核對讀者後再儲存。'
-          : 'The setup or folder availability changed. Review the refreshed folder and readers before saving again.')
+        setNotice('changedDestination')
         setReload(n => n + 1)
         return
       }
@@ -543,7 +542,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       selectDestination(c.id)
       setName('')
       setShowAccess(true)
-      setStatus(t.saved)
+      setNotice('completed')
     })
   }
   async function confirm() {
@@ -565,7 +564,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         throw e
       }
       clearConfirmation()
-      setStatus(t.saved)
+      setNotice('completed')
       setReload((x) => x + 1)
     })
   }
@@ -579,14 +578,22 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         <Button
           variant="outline"
           isDisabled={busy}
-          onPress={() => setReload((x) => x + 1)}
+          onPress={() => { setNotice(null); setReload((x) => x + 1) }}
         >
           {t.reload}
         </Button>
       </header>
       {busy ? <p role="status">{t.loading}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {status ? <p role="status">{status}</p> : null}
+      {notice === 'completed' && <p role="status">{t.saved}</p>}
+      {notice === 'savedDraft' && setup?.id === intent && awaitingGroupConfirmation(setup.state) && (
+        <p role="status">{setup.bookingOnly ? t.bookingBack : t.back}</p>
+      )}
+      {notice === 'changedDestination' && setup?.id === intent && editableSetup(setup.state) && (
+        <p role="status">{locale.startsWith('zh')
+          ? '設定或資料夾可用性已變更。請重新選擇資料夾並核對讀者後再儲存。'
+          : 'The setup or folder availability changed. Review the refreshed folder and readers before saving again.'}</p>
+      )}
       {setupError ? <p role="alert">{setupError}</p> : null}
       {collectionError ? <p role="alert">{collectionError}</p> : null}
       {creation.current ? (

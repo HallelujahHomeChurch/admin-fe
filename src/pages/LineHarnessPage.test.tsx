@@ -975,3 +975,26 @@ it.each([
   if (state !== 'preview') expect(screen.queryByText(text => text.startsWith('已儲存'))).toBeNull()
   if (state === 'future_state') expect(screen.queryByText('等待群組確認')).toBeNull()
 })
+
+it.each(['active', 'binding_required', 'forbidden', 'unavailable'])('clears the saved handoff when refreshing to %s', async finalState => {
+  let saved = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
+    if (init.method === 'PUT') {
+      saved = true
+      return Response.json({ id, state: 'draft', bookingOnly: false })
+    }
+    if (saved && finalState === 'forbidden') return Response.json({}, { status: 403 })
+    if (saved && finalState === 'unavailable') return Response.json({}, { status: 503 })
+    return Response.json({ id, state: saved ? finalState : 'draft', revision: 1, bookingOnly: false })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '儲存設定草稿' }))
+  const handoff = await screen.findByText(/^已儲存草稿。回原 LINE 群組/)
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
+  if (finalState === 'active') await screen.findByText('群組已啟用')
+  else if (finalState === 'binding_required') await screen.findByText(/私聊小哈/)
+  else await screen.findByRole('alert')
+  expect(handoff).not.toBeInTheDocument()
+})
