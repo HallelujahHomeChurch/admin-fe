@@ -43,8 +43,8 @@ describe('LINE file downloads', () => {
     groupId: 'group',
     groupName: null,
     name: 'f.pdf',
-    collectionId: 'a'.repeat(32),
-    itemId: 'b'.repeat(32),
+    collectionId: 'team-folder_1',
+    itemId: 'Legacy-item_2',
     receivedAt: '2026-11-01T00:00:00Z',
     expiresAt: '2099-01-01T00:00:00Z',
     status: 'available' as const,
@@ -91,6 +91,7 @@ describe('LINE file downloads', () => {
     await expect(
       api.download({ ...file, itemId: null }, signal),
     ).rejects.toThrow('reference')
+    await expect(api.download({ ...file, itemId: '../escape' }, signal)).rejects.toThrow('reference')
     expect(fetcher).toHaveBeenCalledTimes(3)
   })
 })

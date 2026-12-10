@@ -136,8 +136,8 @@ export function createLineHarnessApi(options: {
     download: async (file: HarnessFile, signal: AbortSignal) => {
       if (
         file.status !== 'available' ||
-        !file.collectionId?.match(/^[0-9a-f]{32}$/i) ||
-        !file.itemId?.match(/^[0-9a-f]{32}$/i)
+        !file.collectionId?.match(/^[A-Za-z0-9_-]{1,255}$/) ||
+        !file.itemId?.match(/^[A-Za-z0-9_-]{1,255}$/)
       ) {
         throw new Error('Invalid file reference')
       }
