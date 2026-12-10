@@ -235,8 +235,12 @@ function readCreation(key: string): CollectionCreation | null {
     return null
   }
 }
+function awaitingGroupConfirmation(state: string) {
+  return state === 'draft' || state === 'preview'
+}
+
 function editableSetup(state: string) {
-  return ['bootstrap', 'draft', 'preview'].includes(state)
+  return state === 'bootstrap' || awaitingGroupConfirmation(state)
 }
 
 function mergeFolderChoices(existing: HarnessFolder[], page: HarnessFolderPage) {
@@ -447,7 +451,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   async function save() {
     await run(async () => {
       try {
-        setSetup(await api.configure(intent, {
+        const updated = await api.configure(intent, {
           sharing: !setup!.bookingOnly && sharing,
           expectedRevision: setup!.revision!,
           ...(!setup!.bookingOnly && sharing
@@ -458,7 +462,21 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   : {}),
               }
             : {}),
-        }))
+        })
+        setSetup(updated)
+        setupBindingScope.current = { bookingOnly: updated.bookingOnly }
+        setSharing(!updated.bookingOnly && Boolean(updated.sharing))
+        setCollection(updated.bookingOnly ? '' : updated.collectionId ?? '')
+        setReader(updated.bookingOnly ? null : updated.addReader ?? null)
+        if (updated.state === 'binding_required') {
+          setSetupGroupName(undefined)
+          setCollections([])
+          setReaders([])
+          setCurrentReaders(null)
+        }
+        if (awaitingGroupConfirmation(updated.state)) {
+          setStatus(updated.bookingOnly ? t.bookingBack : t.back)
+        }
       } catch (e) {
         if (setup?.bookingOnly || !sharing || !(e instanceof ApiError) || e.status !== 409) throw e
         setStatus(locale.startsWith('zh')
@@ -467,7 +485,6 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         setReload(n => n + 1)
         return
       }
-      setStatus(setup?.bookingOnly ? t.bookingBack : t.back)
     })
   }
   async function searchReaders(page = 1) {
@@ -603,9 +620,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           ) : (
             <>
               <p role="status">
-                {setup.state === 'active' ? t.active : ['unknown', 'announcing'].includes(setup.state)
-                  ? (locale.startsWith('zh') ? '啟用結果待核對，請重新整理' : 'Checking activation outcome; refresh for status')
-                  : setup.state === 'bootstrap' ? (locale.startsWith('zh') ? '設定草稿尚未儲存' : 'Setup has not been saved') : t.draft}
+                {setup.state === 'active' ? t.active : awaitingGroupConfirmation(setup.state) ? t.draft
+                  : setup.state === 'bootstrap' ? (locale.startsWith('zh') ? '設定草稿尚未儲存' : 'Setup has not been saved')
+                  : (locale.startsWith('zh') ? '啟用結果待核對，請重新整理' : 'Checking activation outcome; refresh for status')}
               </p>
               {editableSetup(setup.state) ? (
                 <>
@@ -774,8 +791,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   <Button
                     isDisabled={
                       busy ||
-                      (sharing && !collections.some(folder => folder.id === collection)) ||
-                      setup.state === 'unknown'
+                      (sharing && !collections.some(folder => folder.id === collection))
                     }
                     onPress={() => void save()}
                   >

@@ -952,3 +952,26 @@ it('ignores a revoked booking draft response after switching to a regular group 
   expect(screen.getByText(/私聊小哈/)).toBeVisible()
   expect(screen.queryByText(/預約官方帳號/)).toBeNull()
 })
+
+it.each([
+  ['binding_required', true, '先私聊本群的預約官方帳號'],
+  ['binding_required', false, '先私聊小哈'],
+  ['active', false, '群組已啟用'],
+  ['announcing', false, '啟用結果待核對'],
+  ['unknown', false, '啟用結果待核對'],
+  ['future_state', false, '啟用結果待核對'],
+  ['bootstrap', false, '設定草稿尚未儲存'],
+  ['preview', false, '已儲存草稿。回原 LINE 群組'],
+] as const)('uses the final returned %s state (bookingOnly=%s) after saving', async (state, bookingOnly, expected) => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
+    if (init.method === 'PUT') return Response.json({ id, state, bookingOnly })
+    return Response.json({ id, state: 'draft', sharing: false, revision: 1, bookingOnly })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '儲存設定草稿' }))
+  expect(await screen.findByText(text => text.startsWith(expected))).toBeVisible()
+  if (state !== 'preview') expect(screen.queryByText(text => text.startsWith('已儲存'))).toBeNull()
+  if (state === 'future_state') expect(screen.queryByText('等待群組確認')).toBeNull()
+})
