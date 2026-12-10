@@ -34,6 +34,9 @@ const copy = {
     bookingBack: '已儲存，請回原群組向預約官方帳號確認啟用。',
     membership: '請使用仍在此 LINE 群組內的綁定帳號。',
     draft: '等待群組確認',
+    unsaved: '目前變更尚未儲存。',
+    reviewSettings: '設定已變更。請核對最新設定後再儲存。',
+    reviewDestination: '設定或資料夾可用性已變更。請重新選擇資料夾並核對讀者後再儲存。',
     active: '群組已啟用',
     setup: '群組設定',
     continue: '繼續設定',
@@ -107,6 +110,9 @@ const copy = {
     bookingBack: 'Saved. Confirm activation with the booking Bot in the original group.',
     membership: 'Use a linked LINE account that is still in this group.',
     draft: 'Awaiting group confirmation',
+    unsaved: 'Your changes have not been saved.',
+    reviewSettings: 'The setup changed. Review the latest settings before saving again.',
+    reviewDestination: 'The setup or folder availability changed. Review the refreshed folder and readers before saving again.',
     active: 'Group active',
     setup: 'Group settings',
     continue: 'Continue setup',
@@ -275,7 +281,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     [setupError, setSetupError] = useState(''),
     [collectionError, setCollectionError] = useState(''),
     [loadingFolders, setLoadingFolders] = useState(false),
-    [notice, setNotice] = useState<'savedDraft' | 'changedDestination' | 'completed' | null>(null),
+    [notice, setNotice] = useState<'savedDraft' | 'changedSetup' | 'completed' | null>(null),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0)
   const [readerType, setReaderType] = useState<'user' | 'role'>('role'),
@@ -479,8 +485,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           setNotice('savedDraft')
         }
       } catch (e) {
-        if (setup?.bookingOnly || !sharing || !(e instanceof ApiError) || e.status !== 409) throw e
-        setNotice('changedDestination')
+        if (!(e instanceof ApiError) || e.status !== 409) throw e
+        setNotice('changedSetup')
         setReload(n => n + 1)
         return
       }
@@ -568,6 +574,13 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       setReload((x) => x + 1)
     })
   }
+  const unsaved = setup && editableSetup(setup.state) && !setup.bookingOnly && (
+    sharing !== Boolean(setup.sharing) || (sharing && (
+      collection !== (setup.collectionId ?? '') ||
+      reader?.id !== setup.addReader?.id ||
+      reader?.type !== setup.addReader?.type
+    ))
+  )
   return (
     <div className={`page-stack line-groups-page${setup && !setup.bookingOnly ? ' line-setup-workspace' : ''}`}>
       <Link to="/line-harness">{locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files'}</Link>
@@ -586,13 +599,11 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       {busy ? <p role="status">{t.loading}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {notice === 'completed' && <p role="status">{t.saved}</p>}
-      {notice === 'savedDraft' && setup?.id === intent && awaitingGroupConfirmation(setup.state) && (
+      {notice === 'savedDraft' && !unsaved && setup?.id === intent && awaitingGroupConfirmation(setup.state) && (
         <p role="status">{setup.bookingOnly ? t.bookingBack : t.back}</p>
       )}
-      {notice === 'changedDestination' && setup?.id === intent && editableSetup(setup.state) && (
-        <p role="status">{locale.startsWith('zh')
-          ? '設定或資料夾可用性已變更。請重新選擇資料夾並核對讀者後再儲存。'
-          : 'The setup or folder availability changed. Review the refreshed folder and readers before saving again.'}</p>
+      {notice === 'changedSetup' && setup?.id === intent && editableSetup(setup.state) && (
+        <p role="status">{sharing && !setup.bookingOnly ? t.reviewDestination : t.reviewSettings}</p>
       )}
       {setupError ? <p role="alert">{setupError}</p> : null}
       {collectionError ? <p role="alert">{collectionError}</p> : null}
@@ -627,7 +638,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           ) : (
             <>
               <p role="status">
-                {setup.state === 'active' ? t.active : awaitingGroupConfirmation(setup.state) ? t.draft
+                {unsaved ? t.unsaved : setup.state === 'active' ? t.active : awaitingGroupConfirmation(setup.state) ? t.draft
                   : setup.state === 'bootstrap' ? (locale.startsWith('zh') ? '設定草稿尚未儲存' : 'Setup has not been saved')
                   : (locale.startsWith('zh') ? '啟用結果待核對，請重新整理' : 'Checking activation outcome; refresh for status')}
               </p>

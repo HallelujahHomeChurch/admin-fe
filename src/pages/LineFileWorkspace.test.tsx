@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LineHarnessPage } from './LineHarnessPage'
@@ -325,3 +325,47 @@ it.each(['available', 'processing', 'failed'] as const)(
     expect(calls.filter(c => c.path === '/files/search').map(c => c.body)).toEqual([{ attentionOnly: true }])
   },
 )
+
+it.each(['retry', 'remove'] as const)('refreshes the mounted list once after an earlier %s completes', async action => {
+  let finish!: (response: Response) => void
+  let done = false
+  let reads = 0
+  server((path) => {
+    if (path.endsWith('/' + action)) return new Promise<Response>(resolve => { finish = resolve })
+    reads++
+    return Response.json({ files: done ? [] : [{ ...file, canRetry: action === 'retry', status: action === 'retry' ? 'failed' : 'available' }], hasMore: false })
+  })
+  render(page())
+  fireEvent.click(await screen.findByRole('button', { name: file.name }))
+  fireEvent.click(screen.getByRole('button', { name: action === 'retry' ? '重新處理' : '移出分享' }))
+  if (action === 'remove') fireEvent.click(screen.getByRole('button', { name: '確認移出分享' }))
+  await waitFor(() => expect(finish).toBeTypeOf('function'))
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
+  await waitFor(() => expect(reads).toBe(2))
+  expect(await screen.findByRole('button', { name: file.name })).toBeVisible()
+  done = true
+  finish(Response.json({ state: 'completed' }))
+  expect(await screen.findByText('沒有符合條件的檔案')).toBeVisible()
+  expect(reads).toBe(3)
+})
+
+it('leaves the new account list alone when the previous account finishes removal', async () => {
+  let finish!: (response: Response) => void
+  let reads = 0
+  server(path => {
+    if (path.endsWith('/remove')) return new Promise<Response>(resolve => { finish = resolve })
+    reads++
+    return Response.json({ files: [file], hasMore: false })
+  })
+  const view = render(page())
+  fireEvent.click(await screen.findByRole('button', { name: file.name }))
+  fireEvent.click(screen.getByRole('button', { name: '移出分享' }))
+  fireEvent.click(screen.getByRole('button', { name: '確認移出分享' }))
+  await waitFor(() => expect(finish).toBeTypeOf('function'))
+  actor = 'operator-B'
+  view.rerender(page())
+  await waitFor(() => expect(reads).toBe(2))
+  await act(async () => finish(Response.json({ state: 'completed' })))
+  expect(reads).toBe(2)
+  expect(screen.getByRole('button', { name: file.name })).toBeVisible()
+})

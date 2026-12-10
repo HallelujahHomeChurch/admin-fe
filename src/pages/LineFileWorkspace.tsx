@@ -36,6 +36,7 @@ const forbidden = (error: unknown) =>
   error instanceof ApiError && [401, 403].includes(error.status)
 const fileWrites = new Set<string>()
 const receiptEvent = 'hhc-line-file-receipt-change'
+type ReceiptChange = { storageKey: string; refreshFiles: boolean }
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
 function loadReceipt(key: string): HarnessFileReceipt | null {
@@ -167,6 +168,8 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
     ? [...folders, { id: folder, name }]
     : folders
   function reload() {
+    setFolderBusy(true)
+    setFolders([])
     setDenied(false)
     setRevision((n) => n + 1)
   }
@@ -407,11 +410,13 @@ function FileList({
   )
   const storageKey = `hhc-line-file-action:${actor}`
   const [receipt, setReceipt] = useState(() => loadReceipt(storageKey))
-  const [writing, setWriting] = useState(false)
+  const [writing, setWriting] = useState(() => fileWrites.has(storageKey))
   const [notice, setNotice] = useState('')
   useEffect(() => {
     function syncReceipt(event: Event) {
-      if ((event as CustomEvent<string>).detail !== storageKey) return
+      const change = (event as CustomEvent<ReceiptChange>).detail
+      if (change.storageKey !== storageKey) return
+      if (change.refreshFiles) setRevision(n => n + 1)
       setReceipt(loadReceipt(storageKey))
       setWriting(fileWrites.has(storageKey))
     }
@@ -486,6 +491,7 @@ function FileList({
       (previous && previous.operationId !== op.operationId)
     )
       return
+    let refreshFiles = false
     fileWrites.add(storageKey)
     setNotice('')
     setWriting(true)
@@ -503,7 +509,7 @@ function FileList({
       sessionStorage.removeItem(storageKey)
       setReceipt(null)
       setNotice(t.sent)
-      setRevision((n) => n + 1)
+      refreshFiles = true
     } catch (e) {
       if (forbidden(e)) {
         onDeny()
@@ -516,13 +522,13 @@ function FileList({
         sessionStorage.removeItem(storageKey)
         setReceipt(null)
         setNotice(t.conflict)
-        setRevision((n) => n + 1)
+        refreshFiles = true
       } else setNotice(t.uncertain)
     } finally {
       fileWrites.delete(storageKey)
       setWriting(false)
       window.dispatchEvent(
-        new CustomEvent(receiptEvent, { detail: storageKey }),
+        new CustomEvent<ReceiptChange>(receiptEvent, { detail: { storageKey, refreshFiles } }),
       )
     }
   }
