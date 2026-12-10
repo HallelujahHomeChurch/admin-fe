@@ -44,6 +44,7 @@ const copy = {
     share: '分享媒體到 Presenter',
     dataset: '同步資料夾',
     chooseFolder: '選擇資料夾',
+    originalFolderUnavailable: '無法核對原資料夾',
     chooseReader: '選擇對象',
     save: '儲存設定草稿',
     back: '已儲存草稿。回原 LINE 群組點原訊息的「查看最新設定」，核對後按「確認並公告」。也可回原群組 @小哈 設定。',
@@ -116,6 +117,7 @@ const copy = {
     share: 'Share media with Presenter',
     dataset: 'Sync folder',
     chooseFolder: 'Choose a folder',
+    originalFolderUnavailable: 'The original folder could not be verified.',
     chooseReader: 'Choose a reader',
     save: 'Save setup draft',
     back: 'Draft saved. Return to the original LINE message, select 查看最新設定, review the audience and confirm the announcement. You can also mention the Bot with 設定.',
@@ -266,6 +268,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     [error, setError] = useState(''),
     [setupError, setSetupError] = useState(''),
     [collectionError, setCollectionError] = useState(''),
+    [loadingFolders, setLoadingFolders] = useState(false),
     [status, setStatus] = useState(''),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0)
@@ -325,6 +328,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     setSetupGroupName(undefined)
     setGroupCursor('')
     setCollectionError('')
+    setLoadingFolders(false)
     setPreview((current) => (current?.attempted ? current : null))
     setSetup(null)
     setCollections([])
@@ -378,7 +382,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   cursor: undefined,
                 }))
               : null
-          loadFolders?.then((c) => {
+          if (!loadFolders) return
+          setLoadingFolders(true)
+          loadFolders.then((c) => {
               if (!current || denied) return
               setCollections(mergeFolderChoices([], c))
               setCursor(c.cursor ?? '')
@@ -390,6 +396,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                 denied = true
                 failed(e)
               } else setCollectionError(t.collectionsUnavailable)
+            })
+            .finally(() => {
+              if (current && !denied) setLoadingFolders(false)
             })
         })
         .catch((e) => {
@@ -771,7 +780,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           <h3>{locale.startsWith('zh') ? '設定摘要' : 'Setup summary'}</h3>
           <dl>
             <dt>{t.groups}</dt><dd>{setupGroupName ?? groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
-            {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{collections.find(c => c.id === collection)?.name ?? t.chooseFolder}</dd>
+            {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{collections.find(c => c.id === collection)?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
               <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{collection && collection === setup.collectionId
                 ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : (locale.startsWith('zh') ? '儲存草稿後核對' : 'Review after saving the draft')}</dd>
               <dt>{t.reader}</dt><dd>{reader?.label || (locale.startsWith('zh') ? '未新增' : 'None added')}</dd></>}

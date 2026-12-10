@@ -856,3 +856,30 @@ it.each(['active', 'announcing', 'unknown', 'binding_required'])(
     expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
   },
 )
+
+it.each([
+  [false, '先私聊小哈傳送「綁定」，連結你的網站帳號後重新整理。'],
+  [true, '先私聊本群的預約官方帳號，傳送「綁定」後重新整理。'],
+] as const)('uses the correct bot from the minimal unbound response (bookingOnly=%s)', async (bookingOnly, instruction) => {
+  const requests: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    requests.push(url)
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    return Response.json({ id, state: 'binding_required', bookingOnly, expiresAt: '2099-01-01T00:00:00Z' })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  expect(await screen.findByText(instruction)).toBeVisible()
+  expect(screen.queryByText('設定摘要')).toBeNull()
+  expect(requests.some(url => !url.endsWith('/groups') && !url.endsWith('/setups/' + id))).toBe(false)
+})
+
+it.each(['active', 'announcing', 'unknown'])('explains a missing original folder in a %s summary', async state => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
+    return Response.json({ id, state, sharing: true, collectionId: 'missing' })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  expect(await screen.findByText('無法核對原資料夾')).toBeVisible()
+  expect(screen.queryByText('選擇資料夾')).toBeNull()
+})

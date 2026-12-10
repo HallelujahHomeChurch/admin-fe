@@ -629,7 +629,7 @@ function FileList({
               <thead>
                 <tr>
                   {[t.name, t.source, t.received, t.status].map((label) => (
-                    <th key={label} scope="col">
+                    <th key={label} scope="col" data-sort-excluded="line-file-cursor-order">
                       {label}
                     </th>
                   ))}
@@ -639,7 +639,7 @@ function FileList({
                 {rows.map((file) => (
                   <Fragment key={file.id}>
                     <tr>
-                      <th scope="row">
+                      <th scope="row" data-sort-excluded="detail">
                         <button
                           type="button"
                           aria-expanded={detail === file.id}
