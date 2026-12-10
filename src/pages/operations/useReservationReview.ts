@@ -22,7 +22,7 @@ export function useReservationReview(onUpdated: UpdateReservation) {
     const { id, version } = item
     if (!canReview(item) || inFlight.current.has(id)) return
     if (decision !== 'reload' && (states[id] === 'stale' || states[id] === 'reloadFailed')) return
-    if (decision === 'approve' && (item.hasConflict || reviewExpired(item, Date.now()))) return
+    if (decision === 'approve' && (states[id] === 'conflict' || item.hasConflict || reviewExpired(item, Date.now()))) return
     if (decision === 'resolve-return' && (item.vehicleReturn?.condition !== 'issue' || item.vehicleReturn.resolvedAt)) return
     if (decision === 'release-return' && (!item.vehicleReturn || item.vehicleReturn.releasedAt || Date.parse(item.endsAt) <= Date.now())) return
     inFlight.current.add(id)

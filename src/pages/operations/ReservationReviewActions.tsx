@@ -24,11 +24,11 @@ export function ReservationReviewActions({ item, controls, now }: {
   return <>
     <div className="operations-reservation-actions">
       {awaitsReview(item) && <>
-        <Button size="sm" isDisabled={blocked || item.hasConflict || reviewExpired(item, now)} aria-label={`${approve} ${item.purpose}`} onPress={() => void controls.run(item, 'approve')}>{approve}</Button>
+        <Button size="sm" isDisabled={blocked || state === 'conflict' || item.hasConflict || reviewExpired(item, now)} aria-label={`${approve} ${item.purpose}`} onPress={() => void controls.run(item, 'approve')}>{approve}</Button>
         <Button size="sm" variant="outline" isDisabled={blocked} aria-label={`${reject} ${item.purpose}`} onPress={() => void controls.run(item, 'reject')}>{reject}</Button>
       </>}
       {item.status === 'approved' && !item.vehicleReturn && <Button size="sm" variant="outline" isDisabled={blocked} aria-label={`${labels.cancel} ${item.purpose}`} onPress={() => void controls.run(item, 'cancel')}>{labels.cancel}</Button>}
     </div>
-    <OperationNotice state={state} onReload={() => void controls.run(item, 'reload')} />
+    <OperationNotice reloadConflict state={state} onReload={() => void controls.run(item, 'reload')} />
   </>
 }

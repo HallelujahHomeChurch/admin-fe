@@ -10,6 +10,7 @@ import { reviewCopy } from './reservation-review-copy'
 import { queueLabels, reviewExpired } from './reservation-queue'
 import { reservationListPath } from './resource-routes'
 import { ResourceBackLink } from './ResourceBackLink'
+import { ReservationConflict } from './ReservationConflict'
 import { ReservationInterval } from './ReservationInterval'
 import { ReservationReviewActions } from './ReservationReviewActions'
 import { useReservationReview, type ReviewControls } from './useReservationReview'
@@ -28,7 +29,7 @@ export function ReservationDetailPage() {
   })
   return reservationId ? <section className="page-stack operations-editor">
     <header className="editor-page-header">
-      <ResourceBackLink to={reservationListPath + location.search} fromList={Boolean(location.state?.fromReservationList)} />
+      <ResourceBackLink to={reservationListPath + location.search} fromList={Boolean(location.state?.fromReservationList || location.state?.fromResourceSchedule)} />
       <h1>{reservationLabels[locale].details}</h1>
     </header>
     <div className="reservation-inspect-panel"><ReservationDetail key={JSON.stringify([profile?.id, reservationId])} id={reservationId} refreshGeneration={refreshGeneration} controls={controls} /></div>
@@ -39,7 +40,7 @@ export function ReservationDetail({ id, controls, directory, refreshGeneration =
   id: string
   controls: ReviewControls
   refreshGeneration?: number
-  directory?: { resources: OperationsResource[]; users: Record<string, MembershipDirectoryUser> }
+  directory?: { resources: OperationsResource[]; reservations: ResourceReservation[]; users: Record<string, MembershipDirectoryUser> }
 }) {
   const { api, operationsApi } = useAuth()
   const { locale, messages } = useLocale()
@@ -80,24 +81,32 @@ export function ReservationDetail({ id, controls, directory, refreshGeneration =
   const selectedResource = directory?.resources.find(option => option.id === detail.resourceId) ?? resource
   const requester = directory?.users[detail.requesterUserId] ?? user
   const zone = selectedResource?.timezone || 'UTC'
-  const formatTime = (value: string) => new Date(value).toLocaleString(locale, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' })
+  const formatTime = (value: string) => new Date(value).toLocaleString(locale, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' })
   const expired = reviewExpired(detail, now)
+  const copy = reviewCopy[locale]
   const queue = queueLabels[locale]
   const status = expired
     ? detail.pendingReschedule ? labels.statuses[detail.status] + ' · ' + queue.changeExpired : queue.expired
     : labels.statuses[detail.status]
   return <>
+    <header className="reservation-record-heading"><small>{detail.id}</small><h3>{detail.purpose}</h3>
+      {detail.pendingReschedule && <span>{copy.changes}</span>}
+    </header>
     <dl className="reservation-facts">
       <div><dt>{labels.resource}</dt><dd>{selectedResource?.name ?? detail.resourceName ?? detail.resourceId}</dd></div>
       <div><dt>{labels.requester}</dt><dd>{displayAccountName(requester, requester?.email || detail.requesterUserId)}</dd></div>
-      <div><dt>{labels.purpose}</dt><dd>{detail.purpose}</dd></div>
-      <div><dt>{labels.time}</dt><dd><ReservationInterval item={detail} zone={zone} /></dd></div>
-      <div><dt>{labels.status}</dt><dd>{status}{detail.hasConflict && <> · {reviewCopy[locale].conflict}</>}</dd></div>
+      <div><dt>{labels.status}</dt><dd>{status}</dd></div>
       {!hasDirectory && <>
         <div><dt>{labels.created}</dt><dd>{formatTime(detail.createdAt)}</dd></div>
         <div><dt>{labels.updated}</dt><dd>{formatTime(detail.updatedAt)}</dd></div>
       </>}
     </dl>
+    <section className="reservation-detail-period" aria-label={labels.time}>
+      {detail.status === 'requested' && <div className="reservation-current-empty"><strong>{copy.effective}</strong><p>{copy.noEffective}</p></div>}
+      {!detail.pendingReschedule && <strong>{detail.status === 'requested' ? copy.requested : detail.status === 'approved' ? copy.effective : labels.time}</strong>}
+      <ReservationInterval item={detail} zone={zone} />
+    </section>
+    {detail.hasConflict && <ReservationConflict key={JSON.stringify([detail.id, detail.version])} item={detail} zone={zone} bookings={directory?.reservations} refreshGeneration={refreshGeneration} />}
     <VehicleReturnDetail reservation={detail} controls={controls} />
     <ReservationReviewActions item={detail} controls={controls} now={now} />
   </>
