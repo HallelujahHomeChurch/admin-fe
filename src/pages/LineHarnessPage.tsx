@@ -231,6 +231,10 @@ function readCreation(key: string): CollectionCreation | null {
     return null
   }
 }
+function editableSetup(state: string) {
+  return ['bootstrap', 'draft', 'preview'].includes(state)
+}
+
 function mergeFolderChoices(existing: HarnessFolder[], page: HarnessFolderPage) {
   const choices = new Map(existing.map(folder => [folder.id, folder]))
   for (const folder of page.collections) choices.set(folder.id, folder)
@@ -324,6 +328,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     setPreview((current) => (current?.attempted ? current : null))
     setSetup(null)
     setCollections([])
+    setCursor('')
+    setHasMore(false)
     setGroups([])
     setCurrentReaders(null)
     setReaders([])
@@ -362,10 +368,17 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
               if (current && !denied && authorityFailure(e)) { denied = true; failed(e) }
             })
           }
-          if (s.bookingOnly) return
-          api
-            .collections('', intent)
-            .then((c) => {
+          if (s.bookingOnly || s.state === 'binding_required') return
+          const loadFolders = editableSetup(s.state)
+            ? api.collections('', intent)
+            : s.sharing && s.collectionId
+              ? api.collectionById(s.collectionId).then(folder => ({
+                  collections: folder ? [folder] : [],
+                  hasMore: false,
+                  cursor: undefined,
+                }))
+              : null
+          loadFolders?.then((c) => {
               if (!current || denied) return
               setCollections(mergeFolderChoices([], c))
               setCursor(c.cursor ?? '')
@@ -575,7 +588,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   ? (locale.startsWith('zh') ? '啟用結果待核對，請重新整理' : 'Checking activation outcome; refresh for status')
                   : setup.state === 'bootstrap' ? (locale.startsWith('zh') ? '設定草稿尚未儲存' : 'Setup has not been saved') : t.draft}
               </p>
-              {!['active', 'unknown', 'announcing'].includes(setup.state) ? (
+              {editableSetup(setup.state) ? (
                 <>
                   {!setup.bookingOnly && <Switch
                     label={t.share}

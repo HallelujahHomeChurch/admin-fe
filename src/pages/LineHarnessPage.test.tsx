@@ -830,3 +830,29 @@ it('allows creating another destination when selected collection metadata is mis
   expect(screen.getByRole('button',{name:'儲存設定草稿'})).toBeDisabled()
   expect(screen.getByRole('textbox',{name:'資料夾名稱'})).toBeEnabled()
 })
+
+it.each(['active', 'announcing', 'unknown', 'binding_required'])(
+  'keeps the group visible and avoids editable folder discovery for %s',
+  async state => {
+    const requests: unknown[] = []
+    const group = { id, display_name: '既有群組', state: 'active', revision: '1', source_count: 1, failed_count: 0 }
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('/groups') || url.endsWith('/groups/search'))
+        return Response.json({ groups: [group] })
+      if (url.endsWith('/collections/search')) {
+        const body = JSON.parse(String(init.body))
+        requests.push(body)
+        return body.collectionId === 'saved'
+          ? Response.json({ collections: [{ id: 'saved', name: '已啟用資料夾' }], hasMore: false })
+          : new Response('', { status: 403 })
+      }
+      return Response.json({ id, groupId: id, state, sharing: true, collectionId: 'saved', revision: 1 })
+    })
+    render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+    if (state === 'binding_required') await screen.findByText(/私聊小哈/)
+    else await screen.findByText('已啟用資料夾')
+    expect(requests).toEqual(state === 'binding_required' ? [] : [{ collectionId: 'saved' }])
+    expect(screen.getAllByText('既有群組').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
+  },
+)

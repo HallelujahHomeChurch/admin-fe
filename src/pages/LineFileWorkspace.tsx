@@ -163,6 +163,9 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
     folders.find((f) => f.id === folder)?.name,
     deny,
   )
+  const folderChoices = folder && name && !folders.some(f => f.id === folder)
+    ? [...folders, { id: folder, name }]
+    : folders
   function reload() {
     setDenied(false)
     setRevision((n) => n + 1)
@@ -180,13 +183,13 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
       <div className="line-file-workspace">
         <nav className="line-file-rail" aria-label={t.folders}>
           <h2>{t.folders}</h2>
-          {!denied && folders.length > 0 && (
+          {!denied && folderChoices.length > 0 && (
             <div className="line-file-mobile-folder">
               <Select
                 label={t.folders}
                 selectedKey={inbox ? 'inbox' : (folder ?? undefined)}
                 items={[
-                  ...folders.map((f) => ({ id: f.id, label: f.name })),
+                  ...folderChoices.map((f) => ({ id: f.id, label: f.name })),
                   { id: 'inbox', label: t.inbox },
                 ]}
                 onSelectionChange={(key) => {

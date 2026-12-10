@@ -287,3 +287,20 @@ it('resolves an off-page historical destination before offering removal and name
   ).toHaveTextContent('先前主日投影')
   expect(scopeBodies).toEqual([{ collectionId: destination }])
 })
+
+it('includes the resolved deep-linked folder in the mobile picker before paging to it', async () => {
+  const target = 'second'
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/collections/search')) {
+      const body = JSON.parse(String(init.body))
+      return body.collectionId === target
+        ? Response.json({ collections: [{ id: target, name: '第二頁資料夾' }], hasMore: false })
+        : Response.json({ collections: [{ id: folder, name: '首頁資料夾' }], hasMore: true, cursor: 'next' })
+    }
+    return Response.json({ files: [], groups: [], hasMore: false })
+  })
+  render(page('/line-harness?folder=second'))
+  await screen.findByRole('heading', { name: '第二頁資料夾' })
+  const option = screen.getByRole('option', { name: '第二頁資料夾', hidden: true }) as HTMLOptionElement
+  expect(option.selected).toBe(true)
+})
