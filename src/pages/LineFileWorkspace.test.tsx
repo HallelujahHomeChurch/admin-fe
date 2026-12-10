@@ -8,7 +8,7 @@ const source = '12345678-1234-4134-8123-123456789abc'
 const group = '11111111-1111-4111-8111-111111111111'
 const folder = 'a'.repeat(32)
 const token = () => 'synthetic'
-const refresh = async () => null
+const refresh = async () => 'refreshed-synthetic'
 let actor = 'operator-A'
 vi.mock('../auth/auth-context', () => ({
   useAuth: () => ({
@@ -159,4 +159,22 @@ it('discards late file responses after an account change and never presents prev
   await screen.findByRole('alert')
   finish(Response.json({ files: [file], hasMore: false }))
   expect(screen.queryByText(file.name)).not.toBeInTheDocument()
+})
+
+it('never retries an old account mutation on a late 401 after an account switch', async () => {
+  let finish!: (r: Response) => void
+  const calls = server(path => {
+    if (path.endsWith('/retry')) return new Promise(resolve => { finish = resolve })
+    return Response.json({files:[{...file,status:'failed',canRetry:true,canRemove:false}],hasMore:false})
+  })
+  const view = render(page('/line-harness?inbox=1'))
+  fireEvent.click(await screen.findByText(file.name, {}, { timeout: 10000 }))
+  fireEvent.click(screen.getByRole('button', { name:'重新處理' }))
+  await waitFor(() => expect(finish).toBeTypeOf('function'))
+  actor = 'operator-B'
+  view.rerender(page('/line-harness?inbox=1'))
+  finish(new Response(null,{status:401}))
+  await screen.findByText(file.name, {}, { timeout: 10000 })
+  expect(calls.filter(c=>c.path.endsWith('/retry'))).toHaveLength(1)
+  expect(screen.queryByRole('button',{name:'核對上次操作'})).toBeNull()
 })

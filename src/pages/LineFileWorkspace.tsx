@@ -14,9 +14,9 @@ import {
   useState,
 } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useAuth } from '../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../components/patterns'
 import { ApiError } from '../lib/api'
+import { useLineHarnessApi } from '../lib/use-line-harness-api'
 import {
   createLineHarnessApi,
   type HarnessFile,
@@ -55,18 +55,10 @@ function loadReceipt(key: string): HarnessFileReceipt | null {
 }
 
 export function LineFileWorkspace({ actor }: { actor: string }) {
-  const auth = useAuth()
   const { locale } = useLocale()
   const t = locale.startsWith('zh') ? fileCopy.zh : fileCopy.en
   const [params, setParams] = useSearchParams()
-  const api = useMemo(
-    () =>
-      createLineHarnessApi({
-        getAccessToken: auth.getAccessToken,
-        refreshAccessToken: auth.refreshAccessToken,
-      }),
-    [auth.getAccessToken, auth.refreshAccessToken],
-  )
+  const api = useLineHarnessApi()
   const [folders, setFolders] = useState<Folder[]>([])
   const [folderCursor, setFolderCursor] = useState('')
   const [folderBusy, setFolderBusy] = useState(true)

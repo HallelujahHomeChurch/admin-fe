@@ -7,12 +7,12 @@ import {
   Switch,
   TextField,
 } from '@hallelujahhomechurch/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { ApiError } from '../lib/api'
+import { useLineHarnessApi } from '../lib/use-line-harness-api'
 import {
-  createLineHarnessApi,
   type HarnessGroup,
   type HarnessPreview,
   type HarnessSetup,
@@ -236,14 +236,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   const t = locale.startsWith('zh') ? copy.zh : copy.en
   const recoveryKey = `hhc-line-harness-confirm:${auth.profile?.id}`
   const creationKey = `hhc-line-harness-create:${auth.profile?.id}`
-  const api = useMemo(
-    () =>
-      createLineHarnessApi({
-        getAccessToken: auth.getAccessToken,
-        refreshAccessToken: auth.refreshAccessToken,
-      }),
-    [auth.getAccessToken, auth.refreshAccessToken],
-  )
+  const api = useLineHarnessApi()
   const [groups, setGroups] = useState<HarnessGroup[]>([]),
     [setup, setSetup] = useState<HarnessSetup | null>(null),
     [collections, setCollections] = useState<{ id: string; name: string }[]>(
@@ -281,13 +274,10 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     }[]
   } | null>(null)
   const creation = useRef<CollectionCreation | null>(readCreation(creationKey))
-  useEffect(() => {
-    try {
-      if (!preview?.attempted) sessionStorage.removeItem(recoveryKey)
-    } catch {
-      /* A retained receipt can only retry the same operation. */
-    }
-  }, [preview, recoveryKey])
+  function clearConfirmation() {
+    try { sessionStorage.removeItem(recoveryKey) } catch { /* Recovery can safely repeat the same operation. */ }
+    setPreview(null)
+  }
 
   function failed(e: unknown) {
     if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
@@ -487,10 +477,10 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         await api.confirm(preview.id, preview.token)
       } catch (e) {
         if (e instanceof ApiError && [401, 403, 409].includes(e.status))
-          setPreview(null)
+          clearConfirmation()
         throw e
       }
-      setPreview(null)
+      clearConfirmation()
       setStatus(t.saved)
       setReload((x) => x + 1)
     })
