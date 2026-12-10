@@ -231,57 +231,51 @@ function FolderSource({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
-  const mounted = useRef(false)
+  const scope = useRef<symbol | null>(null)
   useEffect(() => {
-    let current = true
-    mounted.current = true
+    const current = Symbol()
+    scope.current = current
     setSource(null)
     setReaders(null)
     setError(false)
-    async function lookup() {
-      let cursor = ''
-      while (current) {
-        const page = await api.groups(cursor)
-        if (!current) return
-        const match = page.groups.find(
-          (g) =>
-            g.collection_id === folder &&
-            !g.bookingOnly &&
-            g.state !== 'deleted',
-        )
-        if (match) {
-          setSource(match)
-          return
-        }
-        const next = page.groups.at(-1)?.id
-        if (page.groups.length < 100 || !next || cursor === next) return
-        cursor = next
-      }
-    }
-    void lookup().catch((e) => {
-      if (!current) return
-      if (forbidden(e)) onDeny()
-      else setError(true)
-    })
+    setBusy(false)
+    void api
+      .groups({ collectionId: folder })
+      .then((page) => {
+        if (scope.current === current)
+          setSource(
+            page.groups.find(
+              (g) =>
+                g.collection_id === folder &&
+                !g.bookingOnly &&
+                g.state !== 'deleted',
+            ) ?? null,
+          )
+      })
+      .catch((e) => {
+        if (scope.current !== current) return
+        if (forbidden(e)) onDeny()
+        else setError(true)
+      })
     return () => {
-      current = false
-      mounted.current = false
+      scope.current = null
     }
   }, [api, folder, revision, onDeny])
   async function showReaders() {
-    if (!source) return
+    const current = scope.current
+    if (!source || !current) return
     setBusy(true)
     setError(false)
     try {
       const page = await api.readers(source.id)
-      if (mounted.current)
+      if (scope.current === current)
         setReaders(page.readers.map((r) => r.label || r.subjectId))
     } catch (e) {
-      if (!mounted.current) return
+      if (scope.current !== current) return
       if (forbidden(e)) onDeny()
       else setError(true)
     } finally {
-      if (mounted.current) setBusy(false)
+      if (scope.current === current) setBusy(false)
     }
   }
   return (

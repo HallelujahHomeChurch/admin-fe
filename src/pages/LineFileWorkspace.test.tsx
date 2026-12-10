@@ -58,7 +58,7 @@ function server(
         collections: [{ id: folder, name: '主日投影' }],
         hasMore: false,
       })
-    if (path === '/groups') return Response.json({ groups: [] })
+    if (path === '/groups/search') return Response.json({ groups: [], hasMore: false })
     return handle(path, body)
   })
   return calls
@@ -177,4 +177,33 @@ it('never retries an old account mutation on a late 401 after an account switch'
   await screen.findByText(file.name, {}, { timeout: 10000 })
   expect(calls.filter(c=>c.path.endsWith('/retry'))).toHaveLength(1)
   expect(screen.queryByRole('button',{name:'核對上次操作'})).toBeNull()
+})
+
+it('looks up the selected collection directly and ignores stale folder reader responses', async () => {
+  const nextFolder = 'c'.repeat(32)
+  const nextGroup = '22222222-2222-4222-8222-222222222222'
+  const lookups:unknown[]=[]
+  let firstReaders!: (res: Response)=>void
+  vi.stubGlobal('fetch',vi.fn(async (url:string, init:RequestInit) => {
+    const body=JSON.parse(String(init.body??'{}'))
+    if(url.endsWith('/collections/search'))return Response.json({hasMore:false,collections:[{id:folder,name:'第一資料夾'},{id:nextFolder,name:'第二資料夾'}]})
+    if(url.endsWith('/groups/search')) {
+      lookups.push(body)
+      return Response.json({hasMore:false,groups:[{id:body.collectionId===folder?group:nextGroup,collection_id:body.collectionId,state:'active',display_name:body.collectionId===folder?'第一來源':'第二來源'}]})
+    }
+    if(url.endsWith('/files/search'))return Response.json({hasMore:false,files:[]})
+    if(url.endsWith(`/${group}/readers`))return new Promise(resolve=>{ firstReaders=resolve })
+    if(url.endsWith(`/${nextGroup}/readers`))return Response.json({readers:[{label:'第二群讀者'}]})
+    throw Error('Unexpected request')
+  }))
+  render(page())
+  fireEvent.click(await screen.findByRole('button',{name:'查看資料夾讀者'}))
+  await waitFor(()=>expect(firstReaders).toBeTypeOf('function'))
+  fireEvent.click(screen.getByRole('button',{name:'第二資料夾'}))
+  await screen.findByText(/來源群組 · 第二來源/)
+  firstReaders(Response.json({readers:[{label:'第一群讀者'}]}))
+  fireEvent.click(screen.getByRole('button',{name:'查看資料夾讀者'}))
+  await screen.findByText('第二群讀者')
+  expect(screen.queryByText('第一群讀者')).toBeNull()
+  expect(lookups).toEqual([{collectionId:folder},{collectionId:nextFolder}])
 })

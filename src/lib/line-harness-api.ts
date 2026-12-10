@@ -51,6 +51,7 @@ export type HarnessSetup = {
   groupId?: string
 }
 export type HarnessGroup = {
+  pendingSetup?: boolean
   bookingOnly?: boolean
   id: string
   display_name?: string
@@ -225,12 +226,19 @@ export function createLineHarnessApi(options: {
         'POST',
         { aclId, expectedRevision },
       ),
-    groups: (cursor = '') =>
-      cursor
-        ? request<{ groups: HarnessGroup[] }>('/groups/search', 'POST', {
-            cursor,
-          })
-        : request<{ groups: HarnessGroup[] }>('/groups'),
+    groups: (
+      filters: {
+        cursor?: string
+        groupId?: string
+        collectionId?: string
+        pendingOnly?: boolean
+      } = {},
+    ) => {
+      type Page = { groups: HarnessGroup[]; cursor?: string; hasMore?: boolean }
+      return Object.keys(filters).length
+        ? request<Page>('/groups/search', 'POST', filters)
+        : request<Page>('/groups')
+    },
     startSetup: (group: string) =>
       request<HarnessSetup>(`/groups/${id(group)}/setup`, 'POST', {}),
     setup: (intent: string) => request<HarnessSetup>(`/setups/${id(intent)}`),

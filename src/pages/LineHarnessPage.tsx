@@ -82,7 +82,7 @@ const copy = {
     changed: '資格、設定或期限已變更。請回原群組重新發起並預覽。',
     forbidden: '目前帳號不能管理此申請。請使用同一位已綁定的網站全域管理員。',
     sources: '有效資料',
-    failures: '保存失敗',
+    failures: '來源保存失敗',
     states: {
       pending: '等待群組確認',
       active: '收錄中',
@@ -160,7 +160,7 @@ const copy = {
     forbidden:
       'Use the same linked, current Website global Admin to manage this request.',
     sources: 'Valid sources',
-    failures: 'Save failures',
+    failures: 'Source save failures',
     states: {
       pending: 'Awaiting group confirmation',
       active: 'Collecting',
@@ -182,7 +182,7 @@ export function LineHarnessPage() {
   if (!intent && !recoveringGroupAction && location.pathname === '/line-harness' && view !== 'groups' && view !== 'pending') {
     return <LineFileWorkspace key={auth.profile?.id} actor={auth.profile?.id ?? ''} />
   }
-  return <HarnessPanel pendingOnly={view === 'pending'} groupId={params.get('group')} key={`${auth.profile?.id}:${intent}`} intent={intent} />
+  return <HarnessPanel pendingOnly={view === 'pending'} groupId={params.get('group')} key={JSON.stringify([auth.profile?.id,intent,view,params.get('group')])} intent={intent} />
 }
 type Confirmation = HarnessPreview & { attempted?: boolean }
 function readConfirmation(key: string): Confirmation | null {
@@ -263,7 +263,10 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     [readerPage, setReaderPage] = useState(1),
     [moreReaders, setMoreReaders] = useState(false)
   const [showAccess, setShowAccess] = useState(true)
-  const [moreGroups, setMoreGroups] = useState(false)
+  const [groupCursor, setGroupCursor] = useState('')
+  const groupFilters = { ...(pendingOnly ? { pendingOnly: true } : {}), ...(groupId ? { groupId } : {}) }
+  const [setupGroupName, setSetupGroupName] = useState<string>()
+
   const [currentReaders, setCurrentReaders] = useState<{
     group: string
     readers: {
@@ -306,6 +309,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     setBusy(true)
     setError('')
     setSetupError('')
+    setSetupGroupName(undefined)
+    setGroupCursor('')
     setCollectionError('')
     setPreview((current) => (current?.attempted ? current : null))
     setSetup(null)
@@ -318,11 +323,11 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     const authorityFailure = (e: unknown) =>
       e instanceof ApiError && [401, 403].includes(e.status)
     api
-      .groups()
+      .groups(groupFilters)
       .then((g) => {
         if (!current || denied) return
         setGroups(g.groups)
-        setMoreGroups(g.groups.length === 100)
+        setGroupCursor(g.hasMore ? g.cursor ?? '' : '')
       })
       .catch((e) => {
         if (!current) return
@@ -341,6 +346,13 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           setSharing(!s.bookingOnly && Boolean(s.sharing))
           setCollection(s.bookingOnly ? '' : s.collectionId ?? '')
           setReader(s.bookingOnly ? null : s.addReader ?? null)
+          if (s.groupId) {
+            api.groups({ groupId: s.groupId }).then(page => {
+              if (current && !denied) setSetupGroupName(page.groups.find(g => g.id === s.groupId)?.display_name)
+            }).catch(e => {
+              if (current && !denied && authorityFailure(e)) { denied = true; failed(e) }
+            })
+          }
           if (s.bookingOnly) return
           api
             .collections()
@@ -371,7 +383,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     }
     // Unsubmitted approvals are discarded on account/flow changes. Submitted receipts remain actor-scoped for recovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, intent, reload])
+  }, [api, intent, reload, pendingOnly, groupId])
   async function run(action: () => Promise<void>) {
     setBusy(true)
     setError('')
@@ -528,7 +540,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
             {t.list}
           </Button>
           <h2>
-            {groups.find((g) => g.id === setup.groupId)?.display_name ??
+            {setupGroupName ?? groups.find((g) => g.id === setup.groupId)?.display_name ??
               t.setup}
           </h2>
           {setup.state === 'binding_required' ? (
@@ -725,7 +737,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         {!setup.bookingOnly && setup.state !== 'binding_required' && <Card className="line-setup-summary line-group-panel">
           <h3>{locale.startsWith('zh') ? '設定摘要' : 'Setup summary'}</h3>
           <dl>
-            <dt>{t.groups}</dt><dd>{groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
+            <dt>{t.groups}</dt><dd>{setupGroupName ?? groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
             {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{collections.find(c => c.id === collection)?.name ?? t.chooseFolder}</dd>
               <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{collection && collection === setup.collectionId
                 ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : (locale.startsWith('zh') ? '儲存草稿後核對' : 'Review after saving the draft')}</dd>
@@ -769,16 +781,17 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         <section className="line-group-list" aria-label={t.groups}>
           <h2>{t.groups}</h2>
           {pendingOnly && <p>{locale.startsWith('zh') ? '待群組確認的設定' : 'Setups awaiting group confirmation'}</p>}
-          {!busy && !groups.some(g => (!pendingOnly || g.state === 'pending') && (!groupId || g.id === groupId)) ? <p>{t.empty}</p> : null}
-          {groups.filter((g) => (!pendingOnly || g.state === 'pending') && (!groupId || g.id === groupId)).map((g) => (
+          {!busy && !groups.length ? <p>{pendingOnly ? (locale.startsWith('zh') ? '目前沒有待完成設定' : 'No setups awaiting review') : t.empty}</p> : null}
+          {groups.map((g) => (
             <Card key={g.id} className="line-group-panel">
               <h3>{g.display_name ?? t.title}</h3>
               <p>
                 {t.states[g.state as keyof typeof t.states] ?? g.state}
                 {!g.bookingOnly && <> · {t.sources} {g.source_count}
-                  {g.failed_count > 0 ? <> · <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{t.failures} {g.failed_count}</Link></> : null}
+                  · {t.failures} {g.failed_count}
                 </>}
               </p>
+              {!g.bookingOnly && <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{locale.startsWith('zh') ? '查看本群待處理附件' : 'View attachments needing attention in this group'}</Link>}
               {!['deleting', 'deleted', 'left'].includes(g.state) ? (
                 <Button
                   isDisabled={busy || preview?.attempted}
@@ -789,7 +802,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                     })
                   }
                 >
-                  {g.state === 'pending' ? t.continue : t.edit}
+                  {g.pendingSetup || g.state === 'pending' ? t.continue : t.edit}
                 </Button>
               ) : null}
               <details className="line-group-details">
@@ -884,15 +897,15 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
               </details>
             </Card>
           ))}
-          {moreGroups ? (
+          {groupCursor ? (
             <Button
               variant="outline"
               isDisabled={busy}
               onPress={() =>
                 void run(async () => {
-                  const r = await api.groups(groups.at(-1)?.id)
+                  const r = await api.groups({ ...groupFilters, cursor: groupCursor })
                   setGroups((old) => [...old, ...r.groups])
-                  setMoreGroups(r.groups.length === 100)
+                  setGroupCursor(r.hasMore ? r.cursor ?? '' : '')
                 })
               }
             >

@@ -685,13 +685,14 @@ it('continues a pending group from its single settings entry without activating 
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
       calls.push({ url, method: init.method })
-      if (url.endsWith('/groups'))
+      if (url.endsWith('/groups/search'))
         return Response.json({
           groups: [
             {
               id,
               display_name: '影音團隊',
-              state: 'pending',
+              state: 'active',
+              pendingSetup: true,
               revision: '1',
               source_count: 0,
               failed_count: 0,
@@ -700,6 +701,7 @@ it('continues a pending group from its single settings entry without activating 
         })
       if (url.endsWith('/collections/search'))
         return Response.json({ collections: [], hasMore: false })
+      if (url.endsWith('/groups')) return Response.json({groups:[]})
       return Response.json({
         id,
         groupId: id,
@@ -718,7 +720,7 @@ it('continues a pending group from its single settings entry without activating 
   expect(
     await screen.findByRole('switch', { name: '分享媒體到 Presenter' }),
   ).not.toBeChecked()
-  expect(screen.getByRole('heading', { name: '影音團隊' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '影音團隊' })).toBeInTheDocument()
   expect(
     calls.filter((c) => c.method === 'PUT' || c.url.endsWith('/confirm')),
   ).toEqual([])
@@ -740,4 +742,33 @@ it('configures booking groups without loading or offering Presenter access', asy
   await screen.findByText('已儲存，請回原群組向預約官方帳號確認啟用。')
   expect(calls.every(call => !call.url.includes('collections') && !call.url.includes('readers'))).toBe(true)
   expect(calls.at(-1)?.body).toEqual({sharing:false, expectedRevision:1})
+})
+
+it('queries only the selected group and paginates the server-filtered pending drafts, including active groups', async () => {
+  const next = '22222222-2222-4222-8222-222222222222'
+  const records = [id,next].map((value,index) => ({
+    id:value, display_name:`群組${index+1}`, state:'active', pendingSetup:true,
+    revision:'1', source_count:4, failed_count:index,
+  }))
+  const inputs: Record<string,unknown>[]=[]
+  vi.stubGlobal('fetch',vi.fn(async (url:string, init: RequestInit) => {
+    if (!url.endsWith('/groups/search')) throw Error('Unfiltered lookup is not expected')
+    const filters=JSON.parse(String(init.body)); inputs.push(filters)
+    return Response.json(filters.groupId || filters.cursor
+      ? {groups:[records[1]],hasMore:false}
+      : {groups:[records[0]],hasMore:true,cursor:id})
+  }))
+  const view=render(<MemoryRouter initialEntries={[`/line-harness?view=groups&group=${next}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('群組2')
+  expect(inputs).toEqual([{groupId:next}])
+  expect(screen.getByRole('link',{name:'查看本群待處理附件'})).toHaveAttribute('href',`/line-harness?inbox=1&group=${next}`)
+  expect(screen.queryByRole('link',{name:/來源保存失敗/})).toBeNull()
+  view.unmount()
+  render(<MemoryRouter initialEntries={['/line-harness?view=pending']}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('群組1')
+  expect(screen.getByRole('link',{name:'查看本群待處理附件'})).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'載入更多群組'}))
+  await screen.findByText('群組2')
+  expect(screen.getAllByRole('button',{name:'繼續設定'})).toHaveLength(2)
+  expect(inputs.slice(1)).toEqual([{pendingOnly:true},{pendingOnly:true,cursor:id}])
 })
