@@ -454,7 +454,7 @@ describe('App', () => {
     expect(within(navigation).getByRole('link', { name: /roles & permissions/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^newsletters$/i })).toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: /^schedules$/i })).toBeInTheDocument()
-    const mediaSyncLink = within(navigation).getByRole('link', { name: /^line groups$/i })
+    const mediaSyncLink = within(navigation).getByRole('link', { name: /^line groups and files$/i })
     expect(mediaSyncLink).toHaveAttribute('href', '/line-harness')
     expect(within(navigation).queryByRole('link', { name: /LINE media sync|Helper search settings/i })).not.toBeInTheDocument()
     expect(mediaSyncLink.closest('details')?.querySelector('summary')).toHaveTextContent('Meeting operations')
