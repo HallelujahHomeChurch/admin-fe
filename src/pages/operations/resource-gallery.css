@@ -2,7 +2,7 @@
 .resource-gallery-grid, .resource-manager-list, .resource-manager-search ul { list-style: none; margin: 0; padding: 0; }
 .resource-gallery-grid li { min-width: 0; }
 .resource-photo-preview, .resource-photo-status { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; padding: 0; border: 0; overflow: hidden; border-radius: .5rem; background: var(--admin-surface-well); }
-.resource-photo-preview { cursor: zoom-in; }
+.resource-gallery-grid .resource-photo-preview { cursor: zoom-in; height: auto; padding: 0; }
 .resource-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
 .resource-photo-controls, .resource-manager-note { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
 .resource-photo-controls { margin-block: .25rem .75rem; }

@@ -52,7 +52,7 @@ function PhotoPreview({resourceId, id, index}: {resourceId: string; id: string; 
     void load()
     return () => { controller.abort(); clearTimeout(timer); if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [operationsApi,resourceId,id,attempt,visible])
-  return <div ref={preview}>{url ? <Dialog title={label} closeLabel={bookingDetailCopy[locale].close} trigger={<button type="button" className="resource-photo-preview" aria-label={label}><img src={url} alt=""/></button>}>
+  return <div ref={preview}>{url ? <Dialog title={label} closeLabel={bookingDetailCopy[locale].close} trigger={<Button type="button" variant="ghost" className="resource-photo-preview" aria-label={label}><img src={url} alt=""/></Button>}>
     <img className="reservation-photo-original" src={url} alt={label}/>
   </Dialog> : <div className="resource-photo-status" role="status">{state === 'pending' ? t.pending : state === 'error' ? <Button size="sm" variant="ghost" onPress={() => retry(n => n+1)}>{t.failed} · {messages.retry}</Button> : messages.loading}</div>}</div>
 }
