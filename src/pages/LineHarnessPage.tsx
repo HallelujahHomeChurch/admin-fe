@@ -29,6 +29,7 @@ const copy = {
     reload: '重新整理',
     loading: '正在確認…',
     binding: '先私聊小哈傳送「綁定」，連結你的網站帳號後重新整理。',
+    groupBinding: '先私聊本群官方帳號，傳送「綁定」後重新整理。',
     bookingBinding: '先私聊本群的預約官方帳號，傳送「綁定」後重新整理。',
     bookingBack: '已儲存，請回原群組向預約官方帳號確認啟用。',
     membership: '請使用仍在此 LINE 群組內的綁定帳號。',
@@ -101,6 +102,7 @@ const copy = {
     loading: 'Checking…',
     binding:
       'Send 綁定 privately to the Bot, link your Website account, then refresh.',
+    groupBinding: 'Send 綁定 privately to the official account for this group, then refresh.',
     bookingBinding: 'Send 綁定 privately to the booking Bot for this group, then refresh.',
     bookingBack: 'Saved. Confirm activation with the booking Bot in the original group.',
     membership: 'Use a linked LINE account that is still in this group.',
@@ -298,7 +300,13 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     setPreview(null)
   }
 
-  function failed(e: unknown, bookingOnly = false) {
+  const setupBindingScope = useRef<Pick<HarnessSetup, 'bookingOnly'> | null>(null)
+  function bindingInstruction(bookingOnly?: boolean) {
+    if (bookingOnly === true) return t.bookingBinding
+    if (bookingOnly === false) return t.binding
+    return t.groupBinding
+  }
+  function failed(e: unknown, scope = setupBindingScope.current) {
     if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
       setSetup(null)
       setGroups([])
@@ -310,7 +318,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     }
     setError(
       e instanceof ApiError && e.code === 'admin_binding_required'
-        ? (bookingOnly ? t.bookingBinding : t.binding)
+        ? bindingInstruction(scope?.bookingOnly)
         : e instanceof ApiError && e.code === 'group_membership_required'
           ? t.membership
           : e instanceof ApiError && e.status === 409
@@ -322,6 +330,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   }
   useEffect(() => {
     let current = true
+    setupBindingScope.current = null
     setBusy(true)
     setError('')
     setSetupError('')
@@ -361,6 +370,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         .setup(intent)
         .then((s) => {
           if (!current || denied) return
+          setupBindingScope.current = { bookingOnly: s.bookingOnly }
           setSetup(s)
           setSharing(!s.bookingOnly && Boolean(s.sharing))
           setCollection(s.bookingOnly ? '' : s.collectionId ?? '')
@@ -415,14 +425,14 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     // Unsubmitted approvals are discarded on account/flow changes. Submitted receipts remain actor-scoped for recovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, intent, reload, pendingOnly, groupId])
-  async function run(action: () => Promise<void>, bookingOnly = false) {
+  async function run(action: () => Promise<void>, scope = setupBindingScope.current) {
     setBusy(true)
     setError('')
     setStatus('')
     try {
       await action()
     } catch (e) {
-      failed(e, bookingOnly)
+      failed(e, scope)
     } finally {
       setBusy(false)
     }
@@ -589,7 +599,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
               t.setup}
           </h2>
           {setup.state === 'binding_required' ? (
-            <p>{setup.bookingOnly ? t.bookingBinding : t.binding}</p>
+            <p>{bindingInstruction(setup.bookingOnly)}</p>
           ) : (
             <>
               <p role="status">
@@ -841,7 +851,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                     void run(async () => {
                       const next = await api.startSetup(g.id)
                       navigate(`/line-harness#intent=${next.id}`)
-                    }, g.bookingOnly)
+                    }, { bookingOnly: g.bookingOnly })
                   }
                 >
                   {g.pendingSetup || g.state === 'pending' ? t.continue : t.edit}
