@@ -883,3 +883,35 @@ it.each(['active', 'announcing', 'unknown'])('explains a missing original folder
   expect(await screen.findByText('無法核對原資料夾')).toBeVisible()
   expect(screen.queryByText('選擇資料夾')).toBeNull()
 })
+
+it.each([false, true])('uses the selected group bot for a rejected continuation (bookingOnly=%s)', async bookingOnly => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/groups/search')) return Response.json({ groups: [{ id, bookingOnly, state: 'pending' }] })
+    return Response.json({ error: 'admin_binding_required' }, { status: 403 })
+  })
+  render(<MemoryRouter initialEntries={['/line-harness?view=pending']}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '繼續設定' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(bookingOnly ? '先私聊本群的預約官方帳號' : '先私聊小哈')
+})
+
+it('retains the newly created destination when the first folder page arrives late', async () => {
+  let finishSearch!: (result: Response) => void
+  const writes: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return new Promise<Response>(resolve => { finishSearch = resolve })
+    if (url.endsWith('/collections')) return Response.json({ id: 'new', name: '剛建立的資料夾' })
+    if (init.method === 'PUT') writes.push(JSON.parse(String(init.body)))
+    return Response.json({ id, state: 'draft', revision: 1, sharing: true })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.change(await screen.findByRole('textbox', { name: '資料夾名稱' }), { target: { value: '剛建立的資料夾' } })
+  fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
+  await screen.findAllByText('剛建立的資料夾')
+  finishSearch(Response.json({ collections: [{ id: 'old', name: '原有的資料夾' }], hasMore: true, cursor: 'p2' }))
+  await screen.findByRole('button', { name: '更多資料夾' })
+  const save = screen.getByRole('button', { name: '儲存設定草稿' })
+  expect(save).toBeEnabled()
+  fireEvent.click(save)
+  await waitFor(() => expect(writes).toEqual([{ sharing: true, expectedRevision: 1, collectionId: 'new' }]))
+})

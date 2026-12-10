@@ -298,7 +298,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     setPreview(null)
   }
 
-  function failed(e: unknown) {
+  function failed(e: unknown, bookingOnly = false) {
     if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
       setSetup(null)
       setGroups([])
@@ -310,7 +310,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     }
     setError(
       e instanceof ApiError && e.code === 'admin_binding_required'
-        ? t.binding
+        ? (bookingOnly ? t.bookingBinding : t.binding)
         : e instanceof ApiError && e.code === 'group_membership_required'
           ? t.membership
           : e instanceof ApiError && e.status === 409
@@ -386,7 +386,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           setLoadingFolders(true)
           loadFolders.then((c) => {
               if (!current || denied) return
-              setCollections(mergeFolderChoices([], c))
+              setCollections(existing => mergeFolderChoices(existing, c))
               setCursor(c.cursor ?? '')
               setHasMore(c.hasMore)
             })
@@ -415,14 +415,14 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     // Unsubmitted approvals are discarded on account/flow changes. Submitted receipts remain actor-scoped for recovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, intent, reload, pendingOnly, groupId])
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, bookingOnly = false) {
     setBusy(true)
     setError('')
     setStatus('')
     try {
       await action()
     } catch (e) {
-      failed(e)
+      failed(e, bookingOnly)
     } finally {
       setBusy(false)
     }
@@ -841,7 +841,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                     void run(async () => {
                       const next = await api.startSetup(g.id)
                       navigate(`/line-harness#intent=${next.id}`)
-                    })
+                    }, g.bookingOnly)
                   }
                 >
                   {g.pendingSetup || g.state === 'pending' ? t.continue : t.edit}
