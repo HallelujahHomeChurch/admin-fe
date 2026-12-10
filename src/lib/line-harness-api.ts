@@ -232,6 +232,7 @@ export function createLineHarnessApi(options: {
       }),
     readers: (group: string) =>
       request<{
+        collectionId?: string
         readers: {
           id: string
           type: 'user' | 'role'

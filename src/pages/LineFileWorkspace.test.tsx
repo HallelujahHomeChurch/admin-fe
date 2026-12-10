@@ -225,7 +225,7 @@ it('looks up the selected collection directly and ignores stale folder reader re
           firstReaders = resolve
         })
       if (url.endsWith(`/${nextGroup}/readers`))
-        return Response.json({ readers: [{ label: '第二群讀者' }] })
+        return Response.json({ collectionId: nextFolder, readers: [{ label: '第二群讀者' }] })
       throw Error('Unexpected request')
     }),
   )
@@ -234,7 +234,7 @@ it('looks up the selected collection directly and ignores stale folder reader re
   await waitFor(() => expect(firstReaders).toBeTypeOf('function'))
   fireEvent.click(screen.getByRole('button', { name: '第二資料夾' }))
   await screen.findByText(/來源群組 · 第二來源/)
-  firstReaders(Response.json({ readers: [{ label: '第一群讀者' }] }))
+  firstReaders(Response.json({ collectionId: folder, readers: [{ label: '第一群讀者' }] }))
   fireEvent.click(screen.getByRole('button', { name: '查看資料夾讀者' }))
   await screen.findByText('第二群讀者')
   expect(screen.queryByText('第一群讀者')).toBeNull()
@@ -369,4 +369,33 @@ it('leaves the new account list alone when the previous account finishes removal
   await act(async () => finish(Response.json({ state: 'completed' })))
   expect(reads).toBe(2)
   expect(screen.getByRole('button', { name: file.name })).toBeVisible()
+})
+
+it.each(['another-folder', undefined])('discards the readers and rechecks the source once for an unverified folder %s', async returnedFolder => {
+  let searches = 0
+  let requests = 0
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/collections/search'))
+      return Response.json({ collections: [{ id: folder, name: '原資料夾' }], hasMore: false })
+    if (url.endsWith('/groups/search')) {
+      searches++
+      return Response.json({ groups: [{ id: group, collection_id: folder, state: 'active' }] })
+    }
+    if (url.endsWith('/readers')) {
+      requests++
+      return requests === 1
+        ? Response.json({ collectionId: folder, readers: [{ label: '原讀者' }] })
+        : Response.json({ collectionId: returnedFolder, readers: [{ label: '未核對的讀者' }] })
+    }
+    return Response.json({ files: [], hasMore: false })
+  })
+  render(page())
+  fireEvent.click(await screen.findByRole('button', { name: '查看資料夾讀者' }))
+  await screen.findByText('原讀者')
+  fireEvent.click(screen.getByRole('button', { name: '查看資料夾讀者' }))
+  await screen.findByText('無法核對讀者所屬的資料夾，已重新查詢來源群組。')
+  expect(screen.queryByText('原讀者')).toBeNull()
+  expect(screen.queryByText('未核對的讀者')).toBeNull()
+  await waitFor(() => expect(searches).toBe(2))
+  expect(requests).toBe(2)
 })

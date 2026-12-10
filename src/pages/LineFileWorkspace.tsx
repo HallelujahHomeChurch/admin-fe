@@ -279,6 +279,7 @@ function FolderSource({
 }) {
   const [source, setSource] = useState<HarnessGroup | null>(null)
   const [readers, setReaders] = useState<string[] | null>(null)
+  const [unverifiedReaders, setUnverifiedReaders] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -315,12 +316,19 @@ function FolderSource({
   async function showReaders() {
     const current = scope.current
     if (!source || !current) return
+    setReaders(null)
+    setUnverifiedReaders(false)
     setBusy(true)
     setError(false)
     try {
       const page = await api.readers(source.id)
-      if (scope.current === current)
-        setReaders(page.readers.map((r) => r.label || r.subjectId))
+      if (scope.current !== current) return
+      if (page.collectionId !== folder) {
+        setUnverifiedReaders(true)
+        setRevision(n => n + 1)
+        return
+      }
+      setReaders(page.readers.map((r) => r.label || r.subjectId))
     } catch (e) {
       if (scope.current !== current) return
       if (forbidden(e)) onDeny()
@@ -345,6 +353,7 @@ function FolderSource({
           </Button>
         </>
       )}
+      {unverifiedReaders && <p role="status">{t.unverifiedReaders}</p>}
       {readers && <p role="status">{readers.join('、') || t.noReaders}</p>}
       {error && (
         <Button variant="ghost" onPress={() => setRevision((n) => n + 1)}>
