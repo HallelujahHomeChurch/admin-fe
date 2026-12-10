@@ -54,6 +54,44 @@ function loadReceipt(key: string): HarnessFileReceipt | null {
   }
 }
 
+function useFolderName(
+  api: Api,
+  id: string | null,
+  known: string | undefined,
+  onDeny: () => void,
+) {
+  const [resolved, setResolved] = useState<Folder | null>(null)
+  const [unavailable, setUnavailable] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let active = true
+    setResolved(null)
+    setUnavailable(null)
+    if (id && !known) {
+      void api
+        .collectionById(id)
+        .then((folder) => {
+          if (!active) return
+          if (folder) setResolved(folder)
+          else setUnavailable(id)
+        })
+        .catch((error) => {
+          if (!active) return
+          if (forbidden(error)) onDeny()
+          else setUnavailable(id)
+        })
+    }
+    return () => {
+      active = false
+    }
+  }, [api, id, known, onDeny, attempt])
+  return {
+    name: known || (resolved?.id === id ? resolved?.name : undefined),
+    failed: Boolean(id && unavailable === id),
+    retry: () => setAttempt((value) => value + 1),
+  }
+}
+
 export function LineFileWorkspace({ actor }: { actor: string }) {
   const { locale } = useLocale()
   const t = locale.startsWith('zh') ? fileCopy.zh : fileCopy.en
@@ -118,8 +156,13 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
   const inbox = params.get('inbox') === '1'
   const folder = inbox ? null : (params.get('folder') ?? folders[0]?.id ?? null)
   const group = params.get('group')
-  const name = folders.find((f) => f.id === folder)?.name
   const deny = useCallback(() => setDenied(true), [])
+  const { name } = useFolderName(
+    api,
+    denied || folderBusy ? null : folder,
+    folders.find((f) => f.id === folder)?.name,
+    deny,
+  )
   function reload() {
     setDenied(false)
     setRevision((n) => n + 1)
@@ -204,6 +247,7 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
           <FileList
             key={JSON.stringify([folder, inbox, group, revision])}
             {...{ api, t, locale, actor, folder, folders, group, inbox }}
+            activeFolderName={name}
             title={
               inbox ? t.inbox : (name ?? (folder ? t.unknownFolder : t.all))
             }
@@ -313,6 +357,7 @@ function FileList({
   group,
   inbox,
   title,
+  activeFolderName,
   onDeny,
 }: {
   api: Api
@@ -324,6 +369,7 @@ function FileList({
   group: string | null
   inbox: boolean
   title: string
+  activeFolderName?: string
   onDeny: () => void
 }) {
   const [input, setInput] = useState('')
@@ -336,6 +382,21 @@ function FileList({
   const [revision, setRevision] = useState(0)
   const [detail, setDetail] = useState<string | null>(null)
   const [preview, setPreview] = useState<HarnessFile | null>(null)
+  const detailFile = detail
+    ? rows.find((file) => file.id === detail)
+    : undefined
+  const detailFolderId = detailFile?.collectionId ?? null
+  const destination = useFolderName(
+    api,
+    detailFolderId === folder ? null : detailFolderId,
+    detailFolderId === folder
+      ? activeFolderName
+      : folders.find((f) => f.id === detailFolderId)?.name,
+    onDeny,
+  )
+  const scopeVerified = Boolean(
+    detailFile?.name.trim() && detailFile.groupName?.trim() && destination.name,
+  )
   const storageKey = `hhc-line-file-action:${actor}`
   const [receipt, setReceipt] = useState(() => loadReceipt(storageKey))
   const [writing, setWriting] = useState(false)
@@ -611,8 +672,15 @@ function FileList({
                             <dl>
                               <dt>{t.folder}</dt>
                               <dd>
-                                {folders.find((f) => f.id === file.collectionId)
-                                  ?.name ?? t.unknownFolder}
+                                {destination.name ?? t.unknownFolder}
+                                {destination.failed && (
+                                  <Button
+                                    variant="ghost"
+                                    onPress={destination.retry}
+                                  >
+                                    {t.reload}
+                                  </Button>
+                                )}
                               </dd>
                               <dt>{t.expires}</dt>
                               <dd>{fmt(file.expiresAt)}</dd>
@@ -651,10 +719,15 @@ function FileList({
                                 {t.retry}
                               </Button>
                             )}
+                            {file.canRemove && !scopeVerified && (
+                              <p>{t.removeUnavailable}</p>
+                            )}
                             {file.canRemove && !preview && (
                               <Button
                                 variant="outline"
-                                isDisabled={writing || Boolean(receipt)}
+                                isDisabled={
+                                  !scopeVerified || writing || Boolean(receipt)
+                                }
                                 onPress={() => setPreview(file)}
                               >
                                 {t.remove}
@@ -664,11 +737,16 @@ function FileList({
                               <section aria-label={t.removeConfirm}>
                                 <p>
                                   <strong>{file.name}</strong> ·{' '}
-                                  {file.groupName || t.unknownGroup}
+                                  {file.groupName || t.unknownGroup} ·{' '}
+                                  {destination.name}
                                 </p>
                                 <p>{t.impact}</p>
                                 <Button
-                                  isDisabled={writing || Boolean(receipt)}
+                                  isDisabled={
+                                    !scopeVerified ||
+                                    writing ||
+                                    Boolean(receipt)
+                                  }
                                   onPress={() => action(preview, 'remove')}
                                 >
                                   {t.removeConfirm}

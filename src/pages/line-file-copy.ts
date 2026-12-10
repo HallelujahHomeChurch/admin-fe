@@ -41,6 +41,7 @@ export const fileCopy = {
     retry: '重新處理',
     remove: '移出分享',
     removeConfirm: '確認移出分享',
+    removeUnavailable: '核對檔名、來源群組與目的資料夾後，才能移出分享。',
     cancel: '取消',
     impact:
       '這個檔案將停止提供下載。已加入的 Presenter 下次連線同步時會移除這一件，其他檔案與 LINE 原訊息會保留。',
@@ -110,6 +111,8 @@ export const fileCopy = {
     retry: 'Retry processing',
     remove: 'Remove from sharing',
     removeConfirm: 'Confirm removal',
+    removeUnavailable:
+      'Removal requires a verified file name, source group and destination folder.',
     cancel: 'Cancel',
     impact:
       'This file will stop being available for download. Connected Presenter folders remove this item on their next online sync. Other files and the original LINE message remain.',

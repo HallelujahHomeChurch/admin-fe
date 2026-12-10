@@ -58,7 +58,8 @@ function server(
         collections: [{ id: folder, name: '主日投影' }],
         hasMore: false,
       })
-    if (path === '/groups/search') return Response.json({ groups: [], hasMore: false })
+    if (path === '/groups/search')
+      return Response.json({ groups: [], hasMore: false })
     return handle(path, body)
   })
   return calls
@@ -163,47 +164,126 @@ it('discards late file responses after an account change and never presents prev
 
 it('never retries an old account mutation on a late 401 after an account switch', async () => {
   let finish!: (r: Response) => void
-  const calls = server(path => {
-    if (path.endsWith('/retry')) return new Promise(resolve => { finish = resolve })
-    return Response.json({files:[{...file,status:'failed',canRetry:true,canRemove:false}],hasMore:false})
+  const calls = server((path) => {
+    if (path.endsWith('/retry'))
+      return new Promise((resolve) => {
+        finish = resolve
+      })
+    return Response.json({
+      files: [{ ...file, status: 'failed', canRetry: true, canRemove: false }],
+      hasMore: false,
+    })
   })
   const view = render(page('/line-harness?inbox=1'))
   fireEvent.click(await screen.findByText(file.name, {}, { timeout: 10000 }))
-  fireEvent.click(screen.getByRole('button', { name:'重新處理' }))
+  fireEvent.click(screen.getByRole('button', { name: '重新處理' }))
   await waitFor(() => expect(finish).toBeTypeOf('function'))
   actor = 'operator-B'
   view.rerender(page('/line-harness?inbox=1'))
-  finish(new Response(null,{status:401}))
+  finish(new Response(null, { status: 401 }))
   await screen.findByText(file.name, {}, { timeout: 10000 })
-  expect(calls.filter(c=>c.path.endsWith('/retry'))).toHaveLength(1)
-  expect(screen.queryByRole('button',{name:'核對上次操作'})).toBeNull()
+  expect(calls.filter((c) => c.path.endsWith('/retry'))).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: '核對上次操作' })).toBeNull()
 })
 
 it('looks up the selected collection directly and ignores stale folder reader responses', async () => {
   const nextFolder = 'c'.repeat(32)
   const nextGroup = '22222222-2222-4222-8222-222222222222'
-  const lookups:unknown[]=[]
-  let firstReaders!: (res: Response)=>void
-  vi.stubGlobal('fetch',vi.fn(async (url:string, init:RequestInit) => {
-    const body=JSON.parse(String(init.body??'{}'))
-    if(url.endsWith('/collections/search'))return Response.json({hasMore:false,collections:[{id:folder,name:'第一資料夾'},{id:nextFolder,name:'第二資料夾'}]})
-    if(url.endsWith('/groups/search')) {
-      lookups.push(body)
-      return Response.json({hasMore:false,groups:[{id:body.collectionId===folder?group:nextGroup,collection_id:body.collectionId,state:'active',display_name:body.collectionId===folder?'第一來源':'第二來源'}]})
-    }
-    if(url.endsWith('/files/search'))return Response.json({hasMore:false,files:[]})
-    if(url.endsWith(`/${group}/readers`))return new Promise(resolve=>{ firstReaders=resolve })
-    if(url.endsWith(`/${nextGroup}/readers`))return Response.json({readers:[{label:'第二群讀者'}]})
-    throw Error('Unexpected request')
-  }))
+  const lookups: unknown[] = []
+  let firstReaders!: (res: Response) => void
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body ?? '{}'))
+      if (url.endsWith('/collections/search'))
+        return Response.json({
+          hasMore: false,
+          collections: [
+            { id: folder, name: '第一資料夾' },
+            { id: nextFolder, name: '第二資料夾' },
+          ],
+        })
+      if (url.endsWith('/groups/search')) {
+        lookups.push(body)
+        return Response.json({
+          hasMore: false,
+          groups: [
+            {
+              id: body.collectionId === folder ? group : nextGroup,
+              collection_id: body.collectionId,
+              state: 'active',
+              display_name:
+                body.collectionId === folder ? '第一來源' : '第二來源',
+            },
+          ],
+        })
+      }
+      if (url.endsWith('/files/search'))
+        return Response.json({ hasMore: false, files: [] })
+      if (url.endsWith(`/${group}/readers`))
+        return new Promise((resolve) => {
+          firstReaders = resolve
+        })
+      if (url.endsWith(`/${nextGroup}/readers`))
+        return Response.json({ readers: [{ label: '第二群讀者' }] })
+      throw Error('Unexpected request')
+    }),
+  )
   render(page())
-  fireEvent.click(await screen.findByRole('button',{name:'查看資料夾讀者'}))
-  await waitFor(()=>expect(firstReaders).toBeTypeOf('function'))
-  fireEvent.click(screen.getByRole('button',{name:'第二資料夾'}))
+  fireEvent.click(await screen.findByRole('button', { name: '查看資料夾讀者' }))
+  await waitFor(() => expect(firstReaders).toBeTypeOf('function'))
+  fireEvent.click(screen.getByRole('button', { name: '第二資料夾' }))
   await screen.findByText(/來源群組 · 第二來源/)
-  firstReaders(Response.json({readers:[{label:'第一群讀者'}]}))
-  fireEvent.click(screen.getByRole('button',{name:'查看資料夾讀者'}))
+  firstReaders(Response.json({ readers: [{ label: '第一群讀者' }] }))
+  fireEvent.click(screen.getByRole('button', { name: '查看資料夾讀者' }))
   await screen.findByText('第二群讀者')
   expect(screen.queryByText('第一群讀者')).toBeNull()
-  expect(lookups).toEqual([{collectionId:folder},{collectionId:nextFolder}])
+  expect(lookups).toEqual([
+    { collectionId: folder },
+    { collectionId: nextFolder },
+  ])
+})
+
+it('resolves an off-page historical destination before offering removal and names that folder in the impact preview', async () => {
+  let resolveLookup!: (r: Response) => void
+  const destination = 'old-destination'
+  const scopeBodies: Record<string, unknown>[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body ?? '{}'))
+    if (url.endsWith('/collections/search')) {
+      if (body.collectionId) {
+        scopeBodies.push(body)
+        return new Promise((resolve) => {
+          resolveLookup = resolve
+        })
+      }
+      return Response.json({
+        collections: [{ id: folder, name: '目前的資料夾' }],
+        hasMore: true,
+        cursor: 'next',
+      })
+    }
+    if (url.endsWith('/files/search'))
+      return Response.json({
+        files: [{ ...file, collectionId: destination }],
+        hasMore: false,
+      })
+    throw Error('No mutations or pagination expected')
+  })
+  render(page('/line-harness?inbox=1'))
+  fireEvent.click(await screen.findByText(file.name))
+  await waitFor(() => expect(resolveLookup).toBeTypeOf('function'))
+  expect(screen.getByRole('button', { name: '移出分享' })).toBeDisabled()
+  resolveLookup(
+    Response.json({
+      collections: [{ id: destination, name: '先前主日投影' }],
+      hasMore: false,
+    }),
+  )
+  await screen.findByText('先前主日投影')
+  fireEvent.click(screen.getByRole('button', { name: '移出分享' }))
+  expect(
+    screen.getByRole('region', { name: '確認移出分享' }),
+  ).toHaveTextContent('先前主日投影')
+  expect(scopeBodies).toEqual([{ collectionId: destination }])
 })

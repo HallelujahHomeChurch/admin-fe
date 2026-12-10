@@ -1,5 +1,12 @@
 import { ApiError, type Fetcher } from './api'
 import { recordRequestId } from '../observability'
+export type HarnessFolder = { id: string; name: string }
+export type HarnessFolderPage = {
+  collections: HarnessFolder[]
+  cursor?: string
+  hasMore: boolean
+  selectedCollection?: HarnessFolder
+}
 export type HarnessFileStatus =
   'processing' | 'available' | 'failed' | 'removed' | 'expired' | 'paused'
 export type HarnessFile = {
@@ -200,12 +207,23 @@ export function createLineHarnessApi(options: {
         'POST',
         { type, query, page },
       ),
-    collections: (cursor = '') =>
-      request<{
-        collections: { id: string; name: string }[]
-        cursor?: string
-        hasMore: boolean
-      }>('/collections/search', 'POST', { cursor }),
+    collections: (cursor = '', setupId?: string) =>
+      request<HarnessFolderPage>('/collections/search', 'POST', {
+        cursor,
+        ...(setupId ? { setupId } : {}),
+      }),
+    collectionById: async (collectionId: string) => {
+      const page = await request<HarnessFolderPage>(
+        '/collections/search',
+        'POST',
+        { collectionId },
+      )
+      return (
+        page.collections.find(
+          (folder) => folder.id === collectionId && folder.name.trim(),
+        ) ?? null
+      )
+    },
     createCollection: (id: string, name: string) =>
       request<{ id: string; name: string }>('/collections', 'POST', {
         id,

@@ -772,3 +772,61 @@ it('queries only the selected group and paginates the server-filtered pending dr
   expect(screen.getAllByRole('button',{name:'繼續設定'})).toHaveLength(2)
   expect(inputs.slice(1)).toEqual([{pendingOnly:true},{pendingOnly:true,cursor:id}])
 })
+
+it('resolves the saved destination even outside the first page and retains setup scoping on every page', async () => {
+  const calls: Record<string,unknown>[]=[]
+  vi.stubGlobal('fetch', async (url:string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({groups:[]})
+    if (url.endsWith('/collections/search')) {
+      const body=JSON.parse(String(init.body)); calls.push(body)
+      return Response.json(body.cursor
+        ? {collections:[{id:'next',name:'第二頁資料夾'}],hasMore:false}
+        : {collections:[], selectedCollection:{id:'saved',name:'既有目的資料夾'}, cursor:'next-page',hasMore:true})
+    }
+    return Response.json({id,state:'draft',revision:1,sharing:true,collectionId:'saved',audience:[]})
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findAllByText('既有目的資料夾')
+  fireEvent.click(screen.getByRole('button',{name:'更多資料夾'}))
+  await waitFor(()=>expect(calls).toEqual([{cursor:'',setupId:id},{cursor:'next-page',setupId:id}]))
+  expect(screen.getAllByText('既有目的資料夾').length).toBeGreaterThan(0)
+})
+it('drops a staged reader when creating a new destination; a competing reservation refreshes choices without replaying the save', async () => {
+  const sends: Record<string,unknown>[]=[]
+  let conflict=false
+  vi.stubGlobal('fetch',async(url:string,init:RequestInit)=>{
+    if(url.endsWith('/groups'))return Response.json({groups:[]})
+    if(url.endsWith('/collections/search'))return Response.json({collections:[{id:'first',name:'原資料夾'}],hasMore:false})
+    if(url.endsWith('/collections'))return Response.json({id:'second',name:'替代資料夾'})
+    if(init.method==='PUT'){
+      sends.push(JSON.parse(String(init.body)))
+      conflict=true
+      return Response.json({error:'setup_expired_or_changed'},{status:409})
+    }
+    return Response.json({id,state:'draft',revision:conflict?2:1,sharing:true,collectionId:'first',audience:[],
+      addReader:{id,type:'user',label:'原提議讀者'}})
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findAllByText('原提議讀者')
+  fireEvent.change(screen.getByRole('textbox',{name:'資料夾名稱'}),{target:{value:'替代資料夾'}})
+  fireEvent.click(screen.getByRole('button',{name:'建立資料夾'}))
+  await screen.findAllByText('替代資料夾')
+  expect(screen.queryByText('原提議讀者')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'儲存設定草稿'}))
+  await screen.findByText(/請重新選擇資料夾/)
+  expect(await screen.findByRole('button',{name:'儲存設定草稿'})).toBeEnabled()
+  expect(screen.getAllByText('原資料夾').length).toBeGreaterThan(0)
+  expect(sends).toEqual([{sharing:true,expectedRevision:1,collectionId:'second'}])
+})
+
+it('allows creating another destination when selected collection metadata is missing, without saving an unverified folder', async () => {
+  vi.stubGlobal('fetch',async(url:string)=>{
+    if(url.endsWith('/groups'))return Response.json({groups:[]})
+    if(url.endsWith('/collections/search'))return Response.json({collections:[],hasMore:false})
+    return Response.json({id,state:'draft',revision:1,sharing:true,collectionId:'unavailable',audience:[]})
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText(/目前無法核對已選資料夾/)
+  expect(screen.getByRole('button',{name:'儲存設定草稿'})).toBeDisabled()
+  expect(screen.getByRole('textbox',{name:'資料夾名稱'})).toBeEnabled()
+})

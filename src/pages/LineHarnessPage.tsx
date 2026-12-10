@@ -14,6 +14,8 @@ import { ApiError } from '../lib/api'
 import { useLineHarnessApi } from '../lib/use-line-harness-api'
 import {
   type HarnessGroup,
+  type HarnessFolder,
+  type HarnessFolderPage,
   type HarnessPreview,
   type HarnessSetup,
   type HarnessSubject,
@@ -229,6 +231,13 @@ function readCreation(key: string): CollectionCreation | null {
     return null
   }
 }
+function mergeFolderChoices(existing: HarnessFolder[], page: HarnessFolderPage) {
+  const choices = new Map(existing.map(folder => [folder.id, folder]))
+  for (const folder of page.collections) choices.set(folder.id, folder)
+  if (page.selectedCollection) choices.set(page.selectedCollection.id, page.selectedCollection)
+  return [...choices.values()]
+}
+
 function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendingOnly: boolean; groupId: string | null }) {
   const auth = useAuth()
   const navigate = useNavigate()
@@ -355,10 +364,10 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           }
           if (s.bookingOnly) return
           api
-            .collections()
+            .collections('', intent)
             .then((c) => {
               if (!current || denied) return
-              setCollections(c.collections)
+              setCollections(mergeFolderChoices([], c))
               setCursor(c.cursor ?? '')
               setHasMore(c.hasMore)
             })
@@ -396,10 +405,17 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       setBusy(false)
     }
   }
+  function selectDestination(id: string) {
+    setCollection(id)
+    setReader(null)
+    setReaderQuery('')
+    setReaders([])
+    setMoreReaders(false)
+  }
   async function save() {
     await run(async () => {
-      setSetup(
-        await api.configure(intent, {
+      try {
+        setSetup(await api.configure(intent, {
           sharing: !setup!.bookingOnly && sharing,
           expectedRevision: setup!.revision!,
           ...(!setup!.bookingOnly && sharing
@@ -410,8 +426,15 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   : {}),
               }
             : {}),
-        }),
-      )
+        }))
+      } catch (e) {
+        if (setup?.bookingOnly || !sharing || !(e instanceof ApiError) || e.status !== 409) throw e
+        setStatus(locale.startsWith('zh')
+          ? '設定或資料夾可用性已變更。請重新選擇資料夾並核對讀者後再儲存。'
+          : 'The setup or folder availability changed. Review the refreshed folder and readers before saving again.')
+        setReload(n => n + 1)
+        return
+      }
       setStatus(setup?.bookingOnly ? t.bookingBack : t.back)
     })
   }
@@ -468,7 +491,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
         /* Storage may be unavailable. */
       }
       setCollections((old) => [...old.filter((x) => x.id !== c.id), c])
-      setCollection(c.id)
+      selectDestination(c.id)
       setName('')
       setShowAccess(true)
       setStatus(t.saved)
@@ -571,8 +594,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                           placeholder={t.chooseFolder}
                           selectedKey={collection || undefined}
                           onSelectionChange={(key) => {
-                            setCollection(String(key ?? ''))
-                            setReader(null)
+                            selectDestination(String(key ?? ''))
                           }}
                           items={collections.map((c) => ({
                             id: c.id,
@@ -587,11 +609,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                           isDisabled={busy}
                           onPress={() =>
                             void run(async () => {
-                              const c = await api.collections(cursor)
-                              setCollections((old) => [
-                                ...old,
-                                ...c.collections,
-                              ])
+                              const c = await api.collections(cursor, intent)
+                              setCollections((old) => mergeFolderChoices(old, c))
                               setCursor(c.cursor ?? '')
                               setHasMore(c.hasMore)
                             })
@@ -603,6 +622,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                       {collection ? (
                         <>
                           <p className="line-group-hint">{t.syncHint}</p>
+                          {!collections.some(folder => folder.id === collection) && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
                           <p>{locale.startsWith('zh') ? '切換資料夾只影響新附件。新增讀者也能讀取資料夾中仍可分享的既有檔案。' : 'Changing folders affects new attachments. Added readers can also access existing files still shared in the folder.'}</p>
                           <p>
                             {collection !== setup.collectionId
@@ -722,7 +742,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   <Button
                     isDisabled={
                       busy ||
-                      (sharing && !collection) ||
+                      (sharing && !collections.some(folder => folder.id === collection)) ||
                       setup.state === 'unknown'
                     }
                     onPress={() => void save()}
