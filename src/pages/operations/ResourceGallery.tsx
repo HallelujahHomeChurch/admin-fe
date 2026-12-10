@@ -18,7 +18,7 @@ function PhotoPreview({resourceId, id, index}: {resourceId: string; id: string; 
   const preview = useRef<HTMLDivElement>(null)
   const [visible,setVisible] = useState(false)
   useEffect(() => {
-    if (!preview.current || !('IntersectionObserver' in window)) {setVisible(true); return}
+    if (!preview.current || typeof IntersectionObserver !== 'function') {setVisible(true); return}
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {setVisible(true); observer.disconnect()}
     }, {rootMargin: '240px'})
