@@ -8,6 +8,8 @@ import { operationFailure, type ArchiveImpact, type ApprovalMode, type BookingPo
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 import { BookingAudienceFields } from './BookingAudienceFields'
+import { ResourceManagers } from './ResourceManagers'
+import { ResourceGallery } from './ResourceGallery'
 import { ResourceSchedule } from './ResourceSchedule'
 import { WeeklyException } from './WeeklyException'
 import { bookingDetailCopy } from './booking-detail-copy'
@@ -167,7 +169,9 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
   const maintenanceDirty = Boolean(maintenanceDraft.reason || maintenanceDraft.startDate || maintenanceDraft.endDate || maintenanceDraft.startTime || maintenanceDraft.endTime || maintenanceDraft.weekly)
   const nameDirty = rename !== selected.name
   const policyDirty = Object.keys(accessDraft).length > 0 || (enabledDraft !== null && enabledDraft !== settings?.enabled) || Boolean(policyDraft && policyDraft !== settings?.approvalMode)
-  const configurationDirty = nameDirty || maintenanceDirty || policyDirty
+  const [galleryState,setGalleryState] = useState({dirty:false,busy:false})
+  const [managerState,setManagerState] = useState({dirty:false,busy:false})
+  const configurationDirty = galleryState.dirty || managerState.dirty || nameDirty || maintenanceDirty || policyDirty
   useEffect(() => {
     if (openPolicyOnLoad.current && settings) {
       openPolicyOnLoad.current = false
@@ -177,7 +181,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
   }, [settings])
   const configurationPending = configurationFeedback === 'pending'
   const configurationUnavailable = configurationPending || configurationFeedback === 'loading' || configurationFeedback === 'stale' || configurationFeedback === 'reloadFailed'
-  const unsaved = useUnsavedChanges(configurationDirty, configurationPending)
+  const unsaved = useUnsavedChanges(configurationDirty, configurationPending || galleryState.busy || managerState.busy)
   const loadConfiguration = useCallback(async (refreshResource = false) => {
     configurationRequest.current?.abort()
     const request = new AbortController()
@@ -457,6 +461,8 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
             </form>}
           </section>
         </AdminSectionCard>
+        <ResourceGallery resourceId={resourceId} onState={setGalleryState}/>
+        <ResourceManagers resourceId={resourceId} onState={setManagerState}/>
         <AdminSectionCard title={text.archive} tone="danger">
           {impactFailed ? <p role="alert">{text.impactFailed} <Button variant="secondary" size="sm" onPress={() => setImpactAttempt(value => value + 1)}>{messages.retry}</Button></p>
             : impact ? <div className="resource-section-title">

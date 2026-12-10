@@ -42,6 +42,9 @@ export type BookingRosterResource = Schemas['BookingRosterReference']
 export type BookingRosterPage = Schemas['BookingRosterDirectory']
 export type BookingRosterInput = Schemas['BookingRosterInput']
 export type BookingRoster = Schemas['BookingRoster']
+const resourceManagerPath = '/api/admin/operations/resources/{resourceId}/booking-managers'
+const resourceGalleryPath = '/api/admin/operations/resources/{resourceId}/photos'
+export type ResourceManager = Awaited<ReturnType<OperationsApi['getResourceManagers']>>['items'][number]
 const rosterPath = '/api/admin/operations/booking-rosters'
 export type ArchiveImpact = {items: Schemas['ArchiveImpactItem'][]}
 export type ResourceScheduleItem = Schemas['ResourceScheduleItem']
@@ -420,6 +423,46 @@ export class OperationsApi {
   revokeOrgRoleAssignment(id: string, version: number) {
     return unwrap<OrgRoleAssignment>(this.client.raw.DELETE('/api/admin/operations/org-role-assignments/{id}', {
       params: { path: { id }, header: { 'If-Match': versionHeader(version) } },
+    }))
+  }
+
+  getResourceManagers(resourceId: string, signal?: AbortSignal) {
+    return unwrap(this.client.raw.GET(resourceManagerPath, {params: {path: {resourceId}}, signal}))
+  }
+
+  findResourceManagers(resourceId: string, q: string, signal?: AbortSignal) {
+    return unwrap(this.client.raw.GET('/api/admin/operations/resources/{resourceId}/booking-manager-candidates', {
+      params: {path: {resourceId}, query: {q}}, signal,
+    }))
+  }
+
+  setResourceManagers(resourceId: string, version: number, accountIds: string[]) {
+    return unwrap(this.client.raw.PUT(resourceManagerPath, {
+      params: {path: {resourceId}, header: {'If-Match': versionHeader(version)}}, body: {accountIds},
+    }))
+  }
+
+  getGallery(resourceId: string, signal?: AbortSignal) {
+    return unwrap(this.client.raw.GET(resourceGalleryPath, {params: {path: {resourceId}}, signal}))
+  }
+
+  setGallery(resourceId: string, version: number, photoIds: string[], coverPhotoId: string | null) {
+    return unwrap(this.client.raw.PUT(resourceGalleryPath, {
+      params: {path: {resourceId}}, body: {version,photoIds,coverPhotoId},
+    }))
+  }
+
+  uploadGalleryImage(resourceId: string, file: File, key: string) {
+    return unwrap(this.client.raw.POST(resourceGalleryPath, {
+      params: {path: {resourceId}, header: {'Idempotency-Key': key}},
+      // OpenAPI represents binary bodies as strings. The serializer sends the original bytes.
+      headers: {'Content-Type': file.type}, body: file.name, bodySerializer: () => file,
+    }))
+  }
+
+  getGalleryImage(resourceId: string, photoId: string, signal?: AbortSignal) {
+    return unwrap(this.client.raw.GET('/api/admin/operations/resources/{resourceId}/photos/{photoId}', {
+      params: {path: {resourceId,photoId}}, parseAs: 'blob', signal,
     }))
   }
 

@@ -1,3 +1,4 @@
+import { MockResourceMedia } from './mock-resource-media'
 import { wallTimeToISOString } from './schedule-time'
 import { mockBookingSchedule } from './mock-booking-schedule'
 import { occurrenceStart, taipeiDate } from './maintenance-occurrences'
@@ -179,7 +180,7 @@ export function resetMockCmsApi() {
   newsImageUsages.clear()
 }
 
-export class MockCmsApi {
+export class MockCmsApi extends MockResourceMedia {
   broadcastChatSetting = mockBroadcastChat.broadcastChatSetting
   broadcastChatEvents = mockBroadcastChat.broadcastChatEvents
   postBroadcastChat = mockBroadcastChat.postBroadcastChat

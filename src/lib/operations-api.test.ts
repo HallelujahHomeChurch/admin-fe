@@ -258,3 +258,18 @@ it('uses the authenticated client for the authorized return photo and the indepe
   expect(requests.map(request => [request.method,new URL(request.url).pathname.split('/').pop(),request.headers.get('Authorization')]))
     .toEqual([['GET','return-photo','Bearer synthetic'],['POST','resolve-return','Bearer synthetic'],['POST','release-return','Bearer synthetic']])
 })
+
+it('keeps asset manager versions, candidate search and photo cover changes scoped to the resource', async () => {
+  const requests: Request[] = []
+  const api = new OperationsApi(createOperationsClient({
+    baseUrl: 'https://example.test', getAccessToken: async () => 'fixture', refreshAfterUnauthorized: async () => null,
+    fetcher: async input => { requests.push(new Request(input)); return Response.json({}) },
+  }))
+  await api.findResourceManagers('van', '同工 +')
+  await api.setResourceManagers('van', 3, ['staff-a','staff-b'])
+  await api.setGallery('van', 4, ['second','first'], 'first')
+  expect(new URL(requests[0].url).searchParams.get('q')).toBe('同工 +')
+  expect(requests[1].headers.get('If-Match')).toBe('"3"')
+  expect(await requests[1].json()).toEqual({accountIds:['staff-a','staff-b']})
+  expect(await requests[2].json()).toEqual({version:4,photoIds:['second','first'],coverPhotoId:'first'})
+})
