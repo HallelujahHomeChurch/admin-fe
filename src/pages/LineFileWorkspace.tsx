@@ -350,6 +350,11 @@ function FolderSource({
     </div>
   )
 }
+function FileIndexNotice({ file, t }: { file: HarnessFile; t: Copy }) {
+  if (file.indexStatus !== 'failed') return null
+  return <p>{file.status === 'available' ? t.indexFailedAvailable : t.indexFailed}</p>
+}
+
 function FileList({
   api,
   t,
@@ -663,6 +668,7 @@ function FileList({
                         >
                           {t.states[file.status]}
                         </span>
+                        <FileIndexNotice file={file} t={t} />
                       </td>
                     </tr>
                     {detail === file.id && (
@@ -698,6 +704,7 @@ function FileList({
                                 </>
                               )}
                             </dl>
+                            <FileIndexNotice file={file} t={t} />
                             <Link
                               to={`?view=groups&group=${encodeURIComponent(file.groupId)}`}
                             >

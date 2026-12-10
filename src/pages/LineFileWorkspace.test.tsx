@@ -304,3 +304,24 @@ it('includes the resolved deep-linked folder in the mobile picker before paging 
   const option = screen.getByRole('option', { name: '第二頁資料夾', hidden: true }) as HTMLOptionElement
   expect(option.selected).toBe(true)
 })
+
+it.each(['available', 'processing', 'failed'] as const)(
+  'shows group indexing failure separately from %s attachment availability',
+  async status => {
+    const calls = server(() => Response.json({ files: [{
+      ...file, status, indexStatus: 'failed', reason: status === 'failed' ? 'publication_failed' : null,
+      itemId: status === 'available' ? file.itemId : null, canRetry: status === 'failed',
+    }], hasMore: false }))
+    render(page('/line-harness?inbox=1'))
+    const expected = status === 'available'
+      ? '群內搜尋索引失敗，仍可在 Presenter 同步'
+      : '群內搜尋索引失敗'
+    expect(await screen.findByText(expected)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: file.name }))
+    expect(screen.getByRole('region', { name: '檔案詳情' })).toHaveTextContent(expected)
+    expect(Boolean(screen.queryByRole('button', { name: '重新處理' }))).toBe(status === 'failed')
+    expect(Boolean(screen.queryByRole('button', { name: '下載原檔' }))).toBe(status === 'available')
+    if (status !== 'available') expect(screen.queryByText(/仍可在 Presenter 同步/)).toBeNull()
+    expect(calls.filter(c => c.path === '/files/search').map(c => c.body)).toEqual([{ attentionOnly: true }])
+  },
+)

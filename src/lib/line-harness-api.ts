@@ -19,6 +19,7 @@ export type HarnessFile = {
   receivedAt: string
   expiresAt: string
   status: HarnessFileStatus
+  indexStatus?: 'failed'
   reason: string | null
   revision: string
   canRetry: boolean
