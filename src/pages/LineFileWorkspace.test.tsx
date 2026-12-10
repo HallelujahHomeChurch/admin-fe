@@ -288,8 +288,7 @@ it('resolves an off-page historical destination before offering removal and name
   expect(scopeBodies).toEqual([{ collectionId: destination }])
 })
 
-it('includes the resolved deep-linked folder in the mobile picker before paging to it', async () => {
-  const target = 'second'
+it.each(['second', 'inbox'])('keeps deep-linked folder %s distinct from the mobile attention queue', async target => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url.endsWith('/collections/search')) {
       const body = JSON.parse(String(init.body))
@@ -299,10 +298,12 @@ it('includes the resolved deep-linked folder in the mobile picker before paging 
     }
     return Response.json({ files: [], groups: [], hasMore: false })
   })
-  render(page('/line-harness?folder=second'))
+  render(page('/line-harness?folder=' + target))
   await screen.findByRole('heading', { name: '第二頁資料夾' })
   const option = screen.getByRole('option', { name: '第二頁資料夾', hidden: true }) as HTMLOptionElement
   expect(option.selected).toBe(true)
+  const queue = screen.getByRole('option', { name: '待處理檔案', hidden: true }) as HTMLOptionElement
+  expect(queue.value).not.toBe(option.value)
 })
 
 it.each(['available', 'processing', 'failed'] as const)(

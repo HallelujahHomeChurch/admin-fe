@@ -31,6 +31,7 @@ import './line-files.css'
 type Api = ReturnType<typeof createLineHarnessApi>
 type Copy = typeof fileCopy.zh
 type Folder = { id: string; name: string }
+const attentionQueueOption = 'view:inbox' // Asset identifiers cannot contain a colon.
 const statuses = Object.keys(fileCopy.en.states) as HarnessFileStatus[]
 const forbidden = (error: unknown) =>
   error instanceof ApiError && [401, 403].includes(error.status)
@@ -190,15 +191,15 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
             <div className="line-file-mobile-folder">
               <Select
                 label={t.folders}
-                selectedKey={inbox ? 'inbox' : (folder ?? undefined)}
+                selectedKey={inbox ? attentionQueueOption : (folder ?? undefined)}
                 items={[
                   ...folderChoices.map((f) => ({ id: f.id, label: f.name })),
-                  { id: 'inbox', label: t.inbox },
+                  { id: attentionQueueOption, label: t.inbox },
                 ]}
                 onSelectionChange={(key) => {
                   if (key)
                     setParams(
-                      key === 'inbox'
+                      key === attentionQueueOption
                         ? { inbox: '1' }
                         : { folder: String(key) },
                     )
