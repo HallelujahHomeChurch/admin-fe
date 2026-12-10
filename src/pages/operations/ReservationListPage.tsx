@@ -1,4 +1,4 @@
-import { Button, Menu, Select, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, Menu, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { ArrowUpDown, Building2, CarFront, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -15,7 +15,6 @@ import { isPendingReview } from './pending-review'
 import { ReservationDetail } from './ReservationDetailPage'
 import { ReservationInspectDrawer } from './ReservationInspectDrawer'
 import { ReservationInterval } from './ReservationInterval'
-import { ReservationReviewActions } from './ReservationReviewActions'
 import { useReservationReview } from './useReservationReview'
 import { reservationLabels } from './reservation-labels'
 import { queueLabels, reviewExpired, reviewTime } from './reservation-queue'
@@ -25,7 +24,7 @@ import { ResourceWorkspaceNav } from './ResourceWorkspaceNav'
 import { useReservationClock } from './useReservationClock'
 import './reservation-review.css'
 
-const sortFields = ['resource', 'requester', 'purpose', 'time', 'status'] as const
+const sortFields = ['resource', 'requester', 'purpose', 'time', 'status', 'conflict'] as const
 type SortField = typeof sortFields[number]
 
 export function ReservationListPage() {
@@ -48,13 +47,15 @@ export function ReservationListPage() {
   const trigger = useRef<HTMLElement | null>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const [params, setParams] = useSearchParams()
-  const scope = params.get('view') === 'all' ? 'all' : 'queue'
+  const view = params.get('view')
+  const scope = view === 'all' || view === 'changes' ? view : 'queue'
   const kind = params.get('kind') || 'all'
   const query = params.get('q') || ''
   const now = useReservationClock(reservations)
   const globalApproval = hasPermission(profile, 'operations:reservations:approve')
   const pending = reservations.filter(item => isPendingReview(item, now, globalApproval))
-  const rows = scope === 'all' ? reservations : pending
+  const changes = pending.filter(item => item.pendingReschedule)
+  const rows = scope === 'all' ? reservations : scope === 'changes' ? changes : pending
   const resourceById = new Map(resources.map(resource => [resource.id, resource]))
   const resourceKind = (item: ResourceReservation) => item.resourceKind ?? resourceById.get(item.resourceId)?.kind
   const scoped = rows.filter(item => kind === 'all' || kind === resourceKind(item))
@@ -87,11 +88,18 @@ export function ReservationListPage() {
 
   const term = query.trim().toLocaleLowerCase(locale)
   const requester = (item: ResourceReservation) => displayAccountName(users[item.requesterUserId], users[item.requesterUserId]?.email || item.requesterUserId)
-  const filtered = scoped.filter(item => [item.purpose, item.requesterUserId, requester(item), users[item.requesterUserId]?.email].some(value => value?.toLocaleLowerCase(locale).includes(term)))
+  const filtered = scoped.filter(item => [item.purpose, resourceById.get(item.resourceId)?.name, item.resourceName, item.requesterUserId, requester(item), users[item.requesterUserId]?.email].some(value => value?.toLocaleLowerCase(locale).includes(term)))
+  const sortLabels = { ...labels, status: copy.kind, time: copy.requested, conflict: copy.conflictStatus }
+  function changeSort(key: SortField) {
+    setSort(current => nextSort(current, key, key === 'time' ? 'desc' : 'asc'))
+  }
+  function column(key: SortField) {
+    return <SortableColumnHeader direction={sort?.key === key ? sort.direction : undefined} onSort={() => changeSort(key)}>{sortLabels[key]}</SortableColumnHeader>
+  }
   const visible = sort ? sortTableRows(filtered, item => ({
     resource: resourceById.get(item.resourceId)?.name ?? item.resourceName ?? item.resourceId,
-    requester: requester(item), purpose: item.purpose, time: reviewTime(item), status: labels.statuses[item.status],
-  })[sort.key], sort.direction, locale) : scope === 'queue' ? filtered.sort((a, b) => reviewTime(a) - reviewTime(b)) : filtered
+    requester: requester(item), purpose: item.purpose, time: reviewTime(item), status: item.pendingReschedule ? copy.changes : item.status === 'requested' ? copy.newRequest : labels.statuses[item.status], conflict: item.hasConflict ? 1 : 0,
+  })[sort.key], sort.direction, locale) : scope !== 'all' ? filtered.sort((a, b) => reviewTime(a) - reviewTime(b)) : filtered
 
   function updateParam(name: string, value: string) {
     setParams(current => {
@@ -135,12 +143,12 @@ export function ReservationListPage() {
     {error && <div className="error-notice" role="alert">{labels.error}</div>}
     <div className="operations-review-toolbar reservation-review-toolbar">
       <fieldset className="operations-review-scope"><legend className="sr-only">{queue.view}</legend>
-        {(['queue', 'all'] as const).map(value => <label key={value}><input type="radio" name="reservation-scope" aria-label={queue[value]} checked={scope === value}
-          onChange={() => updateParam('view', value === 'all' ? 'all' : '')} />{queue[value]} <span>{!loading && !error && (value === 'all' ? reservations.length : pending.length)}</span></label>)}
+        {(['all', 'queue', 'changes'] as const).map(value => <label key={value}><input type="radio" name="reservation-scope" aria-label={value === 'changes' ? copy.changes : queue[value]} checked={scope === value}
+          onChange={() => updateParam('view', value === 'queue' ? '' : value)} />{value === 'changes' ? copy.changes : queue[value]} <span>{!loading && !error && (value === 'all' ? reservations.length : value === 'changes' ? changes.length : pending.length)}</span></label>)}
       </fieldset>
       <Menu label={copy.sort} trigger={<Button size="sm" variant="ghost" aria-label={copy.sort}><ArrowUpDown size={16} /></Button>}
-        items={sortFields.map(field => ({ id: field, label: labels[field] + (sort?.key === field ? sort.direction === 'asc' ? ' ↑' : ' ↓' : '') }))}
-        onAction={field => { const key = sortFields.find(candidate => candidate === field); if (key) setSort(current => nextSort(current, key, key === 'time' ? 'desc' : 'asc')) }} />
+        items={sortFields.map(field => ({ id: field, label: sortLabels[field] + (sort?.key === field ? sort.direction === 'asc' ? ' ↑' : ' ↓' : '') }))}
+        onAction={field => { const key = sortFields.find(candidate => candidate === field); if (key) changeSort(key) }} />
       <Select hideLabel label={resourceCopy.kind} selectedKey={kind} onSelectionChange={key => updateParam('kind', key === 'all' ? '' : key)}
         items={[{id:'all',label:copy.allTypes},{id:'venue',label:resourceCopy.venue},{id:'vehicle',label:resourceCopy.vehicle}]} />
       <label className="reservation-search"><Search size={17} aria-hidden="true" />
@@ -148,38 +156,44 @@ export function ReservationListPage() {
       </label>
     </div>
     {lastSaved && selected !== lastSaved && !visible.some(item => item.id === lastSaved) && <OperationNotice state="saved" />}
-    <div className={`reservation-review-layout${selected ? ' inspecting' : ''}`}>
+    <div className="reservation-review-layout">
       <div className="reservation-review-items" aria-busy={loading}>
         {loading ? <p role="status">{messages.loading}</p> : !error && !visible.length && <p>{term || kind !== 'all' ? copy.noMatch : scope === 'queue' ? queue.empty : labels.empty}</p>}
+        {visible.length > 0 && <table className="reservation-review-table" aria-label={queue.view}>
+          <thead><tr className="reservation-column-head">
+            {column('status')}{column('resource')}{column('requester')}{column('time')}{column('conflict')}<th scope="col" data-sort-excluded="action">{labels.actions}</th>
+          </tr></thead>
+          <tbody>
         {visible.map(item => {
           const resource = resourceById.get(item.resourceId)
           const expired = reviewExpired(item, now)
           const issue = controls.canReview(item) && item.vehicleReturn?.condition === 'issue' && !item.vehicleReturn.resolvedAt
-          const warning = issue ? bookingDetailCopy[locale].attention : expired ? item.pendingReschedule ? queue.changeExpired : queue.expired : item.hasConflict ? copy.conflict : null
+          const warning = issue ? bookingDetailCopy[locale].attention : expired ? item.pendingReschedule ? queue.changeExpired : queue.expired : null
           const Icon = resourceKind(item) === 'vehicle' ? CarFront : Building2
           const active = item.id === selected
+          const action = controls.canReview(item) && isPendingReview(item, now, globalApproval) ? copy.review : labels.view
           function inspect(button: Element | null) {
             if (button instanceof HTMLElement) trigger.current = button
             setSelected(item.id)
           }
-          return <article key={item.id} aria-label={item.purpose} className="reservation-review-item" data-active={active}
+          return <tr key={item.id} aria-label={item.purpose} className="reservation-review-item" data-active={active}
             onClick={event => {
               if (!(event.target as Element).closest('button, a, input')) inspect(event.currentTarget.querySelector('button[data-inspect]'))
             }}>
-            <div className="reservation-item-icon"><Icon size={19} aria-hidden="true" /></div>
-            <div className="reservation-item-body">
-              <header><strong>{item.purpose}</strong>{warning ? <StatusBadge tone="warning">{warning}</StatusBadge> : <span>{labels.statuses[item.status]}</span>}</header>
-              <p>{resource?.name ?? item.resourceName ?? item.resourceId} · {requester(item)} · <ReservationInterval item={item} zone={resource?.timezone || 'UTC'} /></p>
-              <div className="reservation-row-actions">
-                <Button data-inspect size="sm" variant="ghost" aria-expanded={active} aria-label={`${labels.view} ${item.purpose}`} onPress={event => inspect(event.target)}>{active ? copy.inspecting : labels.view}</Button>
-                {!active && <ReservationReviewActions item={item} controls={controls} now={now} />}
-              </div>
-            </div>
-          </article>
+            <td className="reservation-row-status"><StatusBadge tone={warning ? 'warning' : 'neutral'}>{warning || (item.pendingReschedule ? copy.changes : item.status === 'requested' ? copy.newRequest : labels.statuses[item.status])}</StatusBadge></td>
+            <td className="reservation-row-resource"><div className="reservation-resource-name"><Icon size={17} aria-hidden="true" /><div><b>{resource?.name ?? item.resourceName ?? item.resourceId}</b><strong>{item.purpose}</strong></div></div></td>
+            <td className="reservation-row-requester">{requester(item)}</td>
+            <td className="reservation-row-period"><ReservationInterval item={item} zone={resource?.timezone || 'UTC'} /></td>
+            <td className="reservation-row-conflict">{item.hasConflict ? <StatusBadge tone="warning">{copy.conflict}</StatusBadge> : item.status === 'requested' || item.pendingReschedule ? copy.clear : '—'}</td>
+            <td className="reservation-row-inspect"><Button data-inspect size="sm" variant={scope === 'all' ? 'outline' : 'primary'} aria-expanded={active}
+              aria-label={`${action} ${item.purpose}`} onPress={event => inspect(event.target)}>{action}</Button></td>
+          </tr>
         })}
+          </tbody>
+        </table>}
       </div>
       {selected && <ReservationInspectDrawer id={selected} onClose={closeDetail}>
-        <ReservationDetail key={selected} id={selected} refreshGeneration={detailGeneration} controls={controls} directory={{ resources, users }} />
+        <ReservationDetail key={selected} id={selected} refreshGeneration={detailGeneration} controls={controls} directory={{ resources, users, reservations }} />
       </ReservationInspectDrawer>}
     </div>
   </section>

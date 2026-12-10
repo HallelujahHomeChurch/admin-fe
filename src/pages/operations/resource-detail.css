@@ -1,17 +1,21 @@
-.resource-detail-columns { display: grid; align-items: start; grid-template-columns: minmax(0,1fr) clamp(300px,32%,380px); gap: 1.25rem; }
-.resource-detail-agenda, .resource-detail-sidebar { display: grid; gap: 1.25rem; min-width: 0; }
-.resource-detail-sidebar { position: sticky; top: 1rem; }
-.resource-detail-sidebar .admin-section-card__body { display: grid; gap: 1rem; }
-.resource-detail-sidebar section { display: grid; gap: .85rem; min-width: 0; }
-.resource-detail-sidebar section + section { border-top: 1px solid var(--admin-border); padding-top: 1rem; }
-.resource-detail-sidebar .resource-policy-summary, .resource-detail-sidebar .resource-metadata { display: grid; gap: .65rem; }
-.resource-detail-sidebar dl > div { display: flex; gap: 1rem; justify-content: space-between; align-items: baseline; }
-.resource-detail-sidebar dt { flex-shrink: 0; font-size: .82rem; }
-.resource-detail-sidebar dd { margin: 0; text-align: end; font-size: .87rem; overflow-wrap: anywhere; }
-.resource-detail-sidebar dd span + span::before { content: '、'; }
-.resource-detail-sidebar .resource-policy-columns, .resource-detail-sidebar .operations-form-grid { grid-template-columns: minmax(0,1fr); gap: .8rem; }
-.resource-detail-sidebar code { font-family: var(--admin-font-mono); }
-.resource-archive-action { justify-self: start; color: var(--hhc-danger); }
+.resource-workspace { max-width: var(--admin-editor-max-width); }
+.resource-workspace .resource-workspace-header { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: .5rem; }
+.resource-workspace-header .resource-identity { width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
+.resource-workspace-header .editor-page-title { white-space: normal; }
+.resource-detail-agenda, .resource-detail-settings { display: grid; gap: 1rem; min-width: 0; }
+.resource-detail-nav { justify-content: flex-start; }
+.resource-detail-settings { width: min(100%, var(--admin-editor-max-width)); }
+.resource-detail-settings .resource-booking-policy, .resource-detail-settings .resource-basic-details { display: grid; min-width: 0; gap: 1rem; }
+.resource-detail-settings .resource-metadata, .resource-detail-settings .resource-policy-summary {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem;
+}
+.resource-detail-settings dd, .resource-impact-list { overflow-wrap: anywhere; }
+.resource-detail-settings dd span + span::before { content: '、'; }
+.resource-detail-settings code { font-family: var(--admin-font-mono); }
+.resource-detail-settings .resource-basic-details > .hhc-button { justify-self: start; }
+.resource-archive-modal { width: min(34rem, calc(100vw - 2rem)); max-height: 90dvh; overflow: auto; }
+.resource-impact-list { display: grid; gap: .5rem; padding: 0; margin: .75rem 0; list-style: none; }
+.resource-impact-list li { padding: .75rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
 .resource-detail-agenda .booking-schedule { gap: 0; }
 .resource-detail-agenda .booking-schedule-toolbar { padding: .75rem; }
 .resource-detail-agenda .booking-schedule-days, .resource-detail-agenda .resource-week-grid { border: 0; border-top: 1px solid var(--admin-border); border-radius: 0; }
@@ -30,14 +34,6 @@
 .resource-maintenance-modal .operations-maintenance-frequency { display: flex; gap: .25rem; }
 .resource-maintenance-modal .operations-maintenance-frequency label { flex: 1; padding: .45rem; text-align: center; cursor: pointer; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
 .resource-maintenance-modal .operations-maintenance-frequency label:has(:checked) { background: var(--admin-primary-soft); border-color: var(--hhc-primary); }
-@media (max-width:1024px) {
-  .resource-detail-columns { grid-template-columns: minmax(0,1fr); }
-  .resource-detail-sidebar { position: static; }
-}
-@media (max-width:760px) {
-  .resource-workspace .resource-workspace-header { display: flex; flex-wrap: wrap; }
-  .resource-workspace .editor-header-actions { flex-wrap: wrap; }
-}
 .resource-detail-agenda .operations-weekly-exception { flex: 0 1 auto; }
 .resource-detail-agenda .operations-weekly-exception:has(details[open]) { flex: 1 0 100%; order: 1; }
 .resource-detail-agenda .operations-weekly-exception summary { display: list-item; font-size: .85rem; }

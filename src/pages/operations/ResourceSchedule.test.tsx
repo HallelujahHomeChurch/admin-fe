@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { today } from '@internationalized/date'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
 import { MockCmsApi } from '../../lib/mock-cms-api'
@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   authorize(['operations:resources:read'])
   api.listResourceSchedule.mockResolvedValue({ items: [] })
+  api.listResourceReservations.mockResolvedValue([])
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -52,7 +53,7 @@ it('names scoped sources in one read per kind and only links records returned by
   expect(screen.queryByText('Private class')).toBeNull()
   expect(api.listMeetings).toHaveBeenCalledTimes(1)
   expect(api.listResourceReservations).toHaveBeenCalledTimes(1)
-  expect(api.listResourceReservations).toHaveBeenCalledWith({ resourceId: 'room', status: 'approved', signal: expect.any(AbortSignal) })
+  expect(api.listResourceReservations).toHaveBeenCalledWith({ resourceId: 'room', signal: expect.any(AbortSignal) })
 })
 
 it('retains occupied times without reading or disclosing inaccessible and redacted sources', async () => {
@@ -99,23 +100,23 @@ it('navigates whole weeks on desktop and retries a failed schedule', async () =>
   renderSchedule()
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this schedule.')
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-  expect(await screen.findAllByRole('heading', { level: 3 })).toHaveLength(7)
+  expect(await screen.findByText('No scheduled use')).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
-  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-05T16:00:00.000Z', '2028-02-12T16:00:00.000Z', expect.any(AbortSignal))
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-08T16:00:00.000Z', '2028-02-15T16:00:00.000Z', expect.any(AbortSignal))
   await userEvent.click(screen.getByRole('button', { name: 'Previous week' }))
-  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-01-29T16:00:00.000Z', '2028-02-05T16:00:00.000Z', expect.any(AbortSignal))
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-01T16:00:00.000Z', '2028-02-08T16:00:00.000Z', expect.any(AbortSignal))
 })
 
 it('shows the linked Taipei day on mobile and navigates by day including Today', async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(width < 700px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   renderSchedule()
-  expect(await screen.findAllByRole('heading', { level: 3 })).toHaveLength(1)
-  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-01T16:00:00.000Z', '2028-02-02T16:00:00.000Z', expect.any(AbortSignal))
+  expect(await screen.findByText('No scheduled use')).toBeVisible()
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-01T16:00:00.000Z', '2028-02-08T16:00:00.000Z', expect.any(AbortSignal))
   await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
-  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-02T16:00:00.000Z', '2028-02-03T16:00:00.000Z', expect.any(AbortSignal))
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-02T16:00:00.000Z', '2028-02-09T16:00:00.000Z', expect.any(AbortSignal))
   await userEvent.click(screen.getByRole('button', { name: 'Today' }))
   const current = today('Asia/Taipei')
-  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', current.toDate('Asia/Taipei').toISOString(), current.add({ days: 1 }).toDate('Asia/Taipei').toISOString(), expect.any(AbortSignal))
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', current.toDate('Asia/Taipei').toISOString(), current.add({ days: 7 }).toDate('Asia/Taipei').toISOString(), expect.any(AbortSignal))
 })
 
 it('shows the mock Operations meeting and booking titles through the same schedule interface', async () => {
@@ -124,7 +125,7 @@ it('shows the mock Operations meeting and booking titles through the same schedu
   const auth = vi.mocked(useAuth).getMockImplementation()!()
   vi.mocked(useAuth).mockReturnValue({ ...auth, operationsApi })
   const { rerender } = render(<ResourceSchedule id="venue-classroom" date="2028-02-02" />, { wrapper: MemoryRouter })
-  expect(await screen.findByRole('link', { name: '主日聚會' })).toHaveAttribute('href', '/operations/meetings/meeting-sunday?date=2028-01-30')
+  expect(await screen.findByRole('link', { name: '主日聚會' })).toHaveAttribute('href', '/operations/meetings/meeting-sunday?date=2028-02-06')
   rerender(<ResourceSchedule key="vehicle-demo" id="vehicle-demo" />)
   const [bookingLink] = await screen.findAllByRole('link', { name: '探訪接送' })
   expect(bookingLink).toHaveAttribute('href', '/operations/resources/reservations/demo-vehicle-return')
@@ -147,7 +148,7 @@ it('positions overlapping week events, extends the hours for overnight use, and 
   expect(choir.closest('li')).toHaveStyle({top: '25.5rem', height: '3rem', width: '50%'})
   await userEvent.click(screen.getAllByRole('button', {name: 'Cleaning'})[0])
   expect(onMaintenance).toHaveBeenCalledWith('rule')
-  expect(api.listResourceSchedule).toHaveBeenCalledTimes(1)
+  expect(api.listResourceSchedule).toHaveBeenCalledTimes(2)
 })
 
 it('falls back from a selected week grid to the selected day when the viewport narrows', async () => {
@@ -158,6 +159,61 @@ it('falls back from a selected week grid to the selected day when the viewport n
   expect(await screen.findAllByRole('heading', {level: 3})).toHaveLength(7)
   act(() => { media.dispatchEvent(Object.assign(new Event('change'), {matches: true})) })
   expect(screen.queryByRole('button', {name: 'Week'})).toBeNull()
-  expect(await screen.findAllByRole('heading', {level: 3})).toHaveLength(1)
-  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-01T16:00:00.000Z', '2028-02-02T16:00:00.000Z', expect.any(AbortSignal))
+  expect(await screen.findByText('No scheduled use')).toBeVisible()
+  expect(api.listResourceSchedule).toHaveBeenLastCalledWith('room', '2028-02-01T16:00:00.000Z', '2028-02-08T16:00:00.000Z', expect.any(AbortSignal))
+})
+
+it('separates requested changes from effective occupation and links only authorized review actions', async () => {
+  authorize(['operations:reservations:read'])
+  api.listResourceSchedule.mockResolvedValue({ items: [booking] })
+  const confirmed = { ...booking, id: booking.sourceId, resourceId: 'room', purpose: 'Choir transport',
+    status: 'approved', canReview: true, pendingReschedule: { startsAt: '2028-02-03T02:00:00Z', endsAt: '2028-02-03T03:00:00Z' } }
+  api.listResourceReservations.mockResolvedValue([
+    confirmed, { ...confirmed, id: 'readonly', status: 'requested', purpose: 'Read only', canReview: false, pendingReschedule: undefined },
+    { ...confirmed, id: 'foreign', resourceId: 'another', purpose: 'Other resource' },
+  ])
+  renderSchedule()
+  const review = await screen.findByRole('link', { name: 'Review Choir transport' })
+  expect(review).toHaveAttribute('href', '/operations/resources/reservations/booking%2F2')
+  expect(review.closest('li')).toHaveTextContent('10:00 – 11:00')
+  expect(review.closest('li')).toHaveTextContent('Time change requested')
+  expect(screen.getByText('Confirmed').closest('li')).toHaveTextContent('08:30 – 09:30')
+  expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2)
+  expect(screen.queryByRole('link', { name: 'Review Read only' })).toBeNull()
+  expect(screen.queryByText('Other resource')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Week' }))
+  expect(await screen.findByRole('link', { name: 'Choir transport' })).toBeVisible()
+  expect(screen.queryByText('Read only')).toBeNull()
+  expect(screen.queryByText('10:00 – 11:00')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+  expect(api.listResourceReservations).toHaveBeenCalledTimes(1)
+})
+
+it('retains occupied periods and reports failed reservation reads independently', async () => {
+  authorize(['operations:reservations:read'])
+  api.listResourceSchedule.mockResolvedValue({ items: [booking] })
+  api.listResourceReservations.mockRejectedValueOnce(new Error('denied'))
+  renderSchedule()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Reservations could not be loaded.')
+  expect(await screen.findByText('Occupied')).toBeVisible()
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
+it('returns from a reservation to the chosen date and preserves resource list filters', async () => {
+  authorize(['operations:reservations:read'])
+  const request = { id: 'visit', status: 'requested', resourceId: 'room', purpose: 'Pastoral visit', canReview: true,
+    startsAt: '2028-02-10T02:00:00Z', endsAt: '2028-02-10T04:00:00Z' }
+  api.listResourceReservations.mockResolvedValue([request])
+  const router = createMemoryRouter([
+    { path: '/operations/resources/room', element: <ResourceSchedule id="room" date="2028-02-02" /> },
+    { path: '/operations/resources/reservations/:id', element: <p>Reservation detail</p> },
+  ], { initialEntries: [{ pathname: '/operations/resources/room', search: '?q=Choir', state: { fromResourceList: true } }] })
+  render(<RouterProvider router={router} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Review Pastoral visit' }))
+  expect(router.state.location.state).toMatchObject({ fromResourceSchedule: true })
+  await act(async () => { await router.navigate(-1) })
+  expect(await screen.findByRole('link', { name: 'Review Pastoral visit' })).toBeVisible()
+  expect(router.state.location.search).toBe('?q=Choir')
+  expect(router.state.location.state).toMatchObject({ fromResourceList: true })
 })
