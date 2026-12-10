@@ -470,3 +470,18 @@ checked explicitly with that same request; a receipt describes the original
 outcome and never proves current online availability. Server qualification and
 current channel status remain authoritative. Synthetic mock progress/receipts are
 local UI evidence, not recognition, production publication or device acceptance.
+
+### LINE file management
+
+Full administrators open **LINE groups and files** to search by the collection
+captured at receipt time. **Files needing attention** also includes retained,
+failed receipts without an Asset item. A supported retry resumes the eligible
+stage, and removing sharing previews the single selected file before submitting
+its revision. Uncertain writes retain the actor-scoped operation ID for explicit
+recovery. Reopening setup still requires the originating group administrator and
+announcement before activation. Downloads use the separate, same-origin Asset
+reader endpoint with a source deadline; metadata access alone cannot read bytes.
+
+Release the Harness managed-file and setup-card producer and matching Gateway
+routes before this consumer. The admin UI reports server publication state;
+device download and offline readiness are verified in Presenter.

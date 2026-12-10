@@ -54,7 +54,7 @@ it('saving setup clearly remains pending the original group announcement', async
     </MemoryRouter>,
   )
   await screen.findByText('等待群組確認')
-  fireEvent.click(screen.getByRole('button', { name: '儲存設定' }))
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
   expect(await screen.findAllByText(/回原群組 @小哈 設定/)).not.toHaveLength(0)
   expect(
     calls.filter((c) => c.body && 'sharing' in (c.body as object)),
@@ -75,7 +75,7 @@ it('an unbound continuation cannot submit setup or claim successful activation',
   )
   await screen.findByText(/私聊小哈/)
   expect(
-    screen.queryByRole('button', { name: '儲存設定' }),
+    screen.queryByRole('button', { name: '儲存設定草稿' }),
   ).not.toBeInTheDocument()
 })
 it('account switch discards the old confirmation while its response is still pending', async () => {
@@ -142,7 +142,7 @@ it('failed authority refresh clears old management controls', async () => {
   fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
   await screen.findByRole('alert')
   expect(
-    screen.queryByRole('button', { name: '儲存設定' }),
+    screen.queryByRole('button', { name: '儲存設定草稿' }),
   ).not.toBeInTheDocument()
   expect(calls.length).toBeGreaterThan(0)
 })
@@ -710,7 +710,7 @@ it('continues a pending group from its single settings entry without activating 
     }),
   )
   render(
-    <MemoryRouter initialEntries={['/line-harness']}>
+    <MemoryRouter initialEntries={['/line-harness?view=pending']}>
       <LineHarnessPage />
     </MemoryRouter>,
   )
@@ -736,7 +736,7 @@ it('configures booking groups without loading or offering Presenter access', asy
   render(<MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
   await screen.findByText('等待群組確認')
   expect(screen.queryByText('分享媒體到 Presenter')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', {name:'儲存設定'}))
+  fireEvent.click(screen.getByRole('button', {name:'儲存設定草稿'}))
   await screen.findByText('已儲存，請回原群組向預約官方帳號確認啟用。')
   expect(calls.every(call => !call.url.includes('collections') && !call.url.includes('readers'))).toBe(true)
   expect(calls.at(-1)?.body).toEqual({sharing:false, expectedRevision:1})

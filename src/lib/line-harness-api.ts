@@ -1,5 +1,37 @@
 import { ApiError, type Fetcher } from './api'
 import { recordRequestId } from '../observability'
+export type HarnessFileStatus =
+  'processing' | 'available' | 'failed' | 'removed' | 'expired' | 'paused'
+export type HarnessFile = {
+  id: string
+  groupId: string
+  groupName: string | null
+  collectionId: string | null
+  itemId?: string | null
+  name: string
+  receivedAt: string
+  expiresAt: string
+  status: HarnessFileStatus
+  reason: string | null
+  revision: string
+  canRetry: boolean
+  canRemove: boolean
+}
+export type HarnessFileQuery = {
+  attentionOnly?: boolean
+  collectionId?: string
+  groupId?: string
+  status?: HarnessFileStatus
+  query?: string
+  cursor?: string
+}
+export type HarnessFileAction = 'retry' | 'remove'
+export type HarnessFileReceipt = {
+  id: string
+  action: HarnessFileAction
+  expectedRevision: string
+  operationId: string
+}
 export type HarnessSubject = {
   id: string
   type: 'user' | 'role'
@@ -85,6 +117,82 @@ export function createLineHarnessApi(options: {
     return value
   }
   return {
+    files: async (filters: HarnessFileQuery) => {
+      const page = await request<{
+        files: HarnessFile[]
+        hasMore: boolean
+        cursor?: string
+      }>('/files/search', 'POST', filters)
+      if (
+        !page ||
+        !Array.isArray(page.files) ||
+        typeof page.hasMore !== 'boolean' ||
+        (page.hasMore && !page.cursor)
+      ) {
+        throw new Error('Invalid file list')
+      }
+      return page
+    },
+    download: async (file: HarnessFile, signal: AbortSignal) => {
+      if (
+        file.status !== 'available' ||
+        !file.collectionId?.match(/^[0-9a-f]{32}$/i) ||
+        !file.itemId?.match(/^[0-9a-f]{32}$/i)
+      ) {
+        throw new Error('Invalid file reference')
+      }
+      const path = `/api/assets/collections/${file.collectionId}/items/${file.itemId}/content`
+      let token = options.getAccessToken()
+      if (!token) throw new ApiError(401, 'Sign in required')
+      const send = (access: string) =>
+        fetcher(path, {
+          headers: { Authorization: `Bearer ${access}`, Accept: '*/*' },
+          credentials: 'omit',
+          cache: 'no-store',
+          redirect: 'error',
+          signal,
+        })
+      let response = await send(token)
+      recordRequestId(response)
+      if (response.status === 401 && !signal.aborted) {
+        token = await options.refreshAccessToken(token)
+        if (token && !signal.aborted) {
+          response = await send(token)
+          recordRequestId(response)
+        }
+      }
+      if (!response.ok) throw new ApiError(response.status, 'File unavailable')
+      const expiresAt = Date.parse(file.expiresAt)
+      const sourceDeadline = Date.parse(
+        response.headers.get('X-HHC-Source-Expires-At') ?? '',
+      )
+      if (
+        !Number.isFinite(expiresAt) ||
+        expiresAt <= Date.now() ||
+        expiresAt !== sourceDeadline
+      ) {
+        await response.body?.cancel()
+        throw new Error('File content deadline unavailable')
+      }
+      const blob = await response.blob()
+      if (signal.aborted || Date.now() >= expiresAt)
+        throw new Error('File no longer available')
+      return blob
+    },
+    applyFileAction: ({
+      id: source,
+      action,
+      expectedRevision,
+      operationId,
+    }: HarnessFileReceipt) =>
+      request<{ state: 'completed' }>(
+        `/files/${id(source)}/${action}`,
+        'POST',
+        {
+          expectedRevision,
+          operationId,
+        },
+      ),
     subjects: (type: 'user' | 'role', query: string, page = 1) =>
       request<{ subjects: HarnessSubject[]; page: number; hasMore: boolean }>(
         '/subjects/search',

@@ -18,6 +18,8 @@ import {
   type HarnessSetup,
   type HarnessSubject,
 } from '../lib/line-harness-api'
+import { LineFileWorkspace } from './LineFileWorkspace'
+import { Link } from 'react-router-dom'
 import { useLocale } from '../preferences/locale-context'
 const copy = {
   zh: {
@@ -41,10 +43,10 @@ const copy = {
     dataset: '同步資料夾',
     chooseFolder: '選擇資料夾',
     chooseReader: '選擇對象',
-    save: '儲存設定',
-    back: '已儲存。回原群組 @小哈 設定，再按「確認並啟用」。',
+    save: '儲存設定草稿',
+    back: '已儲存草稿。回原 LINE 群組點原訊息的「查看最新設定」，核對後按「確認並公告」。也可回原群組 @小哈 設定。',
     audience: '資料夾授權對象',
-    pendingAudience: '沿用資料夾現有讀取權限。',
+    pendingAudience: '沿用資料夾現有讀取權限。儲存草稿後可查看實際讀者，再回 LINE 確認。',
     readerType: '授權對象',
     user: '使用者',
     role: '角色',
@@ -113,8 +115,8 @@ const copy = {
     dataset: 'Sync folder',
     chooseFolder: 'Choose a folder',
     chooseReader: 'Choose a reader',
-    save: 'Save settings',
-    back: 'Saved. Mention the Bot with 設定 in the original group, then confirm activation.',
+    save: 'Save setup draft',
+    back: 'Draft saved. Return to the original LINE message, select 查看最新設定, review the audience and confirm the announcement. You can also mention the Bot with 設定.',
     audience: 'Selected audience',
     pendingAudience:
       'Save to confirm this collection’s audience, then review the notice in the original group.',
@@ -173,7 +175,14 @@ export function LineHarnessPage() {
   const auth = useAuth()
   const location = useLocation()
   const intent = new URLSearchParams(location.hash.slice(1)).get('intent') ?? ''
-  return <HarnessPanel key={`${auth.profile?.id}:${intent}`} intent={intent} />
+  const params = new URLSearchParams(location.search)
+  const view = params.get('view')
+  const recoveringGroupAction = readConfirmation(`hhc-line-harness-confirm:${auth.profile?.id}`) ||
+    readCreation(`hhc-line-harness-create:${auth.profile?.id}`)
+  if (!intent && !recoveringGroupAction && location.pathname === '/line-harness' && view !== 'groups' && view !== 'pending') {
+    return <LineFileWorkspace key={auth.profile?.id} actor={auth.profile?.id ?? ''} />
+  }
+  return <HarnessPanel pendingOnly={view === 'pending'} groupId={params.get('group')} key={`${auth.profile?.id}:${intent}`} intent={intent} />
 }
 type Confirmation = HarnessPreview & { attempted?: boolean }
 function readConfirmation(key: string): Confirmation | null {
@@ -220,7 +229,7 @@ function readCreation(key: string): CollectionCreation | null {
     return null
   }
 }
-function HarnessPanel({ intent }: { intent: string }) {
+function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendingOnly: boolean; groupId: string | null }) {
   const auth = useAuth()
   const navigate = useNavigate()
   const { locale } = useLocale()
@@ -260,7 +269,7 @@ function HarnessPanel({ intent }: { intent: string }) {
     [reader, setReader] = useState<HarnessSubject | null>(null),
     [readerPage, setReaderPage] = useState(1),
     [moreReaders, setMoreReaders] = useState(false)
-  const [showAccess, setShowAccess] = useState(false)
+  const [showAccess, setShowAccess] = useState(true)
   const [moreGroups, setMoreGroups] = useState(false)
   const [currentReaders, setCurrentReaders] = useState<{
     group: string
@@ -487,7 +496,8 @@ function HarnessPanel({ intent }: { intent: string }) {
     })
   }
   return (
-    <div className="page-stack line-groups-page">
+    <div className={`page-stack line-groups-page${setup && !setup.bookingOnly ? ' line-setup-workspace' : ''}`}>
+      <Link to="/line-harness">{locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files'}</Link>
       <header className="page-header">
         <div>
           <h1>{t.title}</h1>
@@ -522,8 +532,9 @@ function HarnessPanel({ intent }: { intent: string }) {
         </Card>
       ) : null}
       {setup ? (
+        <div className="line-setup-columns">
         <Card className="line-group-panel">
-          <Button variant="ghost" onPress={() => navigate('/line-harness')}>
+          <Button variant="ghost" onPress={() => navigate('/line-harness?view=groups')}>
             {t.list}
           </Button>
           <h2>
@@ -535,9 +546,11 @@ function HarnessPanel({ intent }: { intent: string }) {
           ) : (
             <>
               <p role="status">
-                {setup.state === 'active' ? t.active : t.draft}
+                {setup.state === 'active' ? t.active : ['unknown', 'announcing'].includes(setup.state)
+                  ? (locale.startsWith('zh') ? '啟用結果待核對，請重新整理' : 'Checking activation outcome; refresh for status')
+                  : setup.state === 'bootstrap' ? (locale.startsWith('zh') ? '設定草稿尚未儲存' : 'Setup has not been saved') : t.draft}
               </p>
-              {setup.state !== 'active' ? (
+              {!['active', 'unknown', 'announcing'].includes(setup.state) ? (
                 <>
                   {!setup.bookingOnly && <Switch
                     label={t.share}
@@ -588,6 +601,7 @@ function HarnessPanel({ intent }: { intent: string }) {
                       {collection ? (
                         <>
                           <p className="line-group-hint">{t.syncHint}</p>
+                          <p>{locale.startsWith('zh') ? '切換資料夾只影響新附件。新增讀者也能讀取資料夾中仍可分享的既有檔案。' : 'Changing folders affects new attachments. Added readers can also access existing files still shared in the folder.'}</p>
                           <p>
                             {collection !== setup.collectionId
                               ? t.pendingAudience
@@ -718,6 +732,19 @@ function HarnessPanel({ intent }: { intent: string }) {
             </>
           )}
         </Card>
+        {!setup.bookingOnly && setup.state !== 'binding_required' && <Card className="line-setup-summary line-group-panel">
+          <h3>{locale.startsWith('zh') ? '設定摘要' : 'Setup summary'}</h3>
+          <dl>
+            <dt>{t.groups}</dt><dd>{groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
+            {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{collections.find(c => c.id === collection)?.name ?? t.chooseFolder}</dd>
+              <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{collection && collection === setup.collectionId
+                ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : (locale.startsWith('zh') ? '儲存草稿後核對' : 'Review after saving the draft')}</dd>
+              <dt>{t.reader}</dt><dd>{reader?.label || (locale.startsWith('zh') ? '未新增' : 'None added')}</dd></>}
+            {!sharing && <><dt>{t.share}</dt><dd>{locale.startsWith('zh') ? '只收錄' : 'Collection only'}</dd></>}
+            <dt>{locale.startsWith('zh') ? '收錄期限' : 'Retention'}</dt><dd>{locale.startsWith('zh') ? '90 天' : '90 days'}</dd>
+          </dl>
+        </Card>}
+        </div>
       ) : null}
       {preview ? (
         <Card className="line-group-panel">
@@ -751,14 +778,15 @@ function HarnessPanel({ intent }: { intent: string }) {
       {!setup ? (
         <section className="line-group-list" aria-label={t.groups}>
           <h2>{t.groups}</h2>
-          {!busy && !groups.length ? <p>{t.empty}</p> : null}
-          {groups.map((g) => (
+          {pendingOnly && <p>{locale.startsWith('zh') ? '待群組確認的設定' : 'Setups awaiting group confirmation'}</p>}
+          {!busy && !groups.some(g => (!pendingOnly || g.state === 'pending') && (!groupId || g.id === groupId)) ? <p>{t.empty}</p> : null}
+          {groups.filter((g) => (!pendingOnly || g.state === 'pending') && (!groupId || g.id === groupId)).map((g) => (
             <Card key={g.id} className="line-group-panel">
               <h3>{g.display_name ?? t.title}</h3>
               <p>
                 {t.states[g.state as keyof typeof t.states] ?? g.state}
                 {!g.bookingOnly && <> · {t.sources} {g.source_count}
-                  {g.failed_count > 0 ? ` · ${t.failures} ${g.failed_count}` : ''}
+                  {g.failed_count > 0 ? <> · <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{t.failures} {g.failed_count}</Link></> : null}
                 </>}
               </p>
               {!['deleting', 'deleted', 'left'].includes(g.state) ? (

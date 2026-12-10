@@ -1,0 +1,162 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+import { LineHarnessPage } from './LineHarnessPage'
+import type { HarnessFile } from '../lib/line-harness-api'
+
+const source = '12345678-1234-4134-8123-123456789abc'
+const group = '11111111-1111-4111-8111-111111111111'
+const folder = 'a'.repeat(32)
+const token = () => 'synthetic'
+const refresh = async () => null
+let actor = 'operator-A'
+vi.mock('../auth/auth-context', () => ({
+  useAuth: () => ({
+    profile: { id: actor },
+    getAccessToken: token,
+    refreshAccessToken: refresh,
+  }),
+}))
+vi.mock('../preferences/locale-context', () => ({
+  useLocale: () => ({ locale: 'zh-Hant' }),
+}))
+const file: HarnessFile = {
+  id: source,
+  groupId: group,
+  groupName: '測試群組',
+  collectionId: folder,
+  itemId: 'b'.repeat(32),
+  name: '流程.pdf',
+  receivedAt: '2026-11-23T02:00:00Z',
+  expiresAt: '2099-01-01T00:00:00Z',
+  status: 'available',
+  reason: null,
+  revision: 'opaque:2',
+  canRetry: false,
+  canRemove: true,
+}
+function page(url = '/line-harness') {
+  return (
+    <MemoryRouter initialEntries={[url]}>
+      <LineHarnessPage />
+    </MemoryRouter>
+  )
+}
+function server(
+  handle: (
+    path: string,
+    body: Record<string, unknown>,
+  ) => Response | Promise<Response>,
+) {
+  const calls: { path: string; body: Record<string, unknown> }[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const path = url.replace('/api/line/harness/admin', '')
+    const body = JSON.parse(String(init.body ?? '{}'))
+    calls.push({ path, body })
+    if (path === '/collections/search')
+      return Response.json({
+        collections: [{ id: folder, name: '主日投影' }],
+        hasMore: false,
+      })
+    if (path === '/groups') return Response.json({ groups: [] })
+    return handle(path, body)
+  })
+  return calls
+}
+afterEach(() => {
+  sessionStorage.clear()
+  vi.unstubAllGlobals()
+  actor = 'operator-A'
+})
+it('opens the selected folder, previews a single removal, and recovers an uncertain result using the original revision and operation', async () => {
+  let attempts = 0
+  const calls = server((path) => {
+    if (path === '/files/search')
+      return Response.json({
+        files: attempts === 2 ? [] : [file],
+        hasMore: false,
+      })
+    if (path === `/files/${source}/remove`) {
+      attempts++
+      return attempts === 1
+        ? new Response('', { status: 503 })
+        : Response.json({ state: 'completed' })
+    }
+    throw Error('Unexpected endpoint')
+  })
+  const view = render(page())
+  fireEvent.click(await screen.findByText('流程.pdf', {}, { timeout: 10000 }))
+  fireEvent.click(screen.getByRole('button', { name: '移出分享' }))
+  expect(screen.getByText(/其他檔案與 LINE 原訊息/)).toBeVisible()
+  expect(attempts).toBe(0)
+  fireEvent.click(screen.getByRole('button', { name: '確認移出分享' }))
+  await screen.findByText(/上次操作的結果尚未確認/)
+  view.unmount()
+  render(page())
+  fireEvent.click(await screen.findByRole('button', { name: '核對上次操作' }))
+  await screen.findByText('沒有符合條件的檔案')
+  const writes = calls.filter((c) => c.path.endsWith('/remove'))
+  expect(writes).toHaveLength(2)
+  expect(writes[0].body).toEqual({
+    expectedRevision: file.revision,
+    operationId: expect.any(String),
+  })
+  expect(writes[1]).toEqual(writes[0])
+  expect(calls.find((c) => c.path === '/files/search')?.body).toEqual({
+    collectionId: folder,
+  })
+})
+it('finds failed and expired sources across folders and retries only an eligible failed file without an Asset item', async () => {
+  const bad: HarnessFile = {
+    ...file,
+    status: 'failed',
+    itemId: null,
+    reason: 'download_failed',
+    canRetry: true,
+    canRemove: false,
+  }
+  const expired = {
+    ...bad,
+    id: group,
+    name: '附件已到期',
+    reason: 'source_expired',
+    status: 'expired',
+    canRetry: false,
+  }
+  const calls = server((path) =>
+    path === '/files/search'
+      ? Response.json({ files: [bad, expired], hasMore: false })
+      : Response.json({ state: 'completed' }),
+  )
+  render(page(`/line-harness?inbox=1&group=${group}`))
+  fireEvent.click(await screen.findByRole('button', { name: '附件已到期' }))
+  expect(screen.getByText(/已到期，請群組成員重新上傳/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: '重新處理' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: file.name }))
+  expect(screen.queryByRole('button', { name: '下載原檔' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '重新處理' }))
+  await waitFor(() =>
+    expect(calls.some((c) => c.path.endsWith('/retry'))).toBe(true),
+  )
+  expect(calls.find((c) => c.path === '/files/search')?.body).toEqual({
+    attentionOnly: true,
+    groupId: group,
+  })
+})
+it('discards late file responses after an account change and never presents previous-account filenames to the new actor', async () => {
+  let finish!: (response: Response) => void
+  server(() =>
+    actor === 'operator-A'
+      ? new Promise((resolve) => {
+          finish = resolve
+        })
+      : new Response('', { status: 403 }),
+  )
+  const view = render(page('/line-harness?inbox=1'))
+  await waitFor(() => expect(finish).toBeTypeOf('function'))
+  actor = 'operator-B'
+  view.rerender(page('/line-harness?inbox=1'))
+  await screen.findByRole('alert')
+  finish(Response.json({ files: [file], hasMore: false }))
+  expect(screen.queryByText(file.name)).not.toBeInTheDocument()
+})

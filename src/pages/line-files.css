@@ -1,0 +1,197 @@
+.line-file-workspace {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.line-file-rail,
+.line-file-detail {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.line-file-rail {
+  display: grid;
+  gap: 0.25rem;
+}
+.line-file-rail h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+.line-file-rail :is(button, a, summary) {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--hhc-text);
+  padding: 0.6rem;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.line-file-rail [aria-current='page'] {
+  background: var(--admin-surface-well);
+  color: var(--hhc-primary-solid);
+  font-weight: 650;
+}
+.line-file-main {
+  min-width: 0;
+}
+.line-file-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+.line-file-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.line-file-state {
+  font-weight: 600;
+}
+.line-file-state.state-failed {
+  color: var(--hhc-danger);
+}
+.line-file-state.state-available {
+  color: var(--hhc-success);
+}
+.line-file-list time,
+.line-file-detail dd {
+  font-variant-numeric: tabular-nums;
+}
+.line-file-detail {
+  margin-block: 0.25rem 0.75rem;
+}
+.line-file-detail dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem 1rem;
+}
+.line-file-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.line-file-detail :is(button, a) {
+  margin: 0.25rem 0.5rem 0.25rem 0;
+}
+@media (max-width: 760px) {
+  .line-file-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .line-file-rail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .line-file-rail h2 {
+    flex-basis: 100%;
+  }
+  .line-file-rail :is(button, a, summary),
+  .line-file-detail :is(button, a) {
+    min-height: 44px;
+  }
+}
+.line-file-mobile-folder {
+  display: none;
+}
+.line-file-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block-end: 0.75rem;
+}
+.line-file-table-wrap {
+  container-type: inline-size;
+  min-width: 0;
+}
+.line-file-list {
+  width: 100%;
+  border-collapse: collapse;
+}
+.line-file-list :is(th, td) {
+  text-align: start;
+  vertical-align: middle;
+  padding: 0.65rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+.line-file-list thead {
+  position: sticky;
+  top: 0;
+  background: var(--admin-surface-well);
+}
+.line-file-list tbody tr {
+  border-bottom: 1px solid var(--admin-border);
+}
+.line-file-list th button {
+  background: transparent;
+  color: var(--hhc-primary-solid);
+  border: none;
+  text-align: start;
+  cursor: pointer;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 38rem) {
+  .line-file-list thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .line-file-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0.4rem 0;
+  }
+  .line-file-list tbody :is(td, th) {
+    padding: 0.25rem;
+  }
+  .line-file-list th button {
+    min-height: 44px;
+  }
+  .line-file-list .line-file-detail-row {
+    display: block;
+  }
+  .line-file-detail-row > td {
+    display: block;
+  }
+}
+@media (max-width: 760px) {
+  .line-file-mobile-folder {
+    display: block;
+    flex-basis: 100%;
+  }
+  .line-file-rail .line-file-desktop-folder {
+    display: none;
+  }
+}
+.line-groups-page.line-setup-workspace {
+  width: 100%;
+  max-width: var(--admin-editor-max-width, 65rem);
+}
+.line-setup-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.line-setup-summary dl {
+  display: grid;
+  grid-template-columns: minmax(5rem, auto) minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0;
+}
+.line-setup-summary dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+@media (min-width: 900px) {
+  .line-setup-workspace .line-setup-columns {
+    grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr);
+  }
+}
