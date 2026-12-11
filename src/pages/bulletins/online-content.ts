@@ -82,18 +82,25 @@ export function withSourceEvidence(document:OnlineBulletinDocument,evidence?:Onl
   if(!evidence||document.issueId!==evidence.issueId||document.series!==evidence.series||document.contentLocale!==evidence.contentLocale||document.sourceAssetChecksum!==evidence.sourceAssetChecksum||document.sourcePageCount!==evidence.sourcePageCount)return document
   const original=bulletinBlocks(evidence)
   const result=structuredClone(document)
-  for(const entry of bulletinBlocks(result))for(const sentence of entry.block.sentences){
-    if(sentence.source)continue
-    const matches=original.filter(item=>item.componentId===entry.componentId&&item.block.id===entry.block.id).flatMap(item=>item.block.sentences.filter(candidate=>candidate.id===sentence.id))
-    const source=matches.length===1?matches[0]:undefined
-    if(source?.source&&source.spans.map(span=>span.text).join('')===sentence.spans.map(span=>span.text).join(''))Object.assign(sentence,{source:{...source.source,box:{...source.source.box}}})
+  for(const entry of bulletinBlocks(result)){
+    const matches=original.filter(item=>item.componentId===entry.componentId&&item.block.id===entry.block.id)
+    const sourceBlock=matches.length===1?matches[0]!.block:undefined
+    if(!sourceBlock)continue
+    if(sourceBlock.scriptureQuote && sourceBlock.sentences.length===entry.block.sentences.length && entry.block.sentences.every((sentence,index)=>
+      sentence.spans.map(span=>span.text).join('')===sourceBlock.sentences[index]!.spans.map(span=>span.text).join('')))entry.block.scriptureQuote=true
+    for(const sentence of entry.block.sentences){
+      if(sentence.source)continue
+      const candidates=sourceBlock.sentences.filter(candidate=>candidate.id===sentence.id)
+      const source=candidates.length===1?candidates[0]:undefined
+      if(source?.source&&source.spans.map(span=>span.text).join('')===sentence.spans.map(span=>span.text).join(''))Object.assign(sentence,{source:{...source.source,box:{...source.source.box}}})
+    }
   }
   return result
 }
 
 // JSON domain payloads only; keep the existing serialization semantics.
 export function withoutSource<T>(value:T):T {
-  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' || key === 'illustrations' ? undefined : entry)) as T
+  return JSON.parse(JSON.stringify(value, (key, entry) => key === 'source' || key === 'illustrations' || key === 'scriptureQuote' ? undefined : entry)) as T
 }
 
 export function editableComponents(value: Component[]): Component[] {

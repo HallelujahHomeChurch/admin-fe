@@ -3,10 +3,10 @@ import {describe,it,expect,vi} from 'vitest'
 import {readFileSync} from 'node:fs'
 import {LocaleProvider} from '../../preferences/locale-context'
 import {BulletinPagePreview} from './BulletinPagePreview'
-import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V4_DIGEST,BULLETIN_RENDERER_V5_DIGEST} from '@hallelujahhomechurch/ui'
+import {BULLETIN_RENDERER_V1_DIGEST,BULLETIN_RENDERER_V4_DIGEST,BULLETIN_RENDERER_V5_DIGEST,BULLETIN_RENDERER_V13_DIGEST} from '@hallelujahhomechurch/ui'
 import type {OnlineBulletinDocument} from '@hallelujahhomechurch/hhc-web-client'
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist'
-import {newBlock} from './online-content'
+import {editableComponents,newBlock} from './online-content'
 
 const bulletinCss = ['bulletin-paper.css', 'bulletin-paper-v2.css', 'bulletin-paper-v7.css', 'bulletin-ebook.css'].map(file => readFileSync(new URL(import.meta.resolve(`@hallelujahhomechurch/ui/${file}`)), 'utf8')).join('\n')
 
@@ -22,6 +22,44 @@ vi.mock('@hallelujahhomechurch/ui', async importOriginal => {
 
 const document:OnlineBulletinDocument={issueId:'issue',series:'general',contentLocale:'zh-Hant',schemaVersion:'1',templateVersion:'v1',sourceAssetChecksum:'a'.repeat(64),sourcePageCount:1,components:[],pages:[{id:'p',width:600,height:800}],layoutManifest:{templateVersion:'v1',rendererVersion:'v1',rendererArtifactSha256:BULLETIN_RENDERER_V1_DIGEST,assets:[],pages:[{pageId:'p',slots:[]}]}}
 describe('bulletin preview',()=>{
+  it('shows source-verified V13 topics and scripture emphasis in paper and editable mobile previews',()=>{
+    const raw=structuredClone(document),topic=newBlock(),quote=newBlock(),verse=newBlock()
+    const box={x:.1,y:.2,width:.7,height:.03}
+    topic.sentences[0]!.spans=[{text:'篇內小標',fontRole:'emphasis'}]
+    topic.sentences[0]={...topic.sentences[0]!,source:{page:1,box,framedTopic:true}}
+    quote.scriptureQuote=true
+    quote.sentences[0]!.spans=[{text:'引文',fontRole:'emphasis'}]
+    verse.sentences[0]!.spans=[{text:'我若不信',fontRole:'scripture'},{text:'恩惠',fontRole:'emphasis'}]
+    raw.components=[{id:'cover',type:'cover',cover:{welcome:[],worship:[],work:[],wordQuestions:[],weeklyVerses:[verse]}},
+      {id:'body',type:'bodySection',bodySection:{kind:'sermon',title:newBlock(),blocks:[topic,quote]}}]
+    raw.templateSnapshot={version:1,visionMission:'福音',visionFellowship:'同行',visionCommitment:'愛'}
+    raw.layoutManifest.rendererVersion='v13'
+    raw.layoutManifest.rendererArtifactSha256=BULLETIN_RENDERER_V13_DIGEST
+    raw.layoutManifest.pages[0]!.slots=[verse,topic,quote].map((block,index)=>({id:block.id,componentId:block===verse?'cover':'body',blockId:block.id,box:{...box,y:.1*index},
+      fragments:[{sentenceId:block.sentences[0]!.id,start:0,end:block.sentences[0]!.spans.reduce((sum,span)=>sum+Array.from(span.text).length,0)}]}))
+    const editable={...raw,components:editableComponents(raw.components)}
+    const props={canonicalMetadata:{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'},loadSource:vi.fn()}
+    const preview=(content:OnlineBulletinDocument,sourceDocument?:OnlineBulletinDocument)=><LocaleProvider><BulletinPagePreview {...props} document={content} sourceDocument={sourceDocument}/></LocaleProvider>
+    const {container,rerender}=render(preview(raw))
+    expect(container.querySelector('[data-framed-topic]')).toHaveTextContent(/^篇內小標$/)
+    expect(container.querySelectorAll('[data-scripture-emphasis]')).toHaveLength(2)
+    rerender(preview(editable,raw))
+    expect(container.querySelector('[data-framed-topic]')).toHaveTextContent(/^篇內小標$/)
+    fireEvent.click(screen.getByRole('button',{name:'Mobile'}))
+    expect(container.querySelector('h3[data-framed-topic]')).toHaveTextContent(/^篇內小標$/)
+    expect(container.querySelectorAll('[data-scripture-emphasis]')).toHaveLength(2)
+    const body=editable.components[1]
+    if(body?.type!=='bodySection')throw new Error('invalid fixture')
+    expect(body.bodySection.blocks[1]).not.toHaveProperty('scriptureQuote')
+    body.bodySection.blocks[0]!.sentences[0]!.spans[0]!.text='改寫標題'
+    body.bodySection.blocks[1]!.sentences[0]!.spans[0]!.text='改寫講解'
+    rerender(preview({...editable},raw))
+    expect(container.querySelector('[data-framed-topic]')).toBeNull()
+    expect(container.querySelectorAll('[data-scripture-emphasis]')).toHaveLength(1)
+    const projected={...editable,topicBlockIds:[topic.id]}
+    rerender(preview(projected))
+    expect(container.querySelector('h3[data-framed-topic]')).toHaveTextContent('改寫標題')
+  })
   it('keeps controls and the scrollable paper in the same sticky frame',()=>{
     const editorCss=readFileSync('src/pages/bulletins/online-editor.css','utf8')
     const {container}=render(<><style>{editorCss}</style><LocaleProvider><BulletinPagePreview document={document} canonicalMetadata={{title:'Title',subtitle:'',issueNumber:1,date:'2026-10-01'}} loadSource={vi.fn()}/></LocaleProvider></>)

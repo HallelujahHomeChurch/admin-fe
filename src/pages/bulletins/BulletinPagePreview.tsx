@@ -7,12 +7,15 @@ import '@hallelujahhomechurch/ui/bulletin-paper.css'
 import '@hallelujahhomechurch/ui/bulletin-paper-v2.css'
 import '@hallelujahhomechurch/ui/bulletin-paper-v7.css'
 import '@hallelujahhomechurch/ui/bulletin-ebook.css'
+import {withSourceEvidence} from './online-content'
 import {useOnlineCopy} from './online-copy'
 
 GlobalWorkerOptions.workerSrc=workerUrl
 type SourcePDF={bytes:ArrayBuffer;checksum:string;canonicalVersion:number}
 
-export function BulletinPagePreview({document:content,sourceDocument,canonicalMetadata,loadSource,dirty=false,unsaved=dirty,onReview,onSelect,selectedComponent,selectedSentence,selectedBlock,sourcePageRequest}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;unsaved?:boolean;onReview?:()=>void;onSelect?:(componentId:string,sentenceId?:string)=>void;selectedComponent?:string;selectedSentence?:string;selectedBlock?:string;sourcePageRequest?:{page:number;view?:'online'}}) {
+export function BulletinPagePreview({document:draft,sourceDocument,canonicalMetadata,loadSource,dirty=false,unsaved=dirty,onReview,onSelect,selectedComponent,selectedSentence,selectedBlock,sourcePageRequest}:{document:OnlineBulletinDocument;sourceDocument?:OnlineBulletinDocument;canonicalMetadata:BulletinCanonicalMetadata;loadSource:(signal:AbortSignal)=>Promise<SourcePDF>;dirty?:boolean;unsaved?:boolean;onReview?:()=>void;onSelect?:(componentId:string,sentenceId?:string)=>void;selectedComponent?:string;selectedSentence?:string;selectedBlock?:string;sourcePageRequest?:{page:number;view?:'online'}}) {
+  const content=useMemo(()=>draft.layoutManifest.rendererVersion==='v13' && sourceDocument!==draft
+    ? withSourceEvidence(draft,sourceDocument) : draft,[draft,sourceDocument])
   const c=useOnlineCopy()
   const sourceLabel=content.contentLocale==='zh-Hans'?c.traditionalSource:c.currentPdf
   const [mode,setMode]=useState<'online'|'original'|'overlay'>('online')
