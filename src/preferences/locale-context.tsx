@@ -787,7 +787,7 @@ const messages = {
     summaryPending: '背景內容處理中；可儲存草稿以開始或重試。', summaryFailed: '背景內容處理失敗，草稿已保留。請重試後再發布。',
     preview: '預覽',
     download: '下載',
-    lineHarness: 'LINE 群組', rename: '重新命名', manageMediaSyncAcl: '管理存取權', save: '儲存', mediaSyncSubjectType: '對象類型', search: '搜尋', revoke: '撤銷', refreshBindingStatus: '重新整理綁定狀態',
+    lineHarness: 'LINE 群組與檔案', rename: '重新命名', manageMediaSyncAcl: '管理存取權', save: '儲存', mediaSyncSubjectType: '對象類型', search: '搜尋', revoke: '撤銷', refreshBindingStatus: '重新整理綁定狀態',
   },
   'zh-Hans': {
     ...statementMessages['zh-Hans'],
@@ -1422,7 +1422,7 @@ const messages = {
     summaryPending: '后台内容处理中；可保存草稿以开始或重试。', summaryFailed: '后台内容处理失败，草稿已保留。请重试后再发布。',
     preview: '预览',
     download: '下载',
-    lineHarness: 'LINE 群组', rename: '重新命名', manageMediaSyncAcl: '管理存取权', save: '储存', mediaSyncSubjectType: '对象类型', search: '搜寻', revoke: '撤销', refreshBindingStatus: '重新整理绑定状态',
+    lineHarness: 'LINE 群组与文件', rename: '重新命名', manageMediaSyncAcl: '管理存取权', save: '储存', mediaSyncSubjectType: '对象类型', search: '搜寻', revoke: '撤销', refreshBindingStatus: '重新整理绑定状态',
   },
   en: {
     ...statementMessages['en'],
@@ -2057,7 +2057,7 @@ const messages = {
     summaryPending: 'Preparing content in the background. Save to start or retry.', summaryFailed: 'Background processing failed. Your draft is saved. Retry before publishing.',
     preview: 'Preview',
     download: 'Download',
-    lineHarness: 'LINE groups', rename: 'Rename', manageMediaSyncAcl: 'Manage access', save: 'Save', mediaSyncSubjectType: 'Subject type', search: 'Search', revoke: 'Revoke', refreshBindingStatus: 'Refresh binding status',
+    lineHarness: 'LINE groups and files', rename: 'Rename', manageMediaSyncAcl: 'Manage access', save: 'Save', mediaSyncSubjectType: 'Subject type', search: 'Search', revoke: 'Revoke', refreshBindingStatus: 'Refresh binding status',
   },
 } satisfies Record<AdminUiLocale, Record<string, string>>
 

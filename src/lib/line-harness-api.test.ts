@@ -36,3 +36,62 @@ describe('Harness management transport', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('LINE file downloads', () => {
+  const file = {
+    id: '00000000-0000-4000-8000-000000000000',
+    groupId: 'group',
+    groupName: null,
+    name: 'f.pdf',
+    collectionId: 'team-folder_1',
+    itemId: 'Legacy-item_2',
+    receivedAt: '2026-11-01T00:00:00Z',
+    expiresAt: '2099-01-01T00:00:00Z',
+    status: 'available' as const,
+    reason: null,
+    revision: 'r',
+    canRetry: false,
+    canRemove: false,
+  }
+  it('uses only the same-origin authenticated reader route and rechecks the source deadline before exposing bytes', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('ok', {
+          headers: { 'X-HHC-Source-Expires-At': file.expiresAt },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response('expired', {
+          headers: { 'X-HHC-Source-Expires-At': '2000-01-01T00:00:00Z' },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    const api = createLineHarnessApi({
+      fetcher,
+      getAccessToken: () => 'reader',
+      refreshAccessToken: async () => null,
+    })
+    const signal = new AbortController().signal
+    expect((await api.download(file, signal)).size).toBe(2)
+    expect(fetcher).toHaveBeenCalledWith(
+      `/api/assets/collections/${file.collectionId}/items/${file.itemId}/content`,
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer reader', Accept: '*/*' },
+        redirect: 'error',
+        cache: 'no-store',
+        credentials: 'omit',
+        signal,
+      }),
+    )
+    await expect(api.download(file, signal)).rejects.toThrow('deadline')
+    await expect(api.download(file, signal)).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(
+      api.download({ ...file, itemId: null }, signal),
+    ).rejects.toThrow('reference')
+    await expect(api.download({ ...file, itemId: '../escape' }, signal)).rejects.toThrow('reference')
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+})

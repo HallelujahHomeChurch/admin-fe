@@ -1,6 +1,6 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { it, expect, vi, afterEach } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { LineHarnessPage } from './LineHarnessPage'
 const getAccessToken = () => 'synthetic',
   refreshAccessToken = async () => null
@@ -54,7 +54,7 @@ it('saving setup clearly remains pending the original group announcement', async
     </MemoryRouter>,
   )
   await screen.findByText('等待群組確認')
-  fireEvent.click(screen.getByRole('button', { name: '儲存設定' }))
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
   expect(await screen.findAllByText(/回原群組 @小哈 設定/)).not.toHaveLength(0)
   expect(
     calls.filter((c) => c.body && 'sharing' in (c.body as object)),
@@ -75,7 +75,7 @@ it('an unbound continuation cannot submit setup or claim successful activation',
   )
   await screen.findByText(/私聊小哈/)
   expect(
-    screen.queryByRole('button', { name: '儲存設定' }),
+    screen.queryByRole('button', { name: '儲存設定草稿' }),
   ).not.toBeInTheDocument()
 })
 it('account switch discards the old confirmation while its response is still pending', async () => {
@@ -142,7 +142,7 @@ it('failed authority refresh clears old management controls', async () => {
   fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
   await screen.findByRole('alert')
   expect(
-    screen.queryByRole('button', { name: '儲存設定' }),
+    screen.queryByRole('button', { name: '儲存設定草稿' }),
   ).not.toBeInTheDocument()
   expect(calls.length).toBeGreaterThan(0)
 })
@@ -685,13 +685,14 @@ it('continues a pending group from its single settings entry without activating 
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
       calls.push({ url, method: init.method })
-      if (url.endsWith('/groups'))
+      if (url.endsWith('/groups/search'))
         return Response.json({
           groups: [
             {
               id,
               display_name: '影音團隊',
-              state: 'pending',
+              state: 'active',
+              pendingSetup: true,
               revision: '1',
               source_count: 0,
               failed_count: 0,
@@ -700,6 +701,7 @@ it('continues a pending group from its single settings entry without activating 
         })
       if (url.endsWith('/collections/search'))
         return Response.json({ collections: [], hasMore: false })
+      if (url.endsWith('/groups')) return Response.json({groups:[]})
       return Response.json({
         id,
         groupId: id,
@@ -710,7 +712,7 @@ it('continues a pending group from its single settings entry without activating 
     }),
   )
   render(
-    <MemoryRouter initialEntries={['/line-harness']}>
+    <MemoryRouter initialEntries={['/line-harness?view=pending']}>
       <LineHarnessPage />
     </MemoryRouter>,
   )
@@ -718,7 +720,7 @@ it('continues a pending group from its single settings entry without activating 
   expect(
     await screen.findByRole('switch', { name: '分享媒體到 Presenter' }),
   ).not.toBeChecked()
-  expect(screen.getByRole('heading', { name: '影音團隊' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '影音團隊' })).toBeInTheDocument()
   expect(
     calls.filter((c) => c.method === 'PUT' || c.url.endsWith('/confirm')),
   ).toEqual([])
@@ -736,8 +738,325 @@ it('configures booking groups without loading or offering Presenter access', asy
   render(<MemoryRouter initialEntries={[`/line-harness/setup#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
   await screen.findByText('等待群組確認')
   expect(screen.queryByText('分享媒體到 Presenter')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', {name:'儲存設定'}))
+  fireEvent.click(screen.getByRole('button', {name:'儲存設定草稿'}))
   await screen.findByText('已儲存，請回原群組向預約官方帳號確認啟用。')
   expect(calls.every(call => !call.url.includes('collections') && !call.url.includes('readers'))).toBe(true)
   expect(calls.at(-1)?.body).toEqual({sharing:false, expectedRevision:1})
+})
+
+it('queries only the selected group and paginates the server-filtered pending drafts, including active groups', async () => {
+  const next = '22222222-2222-4222-8222-222222222222'
+  const records = [id,next].map((value,index) => ({
+    id:value, display_name:`群組${index+1}`, state:'active', pendingSetup:true,
+    revision:'1', source_count:4, failed_count:index,
+  }))
+  const inputs: Record<string,unknown>[]=[]
+  vi.stubGlobal('fetch',vi.fn(async (url:string, init: RequestInit) => {
+    if (!url.endsWith('/groups/search')) throw Error('Unfiltered lookup is not expected')
+    const filters=JSON.parse(String(init.body)); inputs.push(filters)
+    return Response.json(filters.groupId || filters.cursor
+      ? {groups:[records[1]],hasMore:false}
+      : {groups:[records[0]],hasMore:true,cursor:id})
+  }))
+  const view=render(<MemoryRouter initialEntries={[`/line-harness?view=groups&group=${next}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('群組2')
+  expect(inputs).toEqual([{groupId:next}])
+  expect(screen.getByRole('link',{name:'查看本群待處理附件'})).toHaveAttribute('href',`/line-harness?inbox=1&group=${next}`)
+  expect(screen.queryByRole('link',{name:/來源保存失敗/})).toBeNull()
+  view.unmount()
+  render(<MemoryRouter initialEntries={['/line-harness?view=pending']}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('群組1')
+  expect(screen.getByRole('link',{name:'查看本群待處理附件'})).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'載入更多群組'}))
+  await screen.findByText('群組2')
+  expect(screen.getAllByRole('button',{name:'繼續設定'})).toHaveLength(2)
+  expect(inputs.slice(1)).toEqual([{pendingOnly:true},{pendingOnly:true,cursor:id}])
+})
+
+it('resolves the saved destination even outside the first page and retains setup scoping on every page', async () => {
+  const calls: Record<string,unknown>[]=[]
+  vi.stubGlobal('fetch', async (url:string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({groups:[]})
+    if (url.endsWith('/collections/search')) {
+      const body=JSON.parse(String(init.body)); calls.push(body)
+      return Response.json(body.cursor
+        ? {collections:[{id:'next',name:'第二頁資料夾'}],hasMore:false}
+        : {collections:[], selectedCollection:{id:'saved',name:'既有目的資料夾'}, cursor:'next-page',hasMore:true})
+    }
+    return Response.json({id,state:'draft',revision:1,sharing:true,collectionId:'saved',audience:[]})
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findAllByText('既有目的資料夾')
+  fireEvent.click(screen.getByRole('button',{name:'更多資料夾'}))
+  await waitFor(()=>expect(calls).toEqual([{cursor:'',setupId:id},{cursor:'next-page',setupId:id}]))
+  expect(screen.getAllByText('既有目的資料夾').length).toBeGreaterThan(0)
+})
+it('drops a staged reader when creating a new destination; a competing reservation refreshes choices without replaying the save', async () => {
+  const sends: Record<string,unknown>[]=[]
+  let conflict=false
+  vi.stubGlobal('fetch',async(url:string,init:RequestInit)=>{
+    if(url.endsWith('/groups'))return Response.json({groups:[]})
+    if(url.endsWith('/collections/search'))return Response.json({collections:[{id:'first',name:'原資料夾'}],hasMore:false})
+    if(url.endsWith('/collections'))return Response.json({id:'second',name:'替代資料夾'})
+    if(init.method==='PUT'){
+      sends.push(JSON.parse(String(init.body)))
+      conflict=true
+      return Response.json({error:'setup_expired_or_changed'},{status:409})
+    }
+    return Response.json({id,state:'draft',revision:conflict?2:1,sharing:true,collectionId:'first',audience:[],
+      addReader:{id,type:'user',label:'原提議讀者'}})
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findAllByText('原提議讀者')
+  fireEvent.change(screen.getByRole('textbox',{name:'資料夾名稱'}),{target:{value:'替代資料夾'}})
+  fireEvent.click(screen.getByRole('button',{name:'建立資料夾'}))
+  await screen.findAllByText('替代資料夾')
+  expect(screen.queryByText('原提議讀者')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'儲存設定草稿'}))
+  await screen.findByText(/請重新選擇資料夾/)
+  expect(await screen.findByRole('button',{name:'儲存設定草稿'})).toBeEnabled()
+  expect(screen.getAllByText('原資料夾').length).toBeGreaterThan(0)
+  expect(sends).toEqual([{sharing:true,expectedRevision:1,collectionId:'second'}])
+})
+
+it('allows creating another destination when selected collection metadata is missing, without saving an unverified folder', async () => {
+  vi.stubGlobal('fetch',async(url:string)=>{
+    if(url.endsWith('/groups'))return Response.json({groups:[]})
+    if(url.endsWith('/collections/search'))return Response.json({collections:[],hasMore:false})
+    return Response.json({id,state:'draft',revision:1,sharing:true,collectionId:'unavailable',audience:[]})
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText(/目前無法核對已選資料夾/)
+  expect(screen.getByRole('button',{name:'儲存設定草稿'})).toBeDisabled()
+  expect(screen.getByRole('textbox',{name:'資料夾名稱'})).toBeEnabled()
+})
+
+it.each(['active', 'announcing', 'unknown', 'binding_required'])(
+  'keeps the group visible and avoids editable folder discovery for %s',
+  async state => {
+    const requests: unknown[] = []
+    const group = { id, display_name: '既有群組', state: 'active', revision: '1', source_count: 1, failed_count: 0 }
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('/groups') || url.endsWith('/groups/search'))
+        return Response.json({ groups: [group] })
+      if (url.endsWith('/collections/search')) {
+        const body = JSON.parse(String(init.body))
+        requests.push(body)
+        return body.collectionId === 'saved'
+          ? Response.json({ collections: [{ id: 'saved', name: '已啟用資料夾' }], hasMore: false })
+          : new Response('', { status: 403 })
+      }
+      return Response.json({ id, groupId: id, state, sharing: true, collectionId: 'saved', revision: 1 })
+    })
+    render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+    if (state === 'binding_required') await screen.findByText(/私聊本群官方帳號/)
+    else await screen.findByText('已啟用資料夾')
+    expect(requests).toEqual(state === 'binding_required' ? [] : [{ collectionId: 'saved' }])
+    expect(screen.getAllByText('既有群組').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
+  },
+)
+
+it.each([
+  [false, '先私聊小哈傳送「綁定」，連結你的網站帳號後重新整理。'],
+  [true, '先私聊本群的預約官方帳號，傳送「綁定」後重新整理。'],
+] as const)('uses the correct bot from the minimal unbound response (bookingOnly=%s)', async (bookingOnly, instruction) => {
+  const requests: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    requests.push(url)
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    return Response.json({ id, state: 'binding_required', bookingOnly, expiresAt: '2099-01-01T00:00:00Z' })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  expect(await screen.findByText(instruction)).toBeVisible()
+  expect(screen.queryByText('設定摘要')).toBeNull()
+  expect(requests.some(url => !url.endsWith('/groups') && !url.endsWith('/setups/' + id))).toBe(false)
+})
+
+it.each(['active', 'announcing', 'unknown'])('explains a missing original folder in a %s summary', async state => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
+    return Response.json({ id, state, sharing: true, collectionId: 'missing' })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  expect(await screen.findByText('無法核對原資料夾')).toBeVisible()
+  expect(screen.queryByText('選擇資料夾')).toBeNull()
+})
+
+it.each([false, true])('uses the selected group bot for a rejected continuation (bookingOnly=%s)', async bookingOnly => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/groups/search')) return Response.json({ groups: [{ id, bookingOnly, state: 'pending' }] })
+    return Response.json({ error: 'admin_binding_required' }, { status: 403 })
+  })
+  render(<MemoryRouter initialEntries={['/line-harness?view=pending']}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '繼續設定' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(bookingOnly ? '先私聊本群的預約官方帳號' : '先私聊小哈')
+})
+
+it('retains the newly created destination when the first folder page arrives late', async () => {
+  let finishSearch!: (result: Response) => void
+  const writes: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return new Promise<Response>(resolve => { finishSearch = resolve })
+    if (url.endsWith('/collections')) return Response.json({ id: 'new', name: '剛建立的資料夾' })
+    if (init.method === 'PUT') writes.push(JSON.parse(String(init.body)))
+    return Response.json({ id, state: 'draft', revision: 1, sharing: true })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.change(await screen.findByRole('textbox', { name: '資料夾名稱' }), { target: { value: '剛建立的資料夾' } })
+  fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
+  await screen.findAllByText('剛建立的資料夾')
+  finishSearch(Response.json({ collections: [{ id: 'old', name: '原有的資料夾' }], hasMore: true, cursor: 'p2' }))
+  await screen.findByRole('button', { name: '更多資料夾' })
+  const save = screen.getByRole('button', { name: '儲存設定草稿' })
+  expect(save).toBeEnabled()
+  fireEvent.click(save)
+  await waitFor(() => expect(writes).toEqual([{ sharing: true, expectedRevision: 1, collectionId: 'new' }]))
+})
+
+it.each([
+  [false, '先私聊小哈'],
+  [true, '先私聊本群的預約官方帳號'],
+  [undefined, '先私聊本群官方帳號'],
+] as const)('routes revoked binding during draft save to its bot (bookingOnly=%s)', async (bookingOnly, expected) => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
+    if (init.method === 'PUT') return Response.json({ error: 'admin_binding_required' }, { status: 403 })
+    return Response.json({ id, state: 'draft', sharing: false, revision: 1, bookingOnly })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '儲存設定草稿' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(expected)
+})
+
+it('ignores a revoked booking draft response after switching to a regular group setup', async () => {
+  const second = '22222222-2222-4222-8222-222222222222'
+  let finishSave!: (response: Response) => void
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (init.method === 'PUT') return new Promise<Response>(resolve => { finishSave = resolve })
+    if (url.endsWith(second)) return Response.json({ id: second, state: 'binding_required', bookingOnly: false })
+    return Response.json({ id, state: 'draft', revision: 1, bookingOnly: true })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}>
+    <Link to={`/line-harness#intent=${second}`}>另一個群組</Link><LineHarnessPage />
+  </MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '儲存設定草稿' }))
+  await waitFor(() => expect(finishSave).toBeTypeOf('function'))
+  fireEvent.click(screen.getByRole('link', { name: '另一個群組' }))
+  await screen.findByText(/私聊小哈/)
+  await act(async () => finishSave(Response.json({ error: 'admin_binding_required' }, { status: 403 })))
+  expect(screen.getByText(/私聊小哈/)).toBeVisible()
+  expect(screen.queryByText(/預約官方帳號/)).toBeNull()
+})
+
+it.each([
+  ['binding_required', true, '先私聊本群的預約官方帳號'],
+  ['binding_required', false, '先私聊小哈'],
+  ['active', false, '群組已啟用'],
+  ['announcing', false, '啟用結果待核對'],
+  ['unknown', false, '啟用結果待核對'],
+  ['future_state', false, '啟用結果待核對'],
+  ['bootstrap', false, '設定草稿尚未儲存'],
+  ['preview', false, '已儲存草稿。回原 LINE 群組'],
+] as const)('uses the final returned %s state (bookingOnly=%s) after saving', async (state, bookingOnly, expected) => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
+    if (init.method === 'PUT') return Response.json({ id, state, bookingOnly })
+    return Response.json({ id, state: 'draft', sharing: false, revision: 1, bookingOnly })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '儲存設定草稿' }))
+  expect(await screen.findByText(text => text.startsWith(expected))).toBeVisible()
+  if (state !== 'preview') expect(screen.queryByText(text => text.startsWith('已儲存'))).toBeNull()
+  if (state === 'future_state') expect(screen.queryByText('等待群組確認')).toBeNull()
+})
+
+it.each(['active', 'binding_required', 'forbidden', 'unavailable'])('clears the saved handoff when refreshing to %s', async finalState => {
+  let saved = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
+    if (init.method === 'PUT') {
+      saved = true
+      return Response.json({ id, state: 'draft', bookingOnly: false })
+    }
+    if (saved && finalState === 'forbidden') return Response.json({}, { status: 403 })
+    if (saved && finalState === 'unavailable') return Response.json({}, { status: 503 })
+    return Response.json({ id, state: saved ? finalState : 'draft', revision: 1, bookingOnly: false })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '儲存設定草稿' }))
+  const handoff = await screen.findByText(/^已儲存草稿。回原 LINE 群組/)
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }))
+  if (finalState === 'active') await screen.findByText('群組已啟用')
+  else if (finalState === 'binding_required') await screen.findByText(/私聊小哈/)
+  else await screen.findByRole('alert')
+  expect(handoff).not.toBeInTheDocument()
+})
+
+it.each(['sharing', 'folder', 'reader'])('replaces the LINE handoff with unsaved changes when editing the %s', async field => {
+  const initial = { id, state: 'draft', revision: 1, sharing: true, collectionId: 'a',
+    addReader: { id, type: 'user', label: '原讀者' } }
+  const writes: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [{ id: 'a', name: '既有資料夾' }], hasMore: false })
+    if (url.endsWith('/collections')) return Response.json({ id: 'b', name: '新資料夾' })
+    if (init.method === 'PUT') {
+      const input = JSON.parse(String(init.body))
+      writes.push(input)
+      return Response.json({ id, state: 'draft', revision: writes.length + 1, ...input,
+        addReader: input.addReader ? initial.addReader : null })
+    }
+    return Response.json(initial)
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findAllByText('既有資料夾')
+  const save = screen.getByRole('button', { name: '儲存設定草稿' })
+  fireEvent.click(save)
+  await screen.findByText(/^已儲存草稿。回原 LINE 群組/)
+  if (field === 'sharing') fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
+  if (field === 'reader') fireEvent.click(screen.getByRole('button', { name: '取消新增讀者' }))
+  if (field === 'folder') {
+    fireEvent.change(screen.getByRole('textbox', { name: '資料夾名稱' }), { target: { value: '新資料夾' } })
+    fireEvent.click(screen.getByRole('button', { name: '建立資料夾' }))
+  }
+  expect(await screen.findByText('目前變更尚未儲存。')).toBeVisible()
+  expect(screen.queryByText(/^已儲存草稿。回原 LINE 群組/)).toBeNull()
+  fireEvent.click(save)
+  await screen.findByText(/^已儲存草稿。回原 LINE 群組/)
+  expect(screen.queryByText('目前變更尚未儲存。')).toBeNull()
+  expect(writes).toHaveLength(2)
+})
+
+it.each([
+  ['sharing', 'collect'], ['sharing', 'booking'], ['collect', 'collect'], ['booking', 'booking'],
+  ['collect', 'forbidden'], ['booking', 'expired'],
+])('refreshes a stale %s save and uses the recovered %s state', async (before, after) => {
+  let attempted = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [{ id: 'a', name: '既有資料夾' }], hasMore: false })
+    if (init.method === 'PUT') {
+      attempted = true
+      return Response.json({}, { status: 409 })
+    }
+    if (attempted && (after === 'forbidden' || after === 'expired')) return Response.json({}, { status: after === 'forbidden' ? 403 : 409 })
+    const mode = attempted ? after : before
+    return Response.json({ id, state: 'draft', revision: attempted ? 2 : 1, sharing: mode === 'sharing', collectionId: mode === 'sharing' ? 'a' : null, bookingOnly: mode === 'booking' })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  const save = await screen.findByRole('button', { name: '儲存設定草稿' })
+  await waitFor(() => expect(save).toBeEnabled())
+  fireEvent.click(save)
+  if (after === 'forbidden' || after === 'expired') {
+    expect(await screen.findByRole('alert')).toHaveTextContent(after === 'forbidden' ? '目前帳號' : '此設定連結目前無法使用')
+    expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
+  } else expect(await screen.findByText(/請核對最新設定/)).toBeVisible()
+  expect(screen.queryByText(/請重新選擇資料夾/)).toBeNull()
 })

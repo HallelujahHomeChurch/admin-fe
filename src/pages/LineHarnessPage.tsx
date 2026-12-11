@@ -7,17 +7,21 @@ import {
   Switch,
   TextField,
 } from '@hallelujahhomechurch/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { ApiError } from '../lib/api'
+import { useLineHarnessApi } from '../lib/use-line-harness-api'
 import {
-  createLineHarnessApi,
   type HarnessGroup,
+  type HarnessFolder,
+  type HarnessFolderPage,
   type HarnessPreview,
   type HarnessSetup,
   type HarnessSubject,
 } from '../lib/line-harness-api'
+import { LineFileWorkspace } from './LineFileWorkspace'
+import { Link } from 'react-router-dom'
 import { useLocale } from '../preferences/locale-context'
 const copy = {
   zh: {
@@ -25,10 +29,14 @@ const copy = {
     reload: '重新整理',
     loading: '正在確認…',
     binding: '先私聊小哈傳送「綁定」，連結你的網站帳號後重新整理。',
+    groupBinding: '先私聊本群官方帳號，傳送「綁定」後重新整理。',
     bookingBinding: '先私聊本群的預約官方帳號，傳送「綁定」後重新整理。',
     bookingBack: '已儲存，請回原群組向預約官方帳號確認啟用。',
     membership: '請使用仍在此 LINE 群組內的綁定帳號。',
     draft: '等待群組確認',
+    unsaved: '目前變更尚未儲存。',
+    reviewSettings: '設定已變更。請核對最新設定後再儲存。',
+    reviewDestination: '設定或資料夾可用性已變更。請重新選擇資料夾並核對讀者後再儲存。',
     active: '群組已啟用',
     setup: '群組設定',
     continue: '繼續設定',
@@ -40,11 +48,12 @@ const copy = {
     share: '分享媒體到 Presenter',
     dataset: '同步資料夾',
     chooseFolder: '選擇資料夾',
+    originalFolderUnavailable: '無法核對原資料夾',
     chooseReader: '選擇對象',
-    save: '儲存設定',
-    back: '已儲存。回原群組 @小哈 設定，再按「確認並啟用」。',
+    save: '儲存設定草稿',
+    back: '已儲存草稿。回原 LINE 群組點原訊息的「查看最新設定」，核對後按「確認並公告」。也可回原群組 @小哈 設定。',
     audience: '資料夾授權對象',
-    pendingAudience: '沿用資料夾現有讀取權限。',
+    pendingAudience: '沿用資料夾現有讀取權限。儲存草稿後可查看實際讀者，再回 LINE 確認。',
     readerType: '授權對象',
     user: '使用者',
     role: '角色',
@@ -80,7 +89,7 @@ const copy = {
     changed: '資格、設定或期限已變更。請回原群組重新發起並預覽。',
     forbidden: '目前帳號不能管理此申請。請使用同一位已綁定的網站全域管理員。',
     sources: '有效資料',
-    failures: '保存失敗',
+    failures: '來源保存失敗',
     states: {
       pending: '等待群組確認',
       active: '收錄中',
@@ -96,10 +105,14 @@ const copy = {
     loading: 'Checking…',
     binding:
       'Send 綁定 privately to the Bot, link your Website account, then refresh.',
+    groupBinding: 'Send 綁定 privately to the official account for this group, then refresh.',
     bookingBinding: 'Send 綁定 privately to the booking Bot for this group, then refresh.',
     bookingBack: 'Saved. Confirm activation with the booking Bot in the original group.',
     membership: 'Use a linked LINE account that is still in this group.',
     draft: 'Awaiting group confirmation',
+    unsaved: 'Your changes have not been saved.',
+    reviewSettings: 'The setup changed. Review the latest settings before saving again.',
+    reviewDestination: 'The setup or folder availability changed. Review the refreshed folder and readers before saving again.',
     active: 'Group active',
     setup: 'Group settings',
     continue: 'Continue setup',
@@ -112,9 +125,10 @@ const copy = {
     share: 'Share media with Presenter',
     dataset: 'Sync folder',
     chooseFolder: 'Choose a folder',
+    originalFolderUnavailable: 'The original folder could not be verified.',
     chooseReader: 'Choose a reader',
-    save: 'Save settings',
-    back: 'Saved. Mention the Bot with 設定 in the original group, then confirm activation.',
+    save: 'Save setup draft',
+    back: 'Draft saved. Return to the original LINE message, select 查看最新設定, review the audience and confirm the announcement. You can also mention the Bot with 設定.',
     audience: 'Selected audience',
     pendingAudience:
       'Save to confirm this collection’s audience, then review the notice in the original group.',
@@ -158,7 +172,7 @@ const copy = {
     forbidden:
       'Use the same linked, current Website global Admin to manage this request.',
     sources: 'Valid sources',
-    failures: 'Save failures',
+    failures: 'Source save failures',
     states: {
       pending: 'Awaiting group confirmation',
       active: 'Collecting',
@@ -173,7 +187,14 @@ export function LineHarnessPage() {
   const auth = useAuth()
   const location = useLocation()
   const intent = new URLSearchParams(location.hash.slice(1)).get('intent') ?? ''
-  return <HarnessPanel key={`${auth.profile?.id}:${intent}`} intent={intent} />
+  const params = new URLSearchParams(location.search)
+  const view = params.get('view')
+  const recoveringGroupAction = readConfirmation(`hhc-line-harness-confirm:${auth.profile?.id}`) ||
+    readCreation(`hhc-line-harness-create:${auth.profile?.id}`)
+  if (!intent && !recoveringGroupAction && location.pathname === '/line-harness' && view !== 'groups' && view !== 'pending') {
+    return <LineFileWorkspace key={auth.profile?.id} actor={auth.profile?.id ?? ''} />
+  }
+  return <HarnessPanel pendingOnly={view === 'pending'} groupId={params.get('group')} key={JSON.stringify([auth.profile?.id,intent,view,params.get('group')])} intent={intent} />
 }
 type Confirmation = HarnessPreview & { attempted?: boolean }
 function readConfirmation(key: string): Confirmation | null {
@@ -220,21 +241,29 @@ function readCreation(key: string): CollectionCreation | null {
     return null
   }
 }
-function HarnessPanel({ intent }: { intent: string }) {
+function awaitingGroupConfirmation(state: string) {
+  return state === 'draft' || state === 'preview'
+}
+
+function editableSetup(state: string) {
+  return state === 'bootstrap' || awaitingGroupConfirmation(state)
+}
+
+function mergeFolderChoices(existing: HarnessFolder[], page: HarnessFolderPage) {
+  const choices = new Map(existing.map(folder => [folder.id, folder]))
+  for (const folder of page.collections) choices.set(folder.id, folder)
+  if (page.selectedCollection) choices.set(page.selectedCollection.id, page.selectedCollection)
+  return [...choices.values()]
+}
+
+function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendingOnly: boolean; groupId: string | null }) {
   const auth = useAuth()
   const navigate = useNavigate()
   const { locale } = useLocale()
   const t = locale.startsWith('zh') ? copy.zh : copy.en
   const recoveryKey = `hhc-line-harness-confirm:${auth.profile?.id}`
   const creationKey = `hhc-line-harness-create:${auth.profile?.id}`
-  const api = useMemo(
-    () =>
-      createLineHarnessApi({
-        getAccessToken: auth.getAccessToken,
-        refreshAccessToken: auth.refreshAccessToken,
-      }),
-    [auth.getAccessToken, auth.refreshAccessToken],
-  )
+  const api = useLineHarnessApi()
   const [groups, setGroups] = useState<HarnessGroup[]>([]),
     [setup, setSetup] = useState<HarnessSetup | null>(null),
     [collections, setCollections] = useState<{ id: string; name: string }[]>(
@@ -251,7 +280,8 @@ function HarnessPanel({ intent }: { intent: string }) {
     [error, setError] = useState(''),
     [setupError, setSetupError] = useState(''),
     [collectionError, setCollectionError] = useState(''),
-    [status, setStatus] = useState(''),
+    [loadingFolders, setLoadingFolders] = useState(false),
+    [notice, setNotice] = useState<'savedDraft' | 'changedSetup' | 'completed' | null>(null),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0)
   const [readerType, setReaderType] = useState<'user' | 'role'>('role'),
@@ -260,8 +290,11 @@ function HarnessPanel({ intent }: { intent: string }) {
     [reader, setReader] = useState<HarnessSubject | null>(null),
     [readerPage, setReaderPage] = useState(1),
     [moreReaders, setMoreReaders] = useState(false)
-  const [showAccess, setShowAccess] = useState(false)
-  const [moreGroups, setMoreGroups] = useState(false)
+  const [showAccess, setShowAccess] = useState(true)
+  const [groupCursor, setGroupCursor] = useState('')
+  const groupFilters = { ...(pendingOnly ? { pendingOnly: true } : {}), ...(groupId ? { groupId } : {}) }
+  const [setupGroupName, setSetupGroupName] = useState<string>()
+
   const [currentReaders, setCurrentReaders] = useState<{
     group: string
     readers: {
@@ -272,15 +305,19 @@ function HarnessPanel({ intent }: { intent: string }) {
     }[]
   } | null>(null)
   const creation = useRef<CollectionCreation | null>(readCreation(creationKey))
-  useEffect(() => {
-    try {
-      if (!preview?.attempted) sessionStorage.removeItem(recoveryKey)
-    } catch {
-      /* A retained receipt can only retry the same operation. */
-    }
-  }, [preview, recoveryKey])
+  function clearConfirmation() {
+    try { sessionStorage.removeItem(recoveryKey) } catch { /* Recovery can safely repeat the same operation. */ }
+    setPreview(null)
+  }
 
-  function failed(e: unknown) {
+  const setupBindingScope = useRef<Pick<HarnessSetup, 'bookingOnly'> | null>(null)
+  function bindingInstruction(bookingOnly?: boolean) {
+    if (bookingOnly === true) return t.bookingBinding
+    if (bookingOnly === false) return t.binding
+    return t.groupBinding
+  }
+  function failed(e: unknown, scope = setupBindingScope.current) {
+    setNotice(null)
     if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
       setSetup(null)
       setGroups([])
@@ -292,7 +329,7 @@ function HarnessPanel({ intent }: { intent: string }) {
     }
     setError(
       e instanceof ApiError && e.code === 'admin_binding_required'
-        ? t.binding
+        ? bindingInstruction(scope?.bookingOnly)
         : e instanceof ApiError && e.code === 'group_membership_required'
           ? t.membership
           : e instanceof ApiError && e.status === 409
@@ -304,13 +341,19 @@ function HarnessPanel({ intent }: { intent: string }) {
   }
   useEffect(() => {
     let current = true
+    setupBindingScope.current = null
     setBusy(true)
     setError('')
     setSetupError('')
+    setSetupGroupName(undefined)
+    setGroupCursor('')
     setCollectionError('')
+    setLoadingFolders(false)
     setPreview((current) => (current?.attempted ? current : null))
     setSetup(null)
     setCollections([])
+    setCursor('')
+    setHasMore(false)
     setGroups([])
     setCurrentReaders(null)
     setReaders([])
@@ -319,11 +362,11 @@ function HarnessPanel({ intent }: { intent: string }) {
     const authorityFailure = (e: unknown) =>
       e instanceof ApiError && [401, 403].includes(e.status)
     api
-      .groups()
+      .groups(groupFilters)
       .then((g) => {
         if (!current || denied) return
         setGroups(g.groups)
-        setMoreGroups(g.groups.length === 100)
+        setGroupCursor(g.hasMore ? g.cursor ?? '' : '')
       })
       .catch((e) => {
         if (!current) return
@@ -338,16 +381,33 @@ function HarnessPanel({ intent }: { intent: string }) {
         .setup(intent)
         .then((s) => {
           if (!current || denied) return
+          setupBindingScope.current = { bookingOnly: s.bookingOnly }
           setSetup(s)
           setSharing(!s.bookingOnly && Boolean(s.sharing))
           setCollection(s.bookingOnly ? '' : s.collectionId ?? '')
           setReader(s.bookingOnly ? null : s.addReader ?? null)
-          if (s.bookingOnly) return
-          api
-            .collections()
-            .then((c) => {
+          if (s.groupId) {
+            api.groups({ groupId: s.groupId }).then(page => {
+              if (current && !denied) setSetupGroupName(page.groups.find(g => g.id === s.groupId)?.display_name)
+            }).catch(e => {
+              if (current && !denied && authorityFailure(e)) { denied = true; failed(e) }
+            })
+          }
+          if (s.bookingOnly || s.state === 'binding_required') return
+          const loadFolders = editableSetup(s.state)
+            ? api.collections('', intent)
+            : s.sharing && s.collectionId
+              ? api.collectionById(s.collectionId).then(folder => ({
+                  collections: folder ? [folder] : [],
+                  hasMore: false,
+                  cursor: undefined,
+                }))
+              : null
+          if (!loadFolders) return
+          setLoadingFolders(true)
+          loadFolders.then((c) => {
               if (!current || denied) return
-              setCollections(c.collections)
+              setCollections(existing => mergeFolderChoices(existing, c))
               setCursor(c.cursor ?? '')
               setHasMore(c.hasMore)
             })
@@ -357,6 +417,9 @@ function HarnessPanel({ intent }: { intent: string }) {
                 denied = true
                 failed(e)
               } else setCollectionError(t.collectionsUnavailable)
+            })
+            .finally(() => {
+              if (current && !denied) setLoadingFolders(false)
             })
         })
         .catch((e) => {
@@ -372,23 +435,30 @@ function HarnessPanel({ intent }: { intent: string }) {
     }
     // Unsubmitted approvals are discarded on account/flow changes. Submitted receipts remain actor-scoped for recovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, intent, reload])
-  async function run(action: () => Promise<void>) {
+  }, [api, intent, reload, pendingOnly, groupId])
+  async function run(action: () => Promise<void>, scope = setupBindingScope.current) {
     setBusy(true)
     setError('')
-    setStatus('')
+    setNotice(null)
     try {
       await action()
     } catch (e) {
-      failed(e)
+      failed(e, scope)
     } finally {
       setBusy(false)
     }
   }
+  function selectDestination(id: string) {
+    setCollection(id)
+    setReader(null)
+    setReaderQuery('')
+    setReaders([])
+    setMoreReaders(false)
+  }
   async function save() {
     await run(async () => {
-      setSetup(
-        await api.configure(intent, {
+      try {
+        const updated = await api.configure(intent, {
           sharing: !setup!.bookingOnly && sharing,
           expectedRevision: setup!.revision!,
           ...(!setup!.bookingOnly && sharing
@@ -399,9 +469,27 @@ function HarnessPanel({ intent }: { intent: string }) {
                   : {}),
               }
             : {}),
-        }),
-      )
-      setStatus(setup?.bookingOnly ? t.bookingBack : t.back)
+        })
+        setSetup(updated)
+        setupBindingScope.current = { bookingOnly: updated.bookingOnly }
+        setSharing(!updated.bookingOnly && Boolean(updated.sharing))
+        setCollection(updated.bookingOnly ? '' : updated.collectionId ?? '')
+        setReader(updated.bookingOnly ? null : updated.addReader ?? null)
+        if (updated.state === 'binding_required') {
+          setSetupGroupName(undefined)
+          setCollections([])
+          setReaders([])
+          setCurrentReaders(null)
+        }
+        if (awaitingGroupConfirmation(updated.state)) {
+          setNotice('savedDraft')
+        }
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 409) throw e
+        setNotice('changedSetup')
+        setReload(n => n + 1)
+        return
+      }
     })
   }
   async function searchReaders(page = 1) {
@@ -457,10 +545,10 @@ function HarnessPanel({ intent }: { intent: string }) {
         /* Storage may be unavailable. */
       }
       setCollections((old) => [...old.filter((x) => x.id !== c.id), c])
-      setCollection(c.id)
+      selectDestination(c.id)
       setName('')
       setShowAccess(true)
-      setStatus(t.saved)
+      setNotice('completed')
     })
   }
   async function confirm() {
@@ -478,16 +566,24 @@ function HarnessPanel({ intent }: { intent: string }) {
         await api.confirm(preview.id, preview.token)
       } catch (e) {
         if (e instanceof ApiError && [401, 403, 409].includes(e.status))
-          setPreview(null)
+          clearConfirmation()
         throw e
       }
-      setPreview(null)
-      setStatus(t.saved)
+      clearConfirmation()
+      setNotice('completed')
       setReload((x) => x + 1)
     })
   }
+  const unsaved = setup && editableSetup(setup.state) && !setup.bookingOnly && (
+    sharing !== Boolean(setup.sharing) || (sharing && (
+      collection !== (setup.collectionId ?? '') ||
+      reader?.id !== setup.addReader?.id ||
+      reader?.type !== setup.addReader?.type
+    ))
+  )
   return (
-    <div className="page-stack line-groups-page">
+    <div className={`page-stack line-groups-page${setup && !setup.bookingOnly ? ' line-setup-workspace' : ''}`}>
+      <Link to="/line-harness">{locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files'}</Link>
       <header className="page-header">
         <div>
           <h1>{t.title}</h1>
@@ -495,14 +591,20 @@ function HarnessPanel({ intent }: { intent: string }) {
         <Button
           variant="outline"
           isDisabled={busy}
-          onPress={() => setReload((x) => x + 1)}
+          onPress={() => { setNotice(null); setReload((x) => x + 1) }}
         >
           {t.reload}
         </Button>
       </header>
       {busy ? <p role="status">{t.loading}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {status ? <p role="status">{status}</p> : null}
+      {notice === 'completed' && <p role="status">{t.saved}</p>}
+      {notice === 'savedDraft' && !unsaved && setup?.id === intent && awaitingGroupConfirmation(setup.state) && (
+        <p role="status">{setup.bookingOnly ? t.bookingBack : t.back}</p>
+      )}
+      {notice === 'changedSetup' && setup?.id === intent && editableSetup(setup.state) && (
+        <p role="status">{sharing && !setup.bookingOnly ? t.reviewDestination : t.reviewSettings}</p>
+      )}
       {setupError ? <p role="alert">{setupError}</p> : null}
       {collectionError ? <p role="alert">{collectionError}</p> : null}
       {creation.current ? (
@@ -522,22 +624,25 @@ function HarnessPanel({ intent }: { intent: string }) {
         </Card>
       ) : null}
       {setup ? (
+        <div className="line-setup-columns">
         <Card className="line-group-panel">
-          <Button variant="ghost" onPress={() => navigate('/line-harness')}>
+          <Button variant="ghost" onPress={() => navigate('/line-harness?view=groups')}>
             {t.list}
           </Button>
           <h2>
-            {groups.find((g) => g.id === setup.groupId)?.display_name ??
+            {setupGroupName ?? groups.find((g) => g.id === setup.groupId)?.display_name ??
               t.setup}
           </h2>
           {setup.state === 'binding_required' ? (
-            <p>{setup.bookingOnly ? t.bookingBinding : t.binding}</p>
+            <p>{bindingInstruction(setup.bookingOnly)}</p>
           ) : (
             <>
               <p role="status">
-                {setup.state === 'active' ? t.active : t.draft}
+                {unsaved ? t.unsaved : setup.state === 'active' ? t.active : awaitingGroupConfirmation(setup.state) ? t.draft
+                  : setup.state === 'bootstrap' ? (locale.startsWith('zh') ? '設定草稿尚未儲存' : 'Setup has not been saved')
+                  : (locale.startsWith('zh') ? '啟用結果待核對，請重新整理' : 'Checking activation outcome; refresh for status')}
               </p>
-              {setup.state !== 'active' ? (
+              {editableSetup(setup.state) ? (
                 <>
                   {!setup.bookingOnly && <Switch
                     label={t.share}
@@ -556,8 +661,7 @@ function HarnessPanel({ intent }: { intent: string }) {
                           placeholder={t.chooseFolder}
                           selectedKey={collection || undefined}
                           onSelectionChange={(key) => {
-                            setCollection(String(key ?? ''))
-                            setReader(null)
+                            selectDestination(String(key ?? ''))
                           }}
                           items={collections.map((c) => ({
                             id: c.id,
@@ -572,11 +676,8 @@ function HarnessPanel({ intent }: { intent: string }) {
                           isDisabled={busy}
                           onPress={() =>
                             void run(async () => {
-                              const c = await api.collections(cursor)
-                              setCollections((old) => [
-                                ...old,
-                                ...c.collections,
-                              ])
+                              const c = await api.collections(cursor, intent)
+                              setCollections((old) => mergeFolderChoices(old, c))
                               setCursor(c.cursor ?? '')
                               setHasMore(c.hasMore)
                             })
@@ -588,6 +689,8 @@ function HarnessPanel({ intent }: { intent: string }) {
                       {collection ? (
                         <>
                           <p className="line-group-hint">{t.syncHint}</p>
+                          {!collections.some(folder => folder.id === collection) && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
+                          <p>{locale.startsWith('zh') ? '切換資料夾只影響新附件。新增讀者也能讀取資料夾中仍可分享的既有檔案。' : 'Changing folders affects new attachments. Added readers can also access existing files still shared in the folder.'}</p>
                           <p>
                             {collection !== setup.collectionId
                               ? t.pendingAudience
@@ -706,8 +809,7 @@ function HarnessPanel({ intent }: { intent: string }) {
                   <Button
                     isDisabled={
                       busy ||
-                      (sharing && !collection) ||
-                      setup.state === 'unknown'
+                      (sharing && !collections.some(folder => folder.id === collection))
                     }
                     onPress={() => void save()}
                   >
@@ -718,6 +820,19 @@ function HarnessPanel({ intent }: { intent: string }) {
             </>
           )}
         </Card>
+        {!setup.bookingOnly && setup.state !== 'binding_required' && <Card className="line-setup-summary line-group-panel">
+          <h3>{locale.startsWith('zh') ? '設定摘要' : 'Setup summary'}</h3>
+          <dl>
+            <dt>{t.groups}</dt><dd>{setupGroupName ?? groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
+            {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{collections.find(c => c.id === collection)?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
+              <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{collection && collection === setup.collectionId
+                ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : (locale.startsWith('zh') ? '儲存草稿後核對' : 'Review after saving the draft')}</dd>
+              <dt>{t.reader}</dt><dd>{reader?.label || (locale.startsWith('zh') ? '未新增' : 'None added')}</dd></>}
+            {!sharing && <><dt>{t.share}</dt><dd>{locale.startsWith('zh') ? '只收錄' : 'Collection only'}</dd></>}
+            <dt>{locale.startsWith('zh') ? '收錄期限' : 'Retention'}</dt><dd>{locale.startsWith('zh') ? '90 天' : '90 days'}</dd>
+          </dl>
+        </Card>}
+        </div>
       ) : null}
       {preview ? (
         <Card className="line-group-panel">
@@ -751,16 +866,18 @@ function HarnessPanel({ intent }: { intent: string }) {
       {!setup ? (
         <section className="line-group-list" aria-label={t.groups}>
           <h2>{t.groups}</h2>
-          {!busy && !groups.length ? <p>{t.empty}</p> : null}
+          {pendingOnly && <p>{locale.startsWith('zh') ? '待群組確認的設定' : 'Setups awaiting group confirmation'}</p>}
+          {!busy && !groups.length ? <p>{pendingOnly ? (locale.startsWith('zh') ? '目前沒有待完成設定' : 'No setups awaiting review') : t.empty}</p> : null}
           {groups.map((g) => (
             <Card key={g.id} className="line-group-panel">
               <h3>{g.display_name ?? t.title}</h3>
               <p>
                 {t.states[g.state as keyof typeof t.states] ?? g.state}
                 {!g.bookingOnly && <> · {t.sources} {g.source_count}
-                  {g.failed_count > 0 ? ` · ${t.failures} ${g.failed_count}` : ''}
+                  · {t.failures} {g.failed_count}
                 </>}
               </p>
+              {!g.bookingOnly && <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{locale.startsWith('zh') ? '查看本群待處理附件' : 'View attachments needing attention in this group'}</Link>}
               {!['deleting', 'deleted', 'left'].includes(g.state) ? (
                 <Button
                   isDisabled={busy || preview?.attempted}
@@ -768,10 +885,10 @@ function HarnessPanel({ intent }: { intent: string }) {
                     void run(async () => {
                       const next = await api.startSetup(g.id)
                       navigate(`/line-harness#intent=${next.id}`)
-                    })
+                    }, { bookingOnly: g.bookingOnly })
                   }
                 >
-                  {g.state === 'pending' ? t.continue : t.edit}
+                  {g.pendingSetup || g.state === 'pending' ? t.continue : t.edit}
                 </Button>
               ) : null}
               <details className="line-group-details">
@@ -866,15 +983,15 @@ function HarnessPanel({ intent }: { intent: string }) {
               </details>
             </Card>
           ))}
-          {moreGroups ? (
+          {groupCursor ? (
             <Button
               variant="outline"
               isDisabled={busy}
               onPress={() =>
                 void run(async () => {
-                  const r = await api.groups(groups.at(-1)?.id)
+                  const r = await api.groups({ ...groupFilters, cursor: groupCursor })
                   setGroups((old) => [...old, ...r.groups])
-                  setMoreGroups(r.groups.length === 100)
+                  setGroupCursor(r.hasMore ? r.cursor ?? '' : '')
                 })
               }
             >
