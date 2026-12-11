@@ -46,6 +46,38 @@ describe('online bulletin editor',()=>{
     expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
   })
 
+  it.each([
+    {rendererVersion:'v12',write:true,incoming:null,available:true},
+    {rendererVersion:'v13',write:true,incoming:null,available:false},
+    {rendererVersion:'v12',write:false,incoming:null,available:false},
+    {rendererVersion:'v12',write:true,incoming:2,available:false},
+  ] as const)('offers a draft-only manual rebuild for a published older layout ($rendererVersion, write=$write, incoming=$incoming)',async({rendererVersion,write,incoming,available})=>{
+    const published=structuredClone(state)
+    published.incomingRevision=incoming
+    vi.mocked(useAuth).mockReturnValue({profile:{id:'admin',permissions:write?['cms:bulletins:read','cms:bulletins:write']:['cms:bulletins:read']},cmsApi:{onlineBulletins:api,getBulletin}} as never)
+    published.publishedRevision=published.local!.revision
+    published.confirmed=true
+    published.canonicalMetadata.issueNumber=1750
+    published.local!.document.layoutManifest.rendererVersion=rendererVersion
+    published.automation={autoPublish:true,changeKind:'',summary:'',update:null}
+    api.getOnlineBulletinState.mockImplementation(edition=>Promise.resolve({...published,contentLocale:edition.contentLocale}))
+    renderPage()
+    await screen.findByRole('link',{name:'View member edition'})
+    const more=screen.getByText('More actions').closest('details')!
+    more.open=true;fireEvent(more,new Event('toggle'))
+    const button=within(more).queryByRole('button',{name:'Extract current PDF'})
+    if(!available){
+      expect(button).not.toBeInTheDocument()
+      return
+    }
+    expect(button).toBeEnabled()
+    fireEvent.click(button!)
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},published.version,
+      {canonicalVersion:published.canonicalVersion,retry:false,autoPublish:false,notifySubscribers:false},expect.any(AbortSignal)))
+    expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
+    expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
+  })
+
   it('keeps a section edit private until the saved revision is explicitly published',async()=>{
     const current=structuredClone(state)
     current.incomingRevision=null
@@ -352,7 +384,7 @@ describe('online bulletin editor',()=>{
     expect(within(alert).getByRole('link',{name:'Check uploaded PDF'})).toHaveAttribute('href','/content/bulletins/issue')
     expect(api.startOnlineBulletinExtraction).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button',{name:'Retry'}))
-    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,retry:true},expect.any(AbortSignal)))
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,retry:true,autoPublish:false,notifySubscribers:false},expect.any(AbortSignal)))
     expect(api.saveOnlineBulletinDraft).not.toHaveBeenCalled()
     expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
   })
@@ -445,7 +477,7 @@ describe('online bulletin editor',()=>{
     expect(within(alert).getByText(/The article structure could not be converted/)).toBeVisible()
     expect(within(alert).getByText(/Original PDF 7/)).toBeVisible()
     fireEvent.click(screen.getByRole('button',{name:'Retry conversion'}))
-    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,retry:true},expect.any(AbortSignal)))
+    await waitFor(()=>expect(api.startOnlineBulletinExtraction).toHaveBeenCalledWith({issueId:'issue',series:'general',contentLocale:'zh-Hant'},3,{canonicalVersion:5,retry:true,autoPublish:false,notifySubscribers:false},expect.any(AbortSignal)))
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
     expect(api.publishOnlineBulletin).not.toHaveBeenCalled()
   })
@@ -951,8 +983,9 @@ describe('automatic bulletin overview',()=>{
     expect(screen.getByRole('link',{name:'View member edition'})).toBeVisible()
     expect(screen.queryByRole('button',{name:'Publish online'})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Save draft'})).not.toBeVisible()
-    expect(screen.queryByRole('button',{name:'Extract current PDF'})).not.toBeInTheDocument()
-    expect(screen.getByText('More actions').closest('details')).not.toHaveAttribute('open')
+    const more=screen.getByText('More actions').closest('details')!
+    expect(more).not.toHaveAttribute('open')
+    expect(within(more).getByRole('button',{name:'Extract current PDF'})).not.toBeVisible()
     fireEvent.click(screen.getByRole('button',{name:'Compare original'}))
     expect(screen.getByText('Shared preview')).toHaveAttribute('data-source-page','6')
     expect(api.confirmOnlineBulletin).not.toHaveBeenCalled()
