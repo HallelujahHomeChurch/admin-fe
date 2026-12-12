@@ -473,7 +473,7 @@ local UI evidence, not recognition, production publication or device acceptance.
 
 ### LINE file management
 
-Full administrators open **LINE groups and files** to search by the collection
+Full administrators open **LINE groups and files** to search across all folders or filter by the collection
 captured at receipt time. **Files needing attention** also includes retained,
 failed receipts without an Asset item. A supported retry resumes the eligible
 stage, and removing sharing previews the single selected file before submitting

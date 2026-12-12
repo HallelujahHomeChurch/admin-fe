@@ -20,6 +20,7 @@ import {
   type HarnessSetup,
   type HarnessSubject,
 } from '../lib/line-harness-api'
+import { LineSetupGuide, LineWorkspaceNav } from './LineWorkspaceNav'
 import { LineFileWorkspace } from './LineFileWorkspace'
 import { Link } from 'react-router-dom'
 import { useLocale } from '../preferences/locale-context'
@@ -44,7 +45,9 @@ const copy = {
     list: '所有群組',
     access: '新增資料夾權限',
     advanced: '更多操作',
-    syncHint: '在 Presenter 的「新增 → LINE 群組資料夾」選擇此資料夾。',
+    resume: '核對草稿後，請回原群組點「查看最新設定」或輸入「@小哈 設定」，再按「確認並公告」。',
+    noAudience: '尚未指定讀者，沒有人可在 Presenter 加入。請在下方新增使用者或角色。',
+    syncHint: '設定生效後，讀者須登入 Presenter，在檔案首頁選「新增 → LINE 群組資料夾」加入。',
     share: '分享媒體到 Presenter',
     dataset: '同步資料夾',
     chooseFolder: '選擇資料夾',
@@ -81,7 +84,7 @@ const copy = {
     confirm: '確認執行',
     retryConfirm: '重試確認結果',
     setupUnavailable: '此設定連結目前無法使用；已註冊群組仍可管理。',
-    collectionsUnavailable: '資料集暫時無法載入；已註冊群組仍可管理。',
+    collectionsUnavailable: '資料夾暫時無法載入；已註冊群組仍可管理。',
     cancel: '取消',
     saved: '操作已完成，狀態已重新確認。',
     failed:
@@ -120,8 +123,10 @@ const copy = {
     list: 'All groups',
     access: 'Add folder access',
     advanced: 'More actions',
+    resume: 'Review this draft, then return to the group and select 查看最新設定 or mention the bot with 設定. Select 確認並公告 to confirm.',
+    noAudience: 'No readers yet. Add a user or role below so they can join in Presenter.',
     syncHint:
-      'In Presenter, choose Add → LINE group folder and select this folder.',
+      'After activation, readers sign in to Presenter and choose New → LINE group folders at the file root.',
     share: 'Share media with Presenter',
     dataset: 'Sync folder',
     chooseFolder: 'Choose a folder',
@@ -583,7 +588,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   )
   return (
     <div className={`page-stack line-groups-page${setup && !setup.bookingOnly ? ' line-setup-workspace' : ''}`}>
-      <Link to="/line-harness">{locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files'}</Link>
+      {intent && <Link to="/line-harness">{locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files'}</Link>}
       <header className="page-header">
         <div>
           <h1>{t.title}</h1>
@@ -596,6 +601,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           {t.reload}
         </Button>
       </header>
+      {!intent && <LineWorkspaceNav active={pendingOnly ? 'pending' : 'groups'} />}
+      {!intent && !pendingOnly && !groupId && <LineSetupGuide />}
       {busy ? <p role="status">{t.loading}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {notice === 'completed' && <p role="status">{t.saved}</p>}
@@ -644,6 +651,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
               </p>
               {editableSetup(setup.state) ? (
                 <>
+                  {!setup.bookingOnly && !busy && !error && !collectionError && !notice && !unsaved && awaitingGroupConfirmation(setup.state) && (
+                    <p className="line-group-hint">{t.resume}</p>
+                  )}
                   {!setup.bookingOnly && <Switch
                     label={t.share}
                     isSelected={sharing}
@@ -653,6 +663,11 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                     }}
                     isDisabled={busy}
                   />}
+                  {!setup.bookingOnly && !sharing && (
+                    <p className="line-group-hint">{locale.startsWith('zh')
+                      ? '只收錄到群組。若原本已分享，設定生效後會停止提供本群附件給 Presenter。'
+                      : 'Collect in the group only. Existing Presenter sharing for this group will stop on confirmation.'}</p>
+                  )}
                   {!setup.bookingOnly && sharing ? (
                     <>
                       {collections.length ? (
@@ -688,9 +703,11 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                       ) : null}
                       {collection ? (
                         <>
-                          <p className="line-group-hint">{t.syncHint}</p>
+                          {collection === setup.collectionId && setup.audience?.length === 0 && !reader
+                            ? <p role="status">{t.noAudience}</p>
+                            : <p className="line-group-hint">{t.syncHint}</p>}
                           {!collections.some(folder => folder.id === collection) && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
-                          <p>{locale.startsWith('zh') ? '切換資料夾只影響新附件。新增讀者也能讀取資料夾中仍可分享的既有檔案。' : 'Changing folders affects new attachments. Added readers can also access existing files still shared in the folder.'}</p>
+                          <p>{locale.startsWith('zh') ? '更換資料夾後，原資料夾會停止分享本群附件。只有新附件會進入新資料夾，舊檔不會搬移。新增讀者也能讀取所選資料夾中仍在分享的舊檔。' : 'Switching folders stops this group’s previous shares. Only new attachments go to the new folder. New readers can access existing files still shared there.'}</p>
                           <p>
                             {collection !== setup.collectionId
                               ? t.pendingAudience
@@ -865,9 +882,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       ) : null}
       {!setup ? (
         <section className="line-group-list" aria-label={t.groups}>
-          <h2>{t.groups}</h2>
-          {pendingOnly && <p>{locale.startsWith('zh') ? '待群組確認的設定' : 'Setups awaiting group confirmation'}</p>}
-          {!busy && !groups.length ? <p>{pendingOnly ? (locale.startsWith('zh') ? '目前沒有待完成設定' : 'No setups awaiting review') : t.empty}</p> : null}
+          {groupId && <Link to="/line-harness?view=groups">{t.list}</Link>}
+          {pendingOnly && <p>{locale.startsWith('zh') ? '本人尚未完成的設定，包含未儲存的草稿與待確認的變更。' : 'Your unfinished setups, including unsaved drafts and changes awaiting confirmation.'}</p>}
+          {!busy && !error && !groups.length ? <p>{groupId ? (locale.startsWith('zh') ? '找不到指定的群組。' : 'Group unavailable.') : pendingOnly ? (locale.startsWith('zh') ? '目前沒有待完成設定' : 'No setups awaiting review') : t.empty}</p> : null}
           {groups.map((g) => (
             <Card key={g.id} className="line-group-panel">
               <h3>{g.display_name ?? t.title}</h3>
@@ -877,7 +894,13 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   · {t.failures} {g.failed_count}
                 </>}
               </p>
-              {!g.bookingOnly && <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{locale.startsWith('zh') ? '查看本群待處理附件' : 'View attachments needing attention in this group'}</Link>}
+              {!g.bookingOnly && <div className="line-group-links">
+                {g.collection_id && g.sharing_enabled && g.state === 'active' && (
+                  <Link to={`/line-harness?folder=${encodeURIComponent(g.collection_id)}`}>{locale.startsWith('zh') ? '查看分享資料夾' : 'View shared folder'}</Link>
+                )}
+                {g.state === 'active' && !g.sharing_enabled && <span>{locale.startsWith('zh') ? '只收錄，未分享至 Presenter' : 'Collection only, no Presenter sharing'}</span>}
+                <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{locale.startsWith('zh') ? '查看本群待處理附件' : 'View attachments needing attention in this group'}</Link>
+              </div>}
               {!['deleting', 'deleted', 'left'].includes(g.state) ? (
                 <Button
                   isDisabled={busy || preview?.attempted}

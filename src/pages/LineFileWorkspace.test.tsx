@@ -85,7 +85,7 @@ it('opens the selected folder, previews a single removal, and recovers an uncert
     }
     throw Error('Unexpected endpoint')
   })
-  const view = render(page())
+  const view = render(page("/line-harness?folder=" + folder))
   fireEvent.click(await screen.findByText('流程.pdf', {}, { timeout: 10000 }))
   fireEvent.click(screen.getByRole('button', { name: '移出分享' }))
   expect(screen.getByText(/其他檔案與 LINE 原訊息/)).toBeVisible()
@@ -95,7 +95,7 @@ it('opens the selected folder, previews a single removal, and recovers an uncert
   view.unmount()
   render(page())
   fireEvent.click(await screen.findByRole('button', { name: '核對上次操作' }))
-  await screen.findByText('沒有符合條件的檔案')
+  await screen.findByText(/尚無分享附件/)
   const writes = calls.filter((c) => c.path.endsWith('/remove'))
   expect(writes).toHaveLength(2)
   expect(writes[0].body).toEqual({
@@ -229,10 +229,11 @@ it('looks up the selected collection directly and ignores stale folder reader re
       throw Error('Unexpected request')
     }),
   )
-  render(page())
+  render(page('/line-harness?folder=' + folder))
   fireEvent.click(await screen.findByRole('button', { name: '查看資料夾讀者' }))
   await waitFor(() => expect(firstReaders).toBeTypeOf('function'))
-  fireEvent.click(screen.getByRole('button', { name: '第二資料夾' }))
+  const select = screen.getByRole('option', { name: '第二資料夾', hidden: true }).closest('select')!
+  fireEvent.change(select, { target: { value: nextFolder } })
   await screen.findByText(/來源群組 · 第二來源/)
   firstReaders(Response.json({ collectionId: folder, readers: [{ label: '第一群讀者' }] }))
   fireEvent.click(screen.getByRole('button', { name: '查看資料夾讀者' }))
@@ -302,8 +303,8 @@ it.each(['second', 'inbox'])('keeps deep-linked folder %s distinct from the mobi
   await screen.findByRole('heading', { name: '第二頁資料夾' })
   const option = screen.getByRole('option', { name: '第二頁資料夾', hidden: true }) as HTMLOptionElement
   expect(option.selected).toBe(true)
-  const queue = screen.getByRole('option', { name: '待處理檔案', hidden: true }) as HTMLOptionElement
-  expect(queue.value).not.toBe(option.value)
+  expect(screen.queryByRole('option', { name: '待處理檔案', hidden: true })).toBeNull()
+  expect(screen.getByRole('link', { name: '待處理檔案' })).toHaveAttribute('href', '/line-harness?inbox=1')
 })
 
 it.each(['available', 'processing', 'failed'] as const)(
@@ -346,7 +347,7 @@ it.each(['retry', 'remove'] as const)('refreshes the mounted list once after an 
   expect(await screen.findByRole('button', { name: file.name })).toBeVisible()
   done = true
   finish(Response.json({ state: 'completed' }))
-  expect(await screen.findByText('沒有符合條件的檔案')).toBeVisible()
+  expect(await screen.findByText(/尚無分享附件/)).toBeVisible()
   expect(reads).toBe(3)
 })
 
@@ -389,7 +390,7 @@ it.each(['another-folder', undefined])('discards the readers and rechecks the so
     }
     return Response.json({ files: [], hasMore: false })
   })
-  render(page())
+  render(page('/line-harness?folder=' + folder))
   fireEvent.click(await screen.findByRole('button', { name: '查看資料夾讀者' }))
   await screen.findByText('原讀者')
   fireEvent.click(screen.getByRole('button', { name: '查看資料夾讀者' }))
@@ -398,4 +399,30 @@ it.each(['another-folder', undefined])('discards the readers and rechecks the so
   expect(screen.queryByText('未核對的讀者')).toBeNull()
   await waitFor(() => expect(searches).toBe(2))
   expect(requests).toBe(2)
+})
+
+it('searches across folders on entry and keeps management outside the destination selector', async () => {
+  const calls = server(() => Response.json({ files: [file], hasMore: false }))
+  render(page())
+  await screen.findByText(file.name)
+  expect(calls.find(c => c.path === '/files/search')?.body).toEqual({})
+  expect(screen.getByRole('link', { name: '來源群組' })).toHaveAttribute('href', '/line-harness?view=groups')
+  expect(screen.getByRole('option', { name: '全部資料夾', hidden: true })).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('textbox', { name: '搜尋檔名' }), { target: { value: '流程' } })
+  fireEvent.click(screen.getByRole('button', { name: '搜尋' }))
+  await waitFor(() => expect(calls.at(-1)?.body).toEqual({ query: '流程' }))
+})
+
+it('names and clears a group filter even when no attachment matches', async () => {
+  const searches: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups/search')) return Response.json({ groups: [{ id: group, display_name: '敬拜團' }] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
+    searches.push(JSON.parse(String(init.body)))
+    return Response.json({ files: [], hasMore: false })
+  })
+  render(page('/line-harness?inbox=1&group=' + group))
+  await screen.findByText(/敬拜團/)
+  fireEvent.click(screen.getByRole('link', { name: '清除群組篩選' }))
+  await waitFor(() => expect(searches).toEqual([{ attentionOnly: true, groupId: group }, { attentionOnly: true }]))
 })

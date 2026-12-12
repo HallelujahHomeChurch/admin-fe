@@ -748,6 +748,7 @@ it('queries only the selected group and paginates the server-filtered pending dr
   const next = '22222222-2222-4222-8222-222222222222'
   const records = [id,next].map((value,index) => ({
     id:value, display_name:`群組${index+1}`, state:'active', pendingSetup:true,
+    sharing_enabled:index === 1, collection_id:'sunday',
     revision:'1', source_count:4, failed_count:index,
   }))
   const inputs: Record<string,unknown>[]=[]
@@ -761,11 +762,14 @@ it('queries only the selected group and paginates the server-filtered pending dr
   const view=render(<MemoryRouter initialEntries={[`/line-harness?view=groups&group=${next}`]}><LineHarnessPage /></MemoryRouter>)
   await screen.findByText('群組2')
   expect(inputs).toEqual([{groupId:next}])
+  expect(screen.getByRole('link',{name:'查看分享資料夾'})).toHaveAttribute('href','/line-harness?folder=sunday')
   expect(screen.getByRole('link',{name:'查看本群待處理附件'})).toHaveAttribute('href',`/line-harness?inbox=1&group=${next}`)
   expect(screen.queryByRole('link',{name:/來源保存失敗/})).toBeNull()
   view.unmount()
   render(<MemoryRouter initialEntries={['/line-harness?view=pending']}><LineHarnessPage /></MemoryRouter>)
   await screen.findByText('群組1')
+  expect(screen.queryByRole('link',{name:'查看分享資料夾'})).toBeNull()
+  expect(screen.getByText('只收錄，未分享至 Presenter')).toBeVisible()
   expect(screen.getByRole('link',{name:'查看本群待處理附件'})).toBeVisible()
   fireEvent.click(screen.getByRole('button',{name:'載入更多群組'}))
   await screen.findByText('群組2')
@@ -1017,6 +1021,7 @@ it.each(['sharing', 'folder', 'reader'])('replaces the LINE handoff with unsaved
   })
   render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
   await screen.findAllByText('既有資料夾')
+  expect(screen.getByText(/原資料夾會停止分享本群附件/)).toBeVisible()
   const save = screen.getByRole('button', { name: '儲存設定草稿' })
   fireEvent.click(save)
   await screen.findByText(/^已儲存草稿。回原 LINE 群組/)
@@ -1059,4 +1064,18 @@ it.each([
     expect(screen.queryByRole('button', { name: '儲存設定草稿' })).toBeNull()
   } else expect(await screen.findByText(/請核對最新設定/)).toBeVisible()
   expect(screen.queryByText(/請重新選擇資料夾/)).toBeNull()
+})
+
+it('explains how to resume a saved draft without readers and hides the handoff during edits', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [{ id: 'a', name: '主日' }], hasMore: false })
+    return Response.json({ id, state: 'draft', revision: 1, sharing: true, collectionId: 'a', audience: [] })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  expect(await screen.findByText(/核對草稿後/)).toBeVisible()
+  expect(screen.getByText(/尚未指定讀者/)).toBeVisible()
+  fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
+  expect(screen.queryByText(/核對草稿後/)).toBeNull()
+  expect(screen.getByText(/設定生效後會停止提供本群附件/)).toBeVisible()
 })
