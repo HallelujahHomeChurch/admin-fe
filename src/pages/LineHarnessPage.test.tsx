@@ -1096,6 +1096,7 @@ it('does not treat the retained folder on a collection-only draft as a verified 
   expect(screen.getByText('儲存草稿後核對')).toBeVisible()
   expect(screen.queryByText(/尚未指定讀者|尚無讀者/)).toBeNull()
   expect(screen.getByText(/未到期且未撤銷/)).toBeVisible()
+  expect(screen.getByText(/新增讀者也能讀取仍在分享的舊檔/)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
   expect(await screen.findByText('影音同工')).toBeVisible()
 })
@@ -1114,4 +1115,24 @@ it.each([false, true])('waits for a verified folder before suggesting confirmati
     selectedCollection: found ? { id: 'old', name: '上次資料夾' } : undefined })))
   expect(Boolean(screen.queryByText(/核對草稿後/))).toBe(found)
   expect(Boolean(screen.queryByText(/無法核對已選資料夾/))).toBe(!found)
+})
+
+it.each([409, 503])('checks a collection-only draft before suggesting confirmation (%s)', async status => {
+  let resolve!: (response: Response) => void
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return new Promise<Response>(done => { resolve = done })
+    return Response.json({ id, state: 'draft', revision: 1, sharing: false })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('等待群組確認')
+  expect(screen.queryByText(/核對草稿後/)).toBeNull()
+  await act(async () => resolve(new Response('', { status })))
+  if (status === 409) {
+    expect(await screen.findByText(/回原群組重新發起/)).toBeVisible()
+    expect(screen.queryByText(/核對草稿後|等待群組確認/)).toBeNull()
+  } else {
+    expect(await screen.findByText(/資料夾暫時無法載入/)).toBeVisible()
+    expect(screen.getByText(/核對草稿後/)).toBeVisible()
+  }
 })

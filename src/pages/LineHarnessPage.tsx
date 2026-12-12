@@ -422,7 +422,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
             })
             .catch((e) => {
               if (!current || denied) return
-              if (authorityFailure(e)) {
+              if (authorityFailure(e) || (e instanceof ApiError && e.status === 409)) {
                 denied = true
                 failed(e)
               } else setCollectionError(t.collectionsUnavailable)
@@ -584,7 +584,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     })
   }
   const selectedFolder = collections.find(folder => folder.id === collection)
-  const destinationReady = !sharing || (!loadingFolders && Boolean(selectedFolder))
+  const destinationReady = !loadingFolders && (!sharing || Boolean(selectedFolder))
   const audienceKnown = Boolean(
     sharing && selectedFolder && setup?.sharing && collection === setup.collectionId &&
     (setup.audience || setup.audienceLabels),
@@ -717,7 +717,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                             ? <p role="status">{t.noAudience}</p>
                             : audienceKnown && <p className="line-group-hint">{t.syncHint}</p>}
                           {!loadingFolders && !selectedFolder && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
-                          <p>{locale.startsWith('zh') ? '更換資料夾後，原資料夾會停止分享本群附件，舊檔不搬移。重新啟用或切回原資料夾時，未到期且未撤銷的舊檔可能恢復提供給所有讀者，包含新增讀者。' : 'Switching folders stops this group’s previous shares. Files are not moved. Re-enabling or returning to the same folder may restore access to unexpired, unrevoked files for all readers, including new ones.'}</p>
+                          <p>{locale.startsWith('zh') ? '新增讀者也能讀取仍在分享的舊檔。更換資料夾後，原資料夾會停止分享本群附件，舊檔不搬移。重新啟用或切回原資料夾時，未到期且未撤銷的舊檔可能恢復提供給所有讀者，包含新增讀者。' : 'New readers can also access previously shared files that are still available. Switching folders stops this group’s previous shares. Files are not moved. Re-enabling or returning to the same folder may restore access to unexpired, unrevoked files for all readers, including new ones.'}</p>
                           <p>
                             {!audienceKnown
                               ? selectedFolder && t.pendingAudience
