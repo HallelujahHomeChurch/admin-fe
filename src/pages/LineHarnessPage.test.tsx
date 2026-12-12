@@ -881,10 +881,12 @@ it.each(['active', 'announcing', 'unknown'])('explains a missing original folder
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.endsWith('/groups')) return Response.json({ groups: [] })
     if (url.endsWith('/collections/search')) return Response.json({ collections: [], hasMore: false })
-    return Response.json({ id, state, sharing: true, collectionId: 'missing' })
+    return Response.json({ id, state, sharing: true, collectionId: 'missing', audience: ['role:old'] })
   })
   render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
   expect(await screen.findByText('無法核對原資料夾')).toBeVisible()
+  expect(screen.getByText('目前無法核對讀者')).toBeVisible()
+  expect(screen.queryByText('儲存草稿後核對')).toBeNull()
   expect(screen.queryByText('選擇資料夾')).toBeNull()
 })
 

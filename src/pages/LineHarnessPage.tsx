@@ -46,6 +46,8 @@ const copy = {
     access: '新增資料夾權限',
     advanced: '更多操作',
     resume: '核對草稿後，請回原群組點「查看最新設定」或輸入「@小哈 設定」，再按「確認並公告」。',
+    checkLater: '儲存草稿後核對',
+    unknownReaders: '目前無法核對讀者',
     noAudience: '尚未指定讀者，沒有人可在 Presenter 加入。請在下方新增使用者或角色。',
     syncHint: '設定生效後，讀者須登入 Presenter，在檔案首頁選「新增 → LINE 群組資料夾」加入。',
     share: '分享媒體到 Presenter',
@@ -124,6 +126,8 @@ const copy = {
     access: 'Add folder access',
     advanced: 'More actions',
     resume: 'Review this draft, then return to the group and select 查看最新設定 or mention the bot with 設定. Select 確認並公告 to confirm.',
+    checkLater: 'Review after saving the draft',
+    unknownReaders: 'Unable to verify readers',
     noAudience: 'No readers yet. Add a user or role below so they can join in Presenter.',
     syncHint:
       'After activation, readers sign in to Presenter and choose New → LINE group folders at the file root.',
@@ -849,7 +853,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
             <dt>{t.groups}</dt><dd>{setupGroupName ?? groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
             {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{selectedFolder?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
               <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{audienceKnown
-                ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : (locale.startsWith('zh') ? '儲存草稿後核對' : 'Review after saving the draft')}</dd>
+                ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : editableSetup(setup.state) ? t.checkLater : t.unknownReaders}</dd>
               <dt>{t.reader}</dt><dd>{reader?.label || (locale.startsWith('zh') ? '未新增' : 'None added')}</dd></>}
             {!sharing && <><dt>{t.share}</dt><dd>{locale.startsWith('zh') ? '只收錄' : 'Collection only'}</dd></>}
             <dt>{locale.startsWith('zh') ? '收錄期限' : 'Retention'}</dt><dd>{locale.startsWith('zh') ? '90 天' : '90 days'}</dd>
