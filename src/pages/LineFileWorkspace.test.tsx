@@ -423,6 +423,8 @@ it('names and clears a group filter even when no attachment matches', async () =
   })
   render(page('/line-harness?inbox=1&group=' + group))
   await screen.findByText(/敬拜團/)
+  expect(screen.getByText(/不含僅收錄到群組的附件/)).toBeVisible()
+  expect(await screen.findByText('目前沒有待處理的分享附件')).toBeVisible()
   fireEvent.click(screen.getByRole('link', { name: '清除群組篩選' }))
   await waitFor(() => expect(searches).toEqual([{ attentionOnly: true, groupId: group }, { attentionOnly: true }]))
 })

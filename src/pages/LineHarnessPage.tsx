@@ -579,6 +579,12 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       setReload((x) => x + 1)
     })
   }
+  const selectedFolder = collections.find(folder => folder.id === collection)
+  const destinationReady = !sharing || (!loadingFolders && Boolean(selectedFolder))
+  const audienceKnown = Boolean(
+    sharing && selectedFolder && setup?.sharing && collection === setup.collectionId &&
+    (setup.audience || setup.audienceLabels),
+  )
   const unsaved = setup && editableSetup(setup.state) && !setup.bookingOnly && (
     sharing !== Boolean(setup.sharing) || (sharing && (
       collection !== (setup.collectionId ?? '') ||
@@ -606,7 +612,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       {busy ? <p role="status">{t.loading}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {notice === 'completed' && <p role="status">{t.saved}</p>}
-      {notice === 'savedDraft' && !unsaved && setup?.id === intent && awaitingGroupConfirmation(setup.state) && (
+      {notice === 'savedDraft' && destinationReady && !unsaved && setup?.id === intent && awaitingGroupConfirmation(setup.state) && (
         <p role="status">{setup.bookingOnly ? t.bookingBack : t.back}</p>
       )}
       {notice === 'changedSetup' && setup?.id === intent && editableSetup(setup.state) && (
@@ -651,7 +657,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
               </p>
               {editableSetup(setup.state) ? (
                 <>
-                  {!setup.bookingOnly && !busy && !error && !collectionError && !notice && !unsaved && awaitingGroupConfirmation(setup.state) && (
+                  {!setup.bookingOnly && !busy && !error && destinationReady && !notice && !unsaved && awaitingGroupConfirmation(setup.state) && (
                     <p className="line-group-hint">{t.resume}</p>
                   )}
                   {!setup.bookingOnly && <Switch
@@ -703,14 +709,14 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                       ) : null}
                       {collection ? (
                         <>
-                          {collection === setup.collectionId && setup.audience?.length === 0 && !reader
+                          {audienceKnown && setup.audience?.length === 0 && !reader
                             ? <p role="status">{t.noAudience}</p>
-                            : <p className="line-group-hint">{t.syncHint}</p>}
-                          {!collections.some(folder => folder.id === collection) && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
-                          <p>{locale.startsWith('zh') ? '更換資料夾後，原資料夾會停止分享本群附件。只有新附件會進入新資料夾，舊檔不會搬移。新增讀者也能讀取所選資料夾中仍在分享的舊檔。' : 'Switching folders stops this group’s previous shares. Only new attachments go to the new folder. New readers can access existing files still shared there.'}</p>
+                            : audienceKnown && <p className="line-group-hint">{t.syncHint}</p>}
+                          {!loadingFolders && !selectedFolder && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
+                          <p>{locale.startsWith('zh') ? '更換資料夾後，原資料夾會停止分享本群附件，舊檔不搬移。重新啟用或切回原資料夾時，未到期且未撤銷的舊檔可能恢復提供給所有讀者，包含新增讀者。' : 'Switching folders stops this group’s previous shares. Files are not moved. Re-enabling or returning to the same folder may restore access to unexpired, unrevoked files for all readers, including new ones.'}</p>
                           <p>
-                            {collection !== setup.collectionId
-                              ? t.pendingAudience
+                            {!audienceKnown
+                              ? selectedFolder && t.pendingAudience
                               : `${t.audience}：${(setup.audienceLabels ?? setup.audience)?.join('、') || t.none}`}
                           </p>
                         </>
@@ -826,7 +832,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   <Button
                     isDisabled={
                       busy ||
-                      (sharing && !collections.some(folder => folder.id === collection))
+                      (sharing && !selectedFolder)
                     }
                     onPress={() => void save()}
                   >
@@ -841,8 +847,8 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           <h3>{locale.startsWith('zh') ? '設定摘要' : 'Setup summary'}</h3>
           <dl>
             <dt>{t.groups}</dt><dd>{setupGroupName ?? groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
-            {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{collections.find(c => c.id === collection)?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
-              <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{collection && collection === setup.collectionId
+            {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{selectedFolder?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
+              <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{audienceKnown
                 ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : (locale.startsWith('zh') ? '儲存草稿後核對' : 'Review after saving the draft')}</dd>
               <dt>{t.reader}</dt><dd>{reader?.label || (locale.startsWith('zh') ? '未新增' : 'None added')}</dd></>}
             {!sharing && <><dt>{t.share}</dt><dd>{locale.startsWith('zh') ? '只收錄' : 'Collection only'}</dd></>}
@@ -899,7 +905,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   <Link to={`/line-harness?folder=${encodeURIComponent(g.collection_id)}`}>{locale.startsWith('zh') ? '查看分享資料夾' : 'View shared folder'}</Link>
                 )}
                 {g.state === 'active' && !g.sharing_enabled && <span>{locale.startsWith('zh') ? '只收錄，未分享至 Presenter' : 'Collection only, no Presenter sharing'}</span>}
-                <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{locale.startsWith('zh') ? '查看本群待處理附件' : 'View attachments needing attention in this group'}</Link>
+                <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{locale.startsWith('zh') ? '查看本群待處理的分享附件' : 'View shared attachments needing attention in this group'}</Link>
               </div>}
               {!['deleting', 'deleted', 'left'].includes(g.state) ? (
                 <Button

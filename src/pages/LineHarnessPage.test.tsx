@@ -763,14 +763,14 @@ it('queries only the selected group and paginates the server-filtered pending dr
   await screen.findByText('群組2')
   expect(inputs).toEqual([{groupId:next}])
   expect(screen.getByRole('link',{name:'查看分享資料夾'})).toHaveAttribute('href','/line-harness?folder=sunday')
-  expect(screen.getByRole('link',{name:'查看本群待處理附件'})).toHaveAttribute('href',`/line-harness?inbox=1&group=${next}`)
+  expect(screen.getByRole('link',{name:'查看本群待處理的分享附件'})).toHaveAttribute('href',`/line-harness?inbox=1&group=${next}`)
   expect(screen.queryByRole('link',{name:/來源保存失敗/})).toBeNull()
   view.unmount()
   render(<MemoryRouter initialEntries={['/line-harness?view=pending']}><LineHarnessPage /></MemoryRouter>)
   await screen.findByText('群組1')
   expect(screen.queryByRole('link',{name:'查看分享資料夾'})).toBeNull()
   expect(screen.getByText('只收錄，未分享至 Presenter')).toBeVisible()
-  expect(screen.getByRole('link',{name:'查看本群待處理附件'})).toBeVisible()
+  expect(screen.getByRole('link',{name:'查看本群待處理的分享附件'})).toBeVisible()
   fireEvent.click(screen.getByRole('button',{name:'載入更多群組'}))
   await screen.findByText('群組2')
   expect(screen.getAllByRole('button',{name:'繼續設定'})).toHaveLength(2)
@@ -1078,4 +1078,38 @@ it('explains how to resume a saved draft without readers and hides the handoff d
   fireEvent.click(screen.getByRole('switch', { name: '分享媒體到 Presenter' }))
   expect(screen.queryByText(/核對草稿後/)).toBeNull()
   expect(screen.getByText(/設定生效後會停止提供本群附件/)).toBeVisible()
+})
+
+it('does not treat the retained folder on a collection-only draft as a verified empty audience', async () => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return Response.json({ collections: [{ id: 'a', name: '原投影' }], hasMore: false })
+    const saved = init.method === 'PUT'
+    return Response.json({ id, state: 'draft', revision: saved ? 2 : 1, sharing: saved, collectionId: 'a',
+      audience: saved ? ['role:team'] : [], audienceLabels: saved ? ['影音同工'] : [] })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('switch', { name: '分享媒體到 Presenter' }))
+  await screen.findAllByText('原投影')
+  expect(screen.getByText('儲存草稿後核對')).toBeVisible()
+  expect(screen.queryByText(/尚未指定讀者|尚無讀者/)).toBeNull()
+  expect(screen.getByText(/未到期且未撤銷/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '儲存設定草稿' }))
+  expect(await screen.findByText('影音同工')).toBeVisible()
+})
+
+it.each([false, true])('waits for a verified folder before suggesting confirmation (resolved=%s)', async found => {
+  let resolve!: (response: Response) => void
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/groups')) return Response.json({ groups: [] })
+    if (url.endsWith('/collections/search')) return new Promise<Response>(done => { resolve = done })
+    return Response.json({ id, state: 'draft', revision: 1, sharing: true, collectionId: 'old', audience: [] })
+  })
+  render(<MemoryRouter initialEntries={[`/line-harness#intent=${id}`]}><LineHarnessPage /></MemoryRouter>)
+  await screen.findByText('等待群組確認')
+  expect(screen.queryByText(/核對草稿後/)).toBeNull()
+  await act(async () => resolve(Response.json({ collections: [], hasMore: false,
+    selectedCollection: found ? { id: 'old', name: '上次資料夾' } : undefined })))
+  expect(Boolean(screen.queryByText(/核對草稿後/))).toBe(found)
+  expect(Boolean(screen.queryByText(/無法核對已選資料夾/))).toBe(!found)
 })
