@@ -20,6 +20,7 @@ import {
   type HarnessSetup,
   type HarnessSubject,
 } from '../lib/line-harness-api'
+import { LineSetupGuide, LineWorkspaceNav } from './LineWorkspaceNav'
 import { LineFileWorkspace } from './LineFileWorkspace'
 import { Link } from 'react-router-dom'
 import { useLocale } from '../preferences/locale-context'
@@ -44,7 +45,11 @@ const copy = {
     list: '所有群組',
     access: '新增資料夾權限',
     advanced: '更多操作',
-    syncHint: '在 Presenter 的「新增 → LINE 群組資料夾」選擇此資料夾。',
+    resume: '核對草稿後，請回原群組點「查看最新設定」或輸入「@小哈 設定」，再按「確認並公告」。',
+    checkLater: '儲存草稿後核對',
+    unknownReaders: '目前無法核對讀者',
+    noAudience: '尚未指定讀者，沒有人可在 Presenter 加入。請在下方新增使用者或角色。',
+    syncHint: '設定生效後，讀者須登入 Presenter，在檔案首頁選「新增 → LINE 群組資料夾」加入。',
     share: '分享媒體到 Presenter',
     dataset: '同步資料夾',
     chooseFolder: '選擇資料夾',
@@ -81,7 +86,7 @@ const copy = {
     confirm: '確認執行',
     retryConfirm: '重試確認結果',
     setupUnavailable: '此設定連結目前無法使用；已註冊群組仍可管理。',
-    collectionsUnavailable: '資料集暫時無法載入；已註冊群組仍可管理。',
+    collectionsUnavailable: '資料夾暫時無法載入；已註冊群組仍可管理。',
     cancel: '取消',
     saved: '操作已完成，狀態已重新確認。',
     failed:
@@ -120,8 +125,12 @@ const copy = {
     list: 'All groups',
     access: 'Add folder access',
     advanced: 'More actions',
+    resume: 'Review this draft, then return to the group and select 查看最新設定 or mention the bot with 設定. Select 確認並公告 to confirm.',
+    checkLater: 'Review after saving the draft',
+    unknownReaders: 'Unable to verify readers',
+    noAudience: 'No readers yet. Add a user or role below so they can join in Presenter.',
     syncHint:
-      'In Presenter, choose Add → LINE group folder and select this folder.',
+      'After activation, readers sign in to Presenter and choose New → LINE group folders at the file root.',
     share: 'Share media with Presenter',
     dataset: 'Sync folder',
     chooseFolder: 'Choose a folder',
@@ -413,7 +422,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
             })
             .catch((e) => {
               if (!current || denied) return
-              if (authorityFailure(e)) {
+              if (authorityFailure(e) || (e instanceof ApiError && e.status === 409)) {
                 denied = true
                 failed(e)
               } else setCollectionError(t.collectionsUnavailable)
@@ -574,6 +583,12 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       setReload((x) => x + 1)
     })
   }
+  const selectedFolder = collections.find(folder => folder.id === collection)
+  const destinationReady = !loadingFolders && (!sharing || Boolean(selectedFolder))
+  const audienceKnown = Boolean(
+    sharing && selectedFolder && setup?.sharing && collection === setup.collectionId &&
+    (setup.audience || setup.audienceLabels),
+  )
   const unsaved = setup && editableSetup(setup.state) && !setup.bookingOnly && (
     sharing !== Boolean(setup.sharing) || (sharing && (
       collection !== (setup.collectionId ?? '') ||
@@ -583,7 +598,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
   )
   return (
     <div className={`page-stack line-groups-page${setup && !setup.bookingOnly ? ' line-setup-workspace' : ''}`}>
-      <Link to="/line-harness">{locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files'}</Link>
+      {intent && <Link to="/line-harness">{locale.startsWith('zh') ? '返回檔案工作區' : 'Back to files'}</Link>}
       <header className="page-header">
         <div>
           <h1>{t.title}</h1>
@@ -596,10 +611,12 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           {t.reload}
         </Button>
       </header>
+      {!intent && <LineWorkspaceNav active={pendingOnly ? 'pending' : 'groups'} />}
+      {!intent && !pendingOnly && !groupId && <LineSetupGuide />}
       {busy ? <p role="status">{t.loading}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {notice === 'completed' && <p role="status">{t.saved}</p>}
-      {notice === 'savedDraft' && !unsaved && setup?.id === intent && awaitingGroupConfirmation(setup.state) && (
+      {notice === 'savedDraft' && destinationReady && !unsaved && setup?.id === intent && awaitingGroupConfirmation(setup.state) && (
         <p role="status">{setup.bookingOnly ? t.bookingBack : t.back}</p>
       )}
       {notice === 'changedSetup' && setup?.id === intent && editableSetup(setup.state) && (
@@ -644,6 +661,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
               </p>
               {editableSetup(setup.state) ? (
                 <>
+                  {!setup.bookingOnly && !busy && !error && destinationReady && !notice && !unsaved && awaitingGroupConfirmation(setup.state) && (
+                    <p className="line-group-hint">{t.resume}</p>
+                  )}
                   {!setup.bookingOnly && <Switch
                     label={t.share}
                     isSelected={sharing}
@@ -653,6 +673,11 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                     }}
                     isDisabled={busy}
                   />}
+                  {!setup.bookingOnly && !sharing && (
+                    <p className="line-group-hint">{locale.startsWith('zh')
+                      ? '只收錄到群組。若原本已分享，設定生效後會停止提供本群附件給 Presenter。'
+                      : 'Collect in the group only. Existing Presenter sharing for this group will stop on confirmation.'}</p>
+                  )}
                   {!setup.bookingOnly && sharing ? (
                     <>
                       {collections.length ? (
@@ -688,12 +713,14 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                       ) : null}
                       {collection ? (
                         <>
-                          <p className="line-group-hint">{t.syncHint}</p>
-                          {!collections.some(folder => folder.id === collection) && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
-                          <p>{locale.startsWith('zh') ? '切換資料夾只影響新附件。新增讀者也能讀取資料夾中仍可分享的既有檔案。' : 'Changing folders affects new attachments. Added readers can also access existing files still shared in the folder.'}</p>
+                          {audienceKnown && setup.audience?.length === 0 && !reader
+                            ? <p role="status">{t.noAudience}</p>
+                            : audienceKnown && <p className="line-group-hint">{t.syncHint}</p>}
+                          {!loadingFolders && !selectedFolder && <p>{locale.startsWith('zh') ? '目前無法核對已選資料夾。請從可用清單重新選擇，或建立專用資料夾。' : 'The selected folder could not be verified. Choose an available folder or create one.'}</p>}
+                          <p>{locale.startsWith('zh') ? '新增讀者也能讀取仍在分享的舊檔。更換資料夾後，原資料夾會停止分享本群附件，舊檔不搬移。重新啟用或切回原資料夾時，未到期且未撤銷的舊檔可能恢復提供給所有讀者，包含新增讀者。' : 'New readers can also access previously shared files that are still available. Switching folders stops this group’s previous shares. Files are not moved. Re-enabling or returning to the same folder may restore access to unexpired, unrevoked files for all readers, including new ones.'}</p>
                           <p>
-                            {collection !== setup.collectionId
-                              ? t.pendingAudience
+                            {!audienceKnown
+                              ? selectedFolder && t.pendingAudience
                               : `${t.audience}：${(setup.audienceLabels ?? setup.audience)?.join('、') || t.none}`}
                           </p>
                         </>
@@ -809,7 +836,7 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   <Button
                     isDisabled={
                       busy ||
-                      (sharing && !collections.some(folder => folder.id === collection))
+                      (sharing && !selectedFolder)
                     }
                     onPress={() => void save()}
                   >
@@ -824,9 +851,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
           <h3>{locale.startsWith('zh') ? '設定摘要' : 'Setup summary'}</h3>
           <dl>
             <dt>{t.groups}</dt><dd>{setupGroupName ?? groups.find(g => g.id === setup.groupId)?.display_name ?? t.setup}</dd>
-            {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{collections.find(c => c.id === collection)?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
-              <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{collection && collection === setup.collectionId
-                ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : (locale.startsWith('zh') ? '儲存草稿後核對' : 'Review after saving the draft')}</dd>
+            {sharing && <><dt>{locale.startsWith('zh') ? '分享目的地' : 'Share destination'}</dt><dd>{selectedFolder?.name ?? (loadingFolders ? t.loading : editableSetup(setup.state) ? t.chooseFolder : t.originalFolderUnavailable)}</dd>
+              <dt>{locale.startsWith('zh') ? '既有讀者' : 'Existing readers'}</dt><dd>{audienceKnown
+                ? (setup.audienceLabels ?? setup.audience)?.join('、') || t.none : editableSetup(setup.state) ? t.checkLater : t.unknownReaders}</dd>
               <dt>{t.reader}</dt><dd>{reader?.label || (locale.startsWith('zh') ? '未新增' : 'None added')}</dd></>}
             {!sharing && <><dt>{t.share}</dt><dd>{locale.startsWith('zh') ? '只收錄' : 'Collection only'}</dd></>}
             <dt>{locale.startsWith('zh') ? '收錄期限' : 'Retention'}</dt><dd>{locale.startsWith('zh') ? '90 天' : '90 days'}</dd>
@@ -865,9 +892,9 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
       ) : null}
       {!setup ? (
         <section className="line-group-list" aria-label={t.groups}>
-          <h2>{t.groups}</h2>
-          {pendingOnly && <p>{locale.startsWith('zh') ? '待群組確認的設定' : 'Setups awaiting group confirmation'}</p>}
-          {!busy && !groups.length ? <p>{pendingOnly ? (locale.startsWith('zh') ? '目前沒有待完成設定' : 'No setups awaiting review') : t.empty}</p> : null}
+          {groupId && <Link to="/line-harness?view=groups">{t.list}</Link>}
+          {pendingOnly && <p>{locale.startsWith('zh') ? '本人尚未完成的設定，包含未儲存的草稿與待確認的變更。' : 'Your unfinished setups, including unsaved drafts and changes awaiting confirmation.'}</p>}
+          {!busy && !error && !groups.length ? <p>{groupId ? (locale.startsWith('zh') ? '找不到指定的群組。' : 'Group unavailable.') : pendingOnly ? (locale.startsWith('zh') ? '目前沒有待完成設定' : 'No setups awaiting review') : t.empty}</p> : null}
           {groups.map((g) => (
             <Card key={g.id} className="line-group-panel">
               <h3>{g.display_name ?? t.title}</h3>
@@ -877,7 +904,13 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
                   · {t.failures} {g.failed_count}
                 </>}
               </p>
-              {!g.bookingOnly && <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{locale.startsWith('zh') ? '查看本群待處理附件' : 'View attachments needing attention in this group'}</Link>}
+              {!g.bookingOnly && <div className="line-group-links">
+                {g.collection_id && g.sharing_enabled && g.state === 'active' && (
+                  <Link to={`/line-harness?folder=${encodeURIComponent(g.collection_id)}`}>{locale.startsWith('zh') ? '查看分享資料夾' : 'View shared folder'}</Link>
+                )}
+                {g.state === 'active' && !g.sharing_enabled && <span>{locale.startsWith('zh') ? '只收錄，未分享至 Presenter' : 'Collection only, no Presenter sharing'}</span>}
+                <Link to={`/line-harness?inbox=1&group=${encodeURIComponent(g.id)}`}>{locale.startsWith('zh') ? '查看本群待處理的分享附件' : 'View shared attachments needing attention in this group'}</Link>
+              </div>}
               {!['deleting', 'deleted', 'left'].includes(g.state) ? (
                 <Button
                   isDisabled={busy || preview?.attempted}

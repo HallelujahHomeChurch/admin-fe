@@ -25,13 +25,14 @@ import {
   type HarnessGroup,
 } from '../lib/line-harness-api'
 import { useLocale } from '../preferences/locale-context'
+import { LineSetupGuide, LineWorkspaceNav } from './LineWorkspaceNav'
 import { fileCopy } from './line-file-copy'
 import './line-files.css'
 
 type Api = ReturnType<typeof createLineHarnessApi>
 type Copy = typeof fileCopy.zh
 type Folder = { id: string; name: string }
-const attentionQueueOption = 'view:inbox' // Asset identifiers cannot contain a colon.
+const allFolders = 'view:all' // Asset identifiers cannot contain a colon.
 const statuses = Object.keys(fileCopy.en.states) as HarnessFileStatus[]
 const forbidden = (error: unknown) =>
   error instanceof ApiError && [401, 403].includes(error.status)
@@ -156,12 +157,12 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
     }
   }
   const inbox = params.get('inbox') === '1'
-  const folder = inbox ? null : (params.get('folder') ?? folders[0]?.id ?? null)
+  const folder = inbox ? null : (params.get('folder') || null)
   const group = params.get('group')
   const deny = useCallback(() => setDenied(true), [])
-  const { name } = useFolderName(
+  const { name, failed: labelFailed, retry: retryLabel } = useFolderName(
     api,
-    denied || folderBusy ? null : folder,
+    denied || (folderBusy && !folders.length) ? null : folder,
     folders.find((f) => f.id === folder)?.name,
     deny,
   )
@@ -175,7 +176,7 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
     setRevision((n) => n + 1)
   }
   return (
-    <section className="page-stack">
+    <section className="page-stack line-files-page">
       <AdminPageHeader
         title={t.title}
         actions={
@@ -184,68 +185,9 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
           </Button>
         }
       />
+      <LineWorkspaceNav active={inbox ? 'inbox' : 'all'} />
       <div className="line-file-workspace">
-        <nav className="line-file-rail" aria-label={t.folders}>
-          <h2>{t.folders}</h2>
-          {!denied && folderChoices.length > 0 && (
-            <div className="line-file-mobile-folder">
-              <Select
-                label={t.folders}
-                selectedKey={inbox ? attentionQueueOption : (folder ?? undefined)}
-                items={[
-                  ...folderChoices.map((f) => ({ id: f.id, label: f.name })),
-                  { id: attentionQueueOption, label: t.inbox },
-                ]}
-                onSelectionChange={(key) => {
-                  if (key)
-                    setParams(
-                      key === attentionQueueOption
-                        ? { inbox: '1' }
-                        : { folder: String(key) },
-                    )
-                }}
-              />
-            </div>
-          )}
-          {!denied &&
-            folders.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className="line-file-desktop-folder"
-                aria-current={folder === f.id ? 'page' : undefined}
-                onClick={() => setParams({ folder: f.id })}
-              >
-                {f.name}
-              </button>
-            ))}
-          {!denied && folderCursor && (
-            <Button
-              isDisabled={folderBusy}
-              variant="ghost"
-              onPress={() => void moreFolders()}
-            >
-              {t.moreFolders}
-            </Button>
-          )}
-          {!folderBusy && !folderError && !denied && !folders.length && (
-            <p>{t.emptyFolders}</p>
-          )}
-          {folderError && !denied && <p role="status">{t.unavailable}</p>}
-          <button
-            type="button"
-            aria-current={inbox ? 'page' : undefined}
-            onClick={() => setParams({ inbox: '1' })}
-          >
-            {t.inbox}
-          </button>
-          <Link to="?view=pending">{t.pending}</Link>
-          <Link to="?view=groups">{t.groups}</Link>
-          <details>
-            <summary>{t.add}</summary>
-            <p>{t.instructions}</p>
-          </details>
-        </nav>
+        {folderError && !denied && <p role="status">{t.unavailable}</p>}
         {denied ? (
           <p role="alert">{t.forbidden}</p>
         ) : folderBusy && !folders.length && !inbox ? (
@@ -254,13 +196,33 @@ export function LineFileWorkspace({ actor }: { actor: string }) {
           <FileList
             key={JSON.stringify([folder, inbox, group, revision])}
             {...{ api, t, locale, actor, folder, folders, group, inbox }}
+            folderFilter={!inbox && !group && (
+              <div className="line-destination-filter">
+                <Select
+                  label={t.folders}
+                  selectedKey={folder ?? allFolders}
+                  items={[
+                    { id: allFolders, label: t.everyFolder },
+                    ...folderChoices.map(f => ({ id: f.id, label: f.name })),
+                    ...(folder && !name ? [{ id: folder, label: labelFailed ? t.unknownFolder : t.loading }] : []),
+                  ]}
+                  onSelectionChange={key => {
+                    if (key) setParams(key === allFolders ? {} : { folder: String(key) })
+                  }}
+                />
+                {folderCursor && (
+                  <Button isDisabled={folderBusy} variant="ghost" onPress={() => void moreFolders()}>
+                    {t.moreFolders}
+                  </Button>
+                )}
+                {labelFailed && <Button variant="ghost" onPress={retryLabel}>{t.reload}</Button>}
+              </div>
+            )}
             activeFolderName={name}
-            title={
-              inbox ? t.inbox : (name ?? (folder ? t.unknownFolder : t.all))
-            }
             onDeny={deny}
           />
         )}
+        {!denied && <LineSetupGuide />}
       </div>
     </section>
   )
@@ -277,6 +239,7 @@ function FolderSource({
   t: Copy
   onDeny: () => void
 }) {
+  const [checking, setChecking] = useState(true)
   const [source, setSource] = useState<HarnessGroup | null>(null)
   const [readers, setReaders] = useState<string[] | null>(null)
   const [unverifiedReaders, setUnverifiedReaders] = useState(false)
@@ -287,6 +250,7 @@ function FolderSource({
   useEffect(() => {
     const current = Symbol()
     scope.current = current
+    setChecking(true)
     setSource(null)
     setReaders(null)
     setError(false)
@@ -309,6 +273,7 @@ function FolderSource({
         if (forbidden(e)) onDeny()
         else setError(true)
       })
+      .finally(() => { if (scope.current === current) setChecking(false) })
     return () => {
       scope.current = null
     }
@@ -339,11 +304,15 @@ function FolderSource({
   }
   return (
     <div className="line-file-source">
+      {checking && <p role="status">{t.loading}</p>}
+      {!checking && !source && !error && <p>{t.missingSource}</p>}
       {source && (
         <>
           <Link to={`?view=groups&group=${encodeURIComponent(source.id)}`}>
             {t.source} · {source.display_name || t.unknownGroup}
           </Link>
+          {source.state !== 'active' ? <span>{t.pausedSource}</span> :
+            source.sharing_enabled === false && <span>{t.sharingOff}</span>}
           <Button
             variant="ghost"
             isDisabled={busy}
@@ -377,7 +346,7 @@ function FileList({
   folders,
   group,
   inbox,
-  title,
+  folderFilter,
   activeFolderName,
   onDeny,
 }: {
@@ -389,10 +358,21 @@ function FileList({
   folders: Folder[]
   group: string | null
   inbox: boolean
-  title: string
+  folderFilter: React.ReactNode
   activeFolderName?: string
   onDeny: () => void
 }) {
+  const [groupName, setGroupName] = useState('')
+  useEffect(() => {
+    if (!group) return
+    let current = true
+    void api.groups({ groupId: group }).then(page => {
+      if (current) setGroupName(page.groups.find(g => g.id === group)?.display_name ?? '')
+    }).catch(e => {
+      if (current && forbidden(e)) onDeny()
+    })
+    return () => { current = false }
+  }, [api, group, onDeny])
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<HarnessFileStatus | ''>('')
@@ -593,9 +573,15 @@ function FileList({
   return (
     <div className="line-file-main">
       <AdminSectionCard
-        title={title}
-        description={group ? t.groupFilter : undefined}
+        title={folder ? activeFolderName ?? t.unknownFolder : undefined}
+        description={inbox ? t.inboxHint : t.allHint}
       >
+        {group && (
+          <div className="line-file-source">
+            <strong>{t.groupFilter} · {groupName || t.unknownGroup}</strong>
+            <Link to={inbox ? '?inbox=1' : '/line-harness'}>{t.clearGroup}</Link>
+          </div>
+        )}
         {folder && <FolderSource {...{ api, folder, t, onDeny }} />}
         <form
           className="line-file-filters"
@@ -604,10 +590,7 @@ function FileList({
             setQuery(input.trim())
           }}
         >
-          <TextField value={input} onChange={setInput}>
-            <Label>{t.search}</Label>
-            <Input maxLength={120} />
-          </TextField>
+          {folderFilter}
           {!inbox && (
             <Select
               label={t.status}
@@ -621,9 +604,22 @@ function FileList({
               }
             />
           )}
-          <Button type="submit" variant="outline">
-            {t.apply}
-          </Button>
+          <div className="line-name-filter">
+            <TextField value={input} onChange={setInput}>
+              <Label>{t.search}</Label>
+              <Input maxLength={120} />
+            </TextField>
+            <Button type="submit" variant="outline">
+              {t.apply}
+            </Button>
+          </div>
+          {(query || status) && (
+            <Button variant="ghost" onPress={() => {
+              setInput('')
+              setQuery('')
+              setStatus('')
+            }}>{t.reset}</Button>
+          )}
         </form>
         {error && (
           <p role="alert">
@@ -643,13 +639,15 @@ function FileList({
             </Button>
           </div>
         )}
-        {!busy && !error && !rows.length && <p>{t.none}</p>}
+        {!busy && !error && !rows.length && (
+          <p role="status">{query || status ? t.none : inbox ? t.noAttention : folder ? t.noFolderFiles : t.noFiles}</p>
+        )}
         {rows.length > 0 && (
           <div className="line-file-table-wrap">
             <table className="line-file-list">
               <thead>
                 <tr>
-                  {[t.name, t.source, t.received, t.status].map((label) => (
+                  {[t.name, folder ? t.source : t.route, t.received, t.status].map((label) => (
                     <th key={label} scope="col" data-sort-excluded="line-file-cursor-order">
                       {label}
                     </th>
@@ -672,7 +670,14 @@ function FileList({
                           {file.name}
                         </button>
                       </th>
-                      <td>{file.groupName || t.unknownGroup}</td>
+                      <td>
+                        {file.groupName || t.unknownGroup}
+                        {!folder && file.collectionId && (
+                          <small className="line-file-destination">
+                            {folders.find(f => f.id === file.collectionId)?.name ?? t.seeDetails}
+                          </small>
+                        )}
+                      </td>
                       <td>
                         <time dateTime={file.receivedAt}>
                           {fmt(file.receivedAt)}
