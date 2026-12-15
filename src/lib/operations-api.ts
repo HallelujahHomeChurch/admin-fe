@@ -12,8 +12,17 @@ export type ChurchUnit = Schemas['OrgUnit'] & { updatedAt?: string }
 export type ChurchUnitInput = Schemas['OrgUnitInput']
 export type OrgUnitBatchInput = Schemas['OrgUnitBatchInput']
 export type OrgUnitDependencies = Schemas['OrgUnitDependencies']
-export type OperationsResource = Schemas['Resource']
-export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'churchUnitId'>
+// Additive booking metadata. Omit unchanged values, use null, '' or [] to clear.
+export const equipmentCodes = ['projector', 'microphone', 'display', 'whiteboard', 'audio'] as const
+export type ResourceEquipment = typeof equipmentCodes[number]
+export type ResourceFacilitiesInput = {
+  capacity?: number | null
+  locationLabel?: string
+  equipmentCodes?: ResourceEquipment[]
+  usageNotes?: string
+}
+export type OperationsResource = Schemas['Resource'] & ResourceFacilitiesInput
+export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'churchUnitId'> & ResourceFacilitiesInput
 export type OperationOptions = Schemas['OperationOptions']
 export type AccountReference = Schemas['AccountReference']
 export type Member = Schemas['Member']
