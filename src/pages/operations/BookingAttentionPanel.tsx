@@ -120,7 +120,7 @@ export function BookingAttentionPanel({onSearch}: {onSearch: () => void}) {
       {failure ? <p role="alert" className="error-notice">{failure === 'legacy' ? t.unavailable : labels.error}</p>
         : !page ? <p role="status">{messages.loading}</p>
         : !page.items.length ? <p role="status">{kind ? copy.noMatch : view === 'attention' ? queue.empty : labels.empty}</p>
-        : !rows?.length ? null : <ul className="booking-queue-cards">{rows.map(item => <BookingCard key={item.reservationId} item={item}
+        : !rows?.length ? null : <ul className="booking-queue-cards">{rows.map(item => <BookingCard key={item.reservationId} item={item} asOf={page.asOf}
           active={selected === item.reservationId} onOpen={() => setSelected(item.reservationId)}/>)}</ul>}
     </div>
     {(cursor || page?.nextCursor) && <div className="booking-queue-meta">
@@ -134,7 +134,7 @@ export function BookingAttentionPanel({onSearch}: {onSearch: () => void}) {
   </section>
 }
 
-function BookingCard({item,active,onOpen}: {item:BookingQueueItem; active:boolean; onOpen:()=>void}) {
+function BookingCard({item,asOf,active,onOpen}: {item:BookingQueueItem; asOf:string; active:boolean; onOpen:()=>void}) {
   const {locale} = useLocale()
   const labels = reservationLabels[locale]
   const t = attentionCopy[locale]
@@ -145,6 +145,9 @@ function BookingCard({item,active,onOpen}: {item:BookingQueueItem; active:boolea
     notification_failed:item.noticeState === 'unreachable' ? t.unreachable : item.noticeState === 'expired' ? t.expired : t.failed,
     change_requested:copy.changes, requested:copy.newRequest,
   }
+  // Read-only cards omit the review deadline even for future requests.
+  const status = item.status === 'requested' && Date.parse(item.startsAt) <= Date.parse(asOf)
+    ? queueLabels[locale].expired : labels.statuses[item.status]
   const actions = item.availableActions
   const action = actions.includes('resolve_return') ? t.inspect : actions.includes('confirm_handoff') ? t.verify
     : actions.includes('approve') || actions.includes('reject') ? copy.review : labels.view
@@ -155,7 +158,7 @@ function BookingCard({item,active,onOpen}: {item:BookingQueueItem; active:boolea
     </div>
     <div>
       <div className="booking-reasons">{item.reasons.length ? item.reasons.map(reason =>
-        <StatusBadge key={reason} tone="warning">{reasons[reason] ?? labels.view}</StatusBadge>) : labels.statuses[item.status]}</div>
+        <StatusBadge key={reason} tone="warning">{reasons[reason] ?? labels.view}</StatusBadge>) : status}</div>
       {item.reviewDeadline && <span>{t.by} {queueTime(item.reviewDeadline,locale)}</span>}
       {!!item.affectedCount && <span>{t.affected} · {item.affectedCount}</span>}
       {item.reasons.includes('notification_failed') && <span>{t.follow}</span>}

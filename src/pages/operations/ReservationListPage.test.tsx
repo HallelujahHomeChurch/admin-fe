@@ -14,7 +14,8 @@ import { reservationListPath } from './resource-routes'
 import { ReservationListPage } from './ReservationListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages:{loading:'Loading', retry:'Retry', previous:'Previous', next:'Next', back:'Back', reservations:'Booking management'} }) }))
+let locale = 'en'
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale, messages:{loading:'Loading', retry:'Retry', previous:'Previous', next:'Next', back:'Back', reservations:'Booking management'} }) }))
 
 const operationsApi = {
   listResourceReservations: vi.fn(), getOperationOptions: vi.fn(), listOperationsResources: vi.fn(), approveResourceReservation: vi.fn(),
@@ -23,6 +24,7 @@ const operationsApi = {
 const api = { getMembershipDirectoryUser: vi.fn(), listMembershipDirectoryUsers: vi.fn() }
 
 beforeEach(() => {
+  locale = 'en'
   vi.resetAllMocks()
   operationsApi.listResourceReservations.mockResolvedValue([{ id: 'reservation-1', resourceId: 'resource-1', requesterUserId: 'user-1', purpose: 'Choir practice', startsAt: '2098-09-20T02:00:00Z', endsAt: '2098-09-20T04:00:00Z', status: 'requested', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T00:00:00Z', version: 3 }])
   operationsApi.getOperationOptions.mockResolvedValue({ orgUnits: [], resources: [{ id: 'resource-1', name: 'Sanctuary' }] })
@@ -717,6 +719,27 @@ it('shows the newer queue version when a lagging replica catches up after the dr
   expect(await screen.findByText('Updated vehicle')).toBeVisible()
   expect(getBookingQueue).toHaveBeenCalledTimes(3)
 })
+it.each([
+  ['zh-Hant','已逾時','待審核','查看'],
+  ['zh-Hans','已逾时','待审核','查看'],
+  ['en','Expired','Awaiting review','View'],
+])('uses the server snapshot for read-only requests in the all view (%s)', async (language,expired,pending,view) => {
+  locale = language
+  const {getBookingQueue} = setupQueue()
+  const request = {...vehicle,status:'requested',reasons:[],availableActions:[],noticeState:undefined,affectedCount:undefined}
+  getBookingQueue.mockResolvedValue({...page,items:[
+    {...request,resourceName:'Past'},
+    {...request,reservationId:'now',resourceName:'Starting',startsAt:'2098-09-20T11:00:00+08:00'},
+    {...request,reservationId:'next',resourceName:'Upcoming',startsAt:'2098-09-20T03:01:00Z'},
+  ]})
+  renderReservations(reservationListPath+'?view=all')
+  for (const [name,status] of [['Past',expired],['Starting',expired],['Upcoming',pending]]) {
+    const card = within((await screen.findByText(name)).closest('li')!)
+    expect(card.getByText(status)).toBeVisible()
+    expect(card.getByRole('button')).toHaveTextContent(view)
+  }
+})
+
 it('retains a redacted all-view card without refetching when detail confirms read-only access',async () => {
   const {getBookingQueue,details} = setupQueue()
   getBookingQueue.mockResolvedValue({...page,items:[{...vehicle,reasons:[],availableActions:[],noticeState:undefined,affectedCount:undefined}]})
