@@ -1,3 +1,4 @@
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
@@ -38,11 +39,12 @@ export function ReservationDetailPage() {
   </section> : null
 }
 
-export function ReservationDetail({ id, controls, directory, onHold, refreshGeneration = 0 }: {
+export function ReservationDetail({ id, controls, directory, onHold, onInvalid, refreshGeneration = 0 }: {
   id: string
   controls: ReviewControls
   refreshGeneration?: number
   onHold?: () => void
+  onInvalid?: (id: string, version: number | null) => void
   directory?: { resources: OperationsResource[]; reservations: ResourceReservation[]; users: Record<string, MembershipDirectoryUser> }
 }) {
   const { api, operationsApi } = useAuth()
@@ -66,7 +68,10 @@ export function ReservationDetail({ id, controls, directory, onHold, refreshGene
     setError(false)
     void operationsApi.getResourceReservation(id, signal).then(async item => {
       if (signal.aborted) return
-      if (item.id !== id) throw new Error()
+      if (item.id !== id) {
+        onInvalid?.(id,null)
+        throw new Error()
+      }
       setError(false)
       setRead(current => current && current.item.version > item.version ? current : { item, revision: startedAt })
       await Promise.all([
@@ -77,11 +82,24 @@ export function ReservationDetail({ id, controls, directory, onHold, refreshGene
           if (!signal.aborted) setResource(options.resources.find(candidate => candidate.id === item.resourceId))
         }).catch(() => {}),
       ])
-    }).catch(() => { if (!signal.aborted) setError(true) })
+    }).catch(cause => {
+      if (signal.aborted) return
+      setError(true)
+      if (cause instanceof OperationsApiError && [401,403,404].includes(cause.status)) onInvalid?.(id,null)
+    })
     return () => controller.abort()
-  }, [api, operationsApi, id, hasDirectory, inQueue, refreshGeneration, revision, attempt])
+  }, [api, operationsApi, id, hasDirectory, inQueue, refreshGeneration, revision, attempt, onInvalid])
 
-  const mutation = controls.results[id]
+  const row = controls.row
+  useEffect(() => {
+    if (!row || !read || !onInvalid) return
+    const item = read.item
+    const privileged = row.reasons.length || row.availableActions.length || row.noticeState || row.affectedCount
+    if (row.resourceId !== item.resourceId || (privileged && item.canReview !== true)) onInvalid(id,null)
+    else if (row.version !== item.version) onInvalid(id,Math.max(row.version+1,item.version))
+  },[row,read,id,onInvalid])
+
+  const mutation = inQueue ? undefined : controls.results[id]
   const detail = read && mutation && (mutation.item.version > read.item.version ||
     (mutation.item.version === read.item.version && mutation.revision > read.revision)) ? mutation.item : read?.item ?? null
   const now = useReservationClock(detail)

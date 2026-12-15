@@ -35,7 +35,7 @@ export function ReservationListPage() {
   function search(open: boolean) {
     const next = new URLSearchParams(params)
     if (open) next.set('search','1')
-    else { next.delete('search'); next.delete('q') }
+    else { next.delete('search'); next.delete('searchView'); next.delete('q') }
     setParams(next)
   }
   if (!('getBookingQueue' in operationsApi)) return <ReservationSearch/>
@@ -63,8 +63,11 @@ function ReservationSearch({onBack}: {onBack?: () => void}) {
   const trigger = useRef<HTMLElement | null>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const [params, setParams] = useSearchParams()
-  const view = params.get('view')
-  const scope = view === 'all' || view === 'changes' ? view : 'queue'
+  // Search is a legacy projection. Keep its narrower filters independent of the staff queue.
+  const scopeKey = onBack ? 'searchView' : 'view'
+  const view = params.get(scopeKey)
+  const scope = view === 'all' || view === 'changes' || view === 'queue' ? view : onBack ? 'all' : 'queue'
+  const scopes = { all:queue.all, queue:onBack ? attentionCopy[locale].reviewIssues : queue.queue, changes:copy.changes }
   const kind = params.get('kind') || 'all'
   const query = params.get('q') || ''
   const now = useReservationClock(reservations)
@@ -126,7 +129,7 @@ function ReservationSearch({onBack}: {onBack?: () => void}) {
       else next.delete(name)
       return next
     }, { replace: true })
-    if (name === 'view') setSort(null)
+    if (name === scopeKey) setSort(null)
     setLastSaved(null)
     setSelected(null)
   }
@@ -162,14 +165,14 @@ function ReservationSearch({onBack}: {onBack?: () => void}) {
   }
 
   return <section className="page-stack cms-list-page operations-reservation-list">
-    <ResourceWorkspaceNav pendingCount={loading || error ? null : pending.length}
+    <ResourceWorkspaceNav pendingCount={onBack || loading || error ? null : pending.length}
       action={onBack && <Button variant="outline" onPress={onBack}>{attentionCopy[locale].back}</Button>} />
     {lookupFailed && <p role="status">{attentionCopy[locale].names}</p>}
     {error && <div className="error-notice" role="alert">{labels.error} <Button size="sm" onPress={() => setRetry(value => value + 1)}>{messages.retry}</Button></div>}
     <div className="operations-review-toolbar reservation-review-toolbar">
       <fieldset className="operations-review-scope"><legend className="sr-only">{queue.view}</legend>
-        {(['all', 'queue', 'changes'] as const).map(value => <label key={value}><input type="radio" name="reservation-scope" aria-label={value === 'changes' ? copy.changes : queue[value]} checked={scope === value}
-          onChange={() => updateParam('view', value === 'queue' ? '' : value)} />{value === 'changes' ? copy.changes : queue[value]} <span>{!loading && !error && (value === 'all' ? reservations.length : value === 'changes' ? changes.length : pending.length)}</span></label>)}
+        {(['all', 'queue', 'changes'] as const).map(value => <label key={value}><input type="radio" name="reservation-scope" aria-label={scopes[value]} checked={scope === value}
+          onChange={() => updateParam(scopeKey,value)} />{scopes[value]} <span>{!loading && !error && (value === 'all' ? reservations.length : value === 'changes' ? changes.length : pending.length)}</span></label>)}
       </fieldset>
       <Menu label={copy.sort} trigger={<Button size="sm" variant="ghost" aria-label={copy.sort}><ArrowUpDown size={16} /></Button>}
         items={sortFields.map(field => ({ id: field, label: sortLabels[field] + (sort?.key === field ? sort.direction === 'asc' ? ' ↑' : ' ↓' : '') }))}
@@ -183,7 +186,7 @@ function ReservationSearch({onBack}: {onBack?: () => void}) {
     {lastSaved && selected !== lastSaved && !visible.some(item => item.id === lastSaved) && <OperationNotice state="saved" />}
     <div className="reservation-review-layout">
       <div className="reservation-review-items" aria-busy={loading}>
-        {loading ? <p role="status">{messages.loading}</p> : !error && !visible.length && <p>{term || kind !== 'all' ? copy.noMatch : scope === 'queue' ? queue.empty : labels.empty}</p>}
+        {loading ? <p role="status">{messages.loading}</p> : !error && !visible.length && <p>{term || kind !== 'all' || (onBack && scope !== 'all') ? copy.noMatch : scope === 'queue' ? queue.empty : labels.empty}</p>}
         {visible.length > 0 && <table className="reservation-review-table" aria-label={queue.view}>
           <thead><tr className="reservation-column-head">
             {column('status')}{column('resource')}{column('requester')}{column('time')}{column('conflict')}<th scope="col" data-sort-excluded="action">{labels.actions}</th>

@@ -1,6 +1,6 @@
 import { Button, Select, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Building2, CarFront, RefreshCw, Search } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { useAuth } from '../../auth/auth-context'
@@ -41,8 +41,21 @@ export function BookingAttentionPanel({onSearch}: {onSearch: () => void}) {
   const [selected,setSelected] = useState<string>()
   const list = useRef<HTMLDivElement>(null)
   const cursor = cursors.at(-1)
+  // An authorization failure or a newer detail supersedes a lagging queue replica.
+  // Reread only the queue. Do not start another detail request for the same mismatch.
+  const [invalid,setInvalid] = useState(new Map<string,number | null>())
+  const invalidate = useCallback((id: string, version: number | null) => {
+    setInvalid(previous => previous.get(id) === version ? previous : new Map(previous).set(id,version))
+  },[])
   const refresh = () => setGeneration(n => n + 1)
-  const selectedRow = page?.items.find(item => item.reservationId === selected)
+  const rows = page?.items.filter(item => {
+    const expected = invalid.get(item.reservationId)
+    if (expected === undefined) return true
+    if (expected === null) return false
+    return item.reservationId === selected ? item.version === expected : item.version >= expected
+  })
+  const counts = rows?.length === page?.items.length ? page?.counts : undefined
+  const selectedRow = rows?.find(item => item.reservationId === selected)
   const controls = useReservationReview(refresh, selectedRow ?? null)
   useEffect(() => {
     const controller = new AbortController()
@@ -63,7 +76,7 @@ export function BookingAttentionPanel({onSearch}: {onSearch: () => void}) {
       setSelected(undefined)
     })
     return () => controller.abort()
-  }, [operationsApi,view,kind,cursor,generation])
+  }, [operationsApi,view,kind,cursor,generation,invalid])
 
   function filter(name: string, value: string) {
     const next = new URLSearchParams(params)
@@ -82,16 +95,16 @@ export function BookingAttentionPanel({onSearch}: {onSearch: () => void}) {
     })
   }
   return <section className="page-stack cms-list-page operations-reservation-list booking-queue">
-    <ResourceWorkspaceNav pendingCount={page?.counts.attention ?? null}/>
+    <ResourceWorkspaceNav pendingCount={counts?.attention ?? null}/>
     <div className="booking-queue-summary">
       {([['today',t.today],['urgent',t.urgent],['changes',t.changes],['notificationFailures',t.failed]] as const).map(([key,label]) =>
-        <div key={key}><span>{label}</span><b>{page?.counts[key] ?? '—'}</b></div>)}
+        <div key={key}><span>{label}</span><b>{counts?.[key] ?? '—'}</b></div>)}
     </div>
     <div className="operations-review-toolbar reservation-review-toolbar">
       <fieldset className="operations-review-scope"><legend className="sr-only">{queue.view}</legend>
         {([['attention',queue.queue],['changes',copy.changes],['all',queue.all]] as const).map(([key,label]) =>
           <label key={key}><input type="radio" name="reservation-scope" aria-label={label} checked={view === key}
-            onChange={() => filter('view',key === 'attention' ? '' : key)} />{label}<span>{page?.counts[key]}</span></label>)}
+            onChange={() => filter('view',key === 'attention' ? '' : key)} />{label}<span>{counts?.[key]}</span></label>)}
       </fieldset>
       <Select hideLabel label={resource.kind} selectedKey={kind ?? 'all'} onSelectionChange={key => filter('kind',key === 'all' ? '' : key)}
         items={[{id:'all',label:copy.allTypes},{id:'venue',label:resource.venue},{id:'vehicle',label:resource.vehicle}]}/>
@@ -102,19 +115,20 @@ export function BookingAttentionPanel({onSearch}: {onSearch: () => void}) {
       <Button size="sm" variant="ghost" onPress={refresh} isDisabled={!page && !failure}><RefreshCw size={15}/>{failure ? messages.retry : t.refresh}</Button>
     </div>
     <div className="reservation-review-layout" ref={list} tabIndex={-1} aria-busy={!page && !failure}>
+      {invalid.size > 0 && <p role="status">{t.accessChanged}</p>}
       {failure ? <p role="alert" className="error-notice">{failure === 'legacy' ? t.unavailable : labels.error}</p>
         : !page ? <p role="status">{messages.loading}</p>
         : !page.items.length ? <p role="status">{kind ? copy.noMatch : view === 'attention' ? queue.empty : labels.empty}</p>
-        : <ul className="booking-queue-cards">{page.items.map(item => <BookingCard key={item.reservationId} item={item}
+        : !rows?.length ? null : <ul className="booking-queue-cards">{rows.map(item => <BookingCard key={item.reservationId} item={item}
           active={selected === item.reservationId} onOpen={() => setSelected(item.reservationId)}/>)}</ul>}
     </div>
     {(cursor || page?.nextCursor) && <div className="booking-queue-meta">
-      <Button variant="outline" isDisabled={!cursor || !page} onPress={() => setCursors(cursors.slice(0,-1))}>{messages.previous}</Button>
+      <Button variant="outline" isDisabled={!cursor || (!page && !failure)} onPress={() => setCursors(cursors.slice(0,-1))}>{messages.previous}</Button>
       <span>{cursors.length + 1}</span>
       <Button variant="outline" isDisabled={!page?.nextCursor} onPress={() => page?.nextCursor && setCursors([...cursors,page.nextCursor])}>{messages.next}</Button>
     </div>}
     {selected && <ReservationInspectDrawer id={selected} onClose={close}>
-      <ReservationDetail key={selected} id={selected} refreshGeneration={generation} controls={controls} onHold={close} />
+      <ReservationDetail key={selected} id={selected} refreshGeneration={generation} controls={controls} onHold={close} onInvalid={invalidate} />
     </ReservationInspectDrawer>}
   </section>
 }
