@@ -66,8 +66,8 @@ function ReservationSearch({onBack}: {onBack?: () => void}) {
   // Search is a legacy projection. Keep its narrower filters independent of the staff queue.
   const scopeKey = onBack ? 'searchView' : 'view'
   const view = params.get(scopeKey)
-  const scope = view === 'all' || view === 'changes' || view === 'queue' ? view : onBack ? 'all' : 'queue'
-  const scopes = { all:queue.all, queue:onBack ? attentionCopy[locale].reviewIssues : queue.queue, changes:copy.changes }
+  const scope = view === 'all' || view === 'changes' || view === 'queue' ? view : 'all'
+  const scopes = { all:queue.all, queue:attentionCopy[locale].reviewIssues, changes:copy.changes }
   const kind = params.get('kind') || 'all'
   const query = params.get('q') || ''
   const now = useReservationClock(reservations)
@@ -165,7 +165,7 @@ function ReservationSearch({onBack}: {onBack?: () => void}) {
   }
 
   return <section className="page-stack cms-list-page operations-reservation-list">
-    <ResourceWorkspaceNav pendingCount={onBack || loading || error ? null : pending.length}
+    <ResourceWorkspaceNav pendingCount={null}
       action={onBack && <Button variant="outline" onPress={onBack}>{attentionCopy[locale].back}</Button>} />
     {lookupFailed && <p role="status">{attentionCopy[locale].names}</p>}
     {error && <div className="error-notice" role="alert">{labels.error} <Button size="sm" onPress={() => setRetry(value => value + 1)}>{messages.retry}</Button></div>}
@@ -186,7 +186,7 @@ function ReservationSearch({onBack}: {onBack?: () => void}) {
     {lastSaved && selected !== lastSaved && !visible.some(item => item.id === lastSaved) && <OperationNotice state="saved" />}
     <div className="reservation-review-layout">
       <div className="reservation-review-items" aria-busy={loading}>
-        {loading ? <p role="status">{messages.loading}</p> : !error && !visible.length && <p>{term || kind !== 'all' || (onBack && scope !== 'all') ? copy.noMatch : scope === 'queue' ? queue.empty : labels.empty}</p>}
+        {loading ? <p role="status">{messages.loading}</p> : !error && !visible.length && <p>{term || kind !== 'all' || scope !== 'all' ? copy.noMatch : labels.empty}</p>}
         {visible.length > 0 && <table className="reservation-review-table" aria-label={queue.view}>
           <thead><tr className="reservation-column-head">
             {column('status')}{column('resource')}{column('requester')}{column('time')}{column('conflict')}<th scope="col" data-sort-excluded="action">{labels.actions}</th>

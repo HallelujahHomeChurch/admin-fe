@@ -96,7 +96,7 @@ export function ReservationDetail({ id, controls, directory, onHold, onInvalid, 
     const item = read.item
     const privileged = row.reasons.length || row.availableActions.length || row.noticeState || row.affectedCount
     if (row.resourceId !== item.resourceId || (privileged && item.canReview !== true)) onInvalid(id,null)
-    else if (row.version !== item.version) onInvalid(id,Math.max(row.version+1,item.version))
+    else if (row.version !== item.version) onInvalid(id,Math.max(row.version,item.version))
   },[row,read,id,onInvalid])
 
   const mutation = inQueue ? undefined : controls.results[id]

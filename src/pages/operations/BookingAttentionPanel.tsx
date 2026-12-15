@@ -41,7 +41,8 @@ export function BookingAttentionPanel({onSearch}: {onSearch: () => void}) {
   const [selected,setSelected] = useState<string>()
   const list = useRef<HTMLDivElement>(null)
   const cursor = cursors.at(-1)
-  // An authorization failure or a newer detail supersedes a lagging queue replica.
+  // An access denial stays hidden. Version mismatches only set a minimum
+  // observed revision. The drawer separately requires an exact match to act.
   // Reread only the queue. Do not start another detail request for the same mismatch.
   const [invalid,setInvalid] = useState(new Map<string,number | null>())
   const invalidate = useCallback((id: string, version: number | null) => {
@@ -52,7 +53,7 @@ export function BookingAttentionPanel({onSearch}: {onSearch: () => void}) {
     const expected = invalid.get(item.reservationId)
     if (expected === undefined) return true
     if (expected === null) return false
-    return item.reservationId === selected ? item.version === expected : item.version >= expected
+    return item.version >= expected
   })
   const counts = rows?.length === page?.items.length ? page?.counts : undefined
   const selectedRow = rows?.find(item => item.reservationId === selected)
