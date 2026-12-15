@@ -14,13 +14,13 @@ import { reservationListPath } from './resource-routes'
 import { ReservationListPage } from './ReservationListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages:{loading:'Loading', back:'Back', reservations:'Booking management'} }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages:{loading:'Loading', retry:'Retry', previous:'Previous', next:'Next', back:'Back', reservations:'Booking management'} }) }))
 
 const operationsApi = {
   listResourceReservations: vi.fn(), getOperationOptions: vi.fn(), listOperationsResources: vi.fn(), approveResourceReservation: vi.fn(),
   rejectResourceReservation: vi.fn(), cancelResourceReservation: vi.fn(), getResourceReservation: vi.fn(), finishReturnAction: vi.fn(),
 }
-const api = { getMembershipDirectoryUser: vi.fn() }
+const api = { getMembershipDirectoryUser: vi.fn(), listMembershipDirectoryUsers: vi.fn() }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -179,8 +179,8 @@ it('sorts outstanding proposals by proposed start and shows elapsed items and or
     const records = await operationsApi.listResourceReservations()
     operationsApi.getResourceReservation.mockResolvedValue(records.find((item: {purpose:string}) => item.purpose === reason))
     const drawer = await inspect(reason, 'View')
-    expect(await drawer.findByRole('button', {name:/Approve/})).toBeDisabled()
-    expect(drawer.getByRole('button', {name:/Reject time change/})).toBeEnabled()
+    expect(await drawer.findByText(/Time change expired/)).toBeVisible()
+    expect(drawer.queryByRole('button', {name:/Approve|Reject/})).toBeNull()
     await userEvent.click(drawer.getByRole('button',{name:'Close'}))
   }
   expect(screen.getByRole('row', {name:/Server deadline/})).toHaveTextContent('Expired')
@@ -297,7 +297,7 @@ it('filters the queue by resource type and requester or purpose without changing
     {...record, resourceKind:'venue'},
     {...record, id:'van', resourceKind:'vehicle', purpose:'Van ride', requesterUserId:'driver'},
   ])
-  api.getMembershipDirectoryUser.mockImplementation(async (id: string) => ({email: id + '@example.test'}))
+  api.listMembershipDirectoryUsers.mockResolvedValue({users:[{id:'driver',email:'driver@example.test'}]})
   renderReservations()
   await screen.findByText('Van ride')
   await userEvent.click(screen.getByRole('button', {name:/Type/}))
@@ -305,7 +305,8 @@ it('filters the queue by resource type and requester or purpose without changing
   expect(screen.queryByText('Choir practice')).toBeNull()
   const search = screen.getByRole('searchbox')
   await userEvent.type(search, 'DRIVER@')
-  expect(screen.getByText('Van ride')).toBeVisible()
+  expect(await screen.findByText('Van ride')).toBeVisible()
+  expect(api.getMembershipDirectoryUser).not.toHaveBeenCalled()
   await userEvent.type(search, 'missing')
   expect(screen.getByText('No matching reservations.')).toBeVisible()
   expect(screen.getByRole('radio', {name:'Needs review'}).parentElement).toHaveTextContent('2')
@@ -500,4 +501,156 @@ it('reviews the selected change, clips its overnight conflict and updates all qu
   expect(changes.parentElement).toHaveTextContent('0')
   expect(screen.getByRole('radio',{name:'Needs review'}).parentElement).toHaveTextContent('1')
   expect(screen.getByRole('radio',{name:'All reservations'}).parentElement).toHaveTextContent('3')
+})
+
+const vehicle = {
+  reservationId: 'van', resourceId: 'v1', resourceName: 'Shuttle', version: 5, kind: 'vehicle', status: 'approved',
+  startsAt:'2098-09-20T02:00:00Z', endsAt:'2098-09-20T04:00:00Z', affectedCount: 1,
+  reasons:['vehicle_issue','notification_failed'], noticeState:'unreachable', availableActions:['resolve_return','notify_affected'],
+}
+const page = {asOf:'2098-09-20T03:00:00Z', counts:{today:2, urgent:1, notificationFailures:1, changes:0, attention:1, all:3}, items:[vehicle]}
+function setupQueue(getBookingQueue = vi.fn().mockResolvedValue(page)) {
+  const auth = vi.mocked(useAuth).getMockImplementation()!()
+  const notifyAffected = vi.fn().mockResolvedValue({queued:true})
+  const confirmHandoff = vi.fn()
+  vi.mocked(useAuth).mockReturnValue({...auth, operationsApi:{...operationsApi,getBookingQueue,notifyAffected,confirmHandoff}} as never)
+  const details = {...vehicle, id:'van', resourceKind:'vehicle', canReview:true, availableActions:[], purpose:'Transfer', requesterUserId:'driver',
+    createdAt:vehicle.startsAt, updatedAt:vehicle.startsAt, vehicleReturn:{condition:'issue', returnedAt:page.asOf, note:'Warning light'}}
+  operationsApi.getResourceReservation.mockResolvedValue(details)
+  api.getMembershipDirectoryUser.mockRejectedValue(new Error('no directory access'))
+  return {getBookingQueue, notifyAffected, confirmHandoff, details}
+}
+it('paginates server counts and time changes without loading history, details or names', async () => {
+  const {getBookingQueue} = setupQueue()
+  getBookingQueue.mockResolvedValueOnce({...page,nextCursor:'next'}).mockResolvedValue({...page,items:[{
+    ...vehicle,resourceName:'Chapel', reasons:['change_requested'],reviewDeadline:vehicle.startsAt, availableActions:['reject'],
+  }]})
+  renderReservations(reservationListPath+'?kind=vehicle')
+  expect(await screen.findByText('Shuttle')).toBeVisible()
+  expect(screen.getByText('Today').parentElement).toHaveTextContent('2')
+  expect(screen.getByText('Urgent').parentElement).toHaveTextContent('1')
+  expect(screen.getByText('Failed notifications').parentElement).toHaveTextContent('1')
+  expect(screen.getByText('Vehicle return issue')).toBeVisible()
+  expect(screen.getByText('No reachable recipient')).toBeVisible()
+  await userEvent.click(screen.getByRole('button',{name:'Next'}))
+  expect(await screen.findByText('Chapel')).toBeVisible()
+  expect(screen.getByText(/Review by/)).toHaveTextContent('10:00')
+  expect(getBookingQueue).toHaveBeenLastCalledWith(expect.objectContaining({view:'attention', kind:'vehicle',cursor:'next',limit:25}))
+  await userEvent.click(screen.getByRole('radio',{name:'Time changes'}))
+  expect(getBookingQueue.mock.lastCall?.[0].cursor).toBeUndefined()
+  expect(getBookingQueue.mock.lastCall?.[0].view).toBe('changes')
+  expect(operationsApi.listResourceReservations).not.toHaveBeenCalled()
+  expect(operationsApi.getResourceReservation).not.toHaveBeenCalled()
+  expect(api.getMembershipDirectoryUser).not.toHaveBeenCalled()
+})
+it.each([401,403,500])('never expands or claims empty after a %s, retaining the previous timestamp only', async status => {
+  const {getBookingQueue} = setupQueue()
+  getBookingQueue.mockResolvedValueOnce(page).mockRejectedValueOnce(new OperationsApiError(status)).mockResolvedValue({...page,items:[],counts:{...page.counts,attention:0}})
+  renderReservations()
+  await screen.findByText('Shuttle')
+  await userEvent.click(screen.getByRole('button',{name:'Refresh'}))
+  await screen.findByRole('alert')
+  expect(screen.queryByText('Shuttle')).toBeNull()
+  expect(screen.queryByText('No reservations need review.')).toBeNull()
+  expect(screen.getByText(/Last updated/)).toHaveTextContent('11:00')
+  expect(operationsApi.listResourceReservations).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button',{name:'Retry'}))
+  expect(await screen.findByText('No reservations need review.')).toBeVisible()
+})
+it.each([404,405])('offers explicit history access on a legacy producer returning %s', async status => {
+  setupQueue(vi.fn().mockRejectedValue(new OperationsApiError(status)))
+  renderReservations()
+  await screen.findByText(/Queue unavailable/)
+  expect(operationsApi.listResourceReservations).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button',{name:'Search bookings'}))
+  expect(await screen.findByText('Choir practice')).toBeVisible()
+})
+it('keeps the issue on hold and retries only the explicitly chosen confirmed slot with the same key', async () => {
+  const {notifyAffected, details} = setupQueue()
+  notifyAffected.mockRejectedValueOnce(new Error('offline'))
+  const target = {...details,id:'next',version:7,purpose:'Pickup',vehicleReturn:undefined}
+  operationsApi.listResourceReservations.mockResolvedValue([target,{...target,id:'other',resourceId:'foreign',purpose:'Secret'},
+    {...target,id:'request',status:'requested',purpose:'Requested'}])
+  renderReservations()
+  await userEvent.click(await screen.findByRole('button',{name:/Shuttle/}))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(await dialog.findByText('Pickup')).toBeVisible()
+  expect(dialog.getByText('Requested')).toBeVisible()
+  expect(dialog.queryByText('Secret')).toBeNull()
+  expect(operationsApi.listResourceReservations).toHaveBeenCalledWith({affectedBy:'van',signal:expect.any(AbortSignal)})
+  expect(notifyAffected).not.toHaveBeenCalled()
+  expect(dialog.queryByRole('button',{name:'Release remaining time'})).toBeNull()
+  const send = dialog.getByRole('button',{name:'Notify Pickup'})
+  await userEvent.click(send)
+  await dialog.findByRole('alert')
+  await userEvent.click(send)
+  expect(await dialog.findByText(/Queued.*Delivery/)).toBeVisible()
+  expect(notifyAffected.mock.calls[0]).toEqual(['van',5,'next',7,expect.any(String)])
+  expect(notifyAffected.mock.calls[1]).toEqual(notifyAffected.mock.calls[0])
+  await userEvent.click(dialog.getByRole('button',{name:'Keep on hold'}))
+  expect(operationsApi.finishReturnAction).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+it('requires a reason to confirm handoff and refreshes a stale version without replay or loss of scope', async () => {
+  const {getBookingQueue,confirmHandoff,details} = setupQueue()
+  getBookingQueue.mockResolvedValue({...page,items:[{...vehicle,reasons:['return_unconfirmed','handoff_soon'],availableActions:['confirm_handoff']}]})
+  const missing = {...details,vehicleReturn:undefined,handoffState:'return_unconfirmed'}
+  operationsApi.getResourceReservation.mockResolvedValueOnce(missing).mockResolvedValue({...missing,version:6,handoffState:'confirmed_by_staff',handoffReason:'unused_verified'})
+  confirmHandoff.mockRejectedValue(new OperationsApiError(412))
+  operationsApi.listResourceReservations.mockResolvedValue([])
+  const router = renderReservations(reservationListPath+'?kind=vehicle')
+  await userEvent.click(await screen.findByRole('button',{name:/Shuttle/}))
+  const dialog = within(screen.getByRole('dialog'))
+  const confirm = await dialog.findByRole('button',{name:'Confirm handoff'})
+  expect(confirm).toBeDisabled()
+  await userEvent.click(dialog.getByRole('radio',{name:'Verified unused'}))
+  await userEvent.click(confirm)
+  expect(await dialog.findByText(/Confirmed by staff/)).toBeVisible()
+  expect(confirmHandoff.mock.calls).toEqual([['van',5,'unused_verified',expect.any(String)]])
+  expect(router.state.location.search).toBe('?kind=vehicle')
+  expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+})
+it('honors read-only detail after revocation even for an earlier reviewer', async () => {
+  const {details} = setupQueue()
+  operationsApi.getResourceReservation.mockResolvedValue({...details,canReview:false})
+  renderReservations()
+  await userEvent.click(await screen.findByRole('button',{name:/Shuttle/}))
+  await screen.findByText('Transfer')
+  expect(screen.queryByText('Warning light')).toBeNull()
+  expect(screen.queryByRole('button',{name:/Cancel Transfer|Mark as resolved/})).toBeNull()
+  expect(operationsApi.listResourceReservations).not.toHaveBeenCalled()
+})
+
+it('intersects the scoped queue and detail actions and refreshes a changed review after 409', async () => {
+  const {getBookingQueue,details} = setupQueue()
+  const row = {...vehicle,reasons:['requested'],availableActions:['approve','reject'],status:'requested'}
+  getBookingQueue.mockResolvedValue({...page,items:[row]})
+  const review = {...details,status:'requested',vehicleReturn:undefined,availableActions:['reject','cancel'],reviewOutcome:'pending'}
+  operationsApi.getResourceReservation.mockResolvedValueOnce(review).mockResolvedValue({...review,availableActions:[],reviewOutcome:'expired'})
+  operationsApi.rejectResourceReservation.mockRejectedValueOnce(new OperationsApiError(409))
+  renderReservations()
+  await userEvent.click(await screen.findByRole('button',{name:/Shuttle/}))
+  const drawer = within(screen.getByRole('dialog'))
+  const reject = await drawer.findByRole('button',{name:'Reject Transfer'})
+  expect(drawer.queryByRole('button',{name:/Approve Transfer|Cancel Transfer/})).toBeNull()
+  await userEvent.click(reject)
+  expect(await drawer.findByText('Expired')).toBeVisible()
+  expect(drawer.queryByRole('button',{name:/Approve Transfer|Reject Transfer/})).toBeNull()
+  expect(operationsApi.rejectResourceReservation).toHaveBeenCalledTimes(1)
+  expect(getBookingQueue).toHaveBeenCalledTimes(2)
+})
+it('does not present an active automatic hold without a server signal', async () => {
+  setupQueue()
+  operationsApi.listResourceReservations.mockResolvedValue([])
+  renderReservations()
+  await userEvent.click(await screen.findByRole('button',{name:/Shuttle/}))
+  expect(await screen.findByText(/Check that new bookings are suspended/)).toBeVisible()
+})
+it('distinguishes an expired proposal from a cancelled original after the proposal has been removed', async () => {
+  const record = await operationsApi.getResourceReservation()
+  operationsApi.getResourceReservation.mockResolvedValue({...record,canReview:true,status:'approved',reviewOutcome:'change_expired',availableActions:['cancel']})
+  renderReservations(reservationListPath+'/reservation-1')
+  expect(await screen.findByText('Confirmed · Time change expired')).toBeVisible()
+  expect(screen.queryByRole('button',{name:/Approve|Reject/})).toBeNull()
+  expect(screen.getByRole('button',{name:'Cancel Choir practice'})).toBeEnabled()
 })

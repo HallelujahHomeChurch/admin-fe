@@ -3,11 +3,14 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import type { ResourceReservation } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
+import { attentionCopy } from './booking-attention-copy'
+import { AffectedBookings, VehicleHandoff } from './VehicleHandoff'
 import { reviewCopy } from './reservation-review-copy'
 import type { ReviewControls } from './useReservationReview'
 import { bookingDetailCopy, photoReadCopy } from './booking-detail-copy'
 
-export function VehicleReturnDetail({reservation, controls}: {
+export function VehicleReturnDetail({reservation, controls, onHold}: {
+  onHold?: () => void
   reservation: ResourceReservation
   controls: ReviewControls
 }) {
@@ -37,7 +40,9 @@ export function VehicleReturnDetail({reservation, controls}: {
     })
     return () => { request.abort(); if (url) URL.revokeObjectURL(url) }
   }, [canReview, operationsApi, reservation.id, result?.photoId, showPhoto])
-  if (!result || !canReview) return null
+  if (!canReview) return null
+  if (!result) return <VehicleHandoff item={reservation} controls={controls} pending={pending}/>
+  const queue = attentionCopy[locale]
   return <section className="reservation-return-report">
     <h3>{result.condition === 'issue' ? t.attention : t.normal}</h3>
     <p>{t.returned} · {new Date(result.returnedAt).toLocaleString(locale, {timeZone:'Asia/Taipei'})}</p>
@@ -49,8 +54,13 @@ export function VehicleReturnDetail({reservation, controls}: {
           <img className="reservation-photo-original" alt={t.photo} src={photo} />
         </Dialog>
       </div> : <p role="status">{messages.loading}</p>)}
-    {result.condition === 'issue' && (result.resolvedAt ? <p>{t.resolved}</p> : canReview && <Button isDisabled={pending} onPress={() => void controls.run(reservation, 'resolve-return')}>{t.resolve}</Button>)}
-    {canReview && !result.releasedAt && Date.parse(reservation.endsAt) > Date.now() && <div>
+    {result.condition === 'issue' && (result.resolvedAt ? <p>{t.resolved}</p> : <>
+      {onHold && <p>{queue.held}</p>}
+      <AffectedBookings item={reservation} controls={controls} pending={pending}/>
+      {onHold && <Button variant="outline" isDisabled={pending} onPress={onHold}>{queue.hold}</Button>}
+      {controls.allowed(reservation,'resolve-return') && <Button isDisabled={pending} onPress={() => void controls.run(reservation, 'resolve-return')}>{t.resolve}</Button>}
+    </>)}
+    {controls.allowed(reservation,'release-return') && <div>
       {confirmRelease && <p>{t.release} · {new Date(reservation.endsAt).toLocaleString(locale,{timeZone:'Asia/Taipei'})}</p>}
       <Button isDisabled={pending} variant={confirmRelease ? 'danger' : 'outline'} onPress={() => {
         if (confirmRelease) void controls.run(reservation, 'release-return')

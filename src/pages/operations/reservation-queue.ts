@@ -9,11 +9,17 @@ export function awaitsReview(reservation: ResourceReservation) {
 }
 
 export function reviewDeadline(reservation: ResourceReservation) {
+  if (reservation.reviewDeadline) return Date.parse(reservation.reviewDeadline)
   return Math.min(Date.parse(reservation.startsAt), reviewTime(reservation))
 }
 
 export function reviewExpired(reservation: ResourceReservation, now: number) {
-  return awaitsReview(reservation) && (reservation.reviewExpired === true || reviewDeadline(reservation) <= now)
+  if (reservation.reviewOutcome === 'expired' || reservation.reviewOutcome === 'change_expired') return true
+  if (!awaitsReview(reservation)) return false
+  if (reservation.reviewExpired) return true
+  // Only legacy responses lack an Operations decision. A skewed browser clock
+  // must never override an explicit action list or authorize an expired review.
+  return reservation.availableActions === undefined && reservation.reviewOutcome !== 'pending' && reviewDeadline(reservation) <= now
 }
 
 export const queueLabels = {

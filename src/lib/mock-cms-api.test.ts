@@ -146,3 +146,16 @@ it('projects the same newly occupied time slot in reservation details and the re
   expect(await api.getResourceReservation(second.id)).toMatchObject({ hasConflict: true })
   expect((await api.listResourceReservations()).find(item => item.id === second.id)).toMatchObject({ hasConflict: true })
 })
+
+it('keeps the mock queue scoped, redacted and consistent with vehicle decisions', async () => {
+  resetMockCmsApi()
+  const api = new MockCmsApi()
+  const page = await api.getBookingQueue({view:'attention',limit:1,kind:'vehicle'})
+  expect(page.items).toHaveLength(1)
+  expect(page.items[0].reasons).toContain('vehicle_issue')
+  expect(page.items[0]).not.toHaveProperty('purpose')
+  expect(page.items[0].availableActions).not.toContain('release_return')
+  await api.finishReturnAction(page.items[0].reservationId,'resolve-return')
+  expect((await api.getBookingQueue({view:'attention',limit:1,kind:'vehicle'})).items).toEqual([])
+  resetMockCmsApi()
+})

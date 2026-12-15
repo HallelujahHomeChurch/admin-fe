@@ -1,0 +1,43 @@
+.booking-queue { font-variant-numeric: tabular-nums; }
+.booking-queue-summary, .booking-queue-cards {
+  display: grid;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.booking-queue-summary { grid-template-columns: repeat(4, minmax(0,1fr)); gap: .5rem; padding: .85rem 1rem; }
+.booking-queue-summary > div { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-inline: .5rem; }
+.booking-queue-summary > div + div { border-inline-start: 1px solid var(--admin-border); }
+.booking-queue-summary span, .booking-queue-meta { font-size: .85rem; color: var(--hhc-text-muted); }
+.booking-queue-summary b { font-size: 1.25rem; }
+.booking-queue-meta, .booking-reasons, .booking-queue-cards strong { display: flex; align-items: center; gap: .4rem; }
+.booking-queue-meta { justify-content: space-between; }
+.booking-queue-cards li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 1rem;
+  gap: .85rem;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+}
+.booking-queue-cards li + li { border-top: 1px solid var(--admin-border); }
+.booking-queue-cards li[data-active=true] { background: var(--admin-primary-soft); }
+.booking-queue-cards li > div, .booking-impact, .booking-impact > li { display: grid; gap: .45rem; }
+.booking-queue-cards strong { font-size: 1rem; }
+.booking-reasons { flex-wrap: wrap; }
+.booking-impact { list-style: none; margin: 0; padding: 0; font-size: .875rem; }
+.booking-impact > li { padding-block: .6rem; border-top: 1px solid var(--admin-border); }
+.booking-impact label { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+@media (max-width: 900px) {
+  .booking-queue-summary { grid-template-columns: repeat(2,minmax(0,1fr)); padding: .6rem; }
+  .booking-queue-summary > div:nth-child(3) { border: none; }
+  .booking-queue-summary b { font-size: 1rem; }
+  .booking-queue-cards li { grid-template-columns: minmax(0,1fr); gap: .5rem; }
+  .booking-queue button, .booking-queue .operations-review-scope label { min-height: 44px; }
+  .booking-queue .operations-review-scope { min-width: 0; flex-wrap: wrap; }
+  .booking-queue .operations-review-scope label { display: flex; align-items: center; }
+}

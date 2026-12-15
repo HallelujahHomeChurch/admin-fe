@@ -9,6 +9,8 @@ import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sor
 import { hasPermission } from '../../lib/access-control'
 import type { OperationsResource, ResourceReservation } from '../../lib/operations-api'
 import { useLocale } from '../../preferences/locale-context'
+import { BookingAttentionPanel } from './BookingAttentionPanel'
+import { attentionCopy } from './booking-attention-copy'
 import { bookingDetailCopy } from './booking-detail-copy'
 import { OperationNotice } from './operation-feedback'
 import { isPendingReview } from './pending-review'
@@ -28,6 +30,19 @@ const sortFields = ['resource', 'requester', 'purpose', 'time', 'status', 'confl
 type SortField = typeof sortFields[number]
 
 export function ReservationListPage() {
+  const {operationsApi} = useAuth()
+  const [params,setParams] = useSearchParams()
+  function search(open: boolean) {
+    const next = new URLSearchParams(params)
+    if (open) next.set('search','1')
+    else { next.delete('search'); next.delete('q') }
+    setParams(next)
+  }
+  if (!('getBookingQueue' in operationsApi)) return <ReservationSearch/>
+  return params.has('q') || params.has('search') ? <ReservationSearch onBack={() => search(false)}/> : <BookingAttentionPanel onSearch={() => search(true)}/>
+}
+
+function ReservationSearch({onBack}: {onBack?: () => void}) {
   const { api, operationsApi, profile } = useAuth()
   const { locale, messages } = useLocale()
   const labels = reservationLabels[locale]
@@ -39,6 +54,7 @@ export function ReservationListPage() {
   const [resources, setResources] = useState<OperationsResource[]>([])
   const [users, setUsers] = useState<Record<string, MembershipDirectoryUser>>({})
   const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
   const [loading, setLoading] = useState(true)
   const [lastSaved, setLastSaved] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -59,22 +75,25 @@ export function ReservationListPage() {
   const resourceById = new Map(resources.map(resource => [resource.id, resource]))
   const resourceKind = (item: ResourceReservation) => item.resourceKind ?? resourceById.get(item.resourceId)?.kind
   const scoped = rows.filter(item => kind === 'all' || kind === resourceKind(item))
-  const requesterIds = [...new Set(scoped.map(item => item.requesterUserId))].sort().join(',')
+  const [lookupFailed,setLookupFailed] = useState(false)
+  const term = query.trim().toLocaleLowerCase(locale)
   useEffect(() => {
+    setLookupFailed(false)
+    setUsers({})
+    if (term.length < 2) return
     const controller = new AbortController()
-    const ids = requesterIds ? requesterIds.split(',') : []
-    void Promise.all(ids.map(async id => {
-      try { return [id, await api.getMembershipDirectoryUser(id, controller.signal)] as const }
-      catch { return null }
-    })).then(entries => {
-      if (!controller.signal.aborted) setUsers(current => ({ ...current, ...Object.fromEntries(entries.filter(entry => entry !== null)) }))
-    })
-    return () => controller.abort()
-  }, [api, requesterIds])
+    const timer = window.setTimeout(() => {
+      void api.listMembershipDirectoryUsers({search: term, perPage: 30, signal: controller.signal}).then(({users}) => {
+        if (!controller.signal.aborted) setUsers(Object.fromEntries(users.map(user => [user.id,user])))
+      }).catch(() => { if (!controller.signal.aborted) setLookupFailed(true) })
+    },250)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  },[api,term])
 
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
+    setReservations([])
     setError(false)
     void Promise.all([operationsApi.listResourceReservations({ signal: controller.signal }), operationsApi.getOperationOptions('reservations', controller.signal)])
       .then(([nextReservations, options]) => {
@@ -84,9 +103,8 @@ export function ReservationListPage() {
       }).catch(() => { if (!controller.signal.aborted) setError(true) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [operationsApi])
+  }, [operationsApi,retry])
 
-  const term = query.trim().toLocaleLowerCase(locale)
   const requester = (item: ResourceReservation) => displayAccountName(users[item.requesterUserId], users[item.requesterUserId]?.email || item.requesterUserId)
   const filtered = scoped.filter(item => [item.purpose, resourceById.get(item.resourceId)?.name, item.resourceName, item.requesterUserId, requester(item), users[item.requesterUserId]?.email].some(value => value?.toLocaleLowerCase(locale).includes(term)))
   const sortLabels = { ...labels, status: copy.kind, time: copy.requested, conflict: copy.conflictStatus }
@@ -130,7 +148,12 @@ export function ReservationListPage() {
         })
       })
       setError(false)
-    }).catch(() => { if (generation === refreshGeneration.current) setError(true) })
+    }).catch(() => {
+      if (generation !== refreshGeneration.current) return
+      setReservations([])
+      setSelected(null)
+      setError(true)
+    })
   }
   const controls = useReservationReview(updateReservation)
   function closeDetail() {
@@ -139,8 +162,10 @@ export function ReservationListPage() {
   }
 
   return <section className="page-stack cms-list-page operations-reservation-list">
-    <ResourceWorkspaceNav pendingCount={loading || error ? null : pending.length} />
-    {error && <div className="error-notice" role="alert">{labels.error}</div>}
+    <ResourceWorkspaceNav pendingCount={loading || error ? null : pending.length}
+      action={onBack && <Button variant="outline" onPress={onBack}>{attentionCopy[locale].back}</Button>} />
+    {lookupFailed && <p role="status">{attentionCopy[locale].names}</p>}
+    {error && <div className="error-notice" role="alert">{labels.error} <Button size="sm" onPress={() => setRetry(value => value + 1)}>{messages.retry}</Button></div>}
     <div className="operations-review-toolbar reservation-review-toolbar">
       <fieldset className="operations-review-scope"><legend className="sr-only">{queue.view}</legend>
         {(['all', 'queue', 'changes'] as const).map(value => <label key={value}><input type="radio" name="reservation-scope" aria-label={value === 'changes' ? copy.changes : queue[value]} checked={scope === value}
@@ -168,7 +193,7 @@ export function ReservationListPage() {
           const resource = resourceById.get(item.resourceId)
           const expired = reviewExpired(item, now)
           const issue = controls.canReview(item) && item.vehicleReturn?.condition === 'issue' && !item.vehicleReturn.resolvedAt
-          const warning = issue ? bookingDetailCopy[locale].attention : expired ? item.pendingReschedule ? queue.changeExpired : queue.expired : null
+          const warning = issue ? bookingDetailCopy[locale].attention : expired ? item.pendingReschedule || item.reviewOutcome === 'change_expired' ? queue.changeExpired : queue.expired : null
           const Icon = resourceKind(item) === 'vehicle' ? CarFront : Building2
           const active = item.id === selected
           const action = controls.canReview(item) && isPendingReview(item, now, globalApproval) ? copy.review : labels.view

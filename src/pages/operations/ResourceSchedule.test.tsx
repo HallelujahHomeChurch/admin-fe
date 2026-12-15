@@ -217,3 +217,31 @@ it('returns from a reservation to the chosen date and preserves resource list fi
   expect(router.state.location.search).toBe('?q=Choir')
   expect(router.state.location.state).toMatchObject({ fromResourceList: true })
 })
+
+it('identifies a missing return only for reviewers and honors an empty server action list', async () => {
+  authorize(['operations:reservations:read','operations:reservations:approve'])
+  api.listResourceSchedule.mockResolvedValue({ items: [booking] })
+  const entry = { ...booking, id: booking.sourceId, resourceId:'room', purpose:'Vehicle', status:'approved',
+    canReview:true, availableActions:[], handoffState:'return_unconfirmed' }
+  api.listResourceReservations.mockResolvedValue([entry,{...entry,id:'second',status:'requested',purpose:'Hidden review',canReview:false}])
+  renderSchedule()
+  expect(await screen.findByText('Return unconfirmed')).toBeVisible()
+  expect(screen.queryByRole('link',{name:'Review Hidden review'})).toBeNull()
+})
+
+it('looks up impacted slots on demand from an authorized vehicle issue, excluding other resources', async () => {
+  authorize(['operations:reservations:read'])
+  api.listResourceSchedule.mockResolvedValue({items:[booking]})
+  const vehicle = {...booking,id:booking.sourceId,resourceId:'room',resourceKind:'vehicle',status:'approved',purpose:'Shuttle',
+    canReview:true,availableActions:[],handoffState:'issue',vehicleReturn:{condition:'issue'}}
+  const other = {...vehicle,id:'second',vehicleReturn:undefined,handoffState:'not_due',purpose:'Next pickup'}
+  api.listResourceReservations.mockResolvedValueOnce([vehicle]).mockResolvedValueOnce([other,{...other,id:'third',resourceId:'other',purpose:'Hidden'}])
+  renderSchedule()
+  const action = await screen.findByRole('button',{name:'Affected bookings'})
+  expect(api.listResourceReservations).toHaveBeenCalledTimes(1)
+  await userEvent.click(action)
+  expect(await screen.findByText('Next pickup')).toBeVisible()
+  expect(api.listResourceReservations).toHaveBeenLastCalledWith({affectedBy:booking.sourceId,signal:expect.any(AbortSignal)})
+  expect(screen.queryByText('Hidden')).toBeNull()
+  expect(screen.queryByRole('button',{name:/Notify/})).toBeNull()
+})

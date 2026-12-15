@@ -1,4 +1,4 @@
-import { Button, DatePicker } from '@hallelujahhomechurch/ui'
+import { Button, DatePicker, Dialog } from '@hallelujahhomechurch/ui'
 import { getDayOfWeek, parseDate, today } from '@internationalized/date'
 import { ArrowUpRight, ChevronLeft, ChevronRight, CalendarDays, List } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -13,7 +13,9 @@ import { maintenanceLabels } from './maintenance-schedule'
 import { reservationDetailPath, reservationListPath } from './resource-routes'
 import { resourceScheduleLabels } from './resource-schedule-labels'
 import { ResourceWeekGrid, type ScheduleDay } from './ResourceWeekGrid'
-import { displayAccountName } from '../../lib/account-display'
+import { attentionCopy } from './booking-attention-copy'
+import { AffectedBookings } from './VehicleHandoff'
+import { hasHandoffIssue, mayReview, needsDecision } from './pending-review'
 import { awaitsReview, queueLabels, reviewExpired } from './reservation-queue'
 import { reservationLabels } from './reservation-labels'
 import { useReservationClock } from './useReservationClock'
@@ -124,7 +126,7 @@ function ScheduleSources(props: DayProps) {
 }
 
 function ScheduleDays({ weekView, id, firstDate, days, selected, onMaintenance, maintenanceBlocks, canReadMeetings, bookings, bookingLoadPending, retry }: DayProps & { bookings: ResourceReservation[]; bookingLoadPending: boolean }) {
-  const { operationsApi, api } = useAuth()
+  const { operationsApi } = useAuth()
   const { locale, messages } = useLocale()
   const labels = resourceScheduleLabels[locale]
   const [items, setItems] = useState<ResourceScheduleItem[] | null>(null)
@@ -166,28 +168,6 @@ function ScheduleDays({ weekView, id, firstDate, days, selected, onMaintenance, 
     }
     entries.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
   }
-  const rangeStart = first.toDate(zone).valueOf()
-  const rangeEnd = first.add({ days }).toDate(zone).valueOf()
-  const visibleRequesters = new Set<string>()
-  for (const item of entries) {
-    if (item.kind !== 'reservation' || !item.sourceId || Date.parse(item.startsAt) >= rangeEnd || Date.parse(item.endsAt) <= rangeStart) continue
-    const userId = bookingById.get(item.sourceId)?.requesterUserId
-    if (userId) visibleRequesters.add(userId)
-  }
-  const requesterIds = JSON.stringify([...visibleRequesters].sort())
-  const [requesters, setRequesters] = useState(new Map<string, string>())
-  useEffect(() => {
-    if (weekView) return
-    const controller = new AbortController()
-    const ids: string[] = JSON.parse(requesterIds)
-    void Promise.all(ids.map(async id => {
-      try {
-        const user = await api.getMembershipDirectoryUser(id, controller.signal)
-        return [id, displayAccountName(user, user.email || id)] as const
-      } catch { return [id, id] as const }
-    })).then(values => { if (!controller.signal.aborted) setRequesters(new Map(values)) })
-    return () => controller.abort()
-  }, [api, requesterIds, weekView])
   if (failed) return <p role="alert">{labels.failed} <Button size="sm" variant="outline" onPress={retry}>{messages.retry}</Button></p>
   if (!items) return <p role="status">{messages.loading}</p>
   const scheduleDays = Array.from({ length: days }, (_, offset) => {
@@ -201,7 +181,7 @@ function ScheduleDays({ weekView, id, firstDate, days, selected, onMaintenance, 
     const booking = item.kind === 'reservation' && item.sourceId ? bookingById.get(item.sourceId) : undefined
     return <ScheduleEvent item={item} start={day.start} end={day.end}
       name={booking?.purpose || (item.kind === 'meeting' && item.sourceId ? names.get(item.sourceId) : undefined)}
-      booking={booking} requester={booking && (requesters.get(booking.requesterUserId) ?? booking.requesterUserId)}
+      booking={booking} requester={booking?.requesterUserId}
       expired={Boolean(booking && reviewExpired(booking, now))}
       reason={item.sourceId && reasons.get(item.sourceId)} onMaintenance={onMaintenance} weekView={weekView} />
   }
@@ -243,7 +223,12 @@ function ScheduleEvent({ item, start, end, name, reason, booking, requester, exp
   let status = booking?.status ? reservationLabels[locale].statuses[booking.status] : visible ? t[item.kind] : undefined
   if (item.request === 'change') status = expired ? queueLabels[locale].changeExpired : labels.change
   if (item.request === 'new' && expired) status = queueLabels[locale].expired
-  const review = item.request && !expired && (booking?.canReview || hasPermission(profile, 'operations:reservations:approve'))
+  const reviewer = booking && mayReview(booking,hasPermission(profile,'operations:reservations:approve'))
+  const review = item.request && !expired && reviewer && needsDecision(booking,Date.now())
+  if (reviewer && !item.request) {
+    if (booking.handoffState === 'return_unconfirmed') status = attentionCopy[locale].missing
+    if (booking.vehicleReturn?.condition === 'issue' && !booking.vehicleReturn.resolvedAt) status = t.attention
+  }
   const returnState = booking ? { fromResourceSchedule: true } : undefined
   return <div className="booking-schedule-event" data-kind={visible ? item.kind : 'occupied'} data-request={item.request}>
     <span className="booking-event-time">{from} – {to}</span>
@@ -256,6 +241,11 @@ function ScheduleEvent({ item, start, end, name, reason, booking, requester, exp
     </div>
     {!weekView && <>
       <span className="booking-event-requester">{requester}</span>
+      {booking && !item.request && hasHandoffIssue(booking) &&
+        <Dialog title={attentionCopy[locale].affected} closeLabel={t.close}
+          trigger={<Button variant="outline" size="sm">{attentionCopy[locale].affected}</Button>}>
+          <AffectedBookings item={booking}/>
+        </Dialog>}
       {review && source && <Link className="booking-event-review" state={returnState} to={source} aria-label={labels.review + ' ' + title}>{labels.review}</Link>}
     </>}
   </div>

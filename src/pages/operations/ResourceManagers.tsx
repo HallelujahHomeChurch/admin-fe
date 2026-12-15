@@ -44,12 +44,15 @@ export function ResourceManagers({resourceId, onState}: SectionProps) {
     </li>
   }
   return <AdminSectionCard title={t.managers} actions={<Button size="sm" variant="secondary" isDisabled={!data || section.blocked} onPress={() => {setOpen(!open); setQuery('')}}><Plus size={16}/>{open ? messages.cancel : t.add}</Button>}>
+    <strong>{t.recipients}</strong>
     {open && <div className="resource-manager-search">
       <TextField autoFocus value={query} onChange={setQuery}><Label>{t.search}</Label><Input maxLength={100}/></TextField>
       {term.length >= 2 && (failed ? <Button variant="secondary" onPress={() => setAttempt(n => n + 1)}>{messages.retry}</Button> : !available ? <p role="status">{messages.loading}</p> : !available.length ? <p role="status">{t.none}</p> : <ul>{available.map(m => row(m,'add'))}</ul>)}
     </div>}
-    {data && (data.items.length ? <ul className="resource-manager-list">{data.items.map(m => row(m,'remove'))}</ul> : <p>{t.empty}</p>)}
+    {data && (data.items.length ? <ul className="resource-manager-list">{data.items.map(m => row(m,'remove'))}</ul> : <p role="alert">{t.warning}</p>)}
     <p className="resource-manager-note"><Mail size={16} aria-hidden="true"/>{t.notify}</p>
+    <strong>{t.reviewers}</strong>
+    <p>{t.authorization}</p>
     {section.state === 'loading' && <p role="status">{messages.loading}</p>}
     {section.state === 'saved' && <p role="status">{t.saved}</p>}
     {(section.state === 'error' || section.state === 'stale') && <p role="alert">{section.state === 'stale' ? t.stale : t.failed} <Button variant="secondary" size="sm" onPress={section.reload}>{messages.retry}</Button></p>}

@@ -273,3 +273,24 @@ it('keeps asset manager versions, candidate search and photo cover changes scope
   expect(await requests[1].json()).toEqual({accountIds:['staff-a','staff-b']})
   expect(await requests[2].json()).toEqual({version:4,photoIds:['second','first'],coverPhotoId:'first'})
 })
+
+it('uses the published client for scoped queue reads and both versioned handoff commands', async () => {
+  const requests: Request[] = []
+  const queue = {asOf:'2026-12-15T00:00:00Z',counts:{today:0,urgent:0,notificationFailures:0,attention:0,changes:0,all:0},items:[]}
+  const api = new OperationsApi(createOperationsClient({
+    baseUrl:'https://test.invalid',getAccessToken:async ()=>'fixture',refreshAfterUnauthorized:async ()=>null,
+    fetcher: async input => { requests.push(new Request(input)); return Response.json(queue) },
+  }))
+  expect(await api.getBookingQueue({view:'changes',kind:'vehicle',limit:25,cursor:'a+b/='})).toEqual(queue)
+  await api.listResourceReservations({affectedBy:'source'})
+  await api.confirmHandoff('source',3,'returned_verified','first')
+  await api.notifyAffected('source',3,'target',8,'second')
+  expect(requests.map(r=>new URL(r.url).pathname)).toEqual(['booking-queue','resource-reservations',
+    'resource-reservations/source/confirm-handoff','resource-reservations/source/notify-affected'].map(path=>'/api/admin/operations/'+path))
+  expect(Object.fromEntries(new URL(requests[0].url).searchParams)).toEqual({view:'changes',kind:'vehicle',limit:'25',cursor:'a+b/='})
+  expect(new URL(requests[1].url).search).toBe('?affectedBy=source')
+  expect(requests.slice(2).map(r=>[r.method,r.headers.get('If-Match'),r.headers.get('Idempotency-Key')]))
+    .toEqual([['POST','"3"','first'],['POST','"3"','second']])
+  expect(await requests[2].json()).toEqual({reason:'returned_verified'})
+  expect(await requests[3].json()).toEqual({affectedReservationId:'target',affectedVersion:8})
+})
