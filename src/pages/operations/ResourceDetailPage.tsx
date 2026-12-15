@@ -4,10 +4,12 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth-context'
 import { hasCapability, hasPermission, routeCapabilities } from '../../lib/access-control'
-import { operationFailure, type ArchiveImpact, type ApprovalMode, type BookingPolicy, type OperationsResource, type ReservationSettings, type ResourceMaintenanceBlock } from '../../lib/operations-api'
+import { operationFailure, type ArchiveImpact, type ApprovalMode, type BookingPolicy, type OperationsResource, type ResourceFacilitiesInput, type ReservationSettings, type ResourceMaintenanceBlock } from '../../lib/operations-api'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { useLocale } from '../../preferences/locale-context'
 import { BookingAudienceFields } from './BookingAudienceFields'
+import { ResourceFacilities } from './ResourceFacilities'
+import { facilitiesChanges, type FacilitiesDraft } from './resource-facilities'
 import { ResourceManagers } from './ResourceManagers'
 import { ResourceGallery } from './ResourceGallery'
 import { ResourceSchedule } from './ResourceSchedule'
@@ -106,7 +108,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
   const activeDate = new URLSearchParams(location.search).get('date') ?? ''
   const [agendaRevision, setAgendaRevision] = useState(0)
   const [enabledDraft, setEnabledDraft] = useState<boolean | null>(null)
-  const [feedbackSection, setFeedbackSection] = useState<'metadata' | 'archive' | 'policy' | 'schedule'>('policy')
+  const [feedbackSection, setFeedbackSection] = useState<'metadata' | 'facilities' | 'archive' | 'policy' | 'schedule'>('policy')
   const policyHeading = useRef<HTMLHeadingElement>(null)
   const openPolicyOnLoad = useRef(edit)
   const panelHeading = useRef<HTMLHeadingElement>(null)
@@ -156,6 +158,8 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
   const maintenanceId = useId()
   const endField = useRef<HTMLDivElement>(null)
   const [settings, setSettings] = useState<ReservationSettings | null>(null)
+  const [facilities, setFacilities] = useState<FacilitiesDraft | null>(null)
+  const facilitiesDirty = Boolean(facilities && Object.keys(facilitiesChanges(selected, facilities)).length)
   const [rename, setRename] = useState(selected.name)
   const [policyDraft, setPolicyDraft] = useState<ApprovalMode | null>(null)
   const [accessDraft,setAccessDraft] = useState<BookingPolicy>({})
@@ -171,7 +175,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
   const policyDirty = Object.keys(accessDraft).length > 0 || (enabledDraft !== null && enabledDraft !== settings?.enabled) || Boolean(policyDraft && policyDraft !== settings?.approvalMode)
   const [galleryState,setGalleryState] = useState({dirty:false,busy:false})
   const [managerState,setManagerState] = useState({dirty:false,busy:false})
-  const configurationDirty = galleryState.dirty || managerState.dirty || nameDirty || maintenanceDirty || policyDirty
+  const configurationDirty = galleryState.dirty || managerState.dirty || facilitiesDirty || nameDirty || maintenanceDirty || policyDirty
   useEffect(() => {
     if (openPolicyOnLoad.current && settings) {
       openPolicyOnLoad.current = false
@@ -201,6 +205,7 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
         }
         setSelected(nextResource)
         setRename(nextResource.name)
+        setFacilities(null)
         setAccessDraft({})
         setPolicyDraft(null)
         setEnabledDraft(null)
@@ -257,18 +262,30 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
     })
   }
 
-  async function updateResourceMetadata(change: {name: string} | {visibility: 'public'}) {
+  async function updateResourceMetadata(change: {name: string} | {visibility: 'public'} | ResourceFacilitiesInput) {
     if (!settings) return
-    await updateConfiguration('metadata', async signal => {
+    const isFacilities = !('name' in change || 'visibility' in change)
+    await updateConfiguration(isFacilities ? 'facilities' : 'metadata', async signal => {
       const current = await operationsApi.getOperationsResource(selected.id, signal)
       if (signal.aborted) return
+      if (current.id !== selected.id || current.status === 'archived') throw new Error('Resource unavailable')
+      if (!hasPermission(profile, 'operations:resources:write') && !current.canManage) {
+        setSelected(current)
+        return
+      }
       const {key, name, description, kind, locationContentId, timezone} = current
       const updated = await operationsApi.updateOperationsResource(current.id, selected.version, {
         key, name, description, kind, locationContentId, timezone, visibility: current.visibility, ...change,
       })
       if (signal.aborted) return
+      if (updated.id !== selected.id || updated.version <= selected.version) throw new Error('Unconfirmed resource update')
+      if (isFacilities && facilities) {
+        // A successful response from a legacy producer might omit the requested changes.
+        if (Object.keys(facilitiesChanges(updated, facilities)).length) throw new Error('Unconfirmed booking information')
+        setFacilities(null)
+      }
       setSelected(updated)
-      setRename(updated.name)
+      if (!isFacilities) setRename(updated.name)
       setSettings({...settings, version: updated.version})
     })
   }
@@ -412,6 +429,16 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
             {notice('metadata')}
           </section>
         </AdminSectionCard>
+        <ResourceFacilities resource={selected} draft={facilities} disabled={!settings || configurationUnavailable}
+          notice={notice('facilities')} onSave={changes => void updateResourceMetadata(changes)}
+          onChange={draft => {
+            if (feedbackSection === 'facilities' && !configurationUnavailable) setConfigurationFeedback(null)
+            setFacilities(draft)
+          }}
+          onCancel={() => unsaved.confirmDiscard(() => {
+            setFacilities(null)
+            if (feedbackSection === 'facilities') setConfigurationFeedback(null)
+          }, facilitiesDirty)} />
         <AdminSectionCard>
           <section className="resource-booking-policy">
             <div className="resource-section-title"><h2 ref={policyHeading} tabIndex={-1}>{details.settings}</h2>

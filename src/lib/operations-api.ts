@@ -1,5 +1,9 @@
 import {
   OperationsApiError,
+  type BookingQueue,
+  type BookingQueueQuery as QueueQuery,
+  type ConfirmHandoffInput,
+  type ResourceReservation,
   type components,
   type operations,
   type createOperationsClient,
@@ -12,6 +16,10 @@ export type ChurchUnit = Schemas['OrgUnit'] & { updatedAt?: string }
 export type ChurchUnitInput = Schemas['OrgUnitInput']
 export type OrgUnitBatchInput = Schemas['OrgUnitBatchInput']
 export type OrgUnitDependencies = Schemas['OrgUnitDependencies']
+// Additive booking metadata. Omit unchanged values, use null, '' or [] to clear.
+export const equipmentCodes = ['projector', 'microphone', 'display', 'whiteboard', 'audio'] as const
+export type ResourceEquipment = Schemas['EquipmentCode']
+export type ResourceFacilitiesInput = Pick<Schemas['ResourceInput'], 'capacity' | 'locationLabel' | 'equipmentCodes' | 'usageNotes'>
 export type OperationsResource = Schemas['Resource']
 export type OperationsResourceInput = Omit<Schemas['ResourceInput'], 'churchUnitId'>
 export type OperationOptions = Schemas['OperationOptions']
@@ -35,7 +43,10 @@ export type OrgRoleAssignment = Schemas['OrgRole']
 export type OrgRoleAssignmentInput = Schemas['OrgRoleInput']
 export type MembershipTransfer = Schemas['MembershipTransfer']
 export type MembershipTransferInput = Schemas['MembershipTransferInput']
-export type ResourceReservation = Schemas['ResourceReservation']
+export type { BookingQueue, BookingQueueItem, ResourceReservation } from '@hallelujahhomechurch/operations-client'
+export type HandoffReason = ConfirmHandoffInput['reason']
+export type BookingQueueQuery = QueueQuery & Required<Pick<QueueQuery, 'view' | 'limit'>>
+
 export type ApprovalMode = Schemas['ApprovalMode']
 export type BookingMember = Schemas['BookingMemberOption']
 export type BookingRosterResource = Schemas['BookingRosterReference']
@@ -522,9 +533,31 @@ export class OperationsApi {
     return unwrap(this.client.raw.GET(path,options))
   }
 
-  listResourceReservations(params: { returnStatus?: 'needs_attention'; resourceId?: string; status?: Schemas['ReservationStatus']; signal?: AbortSignal } = {}) {
+  async getBookingQueue({signal, ...query}: BookingQueueQuery & {signal?: AbortSignal}) {
+    const page = await this.client.listBookingQueue(query, signal)
+    if (!Number.isFinite(Date.parse(page?.asOf)) || !Array.isArray(page.items) ||
+        !['today','urgent','changes','notificationFailures','attention','all'].every(key => {
+          const count = page.counts?.[key as keyof BookingQueue['counts']]
+          return Number.isSafeInteger(count) && count >= 0
+        }) || page.items.some(item => !item?.reservationId || !item.resourceId || !Array.isArray(item.reasons) ||
+          !Array.isArray(item.availableActions) || !Number.isSafeInteger(item.version) || item.version < 1 ||
+          !(Date.parse(item.startsAt) < Date.parse(item.endsAt)))) throw new OperationsApiError(200, 'invalid_response')
+    return page
+  }
+
+  confirmHandoff(id: string, version: number, reason: HandoffReason, key: string) {
+    return this.client.confirmAdminVehicleHandoff({reservationId: id, version, idempotencyKey: key}, {reason})
+  }
+
+  notifyAffected(id: string, version: number, affectedReservationId: string, affectedVersion: number, key: string) {
+    return this.client.notifyAffectedReservation(
+      {reservationId: id, version, idempotencyKey: key}, {affectedReservationId, affectedVersion},
+    )
+  }
+
+  listResourceReservations(params: { affectedBy?: string; returnStatus?: 'needs_attention'; resourceId?: string; status?: Schemas['ReservationStatus']; signal?: AbortSignal } = {}) {
     const { signal, ...query } = params
-    return unwrap<ResourceReservation[]>(this.client.raw.GET('/api/admin/operations/resource-reservations', { params: { query }, signal }))
+    return this.client.listResourceReservations(query, signal)
   }
 
   getResourceReservation(reservationId: string, signal?: AbortSignal) {

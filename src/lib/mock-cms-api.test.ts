@@ -3,6 +3,22 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { ContentWriteInput, PageWriteInput } from './cms-api'
 import { MockCmsApi, resetMockCmsApi } from './mock-cms-api'
 
+describe('MockCmsApi booking facilities', () => {
+  beforeEach(resetMockCmsApi)
+
+  it('omits cleared capacity on reads and keeps it on unrelated edits', async () => {
+    const api = new MockCmsApi()
+    const room = { key: 'room-a', name: 'Room A', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public' } as const
+    const created = await api.createOperationsResource({ ...room, capacity: null })
+    expect(created).not.toHaveProperty('capacity')
+    const saved = await api.updateOperationsResource(created.id, created.version, { ...room, capacity: 20 })
+    const edited = await api.updateOperationsResource(saved.id, saved.version, { ...room, locationLabel: '2F' })
+    expect(edited.capacity).toBe(20)
+    await api.updateOperationsResource(edited.id, edited.version, { ...room, capacity: null })
+    expect(await api.getOperationsResource(edited.id)).not.toHaveProperty('capacity')
+  })
+})
+
 describe('MockCmsApi fixed pages', () => {
   beforeEach(resetMockCmsApi)
 
@@ -145,4 +161,17 @@ it('projects the same newly occupied time slot in reservation details and the re
   await api.approveResourceReservation(first.id, first.version)
   expect(await api.getResourceReservation(second.id)).toMatchObject({ hasConflict: true })
   expect((await api.listResourceReservations()).find(item => item.id === second.id)).toMatchObject({ hasConflict: true })
+})
+
+it('keeps the mock queue scoped, redacted and consistent with vehicle decisions', async () => {
+  resetMockCmsApi()
+  const api = new MockCmsApi()
+  const page = await api.getBookingQueue({view:'attention',limit:1,kind:'vehicle'})
+  expect(page.items).toHaveLength(1)
+  expect(page.items[0].reasons).toContain('vehicle_issue')
+  expect(page.items[0]).not.toHaveProperty('purpose')
+  expect(page.items[0].availableActions).not.toContain('release_return')
+  await api.finishReturnAction(page.items[0].reservationId,'resolve-return')
+  expect((await api.getBookingQueue({view:'attention',limit:1,kind:'vehicle'})).items).toEqual([])
+  resetMockCmsApi()
 })

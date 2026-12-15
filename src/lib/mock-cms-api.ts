@@ -1,3 +1,4 @@
+import type {BookingQueue, BookingQueueItem, BookingQueueQuery} from './operations-api'
 import { MockResourceMedia } from './mock-resource-media'
 import { wallTimeToISOString } from './schedule-time'
 import { mockBookingSchedule } from './mock-booking-schedule'
@@ -314,20 +315,52 @@ export class MockCmsApi extends MockResourceMedia {
     const resource = findOperationsResource(id)
     requireOperationVersion(resource,version)
     Object.assign(resource, structuredClone(input), {version:version+1})
+    if (input.capacity === null) delete resource.capacity
     const policy = reservationSettings.get(id)
     if (policy) reservationSettings.set(id,{...policy,version:resource.version})
     return structuredClone(resource)
   }
   async createOperationsResource(input: OperationsResourceInput) {
-    const {initialBookingPolicy, ...fields} = input
+    const {initialBookingPolicy, capacity, ...fields} = input
     const item: OperationsResource = {...structuredClone(fields), id: crypto.randomUUID(), approvalMode: initialBookingPolicy === 'designated_vehicle' ? 'automatic':'manual', reservationEnabled: false, status: 'active', version: 1}
+    if (capacity != null) item.capacity = capacity
     operationsResources.push(item)
     if (initialBookingPolicy === 'designated_vehicle') {
       reservationSettings.set(item.id, {...mockResourceSettings(item), audience: 'designated', approvalMode: 'automatic'})
     }
     return structuredClone(item)
   }
-  async listResourceReservations({ resourceId, status }: { resourceId?: string; status?: ResourceReservation['status']; signal?: AbortSignal } = {}) {
+  async getBookingQueue(query: BookingQueueQuery): Promise<BookingQueue> {
+    // Synthetic staff fixtures only. Pilot commands are deliberately absent.
+    const now = new Date()
+    const today = taipeiDate(now).toDate('Asia/Taipei').valueOf()
+    const rows: BookingQueueItem[] = []
+    for (const reservation of resourceReservations) {
+      const {id,resourceId,status,startsAt,endsAt,version,vehicleReturn,pendingReschedule} = reservation
+      const resource = findOperationsResource(resourceId)
+      if (query.kind && query.kind !== resource.kind || query.resourceId && query.resourceId !== resourceId) continue
+      const issue = vehicleReturn?.condition === 'issue' && !vehicleReturn.resolvedAt
+      const review = (status === 'requested' || pendingReschedule) && Date.parse(startsAt) > now.valueOf()
+      const canRelease = vehicleReturn && !vehicleReturn.releasedAt && Date.parse(endsAt) > now.valueOf()
+      rows.push({reservationId:id,resourceId,status,startsAt,endsAt,version,kind:resource.kind,resourceName:resource.name,
+        reasons:issue ? ['vehicle_issue'] : review ? [pendingReschedule ? 'change_requested' : 'requested'] : [],
+        reviewDeadline:review ? startsAt : undefined,
+        availableActions:issue ? ['resolve_return'] : review ? ['approve','reject'] : canRelease ? ['release_return'] :
+          status === 'approved' && !vehicleReturn ? ['cancel'] : []})
+    }
+    rows.sort((a,b) => Date.parse(a.startsAt)-Date.parse(b.startsAt))
+    const attention = rows.filter(item => item.reasons.length)
+    const changes = rows.filter(item => item.reasons.includes('change_requested'))
+    const view = query.view === 'all' ? rows : query.view === 'changes' ? changes : attention
+    const start = Number(query.cursor ?? 0)
+    const end = start + query.limit
+    return {asOf:now.toISOString(),items:view.slice(start,end),nextCursor:end < view.length ? String(end) : undefined,
+      counts:{today:rows.filter(item => item.status === 'approved' && Date.parse(item.startsAt) < today + 86400000 && Date.parse(item.endsAt) > today).length,
+        urgent:rows.filter(item => item.reasons.includes('vehicle_issue')).length, notificationFailures:0,
+        attention:attention.length,changes:changes.length,all:rows.length}}
+  }
+  async listResourceReservations({ resourceId, status, affectedBy }: { affectedBy?: string; resourceId?: string; status?: ResourceReservation['status']; signal?: AbortSignal } = {}) {
+    if (affectedBy) return []
     return resourceReservations.filter(item => (!resourceId || item.resourceId === resourceId) && (!status || item.status === status || status === 'requested' && item.pendingReschedule))
       .map(mockReviewProjection)
   }
@@ -923,7 +956,7 @@ function mockIntervalsOverlap(left: MockInterval, right: MockInterval) {
 
 function mockReviewProjection(item: ResourceReservation) {
   const pending = item.status === 'requested' || Boolean(item.pendingReschedule)
-  return structuredClone({ ...item, hasConflict: pending && mockTimeOccupied({ ...item, ...item.pendingReschedule }, item.id) })
+  return structuredClone({ ...item, canReview:item.canReview ?? true, hasConflict: pending && mockTimeOccupied({ ...item, ...item.pendingReschedule }, item.id) })
 }
 function mockTimeOccupied(input: MockInterval, skipID = '') {
   return resourceReservations.some(item => item.id !== skipID && item.status === 'approved' && mockIntervalsOverlap(input, item))

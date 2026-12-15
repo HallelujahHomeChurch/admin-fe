@@ -13,7 +13,7 @@ import { ResourceDetailPage } from './ResourceDetailPage'
 import { ResourceListPage } from './ResourceListPage'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
-vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: { activeMeetingStatus: 'Active', pausedMeetingStatus: 'Paused', archivedMeetingStatus: 'Archived', back: 'Back', edit: 'Edit', save: 'Save', loading: 'Loading…', discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } }) }))
+vi.mock('../../preferences/locale-context', () => ({ useLocale: () => ({ locale: 'en', messages: { activeMeetingStatus: 'Active', pausedMeetingStatus: 'Paused', archivedMeetingStatus: 'Archived', back: 'Back', edit: 'Edit', save: 'Save', retry: 'Retry', loading: 'Loading…', discardChangesTitle: 'Discard changes?', unsavedChangesDescription: 'Unsaved changes', discardChanges: 'Discard changes', keepEditing: 'Keep editing' } }) }))
 
 const operationsApi = {
   listOperationsResources: vi.fn(), listResourceSchedule: vi.fn(), getOperationOptions: vi.fn(), listChurchUnits: vi.fn(), createOperationsResource: vi.fn(),
@@ -655,4 +655,149 @@ it('does not request the review badge or offer a roster tab to a resource reader
   expect(nav.queryByRole('link', { name: /Booking review/ })).toBeNull()
   expect(nav.queryByRole('link', { name: 'Shared rosters' })).toBeNull()
   expect(listResourceReservations).not.toHaveBeenCalled()
+})
+
+const room = {
+  id: 'resource-1', version: 2, kind: 'venue', key: 'classroom', name: 'Classroom',
+  timezone: 'Asia/Taipei', visibility: 'internal', status: 'active', reservationEnabled: false,
+  approvalMode: 'manual', description: 'Original', locationContentId: 'hall',
+} satisfies OperationsResource
+
+async function editFacilities(resource: OperationsResource = room) {
+  operationsApi.getOperationsResource.mockResolvedValue(resource)
+  renderResources('/operations/resources/resource-1?view=settings')
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit booking information' }))
+}
+
+it('distinguishes failed and empty resource lists from missing facilities and retries failed detail reads', async () => {
+  operationsApi.listOperationsResources.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([])
+  const router = renderResources()
+  expect(await screen.findByText('Venues and vehicles could not be loaded.')).toBeVisible()
+  expect(screen.queryByText('No venues or vehicles yet.')).toBeNull()
+  operationsApi.getOperationsResource.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(room)
+  await act(() => router.navigate('/operations/resources/resource-1?view=settings'))
+  expect(await screen.findByText('Venues and vehicles could not be loaded.')).toBeVisible()
+  expect(screen.queryByText('Not provided')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findAllByText('Not provided')).toHaveLength(4)
+  await act(() => router.navigate('/operations/resources'))
+  expect(await screen.findByText('No venues or vehicles yet.')).toBeVisible()
+})
+
+it('saves facilities with the displayed version and requires fresh review of changed public text', async () => {
+  await editFacilities()
+  const save = screen.getByRole('button', { name: 'Save booking information' })
+  expect(save).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Capacity'), '020')
+  await userEvent.type(screen.getByLabelText('Public location'), ' 2F ')
+  const projector = screen.getByRole('checkbox', { name: 'Projector' })
+  projector.focus()
+  await userEvent.keyboard(' ')
+  expect(projector).toBeChecked()
+  const reviewed = screen.getByRole('checkbox', { name: /key locations or access details/ })
+  expect(save).toBeDisabled()
+  await userEvent.click(reviewed)
+  expect(save).toBeEnabled()
+  await userEvent.type(screen.getByLabelText('Public usage notes'), 'Reset chairs.')
+  expect(reviewed).not.toBeChecked()
+  await userEvent.click(reviewed)
+  const details = {capacity: 20, locationLabel: '2F', usageNotes: 'Reset chairs.', equipmentCodes: ['projector']}
+  operationsApi.updateOperationsResource.mockResolvedValue({...room, ...details, version: 3})
+  await userEvent.click(save)
+  expect(await screen.findByText('Changes saved.')).toBeVisible()
+  expect(operationsApi.updateOperationsResource).toHaveBeenCalledWith(room.id, 2, {
+    name: 'Classroom', key: 'classroom', kind: 'venue', visibility: 'internal', timezone: 'Asia/Taipei',
+    description: 'Original', locationContentId: 'hall', ...details,
+  })
+  expect(screen.getByText('Reset chairs.')).toBeVisible()
+  expect(screen.getByText('Projector')).toBeVisible()
+  expect(screen.getByRole('button', {name: 'Edit booking information'})).toHaveFocus()
+})
+
+it('clears facilities explicitly without discarding a separate name draft', async () => {
+  await editFacilities({...room, capacity: 25, locationLabel: '2F', usageNotes: 'Clean up.', equipmentCodes: ['audio']})
+  await openMetadata()
+  await userEvent.type(screen.getByLabelText('Name'), ' B')
+  await userEvent.clear(screen.getByLabelText('Capacity'))
+  await userEvent.clear(screen.getByLabelText('Public location'))
+  await userEvent.clear(screen.getByLabelText('Public usage notes'))
+  await userEvent.click(screen.getByRole('checkbox', {name: 'Sound system'}))
+  operationsApi.updateOperationsResource.mockResolvedValue({...room, version: 3})
+  await userEvent.click(screen.getByRole('button', {name: 'Save booking information'}))
+  expect(await screen.findAllByText('Not provided')).toHaveLength(4)
+  expect(operationsApi.updateOperationsResource).toHaveBeenCalledWith(room.id, 2, expect.objectContaining({
+    capacity: null, locationLabel: '', usageNotes: '', equipmentCodes: [], name: 'Classroom',
+  }))
+  expect(screen.getByLabelText('Name')).toHaveValue('Classroom B')
+})
+
+it('bounds facilities by positive int32 capacity and Unicode code point lengths', async () => {
+  await editFacilities()
+  const save = screen.getByRole('button', {name: 'Save booking information'})
+  const capacity = screen.getByLabelText('Capacity')
+  for (const invalid of ['0', '-5', '1.5', '2147483648', '1e2']) {
+    await userEvent.clear(capacity)
+    await userEvent.type(capacity, invalid)
+    expect(capacity).toHaveAttribute('aria-invalid', 'true')
+    expect(save).toBeDisabled()
+  }
+  await userEvent.clear(capacity)
+  await userEvent.type(capacity, '2147483647')
+  expect(save).toBeEnabled()
+  for (const [label, count] of [['Public location', 120], ['Public usage notes', 600]] as const) {
+    const field = screen.getByLabelText(label)
+    await userEvent.click(field)
+    await userEvent.paste('𠮷'.repeat(count))
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    await userEvent.type(field, 'A')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(save).toBeDisabled()
+    await userEvent.clear(field)
+  }
+  expect(operationsApi.updateOperationsResource).not.toHaveBeenCalled()
+})
+
+it('retains facilities on stale version until explicit reload and omits untouched fields', async () => {
+  await editFacilities({...room, capacity: 10, equipmentCodes: ['display']})
+  const capacity = screen.getByLabelText('Capacity')
+  await userEvent.clear(capacity)
+  await userEvent.type(capacity, '15')
+  operationsApi.updateOperationsResource.mockRejectedValueOnce(new OperationsApiError(412, 'version_mismatch'))
+  await userEvent.click(screen.getByRole('button', {name: 'Save booking information'}))
+  const reload = await screen.findByRole('button', {name: 'Reload'})
+  expect(operationsApi.updateOperationsResource.mock.calls[0][2]).not.toHaveProperty('equipmentCodes')
+  expect(capacity).toHaveValue('15')
+  await userEvent.click(reload)
+  await userEvent.click(screen.getByRole('button', {name: 'Keep editing'}))
+  expect(capacity).toHaveValue('15')
+  operationsApi.getOperationsResource.mockResolvedValue({...room, capacity: 12, version: 3})
+  operationsApi.getResourceReservationSettings.mockResolvedValue({resourceId: room.id, version: 3, enabled: false})
+  await userEvent.click(reload)
+  await userEvent.click(screen.getByRole('button', {name: 'Discard changes'}))
+  expect(await screen.findByText('12')).toBeVisible()
+  expect(operationsApi.updateOperationsResource).toHaveBeenCalledTimes(1)
+})
+
+it('does not save facilities when a scoped grant has been revoked since opening', async () => {
+  vi.mocked(useAuth).mockReturnValue({operationsApi, profile: {permissions: ['operations:resources:read']}} as never)
+  await editFacilities({...room, canManage: true})
+  await userEvent.type(screen.getByLabelText('Capacity'), '12')
+  operationsApi.getOperationsResource.mockResolvedValue(room)
+  await userEvent.click(screen.getByRole('button', {name: 'Save booking information'}))
+  await waitFor(() => expect(screen.queryByLabelText('Capacity')).toBeNull())
+  expect(operationsApi.updateOperationsResource).not.toHaveBeenCalled()
+})
+
+it('shows only public text for vehicle facilities and reports an unconfirmed write', async () => {
+  const van = {...room, kind: 'vehicle' as const}
+  await editFacilities(van)
+  expect(screen.queryByLabelText('Capacity')).toBeNull()
+  expect(screen.queryByRole('checkbox', {name: 'Projector'})).toBeNull()
+  await userEvent.type(screen.getByLabelText('Public location'), 'North')
+  await userEvent.click(screen.getByRole('checkbox', {name: /key locations or access details/}))
+  operationsApi.updateOperationsResource.mockResolvedValue({...van, version: 3})
+  await userEvent.click(screen.getByRole('button', {name: 'Save booking information'}))
+  expect(await screen.findByText('Unable to complete this action. Try again.')).toBeVisible()
+  expect(screen.getByLabelText('Public location')).toHaveValue('North')
+  expect(screen.queryByText('Changes saved.')).toBeNull()
 })
