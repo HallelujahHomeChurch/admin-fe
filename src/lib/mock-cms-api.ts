@@ -315,13 +315,15 @@ export class MockCmsApi extends MockResourceMedia {
     const resource = findOperationsResource(id)
     requireOperationVersion(resource,version)
     Object.assign(resource, structuredClone(input), {version:version+1})
+    if (input.capacity === null) delete resource.capacity
     const policy = reservationSettings.get(id)
     if (policy) reservationSettings.set(id,{...policy,version:resource.version})
     return structuredClone(resource)
   }
   async createOperationsResource(input: OperationsResourceInput) {
-    const {initialBookingPolicy, ...fields} = input
+    const {initialBookingPolicy, capacity, ...fields} = input
     const item: OperationsResource = {...structuredClone(fields), id: crypto.randomUUID(), approvalMode: initialBookingPolicy === 'designated_vehicle' ? 'automatic':'manual', reservationEnabled: false, status: 'active', version: 1}
+    if (capacity != null) item.capacity = capacity
     operationsResources.push(item)
     if (initialBookingPolicy === 'designated_vehicle') {
       reservationSettings.set(item.id, {...mockResourceSettings(item), audience: 'designated', approvalMode: 'automatic'})

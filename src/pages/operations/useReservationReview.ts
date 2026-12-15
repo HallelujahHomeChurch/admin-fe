@@ -25,7 +25,7 @@ export function useReservationReview(onUpdated: UpdateReservation, row?: Booking
   function allowed(item: ResourceReservation, decision: Decision) {
     if (!canReview(item)) return false
     if (row !== undefined && (!row || row.reservationId !== item.id || row.resourceId !== item.resourceId ||
-        row.version !== item.version || !row.availableActions.includes(decision.replace('-','_')))) return false
+        row.version !== item.version || !row.availableActions.some(action => action === decision.replace('-', '_')))) return false
     const result = item.vehicleReturn
     const issue = result?.condition === 'issue' && !result.resolvedAt
     const missing = item.handoffState === 'return_unconfirmed' && !result && !item.handoffConfirmedAt

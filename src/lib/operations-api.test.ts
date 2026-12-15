@@ -285,6 +285,7 @@ it('uses the published client for scoped queue reads and both versioned handoff 
   await api.listResourceReservations({affectedBy:'source'})
   await api.confirmHandoff('source',3,'returned_verified','first')
   await api.notifyAffected('source',3,'target',8,'second')
+  expect(requests.map(request => request.cache)).toEqual(Array(4).fill('no-store'))
   expect(requests.map(r=>new URL(r.url).pathname)).toEqual(['booking-queue','resource-reservations',
     'resource-reservations/source/confirm-handoff','resource-reservations/source/notify-affected'].map(path=>'/api/admin/operations/'+path))
   expect(Object.fromEntries(new URL(requests[0].url).searchParams)).toEqual({view:'changes',kind:'vehicle',limit:'25',cursor:'a+b/='})
