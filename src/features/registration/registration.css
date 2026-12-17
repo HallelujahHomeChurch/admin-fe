@@ -1,0 +1,22 @@
+.registration-roster .list-toolbar {
+  flex-wrap: wrap;
+}
+.registration-roster .toolbar-left,
+.registration-roster .toolbar-left > *,
+.registration-roster .toolbar-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.registration-roster .data-table {
+  min-width: 100%;
+}
+.registration-roster .data-table :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  .registration-roster :is(button, input, select) {
+    min-block-size: 44px;
+    white-space: normal;
+  }
+}
