@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { it, expect, vi } from 'vitest'
@@ -18,6 +19,7 @@ function fixture() {
   const props = {
     title: '年會',
     allowed: true,
+    sessionVersion: 'access1',
     event: 'event',
     version: 'v1',
     source: { find, arrive, scan },
@@ -112,4 +114,48 @@ it('blocks later actions on a stale event and hides previous personal details', 
   await user.click(screen.getByRole('button', { name: '開啟相機' }))
   await screen.findByText(/重新開啟活動/)
   expect(screen.queryByRole('button', { name: '開啟相機' })).toBeNull()
+})
+
+it('discards a late scan during route suspension and allows a fresh scan after returning', async () => {
+  const { props, scan, user, arrive } = fixture()
+  const pending = new Promise<never>(() => {})
+  function Page({ away }: { away: boolean }) {
+    if (away) throw pending
+    return <RegistrationCheckIn {...props} />
+  }
+  function view(away: boolean) {
+    return (
+      <Suspense fallback={<p>請稍候</p>}>
+        <Page away={away} />
+      </Suspense>
+    )
+  }
+  const { rerender } = render(view(false))
+  let finish!: (s: string) => void
+  scan.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        finish = r
+      }),
+  )
+  await user.click(screen.getByRole('button', { name: '開啟相機' }))
+  rerender(view(true))
+  expect(screen.getByText('請稍候')).toBeTruthy()
+  finish(code)
+  await Promise.resolve()
+  expect(scan.mock.lastCall![1].aborted).toBe(true)
+  expect(arrive).not.toHaveBeenCalled()
+  rerender(view(false))
+  await user.click(await screen.findByRole('button', { name: '開啟相機' }))
+  await screen.findByText(/已完成報到/)
+  expect(arrive).toHaveBeenCalledTimes(1)
+})
+it('clears candidate names when the operator changes without an event change', async () => {
+  const { props, user } = fixture()
+  const { rerender } = render(<RegistrationCheckIn {...props} />)
+  await user.type(screen.getByLabelText('姓名'), '甲{Enter}')
+  await screen.findByRole('button', { name: '選擇合成甲' })
+  rerender(<RegistrationCheckIn {...props} sessionVersion="access2" />)
+  expect(screen.queryByText(/合成甲/)).toBeNull()
+  expect((screen.getByLabelText('姓名') as HTMLInputElement).value).toBe('')
 })

@@ -1,5 +1,5 @@
 import { Button, TextField, Label, Input } from '@hallelujahhomechurch/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import './check-in.css'
 
@@ -17,14 +17,25 @@ export interface CheckInSource {
   arrive(scope: Scope & Target, signal: AbortSignal): Promise<Arrival | Blocked>
   scan(video: HTMLVideoElement, signal: AbortSignal): Promise<string>
 }
-type Props = Scope & { allowed: boolean; title: string; source: CheckInSource }
+// Replace this opaque session version on every identity or grant change.
+type Props = Scope & {
+  sessionVersion: string
+  allowed: boolean
+  title: string
+  source: CheckInSource
+}
 const opaque = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const valid = (s: string) =>
   opaque.test(s) && s !== '00000000-0000-0000-0000-000000000000'
 export function RegistrationCheckIn(props: Props) {
-  if (!props.allowed || !props.event || !props.version)
+  if (!props.sessionVersion || !props.allowed || !props.event || !props.version)
     return <p role="alert">沒有這個活動的報到權限。</p>
-  return <Desk {...props} key={JSON.stringify([props.event, props.version])} />
+  return (
+    <Desk
+      {...props}
+      key={JSON.stringify([props.event, props.version, props.sessionVersion])}
+    />
+  )
 }
 function Desk({ event, version, title, source }: Props) {
   const scope = { event, version }
@@ -50,7 +61,9 @@ function Desk({ event, version, title, source }: Props) {
     setError('')
     setStage('idle')
   }
-  useEffect(() => {
+  // Suspense hides layout effects before passive cleanup. Cancel capture
+  // at that boundary so an old pass cannot arrive on the previous event.
+  useLayoutEffect(() => {
     function hide() {
       if (document.hidden) {
         work.current?.abort()
@@ -61,7 +74,8 @@ function Desk({ event, version, title, source }: Props) {
     document.addEventListener('visibilitychange', hide)
     return () => {
       document.removeEventListener('visibilitychange', hide)
-      work.current?.abort()
+      clear()
+      setSearch('')
     }
   }, [])
   useEffect(() => {
