@@ -55,12 +55,7 @@ type Props = {
 export function RegistrationTemplate(props: Props) {
   if (!props.allowed || !props.contextVersion)
     return <p role="alert">沒有建立活動草稿的權限。</p>
-  return (
-    <Editor
-      key={JSON.stringify([props.contextVersion, props.sources])}
-      {...props}
-    />
-  )
+  return <Editor key={props.contextVersion} {...props} />
 }
 
 function matches(r: Created, q: DraftRequest) {
@@ -85,9 +80,16 @@ function matches(r: Created, q: DraftRequest) {
   )
 }
 
+function sourceKey(s: Origin) {
+  return JSON.stringify([s.kind, s.id, s.version])
+}
+
 function Editor({ sources, contextVersion, create }: Props) {
-  const [index, setIndex] = useState(sources.length ? 0 : -1)
-  const source = sources[index]
+  const [selected, select] = useState(() =>
+    sources.length ? sourceKey(sources[0]) : null,
+  )
+  const source = sources.find((s) => sourceKey(s) === selected)
+  const unavailable = selected !== null && !source
   const [chosen, choose] = useState<readonly Module[]>(source ? all : [])
   const [phase, setPhase] = useState<
     'edit' | 'busy' | 'unknown' | 'blocked' | 'done'
@@ -100,10 +102,10 @@ function Editor({ sources, contextVersion, create }: Props) {
   useLayoutEffect(() => () => controller.current?.abort(), [])
   useLayoutEffect(() => {
     focus.current?.focus()
-  }, [phase, error])
+  }, [phase, error, unavailable])
 
   async function submit() {
-    if (controller.current) return
+    if (controller.current || unavailable) return
     const q = request.current ?? {
       source: source
         ? { id: source.id, version: source.version, kind: source.kind }
@@ -136,15 +138,19 @@ function Editor({ sources, contextVersion, create }: Props) {
         setCreated({ ...r, modules: [...r.modules] })
         setPhase('done')
       } else if (r.status === 'missing' && q.source) {
-        request.current = null
+        if (
+          !Array.isArray(r.required) ||
+          !r.required.length ||
+          !r.required.every((m) => all.includes(m) && !q.modules.includes(m))
+        ) {
+          unknown()
+          return
+        }
         const needed = all
           .filter((m) => r.required.includes(m))
           .map((m) => labels[m])
-        setError(
-          needed.length
-            ? '請在進階設定加選「' + needed.join('」、「') + '」。'
-            : '請重新核對來源設定。',
-        )
+        request.current = null
+        setError('請在進階設定加選「' + needed.join('」、「') + '」。')
         setPhase('edit')
       } else {
         setError(
@@ -162,6 +168,12 @@ function Editor({ sources, contextVersion, create }: Props) {
     }
   }
 
+  if (unavailable)
+    return (
+      <p role="alert" tabIndex={-1} ref={focus}>
+        來源版本已變更或無法使用。請回到活動列表核對原操作。
+      </p>
+    )
   if (created)
     return (
       <AdminEditorPageLayout
@@ -213,14 +225,14 @@ function Editor({ sources, contextVersion, create }: Props) {
       <AdminSectionCard title="選擇來源">
         <fieldset disabled={locked}>
           <legend>從哪裡開始？</legend>
-          {sources.map((s, i) => (
-            <label key={i}>
+          {sources.map((s) => (
+            <label key={sourceKey(s)}>
               <input
                 type="radio"
                 name="registration-source"
-                checked={index === i}
+                checked={selected === sourceKey(s)}
                 onChange={() => {
-                  setIndex(i)
+                  select(sourceKey(s))
                   choose(all)
                   setError('')
                 }}
@@ -234,7 +246,7 @@ function Editor({ sources, contextVersion, create }: Props) {
               name="registration-source"
               checked={!source}
               onChange={() => {
-                setIndex(-1)
+                select(null)
                 choose([])
                 setError('')
               }}

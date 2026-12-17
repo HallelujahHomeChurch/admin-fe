@@ -39,3 +39,8 @@
 .registration-template li {
   padding-block: 4px;
 }
+.registration-template label:has(input:focus-visible),
+.registration-template summary:focus-visible {
+  outline: 2px solid var(--admin-primary-text);
+  outline-offset: 2px;
+}

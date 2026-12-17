@@ -139,3 +139,69 @@ it('never accepts stale versions, changed selections, old URLs or a publication'
     view.unmount()
   }
 })
+it('keeps the exact selection and unknown operation across a reorder', async () => {
+  const { props, user, create } = fixture()
+  create.mockRejectedValueOnce(new Error())
+  const view = render(<RegistrationTemplate {...props} />)
+  await user.click(screen.getByText('進階設定'))
+  await user.click(screen.getByLabelText('統計儀表板'))
+  view.rerender(
+    <RegistrationTemplate {...props} sources={[...props.sources].reverse()} />,
+  )
+  expect(screen.getByLabelText(/合成年會/)).toBeChecked()
+  await user.click(press())
+  await screen.findByRole('alert')
+  view.rerender(<RegistrationTemplate {...props} />)
+  await user.click(screen.getByRole('button', { name: '重查原操作' }))
+  expect(create.mock.calls[0][0].modules).toHaveLength(8)
+  expect(create.mock.calls[0][0]).toEqual(create.mock.calls[1][0])
+})
+it('blocks a changed source until fresh review', () => {
+  const { props } = fixture()
+  const view = render(<RegistrationTemplate {...props} />)
+  view.rerender(
+    <RegistrationTemplate
+      {...props}
+      sources={[{ ...props.sources[0], version: 'new' }]}
+    />,
+  )
+  expect(screen.getByRole('alert')).toHaveTextContent('來源')
+  expect(
+    screen.queryByRole('button', { name: '建立草稿' }),
+  ).not.toBeInTheDocument()
+})
+it('never replaces an operation after a malformed missing reply', async () => {
+  const { props, user, create } = fixture()
+  create.mockResolvedValueOnce({ status: 'missing' } as DraftResult)
+  render(<RegistrationTemplate {...props} />)
+  await user.click(press())
+  await user.click(await screen.findByRole('button', { name: '重查原操作' }))
+  expect(create.mock.calls[1][0]).toEqual(create.mock.calls[0][0])
+})
+it('ignores a timed-out success and resolves the original operation', async () => {
+  const { props, user, create, success } = fixture()
+  let finish!: () => void
+  create.mockImplementationOnce(
+    (r) =>
+      new Promise((resolve) => {
+        finish = () => resolve(success(r))
+      }),
+  )
+  render(<RegistrationTemplate {...props} />)
+  const timer = vi.spyOn(window, 'setTimeout')
+  try {
+    await user.click(press())
+    const fire = timer.mock.calls.find(([, ms]) => ms === 15000)?.[0]
+    if (typeof fire !== 'function') throw new Error('no deadline')
+    act(() => {
+      fire()
+    })
+    await act(async () => finish())
+    expect(create.mock.calls[0][1].aborted).toBe(true)
+    await user.click(screen.getByRole('button', { name: '重查原操作' }))
+    expect(create.mock.calls[1][0]).toEqual(create.mock.calls[0][0])
+    expect(await screen.findByRole('status')).toHaveFocus()
+  } finally {
+    timer.mockRestore()
+  }
+})
