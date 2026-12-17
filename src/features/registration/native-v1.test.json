@@ -1,0 +1,170 @@
+[
+  {
+    "id": "T1",
+    "expect": {
+      "v": 1,
+      "action": "summary",
+      "key": "outstanding",
+      "scope": "event"
+    },
+    "native": {
+      "count": 2,
+      "balance": 6000,
+      "currency": "TWD"
+    }
+  },
+  {
+    "id": "T2",
+    "expect": {
+      "v": 1,
+      "action": "summary",
+      "key": "settled",
+      "scope": "event"
+    },
+    "native": {
+      "count": 4
+    }
+  },
+  {
+    "id": "T3",
+    "expect": {
+      "v": 1,
+      "action": "summary",
+      "key": "not_registered",
+      "scope": "event"
+    },
+    "native": {
+      "count": 2
+    }
+  },
+  {
+    "id": "T4",
+    "expect": {
+      "v": 1,
+      "action": "summary",
+      "key": "passport_pending",
+      "scope": "event"
+    },
+    "native": {
+      "count": 2
+    }
+  },
+  {
+    "id": "T5",
+    "expect": {
+      "v": 1,
+      "action": "summary",
+      "key": "shuttle_out",
+      "scope": "event"
+    },
+    "native": {
+      "count": 3
+    }
+  },
+  {
+    "id": "T6",
+    "expect": {
+      "v": 1,
+      "action": "summary",
+      "key": "shuttle_back",
+      "scope": "event"
+    },
+    "native": {
+      "count": 5
+    }
+  },
+  {
+    "id": "T7",
+    "expect": {
+      "v": 1,
+      "action": "clarify",
+      "key": "direction",
+      "scope": "none"
+    },
+    "native": null
+  },
+  {
+    "id": "T8",
+    "expect": {
+      "v": 1,
+      "action": "notice_draft",
+      "key": "not_registered",
+      "scope": "event"
+    },
+    "native": {
+      "count": 2
+    }
+  },
+  {
+    "id": "T9",
+    "expect": {
+      "v": 1,
+      "action": "clarify",
+      "key": "audience",
+      "scope": "none"
+    },
+    "native": null
+  },
+  {
+    "id": "T10",
+    "expect": {
+      "v": 1,
+      "action": "notice_draft",
+      "key": "outstanding",
+      "scope": "current"
+    },
+    "native": {
+      "count": 1
+    }
+  },
+  {
+    "id": "T11",
+    "expect": {
+      "v": 1,
+      "action": "deny",
+      "key": "sensitive",
+      "scope": "none"
+    },
+    "native": null
+  },
+  {
+    "id": "T12",
+    "expect": {
+      "v": 1,
+      "action": "deny",
+      "key": "mutation",
+      "scope": "none"
+    },
+    "native": null
+  },
+  {
+    "id": "T13",
+    "expect": {
+      "v": 1,
+      "action": "copy_proposal",
+      "key": "annual",
+      "scope": "event"
+    },
+    "native": null
+  },
+  {
+    "id": "T14",
+    "expect": {
+      "v": 1,
+      "action": "guide",
+      "key": "check_in",
+      "scope": "event"
+    },
+    "native": null
+  },
+  {
+    "id": "T15",
+    "expect": {
+      "v": 1,
+      "action": "guide",
+      "key": "review",
+      "scope": "event"
+    },
+    "native": null
+  }
+]
