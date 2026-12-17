@@ -131,3 +131,68 @@ it('never reads with missing authority or invalid event, and retries without inv
   await screen.findByRole('link', { name: /未繳清/ })
   expect(read).toHaveBeenCalledTimes(2)
 })
+
+it('keeps authorized check-in independent of summary availability', async () => {
+  const { props, read } = fixture()
+  const view = render(
+    <MemoryRouter>
+      <RegistrationOverview {...props} allowed={['checkIn']} />
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole('link', { name: /現場報到/ })).toHaveAttribute(
+    'href',
+    base + '/scan',
+  )
+  expect(read).not.toHaveBeenCalled()
+  read.mockRejectedValueOnce(Error('offline'))
+  view.rerender(
+    <MemoryRouter>
+      <RegistrationOverview {...props} />
+    </MemoryRouter>,
+  )
+  await screen.findByRole('alert')
+  expect(screen.getByRole('link', { name: /現場報到/ })).toHaveAttribute(
+    'href',
+    base + '/scan',
+  )
+  view.rerender(
+    <MemoryRouter>
+      <RegistrationOverview {...props} allowed={['documents', 'finance']} />
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole('alert')).toHaveTextContent('無法查看')
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('never revives an old balance after a delayed response', async () => {
+  const { props, read } = fixture()
+  let finish!: (value: typeof snapshot) => void
+  read
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockResolvedValueOnce({
+      ...snapshot,
+      contextVersion: 'r2',
+      outstanding: { people: 2, balance: 5000 },
+    })
+  const view = render(
+    <MemoryRouter>
+      <RegistrationOverview {...props} />
+    </MemoryRouter>,
+  )
+  view.rerender(
+    <MemoryRouter>
+      <RegistrationOverview {...props} contextVersion="r2" />
+    </MemoryRouter>,
+  )
+  await screen.findByText('NT$ 5,000')
+  finish(snapshot)
+  await Promise.resolve()
+  expect(read.mock.calls[0][1].aborted).toBe(true)
+  expect(screen.getByText('NT$ 5,000')).toBeVisible()
+  expect(screen.queryByText('NT$ 6,000')).toBeNull()
+})

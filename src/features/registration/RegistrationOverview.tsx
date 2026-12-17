@@ -51,7 +51,16 @@ const count = (n: unknown) =>
 
 export function RegistrationOverview(props: Props) {
   if (
-    !props.allowed.length ||
+    !props.allowed.some((right) =>
+      [
+        'people',
+        'settings',
+        'review',
+        'shuttle',
+        'checkIn',
+        'summary',
+      ].includes(right),
+    ) ||
     !eventId.test(props.event) ||
     !props.contextVersion
   )
@@ -72,7 +81,13 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
   )
   const has = (right: Right) => allowed.includes(right)
   const root = '/registrations/' + event
+  const showTasks =
+    has('review') ||
+    has('shuttle') ||
+    (has('people') && (has('finance') || has('documents')))
+  const needsSnapshot = showTasks || has('summary')
   useEffect(() => {
+    if (!needsSnapshot) return
     const controller = new AbortController()
     const { signal } = controller
     const fetchTasks = async () => {
@@ -92,7 +107,7 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
     }
     void fetchTasks()
     return () => controller.abort()
-  }, [event, contextVersion, retry])
+  }, [event, contextVersion, retry, needsSnapshot])
   const review = has('review') && snapshot?.overdue
   const bill = has('people') && has('finance') && snapshot?.outstanding
   const tasks = snapshot && (
@@ -165,7 +180,7 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
         {has('people') && <Link to={root + '/people'}>名冊</Link>}
         {has('settings') && <Link to={root + '/settings'}>設定</Link>}
       </nav>
-      {failed ? (
+      {!needsSnapshot ? null : failed ? (
         <div role="alert">
           無法取得最新待辦。
           <Button
@@ -180,43 +195,40 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
       ) : !snapshot ? (
         <p role="status">正在讀取待辦…</p>
       ) : (
-        <>
-          {(has('review') ||
-            has('shuttle') ||
-            (has('people') && (has('finance') || has('documents')))) && (
-            <AdminSectionCard
-              title="待辦"
-              description={
-                '更新於 ' +
-                new Date(snapshot.asOf).toLocaleString('zh-TW', {
-                  timeZone: 'Asia/Taipei',
-                }) +
-                '（台灣時間）'
-              }
-            >
-              <div className="registration-tasks">{tasks}</div>
-            </AdminSectionCard>
-          )}
-          {has('checkIn') && (
-            <AdminStatLinkCard
-              to={root + '/scan'}
-              label="現場報到"
-              description="掃描報到碼或查找姓名"
-              icon={<ClipboardCheck />}
-              tone="neutral"
-            />
-          )}
-          {has('summary') && (
-            <details>
-              <summary>報名統計</summary>
-              <p>
-                {count(snapshot.confirmed)
-                  ? '已確認 ' + snapshot.confirmed + ' 人'
-                  : '暫時無法取得確認人數。'}
-              </p>
-            </details>
-          )}
-        </>
+        showTasks && (
+          <AdminSectionCard
+            title="待辦"
+            description={
+              '更新於 ' +
+              new Date(snapshot.asOf).toLocaleString('zh-TW', {
+                timeZone: 'Asia/Taipei',
+              }) +
+              '（台灣時間）'
+            }
+          >
+            <div className="registration-tasks">{tasks}</div>
+          </AdminSectionCard>
+        )
+      )}
+      {has('checkIn') && (
+        <AdminStatLinkCard
+          to={root + '/scan'}
+          label="現場報到"
+          description="掃描報到碼或查找姓名"
+          icon={<ClipboardCheck />}
+          tone="neutral"
+        />
+      )}
+
+      {has('summary') && snapshot && (
+        <details>
+          <summary>報名統計</summary>
+          <p>
+            {count(snapshot.confirmed)
+              ? '已確認 ' + snapshot.confirmed + ' 人'
+              : '暫時無法取得確認人數。'}
+          </p>
+        </details>
       )}
     </section>
   )
