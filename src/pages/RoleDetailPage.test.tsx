@@ -78,6 +78,23 @@ describe('RoleDetailPage', () => {
     expect(await screen.findByLabelText('Open WebUI Access level')).toHaveTextContent(failure === 'revoke' ? 'Manage' : 'None')
   })
 
+  it('keeps a concurrent assistant revocation after a failed WebUI downgrade', async () => {
+    const admin = { id: 'chat-admin', code: 'ai:webui:admin' }
+    const assistant = { id: 'assistant', code: 'cms:staff-assistant:use' }
+    const role = { id: 'role-editor', name: 'custom_editor', permissions: [admin, assistant] }
+    api.listPermissions.mockResolvedValue([...permissions, admin, assistant, { id: 'chat-use', code: 'ai:webui:use' }])
+    api.listRoles.mockResolvedValueOnce([role]).mockResolvedValue([{ ...role, permissions: [admin] }])
+    api.removePermissionsFromRole.mockRejectedValueOnce(new Error('failed'))
+    render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
+    await userEvent.click(await screen.findByLabelText('Open WebUI Access level'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Use' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to update role permissions.')
+    expect(await screen.findByLabelText('Open WebUI Access level')).toHaveTextContent('Manage')
+    expect(screen.getByRole('button', { name: 'Save role changes' })).toBeDisabled()
+    expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
+  })
+
   it('compiles Publish to the cumulative page permission bundle', async () => {
     render(<RouterProvider router={createMemoryRouter([{path:"/access/roles/:roleId",element:<RoleDetailPage/>},{path:"/access",element:<h1>Role directory</h1>}],{initialEntries:["/access/roles/role-editor"]})}/>)
 

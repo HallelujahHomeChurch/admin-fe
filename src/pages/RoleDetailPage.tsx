@@ -60,23 +60,25 @@ export function RoleDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const canManage = hasPermission(profile, 'rbac:manage')
 
-  const load = useCallback(async (preserveDraft = false) => {
-    setIsLoading(true); if (!preserveDraft) setError(null)
+  const load = useCallback(async (draftBase?: Role | null) => {
+    setIsLoading(true); if (!draftBase) setError(null)
     try {
       const [roles, nextPermissions] = await Promise.all([api.listRoles(), api.listPermissions()])
       const nextRole = roles.find((item) => item.id === roleId)
       if (!nextRole) throw new Error('role-not-found')
       setRole(nextRole); setPermissions(nextPermissions)
       const actual = new Set(nextRole.permissions?.map((item) => item.id))
-      if (!preserveDraft) setSelected(actual)
+      if (!draftBase) setSelected(actual)
       else {
-        // Keep unrelated drafts. A failed downgrade must show the live WebUI level.
+        // Replay only local edits. Never undo a concurrent administrator's
+        // changes or show a failed WebUI downgrade as if it had succeeded.
+        const previous = new Set(draftBase.permissions?.map(item => item.id))
         const webui = allCapabilityCodes('webui')
         setSelected(current => {
-          const next = new Set(current)
+          const next = new Set(actual)
           for (const { id, code } of nextPermissions) {
-            if (!webui.has(code)) continue
-            if (actual.has(id)) next.add(id)
+            if (webui.has(code) || current.has(id) === previous.has(id)) continue
+            if (current.has(id)) next.add(id)
             else next.delete(id)
           }
           return next
@@ -84,7 +86,7 @@ export function RoleDetailPage() {
       }
       setSaveUncertain(false)
       return true
-    } catch { if (!preserveDraft) setError(errorMessages.current.loadAccessError); return false }
+    } catch { if (!draftBase) setError(errorMessages.current.loadAccessError); return false }
     finally { setIsLoading(false) }
   }, [api, roleId])
   useEffect(() => { void load() }, [load])
@@ -117,7 +119,7 @@ export function RoleDetailPage() {
       if (remaining.length) await api.removePermissionsFromRole(role.id, remaining)
       if (await load()) setMessage(messages.roleUpdated)
       else setSaveUncertain(true)
-    } catch { setError(messages.updateRoleError); setSaveUncertain(true); await load(true) }
+    } catch { setError(messages.updateRoleError); setSaveUncertain(true); await load(role) }
     finally { setSaving(false) }
   }
 
@@ -129,7 +131,7 @@ export function RoleDetailPage() {
         {canManage ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving || saveUncertain || wildcard || invalid} onPress={() => void save()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
       </header>
       {message ? <p className="notice">{message}</p> : null}
-      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load(Boolean(role))}>{messages.retry}</Button></div> : null}
+      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load(role)}>{messages.retry}</Button></div> : null}
       {!isLoading && role ? <div className="permission-groups">
         <section className="permission-summary-card"><p>{roleDescription(messages, role.name, role.description)}</p><p>{labels.intro}</p></section>
         {wildcard ? <p className="notice">{labels.full}</p> : null}
