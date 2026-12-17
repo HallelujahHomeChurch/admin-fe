@@ -20,7 +20,7 @@ type Filters = {
 }
 type Scope = { event: string; version: string }
 type Page = {
-  selection: string
+  selection?: string
   total: number
   rows: readonly { id: string; label: string; balance: number | null }[]
 }
@@ -59,6 +59,7 @@ export interface RosterSource {
 type Props = Scope & {
   title: string
   read: boolean
+  finance: boolean
   notify: boolean
   template: Template
   source: RosterSource
@@ -76,6 +77,7 @@ export function RegistrationRoster(props: Props) {
       key={JSON.stringify([
         props.event,
         props.version,
+        props.finance,
         props.notify,
         props.template,
       ])}
@@ -83,11 +85,19 @@ export function RegistrationRoster(props: Props) {
     />
   )
 }
-function Roster({ source, title, event, version, notify, template }: Props) {
+function Roster({
+  source,
+  title,
+  event,
+  version,
+  finance,
+  notify,
+  template,
+}: Props) {
   const [filters, setFilters] = useState<Filters>({
     search: '',
     page: 1,
-    status: 'outstanding',
+    status: finance ? 'outstanding' : 'all',
   })
   const [retry, setRetry] = useState(0)
   const [result, setResult] = useState<Page | null>(null)
@@ -147,8 +157,7 @@ function Roster({ source, title, event, version, notify, template }: Props) {
           if (
             !Number.isSafeInteger(page.total) ||
             page.total < 0 ||
-            page.rows.length > Math.min(page.total, pageSize) ||
-            (!page.selection && page.total > 0)
+            page.rows.length > Math.min(page.total, pageSize)
           )
             throw Error()
           if (filters.page > 1 && (filters.page - 1) * pageSize >= page.total) {
@@ -213,8 +222,10 @@ function Roster({ source, title, event, version, notify, template }: Props) {
   }, [stage])
   const preview = async () => {
     if (
+      !finance ||
       !notify ||
       !result?.total ||
+      !result.selection ||
       (stage !== 'list' && stage !== 'retryPreview') ||
       filters.status !== 'outstanding' ||
       work.current
@@ -399,31 +410,35 @@ function Roster({ source, title, event, version, notify, template }: Props) {
             <Label>搜尋姓名</Label>
             <Input autoComplete="off" />
           </TextField>
-          <label>
-            繳費狀態
-            <select
-              value={filters.status}
-              onChange={(e) =>
-                update({
-                  ...filters,
-                  status: e.target.value as Filters['status'],
-                  page: 1,
-                })
-              }
-            >
-              <option value="all">全部</option>
-              <option value="outstanding">未繳清</option>
-              <option value="settled">已繳清</option>
-            </select>
-          </label>
+          {finance && (
+            <label>
+              繳費狀態
+              <select
+                value={filters.status}
+                onChange={(e) =>
+                  update({
+                    ...filters,
+                    status: e.target.value as Filters['status'],
+                    page: 1,
+                  })
+                }
+              >
+                <option value="all">全部</option>
+                <option value="outstanding">未繳清</option>
+                <option value="settled">已繳清</option>
+              </select>
+            </label>
+          )}
         </>
       }
       toolbarActions={
-        notify && filters.status === 'outstanding' ? (
+        finance && notify && filters.status === 'outstanding' ? (
           <div ref={toolbar}>
             <Button
               isDisabled={
-                (stage !== 'list' && stage !== 'retryPreview') || !result?.total
+                (stage !== 'list' && stage !== 'retryPreview') ||
+                !result?.total ||
+                !result.selection
               }
               onPress={preview}
             >
@@ -437,7 +452,14 @@ function Roster({ source, title, event, version, notify, template }: Props) {
         ) : null
       }
       notices={
-        stage === 'retryPreview' ? (
+        stage === 'list' &&
+        finance &&
+        notify &&
+        filters.status === 'outstanding' &&
+        !!result?.total &&
+        !result.selection ? (
+          <p role="status">無法核對完整收件範圍，暫時不能排程提醒。</p>
+        ) : stage === 'retryPreview' ? (
           <p role="alert">沒有收到預覽，請重試或更改查詢條件。</p>
         ) : stage === 'failed' ? (
           <>
@@ -474,26 +496,31 @@ function Roster({ source, title, event, version, notify, template }: Props) {
             <thead>
               <tr>
                 <th scope="col">姓名</th>
-                <th scope="col">未收餘額</th>
+                {finance && <th scope="col">未收餘額</th>}
               </tr>
             </thead>
             <tbody>
               {result.rows.map((row) => (
                 <tr key={row.id}>
                   <td>{row.label}</td>
-                  <td>
-                    {row.balance === null
-                      ? '待核費'
-                      : row.balance === 0
-                        ? '已繳清'
-                        : 'NT$ ' + row.balance.toLocaleString('zh-TW')}
-                  </td>
+                  {finance && (
+                    <td>
+                      {row.balance === null
+                        ? '待核費'
+                        : row.balance === 0
+                          ? '已繳清'
+                          : 'NT$ ' + row.balance.toLocaleString('zh-TW')}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
           {!result.total && (
-            <p role="status">沒有符合條件的報名者，請調整搜尋或繳費狀態。</p>
+            <p role="status">
+              沒有符合條件的報名者，請調整
+              {finance ? '搜尋或繳費狀態' : '搜尋條件'}。
+            </p>
           )}
         </DataTableFrame>
       ) : stage === 'loading' ? (

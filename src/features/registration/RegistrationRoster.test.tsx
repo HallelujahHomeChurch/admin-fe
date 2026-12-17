@@ -27,6 +27,7 @@ function fixture() {
     title: '年會',
     version: 'v1',
     read: true,
+    finance: true,
     notify: true,
     template: {
       id: 't1',
@@ -190,4 +191,33 @@ it('requeries a valid page after shrinkage and restores keyboard focus', async (
   await waitFor(() => expect(query).toHaveBeenCalledTimes(3))
   expect(query.mock.calls[2][0].page).toBe(1)
   await waitFor(() => expect(screen.getByRole('table')).toHaveFocus())
+})
+
+it('keeps a readable roster when a reminder selection is unavailable', async () => {
+  const { props, query, preview } = fixture()
+  query.mockResolvedValueOnce({
+    total: 1,
+    rows: [{ id: 'a', label: '合成甲', balance: 3000 }],
+  })
+  render(<RegistrationRoster {...props} />)
+  expect(await screen.findByText('合成甲')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /核對通知對象/ })).toBeDisabled()
+  expect(screen.getByText(/無法核對完整收件範圍/)).toBeInTheDocument()
+  expect(preview).not.toHaveBeenCalled()
+})
+
+it('hides payment filters and amounts on losing finance permission', async () => {
+  const { props, query } = fixture()
+  const { rerender } = render(<RegistrationRoster {...props} />)
+  expect(await screen.findByText('NT$ 3,000')).toBeInTheDocument()
+  rerender(<RegistrationRoster {...props} finance={false} />)
+  expect(screen.queryByText('NT$ 3,000')).not.toBeInTheDocument()
+  expect(await screen.findByText('合成甲')).toBeInTheDocument()
+  expect(query.mock.lastCall?.[0].status).toBe('all')
+  expect(screen.queryByText('未收餘額')).not.toBeInTheDocument()
+  expect(screen.queryByText('NT$ 3,000')).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { name: /核對通知對象/ }),
+  ).not.toBeInTheDocument()
 })
