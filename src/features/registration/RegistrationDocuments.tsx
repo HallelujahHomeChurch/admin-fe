@@ -33,6 +33,7 @@ type Props = Scope & {
   title: string
   allowed: boolean
   canReview: boolean
+  initialMissing?: boolean
   source: DocumentSource
 }
 const labels = {
@@ -84,14 +85,27 @@ export function RegistrationDocuments(p: Props) {
   if (!p.allowed || !p.event || !p.version)
     return <p role="alert">{errors.forbidden}</p>
   return (
-    <Documents key={JSON.stringify([p.event, p.version, p.canReview])} {...p} />
+    <Documents
+      key={JSON.stringify([p.event, p.version, p.canReview, p.initialMissing])}
+      {...p}
+    />
   )
 }
-function Documents({ event, version, title, source, canReview }: Props) {
+function Documents({
+  event,
+  version,
+  title,
+  source,
+  canReview,
+  initialMissing = false,
+}: Props) {
   const [query, reload] = useState(0)
   const [list, setList] = useState<DocumentList | null>(null)
-  const [onlyMissing, filter] = useState(false)
-  const [review, setReview] = useState<Review | null>(null)
+  const [onlyMissing, filter] = useState(initialMissing)
+  const [review, setReview] = useState<{
+    expiresAt: number
+    people: Pick<Person, 'id' | 'label'>[]
+  } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<keyof typeof errors | null>(null)
   const work = useRef<AbortController | null>(null)
@@ -131,7 +145,19 @@ function Documents({ event, version, title, source, canReview }: Props) {
         if (c.signal.aborted) return
         if (typeof result === 'string') clear(result)
         else if (!valid(input, result)) clear('stale')
-        else setList(result)
+        else
+          setList({
+            event,
+            version,
+            selection: result.selection,
+            expiresAt: result.expiresAt,
+            rows: result.rows.map((row) => {
+              const { id, label } = row
+              if (row.ticket === 'self')
+                return { id, label, ticket: 'self', status: row.status }
+              return { id, label, ticket: 'group', status: row.status }
+            }),
+          })
       } catch {
         if (!c.signal.aborted) clear('failed')
       } finally {
@@ -209,7 +235,10 @@ function Documents({ event, version, title, source, canReview }: Props) {
         candidates.some((p, i) => p.id !== result.ids[i])
       )
         return clear('stale')
-      setReview(result)
+      setReview({
+        expiresAt: result.expiresAt,
+        people: candidates.map(({ id, label }) => ({ id, label })),
+      })
     } catch {
       if (!c.signal.aborted) clear('failed')
     } finally {
@@ -256,10 +285,10 @@ function Documents({ event, version, title, source, canReview }: Props) {
             {review && (
               <div className="registration-ticket-review">
                 <p>
-                  {title}・團體訂票 {candidates.length} 人
+                  {title}・團體訂票 {review.people.length} 人
                 </p>
                 <ul>
-                  {candidates.map((p) => (
+                  {review.people.map((p) => (
                     <li key={p.id}>{p.label}</li>
                   ))}
                 </ul>

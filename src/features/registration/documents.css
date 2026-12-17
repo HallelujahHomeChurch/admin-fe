@@ -20,3 +20,7 @@
   min-block-size: 44px;
   white-space: normal;
 }
+.registration-documents .data-table tbody th[scope='row'] {
+  position: static;
+  z-index: auto;
+}

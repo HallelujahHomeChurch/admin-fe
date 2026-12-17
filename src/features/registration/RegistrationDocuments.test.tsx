@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { it, expect, vi } from 'vitest'
 import {
@@ -78,10 +78,19 @@ it('blocks revocation, ignores delayed previews and never presents an export act
     screen.queryByRole('button', { name: /核對團體名單|匯出|下載/ }),
   ).toBeNull()
   view.rerender(<RegistrationDocuments {...props} />)
-  preview.mockImplementationOnce(() => new Promise(() => {}))
+  let finish!: () => void
+  preview.mockImplementationOnce(
+    (input) =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({ ...input, ids: ['1'], expiresAt: Date.now() + 50000 })
+      }),
+  )
   await user.click(await screen.findByRole('button', { name: /核對團體名單/ }))
   view.rerender(<RegistrationDocuments {...props} allowed={false} />)
   expect(preview.mock.calls[0][1].aborted).toBe(true)
+  await act(async () => finish())
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.queryByText('合成甲')).toBeNull()
 })
 it('expires an open review and erases the names', async () => {
@@ -105,4 +114,41 @@ it('refuses duplicate rows and inconsistent purchase status', async () => {
   await screen.findByText(/資料已變更/)
   expect(preview).not.toHaveBeenCalled()
   expect(screen.queryByText('合成甲')).toBeNull()
+})
+it('honours the dashboard missing-only scope and never broadens it on a refresh', async () => {
+  const { props, user, read, preview } = fixture()
+  read.mockRejectedValueOnce(Error())
+  render(<RegistrationDocuments {...props} initialMissing />)
+  await user.click(await screen.findByRole('button', { name: '重新查詢' }))
+  await screen.findByText('合成乙')
+  expect(screen.queryByText('合成甲')).toBeNull()
+  expect(screen.queryByRole('button', { name: /核對團體名單/ })).toBeNull()
+  await user.click(screen.getByRole('button', { name: '顯示全部' }))
+  await screen.findByText('合成甲')
+  expect(preview).not.toHaveBeenCalled()
+})
+it('limits the review to the exact immutable projection, even if a source reuses its cache', async () => {
+  const { props, list, preview, user } = fixture()
+  preview.mockImplementationOnce(async (input) => {
+    list.rows[0].label = '新的姓名'
+    list.rows.push({
+      id: '7',
+      ticket: 'group',
+      status: 'eligible',
+      label: '多出的人',
+    })
+    return { ...input, ids: ['1'], expiresAt: Date.now() + 60000 }
+  })
+  render(<RegistrationDocuments {...props} />)
+  await user.click(await screen.findByRole('button', { name: /核對團體名單/ }))
+  const modal = within(await screen.findByRole('dialog'))
+  expect(modal.queryByText(/多出的人|新的姓名/)).toBeNull()
+  expect(modal.getByText('合成甲')).toBeInTheDocument()
+})
+it('rejects self purchases wrongly flagged as eligible', async () => {
+  const { props, list } = fixture()
+  Object.assign(list.rows[1], { status: 'eligible' })
+  render(<RegistrationDocuments {...props} />)
+  await screen.findByText(/資料已變更/)
+  expect(screen.queryByRole('table')).toBeNull()
 })
