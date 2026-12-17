@@ -1,0 +1,53 @@
+.registration-payment {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.registration-payment :is(button, input, select, .payment-combine) {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+.registration-payment > *,
+.registration-payment input {
+  min-inline-size: 0;
+}
+.registration-payment select {
+  display: block;
+  width: 100%;
+}
+.registration-payment :is(.payment-combine, .payment-actions) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.registration-payment .payment-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.registration-payment dd {
+  margin: 4px 0 12px;
+}
+.registration-payment .operations-field select {
+  appearance: none;
+  background: var(--admin-surface-raised);
+  border: 1px solid var(--admin-control-border);
+  border-radius: 8px;
+  padding: 0 12px;
+  color: inherit;
+  font: inherit;
+}
+.registration-payment .payment-method {
+  display: block;
+  position: relative;
+}
+.registration-payment .payment-method select {
+  padding-inline-end: 36px;
+}
+.registration-payment .payment-method svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}

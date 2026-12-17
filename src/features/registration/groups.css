@@ -1,0 +1,56 @@
+.registration-groups .group-board,
+.registration-groups .group-row {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.registration-groups .group-row {
+  padding-block: 12px;
+  border-bottom: 1px solid var(--admin-control-border);
+}
+.registration-groups .group-row label,
+.registration-groups .group-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 44px;
+  flex-wrap: wrap;
+}
+.registration-groups .group-tools {
+  padding-block: 12px;
+}
+.registration-groups :is(button, [role='tab']),
+.group-confirm button {
+  min-block-size: 44px;
+  white-space: normal;
+}
+.registration-groups [role='tablist'] {
+  display: flex;
+  flex-wrap: wrap;
+}
+.registration-groups .group-tools > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.group-confirm {
+  overflow-wrap: anywhere;
+}
+.group-confirm button {
+  margin: 4px;
+}
+@media (min-width: 760px) {
+  .registration-groups .group-row {
+    grid-template-columns: 1fr 2fr 1fr;
+  }
+}
+.hhc-dialog:has(.group-announcement, .group-confirm) {
+  overflow-wrap: anywhere;
+}
+.hhc-dialog:has(.group-announcement, .group-confirm) button {
+  min-block-size: 44px;
+  white-space: normal;
+}
+.hhc-dialog:has(.group-announcement) .hhc-dialog__actions {
+  flex-wrap: wrap;
+}
