@@ -75,7 +75,9 @@ function name(scope: string, categories?: Record<string, string>) {
     /^group:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(scope) &&
     !scope.endsWith('00000000-0000-0000-0000-000000000000')
   )
-    return categories?.[scope]?.trim() ?? ''
+    return categories?.[scope]?.trim()
+      ? '活動小組・' + categories[scope].trim()
+      : ''
 
   switch (scope) {
     case 'shuttle_out':
@@ -125,7 +127,7 @@ export function RegistrationGroups(p: Props) {
     !p.version ||
     !p.scopes.includes(p.initial) ||
     p.scopes.some((s) => !name(s, p.categories)) ||
-    new Set(p.scopes).size !== p.scopes.length
+    new Set(p.scopes.map((s) => name(s, p.categories))).size !== p.scopes.length
   )
     return <p role="alert">沒有查看這項安排的權限。</p>
   return (
@@ -202,6 +204,7 @@ function Panel({
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState<keyof typeof errors | null>(null)
+  const recheck = useRef(false)
   const request = useRef<AbortController | null>(null)
   const feedback = useRef<HTMLParagraphElement>(null)
   const read = useEffectEvent((ctx: Scope, signal: AbortSignal) =>
@@ -227,10 +230,11 @@ function Panel({
     }
   }, [writing])
   useEffect(() => {
-    if (writing.current) {
+    if (writing.current && !recheck.current) {
       setError('unknown')
       return
     }
+    recheck.current = false
     const ctx = { event, version, scope }
     const c = new AbortController()
     request.current = c
@@ -245,7 +249,12 @@ function Panel({
         if (c.signal.aborted) return
         if (page === 'forbidden') return forbidden()
         if (page === 'stale' || !valid(page, ctx)) setError('stale')
-        else setData(page)
+        else {
+          if (writing.current)
+            setStatus('已重新讀取，請核對這次安排是否已經生效。')
+          writing.current = null
+          setData(page)
+        }
       } catch {
         if (!c.signal.aborted) setError('failed')
       } finally {
@@ -263,7 +272,8 @@ function Panel({
     if (status || error) feedback.current?.focus()
   }, [status, error])
   function refresh(message: string) {
-    writing.current = null
+    if (message) writing.current = null
+    else recheck.current = true
     setData(null)
     setStatus(message)
     setError(null)

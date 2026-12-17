@@ -198,8 +198,8 @@ it('allows named activity groups and removing a draft assignment when every grou
       categories={{ [category]: '服事小組' }}
     />,
   )
-  await user.click(screen.getByRole('tab', { name: '服事小組' }))
-  await screen.findByText('服事小組・5 人')
+  await user.click(screen.getByRole('tab', { name: '活動小組・服事小組' }))
+  await screen.findByText('活動小組・服事小組・5 人')
   expect(screen.getByRole('button', { name: '撤回甲車' })).toBeInTheDocument()
   await user.click(screen.getByLabelText('選取合成1'))
   await user.click(screen.getByRole('button', { name: /移入組別/ }))
@@ -259,4 +259,31 @@ it('requires checking the current group when a publication is interrupted by bac
   await user.click(screen.getByRole('button', { name: '重新查詢' }))
   await screen.findByText('回程接駁・5 人')
   expect(screen.queryByText(/已公布本組安排/)).toBeNull()
+})
+it('stays on the disputed direction until a successful recheck', async () => {
+  const { props, user, read, apply } = fixture()
+  apply.mockRejectedValueOnce(Error())
+  render(<RegistrationGroups {...props} />)
+  await user.click(await screen.findByRole('button', { name: '公布甲車' }))
+  await user.click(await screen.findByRole('button', { name: '確認公布' }))
+  await screen.findByText(/尚未收到結果/)
+  let reject!: (err: Error) => void
+  read.mockImplementationOnce(
+    () =>
+      new Promise((_, r) => {
+        reject = r
+      }),
+  )
+  const next = screen.getByRole('tab', { name: '去程接駁' })
+  await user.click(screen.getByRole('button', { name: '重新查詢' }))
+  await user.click(next)
+  expect(next).toHaveAttribute('aria-selected', 'false')
+  reject(Error())
+  await screen.findByRole('alert')
+  await user.click(next)
+  expect(next).toHaveAttribute('aria-selected', 'false')
+  await user.click(screen.getByRole('button', { name: '重新查詢' }))
+  await screen.findByText('回程接駁・5 人')
+  await user.click(next)
+  await screen.findByText('去程接駁・3 人')
 })
