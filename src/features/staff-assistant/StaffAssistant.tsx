@@ -43,9 +43,7 @@ export function AssistantShell({
       title="同工助理"
       closeLabel="關閉助理"
       placement="right"
-      onOpenChange={(open) => {
-        if (!open) onClose?.()
-      }}
+      onOpenChange={onClose ? (open) => { if (!open) onClose() } : undefined}
       trigger={
         <Button variant="ghost" size="lg" aria-label="助理" className={styles.trigger}>
           <CircleHelp size={18} aria-hidden />
