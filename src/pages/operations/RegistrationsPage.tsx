@@ -9,11 +9,12 @@ import { readPass } from '../../features/registration/readPass'
 import { hasCapability, routeCapabilities } from '../../lib/access-control'
 import type { OperationsApi } from '../../lib/operations-api'
 import { eventTitle, taipei } from './registration-time'
+import { CancellationReview } from './CancellationReview'
 import { RegistrationSettings, type NewEventDraft } from './RegistrationSettings'
 
 type Client = OperationsApi['registrations']
 type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
-type Tab = '報名名冊' | '現場報到' | '活動設定'
+type Tab = '取消待審' | '報名名冊' | '現場報到' | '活動設定'
 const permission = routeCapabilities['/operations/registrations']
 const pageSize = 10
 
@@ -112,6 +113,8 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   if (selection) {
     const { event, tab } = selection
     const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event) }
+    if (tab === '取消待審')
+      return <CancellationReview event={event} client={client} back={reload} invalidate={invalidate} />
     function query(search: string, page: number, pageSize: number, signal: AbortSignal) {
       return guarded(client.queryRegistrationRoster(event.eventId, {
         eventVersion: event.eventVersion, contextVersion: crypto.randomUUID(), status: 'all', search, page, pageSize,
@@ -148,13 +151,13 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   }
   return <section className="page-stack registration-roster">
     <AdminPageHeader title="活動報名" countLabel={data.total + ' 場'}
-      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。審核、收款及通知尚未開通。"
+      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。新報名審核、收款及通知尚未開通。"
       actions={data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
     {!data.intakeEnabled && <p role="status">系統尚未開放收件。</p>}
     {data.maxRetentionDays === 0 && <p>保存期限尚未核准，目前無法建立活動。</p>}
     {!data.total && <p>尚無報名活動。</p>}
     {data.rows.map(event => {
-      const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '現場報到', '活動設定']
+      const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '取消待審', '現場報到', '活動設定']
       return <AdminSectionCard key={event.eventId} title={eventTitle(event)}
         description={'活動代碼 ' + event.eventId}>
         <p>{event.archived ? '已封存' : event.published ? '已發布' : '未發布'} · {data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now() ? '收件中' : '未收件'} · {event.capacity ? '名額 ' + event.capacity + ' 人' : '不限名額'}</p>

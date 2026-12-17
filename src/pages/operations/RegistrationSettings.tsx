@@ -1,4 +1,5 @@
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
+import { matchesEventReceipt } from './registration-receipts'
 import { eventTitle, taipei } from './registration-time'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
@@ -82,8 +83,8 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
     saveDraft(undefined)
     setStage('saving')
     try {
-      await client.changeRegistrationEvent(eventId, command, controller.signal)
-      if (!controller.signal.aborted) setStage('saved')
+      const receipt = await client.changeRegistrationEvent(eventId, command, controller.signal)
+      if (!controller.signal.aborted) setStage(matchesEventReceipt(command, receipt, event) ? 'saved' : 'unknown')
     } catch (reason) {
       if (!controller.signal.aborted && !invalidate(reason)) setStage('unknown')
     } finally {

@@ -85,7 +85,7 @@ it('confirms a manual arrival only for the selected event and person', async () 
 it('keeps the same operation after an uncertain archive and hides intake controls', async () => {
   const api = setup()
   api.queryRegistrationEvents.mockResolvedValue({ rows: [event], total: 1, intakeEnabled: false, maxRetentionDays: 90 })
-  api.changeRegistrationEvent.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ archived: true })
+  api.changeRegistrationEvent.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ eventVersion: crypto.randomUUID(), archived: true, published: false, open: false })
   renderWorkspace()
   await api.user.click(await screen.findByRole('button', { name: '活動設定' }))
   expect(screen.queryByRole('button', { name: '開放收件' })).toBeNull()
@@ -101,6 +101,7 @@ it('keeps the same operation after an uncertain archive and hides intake control
 })
 it('rejects a purge date past the approved limit and creates a closed draft only after review', async () => {
   const api = setup([])
+  api.changeRegistrationEvent.mockResolvedValue({ eventVersion: crypto.randomUUID(), published: false, open: false, archived: false })
   api.queryRegistrationEvents.mockResolvedValue({ rows: [], total: 0, intakeEnabled: false, maxRetentionDays: 10 })
   renderWorkspace()
   await api.user.click(await screen.findByRole('button', { name: '建立草稿' }))
@@ -115,6 +116,7 @@ it('rejects a purge date past the approved limit and creates a closed draft only
   await api.user.click(screen.getByRole('button', { name: '核對設定' }))
   expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
   await api.user.click(screen.getByRole('button', { name: '確認建立草稿' }))
+  expect(await screen.findByText(/已完成建立草稿/)).toBeVisible()
   expect(api.changeRegistrationEvent).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
     action: 'create', capacity: 20, endsAt: '2090-07-01T04:00:00.000Z', archiveAt: '2090-07-02T04:00:00.000Z',
     purgeAt: '2090-07-11T04:00:00.000Z', extra: 0, unlimitedExtra: false, latePolicy: 0, fullPolicy: 0,
@@ -182,4 +184,28 @@ it('keeps an unsaved draft until explicitly discarded', async () => {
   await api.user.click(await screen.findByRole('button', { name: 'Discard changes' }))
   await screen.findByText('尚無報名活動。')
   expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+})
+
+const archived = { eventVersion: crypto.randomUUID(), archived: true, published: false, open: false }
+it.each([
+  { archived: true },
+  { ...archived, eventVersion: 'invalid' },
+  { ...archived, eventVersion: event.eventVersion },
+  { ...archived, published: undefined },
+  { ...archived, open: true },
+  { ...archived, archived: false },
+])('keeps the same operation when the archive receipt is incomplete or inconsistent %j', async receipt => {
+  const api = setup()
+  api.queryRegistrationEvents.mockResolvedValue({ rows: [event], total: 1, intakeEnabled: false, maxRetentionDays: 90 })
+  api.changeRegistrationEvent.mockResolvedValueOnce(receipt).mockResolvedValueOnce(archived)
+  renderWorkspace()
+  await api.user.click(await screen.findByRole('button', { name: '活動設定' }))
+  await api.user.click(screen.getByRole('button', { name: '封存活動' }))
+  await api.user.click(screen.getByRole('button', { name: '確認封存活動' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('尚未確認結果')
+  expect(screen.queryByText(/已完成封存活動/)).toBeNull()
+  await api.user.click(await screen.findByRole('button', { name: '重試原操作' }))
+  expect(await screen.findByText(/已完成封存活動/)).toBeVisible()
+  const [first, second] = api.changeRegistrationEvent.mock.calls
+  expect(second.slice(0, 2)).toEqual(first.slice(0, 2))
 })
