@@ -168,3 +168,47 @@ it('preserves partial amounts across payment scope changes and describes each in
   await user.click(screen.getByLabelText('合併收款'))
   expect(own).toHaveValue('1000')
 })
+
+it('ignores a late statement after a lookup deadline', async () => {
+  const { props, user, lookup, statement } = fixture()
+  let finish!: (s: typeof statement) => void
+  lookup.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        finish = r
+      }),
+  )
+  render(<RegistrationPayment {...props} />)
+  const trigger = screen.getByRole('button', { name: '為合成甲收款' })
+  vi.useFakeTimers()
+  try {
+    act(() => trigger.click())
+    await act(() => vi.advanceTimersByTimeAsync(30000))
+    expect(lookup.mock.calls[0][1].aborted).toBe(true)
+    await act(async () => finish(statement))
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(screen.queryByLabelText('合成甲｜住宿')).toBeNull()
+  await user.click(await screen.findByRole('button', { name: '返回名冊' }))
+  expect(props.done).toHaveBeenCalledWith('refresh')
+})
+it('discards a completed posting after the operator changes', async () => {
+  const { props, user, post, done } = fixture()
+  let finish!: (s: 'recorded') => void
+  post.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        finish = r
+      }),
+  )
+  const { rerender } = render(<RegistrationPayment {...props} />)
+  await user.click(screen.getByRole('button', { name: '為合成甲收款' }))
+  await user.click(await screen.findByRole('button', { name: '核對款項' }))
+  await user.click(screen.getByRole('button', { name: '確認入帳' }))
+  rerender(<RegistrationPayment {...props} version="admin2" />)
+  expect(post.mock.calls[0][1].aborted).toBe(true)
+  await act(async () => finish('recorded'))
+  expect(done).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
