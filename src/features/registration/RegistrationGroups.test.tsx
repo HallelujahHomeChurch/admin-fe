@@ -287,3 +287,19 @@ it('stays on the disputed direction until a successful recheck', async () => {
   await user.click(next)
   await screen.findByText('去程接駁・3 人')
 })
+it('keeps built-in directions available when two custom categories share their names', async () => {
+  const { props } = fixture()
+  const first = 'group:62a30d48-42df-48a3-9439-f22393aebe93'
+  const second = 'group:62a30d48-42df-48a3-9439-f22393aebe94'
+  render(
+    <RegistrationGroups
+      {...props}
+      scopes={[...props.scopes, first, second]}
+      categories={{ [first]: '小隊', [second]: '小隊' }}
+    />,
+  )
+  await screen.findByText('回程接駁・5 人')
+  const categories = screen.getAllByRole('tab', { name: /活動小組・小隊/ })
+  expect(categories).toHaveLength(2)
+  expect(categories[0].textContent).not.toEqual(categories[1].textContent)
+})

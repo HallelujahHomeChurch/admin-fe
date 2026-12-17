@@ -127,7 +127,7 @@ export function RegistrationGroups(p: Props) {
     !p.version ||
     !p.scopes.includes(p.initial) ||
     p.scopes.some((s) => !name(s, p.categories)) ||
-    new Set(p.scopes.map((s) => name(s, p.categories))).size !== p.scopes.length
+    new Set(p.scopes).size !== p.scopes.length
   )
     return <p role="alert">沒有查看這項安排的權限。</p>
   return (
@@ -151,6 +151,13 @@ const errors = {
   failed: '無法查詢安排，請稍後重試。',
 }
 function Workspace(p: Props) {
+  function heading(id: string) {
+    const title = name(id, p.categories)
+    const same = p.scopes.filter((s) => name(s, p.categories) === title).sort()
+    return same.length < 2
+      ? title
+      : '第 ' + (same.indexOf(id) + 1) + ' 類・' + title
+  }
   const [scope, choose] = useState(p.initial)
   const writing = useRef<string | null>(null)
   const [blocked, block] = useState(false)
@@ -166,13 +173,13 @@ function Workspace(p: Props) {
         }}
         items={p.scopes.map((id) => ({
           id,
-          label: name(id, p.categories),
+          label: heading(id),
           content:
             scope === id ? (
               <Panel
                 key={scope}
                 writing={writing}
-                caption={name(id, p.categories)}
+                caption={heading(id)}
                 event={p.event}
                 version={p.version}
                 scope={id}
