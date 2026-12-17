@@ -1,4 +1,4 @@
-import "./registration.css"
+import './registration.css'
 import {
   Button,
   DataTableFrame,
@@ -67,7 +67,8 @@ function Roster({ rows, version }: Props) {
   const current = Math.min(pages, page)
   const visible = filtered.slice((current - 1) * 10, current * 10)
   return (
-    <AdminListPageLayout className="registration-roster"
+    <AdminListPageLayout
+      className="registration-roster"
       title="報名名冊"
       countLabel={total + ' 人'}
       toolbarLeft={
@@ -113,7 +114,7 @@ function Roster({ rows, version }: Props) {
               <p role="status">目前名單共 {total} 人。這是預覽，尚未發送。</p>
               <ul>
                 {filtered.map((row) => (
-                  <li key={row.label}>{row.label}</li>
+                  <li key={row.id}>{row.label}</li>
                 ))}
               </ul>
               <Button variant="secondary" onPress={() => setPreview(null)}>
@@ -147,7 +148,7 @@ function Roster({ rows, version }: Props) {
           </thead>
           <tbody>
             {visible.map((row) => (
-              <tr key={row.label}>
+              <tr key={row.id}>
                 <td>{row.label}</td>
                 <td>
                   {row.balance === null

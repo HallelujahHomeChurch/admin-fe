@@ -5,6 +5,7 @@ import { expect, it } from 'vitest'
 import { RegistrationPreview } from './RegistrationPreview'
 
 const rows = ['甲', '乙', '丙'].map((label, i) => ({
+  id: String(i),
   label,
   confirmed: true,
   balance: i === 2 ? 0 : 3000,

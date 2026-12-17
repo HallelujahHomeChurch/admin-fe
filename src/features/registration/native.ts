@@ -19,6 +19,7 @@ const destinations = {
 } as const
 
 export type Row = {
+  id: string
   label: string
   confirmed: boolean
   balance: number | null
@@ -91,13 +92,83 @@ export function matches(row: Row, key: string) {
   }
 }
 
-export function nativeSession(read: () => NativeState | null) {
-  async function resolve(
+type Status =
+  | 'ok'
+  | 'unsupported'
+  | 'forbidden'
+  | 'unavailable'
+  | 'stale'
+  | 'empty'
+type Target = {
+  page: NonNullable<(typeof destinations)[keyof typeof destinations]>
+  key: string
+  scope: string
+}
+
+function hints(state: NativeState) {
+  const can = (name: string) => state.permissions.includes(name)
+  return Object.keys(destinations).flatMap((name) => {
+    const [action, key] = name.split('/')
+    if (!can(name) || action === 'deny' || action === 'notice_draft') return []
+    if (key === 'not_registered' && !can('notice_draft/not_registered/event'))
+      return []
+    if (
+      key === 'audience' &&
+      (!state.filtered ||
+        state.page !== 'people' ||
+        !can('summary/outstanding/event') ||
+        !can('notice_draft/outstanding/current'))
+    )
+      return []
+    return [key]
+  })
+}
+
+export function nativeSession(read: () => NativeState | null, now = Date.now) {
+  // Only retain the local opaque selection until the next action. The host
+  // replaces the session on identity, activity, page or snapshot changes.
+  let pending:
+    | { id: string; version: string; started: number; confirmed: boolean }
+    | undefined
+  function context() {
+    const state = read()
+    if (!state?.allowed || state.archived || !state.version) {
+      pending = undefined
+      return null
+    }
+    const allowedKeys = hints(state)
+    if (
+      !allowedKeys.includes('audience') ||
+      state.dirty ||
+      pending?.version !== state.version
+    )
+      pending = undefined
+    if (!allowedKeys.length) return null
+    return {
+      module: 'registration',
+      page: state.page,
+      hasFilter: state.filtered,
+      dirty: state.dirty,
+      contextVersion: state.version,
+      allowedKeys,
+    }
+  }
+  function resolve(
     input: unknown,
     contextVersion: string,
     open: boolean,
-  ) {
-    const reply = (status: string) => ({ status, contextVersion })
+  ): {
+    status: Status
+    contextVersion: string
+    count?: number
+    currency?: string
+    balance?: number
+    currentCount?: number
+    eventCount?: number
+  } & (Target | { page?: null }) {
+    const previous = pending
+    pending = undefined
+    const reply = (status: Status) => ({ status, contextVersion })
     const intent = parse(input)
     if (!intent) return reply('unsupported')
     const state = read()
@@ -108,28 +179,59 @@ export function nativeSession(read: () => NativeState | null) {
     if (!contextVersion || state.version !== contextVersion)
       return reply('stale')
     if (!state.permissions.includes(intent.name)) return reply('forbidden')
+    const current = scope === 'current' || key === 'audience'
     if (
-      key === 'audience' &&
-      !state.permissions.includes('notice_draft/outstanding/current')
+      current &&
+      ![
+        'summary/outstanding/event',
+        'clarify/audience/none',
+        'notice_draft/outstanding/current',
+      ].every((name) => state.permissions.includes(name))
     )
       return reply('forbidden')
-    if (open && state.dirty) return reply('unavailable')
-    const current = scope === 'current' || key === 'audience'
+    if ((open || current || action === 'notice_draft') && state.dirty)
+      return reply('unavailable')
     if (current && (state.page !== 'people' || !state.filtered))
+      return reply('stale')
+    if (action === 'notice_draft' && scope === 'event' && state.filtered)
       return reply('stale')
     if (open && !page) return reply('unsupported')
     const ok = reply('ok')
-    const target = { ...ok, page, key, scope }
+    const target = page ? { ...ok, page, key, scope } : ok
     if (action === 'guide' || action === 'copy_proposal' || key === 'direction')
       return open ? target : ok
     const event = state.rows.filter((row) =>
       matches(row, key === 'audience' ? 'outstanding' : key),
     )
     const rows = current ? event.filter((row) => row.selected) : event
+    if (current && state.rows.filter((row) => row.selected).length > 1)
+      return reply('stale')
     if (!rows.length) return reply('empty')
+    if (current) {
+      const id = rows[0].id
+      if (!id || state.rows.filter((row) => row.id === id).length !== 1)
+        return reply('stale')
+      const time = now()
+      if (key === 'audience') {
+        pending = {
+          id,
+          version: contextVersion,
+          started: time,
+          confirmed: false,
+        }
+        return { ...ok, currentCount: rows.length, eventCount: event.length }
+      }
+      if (
+        previous?.id !== id ||
+        previous.version !== contextVersion ||
+        time < previous.started ||
+        time - previous.started >= 120000 ||
+        previous.confirmed !== open
+      )
+        return reply('stale')
+      if (!open) pending = { ...previous, confirmed: true }
+    }
     if (open) return target
-    if (key === 'audience')
-      return { ...ok, currentCount: rows.length, eventCount: event.length }
     const totals = { ...ok, count: rows.length }
     if (key !== 'outstanding' || action !== 'summary') return totals
     return {
@@ -138,9 +240,26 @@ export function nativeSession(read: () => NativeState | null) {
       currency: 'TWD',
     }
   }
+  const onRequest = async (input: unknown, version: string) =>
+    resolve(input, version, false)
   return {
-    onRequest: (input: unknown, version: string) =>
-      resolve(input, version, false),
-    onOpen: (input: unknown, version: string) => resolve(input, version, true),
+    context,
+    onRequest,
+    onOpen: async (input: unknown, version: string) =>
+      resolve(input, version, true),
+    callbacks(navigate: (target: Target) => void) {
+      return {
+        onRequest,
+        async onOpen(input: unknown, version: string) {
+          const result = resolve(input, version, true)
+          if (result.status !== 'ok' || !('page' in result) || !result.page)
+            throw new Error(result.status)
+          navigate({ page: result.page, key: result.key, scope: result.scope })
+        },
+        onClose() {
+          pending = undefined
+        },
+      }
+    },
   }
 }
