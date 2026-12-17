@@ -47,6 +47,7 @@ const roleDescriptionMessageKeys = {
 } as const
 
 const permissionMessageKeys = {
+  'cms:staff-assistant:use': 'permissionStaffAssistant',
   'cms:recordings:investigate': 'permissionRecordingsInvestigate',
   'cms:recordings:read': 'permissionRecordingsRead', 'cms:recordings:write': 'permissionRecordingsWrite', 'cms:recordings:publish': 'permissionRecordingsPublish',
   'iam:service-principals:read': 'permissionServicePrincipalsRead', 'iam:service-principals:write': 'permissionServicePrincipalsWrite', 'iam:service-principals:credentials': 'permissionServiceCredentials',
@@ -75,6 +76,7 @@ const permissionMessageKeys = {
 } as const
 
 export const capabilityLevels = {
+  staffAssistant: { none: [], use: ['cms:staff-assistant:use'] },
   recordings: { none: [], view: ['cms:recordings:read'], edit: ['cms:recordings:read', 'cms:recordings:write'], publish: ['cms:recordings:read', 'cms:recordings:write', 'cms:recordings:publish'] },
   servicePrincipals: { none: [], view: ['iam:service-principals:read'], edit: ['iam:service-principals:read', 'iam:service-principals:write'], credentials: ['iam:service-principals:read', 'iam:service-principals:credentials'], manage: ['iam:service-principals:read', 'iam:service-principals:write', 'iam:service-principals:credentials'] },
   pageSettings: { none: [], view: ['cms:pages:read'], edit: ['cms:pages:read', 'cms:pages:write'], publish: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'] },

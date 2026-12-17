@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Drawer, EmptyState, Field, StatusBadge } from '@hallelujahhomechurch/ui'
 import { CircleHelp } from 'lucide-react'
 import type { Answer, AssistantModule, AssistantProps, Reply } from './contract'
@@ -27,21 +27,33 @@ export function AssistantDrawer<I>(props: Props<I>) {
     Boolean(props.onSuggest),
   ])
   return (
+    <AssistantShell onClose={onClose}>{(close) => <Panel key={key} {...props} close={close} />}</AssistantShell>
+  )
+}
+
+export function AssistantShell({
+  children,
+  onClose,
+}: {
+  children: (close: () => void) => ReactNode
+  onClose?: () => void
+}) {
+  return (
     <Drawer
       title="同工助理"
       closeLabel="關閉助理"
       placement="right"
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open) onClose?.()
       }}
       trigger={
-        <Button variant="ghost" size="lg">
+        <Button variant="ghost" size="lg" aria-label="助理" className={styles.trigger}>
           <CircleHelp size={18} aria-hidden />
-          助理
+          <span>助理</span>
         </Button>
       }
     >
-      {(close) => <Panel key={key} {...props} close={close} />}
+      {children}
     </Drawer>
   )
 }

@@ -13,6 +13,8 @@ export type RuntimeConfig = {
   publicSiteUrl: string
   bookingSiteUrl?: string
   donationSandboxEnabled?: boolean
+  staffAssistantEnabled?: boolean
+  staffAssistantAIEnabled?: boolean
 }
 
 export function accountAuthorizeBaseUrl(accountSiteUrl: string) {
@@ -42,6 +44,8 @@ export function readRuntimeConfig(
     mockApi: env.VITE_ACCOUNT_API_MOCK === 'true' || env.VITE_ACCOUNT_API_MOCK === true,
     publicSiteUrl: stringEnv(env.VITE_PUBLIC_SITE_URL, production ? 'https://www.alive.org.tw' : 'https://www-test.alive.org.tw').replace(/\/$/, ''),
     bookingSiteUrl: bookingSiteUrl || undefined,
+    staffAssistantEnabled: env.VITE_STAFF_ASSISTANT_ENABLED === 'true',
+    staffAssistantAIEnabled: env.VITE_STAFF_ASSISTANT_AI_ENABLED === 'true',
     donationSandboxEnabled: env.VITE_DONATION_SANDBOX_ENABLED === 'true',
   }
 }
