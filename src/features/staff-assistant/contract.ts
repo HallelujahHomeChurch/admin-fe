@@ -20,6 +20,7 @@ export interface Answer {
 
 export interface AssistantProps<I> {
   context: AssistantContext
+  onSuggest?: (codes: readonly string[], signal: AbortSignal) => Promise<unknown>
   onRequest: (intent: I, contextVersion: string) => Promise<Answer>
   onOpen: (intent: I, contextVersion: string) => void | Promise<void>
   onClose: () => void
@@ -42,6 +43,8 @@ export interface Reply<I> {
 export interface AssistantModule<I> {
   page: string
   suggestions: Option<I>[]
+  terms?: (input: string) => readonly string[] | undefined
+  suggestion?: (codes: readonly string[], value: unknown) => Option<I> | undefined
   identify: (input: string, previous?: Reply<I>) => I | undefined
   allowed: (intent: I, previous?: Reply<I>) => boolean
   local: (intent?: I) => Reply<I> | undefined

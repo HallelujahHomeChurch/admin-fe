@@ -1,3 +1,4 @@
+import { terms, suggestion } from './terms'
 import type { Answer, AssistantContext, AssistantModule, Reply } from '../contract'
 import { identify, isIntent, tasks as t, type Intent, type Task } from './intents'
 
@@ -84,6 +85,8 @@ export function registration(context: AssistantContext): AssistantModule<Intent>
     page: '活動報名 · ' + page,
     suggestions,
     allowed,
+    terms,
+    suggestion,
     identify: (input, prior) => identify(input, canChoose(prior)),
     local(i) {
       if (!i)

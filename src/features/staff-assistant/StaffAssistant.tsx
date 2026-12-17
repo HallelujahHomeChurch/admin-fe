@@ -24,6 +24,7 @@ export function AssistantDrawer<I>(props: Props<I>) {
     context.contextVersion,
     context.hasFilter,
     context.allowedKeys,
+    Boolean(props.onSuggest),
   ])
   return (
     <Drawer
@@ -45,7 +46,7 @@ export function AssistantDrawer<I>(props: Props<I>) {
   )
 }
 
-function Panel<I>({ feature, context, onRequest, onOpen, close }: Props<I> & { close: () => void }) {
+function Panel<I>({ feature, context, onRequest, onSuggest, onOpen, close }: Props<I> & { close: () => void }) {
   const [input, setInput] = useState('')
   const [reply, setReply] = useState<Reply<I>>()
   const [loading, setLoading] = useState(false)
@@ -53,6 +54,7 @@ function Panel<I>({ feature, context, onRequest, onOpen, close }: Props<I> & { c
   const deadline = useRef(0)
   const busy = useRef(false)
   const timer = useRef<number | undefined>(undefined)
+  const pending = useRef<AbortController | undefined>(undefined)
   const active = useRef(true)
   const start = useRef<HTMLHeadingElement>(null)
   const status = useRef<HTMLDivElement>(null)
@@ -61,6 +63,7 @@ function Panel<I>({ feature, context, onRequest, onOpen, close }: Props<I> & { c
     active.current = true
     return () => {
       active.current = false
+      pending.current?.abort()
       window.clearTimeout(timer.current)
     }
   }, [])
@@ -81,6 +84,47 @@ function Panel<I>({ feature, context, onRequest, onOpen, close }: Props<I> & { c
   function expire() {
     setConfirm(false)
     setReply(failure('stale'))
+  }
+
+  async function submit() {
+    if (busy.current) return
+    const intent = feature.identify(input)
+    if (intent || !onSuggest || !feature.suggestion) return ask(intent)
+    const codes = feature.terms?.(input)
+    if (!codes) return ask()
+    busy.current = true
+    setInput('')
+    setLoading(true)
+    const controller = new AbortController()
+    pending.current = controller
+    const until = Date.now() + 120_000
+    const manual = feature.local()
+    try {
+      const result = await Promise.race([
+        onSuggest(codes, controller.signal),
+        new Promise<never>((_, reject) => {
+          timer.current = window.setTimeout(() => {
+            controller.abort()
+            reject()
+          }, 8000)
+        }),
+      ])
+      if (!active.current) return
+      window.clearTimeout(timer.current)
+      if (Date.now() >= until) return expire()
+      const option = feature.suggestion(codes, result)
+      if (!option || !feature.allowed(option.intent)) return setReply(manual)
+      deadline.current = until
+      timer.current = window.setTimeout(expire, until - Date.now())
+      setReply({ title: '想查的是這一項嗎？', detail: '確認後才會查詢。', choices: [option] })
+    } catch {
+      window.clearTimeout(timer.current)
+      if (active.current) setReply(manual)
+    } finally {
+      pending.current = undefined
+      busy.current = false
+      if (active.current) setLoading(false)
+    }
   }
 
   async function ask(intent?: I) {
@@ -180,12 +224,14 @@ function Panel<I>({ feature, context, onRequest, onOpen, close }: Props<I> & { c
           <form
             onSubmit={(event) => {
               event.preventDefault()
-              void ask(feature.identify(input))
+              void submit()
             }}
           >
             <Field
               label="輸入問題"
-              description="請勿輸入姓名、證件或聯絡資料。"
+              description={
+                onSuggest ? '請勿輸入個資。需要 AI 協助時，只傳送工作關鍵詞。' : '請勿輸入姓名、證件或聯絡資料。'
+              }
               value={input}
               onChange={setInput}
               maxLength={80}

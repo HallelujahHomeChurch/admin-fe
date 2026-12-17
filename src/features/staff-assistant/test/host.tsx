@@ -38,6 +38,11 @@ export function Host() {
       <input aria-label="原頁未存欄位" />
       <StaffAssistant
         context={context}
+        onSuggest={async (codes) => {
+          if (mode === 'unavailable') throw new Error('simulated')
+          if (codes.join('/') === 'back/shuttle/count') return cases[5].expect
+          if (codes.join('/') === 'count/partial') return cases[0].expect
+        }}
         onRequest={query}
         onOpen={(intent) => setOpened(intent.key + '/' + intent.scope)}
         onClose={() => {}}
