@@ -47,6 +47,8 @@ const roleDescriptionMessageKeys = {
 } as const
 
 const permissionMessageKeys = {
+  'ai:webui:use': 'permissionPrivateChat',
+  'ai:webui:admin': 'permissionPrivateChatAdmin',
   'cms:staff-assistant:use': 'permissionStaffAssistant',
   'cms:recordings:investigate': 'permissionRecordingsInvestigate',
   'cms:recordings:read': 'permissionRecordingsRead', 'cms:recordings:write': 'permissionRecordingsWrite', 'cms:recordings:publish': 'permissionRecordingsPublish',
@@ -76,6 +78,7 @@ const permissionMessageKeys = {
 } as const
 
 export const capabilityLevels = {
+  webui: { none: [], use: ['ai:webui:use'], manage: ['ai:webui:admin'] },
   staffAssistant: { none: [], use: ['cms:staff-assistant:use'] },
   recordings: { none: [], view: ['cms:recordings:read'], edit: ['cms:recordings:read', 'cms:recordings:write'], publish: ['cms:recordings:read', 'cms:recordings:write', 'cms:recordings:publish'] },
   servicePrincipals: { none: [], view: ['iam:service-principals:read'], edit: ['iam:service-principals:read', 'iam:service-principals:write'], credentials: ['iam:service-principals:read', 'iam:service-principals:credentials'], manage: ['iam:service-principals:read', 'iam:service-principals:write', 'iam:service-principals:credentials'] },
@@ -101,7 +104,7 @@ export type CapabilityLevel = keyof (typeof capabilityLevels)[CapabilityKey]
 
 export function selectedCapabilityLevel(capability: CapabilityKey, selected: ReadonlySet<string>) {
   const levels = Object.entries(capabilityLevels[capability]) as Array<[string, readonly string[]]>
-  if (selected.has('*')) return levels.at(-1)![0]
+  if (selected.has('*') && capability !== 'webui') return levels.at(-1)![0]
   return [...levels].reverse().find(([, codes]) => codes.every((code) => selected.has(code)))?.[0] ?? 'none'
 }
 
@@ -115,7 +118,7 @@ export function allCapabilityCodes(capability: CapabilityKey) {
 }
 
 export function isCapabilitySelectionValid(capability: CapabilityKey, selected: ReadonlySet<string>) {
-  if (selected.has('*')) return true
+  if (selected.has('*') || capability === 'webui') return true
   const group = allCapabilityCodes(capability)
   const actual = [...selected].filter((code) => group.has(code))
   const levels = Object.values(capabilityLevels[capability]) as readonly (readonly string[])[]
