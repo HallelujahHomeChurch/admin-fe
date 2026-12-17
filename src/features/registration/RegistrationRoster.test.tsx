@@ -112,3 +112,82 @@ it('aborts a prior request, rejects late results, requires a fresh review on con
   expect(await screen.findByRole('alert')).toHaveTextContent(/重新查詢/)
   expect(screen.queryByRole('button', { name: /確認排程/ })).toBeNull()
 })
+
+it('preserves confirmation recovery across an equivalent source rerender and names the actual filter', async () => {
+  const { props, query, confirm } = fixture()
+  const user = userEvent.setup()
+  const view = render(<RegistrationRoster {...props} />)
+  await user.type(screen.getByLabelText('搜尋姓名'), '甲')
+  await user.click(
+    await screen.findByRole('button', { name: '核對通知對象（1 人）' }),
+  )
+  confirm.mockRejectedValueOnce(new Error('unknown'))
+  await user.click(
+    await screen.findByRole('button', { name: '確認排程（1 人）' }),
+  )
+  await screen.findByRole('button', { name: '重試原排程' })
+  const count = query.mock.calls.length
+  view.rerender(<RegistrationRoster {...props} source={{ ...props.source }} />)
+  await new Promise((resolve) => setTimeout(resolve, 260))
+  expect(query).toHaveBeenCalledTimes(count)
+  expect(screen.getByText(/姓名包含「甲」/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '重試原排程' }))
+  expect(await screen.findByText(/已建立排程/)).toBeInTheDocument()
+})
+
+it('retains the original preview operation after a lost reply, then clears names on expiry', async () => {
+  const { props, preview, confirm } = fixture()
+  const user = userEvent.setup()
+  preview
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockImplementationOnce(async () => ({
+      id: 'preview-1',
+      expiresAt: Date.now() + 650,
+      recipients: ['合成甲'],
+      count: 1,
+    }))
+  render(<RegistrationRoster {...props} />)
+  await user.click(
+    await screen.findByRole('button', { name: '核對通知對象（24 人）' }),
+  )
+  await user.click(await screen.findByRole('button', { name: '重試原預覽' }))
+  expect(preview.mock.calls[0][0].operation).toBe(
+    preview.mock.calls[1][0].operation,
+  )
+  confirm.mockRejectedValueOnce(new Error('unknown'))
+  await user.click(
+    await screen.findByRole('button', { name: '確認排程（1 人）' }),
+  )
+  await screen.findByText(/預覽已到期/)
+  expect(screen.queryByText('合成甲')).toBeNull()
+  expect(screen.getByRole('button', { name: '重試原排程' })).toBeEnabled()
+})
+it('releases an aborted preview even when the adapter never resolves', async () => {
+  const { props, preview } = fixture()
+  const user = userEvent.setup()
+  preview.mockImplementationOnce(() => new Promise(() => {}))
+  render(<RegistrationRoster {...props} />)
+  await user.click(
+    await screen.findByRole('button', { name: '核對通知對象（24 人）' }),
+  )
+  await user.type(screen.getByLabelText('搜尋姓名'), '甲')
+  await user.click(
+    await screen.findByRole('button', { name: '核對通知對象（1 人）' }),
+  )
+  expect(preview.mock.calls[0][1].aborted).toBe(true)
+  expect(
+    await screen.findByRole('button', { name: '確認排程（1 人）' }),
+  ).toBeEnabled()
+})
+it('requeries a valid page after shrinkage and restores keyboard focus', async () => {
+  const { props, query } = fixture()
+  const user = userEvent.setup()
+  render(<RegistrationRoster {...props} />)
+  const next = await screen.findByRole('button', { name: '下一頁' })
+  query.mockResolvedValueOnce({ selection: 'old', total: 3, rows: [] })
+  next.focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(query).toHaveBeenCalledTimes(3))
+  expect(query.mock.calls[2][0].page).toBe(1)
+  await waitFor(() => expect(screen.getByRole('table')).toHaveFocus())
+})

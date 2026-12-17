@@ -7,7 +7,7 @@ import {
   TextField,
   PaginationBar,
 } from '@hallelujahhomechurch/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   AdminListPageLayout,
   AdminSectionCard,
@@ -95,6 +95,7 @@ function Roster({ source, title, event, version, notify, template }: Props) {
     | 'loading'
     | 'list'
     | 'previewing'
+    | 'retryPreview'
     | 'review'
     | 'submitting'
     | 'unknown'
@@ -111,8 +112,17 @@ function Roster({ source, title, event, version, notify, template }: Props) {
   const focus = useRef<HTMLHeadingElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
   const returning = useRef(false)
+  const previewDraft = useRef<Draft | null>(null)
+  const pageFocus = useRef(false)
+  const table = useRef<HTMLTableElement>(null)
+  const query = useEffectEvent(
+    (input: Parameters<RosterSource['query']>[0], signal: AbortSignal) =>
+      source.query(input, signal),
+  )
   const update = (next: Filters) => {
+    previewDraft.current = null
     work.current?.abort()
+    work.current = null
     setFilters(next)
     setPending(null)
     setResult(null)
@@ -122,17 +132,16 @@ function Roster({ source, title, event, version, notify, template }: Props) {
     const controller = new AbortController()
     const { signal } = controller
     const timer = window.setTimeout(() => {
-      source
-        .query(
-          {
-            ...filters,
-            search: filters.search.trim(),
-            pageSize,
-            event,
-            version,
-          },
-          signal,
-        )
+      query(
+        {
+          ...filters,
+          search: filters.search.trim(),
+          pageSize,
+          event,
+          version,
+        },
+        signal,
+      )
         .then((page) => {
           if (signal.aborted) return
           if (
@@ -142,6 +151,11 @@ function Roster({ source, title, event, version, notify, template }: Props) {
             (!page.selection && page.total > 0)
           )
             throw Error()
+          if (filters.page > 1 && (filters.page - 1) * pageSize >= page.total) {
+            setFilters({ ...filters, page: 1 })
+            return
+          }
+          if (page.total > 0 && !page.rows.length) throw Error()
           setResult(page)
           setStage('list')
         })
@@ -154,16 +168,27 @@ function Roster({ source, title, event, version, notify, template }: Props) {
       controller.abort()
       work.current?.abort()
     }
-  }, [source, event, version, filters, retry])
+  }, [event, version, filters, retry])
   const invalidate = () => {
     setResult(null)
     setPending(null)
     setStage('stale')
   }
   useEffect(() => {
-    if (stage === 'review' && pending) {
+    if (pending && pending.review.recipients.length) {
       const timer = window.setTimeout(
-        invalidate,
+        () => {
+          if (stage === 'review') {
+            invalidate()
+            return
+          }
+          setResult(null)
+          setPending((current) =>
+            current
+              ? { ...current, review: { ...current.review, recipients: [] } }
+              : null,
+          )
+        },
         Math.max(0, pending.review.expiresAt - Date.now()),
       )
       return () => window.clearTimeout(timer)
@@ -177,6 +202,10 @@ function Roster({ source, title, event, version, notify, template }: Props) {
       stage === 'stale'
     )
       focus.current?.focus()
+    if (stage === 'list' && pageFocus.current) {
+      pageFocus.current = false
+      table.current?.focus()
+    }
     if (stage === 'list' && returning.current) {
       returning.current = false
       toolbar.current?.querySelector('button')?.focus()
@@ -186,7 +215,7 @@ function Roster({ source, title, event, version, notify, template }: Props) {
     if (
       !notify ||
       !result?.total ||
-      stage !== 'list' ||
+      (stage !== 'list' && stage !== 'retryPreview') ||
       filters.status !== 'outstanding' ||
       work.current
     )
@@ -195,13 +224,14 @@ function Roster({ source, title, event, version, notify, template }: Props) {
     work.current = controller
     setStage('previewing')
     try {
-      const draft = {
+      const draft = previewDraft.current ?? {
         event,
         version,
         selection: result.selection,
         template,
         operation: crypto.randomUUID(),
       }
+      previewDraft.current = draft
       const review = await source.preview(draft, controller.signal)
       if (controller.signal.aborted) return
       if (
@@ -216,6 +246,7 @@ function Roster({ source, title, event, version, notify, template }: Props) {
         invalidate()
         return
       }
+      previewDraft.current = null
       setPending({
         review,
         submission: {
@@ -226,7 +257,7 @@ function Roster({ source, title, event, version, notify, template }: Props) {
       })
       setStage('review')
     } catch {
-      if (!controller.signal.aborted) invalidate()
+      if (!controller.signal.aborted) setStage('retryPreview')
     } finally {
       if (work.current === controller) work.current = null
     }
@@ -298,11 +329,16 @@ function Roster({ source, title, event, version, notify, template }: Props) {
         <AdminSectionCard
           title={title}
           description={
-            '目前篩選的未繳清名單，共 ' +
-            result?.total +
-            ' 人。實際收件 ' +
-            review.count +
-            ' 人。'
+            !review.recipients.length
+              ? '預覽已到期，已隱藏收件人。'
+              : (filters.search.trim()
+                  ? '姓名包含「' + filters.search.trim() + '」，'
+                  : '') +
+                '未繳清名單共 ' +
+                result?.total +
+                ' 人。實際收件 ' +
+                review.count +
+                ' 人。'
           }
         >
           <p>
@@ -386,18 +422,24 @@ function Roster({ source, title, event, version, notify, template }: Props) {
         notify && filters.status === 'outstanding' ? (
           <div ref={toolbar}>
             <Button
-              isDisabled={stage !== 'list' || !result?.total}
+              isDisabled={
+                (stage !== 'list' && stage !== 'retryPreview') || !result?.total
+              }
               onPress={preview}
             >
-              {stage === 'previewing'
-                ? '正在核對…'
-                : '核對通知對象（' + (result?.total ?? 0) + ' 人）'}
+              {stage === 'retryPreview'
+                ? '重試原預覽'
+                : stage === 'previewing'
+                  ? '正在核對…'
+                  : '核對通知對象（' + (result?.total ?? 0) + ' 人）'}
             </Button>
           </div>
         ) : null
       }
       notices={
-        stage === 'failed' ? (
+        stage === 'retryPreview' ? (
+          <p role="alert">沒有收到預覽，請重試或更改查詢條件。</p>
+        ) : stage === 'failed' ? (
           <>
             <p role="alert">無法取得名冊，請稍後重試。</p>
             <Button onPress={reload}>重新查詢</Button>
@@ -415,12 +457,20 @@ function Roster({ source, title, event, version, notify, template }: Props) {
                 totalPages={Math.ceil(result.total / pageSize)}
                 countLabel={result.total + ' 人'}
                 labels={{ previous: '上一頁', next: '下一頁' }}
-                onPageChange={(page) => update({ ...filters, page })}
+                onPageChange={(page) => {
+                  pageFocus.current = true
+                  update({ ...filters, page })
+                }}
               />
             ) : null
           }
         >
-          <table className="data-table">
+          <table
+            ref={table}
+            tabIndex={-1}
+            aria-label={'報名名冊第 ' + filters.page + ' 頁'}
+            className="data-table"
+          >
             <thead>
               <tr>
                 <th scope="col">姓名</th>
