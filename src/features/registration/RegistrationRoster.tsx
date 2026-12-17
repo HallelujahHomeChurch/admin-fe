@@ -1,0 +1,454 @@
+import './registration.css'
+import {
+  Button,
+  DataTableFrame,
+  Label,
+  Input,
+  TextField,
+  PaginationBar,
+} from '@hallelujahhomechurch/ui'
+import { useEffect, useRef, useState } from 'react'
+import {
+  AdminListPageLayout,
+  AdminSectionCard,
+} from '../../components/patterns'
+
+type Filters = {
+  search: string
+  status: 'all' | 'settled' | 'outstanding'
+  page: number
+}
+type Scope = { event: string; version: string }
+type Page = {
+  selection: string
+  total: number
+  rows: readonly { id: string; label: string; balance: number | null }[]
+}
+type Template = {
+  id: string
+  message: string
+  channel: 'email' | 'push' | 'inbox'
+  scheduledAt: number
+}
+type Draft = Scope & {
+  selection: string
+  template: Template
+  operation: string
+}
+type Review = {
+  id: string
+  count: number
+  expiresAt: number
+  recipients: readonly string[]
+}
+type Submission = Draft & { preview: string }
+
+// View models, never wire payloads. The adapter owns the opaque query context,
+// server-clock adjustment and mapping to the versioned Operations client.
+export interface RosterSource {
+  query(
+    input: Scope & Filters & { pageSize: number },
+    signal: AbortSignal,
+  ): Promise<Page>
+  preview(input: Draft, signal: AbortSignal): Promise<Review>
+  confirm(
+    input: Submission,
+    signal: AbortSignal,
+  ): Promise<'queued' | 'stale' | 'forbidden'>
+}
+type Props = Scope & {
+  title: string
+  read: boolean
+  notify: boolean
+  template: Template
+  source: RosterSource
+}
+const channels = { email: '電子郵件', push: '網頁推播', inbox: '站內通知' }
+const pageSize = 10
+
+// The host must replace version whenever identity, authority, activity or
+// selection context changes, including on restoration of a suspended tab.
+export function RegistrationRoster(props: Props) {
+  if (!props.read || !props.event || !props.version)
+    return <p role="alert">沒有查看報名名冊的權限。</p>
+  return (
+    <Roster
+      key={JSON.stringify([
+        props.event,
+        props.version,
+        props.notify,
+        props.template,
+      ])}
+      {...props}
+    />
+  )
+}
+function Roster({ source, title, event, version, notify, template }: Props) {
+  const [filters, setFilters] = useState<Filters>({
+    search: '',
+    page: 1,
+    status: 'outstanding',
+  })
+  const [retry, setRetry] = useState(0)
+  const [result, setResult] = useState<Page | null>(null)
+  const [stage, setStage] = useState<
+    | 'loading'
+    | 'list'
+    | 'previewing'
+    | 'review'
+    | 'submitting'
+    | 'unknown'
+    | 'stale'
+    | 'failed'
+    | 'queued'
+    | 'forbidden'
+  >('loading')
+  const [pending, setPending] = useState<{
+    review: Review
+    submission: Submission
+  } | null>(null)
+  const work = useRef<AbortController | null>(null)
+  const focus = useRef<HTMLHeadingElement>(null)
+  const toolbar = useRef<HTMLDivElement>(null)
+  const returning = useRef(false)
+  const update = (next: Filters) => {
+    work.current?.abort()
+    setFilters(next)
+    setPending(null)
+    setResult(null)
+    setStage('loading')
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const timer = window.setTimeout(() => {
+      source
+        .query(
+          {
+            ...filters,
+            search: filters.search.trim(),
+            pageSize,
+            event,
+            version,
+          },
+          signal,
+        )
+        .then((page) => {
+          if (signal.aborted) return
+          if (
+            !Number.isSafeInteger(page.total) ||
+            page.total < 0 ||
+            page.rows.length > Math.min(page.total, pageSize) ||
+            (!page.selection && page.total > 0)
+          )
+            throw Error()
+          setResult(page)
+          setStage('list')
+        })
+        .catch(() => {
+          if (!signal.aborted) setStage('failed')
+        })
+    }, 180)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+      work.current?.abort()
+    }
+  }, [source, event, version, filters, retry])
+  const invalidate = () => {
+    setResult(null)
+    setPending(null)
+    setStage('stale')
+  }
+  useEffect(() => {
+    if (stage === 'review' && pending) {
+      const timer = window.setTimeout(
+        invalidate,
+        Math.max(0, pending.review.expiresAt - Date.now()),
+      )
+      return () => window.clearTimeout(timer)
+    }
+  }, [pending, stage])
+  useEffect(() => {
+    if (
+      stage === 'review' ||
+      stage === 'unknown' ||
+      stage === 'queued' ||
+      stage === 'stale'
+    )
+      focus.current?.focus()
+    if (stage === 'list' && returning.current) {
+      returning.current = false
+      toolbar.current?.querySelector('button')?.focus()
+    }
+  }, [stage])
+  const preview = async () => {
+    if (
+      !notify ||
+      !result?.total ||
+      stage !== 'list' ||
+      filters.status !== 'outstanding' ||
+      work.current
+    )
+      return
+    const controller = new AbortController()
+    work.current = controller
+    setStage('previewing')
+    try {
+      const draft = {
+        event,
+        version,
+        selection: result.selection,
+        template,
+        operation: crypto.randomUUID(),
+      }
+      const review = await source.preview(draft, controller.signal)
+      if (controller.signal.aborted) return
+      if (
+        !review.id ||
+        !Number.isFinite(review.expiresAt) ||
+        Date.now() >= review.expiresAt ||
+        !Number.isSafeInteger(review.count) ||
+        review.count < 1 ||
+        review.count > result.total ||
+        review.count !== review.recipients.length
+      ) {
+        invalidate()
+        return
+      }
+      setPending({
+        review,
+        submission: {
+          ...draft,
+          operation: crypto.randomUUID(),
+          preview: review.id,
+        },
+      })
+      setStage('review')
+    } catch {
+      if (!controller.signal.aborted) invalidate()
+    } finally {
+      if (work.current === controller) work.current = null
+    }
+  }
+  const confirm = async () => {
+    if (
+      !pending ||
+      !notify ||
+      work.current ||
+      (stage !== 'review' && stage !== 'unknown')
+    )
+      return
+    if (stage === 'review' && Date.now() >= pending.review.expiresAt) {
+      invalidate()
+      return
+    }
+    const controller = new AbortController()
+    work.current = controller
+    setStage('submitting')
+    try {
+      const outcome = await source.confirm(
+        pending.submission,
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
+      setPending(null)
+      setResult(null)
+      setStage(
+        outcome === 'queued'
+          ? 'queued'
+          : outcome === 'forbidden'
+            ? 'forbidden'
+            : 'stale',
+      )
+    } catch {
+      if (!controller.signal.aborted) setStage('unknown')
+    } finally {
+      if (work.current === controller) work.current = null
+    }
+  }
+  const reload = () => {
+    update({ ...filters, page: 1 })
+    setRetry((x) => x + 1)
+  }
+  if (stage === 'forbidden')
+    return <p role="alert">權限已變更，請重新進入活動。</p>
+  if (stage === 'queued' || stage === 'stale')
+    return (
+      <section className="registration-roster page-stack">
+        <h2
+          ref={focus}
+          tabIndex={-1}
+          role={stage === 'queued' ? 'status' : 'alert'}
+        >
+          {stage === 'queued'
+            ? '已建立排程，稍後可查看投遞結果。'
+            : '名冊或預覽已失效，請重新查詢並核對收件人。'}
+        </h2>
+        <Button onPress={reload}>重新查詢名冊</Button>
+      </section>
+    )
+  if (pending) {
+    const { review } = pending
+    return (
+      <section className="registration-roster page-stack">
+        <h2 ref={focus} tabIndex={-1}>
+          核對收件範圍
+        </h2>
+        <AdminSectionCard
+          title={title}
+          description={
+            '目前篩選的未繳清名單，共 ' +
+            result?.total +
+            ' 人。實際收件 ' +
+            review.count +
+            ' 人。'
+          }
+        >
+          <p>
+            {channels[template.channel]} ·{' '}
+            {new Date(template.scheduledAt).toLocaleString('zh-TW', {
+              timeZone: 'Asia/Taipei',
+            })}
+            （台灣時間）
+          </p>
+          <p>{template.message}</p>
+          <ul>
+            {review.recipients.map((name, i) => (
+              <li key={i}>{name}</li>
+            ))}
+          </ul>
+          {stage === 'unknown' && (
+            <p role="alert">
+              尚未收到排程結果。重試會沿用同一筆操作，若已排程就只取回結果。
+            </p>
+          )}
+          <div className="toolbar-actions">
+            {stage === 'review' && (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  returning.current = true
+                  setPending(null)
+                  setStage('list')
+                }}
+              >
+                返回名冊
+              </Button>
+            )}
+            <Button isDisabled={stage === 'submitting'} onPress={confirm}>
+              {stage === 'submitting'
+                ? '正在確認…'
+                : stage === 'unknown'
+                  ? '重試原排程'
+                  : '確認排程（' + review.count + ' 人）'}
+            </Button>
+          </div>
+        </AdminSectionCard>
+      </section>
+    )
+  }
+  return (
+    <AdminListPageLayout
+      className="registration-roster"
+      title="報名名冊"
+      description={title}
+      countLabel={result ? result.total + ' 人' : undefined}
+      toolbarLeft={
+        <>
+          <TextField
+            value={filters.search}
+            onChange={(search) => update({ ...filters, search, page: 1 })}
+          >
+            <Label>搜尋姓名</Label>
+            <Input autoComplete="off" />
+          </TextField>
+          <label>
+            繳費狀態
+            <select
+              value={filters.status}
+              onChange={(e) =>
+                update({
+                  ...filters,
+                  status: e.target.value as Filters['status'],
+                  page: 1,
+                })
+              }
+            >
+              <option value="all">全部</option>
+              <option value="outstanding">未繳清</option>
+              <option value="settled">已繳清</option>
+            </select>
+          </label>
+        </>
+      }
+      toolbarActions={
+        notify && filters.status === 'outstanding' ? (
+          <div ref={toolbar}>
+            <Button
+              isDisabled={stage !== 'list' || !result?.total}
+              onPress={preview}
+            >
+              {stage === 'previewing'
+                ? '正在核對…'
+                : '核對通知對象（' + (result?.total ?? 0) + ' 人）'}
+            </Button>
+          </div>
+        ) : null
+      }
+      notices={
+        stage === 'failed' ? (
+          <>
+            <p role="alert">無法取得名冊，請稍後重試。</p>
+            <Button onPress={reload}>重新查詢</Button>
+          </>
+        ) : null
+      }
+    >
+      {result ? (
+        <DataTableFrame
+          className="cms-list-frame"
+          footer={
+            result.total > pageSize ? (
+              <PaginationBar
+                page={filters.page}
+                totalPages={Math.ceil(result.total / pageSize)}
+                countLabel={result.total + ' 人'}
+                labels={{ previous: '上一頁', next: '下一頁' }}
+                onPageChange={(page) => update({ ...filters, page })}
+              />
+            ) : null
+          }
+        >
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">姓名</th>
+                <th scope="col">未收餘額</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.rows.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.label}</td>
+                  <td>
+                    {row.balance === null
+                      ? '待核費'
+                      : row.balance === 0
+                        ? '已繳清'
+                        : 'NT$ ' + row.balance.toLocaleString('zh-TW')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!result.total && (
+            <p role="status">沒有符合條件的報名者，請調整搜尋或繳費狀態。</p>
+          )}
+        </DataTableFrame>
+      ) : stage === 'loading' ? (
+        <p role="status">正在查詢名冊…</p>
+      ) : null}
+    </AdminListPageLayout>
+  )
+}
