@@ -546,6 +546,13 @@ function Roster({
                             balance={row.balance}
                             source={payments}
                             done={(outcome) => {
+                              if (outcome === 'forbidden') {
+                                setResult(null)
+                                setPending(null)
+                                setReceipt('')
+                                setStage('forbidden')
+                                return
+                              }
                               update({ ...filters }, true)
                               setReceipt(
                                 outcome === 'recorded'

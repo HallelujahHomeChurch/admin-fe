@@ -1,11 +1,13 @@
 import {
   Button,
+  FieldError,
   Dialog,
   TextField,
   Label,
   Input,
 } from '@hallelujahhomechurch/ui'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import './payment.css'
 
 type Scope = { event: string; version: string; person: string }
@@ -36,7 +38,7 @@ type Props = Scope & {
   name: string
   balance: number
   source: PaymentSource
-  done: (result: 'recorded' | 'refresh') => void
+  done: (result: 'recorded' | 'refresh' | 'forbidden') => void
 }
 const key = (i: Item) => JSON.stringify([i.person, i.item])
 const label = (i: Item) => i.label + '｜' + i.title
@@ -110,6 +112,7 @@ function Payment(props: Props) {
   const [state, setState] = useState<
     'editing' | 'saving' | 'unknown' | 'stale'
   >('editing')
+  const description = useId()
   const active = useRef(false)
   const [interrupted, setInterrupted] = useState(false)
   const pending = useRef<AbortController | null>(null)
@@ -143,11 +146,23 @@ function Payment(props: Props) {
     if (state === 'unknown' || state === 'stale') focus.current?.focus()
     else if (review) heading.current?.focus()
   }, [review, state])
-  function reset(q: Quote, all: boolean) {
-    const rows = q.items.filter((i) => all || i.person === person)
-    setCombined(all)
-    setValues(Object.fromEntries(rows.map((i) => [key(i), String(i.due)])))
-    setReceived(String(rows.reduce((sum, i) => sum + i.due, 0)))
+  function deny() {
+    active.current = false
+    setOpen(false)
+    setQuote(null)
+    setReview(null)
+    done('forbidden')
+  }
+  function deadline(request: AbortController, outcome: 'stale' | 'unknown') {
+    const timer = window.setTimeout(() => {
+      if (pending.current !== request) return
+      pending.current = null
+      request.abort()
+      setState(outcome)
+    }, 30000)
+    const stop = () => window.clearTimeout(timer)
+    request.signal.addEventListener('abort', stop, { once: true })
+    return stop
   }
   async function show() {
     if (pending.current || open) return
@@ -159,18 +174,23 @@ function Payment(props: Props) {
     setReview(null)
     setMethod('cash')
     setState('editing')
+    const stop = deadline(request, 'stale')
     try {
       const q = await source.lookup({ event, version, person }, request.signal)
       if (request.signal.aborted) return
+      if (q === 'forbidden') return deny()
       if (typeof q === 'string' || !valid(props, q)) {
         setState('stale')
         return
       }
-      reset(q, false)
+      setCombined(false)
+      setReceived('')
+      setValues(Object.fromEntries(q.items.map((i) => [key(i), String(i.due)])))
       setQuote(q)
     } catch {
       if (!request.signal.aborted) setState('stale')
     } finally {
+      stop()
       if (pending.current === request) pending.current = null
     }
   }
@@ -198,9 +218,11 @@ function Payment(props: Props) {
     ? '超過未收金額，請核對每一項。'
     : !Number.isSafeInteger(total) || total <= 0
       ? '請填寫整數金額，至少一項大於零。'
-      : combined && amount(received) !== total
-        ? '分攤合計與實收不符，請核對。'
-        : ''
+      : combined && !received
+        ? '請輸入本次實收總額。'
+        : combined && amount(received) !== total
+          ? '分攤合計與實收不符，請核對。'
+          : ''
   function prepare() {
     if (error || !quote || pending.current || state !== 'editing') return
     setReview({
@@ -219,12 +241,14 @@ function Payment(props: Props) {
     if (!review || !quote || pending.current || state === 'stale') return
     const request = new AbortController()
     pending.current = request
+    const stop = deadline(request, 'unknown')
     setState('saving')
     try {
       const result = await source.post(review, request.signal)
       if (request.signal.aborted) return
       setQuote(null)
       setReview(null)
+      if (result === 'forbidden') return deny()
       if (result === 'recorded') {
         setOpen(false)
         setState('editing')
@@ -234,6 +258,7 @@ function Payment(props: Props) {
     } catch {
       if (!request.signal.aborted) setState('unknown')
     } finally {
+      stop()
       if (pending.current === request) pending.current = null
     }
   }
@@ -325,32 +350,50 @@ function Payment(props: Props) {
                 <input
                   type="checkbox"
                   checked={combined}
-                  onChange={(e) => reset(quote, e.target.checked)}
+                  onChange={(e) => {
+                    setCombined(e.target.checked)
+                    setReceived('')
+                  }}
                 />
                 合併收款
               </label>
             )}
-            <label>
+            <label className="operations-field">
               收款方式
-              <select
-                value={method}
-                onChange={(e) =>
-                  setMethod(e.target.value === 'transfer' ? 'transfer' : 'cash')
-                }
-              >
-                <option value="cash">現金</option>
-                <option value="transfer">銀行轉帳</option>
-              </select>
+              <span className="payment-method">
+                <select
+                  value={method}
+                  onChange={(e) =>
+                    setMethod(
+                      e.target.value === 'transfer' ? 'transfer' : 'cash',
+                    )
+                  }
+                >
+                  <option value="cash">現金</option>
+                  <option value="transfer">銀行轉帳</option>
+                </select>
+                <ChevronDown size={18} aria-hidden="true" />
+              </span>
             </label>
             {combined && (
-              <TextField value={received} onChange={setReceived}>
+              <TextField
+                value={received}
+                isInvalid={received !== '' && amount(received) !== total}
+                onChange={setReceived}
+              >
                 <Label>本次實收總額</Label>
                 <Input inputMode="numeric" autoComplete="off" />
+                <FieldError>實收須等於所有人的分攤合計。</FieldError>
               </TextField>
             )}
-            {items.map((item) => (
+            {items.map((item, index) => (
               <div key={key(item)}>
                 <TextField
+                  isInvalid={
+                    !Number.isSafeInteger(lines[index].amount) ||
+                    lines[index].amount > item.due
+                  }
+                  aria-describedby={description + '-' + index}
                   value={values[key(item)]}
                   onChange={(v) =>
                     setValues((old) => ({ ...old, [key(item)]: v }))
@@ -358,8 +401,13 @@ function Payment(props: Props) {
                 >
                   <Label>{label(item)}</Label>
                   <Input inputMode="numeric" autoComplete="off" />
+                  <FieldError>
+                    請填寫 0 至 {money(item.due)} 的整數。
+                  </FieldError>
                 </TextField>
-                <small>未收 {money(item.due)}</small>
+                <small id={description + '-' + index}>
+                  未收 {money(item.due)}
+                </small>
               </div>
             ))}
             {error ? (

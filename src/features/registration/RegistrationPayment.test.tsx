@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { RegistrationPayment, type PaymentSource } from './RegistrationPayment'
@@ -121,4 +121,50 @@ it('requires reconciliation after suspending a pending posting', async () => {
   await user.click(await screen.findByRole('button', { name: '重新查帳' }))
   expect(done).toHaveBeenCalledWith('refresh')
   expect(post).toHaveBeenCalledTimes(1)
+})
+it('times out a hung payment, dismisses its late reply and resolves with the same key', async () => {
+  const { props, user, post, done } = fixture()
+  let finish!: (result: 'recorded') => void
+  post.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        finish = r
+      }),
+  )
+  render(<RegistrationPayment {...props} />)
+  await user.click(screen.getByRole('button', { name: '為合成甲收款' }))
+  await user.click(await screen.findByRole('button', { name: '核對款項' }))
+  const submit = screen.getByRole('button', { name: '確認入帳' })
+  vi.useFakeTimers()
+  try {
+    act(() => submit.click())
+    await act(() => vi.advanceTimersByTimeAsync(30000))
+    expect(post.mock.calls[0][1].aborted).toBe(true)
+    await act(async () => finish('recorded'))
+    expect(done).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+  await user.click(await screen.findByRole('button', { name: '重查原收款' }))
+  expect(post.mock.calls[0][0]).toEqual(post.mock.calls[1][0])
+  expect(done).toHaveBeenCalledTimes(1)
+})
+it('preserves partial amounts across payment scope changes and describes each invalid allocation', async () => {
+  const { props, user } = fixture()
+  render(<RegistrationPayment {...props} />)
+  await user.click(screen.getByRole('button', { name: '為合成甲收款' }))
+  const own = await screen.findByLabelText('合成甲｜住宿')
+  await user.clear(own)
+  await user.type(own, '1000')
+  await user.click(screen.getByLabelText('合併收款'))
+  expect(own).toHaveValue('1000')
+  expect(screen.getByLabelText('本次實收總額')).toHaveValue('')
+  expect(screen.getByRole('button', { name: '核對款項' })).toBeDisabled()
+  const other = screen.getByLabelText('合成乙｜住宿')
+  await user.clear(other)
+  await user.type(other, '2001')
+  expect(other).toHaveAttribute('aria-invalid', 'true')
+  expect(other).toHaveAccessibleDescription(/2,000/)
+  await user.click(screen.getByLabelText('合併收款'))
+  expect(own).toHaveValue('1000')
 })

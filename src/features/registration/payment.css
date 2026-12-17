@@ -28,3 +28,26 @@
 .registration-payment dd {
   margin: 4px 0 12px;
 }
+.registration-payment .operations-field select {
+  appearance: none;
+  background: var(--admin-surface-raised);
+  border: 1px solid var(--admin-control-border);
+  border-radius: 8px;
+  padding: 0 12px;
+  color: inherit;
+  font: inherit;
+}
+.registration-payment .payment-method {
+  display: block;
+  position: relative;
+}
+.registration-payment .payment-method select {
+  padding-inline-end: 36px;
+}
+.registration-payment .payment-method svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}

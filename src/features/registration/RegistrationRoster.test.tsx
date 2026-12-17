@@ -295,3 +295,45 @@ it('refreshes the selected page after collection and never offers settled or rea
   expect(payments.post).toHaveBeenCalledTimes(1)
   expect(query).toHaveBeenCalledTimes(3)
 })
+it.each(['lookup', 'post'])(
+  'blocks the roster on a forbidden collection %s',
+  async (at) => {
+    const { props, query } = fixture()
+    const payments = {
+      lookup: async (scope: {
+        event: string
+        version: string
+        person: string
+      }) =>
+        at === 'lookup'
+          ? ('forbidden' as const)
+          : {
+              ...scope,
+              ledger: 'v1',
+              currency: 'TWD' as const,
+              items: [
+                {
+                  person: scope.person,
+                  item: 'room',
+                  title: '住宿',
+                  label: '合成甲',
+                  due: 3000,
+                },
+              ],
+            },
+      post: async () => 'forbidden' as const,
+    }
+    const user = userEvent.setup()
+    render(<RegistrationRoster {...props} payments={payments} />)
+    await user.click(
+      await screen.findByRole('button', { name: '為合成甲收款' }),
+    )
+    if (at === 'post') {
+      await user.click(await screen.findByRole('button', { name: '核對款項' }))
+      await user.click(screen.getByRole('button', { name: '確認入帳' }))
+    }
+    await screen.findByText(/權限已變更，請重新進入活動/)
+    expect(screen.queryByText('合成甲')).toBeNull()
+    expect(query).toHaveBeenCalledTimes(1)
+  },
+)
