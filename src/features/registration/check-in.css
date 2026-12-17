@@ -1,0 +1,34 @@
+.registration-check-in {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.registration-check-in video {
+  inline-size: min(100%, 28rem);
+  max-block-size: 45vh;
+  object-fit: contain;
+}
+.registration-check-in video:not([hidden]) {
+  display: block;
+  margin-block-end: 12px;
+}
+.registration-check-in :is(form, .check-in-actions) {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.registration-check-in :is(form > *, input, button) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.registration-check-in :is(button, input) {
+  min-block-size: 44px;
+  white-space: normal;
+  block-size: auto;
+}
+.registration-check-in ul {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
