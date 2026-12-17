@@ -60,6 +60,24 @@ describe('RoleDetailPage', () => {
     expect(api.removePermissionsFromRole).not.toHaveBeenCalled()
   })
 
+  it.each(['revoke', 'assign'])('shows actual WebUI permissions after a failed %s during downgrade', async failure => {
+    const admin = { id: 'chat-admin', code: 'ai:webui:admin' }
+    const role = { id: 'role-editor', name: 'custom_editor', permissions: [admin] }
+    api.listPermissions.mockResolvedValue([...permissions, admin, { id: 'chat-use', code: 'ai:webui:use' }])
+    api.listRoles.mockResolvedValueOnce([role]).mockResolvedValue([{ ...role, permissions: failure === 'revoke' ? [admin] : [] }])
+    if (failure === 'revoke') api.removePermissionsFromRole.mockRejectedValueOnce(new Error('failed'))
+    else api.assignPermissionsToRole.mockRejectedValueOnce(new Error('failed'))
+    render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
+    await userEvent.click(await screen.findByLabelText('Open WebUI Access level'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Use' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to update role permissions.')
+    expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['chat-admin'])
+    if (failure === 'revoke') expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
+    else expect(api.removePermissionsFromRole).toHaveBeenCalledBefore(api.assignPermissionsToRole)
+    expect(await screen.findByLabelText('Open WebUI Access level')).toHaveTextContent(failure === 'revoke' ? 'Manage' : 'None')
+  })
+
   it('compiles Publish to the cumulative page permission bundle', async () => {
     render(<RouterProvider router={createMemoryRouter([{path:"/access/roles/:roleId",element:<RoleDetailPage/>},{path:"/access",element:<h1>Role directory</h1>}],{initialEntries:["/access/roles/role-editor"]})}/>)
 

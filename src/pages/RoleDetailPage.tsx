@@ -66,7 +66,22 @@ export function RoleDetailPage() {
       const [roles, nextPermissions] = await Promise.all([api.listRoles(), api.listPermissions()])
       const nextRole = roles.find((item) => item.id === roleId)
       if (!nextRole) throw new Error('role-not-found')
-      setRole(nextRole); setPermissions(nextPermissions); if (!preserveDraft) setSelected(new Set(nextRole.permissions?.map((item) => item.id)))
+      setRole(nextRole); setPermissions(nextPermissions)
+      const actual = new Set(nextRole.permissions?.map((item) => item.id))
+      if (!preserveDraft) setSelected(actual)
+      else {
+        // Keep unrelated drafts. A failed downgrade must show the live WebUI level.
+        const webui = allCapabilityCodes('webui')
+        setSelected(current => {
+          const next = new Set(current)
+          for (const { id, code } of nextPermissions) {
+            if (!webui.has(code)) continue
+            if (actual.has(id)) next.add(id)
+            else next.delete(id)
+          }
+          return next
+        })
+      }
       setSaveUncertain(false)
       return true
     } catch { if (!preserveDraft) setError(errorMessages.current.loadAccessError); return false }
@@ -95,8 +110,11 @@ export function RoleDetailPage() {
     if (!role || !canManage || !changed || saveUncertain || invalid) return
     setSaving(true); setError(null); setMessage(null)
     try {
+      const revokeAdmin = removed.filter(id => permissions.some(p => p.id === id && p.code === 'ai:webui:admin'))
+      const remaining = removed.filter(id => !revokeAdmin.includes(id))
+      if (revokeAdmin.length) await api.removePermissionsFromRole(role.id, revokeAdmin)
       if (added.length) await api.assignPermissionsToRole(role.id, added)
-      if (removed.length) await api.removePermissionsFromRole(role.id, removed)
+      if (remaining.length) await api.removePermissionsFromRole(role.id, remaining)
       if (await load()) setMessage(messages.roleUpdated)
       else setSaveUncertain(true)
     } catch { setError(messages.updateRoleError); setSaveUncertain(true); await load(true) }
