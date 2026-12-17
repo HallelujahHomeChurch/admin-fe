@@ -50,7 +50,12 @@ export interface RosterSource {
     input: Scope & Filters & { pageSize: number },
     signal: AbortSignal,
   ): Promise<Page>
-  preview(input: Draft, signal: AbortSignal): Promise<Review>
+  // Map authorization and stale/closed responses to terminal outcomes.
+  // Only a genuinely unknown result is safe to retry with the original key.
+  preview(
+    input: Draft,
+    signal: AbortSignal,
+  ): Promise<Review | 'forbidden' | 'stale'>
   confirm(
     input: Submission,
     signal: AbortSignal,
@@ -129,7 +134,9 @@ function Roster({
     (input: Parameters<RosterSource['query']>[0], signal: AbortSignal) =>
       source.query(input, signal),
   )
-  const update = (next: Filters) => {
+  const update = (next: Filters, focusPage = false) => {
+    pageFocus.current = focusPage
+    returning.current = false
     previewDraft.current = null
     work.current?.abort()
     work.current = null
@@ -245,6 +252,13 @@ function Roster({
       previewDraft.current = draft
       const review = await source.preview(draft, controller.signal)
       if (controller.signal.aborted) return
+      if (review === 'forbidden' || review === 'stale') {
+        previewDraft.current = null
+        setResult(null)
+        setPending(null)
+        setStage(review)
+        return
+      }
       if (
         !review.id ||
         !Number.isFinite(review.expiresAt) ||
@@ -480,8 +494,7 @@ function Roster({
                 countLabel={result.total + ' 人'}
                 labels={{ previous: '上一頁', next: '下一頁' }}
                 onPageChange={(page) => {
-                  pageFocus.current = true
-                  update({ ...filters, page })
+                  update({ ...filters, page }, true)
                 }}
               />
             ) : null

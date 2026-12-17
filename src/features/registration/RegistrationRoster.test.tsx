@@ -221,3 +221,33 @@ it('hides payment filters and amounts on losing finance permission', async () =>
     screen.queryByRole('button', { name: /核對通知對象/ }),
   ).not.toBeInTheDocument()
 })
+
+it.each(['forbidden', 'stale'] as const)(
+  'clears the roster on a definitive preview rejection %s',
+  async (outcome) => {
+    const { props, preview } = fixture()
+    const user = userEvent.setup()
+    preview.mockResolvedValueOnce(outcome)
+    render(<RegistrationRoster {...props} />)
+    await user.click(
+      await screen.findByRole('button', { name: '核對通知對象（24 人）' }),
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      outcome === 'forbidden' ? /權限/ : /失效/,
+    )
+    expect(screen.queryByText('合成甲')).toBeNull()
+    expect(screen.queryByText('NT$ 3,000')).toBeNull()
+    expect(screen.queryByRole('button', { name: '重試原預覽' })).toBeNull()
+  },
+)
+
+it('keeps focus in search when a page request is superseded', async () => {
+  const { props, query } = fixture()
+  const user = userEvent.setup()
+  render(<RegistrationRoster {...props} />)
+  await user.click(await screen.findByRole('button', { name: '下一頁' }))
+  await user.type(screen.getByLabelText('搜尋姓名'), '甲')
+  await screen.findByRole('button', { name: '核對通知對象（1 人）' })
+  expect(query.mock.lastCall?.[0].page).toBe(1)
+  expect(screen.getByLabelText('搜尋姓名')).toHaveFocus()
+})
