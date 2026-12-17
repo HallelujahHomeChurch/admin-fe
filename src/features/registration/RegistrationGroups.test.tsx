@@ -186,3 +186,77 @@ it('rejects a delayed read after scope change and blocks the workspace after gra
   expect(screen.queryByRole('tab')).toBeNull()
   expect(apply.mock.calls[0][0].scope).toBe('shuttle_out')
 })
+it('allows named activity groups and removing a draft assignment when every group is full', async () => {
+  const { props, state, user, apply } = fixture()
+  const category = 'group:62a30d48-42df-48a3-9439-f22393aebe93'
+  state.groups[0].capacity = 3
+  state.groups[0].published = ''
+  render(
+    <RegistrationGroups
+      {...props}
+      scopes={[...props.scopes, category]}
+      categories={{ [category]: '服事小組' }}
+    />,
+  )
+  await user.click(screen.getByRole('tab', { name: '服事小組' }))
+  await screen.findByText('服事小組・5 人')
+  expect(screen.getByRole('button', { name: '撤回甲車' })).toBeInTheDocument()
+  await user.click(screen.getByLabelText('選取合成1'))
+  await user.click(screen.getByRole('button', { name: /移入組別/ }))
+  await user.click(await screen.findByRole('option', { name: '尚未分配' }))
+  await user.click(screen.getByRole('button', { name: '核對移組' }))
+  await user.click(await screen.findByRole('button', { name: '確認移組' }))
+  expect(apply.mock.calls[0][0]).toMatchObject({
+    scope: category,
+    action: 'move',
+    from: 'a',
+    to: null,
+  })
+})
+it('keeps the current direction until a write resolves', async () => {
+  const { props, user, apply } = fixture()
+  let finish!: (s: 'forbidden') => void
+  apply.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        finish = r
+      }),
+  )
+  render(<RegistrationGroups {...props} />)
+  await user.click(await screen.findByRole('button', { name: '公布甲車' }))
+  await user.click(await screen.findByRole('button', { name: '確認公布' }))
+  await user.click(screen.getByRole('tab', { name: '去程接駁' }))
+  expect(screen.getByRole('tab', { name: '回程接駁' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  finish('forbidden')
+  await screen.findByText(/權限已變更/)
+})
+it('requires checking the current group when a publication is interrupted by backgrounding', async () => {
+  const { props, user, apply, read } = fixture()
+  let finish!: (s: 'saved') => void
+  apply.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        finish = r
+      }),
+  )
+  render(<RegistrationGroups {...props} />)
+  await user.click(await screen.findByRole('button', { name: '公布甲車' }))
+  await user.click(await screen.findByRole('button', { name: '確認公布' }))
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  try {
+    document.dispatchEvent(new Event('visibilitychange'))
+    await screen.findByText(/尚未收到結果/)
+    expect(apply.mock.calls[0][1].aborted).toBe(true)
+    finish('saved')
+    await user.click(screen.getByRole('tab', { name: '去程接駁' }))
+    expect(read).toHaveBeenCalledTimes(1)
+  } finally {
+    hidden.mockRestore()
+  }
+  await user.click(screen.getByRole('button', { name: '重新查詢' }))
+  await screen.findByText('回程接駁・5 人')
+  expect(screen.queryByText(/已公布本組安排/)).toBeNull()
+})

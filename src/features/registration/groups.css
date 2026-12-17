@@ -44,3 +44,13 @@
     grid-template-columns: 1fr 2fr 1fr;
   }
 }
+.hhc-dialog:has(.group-announcement, .group-confirm) {
+  overflow-wrap: anywhere;
+}
+.hhc-dialog:has(.group-announcement, .group-confirm) button {
+  min-block-size: 44px;
+  white-space: normal;
+}
+.hhc-dialog:has(.group-announcement) .hhc-dialog__actions {
+  flex-wrap: wrap;
+}

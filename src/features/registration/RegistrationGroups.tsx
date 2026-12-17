@@ -67,9 +67,16 @@ type Props = {
   title: string
   initial: string
   scopes: string[]
+  categories?: Record<string, string>
   source: AssignmentSource
 }
-function name(scope: string) {
+function name(scope: string, categories?: Record<string, string>) {
+  if (
+    /^group:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(scope) &&
+    !scope.endsWith('00000000-0000-0000-0000-000000000000')
+  )
+    return categories?.[scope]?.trim() ?? ''
+
   switch (scope) {
     case 'shuttle_out':
       return '去程接駁'
@@ -97,6 +104,7 @@ function valid(data: GroupSnapshot, ctx: Scope) {
     data.revision &&
     data.plan &&
     ['assign', 'survey', 'view'].includes(data.mode) &&
+    !ids.has('__unassigned__') &&
     distinct(data.groups.map((g) => g.id)) &&
     distinct(data.groups.map((g) => g.name)) &&
     distinct(data.people.map((p) => p.id)) &&
@@ -116,13 +124,19 @@ export function RegistrationGroups(p: Props) {
     !p.event ||
     !p.version ||
     !p.scopes.includes(p.initial) ||
-    p.scopes.some((s) => !name(s)) ||
+    p.scopes.some((s) => !name(s, p.categories)) ||
     new Set(p.scopes).size !== p.scopes.length
   )
     return <p role="alert">沒有查看這項安排的權限。</p>
   return (
     <Workspace
-      key={JSON.stringify([p.event, p.version, p.initial, p.scopes])}
+      key={JSON.stringify([
+        p.event,
+        p.version,
+        p.initial,
+        p.scopes,
+        p.categories,
+      ])}
       {...p}
     />
   )
@@ -136,6 +150,7 @@ const errors = {
 }
 function Workspace(p: Props) {
   const [scope, choose] = useState(p.initial)
+  const writing = useRef<string | null>(null)
   const [blocked, block] = useState(false)
   if (blocked) return <p role="alert">{errors.forbidden}</p>
   return (
@@ -144,14 +159,18 @@ function Workspace(p: Props) {
       <Tabs
         label="安排項目"
         selectedKey={scope}
-        onSelectionChange={choose}
+        onSelectionChange={(next) => {
+          if (!writing.current) choose(next)
+        }}
         items={p.scopes.map((id) => ({
           id,
-          label: name(id),
+          label: name(id, p.categories),
           content:
             scope === id ? (
               <Panel
                 key={scope}
+                writing={writing}
+                caption={name(id, p.categories)}
                 event={p.event}
                 version={p.version}
                 scope={id}
@@ -165,12 +184,19 @@ function Workspace(p: Props) {
   )
 }
 function Panel({
+  writing,
+  caption,
   event,
   version,
   scope,
   source,
   deny,
-}: Scope & { source: AssignmentSource; deny: () => void }) {
+}: Scope & {
+  writing: { current: string | null }
+  caption: string
+  source: AssignmentSource
+  deny: () => void
+}) {
   const [generation, reload] = useState(0)
   const [data, setData] = useState<GroupSnapshot | null>(null)
   const [saving, setSaving] = useState(false)
@@ -189,7 +215,7 @@ function Panel({
       setSaving(false)
       setData(null)
       setStatus('')
-      setError('stale')
+      setError(writing.current ? 'unknown' : 'stale')
     }
     function hide() {
       if (document.hidden) stop()
@@ -199,8 +225,12 @@ function Panel({
       document.removeEventListener('visibilitychange', hide)
       stop()
     }
-  }, [])
+  }, [writing])
   useEffect(() => {
+    if (writing.current) {
+      setError('unknown')
+      return
+    }
     const ctx = { event, version, scope }
     const c = new AbortController()
     request.current = c
@@ -228,11 +258,12 @@ function Panel({
       window.clearTimeout(timeout)
       c.abort()
     }
-  }, [event, version, scope, generation])
+  }, [event, version, scope, generation, writing])
   useEffect(() => {
     if (status || error) feedback.current?.focus()
   }, [status, error])
   function refresh(message: string) {
+    writing.current = null
     setData(null)
     setStatus(message)
     setError(null)
@@ -242,11 +273,13 @@ function Panel({
     if (request.current || !data || error) return
     const c = new AbortController()
     request.current = c
+    writing.current = crypto.randomUUID()
     setSaving(true)
     function fail(reason: keyof typeof errors) {
       setData(null)
       setStatus('')
       setSaving(false)
+      if (reason !== 'unknown') writing.current = null
       setError(reason)
     }
     const timer = window.setTimeout(() => {
@@ -262,7 +295,7 @@ function Panel({
           event,
           version,
           scope,
-          operation: crypto.randomUUID(),
+          operation: writing.current,
           plan: data.plan,
           revision: data.revision,
           ...change,
@@ -307,7 +340,7 @@ function Panel({
         </p>
       )}
       {data ? (
-        <Board data={data} submit={submit} />
+        <Board caption={caption} data={data} submit={submit} />
       ) : (
         <p role="status">正在核對安排…</p>
       )}
@@ -316,7 +349,15 @@ function Panel({
 }
 
 type Submit = (change: Change) => Promise<void>
-function Board({ data, submit }: { data: GroupSnapshot; submit: Submit }) {
+function Board({
+  caption,
+  data,
+  submit,
+}: {
+  caption: string
+  data: GroupSnapshot
+  submit: Submit
+}) {
   const [selected, select] = useState<string[]>([])
   const [destination, target] = useState('')
   const { scope, groups, people, mode } = data
@@ -340,8 +381,13 @@ function Board({ data, submit }: { data: GroupSnapshot; submit: Submit }) {
     label: label(g),
     isDisabled: remaining(g) < chosen.length,
   }))
+  const unassigned = '__unassigned__'
+  if (from !== null)
+    options.push({ id: unassigned, label: '尚未分配', isDisabled: false })
+  const release = from !== null && destination === unassigned
   const to = choices.find((g) => g.id === destination)
-  const ready = !!to && chosen.length > 0 && remaining(to) >= chosen.length
+  const ready =
+    chosen.length > 0 && (release || (!!to && remaining(to) >= chosen.length))
   function toggle(id: string) {
     const ids = selected.includes(id)
       ? selected.filter((k) => k !== id)
@@ -356,7 +402,7 @@ function Board({ data, submit }: { data: GroupSnapshot; submit: Submit }) {
   return (
     <div className="group-board">
       <AdminSectionCard
-        title={name(scope) + '・' + people.length + ' 人'}
+        title={caption + '・' + people.length + ' 人'}
         description={
           mode === 'assign'
             ? '先選同一組的人，再核對目的地。儲存草稿後須另外公布。'
@@ -417,7 +463,8 @@ function Board({ data, submit }: { data: GroupSnapshot; submit: Submit }) {
               {(close) => (
                 <div className="group-confirm">
                   <p>
-                    {name(scope)}・{groupName(from)} → {to?.name}
+                    {caption}・{groupName(from)} →{' '}
+                    {release ? '尚未分配' : to?.name}
                   </p>
                   <p>{chosen.map((p) => p.label).join('、')}</p>
                   <p>只更新這項安排的草稿，不影響其他項目。</p>
@@ -432,7 +479,7 @@ function Board({ data, submit }: { data: GroupSnapshot; submit: Submit }) {
                         void submit({
                           action: 'move',
                           from,
-                          to: destination,
+                          to: release ? null : destination,
                           people: selected,
                         })
                       }
@@ -454,23 +501,24 @@ function Board({ data, submit }: { data: GroupSnapshot; submit: Submit }) {
         >
           <div className="group-tools">
             <StatusBadge>
-              {g.published ? '會員可見・' + g.published : '尚未公布'}
+              {g.published !== null ? '已公布' : '尚未公布'}
             </StatusBadge>
+            {g.published && <span>會員可見・{g.published}</span>}
             {mode === 'assign' && g.publish && (
               <Announce
                 action="publish"
                 group={g}
                 proof={g.publish}
-                scope={scope}
+                caption={caption}
                 submit={submit}
               />
             )}
-            {mode !== 'view' && g.withdraw && g.published && (
+            {mode !== 'view' && g.withdraw && g.published !== null && (
               <Announce
                 action="withdraw"
                 group={g}
                 proof={g.withdraw}
-                scope={scope}
+                caption={caption}
                 submit={submit}
               />
             )}
@@ -482,13 +530,13 @@ function Board({ data, submit }: { data: GroupSnapshot; submit: Submit }) {
 }
 function Announce({
   action,
-  scope,
+  caption,
   proof,
   group,
   submit,
 }: {
   action: 'publish' | 'withdraw'
-  scope: string
+  caption: string
   proof: Audience
   group: Group
   submit: Submit
@@ -497,14 +545,17 @@ function Announce({
   return (
     <AlertDialog
       trigger={<Button variant="secondary">{verb + group.name}</Button>}
-      title={verb + name(scope) + '・' + group.name}
+      title={verb + caption + '・' + group.name}
       description={
-        (action === 'withdraw' ? group.published : group.details) +
-        '。確認後立即' +
-        verb +
-        '，影響 ' +
-        proof.count +
-        ' 位收件人，不會自動發送通知。'
+        <span className="group-announcement">
+          {((action === 'withdraw' ? group.published : group.details) ||
+            group.name) +
+            '。確認後立即' +
+            verb +
+            '，影響 ' +
+            proof.count +
+            ' 位收件人，不會自動發送通知。'}
+        </span>
       }
       confirmLabel={'確認' + verb}
       cancelLabel="取消"
