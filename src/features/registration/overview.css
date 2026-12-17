@@ -1,0 +1,42 @@
+.registration-overview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.registration-overview nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--admin-border);
+}
+.registration-overview nav a,
+.registration-overview summary {
+  padding: 10px 16px;
+  min-height: 44px;
+  color: var(--color-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.registration-overview nav a[aria-current] {
+  border-bottom: 3px solid var(--color-primary);
+  color: var(--admin-primary-text);
+}
+.registration-tasks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 12px;
+}
+.registration-overview .admin-stat-card__meta {
+  min-width: 0;
+}
+.registration-overview .admin-stat-card__count {
+  max-width: 7ch;
+}
+@media (max-width: 640px) {
+  .registration-overview .admin-stat-card__link {
+    padding: 12px;
+    gap: 8px;
+  }
+  .registration-overview nav a {
+    padding-inline: 10px;
+  }
+}
