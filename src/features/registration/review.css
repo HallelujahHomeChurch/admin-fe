@@ -1,0 +1,15 @@
+.registration-review {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+.registration-review-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-block-start: 16px;
+}
+.registration-review button {
+  min-block-size: 44px;
+  white-space: normal;
+  max-inline-size: 100%;
+}
