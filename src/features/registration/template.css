@@ -1,0 +1,41 @@
+.registration-template {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+.registration-template fieldset {
+  display: grid;
+  gap: 4px;
+  border: 0;
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+}
+.registration-template :is(label, summary, button) {
+  min-block-size: 44px;
+  white-space: normal;
+  cursor: pointer;
+}
+.registration-template label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.registration-template summary {
+  padding-block: 12px;
+  color: var(--admin-primary-text);
+}
+.registration-template input {
+  flex-shrink: 0;
+  inline-size: 18px;
+  block-size: 18px;
+}
+.registration-template button {
+  justify-self: start;
+}
+.registration-template legend {
+  font-weight: 600;
+  margin-block-end: 8px;
+}
+.registration-template li {
+  padding-block: 4px;
+}
