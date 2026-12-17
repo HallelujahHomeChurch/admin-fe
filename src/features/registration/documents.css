@@ -1,0 +1,22 @@
+.registration-documents :is(.list-toolbar, .toolbar-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.registration-documents :is(.toolbar-left, .toolbar-actions) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.registration-documents :is(th, td, p, button),
+.registration-ticket-review {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.registration-documents .data-table {
+  min-width: 100%;
+}
+.registration-documents button,
+.hhc-dialog:has(.registration-ticket-review) button {
+  min-block-size: 44px;
+  white-space: normal;
+}
