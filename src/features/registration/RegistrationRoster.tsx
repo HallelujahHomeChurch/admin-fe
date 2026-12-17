@@ -67,8 +67,10 @@ type Props = Scope & {
   read: boolean
   finance: boolean
   notify: boolean
-  template: Template
+  template?: Template
   source: RosterSource
+  personLabel?: '姓名' | '報名識別碼'
+  onBack?: () => void
   payments?: PaymentSource
 }
 const channels = { email: '電子郵件', push: '網頁推播', inbox: '站內通知' }
@@ -94,6 +96,8 @@ export function RegistrationRoster(props: Props) {
   )
 }
 function Roster({
+  personLabel = '姓名',
+  onBack,
   payments,
   source,
   title,
@@ -237,6 +241,7 @@ function Roster({
     if (
       !finance ||
       !notify ||
+      !template ||
       !result?.total ||
       !result.selection ||
       (stage !== 'list' && stage !== 'retryPreview') ||
@@ -297,6 +302,7 @@ function Roster({
     if (
       !pending ||
       !notify ||
+      !template ||
       work.current ||
       (stage !== 'review' && stage !== 'unknown')
     )
@@ -350,7 +356,7 @@ function Roster({
         <Button onPress={reload}>重新查詢名冊</Button>
       </section>
     )
-  if (pending) {
+  if (pending && template) {
     const { review } = pending
     return (
       <section className="registration-roster page-stack">
@@ -363,7 +369,7 @@ function Roster({
             !review.recipients.length
               ? '預覽已到期，已隱藏收件人。'
               : (filters.search.trim()
-                  ? '姓名包含「' + filters.search.trim() + '」，'
+                  ? personLabel + '包含「' + filters.search.trim() + '」，'
                   : '') +
                 '未繳清名單共 ' +
                 result?.total +
@@ -419,6 +425,7 @@ function Roster({
     <AdminListPageLayout
       className="registration-roster"
       title="報名名冊"
+      headerActions={onBack && <Button variant="ghost" onPress={onBack}>返回活動總覽</Button>}
       description={title}
       countLabel={result ? result.total + ' 人' : undefined}
       toolbarLeft={
@@ -427,8 +434,8 @@ function Roster({
             value={filters.search}
             onChange={(search) => update({ ...filters, search, page: 1 })}
           >
-            <Label>搜尋姓名</Label>
-            <Input autoComplete="off" />
+            <Label>搜尋{personLabel}</Label>
+            <Input autoComplete="off" maxLength={100} />
           </TextField>
           {finance && (
             <label>
@@ -452,7 +459,7 @@ function Roster({
         </>
       }
       toolbarActions={
-        finance && notify && filters.status === 'outstanding' ? (
+        finance && notify && template && filters.status === 'outstanding' ? (
           <div ref={toolbar}>
             <Button
               isDisabled={
@@ -515,7 +522,7 @@ function Roster({
           >
             <thead>
               <tr>
-                <th scope="col">姓名</th>
+                <th scope="col">{personLabel}</th>
                 {finance && <th scope="col">未收餘額</th>}
                 {finance && payments && <th scope="col">收款</th>}
               </tr>

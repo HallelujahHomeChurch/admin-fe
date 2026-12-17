@@ -126,3 +126,18 @@ describe('canonical Admin access control', () => {
    expect(hasCapability(profile(['*']), routeCapabilities['/line-harness'])).toBe(false)
    expect(hasCapability({ ...profile(['*']), roles: ['admin'], is_active: true, is_email_verified: true }, routeCapabilities['/line-harness'])).toBe(true)
  })
+
+it('opens registrations independently of meeting or reservation access', () => {
+  const manager = profile(['operations:registrations:manage'])
+  const unavailable = { status: 'unavailable' } as const
+  expect(hasConsoleAccess(manager, unavailable)).toBe(true)
+  expect(firstAuthorizedAdminRoute(manager, unavailable)).toBe('/operations/registrations')
+  expect(hasCapability(profile(), routeCapabilities['/operations/registrations'], scoped('meeting_manager'))).toBe(false)
+})
+
+it('requires an explicit registration grant even on wildcard accounts', () => {
+  const capability = routeCapabilities['/operations/registrations']
+  expect(hasCapability(profile(['*']), capability)).toBe(false)
+  expect(hasPermission(profile(['*']), capability)).toBe(false)
+  expect(hasCapability(profile(['*', 'operations:registrations:manage']), capability)).toBe(true)
+})

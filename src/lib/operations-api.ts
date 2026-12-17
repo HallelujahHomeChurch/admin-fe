@@ -90,6 +90,10 @@ export function operationFailure(error: unknown): 'stale' | 'conflict' | 'failed
 export class OperationsApi {
   private readonly client: OperationsClient
 
+  get registrations(): Pick<OperationsClient, 'queryRegistrationEvents' | 'queryRegistrationRoster' | 'changeRegistrationEvent' | 'recordRegistrationCheckIn'> {
+    return this.client
+  }
+
   constructor(client: OperationsClient) { this.client = client }
 
   getOperationOptions(domain: 'meetings' | 'resources' | 'reservations', signal?: AbortSignal) {

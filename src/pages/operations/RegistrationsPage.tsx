@@ -1,0 +1,171 @@
+import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { useAuth } from '../../auth/auth-context'
+import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
+import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
+import { RegistrationRoster, type RosterSource } from '../../features/registration/RegistrationRoster'
+import { readPass } from '../../features/registration/readPass'
+import { hasCapability, routeCapabilities } from '../../lib/access-control'
+import type { OperationsApi } from '../../lib/operations-api'
+import { eventTitle, taipei } from './registration-time'
+import { RegistrationSettings, type NewEventDraft } from './RegistrationSettings'
+
+type Client = OperationsApi['registrations']
+type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
+type Tab = '報名名冊' | '現場報到' | '活動設定'
+const permission = routeCapabilities['/operations/registrations']
+const pageSize = 10
+
+export function RegistrationsPage() {
+  const { operationsApi, profile, status, authorizationStatus, refreshProfile } = useAuth()
+  if (!profile || status !== 'authenticated' || authorizationStatus !== 'available' || !hasCapability(profile, permission))
+    return <p role="alert">請重新確認報名管理權限。</p>
+  if (!('registrations' in operationsApi)) return <p role="alert">此環境未啟用報名管理。</p>
+  return <RegistrationSession key={JSON.stringify([profile.id, profile.permissions?.toSorted(), profile.roles?.toSorted()])}
+    id={profile.id} refresh={refreshProfile} client={operationsApi.registrations} />
+}
+
+type Session = { id: string; client: Client; refresh: ReturnType<typeof useAuth>['refreshProfile'] }
+
+function RegistrationSession(props: Session) {
+  // Retain only unsubmitted new-event fields while suspended. Never retain a
+  // roster, recipient, pass or command across the permission refresh.
+  const [draft, setDraft] = useState<NewEventDraft>()
+  const [revision, setRevision] = useState(0)
+  const [hidden, setHidden] = useState(document.hidden)
+  const [page, setPage] = useState(1)
+  useLayoutEffect(() => {
+    function suspend() { setHidden(true) }
+    function resume() {
+      setHidden(document.hidden)
+      setRevision(value => value + 1)
+    }
+    window.addEventListener('pagehide', suspend)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.removeEventListener('pagehide', suspend)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [])
+  if (hidden) return null
+  return <Workspace {...props} key={page + '-' + revision} page={page}
+    draft={draft} saveDraft={setDraft} go={setPage}
+    reload={() => { setDraft(undefined); setRevision(value => value + 1) }} />
+}
+
+function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: Session & {
+  draft?: NewEventDraft
+  saveDraft: (draft?: NewEventDraft) => void
+  page: number
+  go: (page: number) => void
+  reload: () => void
+}) {
+  const [data, setData] = useState<Events>()
+  const [error, setError] = useState('')
+  const [selection, select] = useState<{event: Events['rows'][number]; tab: Tab}>()
+  const [creating, setCreating] = useState(!!draft)
+  const [session] = useState(() => crypto.randomUUID())
+  function invalidate(reason: unknown) {
+    const status = reason instanceof OperationsApiError ? reason.status : 0
+    if (status === 401 || status === 403) setError('身分或權限已變更，請重新確認報名管理權限。')
+    else if (status === 409 || status === 410) setError('活動已更新或封存，請重新載入後核對。')
+    else if (status === 503 || status === 404) setError('報名服務尚未啟用或暫時無法使用。')
+    else return false
+    return true
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load() {
+      const current = await refresh()
+      if (signal.aborted) return
+      if (current.id !== id || !hasCapability(current, permission)) {
+        setError('身分或權限已變更，請重新登入。')
+        return
+      }
+      const result = await client.queryRegistrationEvents({ page, pageSize }, signal)
+      if (signal.aborted) return
+      if (!result.rows.length && page > 1) go(1)
+      else setData(result)
+    }
+    load().catch(reason => {
+      if (!signal.aborted && !invalidate(reason)) setError('無法確認身分或取得活動，請稍後再試。')
+    })
+    return () => controller.abort()
+  }, [client, refresh, page, id, go])
+
+  if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
+  if (!data) return <p role="status">正在核對權限與活動…</p>
+
+  async function guarded<T>(request: Promise<T>, signal: AbortSignal) {
+    try { return await request }
+    catch (reason) {
+      if (!signal.aborted) invalidate(reason)
+      throw reason
+    }
+  }
+  if (creating || selection?.tab === '活動設定') return <RegistrationSettings client={client}
+    data={data} draft={draft} saveDraft={saveDraft} event={selection?.event} reload={reload} invalidate={invalidate} />
+  if (selection) {
+    const { event, tab } = selection
+    const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event) }
+    function query(search: string, page: number, pageSize: number, signal: AbortSignal) {
+      return guarded(client.queryRegistrationRoster(event.eventId, {
+        eventVersion: event.eventVersion, contextVersion: crypto.randomUUID(), status: 'all', search, page, pageSize,
+      }, signal), signal)
+    }
+    const roster: RosterSource = {
+      async query(input, signal) {
+        const { rows, total } = await query(input.search, input.page, input.pageSize, signal)
+        return { total, rows: rows.map(({ id, label }) => ({ id, label, balance: null })) }
+      },
+      async preview() { return 'forbidden' },
+      async confirm() { return 'forbidden' },
+    }
+    const desk: CheckInSource = {
+      scan: readPass,
+      async find({ search }, signal) {
+        const { rows, total } = await query(search, 1, 100, signal)
+        if (rows.length !== total) return 'incomplete'
+        return rows.map(({ id, label }) => ({ id, label }))
+      },
+      arrive(input, signal) {
+        const target = 'code' in input ? { code: input.code } : { personId: input.personId }
+        return guarded(client.recordRegistrationCheckIn(event.eventId, {
+          eventVersion: event.eventVersion, ...target,
+        }, signal), signal)
+      },
+    }
+    if (tab === '報名名冊')
+      return <RegistrationRoster {...scope} personLabel="報名識別碼" onBack={reload} read finance={false} notify={false} source={roster} />
+    return <>
+      <Button variant="ghost" onPress={reload}>返回活動總覽</Button>
+      <RegistrationCheckIn {...scope} personLabel="報名識別碼" allowed sessionVersion={session} source={desk} />
+    </>
+  }
+  return <section className="page-stack registration-roster">
+    <AdminPageHeader title="活動報名" countLabel={data.total + ' 場'}
+      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。審核、收款及通知尚未開通。"
+      actions={data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
+    {!data.intakeEnabled && <p role="status">系統尚未開放收件。</p>}
+    {data.maxRetentionDays === 0 && <p>保存期限尚未核准，目前無法建立活動。</p>}
+    {!data.total && <p>尚無報名活動。</p>}
+    {data.rows.map(event => {
+      const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '現場報到', '活動設定']
+      return <AdminSectionCard key={event.eventId} title={eventTitle(event)}
+        description={'活動代碼 ' + event.eventId}>
+        <p>{event.archived ? '已封存' : event.published ? '已發布' : '未發布'} · {data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now() ? '收件中' : '未收件'} · {event.capacity ? '名額 ' + event.capacity + ' 人' : '不限名額'}</p>
+        <p>預定封存 {taipei(event.archiveAt)}</p>
+        <p>預定清除 {taipei(event.purgeAt)}</p>
+        <div className="toolbar-actions">{tabs.map(tab =>
+          <Button key={tab} variant="secondary" onPress={() => select({ event, tab })}>{tab}</Button>
+        )}</div>
+      </AdminSectionCard>
+    })}
+    {data.total > pageSize && <PaginationBar page={page} totalPages={Math.ceil(data.total / pageSize)}
+      labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={go} countLabel={data.total + ' 場'} />}
+  </section>
+}
