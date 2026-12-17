@@ -32,6 +32,7 @@ export type NativeState = {
   version: string
   page: 'dash' | 'people'
   allowed: boolean
+  permissions: readonly string[]
   archived: boolean
   dirty: boolean
   filtered: boolean
@@ -43,6 +44,12 @@ function parse(value: unknown) {
     !value ||
     typeof value !== 'object' ||
     Reflect.ownKeys(value).length !== 4
+  )
+    return
+  if (
+    !['v', 'action', 'key', 'scope'].every((field) =>
+      Object.hasOwn(value, field),
+    )
   )
     return
   const { v, action, key, scope } = value as Record<string, unknown>
@@ -57,6 +64,7 @@ function parse(value: unknown) {
   const name = [action, key, scope].join('/')
   if (!Object.hasOwn(destinations, name)) return
   return {
+    name,
     action,
     key,
     scope,
@@ -99,6 +107,12 @@ export function nativeSession(read: () => NativeState | null) {
       return reply('forbidden')
     if (!contextVersion || state.version !== contextVersion)
       return reply('stale')
+    if (!state.permissions.includes(intent.name)) return reply('forbidden')
+    if (
+      key === 'audience' &&
+      !state.permissions.includes('notice_draft/outstanding/current')
+    )
+      return reply('forbidden')
     if (open && state.dirty) return reply('unavailable')
     const current = scope === 'current' || key === 'audience'
     if (current && (state.page !== 'people' || !state.filtered))

@@ -6,6 +6,9 @@ const state = (): NativeState => ({
   version: 'current',
   page: 'people',
   allowed: true,
+  permissions: cases.map(({ expect: i }) =>
+    [i.action, i.key, i.scope].join('/'),
+  ),
   archived: false,
   dirty: false,
   filtered: false,
@@ -87,4 +90,20 @@ it('rechecks role, direction, dirty edits, expiry and unsupported input before n
   data.archived = false
   data.allowed = false
   expect((await onOpen(intent, 'changed')).status).toBe('forbidden')
+})
+
+it('limits both query and return to permitted page actions, including notice drafts', async () => {
+  const data = state()
+  data.permissions = ['guide/check_in/event']
+  const session = nativeSession(() => data)
+  for (const call of [session.onOpen, session.onRequest]) {
+    expect((await call(cases[13].expect, 'current')).status).toBe('ok')
+    for (const i of [0, 3, 7])
+      expect((await call(cases[i].expect, 'current')).status).toBe('forbidden')
+  }
+  data.permissions = ['summary/outstanding/event']
+  data.filtered = true
+  expect((await session.onRequest(cases[8].expect, 'current')).status).toBe(
+    'forbidden',
+  )
 })
