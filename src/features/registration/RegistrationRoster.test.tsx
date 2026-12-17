@@ -251,3 +251,47 @@ it('keeps focus in search when a page request is superseded', async () => {
   expect(query.mock.lastCall?.[0].page).toBe(1)
   expect(screen.getByLabelText('搜尋姓名')).toHaveFocus()
 })
+
+it('refreshes the selected page after collection and never offers settled or read-only rows', async () => {
+  const { props, query } = fixture()
+  const payments = {
+    lookup: vi.fn(
+      async (scope: { person: string; event: string; version: string }) => ({
+        ...scope,
+        currency: 'TWD' as const,
+        ledger: 'l1',
+        items: [
+          {
+            person: scope.person,
+            label: '合成甲',
+            item: 'fee',
+            title: '報名費',
+            due: 3000,
+          },
+        ],
+      }),
+    ),
+    post: vi.fn(async () => 'recorded' as const),
+  }
+  const user = userEvent.setup()
+  const v = render(
+    <RegistrationRoster {...props} payments={payments} finance={false} />,
+  )
+  await screen.findByText('合成甲')
+  expect(screen.queryByRole('button', { name: /收款/ })).toBeNull()
+  expect(payments.lookup).not.toHaveBeenCalled()
+  v.rerender(<RegistrationRoster {...props} payments={payments} />)
+  await user.click(await screen.findByRole('button', { name: '為合成甲收款' }))
+  await user.click(await screen.findByRole('button', { name: '核對款項' }))
+  query.mockResolvedValueOnce({
+    total: 1,
+    selection: 's3',
+    rows: [{ id: '1', label: '合成甲', balance: 0 }],
+  })
+  await user.click(screen.getByRole('button', { name: '確認入帳' }))
+  await screen.findByText(/收款已入帳/)
+  await screen.findByRole('cell', { name: '已繳清' })
+  expect(screen.queryByRole('button', { name: /收款/ })).toBeNull()
+  expect(payments.post).toHaveBeenCalledTimes(1)
+  expect(query).toHaveBeenCalledTimes(3)
+})

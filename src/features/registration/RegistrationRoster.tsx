@@ -1,4 +1,5 @@
 import './registration.css'
+import { RegistrationPayment, type PaymentSource } from './RegistrationPayment'
 import {
   Button,
   DataTableFrame,
@@ -68,6 +69,7 @@ type Props = Scope & {
   notify: boolean
   template: Template
   source: RosterSource
+  payments?: PaymentSource
 }
 const channels = { email: '電子郵件', push: '網頁推播', inbox: '站內通知' }
 const pageSize = 10
@@ -83,6 +85,7 @@ export function RegistrationRoster(props: Props) {
         props.event,
         props.version,
         props.finance,
+        Boolean(props.payments),
         props.notify,
         props.template,
       ])}
@@ -91,6 +94,7 @@ export function RegistrationRoster(props: Props) {
   )
 }
 function Roster({
+  payments,
   source,
   title,
   event,
@@ -104,6 +108,7 @@ function Roster({
     page: 1,
     status: finance ? 'outstanding' : 'all',
   })
+  const [receipt, setReceipt] = useState('')
   const [retry, setRetry] = useState(0)
   const [result, setResult] = useState<Page | null>(null)
   const [stage, setStage] = useState<
@@ -135,6 +140,7 @@ function Roster({
       source.query(input, signal),
   )
   const update = (next: Filters, focusPage = false) => {
+    setReceipt('')
     pageFocus.current = focusPage
     returning.current = false
     previewDraft.current = null
@@ -483,6 +489,7 @@ function Roster({
         ) : null
       }
     >
+      {receipt && <p role="status">{receipt}</p>}
       {result ? (
         <DataTableFrame
           className="cms-list-frame"
@@ -510,6 +517,7 @@ function Roster({
               <tr>
                 <th scope="col">姓名</th>
                 {finance && <th scope="col">未收餘額</th>}
+                {finance && payments && <th scope="col">收款</th>}
               </tr>
             </thead>
             <tbody>
@@ -523,6 +531,30 @@ function Roster({
                         : row.balance === 0
                           ? '已繳清'
                           : 'NT$ ' + row.balance.toLocaleString('zh-TW')}
+                    </td>
+                  )}
+                  {finance && payments && (
+                    <td>
+                      {stage === 'list' &&
+                        row.balance !== null &&
+                        row.balance > 0 && (
+                          <RegistrationPayment
+                            event={event}
+                            version={version}
+                            person={row.id}
+                            name={row.label}
+                            balance={row.balance}
+                            source={payments}
+                            done={(outcome) => {
+                              update({ ...filters }, true)
+                              setReceipt(
+                                outcome === 'recorded'
+                                  ? '收款已入帳。'
+                                  : '請核對最新帳目，再決定是否收款。',
+                              )
+                            }}
+                          />
+                        )}
                     </td>
                   )}
                 </tr>
