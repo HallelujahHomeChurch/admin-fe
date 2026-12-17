@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Field, StatusBadge } from '@hallelujahhomechurch/ui'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { generatePath, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../auth/auth-context'
 import { hasConsoleAccess, hasPermission } from '../../../lib/access-control'
 import { AssistantShell } from '../StaffAssistant'
 import styles from '../assistant.module.css'
 import { areas, available, currentTopic, type Topic } from './catalog'
 import { confirmedOption, resolve } from './resolve'
+import { useLineHarnessApi } from '../../../lib/use-line-harness-api'
+import { AgentPanel } from './agent/AgentPanel'
+import { canUse } from './agent/core'
+import { plan, registry, selectSuggestion } from './agent/planner'
+import type { Context, Tool } from './agent/types'
 import { tasksFor, source, type Task } from './tools'
 
 type Props = { correction: boolean; sandbox: boolean; remote: boolean }
@@ -37,6 +42,7 @@ export function ConsoleAssistant({ correction, sandbox, remote }: Props) {
     location.key,
     profile.id,
     profile.roles,
+    profile.is_email_verified,
     profile.permissions,
     operationsAccess?.status === 'available' ? operationsAccess.snapshot.version : operationsAccess?.status,
     visible,
@@ -63,6 +69,9 @@ interface Result {
   open?: Task
   steps?: string[]
   choices?: Task[]
+  tools?: Tool[]
+  bookingKind?: Context['bookingKind']
+  initial?: string
 }
 const groups: [string, Topic[]][] = [
   [
@@ -87,6 +96,10 @@ export function ConsolePanel({
   close: () => void
 }) {
   const clients = useAuth()
+  const line = useLineHarnessApi()
+  const ctx = { ...clients, line }
+  const tools = registry.filter((t) => visible.includes(t.topic) && canUse(ctx, t))
+  const [active, setActive] = useState<{ tool: Tool; bookingKind?: Context['bookingKind']; initial?: string }>()
   const navigate = useNavigate()
   const tasks = tasksFor(visible)
   const [input, setInput] = useState('')
@@ -99,6 +112,7 @@ export function ConsolePanel({
   const start = useRef<HTMLHeadingElement>(null)
   const reset = () => {
     setResult(undefined)
+    setActive(undefined)
     setSubject(undefined)
     setInput('')
     until.current = 0
@@ -114,7 +128,7 @@ export function ConsolePanel({
       return
     }
     status.current?.focus()
-    if (!result.open && !result.choices?.length) return
+    if (!result.open && !result.choices?.length && !result.tools?.length) return
     const timer = window.setTimeout(expire, Math.max(0, until.current - Date.now()))
     return () => window.clearTimeout(timer)
   }, [result, busy])
@@ -174,6 +188,7 @@ export function ConsolePanel({
         title: areas[task.topic].label,
         steps: areas[task.topic].steps,
         open: task,
+        tools: tools.filter((t) => t.topic === task.topic),
         choices: tasks.filter((t) => t.topic === task.topic && t.read),
       })
       return
@@ -191,6 +206,28 @@ export function ConsolePanel({
 
   function ask() {
     if (pending.current) return
+    const operation = plan(input, tools, focus)
+    if (operation) {
+      setInput('')
+      setSubject(operation.topic)
+      until.current = Date.now() + 120000
+      const bookingKind: Context['bookingKind'] = operation.codes.includes('venue')
+        ? 'venue'
+        : operation.codes.includes('vehicle')
+          ? 'vehicle'
+          : undefined
+      const manual = { bookingKind, title: '選擇要處理的工作', tools: operation.tools, initial: operation.initial }
+      if (!suggest) return setResult(manual)
+      void run(
+        '正在比對操作…',
+        async (signalForPlan) => {
+          const matches = selectSuggestion(operation, await suggest(operation.codes, signalForPlan))
+          return matches ? { ...manual, title: '請核對要執行的工作', tools: matches } : manual
+        },
+        manual,
+      )
+      return
+    }
     const proposal = resolve(input, tasks, focus)
     setInput('')
     setSubject(proposal.topic)
@@ -220,6 +257,32 @@ export function ConsolePanel({
     navigate(task.path)
   }
 
+  if (active && tools.includes(active.tool)) {
+    return (
+      <AgentPanel
+        ctx={{ ...ctx, bookingKind: active.bookingKind }}
+        tool={active.tool}
+        initial={active.initial}
+        cancel={reset}
+        openNative={(user) => {
+          if (!tools.includes(active.tool)) return reset()
+          const path =
+            active.tool.topic === 'users' && user && /^[a-zA-Z0-9_-]{1,80}$/.test(user)
+              ? generatePath('/users/:userId', { userId: user })
+              : areas[active.tool.topic].path
+          close()
+          navigate(path)
+        }}
+      />
+    )
+  }
+  function begin(tool: Tool) {
+    if (pending.current || !tools.includes(tool)) return
+    if (result && Date.now() >= until.current) return expire()
+    setActive({ tool, bookingKind: result?.bookingKind, initial: result?.initial })
+    setResult(undefined)
+    setInput('')
+  }
   return (
     <div className={styles.panel}>
       <p className={styles.meta}>{current ? areas[current].label : '後台工作'} · 僅顯示可用功能</p>
@@ -255,8 +318,32 @@ export function ConsolePanel({
               {t.label}
             </Button>
           ))}
+          {result?.tools?.map((tool) => (
+            <Button key={tool.id} variant="secondary" onPress={() => begin(tool)}>
+              {tool.label}
+            </Button>
+          ))}
           {result?.open && (
             <Button onPress={() => open(result.open!.id)}>前往{areas[result.open.topic].label}</Button>
+          )}
+          {!result && tools.length > 0 && (
+            <details>
+              <summary>交辦工作（{tools.length}）</summary>
+              <p className={styles.meta}>先選工作、填寫資料，再核對影響。只有按下確認才會送出變更。</p>
+              {groups.map(([group, topics]) => {
+                const actions = tools.filter((t) => topics.includes(t.topic))
+                return actions.length ? (
+                  <section key={group}>
+                    <h3>{group}</h3>
+                    {actions.map((t) => (
+                      <Button variant="outline" key={t.id} onPress={() => begin(t)}>
+                        {t.label}
+                      </Button>
+                    ))}
+                  </section>
+                ) : null
+              })}
+            </details>
           )}
           <form
             onSubmit={(e) => {
@@ -267,9 +354,11 @@ export function ConsolePanel({
             <Field
               label={subject ? '繼續詢問 · ' + areas[subject].label : '輸入問題'}
               description={
-                suggest
-                  ? '請勿輸入個資。AI 只收到工作主題與用途代碼。'
-                  : '請勿輸入個資。可查詢統計或詢問操作步驟。'
+                tools.length
+                  ? '例如「新增消息草稿」或「核准預約」。請勿輸入個資，AI 只會收到工作代碼。'
+                  : suggest
+                    ? '請勿輸入個資。AI 只收到工作主題與用途代碼。'
+                    : '請勿輸入個資。可查詢統計或詢問操作步驟。'
               }
               maxLength={100}
               autoComplete="off"

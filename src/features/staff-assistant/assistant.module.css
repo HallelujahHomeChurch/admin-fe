@@ -106,3 +106,20 @@
     overflow: hidden;
   }
 }
+.textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-block: 0.375rem;
+  padding: 0.75rem;
+  color: inherit;
+  background: var(--admin-surface-well);
+  border: 1px solid var(--admin-control-border);
+  border-radius: var(--admin-radius-md);
+  font: inherit;
+  resize: vertical;
+}
+.summary {
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}

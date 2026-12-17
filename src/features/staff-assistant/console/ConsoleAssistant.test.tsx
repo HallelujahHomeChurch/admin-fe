@@ -228,3 +228,48 @@ it('rejects suggestions that silently change an explicit filter', () => {
     expect(confirmedOption({ version: 1, task: right }, proposal)?.id).toBe(right)
   }
 })
+
+it('executes an authorized role draft only after preview and explicit confirmation', async () => {
+  const { state, cmsApi, profile } = auth(['cms:staff-assistant:use', 'rbac:read', 'rbac:manage'])
+  state.getAccessToken = () => 'fixture'
+  vi.spyOn(state.api, 'me').mockResolvedValue(profile)
+  const create = vi.spyOn(state.api, 'createRole').mockResolvedValue({ id: 'role', name: '週日同工' })
+  cmsApi.suggestConsoleTask.mockResolvedValue({ version: 1, task: 'roles.op_create' })
+  render(app())
+  click('助理')
+  ask('請新增角色「週日同工」')
+  await screen.findByRole('button', { name: '新增角色' })
+  expect(cmsApi.suggestConsoleTask).toHaveBeenCalledWith(['agent', 'roles', 'op_create'], expect.any(AbortSignal))
+  click('新增角色')
+  await screen.findByDisplayValue('週日同工')
+  click('預覽變更')
+  await screen.findByText('初始權限 · 無')
+  expect(create).not.toHaveBeenCalled()
+  click('確認新增角色')
+  await screen.findByText(/已新增角色/)
+  expect(create).toHaveBeenCalledExactlyOnceWith({ name: '週日同工' })
+})
+it('hands off unversioned status changes to the verified native user detail page', async () => {
+  const { state, profile } = auth(['cms:staff-assistant:use', 'users:read', 'users:manage'])
+  state.getAccessToken = () => 'fixture'
+  vi.spyOn(state.api, 'me').mockResolvedValue(profile)
+  const id = 'synthetic-two'
+  vi.spyOn(state.api, 'getUser').mockResolvedValue({
+    id,
+    is_active: true,
+    roles: [],
+    effective_permissions: [],
+  } as unknown as Awaited<ReturnType<typeof state.api.getUser>>)
+  const write = vi.spyOn(state.api, 'setUserStatus')
+  render(app())
+  click('助理')
+  ask('停用帳號')
+  await screen.findByRole('button', { name: '核對停用帳號條件' })
+  click('核對停用帳號條件')
+  fireEvent.change(await screen.findByRole('textbox', { name: '使用者 ID' }), { target: { value: id } })
+  click('查詢資料')
+  await screen.findByText(/目前尚未變更帳號/)
+  click('前往使用者詳情')
+  expect(screen.getByTestId('path')).toHaveTextContent('/users/' + id)
+  expect(write).not.toHaveBeenCalled()
+})

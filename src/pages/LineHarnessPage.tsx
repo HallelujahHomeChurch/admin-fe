@@ -564,6 +564,10 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     if (!preview) return
     const operation = { ...preview, attempted: true }
     try {
+      if (sessionStorage.getItem(recoveryKey) && readConfirmation(recoveryKey)?.id !== operation.id) {
+        setError(t.storageUnavailable)
+        return
+      }
       sessionStorage.setItem(recoveryKey, JSON.stringify(operation))
     } catch {
       setError(t.storageUnavailable)
