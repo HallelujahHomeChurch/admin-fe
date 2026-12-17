@@ -159,3 +159,30 @@ it('clears candidate names when the operator changes without an event change', a
   expect(screen.queryByText(/合成甲/)).toBeNull()
   expect((screen.getByLabelText('姓名') as HTMLInputElement).value).toBe('')
 })
+
+it.each(['forbidden', 'stale'] as const)(
+  'does not revive %s access on Suspense restoration',
+  async (status) => {
+    const { props, arrive, user } = fixture()
+    arrive.mockResolvedValueOnce(status)
+    const pending = new Promise<never>(() => {})
+    function Page({ away }: { away: boolean }) {
+      if (away) throw pending
+      return <RegistrationCheckIn {...props} />
+    }
+    function view(away: boolean) {
+      return (
+        <Suspense fallback={<p>請稍候</p>}>
+          <Page away={away} />
+        </Suspense>
+      )
+    }
+    const { rerender } = render(view(false))
+    await user.click(screen.getByRole('button', { name: '開啟相機' }))
+    await screen.findByText(/重新開啟活動/)
+    rerender(view(true))
+    rerender(view(false))
+    expect(screen.queryByRole('button', { name: '開啟相機' })).toBeNull()
+    expect(screen.queryByLabelText('姓名')).toBeNull()
+  },
+)

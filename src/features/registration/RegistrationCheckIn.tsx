@@ -59,7 +59,7 @@ function Desk({ event, version, title, source }: Props) {
     setPeople([])
     setMessage('')
     setError('')
-    setStage('idle')
+    setStage((current) => (current === 'blocked' ? 'blocked' : 'idle'))
   }
   // Suspense hides layout effects before passive cleanup. Cancel capture
   // at that boundary so an old pass cannot arrive on the previous event.
