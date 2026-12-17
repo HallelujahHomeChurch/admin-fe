@@ -13,7 +13,7 @@ type Scope = {
 type ReviewItem = Scope & {
   label: string
   people: number
-  regular: number
+  regular: number | null
   extra: number | null
 }
 const reasons = [
@@ -44,6 +44,7 @@ type Props = {
   contextVersion: string
   item: ReviewItem | null
   decide: Decide
+  refresh?: () => void
 }
 
 function seats(n: number) {
@@ -54,6 +55,7 @@ export function RegistrationReview({
   contextVersion,
   item,
   decide,
+  refresh,
 }: Props) {
   if (!allowed || !contextVersion)
     return <p role="alert">沒有審核報名申請的權限。</p>
@@ -77,40 +79,36 @@ export function RegistrationReview({
     !item.label.trim() ||
     !seats(people) ||
     people === 0 ||
-    !seats(regular) ||
+    (regular !== null && !seats(regular)) ||
     (extra !== null && !seats(extra))
   )
     return <p role="alert">申請資料不完整，請重新查詢。</p>
   return (
     <Review
-      key={JSON.stringify([
-        contextVersion,
-        event,
-        version,
-        entry,
-        revision,
-        capacityVersion,
-        people,
-        regular,
-        extra,
-        item.label,
-      ])}
+      key={JSON.stringify([contextVersion, event, entry])}
       item={item}
       decide={decide}
+      refresh={refresh}
       contextVersion={contextVersion}
     />
   )
 }
 
 function Review({
-  item,
+  item: latest,
+  refresh,
   decide,
   contextVersion,
 }: {
   item: ReviewItem
   decide: Decide
+  refresh?: () => void
   contextVersion: string
 }) {
+  // Pin the impact and reason to this entry until the original operation
+  // has a definitive receipt. Refreshing the queue cannot reset an unknown result.
+  const [snapshot, pin] = useState<ReviewItem>()
+  const item = snapshot ?? latest
   const {
     event,
     version,
@@ -121,7 +119,15 @@ function Review({
     regular,
     extra,
   } = item
-  const normal = Math.min(people, regular)
+  const changed =
+    latest.version !== version ||
+    latest.revision !== revision ||
+    latest.capacityVersion !== capacityVersion ||
+    latest.people !== people ||
+    latest.regular !== regular ||
+    latest.extra !== extra ||
+    latest.label !== item.label
+  const normal = regular === null ? people : Math.min(people, regular)
   const additional = people - normal
   const short = extra === null ? 0 : Math.max(0, additional - extra)
   const [reason, setReason] = useState<Reason>()
@@ -136,13 +142,14 @@ function Review({
   useLayoutEffect(() => {
     if (!initial.current) focus.current?.focus()
     initial.current = false
-  }, [phase])
+  }, [phase, changed])
   const positive = reason === 'confirmed' || reason === 'organized'
   const negative =
     reason === 'ineligible' || (reason === 'capacity' && short > 0)
   function check(action: Action) {
     if (!reason || (action === 'approve' ? !positive || short > 0 : !negative))
       return
+    pin({ ...latest })
     setCommand({
       event,
       version,
@@ -157,7 +164,7 @@ function Review({
     show('check')
   }
   async function record() {
-    if (!command || pending.current) return
+    if (!command || pending.current || (phase === 'check' && changed)) return
     const c = new AbortController()
     pending.current = c
     show('busy')
@@ -180,7 +187,9 @@ function Review({
         result.action === command.action
       )
         show('done')
-      else show(result.status === 'forbidden' ? 'forbidden' : 'stale')
+      else if (result.status === 'forbidden' || result.status === 'stale')
+        show(result.status)
+      else show('unknown')
     } catch {
       if (!c.signal.aborted) show('unknown')
     } finally {
@@ -188,13 +197,22 @@ function Review({
       if (pending.current === c) pending.current = null
     }
   }
-  if (phase === 'stale' || phase === 'forbidden')
+  if (
+    phase === 'stale' ||
+    phase === 'forbidden' ||
+    (changed && (phase === 'edit' || phase === 'check'))
+  )
     return (
-      <p tabIndex={-1} role="alert" ref={focus}>
-        {phase === 'stale'
-          ? '席位或申請狀態需要重新查詢，請先核對原操作。'
-          : '審核權限已變更，請返回活動總覽。'}
-      </p>
+      <>
+        <p tabIndex={-1} role="alert" ref={focus}>
+          {phase !== 'forbidden'
+            ? '席位或申請狀態需要重新查詢，請先核對原操作。'
+            : '審核權限已變更，請返回活動總覽。'}
+        </p>
+        {phase !== 'forbidden' && refresh && (
+          <Button onPress={refresh}>重新查詢</Button>
+        )}
+      </>
     )
   const verb = command?.action === 'approve' ? '核准' : '婉拒'
   if (phase === 'done')
@@ -214,7 +232,8 @@ function Review({
           1 件申請，共 {people} 人
         </p>
         <p>
-          剩餘一般席位 {regular} 席，額外席位
+          剩餘一般席位{regular === null ? '不限' : ' ' + regular + ' 席'}
+          ，額外席位
           {extra === null ? '不限' : ' ' + extra + ' 席'}。
         </p>
         <p>
@@ -270,7 +289,13 @@ function Review({
           </p>
           <div className="registration-review-actions">
             {phase === 'check' && (
-              <Button variant="secondary" onPress={() => show('edit')}>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  pin(undefined)
+                  show('edit')
+                }}
+              >
                 返回修改
               </Button>
             )}

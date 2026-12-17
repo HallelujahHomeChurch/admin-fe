@@ -86,3 +86,48 @@ it('does not display a late decision after revocation', async () => {
   expect(decide.mock.calls[0][1].aborted).toBe(true)
   expect(screen.getByRole('alert')).toHaveTextContent('權限')
 })
+it('allows unlimited regular capacity without extras', () => {
+  const { props, item } = fixture()
+  render(<RegistrationReview {...props} item={{ ...item, regular: null }} />)
+  expect(screen.getByText(/一般 3 席、額外 0 席/)).toBeVisible()
+})
+it('retains the pending command when capacity or the displayed name changes', async () => {
+  const { user, decide, view, props, item } = await prepare()
+  decide.mockRejectedValueOnce(new Error())
+  await user.click(screen.getByRole('button', { name: '確認核准 3 人' }))
+  await screen.findByRole('alert')
+  view.rerender(
+    <RegistrationReview
+      {...props}
+      item={{ ...item, label: '更新', capacityVersion: 'c2', extra: 0 }}
+    />,
+  )
+  await user.click(screen.getByRole('button', { name: '重查原操作' }))
+  expect(decide.mock.calls[0][0]).toEqual(decide.mock.calls[1][0])
+})
+it('treats a receipt for another entry as an unknown outcome', async () => {
+  const { user, decide } = await prepare()
+  decide.mockResolvedValueOnce({
+    status: 'recorded',
+    entry: 'another',
+    action: 'approve',
+    operation: 'other',
+  })
+  await user.click(screen.getByRole('button', { name: '確認核准 3 人' }))
+  await user.click(await screen.findByRole('button', { name: '重查原操作' }))
+  expect(decide.mock.calls[0][0]).toEqual(decide.mock.calls[1][0])
+})
+it('invalidates an unsubmitted confirmation when availability changes', async () => {
+  const { view, props, item, decide, user } = await prepare()
+  const refresh = vi.fn()
+  view.rerender(
+    <RegistrationReview
+      {...props}
+      refresh={refresh}
+      item={{ ...item, extra: 0 }}
+    />,
+  )
+  await user.click(screen.getByRole('button', { name: '重新查詢' }))
+  expect(refresh).toHaveBeenCalledOnce()
+  expect(decide).not.toHaveBeenCalled()
+})
