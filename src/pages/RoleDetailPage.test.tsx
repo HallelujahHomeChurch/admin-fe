@@ -40,9 +40,24 @@ describe('RoleDetailPage', () => {
     expect(screen.getByLabelText('Page settings Access level')).toHaveClass('hhc-select__trigger')
     expect(screen.getByLabelText('Page settings Access level')).toHaveTextContent('Edit')
     expect(screen.getByLabelText('Reservations Access level')).toHaveTextContent('None')
+    expect(screen.getByLabelText('Open WebUI Access level')).toBeDisabled()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText('Advanced: effective permission codes (read-only)')).not.toBeInTheDocument()
     expect(document.querySelector('code')).not.toBeInTheDocument()
+  })
+
+  it.each([['Use', 'chat-use'], ['Manage', 'chat-admin']])('saves just the explicit WebUI %s grant', async (label, id) => {
+    api.listPermissions.mockResolvedValue([...permissions,
+      { id: 'chat-use', code: 'ai:webui:use' },
+      { id: 'chat-admin', code: 'ai:webui:admin' },
+      { id: 'assistant', code: 'cms:staff-assistant:use' },
+    ])
+    render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
+    await userEvent.click(await screen.findByLabelText('Open WebUI Access level'))
+    await userEvent.click(await screen.findByRole('option', { name: label }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', [id])
+    expect(api.removePermissionsFromRole).not.toHaveBeenCalled()
   })
 
   it('compiles Publish to the cumulative page permission bundle', async () => {
