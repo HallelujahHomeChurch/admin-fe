@@ -7,6 +7,7 @@ import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
 import { createRegistrationRosterSource } from './registration-roster-source'
 import { RegistrationRoster } from '../../features/registration/RegistrationRoster'
+import { CompanionDesk } from './CompanionDesk'
 import { TravelDesk } from './TravelDesk'
 import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
@@ -34,7 +35,7 @@ export type EditorMemory = RefObject<EditorDraft | undefined>
 
 type Client = OperationsApi['registrations']
 type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
-type Tab = '申請審核' | '公開資訊' | '交通審核' | '報表與統計' | '表單與年度複製' | '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
+type Tab = '同行與室友' | '申請審核' | '公開資訊' | '交通審核' | '報表與統計' | '表單與年度複製' | '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
 const permission = routeCapabilities['/operations/registrations']
 const pageSize = 10
 
@@ -158,6 +159,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
     const { event, tab } = selection
     const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event) }
     if (canShowSurface && tab === '公開資訊') return <SurfaceDesk editor={editor} client={client} event={event} back={reload} />
+    if (pilot && tab === '同行與室友' && grants.logistics) return <CompanionDesk scope={scope} client={client} back={reload} />
     if (pilot && tab === '交通審核' && grants.logistics) return <TravelDesk scope={scope} client={client} back={reload} />
     if (pilot && tab === '報表與統計') return <ReportDesk scope={scope} client={client} back={reload} grants={grants} />
     if (pilot && tab === '表單與年度複製') return <ProgramDesk editor={editor} scope={scope} client={client} back={reload}
@@ -206,7 +208,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       if (!event.archived && grants.logistics) tabs.push('分房與分組')
       if (pilot && !event.archived) {
         tabs.splice(1, 0, '申請審核')
-        if (grants.logistics) tabs.push('交通審核')
+        if (grants.logistics) tabs.push('交通審核', '同行與室友')
         tabs.push('報表與統計', '表單與年度複製')
         if (canShowSurface) tabs.push('公開資訊')
       }

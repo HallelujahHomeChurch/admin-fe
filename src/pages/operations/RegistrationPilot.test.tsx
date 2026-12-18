@@ -2,6 +2,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { useAuth } from '../../auth/auth-context'
 import { RegistrationsPage } from './RegistrationsPage'
 
@@ -21,6 +22,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
     refreshProfile: vi.fn().mockResolvedValue(profile),
     queryRegistrationEvents: vi.fn().mockResolvedValue({ rows, total: rows.length, maxRetentionDays: days, intakeEnabled: false }),
     listRegistrationGroups: vi.fn().mockResolvedValue({ scopes: [], categories: {} }),
+    manageRegistrationCompanions: vi.fn(),
     manageRegistrationTravel: vi.fn().mockResolvedValue({ enabled: true, rows: [person] }),
     manageRegistrationSurface: vi.fn(), changeRegistrationEvent: vi.fn(), manageRegistrationProgram: vi.fn().mockResolvedValue(program),
     registrationReportSummary: vi.fn().mockResolvedValue({ people: 1, asOf: new Date().toISOString() }),
@@ -35,10 +37,13 @@ function setup(permissions: string[], days = 180, rows = [event]) {
 it('keeps pilot desks hidden outside the approved retention policy', async () => {
   setup(['logistics', 'finance', 'export'], 90)
   await screen.findByText('報名名冊')
-  expect(screen.queryByText(/申請審核|交通審核|報表與統計|表單與年度複製|公開資訊/)).toBeNull()
+  expect(screen.queryByText(/申請審核|同行與室友|交通審核|報表與統計|表單與年度複製|公開資訊/)).toBeNull()
 })
 it('requires direct logistic and export grants even with wildcard access', async () => {
   const api = setup([])
+  await screen.findByText('報名名冊')
+  expect(screen.queryByText('同行與室友')).toBeNull()
+  expect(api.manageRegistrationCompanions).not.toHaveBeenCalled()
   await click('報表與統計')
   expect(screen.queryByText('交通審核')).toBeNull()
   expect(screen.queryByText('預覽報表')).toBeNull()
@@ -474,4 +479,151 @@ it('refuses to decide a response whose extra seats exceed the whole party', asyn
   expect(await screen.findByRole('alert')).toHaveTextContent('資料不完整')
   expect(screen.queryByText('核准整筆')).toBeNull()
   expect(api.approveRegistration).not.toHaveBeenCalled()
+})
+
+
+it('lists companion groups with only reciprocal roommate choices and no raw IDs', async () => {
+  const api = setup(['logistics'])
+  const [a, b, c, d, e, f, g] = Array.from({ length: 7 }, uuid)
+  const groupId = uuid()
+  api.manageRegistrationCompanions.mockResolvedValue({ enabled: true, policyRevision: uuid(), rows: [
+    { personId: a, groupId, label: '甲', roommateId: b },
+    { personId: b, groupId, label: '乙', roommateId: a },
+    { personId: c, groupId, label: '丙', roommateId: a },
+    { personId: d, groupId, label: '丁', roommateId: d },
+    { personId: e, groupId, label: '戊', roommateId: f },
+    { personId: f, groupId: uuid(), label: '己', roommateId: e },
+    { personId: g, groupId, label: '庚', roommateId: uuid() },
+  ] })
+  await click('同行與室友')
+  await screen.findByText('甲、乙已互選室友')
+  expect(api.manageRegistrationCompanions).toHaveBeenCalledWith(event.eventId, { action: 'list', eventVersion: event.eventVersion }, expect.any(AbortSignal))
+  expect(screen.getAllByText(/已互選室友$/)).toHaveLength(1)
+  expect(screen.getByText('同行第 1 組 · 6 人')).toBeVisible()
+  expect(screen.getByText('同行第 2 組 · 1 人')).toBeVisible()
+  for (const id of [a, b, c, d, e, f, g, groupId]) expect(document.body).not.toHaveTextContent(id)
+})
+
+it('confirms each companion setting and refuses uncertain writes', async () => {
+  const api = setup(['logistics'])
+  const first = uuid(), next = uuid()
+  api.manageRegistrationCompanions.mockResolvedValueOnce({ enabled: false, policyRevision: first, rows: [] })
+    .mockResolvedValueOnce({ enabled: true, policyRevision: next, rows: [] })
+    .mockResolvedValueOnce({ enabled: true, policyRevision: uuid(), rows: [] })
+  await click('同行與室友')
+  await click('啟用室友互選')
+  await click('取消')
+  await click('啟用室友互選')
+  expect(api.manageRegistrationCompanions).toHaveBeenCalledTimes(1)
+  await click('確認啟用')
+  await screen.findByText('目前沒有同行組別。')
+  await click('停用室友互選')
+  expect(screen.getByText(/清除所有人的室友選擇/)).toBeVisible()
+  await click('確認停用')
+  expect(await screen.findByRole('alert')).toHaveTextContent('請返回活動總覽重新查詢')
+  expect(screen.queryByText('確認停用')).toBeNull()
+  expect(api.manageRegistrationCompanions.mock.calls.map(call => call[1])).toEqual([
+    { action: 'list', eventVersion: event.eventVersion },
+    { action: 'enable', eventVersion: event.eventVersion, policyRevision: first },
+    { action: 'disable', eventVersion: event.eventVersion, policyRevision: next },
+  ])
+})
+
+it('requires a manual companion refresh and a new confirmation after a policy conflict', async () => {
+  const api = setup(['logistics'])
+  const previous = uuid(), latest = uuid()
+  api.manageRegistrationCompanions.mockResolvedValueOnce({ enabled: true, policyRevision: previous, rows: [] })
+    .mockRejectedValueOnce(new OperationsApiError(409))
+    .mockResolvedValueOnce({ enabled: true, policyRevision: latest, rows: [{ personId: uuid(), groupId: uuid(), label: '新同行者' }] })
+    .mockResolvedValueOnce({ enabled: false, policyRevision: uuid(), rows: [] })
+  await click('同行與室友')
+  await click('停用室友互選')
+  await click('確認停用')
+  expect(await screen.findByRole('alert')).toHaveTextContent('活動或室友互選設定已變更')
+  expect(screen.queryByText('確認停用')).toBeNull()
+  expect(api.manageRegistrationCompanions).toHaveBeenCalledTimes(2)
+  await click('重新查詢同行清單')
+  await screen.findByText('新同行者')
+  expect(screen.queryByText('確認停用')).toBeNull()
+  await click('停用室友互選')
+  expect(api.manageRegistrationCompanions).toHaveBeenCalledTimes(3)
+  await click('確認停用')
+  await screen.findByText('尚未啟用室友互選')
+  expect(api.manageRegistrationCompanions.mock.calls.map(call => call[1])).toEqual([
+    { eventVersion: event.eventVersion, action: 'list' },
+    { eventVersion: event.eventVersion, action: 'disable', policyRevision: previous },
+    { eventVersion: event.eventVersion, action: 'list' },
+    { eventVersion: event.eventVersion, action: 'disable', policyRevision: latest },
+  ])
+})
+
+it('keeps the companion switch unavailable if a manual read repeats a rejected version', async () => {
+  const api = setup(['logistics'])
+  const stale = { enabled: true, policyRevision: uuid(), rows: [] }
+  api.manageRegistrationCompanions.mockResolvedValueOnce(stale)
+    .mockRejectedValueOnce(new OperationsApiError(409)).mockResolvedValueOnce(stale)
+  await click('同行與室友')
+  await click('停用室友互選')
+  await click('確認停用')
+  await click('重新查詢同行清單')
+  expect(await screen.findByRole('alert')).toHaveTextContent('請返回活動總覽重新查詢')
+  expect(screen.queryByText('停用室友互選')).toBeNull()
+  expect(screen.queryByText('確認停用')).toBeNull()
+  expect(api.manageRegistrationCompanions).toHaveBeenCalledTimes(3)
+})
+
+it('refuses an unversioned companion list', async () => {
+  const api = setup(['logistics'])
+  api.manageRegistrationCompanions.mockResolvedValueOnce({ enabled: true, rows: [] })
+  await click('同行與室友')
+  await screen.findByRole('alert')
+  expect(screen.queryByText('停用室友互選')).toBeNull()
+})
+
+it('rejects a companion receipt that reuses the submitted policy revision', async () => {
+  const api = setup(['logistics'])
+  const policyRevision = uuid()
+  api.manageRegistrationCompanions.mockResolvedValueOnce({ enabled: false, policyRevision, rows: [] })
+    .mockResolvedValueOnce({ enabled: true, policyRevision, rows: [] })
+  await click('同行與室友')
+  await click('啟用室友互選')
+  await click('確認啟用')
+  await screen.findByRole('alert')
+  expect(screen.queryByText('停用室友互選')).toBeNull()
+})
+
+it('retains the companion roster but suppresses all roommate choices after disabling', async () => {
+  const api = setup(['logistics'])
+  const [a, b, groupId] = [uuid(), uuid(), uuid()]
+  const rows = [{ personId: a, groupId, label: '甲', roommateId: b }, { personId: b, groupId, label: '乙', roommateId: a }]
+  api.manageRegistrationCompanions.mockResolvedValueOnce({ enabled: true, policyRevision: uuid(), rows })
+    .mockResolvedValueOnce({ enabled: false, policyRevision: uuid(), rows })
+  await click('同行與室友')
+  await screen.findByText('甲、乙已互選室友')
+  await click('停用室友互選')
+  await click('確認停用')
+  await screen.findByText('尚未啟用室友互選')
+  expect(screen.getByText('甲、乙')).toBeVisible()
+  expect(screen.queryByText(/已互選室友$/)).toBeNull()
+  expect(screen.getByRole('button', { name: '啟用室友互選' })).toBeEnabled()
+})
+
+it('discards ambiguous companion rows instead of displaying an incorrect pairing', async () => {
+  const api = setup(['logistics'])
+  const row = { personId: uuid(), groupId: uuid(), label: '不應顯示' }
+  api.manageRegistrationCompanions.mockResolvedValue({ enabled: true, policyRevision: uuid(), rows: [row, row] })
+  await click('同行與室友')
+  await screen.findByRole('alert')
+  expect(screen.queryByText('不應顯示')).toBeNull()
+  expect(screen.queryByText('停用室友互選')).toBeNull()
+})
+
+it('keeps protected reports unavailable even with export, logistics and document grants', async () => {
+  const api = setup(['export', 'logistics', 'documents', 'finance'])
+  await click('報表與統計')
+  expect(screen.getByLabelText('報表種類').querySelectorAll('option')).toHaveLength(6)
+  expect(screen.getByText(/特殊需求、緊急聯絡人與團體訂票/)).toBeVisible()
+  expect(screen.queryByRole('option', { name: /特殊需求|緊急聯絡人|團體訂票/ })).toBeNull()
+  expect(api.registrationReportPreview).not.toHaveBeenCalled()
+  expect(api.registrationReportDownload).not.toHaveBeenCalled()
 })
