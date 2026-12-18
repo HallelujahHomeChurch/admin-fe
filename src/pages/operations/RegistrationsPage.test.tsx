@@ -209,3 +209,43 @@ it.each([
   const [first, second] = api.changeRegistrationEvent.mock.calls
   expect(second.slice(0, 2)).toEqual(first.slice(0, 2))
 })
+
+it.each([
+  { dev: true, mode: 'registration-pilot', days: 180, expected: '2032-03-01T14:35' },
+  { dev: false, mode: 'registration-pilot', days: 180, expected: '' },
+  { dev: true, mode: 'development', days: 180, expected: '' },
+  { dev: false, mode: 'production', days: 180, expected: '' },
+  { dev: true, mode: 'registration-pilot', days: 90, expected: '' },
+])('limits purge suggestions to the isolated 180-day pilot $mode $dev $days', async ({ dev, mode, days, expected }) => {
+  vi.stubEnv('DEV', dev)
+  vi.stubEnv('MODE', mode)
+  try {
+    const api = setup([])
+    api.queryRegistrationEvents.mockResolvedValue({ rows: [], total: 0, intakeEnabled: false, maxRetentionDays: days })
+    renderWorkspace()
+    await api.user.click(await screen.findByRole('button', { name: '建立草稿' }))
+    const fill = (title: string, value: string) => fireEvent.change(screen.getByLabelText(title), { target: { value } })
+    fill('活動結束時間', '2032-01-31T14:35')
+    expect(screen.getByLabelText('清除時間')).toHaveValue(expected)
+    if (!expected) {
+      expect(screen.queryByText(/隔離試辦/)).toBeNull()
+      return
+    }
+    expect(screen.getByText(/隔離試辦/)).toHaveTextContent('30 天')
+    fill('活動結束時間', '2032-12-22T14:35')
+    expect(screen.getByLabelText('清除時間')).toHaveValue('2033-01-21T14:35')
+    fill('清除時間', '2033-08-31T00:00')
+    fill('活動結束時間', '2033-01-01T14:35')
+    expect(screen.getByLabelText('清除時間')).toHaveValue('2033-08-31T00:00')
+    fill('封存時間', '2033-01-05T00:00')
+    await api.user.type(screen.getByLabelText(/名額/), '25')
+    await api.user.click(screen.getByRole('button', { name: '核對設定' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('不可超過核准期限')
+    fill('清除時間', '')
+    fill('活動結束時間', '2033-01-02T14:35')
+    expect(screen.getByLabelText('清除時間')).toHaveValue('')
+    expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

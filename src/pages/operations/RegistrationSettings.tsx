@@ -16,7 +16,7 @@ const titles = {
 }
 const reasons = { correction: '更正資料', reconciliation: '核對帳務', support: '協助報名者' }
 
-export type NewEventDraft = { id: string; capacity: string; ends: string; archive: string; purge: string }
+export type NewEventDraft = { id: string; capacity: string; ends: string; archive: string; purge: string; purgeEdited: boolean }
 
 export function RegistrationSettings({ client, data, event, reload, invalidate, draft, saveDraft }: {
   draft?: NewEventDraft
@@ -38,12 +38,22 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
   const running = useRef<AbortController | null>(null)
   useLayoutEffect(() => () => running.current?.abort(), [])
   const enabled = data.intakeEnabled && data.maxRetentionDays > 0
+  const pilot = import.meta.env.DEV && import.meta.env.MODE === 'registration-pilot' &&
+    !event && data.maxRetentionDays === 180
+  const purgeInput = useRef<HTMLInputElement>(null)
   function edit(e: FormEvent<HTMLFormElement>) {
     setEdited(true)
     if (event) return
+    const purge = purgeInput.current
+    const purgeEdited = draft?.purgeEdited === true || e.target === purge
+    if (pilot && !purgeEdited && purge && e.target instanceof HTMLInputElement && e.target.name === 'ends') {
+      // datetime-local exposes wall time as UTC milliseconds, independent of the device zone.
+      const ends = e.target.valueAsNumber
+      purge.value = Number.isFinite(ends) ? new Date(ends + 30 * 86400000).toISOString().slice(0, 16) : ''
+    }
     const form = new FormData(e.currentTarget)
     saveDraft({
-      id: eventId, capacity: String(form.get('capacity')), ends: String(form.get('ends')),
+      id: eventId, purgeEdited, capacity: String(form.get('capacity')), ends: String(form.get('ends')),
       archive: String(form.get('archive')), purge: String(form.get('purge')),
     })
   }
@@ -104,6 +114,7 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
     <div hidden={!!command}>
       {!event || event.archived ? <AdminSectionCard title={event ? '解除封存' : '名額與保存期限'}
         description={event ? '解除後仍不發布、不收件。' : '額滿即停止，無增額名額。活動結束後最長保存 ' + data.maxRetentionDays + ' 天。'}>
+        {pilot && <p>隔離試辦會先填入活動結束後 30 天的清除時間，手動修改後不再自動調整。</p>}
         <form className="operations-form-grid" onChange={edit} onSubmit={prepare}>
           {!event ? <>
             <label className="operations-field">名額（0 表示不限）<input type="number" required name="capacity" defaultValue={draft?.capacity} min="0" max="2147483647" /></label>
@@ -113,7 +124,7 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
             {Object.entries(reasons).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
           </select></label>}
           <label className="operations-field">封存時間<input type="datetime-local" required name="archive" defaultValue={draft?.archive} /></label>
-          {!event && <label className="operations-field">清除時間<input type="datetime-local" required name="purge" defaultValue={draft?.purge} /></label>}
+          {!event && <label className="operations-field">清除時間<input type="datetime-local" required ref={purgeInput} name="purge" defaultValue={draft?.purge} /></label>}
           <Button type="submit" variant="primary">核對設定</Button>
         </form>
         {error && <p role="alert">{error}</p>}
