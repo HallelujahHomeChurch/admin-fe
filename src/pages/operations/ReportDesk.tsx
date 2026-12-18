@@ -6,7 +6,7 @@ import { registrationId } from './registration-receipts'
 import { taipei } from './registration-time'
 
 type Props = { client: Client; scope: Scope; back: () => void; grants: ReturnType<typeof registrationGrants> }
-// The SDK also describes protected reports. This desk has no trusted proof or field source.
+// Only the six layouts backed by the pilot are available here.
 type Input = Parameters<Client['registrationReportPreview']>[1] & {
   kind: keyof typeof kinds
   columns: (keyof typeof columns)[]

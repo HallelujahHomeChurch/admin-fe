@@ -1,3 +1,4 @@
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
@@ -10,7 +11,7 @@ type Group = { labels: string[]; pairs: string[] }
 // Keep only the public-to-staff projection in React state. Ignore one-way,
 // self and cross-group preferences even if a stale producer includes them.
 function companionGroups(page: Page) {
-  if (typeof page.enabled !== 'boolean' || !Array.isArray(page.rows)) throw Error()
+  if (!registrationId(page.policyRevision) || typeof page.enabled !== 'boolean' || !Array.isArray(page.rows)) throw Error()
   const people = new Map(page.rows.map(row => [row.personId, row]))
   if (people.size !== page.rows.length) throw Error()
   const groups = new Map<string, Group>()
@@ -27,13 +28,15 @@ function companionGroups(page: Page) {
       paired.add(roommateId)
     }
   }
-  return { enabled: page.enabled, groups }
+  return { enabled: page.enabled, policyRevision: page.policyRevision, groups }
 }
 
 export function CompanionDesk({ scope, client, back }: { scope: Scope; client: Client; back: () => void }) {
   const [data, show] = useState<ReturnType<typeof companionGroups>>()
   const [confirming, confirm] = useState(false)
   const [saving, save] = useState(false)
+  const [conflict, setConflict] = useState<string>()
+  const [retired, retire] = useState<string>()
   const [failed, fail] = useState(false)
   const busy = useRef(false)
   const lifetime = useRef<AbortController | null>(null)
@@ -43,10 +46,14 @@ export function CompanionDesk({ scope, client, back }: { scope: Scope; client: C
     lifetime.current = request
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)])
     client.manageRegistrationCompanions(event, { eventVersion, action: 'list' }, signal)
-      .then(companionGroups).then(result => { if (!request.signal.aborted) show(result) })
+      .then(companionGroups).then(result => {
+        signal.throwIfAborted()
+        if (result.policyRevision === retired) throw Error()
+        show(result)
+      })
       .catch(() => { if (!request.signal.aborted) fail(true) })
     return () => request.abort()
-  }, [client, event, eventVersion])
+  }, [client, event, eventVersion, retired])
 
   const verb = data?.enabled ? '停用' : '啟用'
   async function submit() {
@@ -57,20 +64,27 @@ export function CompanionDesk({ scope, client, back }: { scope: Scope; client: C
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)])
       const result = companionGroups(await client.manageRegistrationCompanions(event,
-        { eventVersion, action: data.enabled ? 'disable' : 'enable' }, signal))
+        { eventVersion, policyRevision: data.policyRevision, action: data.enabled ? 'disable' : 'enable' }, signal))
       signal.throwIfAborted()
-      if (result.enabled === data.enabled) throw Error()
+      if (result.enabled === data.enabled || result.policyRevision === data.policyRevision) throw Error()
       show(result)
       confirm(false)
-    } catch {
-      if (!request.signal.aborted) { show(undefined); fail(true) }
+    } catch (error) {
+      if (request.signal.aborted) return
+      show(undefined)
+      confirm(false)
+      if (error instanceof OperationsApiError && error.status === 409) setConflict(data.policyRevision)
+      else fail(true)
     } finally { busy.current = false; save(false) }
   }
 
   return <AdminEditorPageLayout title="同行與室友" description={scope.title} className="registration-roster"
     actions={<Button variant="ghost" isDisabled={saving} onPress={back}>返回活動總覽</Button>}>
     {failed ? <p role="alert">無法確認目前狀態，請返回活動總覽重新查詢，勿重複送出。</p>
-      : !data ? <p role="status">正在查詢同行組別…</p>
+      : conflict ? <AdminSectionCard title="請重新核對">
+        <p role="alert">室友互選設定已變更。請重新查詢同行清單，核對後再決定是否變更設定。</p>
+        <Button onPress={() => { retire(conflict); setConflict(undefined) }}>重新查詢同行清單</Button>
+      </AdminSectionCard> : !data ? <p role="status">正在查詢同行組別…</p>
       : confirming ? <AdminSectionCard title={'確認' + verb + '室友互選'} tone={data.enabled ? 'danger' : 'default'}>
         <p>{data.enabled ? '停用會清除所有人的室友選擇，包含尚未互選的意願。重新啟用後須重新選擇。同行組別和邀請功能會保留。' : '啟用後，同組的同行者可互選室友。互選僅供同工分房參考，系統不會自動分房。'}</p>
         <div className="toolbar-actions">
