@@ -23,6 +23,22 @@ function providerLabel(provider: string) {
   return provider
 }
 
+const explicitAI = new Set(['ai:webui:admin', 'ai:webui:use'])
+
+function explicitAIRoleIDs(roles: readonly Role[]) {
+  return new Set(roles.filter(role => role.permissions?.some(p => explicitAI.has(p.code))).map(role => role.id))
+}
+
+// On partial failure, display persisted AI grants without discarding unrelated edits.
+function reconcileGrants(draft: Set<string>, saved: Set<string>, protectedKeys: Set<string>) {
+  const next = new Set(draft)
+  for (const key of protectedKeys) {
+    if (saved.has(key)) next.add(key)
+    else next.delete(key)
+  }
+  return next
+}
+
 export function UserDetailPage() {
   const { userId } = useParams()
   const { api, operationsApi, profile, getAccessToken, refreshAccessToken } = useAuth()
@@ -65,11 +81,12 @@ export function UserDetailPage() {
     signal?.throwIfAborted()
     setDetail(nextDetail)
     setRoles(nextRoles)
-    setPermissions(nextPermissions)
-    if (!preserveAccessDraft) {
-      setSelectedPermissions(new Set(nextDetail.direct_permissions ?? []))
-      setSelectedRoleIDs(new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id)))
-    }
+    setPermissions(nextPermissions.filter(p => p.code !== 'cms:staff-assistant:use'))
+    const savedPermissions = new Set(nextDetail.direct_permissions ?? [])
+    const savedRoles = new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id))
+    const aiRoles = explicitAIRoleIDs(nextRoles)
+    setSelectedPermissions(draft => preserveAccessDraft ? reconcileGrants(draft, savedPermissions, explicitAI) : savedPermissions)
+    setSelectedRoleIDs(draft => preserveAccessDraft ? reconcileGrants(draft, savedRoles, aiRoles) : savedRoles)
     setAccessSaveUncertain(false)
     setCloudQuota(nextQuota)
     if (!preserveQuotaDraft) setQuotaGiB(nextQuota ? String((nextQuota.overrideBytes ?? nextQuota.quotaBytes) / 1024 ** 3) : '')
@@ -114,6 +131,7 @@ export function UserDetailPage() {
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
   const originalPermissions = new Set(detail?.direct_permissions ?? [])
+  const effectivePermissions = detail?.effective_permissions?.filter(code => code !== 'cms:staff-assistant:use') ?? []
   const inheritedPermissions = new Set(roles.filter((role) => detail?.roles.includes(role.name)).flatMap((role) => role.permissions?.map(({ code }) => code) ?? []))
   const addedPermissions = [...selectedPermissions].filter((code) => !originalPermissions.has(code))
   const removedPermissions = [...originalPermissions].filter((code) => !selectedPermissions.has(code))
@@ -154,10 +172,18 @@ export function UserDetailPage() {
     if (!detail || !accessChanged || accessSaveUncertain || !canManageUsers || deletionReserved) return
     await mutate(async () => {
       if (addedRoleIDs.some((id) => !roles.some((role) => role.id === id && canGrantRole(role))) || addedPermissions.some((code) => !hasPermission(profile, code))) throw new Error('permission-denied')
+      // Revoke explicit AI access first, but preserve ordinary roles until assignment succeeds.
+      const aiRoles = explicitAIRoleIDs(roles)
+      const removedAIRoleIDs = removedRoleIDs.filter(id => aiRoles.has(id))
+      const removedOtherRoleIDs = removedRoleIDs.filter(id => !aiRoles.has(id))
+      const aiRevocations = removedPermissions.filter(code => explicitAI.has(code))
+      const otherRevocations = removedPermissions.filter(code => !explicitAI.has(code))
+      if (aiRevocations.length) await api.removeDirectPermissionsFromUser(detail.id, aiRevocations)
+      if (removedAIRoleIDs.length) await api.removeRolesFromUser(detail.id, removedAIRoleIDs)
       if (addedRoleIDs.length) await api.assignRolesToUser(detail.id, addedRoleIDs)
-      if (removedRoleIDs.length) await api.removeRolesFromUser(detail.id, removedRoleIDs)
+      if (removedOtherRoleIDs.length) await api.removeRolesFromUser(detail.id, removedOtherRoleIDs)
       if (addedPermissions.length) await api.addDirectPermissionsToUser(detail.id, addedPermissions)
-      if (removedPermissions.length) await api.removeDirectPermissionsFromUser(detail.id, removedPermissions)
+      if (otherRevocations.length) await api.removeDirectPermissionsFromUser(detail.id, otherRevocations)
     }, messages.userAccessUpdated, messages.updateUserAccessError, quotaChanged, true)
   }
 
@@ -182,7 +208,11 @@ export function UserDetailPage() {
     setSelectedPermissions((current) => {
       const next = new Set(current)
       if (next.has(code)) next.delete(code)
-      else next.add(code)
+      else {
+        if (code === 'ai:webui:use') next.delete('ai:webui:admin')
+        if (code === 'ai:webui:admin') next.delete('ai:webui:use')
+        next.add(code)
+      }
       return next
     })
   }
@@ -288,7 +318,7 @@ export function UserDetailPage() {
             </div>
             <div role="tabpanel" id="user-access-permissions-panel" aria-labelledby="user-access-permissions" hidden={accessTab !== 'permissions'}>
               <div className="role-options">
-                {[...new Set([...permissions.map(({ code }) => code), ...originalPermissions])].map((code) => <label key={code} className="role-option">
+                {[...new Set([...permissions.map(({ code }) => code), ...originalPermissions])].filter(code => code !== 'cms:staff-assistant:use').map((code) => <label key={code} className="role-option">
                   <input type="checkbox" checked={selectedPermissions.has(code)} disabled={isMutating || !canManageUsers || deletionReserved || (!originalPermissions.has(code) && !hasPermission(profile, code))} onChange={() => togglePermission(code)} />
                   <span><strong>{permissionLabel(messages, code)}</strong></span>
                 </label>)}
@@ -298,7 +328,7 @@ export function UserDetailPage() {
 
           <section className="user-settings-section user-settings-section--wide" aria-labelledby="effective-permissions-title">
             <header><div><h2 id="effective-permissions-title">{messages.effectivePermissions}</h2></div></header>
-            <div className="permission-list">{detail.effective_permissions?.length ? detail.effective_permissions.map((code) => <span key={code}>{permissionLabel(messages, code)} <small>({originalPermissions.has(code) ? inheritedPermissions.has(code) || inheritedPermissions.has('*') ? `${messages.roles} + ${messages.directPermissions}` : messages.directPermissions : messages.roles})</small></span>) : <span>{messages.none}</span>}</div>
+            <div className="permission-list">{effectivePermissions.length ? effectivePermissions.map((code) => <span key={code}>{permissionLabel(messages, code)} <small>({originalPermissions.has(code) ? inheritedPermissions.has(code) || (!explicitAI.has(code) && inheritedPermissions.has('*')) ? `${messages.roles} + ${messages.directPermissions}` : messages.directPermissions : messages.roles})</small></span>) : <span>{messages.none}</span>}</div>
           </section>
 
           {hasPresenterCloudAccess(detail.effective_permissions ?? []) ? <section className="user-settings-section user-settings-section--wide" aria-labelledby="presenter-cloud-title">

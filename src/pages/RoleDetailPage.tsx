@@ -12,25 +12,25 @@ import { useLocale } from '../preferences/locale-context'
 
 const copy = {
   'zh-Hant': {
-    extraCapabilities: { recordings: '影音專區', servicePrincipals: '服務帳號' }, credentialLevel: '憑證管理',
-    intro: '系統角色套用於整間教會。請選擇業務功能層級；系統會自動包含必要的底層權限。', capability: '功能', access: '權限層級', full: '完整平台權限', invalid: '此角色含有不完整的權限組合，請重新選擇標示的功能層級後再儲存。',
+    extraCapabilities: { webui: 'AI 聊天與檔案（管理含後台助理）', recordings: '影音專區', servicePrincipals: '服務帳號' }, credentialLevel: '憑證管理',
+    intro: '系統角色套用於整間教會。請選擇業務功能層級；系統會自動包含必要的底層權限。', capability: '功能', access: '權限層級', full: '完整平台權限。Open WebUI 需另行指派專屬權限。', invalid: '此角色含有不完整的權限組合，請重新選擇標示的功能層級後再儲存。',
     sections: { website: '網站內容', operations: '教會營運', messaging: '消息與通知', account: '帳號與治理', platform: '平台工具' },
     capabilities: { pageSettings: '頁面設定', news: '消息', bulletins: '週報', meetings: '聚會', resources: '場地與車輛', reservations: '預約', memberships: '會員與家園', campaigns: '通知活動', users: '使用者', rbac: '角色與權限', oauth: 'OAuth 應用程式', assets: '檔案庫', presenterCloud: 'Presenter 雲端', presenterLine: 'LINE 媒體同步', auditLog: '稽核紀錄' },
-    levels: { none: '無', view: '檢視', edit: '編輯', publish: '發布', approve: '審核', manage: '管理', send: '傳送' },
+    levels: { use: '使用', none: '無', view: '檢視', edit: '編輯', publish: '發布', approve: '審核', manage: '管理', send: '傳送' },
   },
   'zh-Hans': {
-    extraCapabilities: { recordings: '影音专区', servicePrincipals: '服务帐号' }, credentialLevel: '凭证管理',
-    intro: '系统角色适用于整间教会。请选择业务功能层级；系统会自动包含必要的底层权限。', capability: '功能', access: '权限层级', full: '完整平台权限', invalid: '此角色包含不完整的权限组合，请重新选择标示的功能层级后再保存。',
+    extraCapabilities: { webui: 'AI 聊天与文件（管理含后台助理）', recordings: '影音专区', servicePrincipals: '服务帐号' }, credentialLevel: '凭证管理',
+    intro: '系统角色适用于整间教会。请选择业务功能层级；系统会自动包含必要的底层权限。', capability: '功能', access: '权限层级', full: '完整平台权限。Open WebUI 需另行指派专属权限。', invalid: '此角色包含不完整的权限组合，请重新选择标示的功能层级后再保存。',
     sections: { website: '网站内容', operations: '教会营运', messaging: '消息与通知', account: '帐号与治理', platform: '平台工具' },
     capabilities: { pageSettings: '页面设置', news: '消息', bulletins: '周报', meetings: '聚会', resources: '场地与车辆', reservations: '预约', memberships: '会员与家园', campaigns: '通知活动', users: '使用者', rbac: '角色与权限', oauth: 'OAuth 应用程式', assets: '文件库', presenterCloud: 'Presenter 云端', presenterLine: 'LINE 媒体同步', auditLog: '稽核记录' },
-    levels: { none: '无', view: '查看', edit: '编辑', publish: '发布', approve: '审核', manage: '管理', send: '发送' },
+    levels: { use: '使用', none: '无', view: '查看', edit: '编辑', publish: '发布', approve: '审核', manage: '管理', send: '发送' },
   },
   en: {
-    extraCapabilities: { recordings: 'Member recordings', servicePrincipals: 'Service accounts' }, credentialLevel: 'Credentials',
-    intro: 'System roles apply church-wide. Choose business capability levels; required API permissions are included automatically.', capability: 'Capability', access: 'Access level', full: 'Full platform access', invalid: 'This role has an incomplete permission combination. Re-select the affected capability level before saving.',
+    extraCapabilities: { webui: 'AI chat and files (Manage includes staff assistant)', recordings: 'Member recordings', servicePrincipals: 'Service accounts' }, credentialLevel: 'Credentials',
+    intro: 'System roles apply church-wide. Choose business capability levels; required API permissions are included automatically.', capability: 'Capability', access: 'Access level', full: 'Full platform access. Open WebUI requires a separate grant.', invalid: 'This role has an incomplete permission combination. Re-select the affected capability level before saving.',
     sections: { website: 'Website content', operations: 'Church operations', messaging: 'Messages & notifications', account: 'Accounts & governance', platform: 'Platform tools' },
     capabilities: { pageSettings: 'Page settings', news: 'News', bulletins: 'Weekly bulletins', meetings: 'Meetings', resources: 'Venues and vehicles', reservations: 'Reservations', memberships: 'Memberships & organization', campaigns: 'Campaigns', users: 'Users', rbac: 'Roles & permissions', oauth: 'OAuth clients', assets: 'Asset library', presenterCloud: 'Presenter cloud', presenterLine: 'LINE media sync', auditLog: 'Audit log' },
-    levels: { none: 'None', view: 'View', edit: 'Edit', publish: 'Publish', approve: 'Approve', manage: 'Manage', send: 'Send' },
+    levels: { use: 'Use', none: 'None', view: 'View', edit: 'Edit', publish: 'Publish', approve: 'Approve', manage: 'Manage', send: 'Send' },
   },
 } as const
 
@@ -39,7 +39,7 @@ const sections: Array<{ label: keyof typeof copy.en.sections; capabilities: Capa
   { label: 'operations', capabilities: ['meetings', 'resources', 'reservations', 'memberships'] },
   { label: 'messaging', capabilities: ['campaigns'] },
   { label: 'account', capabilities: ['users', 'rbac', 'oauth', 'servicePrincipals', 'auditLog'] },
-  { label: 'platform', capabilities: ['assets', 'presenterCloud', 'presenterLine'] },
+  { label: 'platform', capabilities: ['webui', 'assets', 'presenterCloud', 'presenterLine'] },
 ]
 
 export function RoleDetailPage() {
@@ -60,16 +60,33 @@ export function RoleDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const canManage = hasPermission(profile, 'rbac:manage')
 
-  const load = useCallback(async (preserveDraft = false) => {
-    setIsLoading(true); if (!preserveDraft) setError(null)
+  const load = useCallback(async (draftBase?: Role | null) => {
+    setIsLoading(true); if (!draftBase) setError(null)
     try {
       const [roles, nextPermissions] = await Promise.all([api.listRoles(), api.listPermissions()])
       const nextRole = roles.find((item) => item.id === roleId)
       if (!nextRole) throw new Error('role-not-found')
-      setRole(nextRole); setPermissions(nextPermissions); if (!preserveDraft) setSelected(new Set(nextRole.permissions?.map((item) => item.id)))
+      setRole(nextRole); setPermissions(nextPermissions)
+      const actual = new Set(nextRole.permissions?.map((item) => item.id))
+      if (!draftBase) setSelected(actual)
+      else {
+        // Replay only local edits. Never undo a concurrent administrator's
+        // changes or show a failed AI access change as if it had succeeded.
+        const previous = new Set(draftBase.permissions?.map(item => item.id))
+        const aiGrants = new Set([...allCapabilityCodes('webui')])
+        setSelected(current => {
+          const next = new Set(actual)
+          for (const { id, code } of nextPermissions) {
+            if (aiGrants.has(code) || current.has(id) === previous.has(id)) continue
+            if (current.has(id)) next.add(id)
+            else next.delete(id)
+          }
+          return next
+        })
+      }
       setSaveUncertain(false)
       return true
-    } catch { if (!preserveDraft) setError(errorMessages.current.loadAccessError); return false }
+    } catch { if (!draftBase) setError(errorMessages.current.loadAccessError); return false }
     finally { setIsLoading(false) }
   }, [api, roleId])
   useEffect(() => { void load() }, [load])
@@ -80,6 +97,7 @@ export function RoleDetailPage() {
   const removed = [...original].filter((id) => !selected.has(id))
   const changed = added.length > 0 || removed.length > 0
   const wildcard = selectedCodes.has('*')
+  const webuiAvailable = [...allCapabilityCodes('webui')].every(code => permissions.some(p => p.code === code))
   const invalid = sections.some((section) => section.capabilities.some((capability) => !isCapabilitySelectionValid(capability, selectedCodes)))
 
   const { dialog } = useUnsavedChanges(changed || saveUncertain)
@@ -94,11 +112,15 @@ export function RoleDetailPage() {
     if (!role || !canManage || !changed || saveUncertain || invalid) return
     setSaving(true); setError(null); setMessage(null)
     try {
+      const aiGrants = new Set([...allCapabilityCodes('webui')])
+      const revokedAI = removed.filter(id => permissions.some(p => p.id === id && aiGrants.has(p.code)))
+      const remaining = removed.filter(id => !revokedAI.includes(id))
+      if (revokedAI.length) await api.removePermissionsFromRole(role.id, revokedAI)
       if (added.length) await api.assignPermissionsToRole(role.id, added)
-      if (removed.length) await api.removePermissionsFromRole(role.id, removed)
+      if (remaining.length) await api.removePermissionsFromRole(role.id, remaining)
       if (await load()) setMessage(messages.roleUpdated)
       else setSaveUncertain(true)
-    } catch { setError(messages.updateRoleError); setSaveUncertain(true); await load(true) }
+    } catch { setError(messages.updateRoleError); setSaveUncertain(true); await load(role) }
     finally { setSaving(false) }
   }
 
@@ -110,7 +132,7 @@ export function RoleDetailPage() {
         {canManage ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving || saveUncertain || wildcard || invalid} onPress={() => void save()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
       </header>
       {message ? <p className="notice">{message}</p> : null}
-      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load(Boolean(role))}>{messages.retry}</Button></div> : null}
+      {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load(role)}>{messages.retry}</Button></div> : null}
       {!isLoading && role ? <div className="permission-groups">
         <section className="permission-summary-card"><p>{roleDescription(messages, role.name, role.description)}</p><p>{labels.intro}</p></section>
         {wildcard ? <p className="notice">{labels.full}</p> : null}
@@ -118,7 +140,7 @@ export function RoleDetailPage() {
         {sections.map((section) => <section className="permission-group-card" key={section.label}>
           <h2>{labels.sections[section.label]}</h2>
           <div className="capability-table-wrap"><table className="data-table capability-table"><thead><tr><th data-sort-excluded="configuration-matrix">{labels.capability}</th><th data-sort-excluded="configuration-matrix">{labels.access}</th></tr></thead><tbody>
-            {section.capabilities.map((capability) => <tr key={capability}><td>{capabilityLabels[capability]}</td><td><Select hideLabel isDisabled={!canManage || saving || wildcard} label={`${capabilityLabels[capability]} ${labels.access}`} items={Object.keys(capabilityLevels[capability]).map((level) => ({ id: level, label: level === 'credentials' ? labels.credentialLevel : labels.levels[level as keyof typeof labels.levels] }))} selectedKey={selectedCapabilityLevel(capability, selectedCodes)} onSelectionChange={(level) => changeLevel(capability, String(level))} /></td></tr>)}
+            {section.capabilities.map((capability) => <tr key={capability}><td>{capabilityLabels[capability]}</td><td><Select hideLabel isDisabled={!canManage || saving || wildcard || (capability === 'webui' && !webuiAvailable)} label={`${capabilityLabels[capability]} ${labels.access}`} items={Object.keys(capabilityLevels[capability]).map((level) => ({ id: level, label: level === 'credentials' ? labels.credentialLevel : labels.levels[level as keyof typeof labels.levels] }))} selectedKey={selectedCapabilityLevel(capability, selectedCodes)} onSelectionChange={(level) => changeLevel(capability, String(level))} /></td></tr>)}
           </tbody></table></div>
         </section>)}
       </div> : null}
