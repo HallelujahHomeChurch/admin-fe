@@ -47,8 +47,7 @@ function Review({ actor, client, item, back }: Props & { item: FamilyRequest }) 
   const busy = useRef(false)
   const code = useRef<HTMLInputElement>(null)
   const claim = item.kind === 'claim'
-  const blocked = claim && (item.basicVersion !== undefined || item.targetVersion !== undefined) &&
-    (!registrationId(item.basicVersion) || !registrationId(item.targetVersion))
+  const blocked = claim && item.basicVersion !== undefined
   const approve = action === 'approve'
   const verb = approve ? '核准' : '駁回'
 
@@ -66,10 +65,9 @@ function Review({ actor, client, item, back }: Props & { item: FamilyRequest }) 
     busy.current = true
     setState('saving')
     try {
-      const { requestId, basicVersion, targetVersion } = item
+      const { requestId } = item
       const result = await client.reviewFamilyRequest(approve ? {
         action: 'approve', requestId, mfaCode, evidence: claim ? 'claimant_verified' : 'dependent_verified',
-        ...(claim && basicVersion ? { basicVersion, targetVersion } : {}),
       } : { action: 'reject', requestId, mfaCode })
       if (result.requestId !== requestId || result.state !== (approve ? 'approved' : 'rejected') ||
           (approve && (!registrationId(result.subjectId) || (claim && result.subjectId !== item.subjectId)))) throw Error()
@@ -88,7 +86,7 @@ function Review({ actor, client, item, back }: Props & { item: FamilyRequest }) 
         {claim && <p>家屬識別碼 {item.subjectId}</p>}
         {item.basicVersion && <p>家屬資料版本 {item.basicVersion}</p>}
         {item.targetVersion && <p>會員資料版本 {item.targetVersion}</p>}
-        {blocked && <p role="alert">資料版本不完整。請先請認領人至會員中心處理，再重新查詢。</p>}
+        {blocked && <p role="alert">認領前需先核對既有資料。系統會保留原資料，暫時無法移交。</p>}
         {!action ? <>
           {!blocked && <label><input type="checkbox" checked={verified} onChange={e => verify(e.target.checked)} />
             {claim ? '已核對認領人會員身分與家屬本人一致，並確認資料版本' : '已核對申請人會員身分及家屬依附關係'}</label>}

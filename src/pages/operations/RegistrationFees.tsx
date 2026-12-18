@@ -8,6 +8,7 @@ type Props = {
   client: Client
   scope: Scope
   person: { id: string; label: string }
+  collect: boolean
   refund: boolean
   back: () => void
   invalidate: (reason: unknown) => boolean
@@ -26,7 +27,7 @@ function Receipt({ payment }: { payment: Payment }) {
   </>
 }
 
-export function RegistrationFees({ client, scope, person, refund, back, invalidate }: Props) {
+export function RegistrationFees({ client, scope, person, collect, refund, back, invalidate }: Props) {
   const [data, setData] = useState<Statement>()
   const [value, change] = useState('')
   const [reason, choose] = useState<Reverse['reason']>('wrong_allocation')
@@ -59,6 +60,7 @@ export function RegistrationFees({ client, scope, person, refund, back, invalida
   async function submit() {
     const lifetime = controller.current?.signal
     if (!review || !lifetime || lifetime.aborted || busy.current || (state !== 'edit' && state !== 'unknown')) return
+    if ('assess' in review ? !collect : !refund) return
     busy.current = true
     setState('saving')
     const signal = AbortSignal.any([lifetime, AbortSignal.timeout(30000)])
@@ -100,6 +102,7 @@ export function RegistrationFees({ client, scope, person, refund, back, invalida
       </AdminSectionCard> : <>
         <AdminSectionCard title="報名費">
           <p>原應收 {money(fee?.due)} · 已收 {money(fee?.paid ?? 0)}</p>
+          {collect && <>
           <TextField value={value} onChange={change} isInvalid={invalid}>
             <Label>應收金額（元）</Label>
             <Input inputMode="numeric" autoComplete="off" />
@@ -111,6 +114,7 @@ export function RegistrationFees({ client, scope, person, refund, back, invalida
             reason: due === 0 ? 'waiver' : fee ? 'correction' : undefined,
             charges: [{ personId: person.id, itemId: registrationFee, due }],
           } })}>核對變更</Button>
+          </>}
         </AdminSectionCard>
         {refund && ledgerVersion && !!data.payments.length && <AdminSectionCard title="沖銷原收款" tone="danger">
           <label className="operations-field">沖銷原因

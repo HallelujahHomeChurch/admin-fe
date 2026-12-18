@@ -485,3 +485,14 @@ reader endpoint with a source deadline; metadata access alone cannot read bytes.
 Release the Harness managed-file and setup-card producer and matching Gateway
 routes before this consumer. The admin UI reports server publication state;
 device download and offline readiness are verified in Presenter.
+
+### Separate registration permissions
+
+Use the registration workspace for account-verified family requests,
+TWD ledger entries and corrections, reviewed reminder instructions and
+event group plans. View, collection, reversal, notification, family and
+logistics controls require their respective named grants. Existing profile
+conflicts block transfers. Flight assignment awaits verified ticket answers.
+A reminder confirmation queues an instruction only. External delivery and
+public intake remain disabled. Never substitute a wildcard or staff
+assistant permission for these capabilities.

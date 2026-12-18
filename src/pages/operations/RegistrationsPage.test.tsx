@@ -328,9 +328,17 @@ it('never derives finance from wildcard, collection or refund grants', async () 
   expect(screen.queryByText('核對費用')).toBeNull()
   expect(api.queryRegistrationFees).not.toHaveBeenCalled()
 })
-it('checks the statement before assessment and retries only the same unverified receipt', async () => {
+it('keeps finance and reminder access read-only without collection authority', async () => {
   const api = await financeDesk('finance', 'notify')
   expect(screen.queryByText('收款')).toBeNull()
+  await api.click('核對甲的費用')
+  await screen.findByText(/原應收/)
+  expect(screen.queryByText('核對變更')).toBeNull()
+  expect(screen.queryByLabelText('應收金額（元）')).toBeNull()
+  expect(screen.queryByText('沖銷')).toBeNull()
+})
+it('checks the statement before assessment and retries only the same unverified receipt', async () => {
+  const api = await financeDesk('finance', 'collect')
   expect(screen.queryByText(/預覽催繳/)).toBeNull()
   await api.click('核對甲的費用')
   expect(screen.queryByText('沖銷')).toBeNull()
@@ -364,6 +372,8 @@ it('collects against the freshly verified statement with an explicit grant', asy
 it('requires confirmation of the original receipt before full reversal', async () => {
   const api = await financeDesk('finance', 'refund')
   await api.click('核對甲的費用')
+  await screen.findByText(/原應收/)
+  expect(screen.queryByText('核對變更')).toBeNull()
   await api.click('沖銷')
   expect(api.reverseRegistrationFees).not.toHaveBeenCalled()
   api.reverseRegistrationFees.mockResolvedValue({ amount: -40, ledgerVersion: crypto.randomUUID() })
@@ -372,12 +382,12 @@ it('requires confirmation of the original receipt before full reversal', async (
   expect(api.reverseRegistrationFees.mock.calls[0][1]).toMatchObject({ reverses: api.revision, ledgerVersion: api.ledgerVersion })
 })
 
-async function openFamily(own = false, missingTarget = false) {
+async function openFamily(own = false, hasSource = false, missingTarget = false) {
   const { auth, user } = setup([])
   auth.profile.permissions.push('operations:registrations:family')
   const item = { requestId: crypto.randomUUID(), kind: 'claim', state: 'pending',
     applicantId: own ? auth.profile.id : crypto.randomUUID(), subjectId: crypto.randomUUID(),
-    basicVersion: crypto.randomUUID(), targetVersion: missingTarget ? undefined : crypto.randomUUID() }
+    basicVersion: hasSource ? crypto.randomUUID() : undefined, targetVersion: !hasSource || missingTarget ? undefined : crypto.randomUUID() }
   const family = { listFamilyRequests: vi.fn().mockResolvedValue({ items: [item] }), reviewFamilyRequest: vi.fn() }
   Object.assign(auth, { api: { family } })
   renderWorkspace()
@@ -386,7 +396,7 @@ async function openFamily(own = false, missingTarget = false) {
   await screen.findByText(new RegExp(item.requestId))
   return { family, item, click, user }
 }
-it('requires explicit evidence, both versions and fresh MFA before approving a claim', async () => {
+it('requires explicit evidence and fresh MFA before approving a claim', async () => {
   const { family, item, click, user } = await openFamily()
   await click('核實申請')
   expect(screen.getByRole('button', { name: '核准' })).toBeDisabled()
@@ -397,7 +407,7 @@ it('requires explicit evidence, both versions and fresh MFA before approving a c
   await user.type(screen.getByLabelText('六位數驗證碼'), '123456')
   await click('確認核准')
   expect(family.reviewFamilyRequest).toHaveBeenCalledWith({ action: 'approve', requestId: item.requestId,
-    mfaCode: '123456', evidence: 'claimant_verified', basicVersion: item.basicVersion, targetVersion: item.targetVersion })
+    mfaCode: '123456', evidence: 'claimant_verified' })
   await screen.findByText('已核准申請。')
   expect(screen.queryByLabelText('六位數驗證碼')).toBeNull()
 })
@@ -405,8 +415,14 @@ it('does not allow self-review', async () => {
   await openFamily(true)
   expect(screen.queryByText('核實申請')).toBeNull()
 })
+it('blocks approval when the source record needs reconciliation even with both versions', async () => {
+  const { click } = await openFamily(false, true)
+  await click('核實申請')
+  expect(screen.queryByRole('button', { name: '核准' })).toBeNull()
+  expect(screen.getByRole('alert')).toHaveTextContent('保留原資料')
+})
 it('blocks claim merge without a target and never replays an uncertain rejection', async () => {
-  const { family, click, user } = await openFamily(false, true)
+  const { family, click, user } = await openFamily(false, true, true)
   await click('核實申請')
   expect(screen.queryByRole('button', { name: '核准' })).toBeNull()
   await click('駁回')

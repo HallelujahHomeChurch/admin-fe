@@ -7,7 +7,7 @@ import { registrationId } from './registration-receipts'
 type Props = { client: Client; scope: Scope; existing: string[]; back: () => void }
 type Input = Parameters<Client['createRegistrationGroups']>[1]
 type Page = Awaited<ReturnType<Client['queryRegistrationRoster']>>
-const kinds = { group: '活動小組', room: '住宿', shuttle_out: '去程接駁', shuttle_back: '回程接駁', flight_out: '去程航班', flight_back: '回程航班' }
+const kinds = { group: '活動小組', room: '住宿', shuttle_out: '去程接駁', shuttle_back: '回程接駁' }
 const newGroup = () => ({ name: '', details: '', capacity: '' })
 const size = 20
 

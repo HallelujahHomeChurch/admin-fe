@@ -211,7 +211,7 @@ function EventRoster({ grants, scope, client, session, back, invalidate }: {
     }
   })
   if (person && grants.finance) return <RegistrationFees scope={scope} person={person} client={client}
-    refund={grants.refund} invalidate={invalidate} back={() => select(undefined)} />
+    collect={grants.collect} refund={grants.refund} invalidate={invalidate} back={() => select(undefined)} />
   return <RegistrationRoster {...scope} personLabel="報名識別碼" onBack={back}
     read finance={grants.finance} notify={notify} queueOnly source={source}
     fees={grants.finance ? select : undefined}
