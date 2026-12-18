@@ -11,6 +11,7 @@ type Scope = Pick<Draft, 'event' | 'version'>
 type Access = { sessionVersion: string; read: boolean; finance: boolean; notify: boolean; template?: Draft['template'] }
 type Receipt = Awaited<ReturnType<Client['previewRegistrationNotice']>>
 type Selection = {
+  search: string
   id: string
   total: number
   template: Draft['template']
@@ -30,6 +31,7 @@ function sameTemplate(a: Access['template'], b: Draft['template']) {
 function requestBody(snapshot: Selection, eventVersion: string, operationId: string) {
   const { id, channel, scheduledAt } = snapshot.template
   return {
+    ...(snapshot.search ? { search: snapshot.search } : {}),
     contextVersion: snapshot.contextVersion, eventVersion, selectionVersion: snapshot.id,
     operationId, contentVersion: id, purpose: 'outstanding' as const, channel,
     scheduledAt: new Date(scheduledAt).toISOString(),
@@ -101,7 +103,7 @@ export function createRegistrationRosterSource(
           template.message.trim() && Number.isFinite(new Date(template.scheduledAt).getTime()) &&
           registrationId(selectionVersion) && Number.isSafeInteger(total) && total > 0 && rows.length > 0 &&
           rows.length <= Math.min(total, input.pageSize) && Number.isFinite(Date.parse(asOf))) {
-        selection = { id: selectionVersion, total, template: { ...template }, signal, contextVersion,
+        selection = { search, id: selectionVersion, total, template: { ...template }, signal, contextVersion,
           // Bound the local deadline conservatively, including network latency.
           offset: started - Date.parse(asOf), busy: false }
       }

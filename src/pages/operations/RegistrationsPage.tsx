@@ -7,6 +7,10 @@ import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
 import { createRegistrationRosterSource } from './registration-roster-source'
 import { RegistrationRoster } from '../../features/registration/RegistrationRoster'
+import { GroupDesk } from './GroupDesk'
+import { RegistrationFamily } from './RegistrationFamily'
+import { RegistrationFees } from './RegistrationFees'
+import { paymentSource, registrationGrants } from './registration-finance'
 import { readPass } from '../../features/registration/readPass'
 import { hasCapability, routeCapabilities } from '../../lib/access-control'
 import type { OperationsApi } from '../../lib/operations-api'
@@ -16,7 +20,7 @@ import { RegistrationSettings, type NewEventDraft } from './RegistrationSettings
 
 type Client = OperationsApi['registrations']
 type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
-type Tab = '取消待審' | '報名名冊' | '現場報到' | '活動設定'
+type Tab = '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
 const permission = routeCapabilities['/operations/registrations']
 const pageSize = 10
 
@@ -66,6 +70,9 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   go: (page: number) => void
   reload: () => void
 }) {
+  const { api } = useAuth()
+  const [reviewing, review] = useState(false)
+  const [grants, setGrants] = useState(registrationGrants([]))
   const [data, setData] = useState<Events>()
   const [error, setError] = useState('')
   const [selection, select] = useState<{event: Events['rows'][number]; tab: Tab}>()
@@ -89,6 +96,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
         setError('身分或權限已變更，請重新登入。')
         return
       }
+      setGrants(registrationGrants(current.permissions ?? []))
       const result = await client.queryRegistrationEvents({ page, pageSize }, signal)
       if (signal.aborted) return
       if (!result.rows.length && page > 1) go(1)
@@ -110,11 +118,14 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
       throw reason
     }
   }
+  const family = grants.family && api && 'family' in api ? api.family : undefined
+  if (reviewing && family) return <RegistrationFamily actor={id} client={family} back={reload} />
   if (creating || selection?.tab === '活動設定') return <RegistrationSettings client={client}
     data={data} draft={draft} saveDraft={saveDraft} event={selection?.event} reload={reload} invalidate={invalidate} />
   if (selection) {
     const { event, tab } = selection
     const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event) }
+    if (tab === '分房與分組' && grants.logistics) return <GroupDesk scope={scope} client={client} back={reload} />
     if (tab === '取消待審')
       return <CancellationReview event={event} client={client} back={reload} invalidate={invalidate} />
     function query(search: string, page: number, pageSize: number, signal: AbortSignal) {
@@ -137,7 +148,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
       },
     }
     if (tab === '報名名冊')
-      return <ReadOnlyRoster scope={scope} client={client} session={session} back={reload} invalidate={invalidate} />
+      return <EventRoster grants={grants} scope={scope} client={client} session={session} back={reload} invalidate={invalidate} />
     return <>
       <Button variant="ghost" onPress={reload}>返回活動總覽</Button>
       <RegistrationCheckIn {...scope} personLabel="報名識別碼" allowed sessionVersion={session} source={desk} />
@@ -146,13 +157,15 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
   return <section className="page-stack registration-roster">
     <AdminPageHeader title="活動報名" countLabel={data.total + ' 場'}
-      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。新報名審核、收款及通知尚未開通。"
+      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。試辦通知僅建立排程，投遞尚未啟用。"
       actions={!blocked && data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
+    {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>家屬核實</Button></div>}
     {!data.intakeEnabled && <p role="status">系統尚未開放收件。</p>}
     {blocked ? <p role="alert">{pilotRetentionWarning}</p> : data.maxRetentionDays === 0 && <p>保存期限尚未核准，目前無法建立活動。</p>}
     {!data.total && <p>尚無報名活動。</p>}
     {data.rows.map(event => {
       const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '取消待審', '現場報到', '活動設定']
+      if (!event.archived && grants.logistics) tabs.push('分房與分組')
       return <AdminSectionCard key={event.eventId} title={eventTitle(event)}
         description={'活動代碼 ' + event.eventId}>
         <p>{event.archived ? '已封存' : event.published ? '已發布' : '未發布'} · {data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now() ? '收件中' : '未收件'} · {event.capacity ? '名額 ' + event.capacity + ' 人' : '不限名額'}</p>
@@ -168,17 +181,39 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   </section>
 }
 
-function ReadOnlyRoster({ scope, client, session, back, invalidate }: {
+function EventRoster({ grants, scope, client, session, back, invalidate }: {
+  grants: ReturnType<typeof registrationGrants>
   scope: { event: string; version: string; title: string }
   client: Client
   session: string
   back: () => void
   invalidate: (reason: unknown) => boolean
 }) {
-  // The event catalog does not grant finance, delivery or immutable content.
-  const [source] = useState(() => createRegistrationRosterSource(client, scope, () => ({
-    sessionVersion: session, read: true, finance: false, notify: false,
-  }), invalidate))
+  const [person, select] = useState<{ id: string; label: string }>()
+  // Only a server-issued selection can enable this immutable inbox template.
+  const notify = grants.finance && grants.notify
+  const [source] = useState(() => {
+    const template = notify ? {
+      id: '00000000-0000-4000-8000-000000000002', channel: 'inbox' as const,
+      message: '您的活動報名尚有未繳費用，請向承辦同工核對。', scheduledAt: 0,
+    } : undefined
+    const roster = createRegistrationRosterSource(client, scope, () => ({
+      sessionVersion: session, read: true, finance: grants.finance, notify, template,
+    }), invalidate)
+    return {
+      ...roster,
+      async query(...args: Parameters<typeof roster.query>) {
+        // Renew the schedule only on a fresh selection, never on a retry.
+        if (template) template.scheduledAt = Date.now() + 600000
+        const result = await roster.query(...args)
+        return { ...result, template: result.selection && template ? { ...template } : undefined }
+      },
+    }
+  })
+  if (person && grants.finance) return <RegistrationFees scope={scope} person={person} client={client}
+    refund={grants.refund} invalidate={invalidate} back={() => select(undefined)} />
   return <RegistrationRoster {...scope} personLabel="報名識別碼" onBack={back}
-    read finance={false} notify={false} source={source} />
+    read finance={grants.finance} notify={notify} queueOnly source={source}
+    fees={grants.finance ? select : undefined}
+    collection={grants.collect ? people => paymentSource(client, scope, people) : undefined} />
 }

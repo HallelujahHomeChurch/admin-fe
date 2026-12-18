@@ -45,7 +45,7 @@ it('uses the immutable template and same operation for preview and review, and o
   const f = fixture()
   await f.load()
   expect(await f.source.preview(f.draft, f.signal)).toMatchObject({ id: f.receipt.previewId, count: 2, recipients: ['甲', '甲'] })
-  const body = { eventVersion: f.scope.version, contextVersion: f.client.queryRegistrationRoster.mock.calls[0][1].contextVersion,
+  const body = { search: '甲', eventVersion: f.scope.version, contextVersion: f.client.queryRegistrationRoster.mock.calls[0][1].contextVersion,
     contentVersion: f.draft.template.id, purpose: 'outstanding', channel: 'inbox', selectionVersion: f.draft.selection,
     scheduledAt: new Date(f.draft.template.scheduledAt).toISOString(), operationId: f.draft.operation }
   expect(f.client.previewRegistrationNotice).toHaveBeenCalledWith(f.scope.event, body, expect.any(AbortSignal))

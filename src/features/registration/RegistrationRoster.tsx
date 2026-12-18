@@ -22,6 +22,7 @@ type Filters = {
 type Scope = { event: string; version: string }
 type Page = {
   selection?: string
+  template?: Template
   total: number
   rows: readonly { id: string; label: string; balance: number | null }[]
 }
@@ -66,11 +67,14 @@ type Props = Scope & {
   title: string
   read: boolean
   finance: boolean
+  queueOnly?: boolean
   notify: boolean
   template?: Template
   source: RosterSource
   personLabel?: '姓名' | '報名識別碼'
   onBack?: () => void
+  fees?: (person: { id: string; label: string }) => void
+  collection?: (rows: Page['rows']) => PaymentSource
   payments?: PaymentSource
 }
 const channels = { email: '電子郵件', push: '網頁推播', inbox: '站內通知' }
@@ -98,23 +102,26 @@ export function RegistrationRoster(props: Props) {
 function Roster({
   personLabel = '姓名',
   onBack,
-  payments,
+  payments, fees, collection, queueOnly,
   source,
   title,
   event,
   version,
   finance,
   notify,
-  template,
+  template: defaultTemplate,
 }: Props) {
   const [filters, setFilters] = useState<Filters>({
     search: '',
     page: 1,
-    status: finance ? 'outstanding' : 'all',
+    status: finance && !fees ? 'outstanding' : 'all',
   })
+  const canCollect = finance && (payments || (collection && filters.status === 'outstanding'))
+  const [combined, combine] = useState<string[]>([])
   const [receipt, setReceipt] = useState('')
   const [retry, setRetry] = useState(0)
   const [result, setResult] = useState<Page | null>(null)
+  const template = result?.template ?? defaultTemplate
   const [stage, setStage] = useState<
     | 'loading'
     | 'list'
@@ -150,6 +157,7 @@ function Roster({
     previewDraft.current = null
     work.current?.abort()
     work.current = null
+    combine([])
     setFilters(next)
     setPending(null)
     setResult(null)
@@ -350,7 +358,7 @@ function Roster({
           role={stage === 'queued' ? 'status' : 'alert'}
         >
           {stage === 'queued'
-            ? '已建立排程，稍後可查看投遞結果。'
+            ? queueOnly ? '已建立排程，投遞尚未啟用。' : '已建立排程，稍後可查看投遞結果。'
             : '名冊或預覽已失效，請重新查詢並核對收件人。'}
         </h2>
         <Button onPress={reload}>重新查詢名冊</Button>
@@ -386,6 +394,7 @@ function Roster({
             （台灣時間）
           </p>
           <p>{template.message}</p>
+          {queueOnly && <p>試辦僅建立排程，投遞尚未啟用。</p>}
           <ul>
             {review.recipients.map((name, i) => (
               <li key={i}>{name}</li>
@@ -459,7 +468,7 @@ function Roster({
         </>
       }
       toolbarActions={
-        finance && notify && template && filters.status === 'outstanding' ? (
+        finance && notify && template && (!queueOnly || result?.selection) && filters.status === 'outstanding' ? (
           <div ref={toolbar}>
             <Button
               isDisabled={
@@ -493,6 +502,10 @@ function Roster({
             <p role="alert">無法取得名冊，請稍後重試。</p>
             <Button onPress={reload}>重新查詢</Button>
           </>
+        ) : collection && filters.status === 'all' ? (
+          <p>要記錄收款，請將繳費狀態改為「未繳清」。</p>
+        ) : collection && filters.status === 'outstanding' && result && result.rows.length > 1 ? (
+          <p>合併收款時，先勾選同頁的同行者，再按主收款人的「收款」核對分攤。</p>
         ) : null
       }
     >
@@ -523,8 +536,8 @@ function Roster({
             <thead>
               <tr>
                 <th scope="col">{personLabel}</th>
-                {finance && <th scope="col">未收餘額</th>}
-                {finance && payments && <th scope="col">收款</th>}
+                {finance && <th scope="col">{fees && filters.status === 'all' ? '費用' : '未收餘額'}</th>}
+                {canCollect && <th scope="col">收款</th>}
               </tr>
             </thead>
             <tbody>
@@ -533,25 +546,33 @@ function Roster({
                   <td>{row.label}</td>
                   {finance && (
                     <td>
-                      {row.balance === null
+                      {fees && filters.status === 'all' ? null : row.balance === null
                         ? '待核費'
                         : row.balance === 0
                           ? '已繳清'
                           : 'NT$ ' + row.balance.toLocaleString('zh-TW')}
+                      {fees && stage === 'list' && <Button variant="secondary"
+                        aria-label={'核對' + row.label + '的費用'} onPress={() => fees(row)}>核對費用</Button>}
                     </td>
                   )}
-                  {finance && payments && (
+                  {canCollect && (
                     <td>
                       {stage === 'list' &&
                         row.balance !== null &&
                         row.balance > 0 && (
+                          <>
+                          {collection && result.rows.length > 1 && <label>
+                            <input type="checkbox" checked={combined.includes(row.id)}
+                              onChange={e => combine(e.target.checked ? [...combined, row.id] : combined.filter(id => id !== row.id))}
+                              aria-label={'可與' + row.label + '合併收款'} />可合併
+                          </label>}
                           <RegistrationPayment
                             event={event}
                             version={version}
                             person={row.id}
                             name={row.label}
                             balance={row.balance}
-                            source={payments}
+                            source={collection ? collection(result.rows.filter(other => row === other || combined.includes(other.id))) : payments!}
                             done={(outcome) => {
                               if (outcome === 'forbidden') {
                                 setResult(null)
@@ -568,6 +589,7 @@ function Roster({
                               )
                             }}
                           />
+                          </>
                         )}
                     </td>
                   )}
