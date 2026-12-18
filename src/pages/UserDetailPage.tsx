@@ -127,6 +127,7 @@ export function UserDetailPage() {
   const removedRoleIDs = [...originalRoleIDs].filter((id) => !selectedRoleIDs.has(id))
   const rolesChanged = addedRoleIDs.length > 0 || removedRoleIDs.length > 0
   const originalPermissions = new Set(detail?.direct_permissions ?? [])
+  const effectivePermissions = detail?.effective_permissions?.filter(code => code !== 'cms:staff-assistant:use') ?? []
   const inheritedPermissions = new Set(roles.filter((role) => detail?.roles.includes(role.name)).flatMap((role) => role.permissions?.map(({ code }) => code) ?? []))
   const addedPermissions = [...selectedPermissions].filter((code) => !originalPermissions.has(code))
   const removedPermissions = [...originalPermissions].filter((code) => !selectedPermissions.has(code))
@@ -319,7 +320,7 @@ export function UserDetailPage() {
 
           <section className="user-settings-section user-settings-section--wide" aria-labelledby="effective-permissions-title">
             <header><div><h2 id="effective-permissions-title">{messages.effectivePermissions}</h2></div></header>
-            <div className="permission-list">{detail.effective_permissions?.length ? detail.effective_permissions.map((code) => <span key={code}>{permissionLabel(messages, code)} <small>({originalPermissions.has(code) ? inheritedPermissions.has(code) || inheritedPermissions.has('*') ? `${messages.roles} + ${messages.directPermissions}` : messages.directPermissions : messages.roles})</small></span>) : <span>{messages.none}</span>}</div>
+            <div className="permission-list">{effectivePermissions.length ? effectivePermissions.map((code) => <span key={code}>{permissionLabel(messages, code)} <small>({originalPermissions.has(code) ? inheritedPermissions.has(code) || (!explicitAI.has(code) && inheritedPermissions.has('*')) ? `${messages.roles} + ${messages.directPermissions}` : messages.directPermissions : messages.roles})</small></span>) : <span>{messages.none}</span>}</div>
           </section>
 
           {hasPresenterCloudAccess(detail.effective_permissions ?? []) ? <section className="user-settings-section user-settings-section--wide" aria-labelledby="presenter-cloud-title">
