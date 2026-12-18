@@ -9,6 +9,7 @@ import { createRegistrationRosterSource } from './registration-roster-source'
 import { RegistrationRoster } from '../../features/registration/RegistrationRoster'
 import { CompanionDesk } from './CompanionDesk'
 import { TravelDesk } from './TravelDesk'
+import type { HandoffAttempts } from './HandoffDesk'
 import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
 import { ProgramDesk } from './ProgramDesk'
@@ -51,6 +52,9 @@ export function RegistrationsPage() {
 type Session = { id: string; client: Client; refresh: ReturnType<typeof useAuth>['refreshProfile'] }
 
 function RegistrationSession(props: Session) {
+  // The session key changes with the account and grants. Only opaque retry
+  // identifiers survive hiding this workspace, never proofs or results.
+  const retries = useState<Record<string, string>>({})
   const editor = useRef<EditorDraft | undefined>(undefined)
   const [draft, setDraft] = useState<NewEventDraft>()
   const [revision, setRevision] = useState(0)
@@ -72,12 +76,13 @@ function RegistrationSession(props: Session) {
     }
   }, [])
   if (hidden) return null
-  return <Workspace {...props} editor={editor} key={page + '-' + revision} page={page}
+  return <Workspace {...props} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
     reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} />
 }
 
-function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, editor }: Session & {
+function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
+  retries: HandoffAttempts
   editor: EditorMemory
   draft?: NewEventDraft
   saveDraft: (draft?: NewEventDraft) => void
@@ -161,7 +166,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
     if (canShowSurface && tab === '公開資訊') return <SurfaceDesk editor={editor} client={client} event={event} back={reload} />
     if (pilot && tab === '同行與室友' && grants.logistics) return <CompanionDesk scope={scope} client={client} back={reload} />
     if (pilot && tab === '交通審核' && grants.logistics) return <TravelDesk scope={scope} client={client} back={reload} />
-    if (pilot && tab === '報表與統計') return <ReportDesk key={JSON.stringify([scope.event, scope.version, session, grants])} scope={scope} client={client} back={reload} grants={grants} />
+    if (pilot && tab === '報表與統計') return <ReportDesk retries={retries} key={JSON.stringify([scope.event, scope.version, session, grants])} scope={scope} client={client} back={reload} grants={grants} />
     if (pilot && tab === '表單與年度複製') return <ProgramDesk editor={editor} scope={scope} client={client} back={reload}
       editable={!event.published && !event.open} />
     if (tab === '分房與分組' && grants.logistics) return <GroupDesk pilot={pilot} scope={scope} client={client} back={reload} />

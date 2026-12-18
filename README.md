@@ -515,6 +515,12 @@ is mandatory. The screen shows aliases only. Never paste a password or MFA
 code into a proof field. No approved issuer means no download.
 
 For group tickets use 旅行社交接 with the authorized destination and proof.
+Sensitive reports and handoff are limited to 100 people per batch. Never
+truncate a larger selection. If the response is lost while switching tabs,
+re-enter the same destination and fresh proof in this workspace, then retry
+the original operation. For corrections recheck the same parent and person.
+Only the pending operation identifiers survive hiding the workspace. A full
+reload, signing out or a change of grants clears those identifiers.
 Keep the batch ID. Download once, recheck the recipient, explicitly begin
 handoff and reconcile each verified receipt. After any interruption check the
 existing batch before acting. Never resend the whole file. Record erasure

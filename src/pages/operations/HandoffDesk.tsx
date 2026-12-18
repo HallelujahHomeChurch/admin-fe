@@ -1,5 +1,5 @@
 import { Button } from '@hallelujahhomechurch/ui'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import type { Client, Scope } from './registration-finance'
 import { registrationId } from './registration-receipts'
@@ -12,7 +12,9 @@ const stages = {
   erasure_required: '請先銷毀下載副本', awaiting_individual_receipts: '待逐人核對回執', reconciled: '已完成逐人核對',
 }
 
-export function HandoffDesk({ client, scope }: {client: Client; scope: Scope}) {
+export type HandoffAttempts = [Record<string, string>, Dispatch<SetStateAction<Record<string, string>>>]
+
+export function HandoffDesk({ client, scope, retries }: {client: Client; scope: Scope; retries: HandoffAttempts}) {
   const [open, expand] = useState(false)
   const [destinationId, destination] = useState('')
   const [proofId, proof] = useState('')
@@ -23,7 +25,7 @@ export function HandoffDesk({ client, scope }: {client: Client; scope: Scope}) {
   const [error, warn] = useState('')
   const [confirm, ask] = useState(false)
   const active = useRef<AbortController | null>(null)
-  const [attempts, remember] = useState<Record<string, string>>({})
+  const [attempts, remember] = retries
   const retryKey = (personId?: string) => JSON.stringify([scope.event, scope.version, destinationId, batchId, personId])
   const valid = registrationId(destinationId) && registrationId(proofId)
 
@@ -86,14 +88,14 @@ export function HandoffDesk({ client, scope }: {client: Client; scope: Scope}) {
   return <AdminSectionCard title="旅行社交接" description="只處理已授權並核對完成的團體訂票。系統不會自動寄送或對外傳檔。">
     <Button variant="secondary" isDisabled={busy} onPress={() => { clearReview(); proof(''); expand(!open) }}>{open ? '收起交接作業' : '團體訂票交接'}</Button>
     {open && <div data-sentry-block data-sentry-mask>
-      <p>檔案含護照英文姓、名、號碼、效期及國籍。請先核對用途、接收單位與核准文件。</p>
+      <p>一次最多核對 100 人，超過時整批停止。檔案含護照英文姓、名、號碼、效期及國籍。請先核對用途、接收單位與核准文件。</p>
       <fieldset className="operations-form-grid" disabled={busy}>
         <label className="operations-field">核准的旅行社代碼<input autoComplete="off" maxLength={36} value={destinationId} onChange={e => {clearReview(); destination(e.target.value.trim()); batch('')}} /></label>
         <label className="operations-field">交接驗證碼<input type="password" autoComplete="off" maxLength={36} value={proofId} onChange={e => {clearReview(); proof(e.target.value.trim())}} /></label>
         <label className="operations-field">既有核對單編號（新建時留白）<input autoComplete="off" maxLength={36} value={batchId} onChange={e => {clearReview(); batch(e.target.value.trim())}} /></label>
       </fieldset>
       {batchId ? <Button isDisabled={busy || !valid || !registrationId(batchId)} onPress={() => run('status')}>查詢交接狀態</Button>
-        : <Button isDisabled={busy || !valid} onPress={() => run('prepare')}>建立核對單</Button>}
+        : <Button isDisabled={busy || !valid} onPress={() => run('prepare')}>{attempts[retryKey()] ? '重試原核對單' : '建立核對單'}</Button>}
       {busy && <p role="status">正在核對授權與最新版本…</p>}
       {error && <p role="alert">{error}</p>}
       {data && <>

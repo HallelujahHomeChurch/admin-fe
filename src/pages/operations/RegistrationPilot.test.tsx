@@ -1,4 +1,4 @@
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -31,8 +31,13 @@ function setup(permissions: string[], days = 180, rows = [event]) {
   }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
     operationsApi: { registrations: api }, refreshProfile: api.refreshProfile } as unknown as ReturnType<typeof useAuth>)
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
-  return api
+  function SessionRoute() {
+    useLocation()
+    return <RegistrationsPage />
+  }
+  const router = createMemoryRouter([{ path: '/', element: <SessionRoute /> }])
+  render(<RouterProvider router={router} />)
+  return Object.assign(api, { router, profile })
 }
 it('keeps pilot desks hidden outside the approved retention policy', async () => {
   setup(['logistics', 'finance', 'export'], 90)
@@ -741,4 +746,59 @@ it('recovers a lost correction response with the original key even after checkin
   await click('重查原更正結果')
   expect(api.registrationHandoff.mock.calls[3][1]).toEqual(api.registrationHandoff.mock.calls[1][1])
   expect(screen.getByLabelText('既有核對單編號（新建時留白）')).toHaveValue(child)
+})
+
+it('rechecks a lost handoff after hiding the workspace without retaining proof or returning data automatically', async () => {
+  const api = setup(['export','documents','logistics'])
+  const destinationId = uuid(), batchId = uuid(), newProof = uuid()
+  api.registrationHandoff.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({
+    batchId, state: 'ready', expiresAt: new Date(Date.now()+60000).toISOString(), rows:[{personId:uuid()}],
+  })
+  const enter = async (proofId: string) => {
+    await click('報表與統計')
+    await click('團體訂票交接')
+    expect(screen.getByLabelText('交接驗證碼')).toHaveValue('')
+    expect(screen.getByLabelText('核准的旅行社代碼')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target:{value:destinationId}})
+    fireEvent.change(screen.getByLabelText('交接驗證碼'), {target:{value:proofId}})
+  }
+  await enter(uuid())
+  await click('建立核對單')
+  await screen.findByText(/未能確認結果/)
+  act(() => { window.dispatchEvent(new Event('pagehide')) })
+  act(() => { window.dispatchEvent(new Event('pageshow')) })
+  await enter(newProof)
+  expect(api.registrationHandoff).toHaveBeenCalledTimes(1)
+  await click('重試原核對單')
+  await screen.findByText(/已核對 1 人/)
+  expect(api.registrationHandoff.mock.calls[1][1]).toEqual({...api.registrationHandoff.mock.calls[0][1], proofId:newProof})
+  expect(api.registrationHandoffDownload).not.toHaveBeenCalled()
+})
+
+it('keeps the original operation on an in-flight hide and clears it when the staff account changes', async () => {
+  const api = setup(['export','documents','logistics'])
+  const destination = uuid()
+  api.registrationHandoff.mockImplementation(() => new Promise(() => {}))
+  async function enter() {
+    await click('報表與統計')
+    await click('團體訂票交接')
+    fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target:{value:destination}})
+    fireEvent.change(screen.getByLabelText('交接驗證碼'), {target:{value:uuid()}})
+  }
+  await enter()
+  await click('建立核對單')
+  const signal = api.registrationHandoff.mock.calls[0][2]
+  act(() => { window.dispatchEvent(new Event('pagehide')) })
+  expect(signal.aborted).toBe(true)
+  act(() => { window.dispatchEvent(new Event('pageshow')) })
+  await enter()
+  expect(screen.getByRole('button',{name:'重試原核對單'})).toBeEnabled()
+  const next = {...api.profile, id:uuid()}
+  api.refreshProfile.mockResolvedValue(next)
+  vi.mocked(useAuth).mockReturnValue({ profile:next, status:'authenticated', authorizationStatus:'available',
+    operationsApi:{registrations:api}, refreshProfile:api.refreshProfile } as unknown as ReturnType<typeof useAuth>)
+  await act(async () => { await api.router.navigate('/?refresh') })
+  await enter()
+  expect(screen.getByRole('button',{name:'建立核對單'})).toBeEnabled()
+  expect(api.registrationHandoff).toHaveBeenCalledTimes(1)
 })

@@ -5,8 +5,8 @@ import type { Client, Scope, registrationGrants } from './registration-finance'
 import { registrationId } from './registration-receipts'
 import { taipei } from './registration-time'
 
-type Props = { client: Client; scope: Scope; back: () => void; grants: ReturnType<typeof registrationGrants> }
-import { HandoffDesk } from './HandoffDesk'
+type Props = { retries: HandoffAttempts; client: Client; scope: Scope; back: () => void; grants: ReturnType<typeof registrationGrants> }
+import { HandoffDesk, type HandoffAttempts } from './HandoffDesk'
 type Input = Parameters<Client['registrationReportPreview']>[1] & {
   kind: keyof typeof kinds
   columns: (keyof typeof columns)[]
@@ -21,7 +21,7 @@ const extra = { roster: 'state', checkin: 'checkedIn', payments: 'balance', room
 const prefixes = { rooms: 'room:', groups: 'group:', transport: 'shuttle_' }
 const size = 20
 
-export function ReportDesk({ client, scope, back, grants }: Props) {
+export function ReportDesk({ client, scope, back, grants, retries }: Props) {
   const [kind, choose] = useState<Input['kind']>('roster')
   const [proofId, proof] = useState('')
   const [search, setSearch] = useState('')
@@ -127,7 +127,7 @@ export function ReportDesk({ client, scope, back, grants }: Props) {
       </>}
     </AdminSectionCard>
     {grants.export && <AdminSectionCard title="選擇匯出欄位" description="下載後請妥善保管，僅供本次活動使用。">
-      <p>特殊需求尚未開放。緊急聯絡人需另行授權，團體訂票請使用旅行社交接。</p>
+      <p>特殊需求尚未開放。緊急聯絡人需另行授權，一次最多核對 100 人，超過時請縮小範圍。團體訂票請使用旅行社交接。</p>
       <fieldset disabled={busy} onChange={reset} className="operations-form-grid">
         <label className="operations-field">報表種類<select value={kind} onChange={e => {
           const next = e.target.value as Input['kind']
@@ -161,6 +161,6 @@ export function ReportDesk({ client, scope, back, grants }: Props) {
           labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={page => run('preview', page)} countLabel={snapshot.page.total + ' 人'} />}
         <Button onPress={() => run('download')}>下載一次 XLSX</Button>
       </AdminSectionCard>)}
-    {grants.documents && grants.export && grants.logistics && <HandoffDesk client={client} scope={scope} />}
+    {grants.documents && grants.export && grants.logistics && <HandoffDesk retries={retries} client={client} scope={scope} />}
   </AdminEditorPageLayout>
 }
