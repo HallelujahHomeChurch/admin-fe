@@ -82,7 +82,7 @@ export function CompanionDesk({ scope, client, back }: { scope: Scope; client: C
     actions={<Button variant="ghost" isDisabled={saving} onPress={back}>返回活動總覽</Button>}>
     {failed ? <p role="alert">無法確認目前狀態，請返回活動總覽重新查詢，勿重複送出。</p>
       : conflict ? <AdminSectionCard title="請重新核對">
-        <p role="alert">室友互選設定已變更。請重新查詢同行清單，核對後再決定是否變更設定。</p>
+        <p role="alert">活動或室友互選設定已變更。請重新查詢同行清單並核對。若無法讀取，請返回活動總覽重查。</p>
         <Button onPress={() => { retire(conflict); setConflict(undefined) }}>重新查詢同行清單</Button>
       </AdminSectionCard> : !data ? <p role="status">正在查詢同行組別…</p>
       : confirming ? <AdminSectionCard title={'確認' + verb + '室友互選'} tone={data.enabled ? 'danger' : 'default'}>

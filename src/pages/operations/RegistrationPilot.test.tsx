@@ -539,7 +539,7 @@ it('requires a manual companion refresh and a new confirmation after a policy co
   await click('同行與室友')
   await click('停用室友互選')
   await click('確認停用')
-  expect(await screen.findByRole('alert')).toHaveTextContent('設定已變更')
+  expect(await screen.findByRole('alert')).toHaveTextContent('活動或室友互選設定已變更')
   expect(screen.queryByText('確認停用')).toBeNull()
   expect(api.manageRegistrationCompanions).toHaveBeenCalledTimes(2)
   await click('重新查詢同行清單')
