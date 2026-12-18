@@ -151,6 +151,18 @@ describe('UserDetailPage', () => {
     expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
   })
 
+  it('excludes the retired assistant scope and does not mark explicit AI permissions as inherited from a wildcard', async () => {
+    api.getUser.mockResolvedValue({
+      ...structuredClone(detail), roles: ['admin'], direct_permissions: ['ai:webui:admin'],
+      effective_permissions: ['*','ai:webui:admin','cms:staff-assistant:use'],
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    const effective = screen.getByRole('region', { name: 'Effective permissions' })
+    expect(effective).not.toHaveTextContent('cms:staff-assistant:use')
+    expect(effective).toHaveTextContent('AI administrator (chat, files, management and staff assistant) (Direct permissions)')
+  })
+
   it('saves role and direct-permission differences together across tabs', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Ada Lin' })
