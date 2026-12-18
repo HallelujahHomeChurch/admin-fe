@@ -4,11 +4,12 @@ import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const actor = vi.hoisted(() => ({ permissions: ['rbac:read', 'rbac:manage'] }))
 const api = vi.hoisted(() => ({
   assignPermissionsToRole: vi.fn(), createRole: vi.fn(), listPermissions: vi.fn(), listRoles: vi.fn(), removePermissionsFromRole: vi.fn(),
 }))
 
-vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ api, profile: { permissions: ['rbac:read', 'rbac:manage'] } }) }))
+vi.mock('../auth/auth-context', () => ({ useAuth: () => ({ api, profile: actor }) }))
 
 import { RoleDetailPage } from './RoleDetailPage'
 import { AccessPage } from './AccessPage'
@@ -26,6 +27,7 @@ const permissions = [
 describe('RoleDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    actor.permissions = ['rbac:read', 'rbac:manage']
     api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'custom_editor', description: 'Custom church-wide role', permissions: permissions.slice(0, 2) }])
     api.listPermissions.mockResolvedValue(permissions)
     api.assignPermissionsToRole.mockResolvedValue({})
@@ -44,6 +46,32 @@ describe('RoleDetailPage', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText('Advanced: effective permission codes (read-only)')).not.toBeInTheDocument()
     expect(document.querySelector('code')).not.toBeInTheDocument()
+  })
+
+  it.each(['assign', 'revoke', 'limited', 'custom'])('limits administrator role changes to explicit AI access (%s)', async mode => {
+    if (mode !== 'limited') actor.permissions = ['*']
+    const wildcard = { id: 'all', code: '*' }
+    const chat = { id: 'chat-admin', code: 'ai:webui:admin' }
+    api.listPermissions.mockResolvedValue([...permissions, wildcard, chat, { id: 'chat-use', code: 'ai:webui:use' }])
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: mode === 'custom' ? 'other' : 'admin', permissions: mode === 'revoke' ? [wildcard, chat] : [wildcard] }])
+    render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
+    const field = await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level')
+    expect(screen.getByLabelText('Page settings Access level')).toBeDisabled()
+    if (mode === 'limited' || mode === 'custom') {
+      expect(field).toBeDisabled()
+      return
+    }
+    expect(field).toBeEnabled()
+    await userEvent.click(field)
+    await userEvent.click(await screen.findByRole('option', { name: mode === 'assign' ? 'Manage' : 'None' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
+    if (mode === 'assign') {
+      expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', ['all', 'chat-admin'])
+      expect(api.removePermissionsFromRole).not.toHaveBeenCalled()
+    } else {
+      expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['chat-admin'])
+      expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
+    }
   })
 
   it.each([['Use', 'chat-use'], ['Manage', 'chat-admin']])('saves just the explicit WebUI %s grant', async (label, id) => {

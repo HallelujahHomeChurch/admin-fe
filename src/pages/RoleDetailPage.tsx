@@ -96,19 +96,27 @@ export function RoleDetailPage() {
   const added = [...selected].filter((id) => !original.has(id))
   const removed = [...original].filter((id) => !selected.has(id))
   const changed = added.length > 0 || removed.length > 0
-  const wildcard = selectedCodes.has('*')
+  // Account requires the existing wildcard ID on every admin role grant.
+  const wildcardId = role?.permissions?.find(p => p.code === '*')?.id
+  const wildcard = !!wildcardId || selectedCodes.has('*') || role?.name === 'admin'
+  const editAdminAI = role?.name === 'admin' && !!wildcardId && profile?.permissions?.includes('*') === true &&
+    permissions.some(p => p.id === wildcardId && p.code === '*')
+  const onlyAIChanges = [...added, ...removed].every(id =>
+    permissions.some(p => p.id === id && allCapabilityCodes('webui').has(p.code)))
   const webuiAvailable = [...allCapabilityCodes('webui')].every(code => permissions.some(p => p.code === code))
   const invalid = sections.some((section) => section.capabilities.some((capability) => !isCapabilitySelectionValid(capability, selectedCodes)))
 
   const { dialog } = useUnsavedChanges(changed || saveUncertain)
 
   function changeLevel(capability: CapabilityKey, level: string) {
+    if (wildcard && (!editAdminAI || capability !== 'webui')) return
     const groupCodes = allCapabilityCodes(capability)
     const nextCodes = new Set(capabilityCodes(capability, level))
     setSelected((current) => new Set(permissions.filter(({ id, code }) => (current.has(id) && !groupCodes.has(code)) || nextCodes.has(code)).map(({ id }) => id)))
   }
 
   async function save() {
+    if (wildcard && (!editAdminAI || !onlyAIChanges || !webuiAvailable)) return
     if (!role || !canManage || !changed || saveUncertain || invalid) return
     setSaving(true); setError(null); setMessage(null)
     try {
@@ -116,7 +124,7 @@ export function RoleDetailPage() {
       const revokedAI = removed.filter(id => permissions.some(p => p.id === id && aiGrants.has(p.code)))
       const remaining = removed.filter(id => !revokedAI.includes(id))
       if (revokedAI.length) await api.removePermissionsFromRole(role.id, revokedAI)
-      if (added.length) await api.assignPermissionsToRole(role.id, added)
+      if (added.length) await api.assignPermissionsToRole(role.id, wildcardId ? [wildcardId, ...added] : added)
       if (remaining.length) await api.removePermissionsFromRole(role.id, remaining)
       if (await load()) setMessage(messages.roleUpdated)
       else setSaveUncertain(true)
@@ -129,7 +137,7 @@ export function RoleDetailPage() {
       <header className="editor-page-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/access"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1></div>
-        {canManage ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving || saveUncertain || wildcard || invalid} onPress={() => void save()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
+        {canManage ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving || saveUncertain || (wildcard && (!editAdminAI || !onlyAIChanges || !webuiAvailable)) || invalid} onPress={() => void save()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}
       </header>
       {message ? <p className="notice">{message}</p> : null}
       {error ? <div className="error-notice" role="alert"><span>{error}</span><Button size="sm" variant="outline" onPress={() => void load(role)}>{messages.retry}</Button></div> : null}
@@ -140,7 +148,7 @@ export function RoleDetailPage() {
         {sections.map((section) => <section className="permission-group-card" key={section.label}>
           <h2>{labels.sections[section.label]}</h2>
           <div className="capability-table-wrap"><table className="data-table capability-table"><thead><tr><th data-sort-excluded="configuration-matrix">{labels.capability}</th><th data-sort-excluded="configuration-matrix">{labels.access}</th></tr></thead><tbody>
-            {section.capabilities.map((capability) => <tr key={capability}><td>{capabilityLabels[capability]}</td><td><Select hideLabel isDisabled={!canManage || saving || wildcard || (capability === 'webui' && !webuiAvailable)} label={`${capabilityLabels[capability]} ${labels.access}`} items={Object.keys(capabilityLevels[capability]).map((level) => ({ id: level, label: level === 'credentials' ? labels.credentialLevel : labels.levels[level as keyof typeof labels.levels] }))} selectedKey={selectedCapabilityLevel(capability, selectedCodes)} onSelectionChange={(level) => changeLevel(capability, String(level))} /></td></tr>)}
+            {section.capabilities.map((capability) => <tr key={capability}><td>{capabilityLabels[capability]}</td><td><Select hideLabel isDisabled={!canManage || saving || (wildcard && (!editAdminAI || capability !== 'webui')) || (capability === 'webui' && !webuiAvailable)} label={`${capabilityLabels[capability]} ${labels.access}`} items={Object.keys(capabilityLevels[capability]).map((level) => ({ id: level, label: level === 'credentials' ? labels.credentialLevel : labels.levels[level as keyof typeof labels.levels] }))} selectedKey={selectedCapabilityLevel(capability, selectedCodes)} onSelectionChange={(level) => changeLevel(capability, String(level))} /></td></tr>)}
           </tbody></table></div>
         </section>)}
       </div> : null}
