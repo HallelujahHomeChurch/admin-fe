@@ -496,3 +496,12 @@ conflicts block transfers. Flight assignment awaits verified ticket answers.
 A reminder confirmation queues an instruction only. External delivery and
 public intake remain disabled. Never substitute a wildcard or staff
 assistant permission for these capabilities.
+
+### Registration party review
+
+Use the event's 申請審核 queue only in the approved isolated pilot.
+Each row is one whole application. Check the event, original exception
+and current regular and additional seats before choosing a reason.
+A changed count requires a fresh review. Unknown outcomes require
+reconciliation, never a second write. The separate 取消待審 queue keeps
+the existing cancellation contract. Neither workflow opens new intake.

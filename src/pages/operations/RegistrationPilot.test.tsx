@@ -25,7 +25,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
     manageRegistrationSurface: vi.fn(), changeRegistrationEvent: vi.fn(), manageRegistrationProgram: vi.fn().mockResolvedValue(program),
     registrationReportSummary: vi.fn().mockResolvedValue({ people: 1, asOf: new Date().toISOString() }),
     registrationReportPreview: vi.fn(), registrationReportDownload: vi.fn(),
-    queryRegistrationRoster: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
+    approveRegistration: vi.fn(), rejectRegistration: vi.fn(), queryRegistrationRoster: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
   }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
     operationsApi: { registrations: api }, refreshProfile: api.refreshProfile } as unknown as ReturnType<typeof useAuth>)
@@ -35,7 +35,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
 it('keeps pilot desks hidden outside the approved retention policy', async () => {
   setup(['logistics', 'finance', 'export'], 90)
   await screen.findByText('報名名冊')
-  expect(screen.queryByText(/交通審核|報表與統計|表單與年度複製|公開資訊/)).toBeNull()
+  expect(screen.queryByText(/申請審核|交通審核|報表與統計|表單與年度複製|公開資訊/)).toBeNull()
 })
 it('requires direct logistic and export grants even with wildcard access', async () => {
   const api = setup([])
@@ -407,4 +407,70 @@ it('drops unsaved form data when a different staff account returns', async () =>
   switchTabs()
   await screen.findByText('報名名冊')
   expect(screen.queryByDisplayValue('合成')).toBeNull()
+})
+
+function exception(canApprove = true) {
+  const api = setup([])
+  const entryId = uuid()
+  const admission = { entryId, entryVersion: uuid(), people: 3, extra: 1, late: true, full: true, canApprove }
+  api.queryRegistrationRoster.mockResolvedValue({ total: 1, rows: [
+    { id: entryId, label: '申請 ' + entryId.slice(0, 8).toUpperCase(), admission },
+  ] })
+  return { api, admission }
+}
+
+it('reviews a three-person exception with one extra seat and an explicit reason', async () => {
+  const { api, admission } = exception()
+  await click('申請審核')
+  await screen.findByText(/一般 2 席.*額外 1 席/)
+  expect(api.queryRegistrationRoster.mock.calls[0][1]).toMatchObject({ status: 'pending', search: '' })
+  await click('核准整筆')
+  await click('確認核准整筆')
+  expect(api.approveRegistration).not.toHaveBeenCalled()
+  await userEvent.selectOptions(screen.getByLabelText('審核理由'), 'verified_exception')
+  api.approveRegistration.mockResolvedValue({ entryId: admission.entryId, entryVersion: uuid(), state: 'confirmed', late: true, full: true })
+  await click('確認核准整筆')
+  await screen.findByText('已核准整筆，共 3 人。')
+  expect(api.approveRegistration.mock.calls[0][1]).toBe(admission.entryId)
+  expect(api.approveRegistration.mock.calls[0][2]).toMatchObject({ entryVersion: admission.entryVersion,
+    eventVersion: event.eventVersion, reason: 'verified_exception', expectedExtra: 1 })
+})
+
+it('allows rejection only when the exception exceeds the additional seat limit', async () => {
+  const { api, admission } = exception(false)
+  await click('申請審核')
+  await screen.findByText(/超過可核准名額/)
+  expect(screen.queryByText('核准整筆')).toBeNull()
+  await click('駁回整筆')
+  await userEvent.selectOptions(screen.getByLabelText('審核理由'), 'capacity')
+  api.rejectRegistration.mockResolvedValue({ entryId: admission.entryId, entryVersion: uuid(), state: 'rejected', late: true, full: true })
+  await click('確認駁回整筆')
+  await screen.findByText('已駁回整筆，共 3 人。')
+  expect(api.rejectRegistration.mock.calls[0][2]).toMatchObject({ reason: 'capacity', expectedExtra: 1 })
+})
+
+it('never carries an admission reason into another decision or trusts a mismatched receipt', async () => {
+  const { api, admission } = exception()
+  await click('申請審核')
+  await click('核准整筆')
+  await userEvent.selectOptions(screen.getByLabelText('審核理由'), 'organizer_exception')
+  await click('返回待審清單')
+  await click('駁回整筆')
+  expect(screen.getByLabelText('審核理由')).toHaveValue('')
+  expect(screen.queryByText('主辦已同意例外')).toBeNull()
+  await userEvent.selectOptions(screen.getByLabelText('審核理由'), 'deadline')
+  api.rejectRegistration.mockResolvedValue({ entryId: admission.entryId, entryVersion: uuid(), state: 'rejected', late: false, full: true })
+  await click('確認駁回整筆')
+  expect(await screen.findByRole('alert')).toHaveTextContent('尚未確認審核結果')
+  expect(screen.queryByText('確認駁回整筆')).toBeNull()
+  expect(api.rejectRegistration).toHaveBeenCalledTimes(1)
+})
+
+it('refuses to decide a response whose extra seats exceed the whole party', async () => {
+  const { api, admission } = exception()
+  admission.extra = 4
+  await click('申請審核')
+  expect(await screen.findByRole('alert')).toHaveTextContent('資料不完整')
+  expect(screen.queryByText('核准整筆')).toBeNull()
+  expect(api.approveRegistration).not.toHaveBeenCalled()
 })

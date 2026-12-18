@@ -10,9 +10,23 @@ type Client = OperationsApi['registrations']
 type EventRow = Awaited<ReturnType<Client['queryRegistrationEvents']>>['rows'][number]
 type Page = Awaited<ReturnType<Client['queryRegistrationRoster']>>
 type Row = Page['rows'][number]
-type Request = NonNullable<Row['cancellation']> & { label: string }
-type Decision = { request: Request; action: '核准取消' | '駁回取消' }
+type Request = NonNullable<Row['cancellation']> & { label: string; admission?: Row['admission'] }
+const approvals = { verified_exception: '已核實例外資格', organizer_exception: '主辦已同意例外' }
+const rejections = { capacity: '名額不足', deadline: '逾期無法受理', ineligible: '資格不符' }
+function approval(code: string): code is keyof typeof approvals { return Object.hasOwn(approvals, code) }
+function rejection(code: string): code is keyof typeof rejections { return Object.hasOwn(rejections, code) }
+function PartySize({ request }: { request: Request }) {
+  const a = request.admission
+  if (!a) return <p>整筆 {request.people} 人</p>
+  return <>
+    <p>整筆 {a.people} 人 · 一般 {a.people - a.extra} 席 · 額外 {a.extra} 席</p>
+    <p>申請時{[a.late && '已逾期', a.full && '已額滿'].filter(Boolean).join('、')}。</p>
+    {!a.canApprove && <p>超過可核准名額，請先核對其他申請或稍後重新查詢。</p>}
+  </>
+}
+type Decision = { request: Request; action: '核准取消' | '駁回取消' | '核准整筆' | '駁回整筆' }
 type Props = {
+  admission: boolean
   event: EventRow
   client: Client
   back: () => void
@@ -20,36 +34,45 @@ type Props = {
 }
 const pageSize = 10
 
-function readPage(data: Page, page: number) {
+function readPage(data: Page, page: number, admission: boolean) {
   const expected = Math.min(pageSize, Math.max(0, data.total - (page - 1) * pageSize))
   if (!Number.isSafeInteger(data.total) || data.total < 0 || !Array.isArray(data.rows) ||
       expected !== data.rows.length) return null
   const rows: Request[] = []
   for (const row of data.rows) {
-    const item = row?.cancellation
+    const a = row?.admission
+    if (admission) {
+      if (row?.cancellation || !a || row.id !== a.entryId || !Number.isInteger(a.extra) || a.extra < 0 ||
+          a.extra > a.people || typeof a.late !== 'boolean' || typeof a.full !== 'boolean' ||
+          (!a.full && !a.late) || typeof a.canApprove !== 'boolean') return null
+    } else if (a) return null
+    const item = admission ? a : row?.cancellation
     if (!registrationId(row?.id) || !item || !registrationId(item.entryId) ||
         !registrationId(item.entryVersion) || !Number.isInteger(item.people) ||
         item.people < 1 || item.people > 100 ||
         row.label !== '申請 ' + item.entryId.slice(0, 8).toUpperCase() ||
         rows.some(other => other.label === row.label)) return null
-    rows.push({ ...item, label: row.label })
+    rows.push({ ...item, admission: a, label: row.label })
   }
   return { total: data.total, rows }
 }
 
-export function CancellationReview(props: Props) {
+export function PartyReview(props: Props) {
   const [query, setQuery] = useState({ page: 1, revision: 0 })
-  return <Queue {...props} key={JSON.stringify([props.event.eventId, props.event.eventVersion, query])}
+  return <Queue {...props} key={JSON.stringify([props.admission, props.event.eventId, props.event.eventVersion, query])}
     page={query.page} go={page => setQuery({ page, revision: query.revision + 1 })} />
 }
 
-function Queue({ event, client, back, invalidate, page, go }: Props & {
+function Queue({ admission, event, client, back, invalidate, page, go }: Props & {
   page: number
   go: (page: number) => void
 }) {
   const { eventId, eventVersion } = event
   const [data, setData] = useState<ReturnType<typeof readPage>>()
   const [decision, setDecision] = useState<Decision>()
+  const [reasonCode, setReasonCode] = useState('')
+  const affirmative = decision?.action === '核准整筆' || decision?.action === '核准取消'
+  const validReason = !admission || (affirmative ? approval(reasonCode) : rejection(reasonCode))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
@@ -57,7 +80,7 @@ function Queue({ event, client, back, invalidate, page, go }: Props & {
   const focus = useRef<HTMLParagraphElement>(null)
   const firstPage = useEffectEvent(() => go(1))
   const failLookup = useEffectEvent((reason: unknown) => {
-    if (!invalidate(reason)) setError('無法取得取消申請，請重新查詢。')
+    if (!invalidate(reason)) setError(admission ? '無法取得待審申請，請重新查詢。' : '無法取得取消申請，請重新查詢。')
   })
   useLayoutEffect(() => { focus.current?.focus() }, [decision, done, error])
   useLayoutEffect(() => {
@@ -66,10 +89,10 @@ function Queue({ event, client, back, invalidate, page, go }: Props & {
     async function load() {
       try {
         const result = await client.queryRegistrationRoster(eventId, {
-          eventVersion, status: 'cancel_pending', search: '', page, pageSize, contextVersion: crypto.randomUUID(),
+          eventVersion, status: admission ? 'pending' : 'cancel_pending', search: '', page, pageSize, contextVersion: crypto.randomUUID(),
         }, signal)
         if (signal.aborted) return
-        const list = readPage(result, page)
+        const list = readPage(result, page, admission)
         if (!list) setError('申請資料不完整，請重新查詢。')
         else if (page > 1 && !list.rows.length) firstPage()
         else setData(list)
@@ -82,7 +105,7 @@ function Queue({ event, client, back, invalidate, page, go }: Props & {
       controller.abort()
       operation.current?.abort()
     }
-  }, [client, eventId, eventVersion, page])
+  }, [admission, client, eventId, eventVersion, page])
 
   function unknown() {
     setDecision(undefined)
@@ -90,12 +113,12 @@ function Queue({ event, client, back, invalidate, page, go }: Props & {
     setError('尚未確認審核結果，請重新查詢並核對，勿直接重送。')
   }
   async function submit() {
-    if (!decision || operation.current) return
+    if (!decision || operation.current || !validReason || (admission && affirmative && !decision.request.admission?.canApprove)) return
     const controller = new AbortController()
     const { signal } = controller
     operation.current = controller
     const { request, action } = decision
-    const approve = action === '核准取消'
+    const approve = affirmative
     const timeout = window.setTimeout(() => {
       controller.abort()
       unknown()
@@ -104,13 +127,18 @@ function Queue({ event, client, back, invalidate, page, go }: Props & {
     setBusy(true)
     try {
       const body = { eventVersion, entryVersion: request.entryVersion, operationId: crypto.randomUUID() }
+      const expectedExtra = request.admission?.extra
       const receipt = approve
-        ? await client.approveRegistration(eventId, request.entryId, body, signal)
-        : await client.rejectRegistration(eventId, request.entryId, body, signal)
+        ? await client.approveRegistration(eventId, request.entryId, expectedExtra !== undefined && approval(reasonCode)
+          ? { ...body, reason: reasonCode, expectedExtra } : body, signal)
+        : await client.rejectRegistration(eventId, request.entryId, expectedExtra !== undefined && rejection(reasonCode)
+          ? { ...body, reason: reasonCode, expectedExtra } : body, signal)
+      const expectedState = admission ? (approve ? 'confirmed' : 'rejected') : (approve ? 'canceled' : 'confirmed')
       if (signal.aborted) return
       if (receipt?.entryId !== request.entryId || !registrationId(receipt.entryVersion) ||
           receipt.entryVersion === request.entryVersion || typeof receipt.full !== 'boolean' ||
-          typeof receipt.late !== 'boolean' || receipt.state !== (approve ? 'canceled' : 'confirmed')) {
+          typeof receipt.late !== 'boolean' || receipt.state !== expectedState ||
+          (request.admission && (receipt.full !== request.admission.full || receipt.late !== request.admission.late))) {
         unknown()
         return
       }
@@ -127,25 +155,33 @@ function Queue({ event, client, back, invalidate, page, go }: Props & {
   }
 
   return <section className="page-stack registration-roster">
-    <AdminPageHeader title="取消待審" description={eventTitle(event)}
+    <AdminPageHeader title={admission ? '申請審核' : '取消待審'} description={eventTitle(event)}
       actions={<Button variant="ghost" isDisabled={busy} onPress={back}>返回活動總覽</Button>} />
     {error || done ? <>
       <p ref={focus} tabIndex={-1} role={error ? 'alert' : 'status'}>{error || done}</p>
       <Button onPress={() => go(1)}>重新查詢</Button>
     </> : decision ? <AdminSectionCard title={decision.request.label}>
       <p ref={focus} tabIndex={-1}>請核對場次與整筆 {decision.request.people} 人。
-        {decision.action === '核准取消' ? '核准後會取消這筆報名。' : '駁回後保留原報名。'}</p>
-      <p>若有人已報到，核准取消後，該報到紀錄會標示為待核對。</p>
+        {admission ? (affirmative ? '核准後整筆占用名額。' : '駁回後整筆不成立。') : decision.action === '核准取消' ? '核准後會取消這筆報名。' : '駁回後保留原報名。'}</p>
+      {admission ? <>
+        <PartySize request={decision.request} />
+        <label className="operations-field">審核理由<select required value={reasonCode}
+          disabled={busy} onChange={e => setReasonCode(e.target.value)}>
+          <option value="">請選擇理由</option>
+          {Object.entries(affirmative ? approvals : rejections).map(([code, label]) =>
+            <option key={code} value={code}>{label}</option>)}
+        </select></label>
+      </> : <p>若有人已報到，核准取消後，該報到紀錄會標示為待核對。</p>}
       <div className="toolbar-actions">
-        <Button isDisabled={busy} onPress={() => go(page)}>返回待審清單</Button>
-        <Button isDisabled={busy} variant="primary" onPress={submit}>{busy ? '核對結果中…' : '確認' + decision.action}</Button>
+        <Button variant="secondary" isDisabled={busy} onPress={() => go(page)}>返回待審清單</Button>
+        <Button isDisabled={busy || !validReason} variant="primary" onPress={submit}>{busy ? '核對結果中…' : '確認' + decision.action}</Button>
       </div>
-    </AdminSectionCard> : !data ? <p role="status">正在查詢取消申請…</p> : <>
-      <p role="status">{data.total ? '共 ' + data.total + ' 筆，審核前保留原報名。' : '目前沒有待審的取消申請。'}</p>
+    </AdminSectionCard> : !data ? <p role="status">{admission ? '正在查詢待審申請…' : '正在查詢取消申請…'}</p> : <>
+      <p role="status">{admission ? (data.total ? '共 ' + data.total + ' 件，核准前不占名額。' : '目前沒有待審申請。') : data.total ? '共 ' + data.total + ' 筆，審核前保留原報名。' : '目前沒有待審的取消申請。'}</p>
       {data.rows.map(request => <AdminSectionCard key={request.entryId} title={request.label}>
-        <p>整筆 {request.people} 人</p>
+        <PartySize request={request} />
         <div className="toolbar-actions">
-          {(['核准取消', '駁回取消'] as const).map(action => <Button key={action} variant="secondary"
+          {(admission ? ['核准整筆', '駁回整筆'] as const : ['核准取消', '駁回取消'] as const).map(action => action === '核准整筆' && !request.admission?.canApprove ? null : <Button key={action} variant="secondary"
             onPress={() => { setData(undefined); setDecision({ request, action }) }}>{action}</Button>)}
         </div>
       </AdminSectionCard>)}
