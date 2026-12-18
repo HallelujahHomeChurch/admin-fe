@@ -31,6 +31,7 @@ export const routeCapabilities = {
   '/assets': 'assets:read',
   '/presenter/cloud': 'presenter:cloud:manage',
   '/presenter/line': 'presenter:line:manage',
+  '/operations/registrations': 'operations:registrations:manage',
   '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
   '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
   '/operations/resources/reservations': { global: 'operations:reservations:read', grantRoles: ['reservation_approver'] },
@@ -40,6 +41,8 @@ export const routeCapabilities = {
 } as const satisfies Record<string, AdminCapability>
 
 export function hasPermission(profile: Profile | null, permission: string) {
+  // Account requires a direct registration grant, even for wildcard staff.
+  if (permission === routeCapabilities['/operations/registrations']) return profile?.permissions?.includes(permission) === true
   return profile !== null && hasExactPermission(profile.permissions ?? [], permission)
 }
 
@@ -89,7 +92,7 @@ export function firstAuthorizedAdminRoute(
   if (hasPermission(profile, '*')) return '/'
   const routes = [
     '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', ...(recordingTraceEnabled ? ['/content/recordings/investigations'] : []), '/content/bulletins/investigations', '/campaigns',
-    '/operations/meetings', '/operations/resources', '/operations/resources/reservations',
+    '/operations/registrations', '/operations/meetings', '/operations/resources', '/operations/resources/reservations',
     '/memberships', '/users', '/access', '/service-principals', '/audit', '/line-harness',
     ...(donationSandboxEnabled ? ['/donations/sandbox'] : []),
   ] as Array<keyof typeof routeCapabilities>

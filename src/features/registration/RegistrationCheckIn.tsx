@@ -13,12 +13,13 @@ export interface CheckInSource {
   find(
     scope: Scope & { search: string },
     signal: AbortSignal,
-  ): Promise<readonly Person[] | Blocked>
+  ): Promise<readonly Person[] | Blocked | 'incomplete'>
   arrive(scope: Scope & Target, signal: AbortSignal): Promise<Arrival | Blocked>
   scan(video: HTMLVideoElement, signal: AbortSignal): Promise<string>
 }
 // Replace this opaque session version on every identity or grant change.
 type Props = Scope & {
+  personLabel?: '姓名' | '報名識別碼'
   sessionVersion: string
   allowed: boolean
   title: string
@@ -37,7 +38,7 @@ export function RegistrationCheckIn(props: Props) {
     />
   )
 }
-function Desk({ event, version, title, source }: Props) {
+function Desk({ personLabel = '姓名', event, version, title, source }: Props) {
   const scope = { event, version }
   const [search, setSearch] = useState('')
   const [people, setPeople] = useState<readonly Person[]>([])
@@ -111,12 +112,16 @@ function Desk({ event, version, title, source }: Props) {
         controller.signal,
       )
       if (controller.signal.aborted) return
+      if (rows === 'incomplete') {
+        setError('名單不完整，請輸入完整的' + personLabel + '或使用報到碼。')
+        return
+      }
       if (typeof rows === 'string') {
         blocked()
         return
       }
       if (!rows.length) {
-        setMessage('找不到符合的報名者，請核對姓名與活動。')
+        setMessage('找不到符合的報名者，請核對' + personLabel + '與活動。')
         return
       }
       if (
@@ -192,7 +197,7 @@ function Desk({ event, version, title, source }: Props) {
       }
       await arrive(controller, { code })
     } catch {
-      if (!controller.signal.aborted) setError('無法使用相機，請改用姓名查找。')
+      if (!controller.signal.aborted) setError('無法使用相機，請改用' + personLabel + '查找。')
     } finally {
       finish(controller)
     }
@@ -237,7 +242,7 @@ function Desk({ event, version, title, source }: Props) {
         )}
       </AdminSectionCard>
       <AdminSectionCard
-        title="姓名查找"
+        title={personLabel + '查找'}
         description="沒有報到碼也可以查找。請先核對本人，再確認報到。"
       >
         <form
@@ -254,7 +259,7 @@ function Desk({ event, version, title, source }: Props) {
             }}
             isDisabled={busy}
           >
-            <Label>姓名</Label>
+            <Label>{personLabel}</Label>
             <Input ref={input} autoComplete="off" maxLength={100} />
           </TextField>
           <Button

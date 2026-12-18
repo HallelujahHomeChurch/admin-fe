@@ -38,3 +38,18 @@ it('keeps successful counts visible when another fails, and retries only that co
   expect(within(shortcuts).getByRole('link', { name: 'Venues and vehicles' })).toHaveAttribute('href', '/operations/resources/reservations')
   expect(within(shortcuts).getAllByRole('link')).toHaveLength(1)
 })
+
+it('exposes the event registration link only for an explicit manager', async () => {
+  const profile = { id: 'manager', permissions: ['*'] }
+  vi.mocked(useAuth).mockReturnValue({
+    profile, api: { listUsers: async () => ({ total: 0 }), listRoles: async () => [] },
+    cmsApi: { listContent: async () => ({ meta: { total: 0 } }), listBulletins: async () => ({ meta: { total: 0 } }) },
+  } as never)
+  const page = () => <LocaleProvider><MemoryRouter><DashboardPage /></MemoryRouter></LocaleProvider>
+  const view = render(page())
+  await screen.findByRole('link', { name: 'Weekly bulletins 0' })
+  expect(screen.queryByRole('link', { name: 'Event registrations' })).toBeNull()
+  profile.permissions.push('operations:registrations:manage')
+  view.rerender(page())
+  expect(screen.getByRole('link', { name: 'Event registrations' })).toHaveAttribute('href', '/operations/registrations')
+})

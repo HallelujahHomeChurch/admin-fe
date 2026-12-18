@@ -33,3 +33,12 @@
   min-inline-size: 0;
   max-inline-size: 100%;
 }
+.registration-roster .operations-form-grid,
+.registration-roster .operations-field,
+.registration-roster .operations-field > :is(input, select) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.registration-roster .operations-field {
+  grid-template-columns: minmax(0, 1fr);
+}

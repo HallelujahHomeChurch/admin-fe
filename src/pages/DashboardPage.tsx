@@ -1,5 +1,5 @@
 import { Button } from '@hallelujahhomechurch/ui'
-import { BookOpen, CalendarDays, MapPin, Newspaper, PlaySquare, ShieldCheck, Users } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardList, MapPin, Newspaper, PlaySquare, ShieldCheck, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -22,6 +22,7 @@ type CountKey = keyof typeof countCards
 
 const shortcuts = [
   { to: '/content/recordings', label: 'memberVideos', icon: PlaySquare },
+  { to: '/operations/registrations', label: 'registrations', icon: ClipboardList },
   { to: '/operations/meetings', label: 'meetings', icon: CalendarDays },
   { to: resourceListPath, label: 'resources', icon: MapPin },
 ] as const
