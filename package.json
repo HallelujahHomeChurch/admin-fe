@@ -17,11 +17,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@hallelujahhomechurch/account-client": "1.0.72",
+    "@hallelujahhomechurch/account-client": "1.1.66",
     "@hallelujahhomechurch/donation-client": "1.0.37",
     "@hallelujahhomechurch/donation-ui": "1.0.37",
     "@hallelujahhomechurch/hhc-web-client": "1.1.60",
-    "@hallelujahhomechurch/operations-client": "1.1.63",
+    "@hallelujahhomechurch/operations-client": "1.1.66",
     "@hallelujahhomechurch/preferences": "1.0.37",
     "@hallelujahhomechurch/ui": "1.1.61",
     "@internationalized/date": "3.12.3",
