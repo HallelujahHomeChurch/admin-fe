@@ -19,7 +19,7 @@ import { readPass } from '../../features/registration/readPass'
 import { hasCapability, routeCapabilities } from '../../lib/access-control'
 import type { OperationsApi } from '../../lib/operations-api'
 import { eventTitle, taipei } from './registration-time'
-import { CancellationReview } from './CancellationReview'
+import { PartyReview } from './CancellationReview'
 import { RegistrationSettings, type NewEventDraft } from './RegistrationSettings'
 import type { Draft } from './registration-program'
 import type { placements } from './registration-surface'
@@ -34,7 +34,7 @@ export type EditorMemory = RefObject<EditorDraft | undefined>
 
 type Client = OperationsApi['registrations']
 type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
-type Tab = '公開資訊' | '交通審核' | '報表與統計' | '表單與年度複製' | '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
+type Tab = '申請審核' | '公開資訊' | '交通審核' | '報表與統計' | '表單與年度複製' | '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
 const permission = routeCapabilities['/operations/registrations']
 const pageSize = 10
 
@@ -163,8 +163,8 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
     if (pilot && tab === '表單與年度複製') return <ProgramDesk editor={editor} scope={scope} client={client} back={reload}
       editable={!event.published && !event.open} />
     if (tab === '分房與分組' && grants.logistics) return <GroupDesk pilot={pilot} scope={scope} client={client} back={reload} />
-    if (tab === '取消待審')
-      return <CancellationReview event={event} client={client} back={reload} invalidate={invalidate} />
+    if (tab === '取消待審' || (pilot && tab === '申請審核'))
+      return <PartyReview admission={tab === '申請審核'} event={event} client={client} back={reload} invalidate={invalidate} />
     function query(search: string, page: number, pageSize: number, signal: AbortSignal) {
       return guarded(client.queryRegistrationRoster(event.eventId, {
         eventVersion: event.eventVersion, contextVersion: crypto.randomUUID(), status: 'all', search, page, pageSize,
@@ -205,6 +205,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '取消待審', '現場報到', '活動設定']
       if (!event.archived && grants.logistics) tabs.push('分房與分組')
       if (pilot && !event.archived) {
+        tabs.splice(1, 0, '申請審核')
         if (grants.logistics) tabs.push('交通審核')
         tabs.push('報表與統計', '表單與年度複製')
         if (canShowSurface) tabs.push('公開資訊')
