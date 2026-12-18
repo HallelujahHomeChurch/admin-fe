@@ -423,6 +423,7 @@ it('reviews a three-person exception with one extra seat and an explicit reason'
   const { api, admission } = exception()
   await click('申請審核')
   await screen.findByText(/一般 2 席.*額外 1 席/)
+  expect(screen.getByText(/申請時已逾期、一般名額不足/)).toBeTruthy()
   expect(api.queryRegistrationRoster.mock.calls[0][1]).toMatchObject({ status: 'pending', search: '' })
   await click('核准整筆')
   await click('確認核准整筆')

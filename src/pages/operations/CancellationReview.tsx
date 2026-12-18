@@ -20,7 +20,7 @@ function PartySize({ request }: { request: Request }) {
   if (!a) return <p>整筆 {request.people} 人</p>
   return <>
     <p>整筆 {a.people} 人 · 一般 {a.people - a.extra} 席 · 額外 {a.extra} 席</p>
-    <p>申請時{[a.late && '已逾期', a.full && '已額滿'].filter(Boolean).join('、')}。</p>
+    <p>申請時{[a.late && '已逾期', a.full && '一般名額不足'].filter(Boolean).join('、')}。</p>
     {!a.canApprove && <p>超過可核准名額，請先核對其他申請或稍後重新查詢。</p>}
   </>
 }
