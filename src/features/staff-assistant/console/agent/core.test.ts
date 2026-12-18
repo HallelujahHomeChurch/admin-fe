@@ -80,6 +80,7 @@ it.each(['actor', 'revoked', 'aborted', 'target', 'expiry', 'changed options', '
 it('rejects unexpected fields, arbitrary targets and inactive users', () => {
   const { ctx, tool } = fixture()
   expect(canUse(ctx, tool)).toBe(true)
+  expect(canUse({...ctx,profile:{...ctx.profile!,permissions:['*','cms:news:read','cms:news:write']}},tool)).toBe(false)
   expect(canUse({ ...ctx, profile: { ...ctx.profile!, is_active: false } }, tool)).toBe(false)
   expect(() =>
     validate([{ key: 'id', label: '對象', kind: 'select', options: [{ value: '1', label: '甲' }] }], { id: '2' }),

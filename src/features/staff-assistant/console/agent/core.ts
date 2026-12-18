@@ -1,4 +1,3 @@
-import { hasPermission } from '../../../../lib/access-control'
 import { boundSession } from './session'
 import { available } from '../catalog'
 import type { Context, FieldSpec, Preview, Tool, Values } from './types'
@@ -11,7 +10,7 @@ export const isAgent = (c: Context) =>
   c.authorizationStatus === 'available' &&
   c.profile?.is_active === true &&
   c.profile.is_email_verified === true &&
-  hasPermission(c.profile, 'cms:staff-assistant:use')
+  c.profile.permissions?.includes('cms:staff-assistant:use') === true
 
 export function canUse(c: Context, tool: Tool) {
   return isAgent(c) && available(c, true, true).includes(tool.topic) && tool.allowed(c)

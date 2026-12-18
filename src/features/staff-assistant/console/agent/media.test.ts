@@ -110,6 +110,7 @@ it('creates only a scheduled draft with a configured source and explicitly revie
   await refreshed.execute!()
   expect(createStudioSchedule).toHaveBeenCalledWith({
     sourceId: 's',
+    expectedSourceRevision: 2,
     operationKey: expect.any(String),
     title: '合成直播',
     description: '',

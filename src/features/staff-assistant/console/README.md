@@ -52,6 +52,6 @@
 
 ## 啟用與回退
 
-- 入口開關為 `VITE_STAFF_ASSISTANT_ENABLED`，預設關閉。助理目前使用台灣繁中。只要原生權限有效，就能使用本機步驟與唯讀查詢。
+- 入口開關為 `VITE_STAFF_ASSISTANT_ENABLED`，預設關閉。助理目前使用台灣繁中。需明確授予 `cms:staff-assistant:use` 才會顯示入口，單獨的萬用權限無法開啟。直播預定草稿送出時附帶來源版本，需先交付 CMS 版本檢查。
 - 遠端工作建議需要 `VITE_STAFF_ASSISTANT_AI_ENABLED`、`cms:staff-assistant:use`、助理專用 Gateway 路由、CMS 的 `STAFF_ASSISTANT_ENABLED` 和 `STAFF_ASSISTANT_CONSOLE_ENABLED` 及限額與供應商設定。前端開關皆需明確設為 true。關閉遠端建議仍可使用本機功能。
 - 先交付 Account 和 CMS，再交付 Gateway 與 Admin。正式設定、角色授權和啟用另行審查。停用入口會一併移除交辦工具。只停用遠端建議仍可手動選擇有權限的動作。

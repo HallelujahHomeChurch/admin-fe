@@ -153,7 +153,7 @@ const live: Tool = {
     const matches = (await cmsApi.listStudioSources(signal)).filter((s) => s.id === source && s.configured)
     if (matches.length !== 1 || !validVersion(matches[0].revision)) throw new Error('直播來源已變動')
     const { id, name, revision } = matches[0]
-    const input = { sourceId: id, title: title.trim(), description, scheduledAt, cover: { mode: 'auto' as const } }
+    const input = { sourceId: id, expectedSourceRevision: revision, title: title.trim(), description, scheduledAt, cover: { mode: 'auto' as const } }
     return {
       summary: [
         input.title,
