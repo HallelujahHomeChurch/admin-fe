@@ -530,3 +530,18 @@ For unpaid balances choose a notification channel before checking recipients.
 Changing it requests a new selection. Review aliases and the scheduled text,
 then confirm separately. Queued does not imply receipt. External delivery,
 production intake and unverified special-needs exports remain unavailable.
+
+### Registration schedules
+
+With an explicit registration management grant, open 活動報名 → 報名排程與名單.
+建立排程 loads the annual form. For another event select its saved program
+from the current overview page and enter the new dates. All times are in
+Taiwan time with an exclusive cutoff. Search the Account membership directory
+(with membership read or management permission), verify names and addresses,
+and explicitly select active members. Preview before applying any change,
+including a pause. Operations owns eligibility, version checks and intake.
+
+Review the live and trial lists separately. Reset clears all trial pages and
+rotates the event version. An uncertain result requires a fresh read before
+another action. The annual template contains no tester or manager assignments.
+Deploy Operations and its authenticated Gateway routes before this consumer.

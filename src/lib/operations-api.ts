@@ -6,7 +6,7 @@ import {
   type ResourceReservation,
   type components,
   type operations,
-  type createOperationsClient,
+  type createOperationsClient, type createRegistrationWindowsClient,
 } from '@hallelujahhomechurch/operations-client'
 
 type Schemas = components['schemas']
@@ -100,7 +100,11 @@ export class OperationsApi {
     return this.client
   }
 
-  constructor(client: OperationsClient) { this.client = client }
+  readonly windows?: ReturnType<typeof createRegistrationWindowsClient>['admin']
+  constructor(client: OperationsClient, windows?: OperationsApi['windows']) {
+    this.client = client
+    this.windows = windows
+  }
 
   getOperationOptions(domain: 'meetings' | 'resources' | 'reservations', signal?: AbortSignal) {
     return unwrap<OperationOptions>(this.client.raw.GET('/api/admin/operations/options/{domain}', {

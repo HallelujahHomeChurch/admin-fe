@@ -8,3 +8,5 @@ export function taipei(value: string) {
 export function eventTitle(event: EventRow) {
   return event.eventId.slice(0, 8).toUpperCase() + ' · ' + taipei(event.endsAt) + ' 結束'
 }
+
+export const phaseLabel = { scheduled: '待開放', open: '開放中', closed: '已截止', paused: '已暫停' }

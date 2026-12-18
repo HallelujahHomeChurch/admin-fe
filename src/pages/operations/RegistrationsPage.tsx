@@ -12,6 +12,7 @@ import { TravelDesk } from './TravelDesk'
 import type { HandoffAttempts } from './HandoffDesk'
 import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
+import { RegistrationWindows } from './RegistrationWindows'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
 import { RegistrationFamily } from './RegistrationFamily'
@@ -90,7 +91,9 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   go: (page: number) => void
   reload: () => void
 }) {
-  const { api } = useAuth()
+  const { api, operationsApi } = useAuth()
+  const windows = 'windows' in operationsApi && operationsApi.windows
+  const [scheduling, schedule] = useState(false)
   const [reviewing, review] = useState(false)
   const [grants, setGrants] = useState(registrationGrants([]))
   const [data, setData] = useState<Events>()
@@ -154,6 +157,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       throw reason
     }
   }
+  if (windows && scheduling) return <RegistrationWindows api={windows} client={client} events={data.rows} back={reload} />
   const family = grants.family && api && 'family' in api ? api.family : undefined
   if (reviewing && family) return <RegistrationFamily actor={id} client={family} back={reload} />
   if (creating || selection?.tab === '活動設定') return <RegistrationSettings client={client}
@@ -200,14 +204,18 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   }
   const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
   return <section className="page-stack registration-roster">
-    <AdminPageHeader title="活動報名" countLabel={data.total + ' 場'}
-      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。"
-      actions={!blocked && data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
+    <AdminPageHeader title="活動報名" countLabel={(windows ? '一般活動 ' : '') + data.total + ' 場'}
+      description={windows ? '宣教年會、指定會員試報與審查請進入「報名排程與名單」。下方列出一般活動。'
+        : '依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。'}
+      actions={<>
+        {windows && <Button variant="primary" onPress={() => schedule(true)}>報名排程與名單</Button>}
+        {!blocked && data.maxRetentionDays > 0 && <Button onPress={() => setCreating(true)}>建立草稿</Button>}
+      </>} />
     {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>家屬核實</Button></div>}
     {discarded && <p role="alert">活動版本已變更或無法重新核對，未還原暫存的編輯內容。</p>}
-    {!data.intakeEnabled && <p role="status">系統尚未開放收件。</p>}
+    {!data.intakeEnabled && <p role="status">{windows ? '一般活動尚未開放收件。' : '系統尚未開放收件。'}</p>}
     {blocked ? <p role="alert">{pilotRetentionWarning}</p> : data.maxRetentionDays === 0 && <p>保存期限尚未核准，目前無法建立活動。</p>}
-    {!data.total && <p>尚無報名活動。</p>}
+    {!data.total && <p>{windows ? '尚無一般活動。' : '尚無報名活動。'}</p>}
     {data.rows.map(event => {
       const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '取消待審', '現場報到', '活動設定']
       if (!event.archived && grants.logistics) tabs.push('分房與分組')
@@ -228,7 +236,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       </AdminSectionCard>
     })}
     {data.total > pageSize && <PaginationBar page={page} totalPages={Math.ceil(data.total / pageSize)}
-      labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={go} countLabel={data.total + ' 場'} />}
+      labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={go} countLabel={(windows ? '一般活動 ' : '') + data.total + ' 場'} />}
   </section>
 }
 

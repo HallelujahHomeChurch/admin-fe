@@ -14,7 +14,7 @@ import type { EditorMemory } from './RegistrationsPage'
 type Props = { editor: EditorMemory; client: Client; scope: Scope; editable: boolean; back: () => void }
 const audiences = ['未設定', '限會員', '開放訪客', '限已驗證訪客']
 
-function Details({ draft }: { draft: Draft }) {
+export function ProgramDetails({ draft }: { draft: Draft }) {
   const s = draft.settings
   const questions = draft.form?.Pages.flatMap(p => p.Questions) ?? []
   function related(id?: string, option?: string) {
@@ -159,7 +159,7 @@ export function ProgramDesk({ editor, client, scope, editable, back }: Props) {
         </div>
       </> : saved.draft ? <>
         {saved.sourceEventId && <p>複製來源 {saved.sourceEventId} · 來源版本 {saved.sourceRevision}</p>}
-        <Details draft={saved.draft} />
+        <ProgramDetails draft={saved.draft} />
         {editable && <div className="toolbar-actions">
           {review ? <>
             <p>確認題目、顯示條件與各項設定正確，不含過期日期、舊名單或不當個資要求。</p>
