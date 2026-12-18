@@ -91,6 +91,8 @@ export class OperationsApi {
   private readonly client: OperationsClient
 
   get registrations(): Pick<OperationsClient, 'queryRegistrationEvents' | 'queryRegistrationRoster' | 'changeRegistrationEvent' | 'recordRegistrationCheckIn' | 'approveRegistration' | 'rejectRegistration' |
+    'manageRegistrationTravel' | 'manageRegistrationProgram' |
+    'registrationReportSummary' | 'registrationReportPreview' | 'registrationReportDownload' |
     'createRegistrationGroups' | 'listRegistrationGroups' | 'queryRegistrationGroups' | 'changeRegistrationGroups' |
     'queryRegistrationFees' | 'assessRegistrationFees' | 'collectRegistrationFees' | 'reverseRegistrationFees' |
     'previewRegistrationNotice' | 'reviewRegistrationNoticeRecipients' | 'confirmRegistrationNotice'> {

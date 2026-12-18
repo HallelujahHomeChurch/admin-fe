@@ -4,21 +4,22 @@ import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patter
 import type { Client, Scope } from './registration-finance'
 import { registrationId } from './registration-receipts'
 
-type Props = { client: Client; scope: Scope; existing: string[]; back: () => void }
+type Props = { pilot?: boolean; client: Client; scope: Scope; existing: string[]; back: () => void }
 type Input = Parameters<Client['createRegistrationGroups']>[1]
 type Page = Awaited<ReturnType<Client['queryRegistrationRoster']>>
-const kinds = { group: '活動小組', room: '住宿', shuttle_out: '去程接駁', shuttle_back: '回程接駁' }
+const kinds = { group: '活動小組', room: '住宿', shuttle_out: '去程接駁', shuttle_back: '回程接駁', flight_out: '去程航班', flight_back: '回程航班' }
 const newGroup = () => ({ name: '', details: '', capacity: '' })
 const size = 20
 
-export function GroupSetup({ client, scope, existing, back }: Props) {
+export function GroupSetup({ pilot, client, scope, existing, back }: Props) {
   const [kind, choose] = useState<keyof typeof kinds>('group')
   const [date, setDate] = useState('')
   const [name, rename] = useState('')
   const [groups, edit] = useState([newGroup()])
   const [selected, select] = useState(new Map<string, string>())
   const [page, go] = useState(1)
-  const [data, load] = useState<Page>()
+  const [data, load] = useState<Pick<Page, 'total' | 'rows'>>()
+  const flight = kind.startsWith('flight_')
   const [review, prepare] = useState<Input>()
   const [state, setState] = useState<'edit' | 'failed' | 'saving' | 'done' | 'unknown'>('edit')
   const busy = useRef(false)
@@ -28,16 +29,23 @@ export function GroupSetup({ client, scope, existing, back }: Props) {
     const request = new AbortController()
     lifetime.current = request
     load(undefined)
-    client.queryRegistrationRoster(event, {
+    const query = flight && pilot
+      ? client.manageRegistrationTravel(event, { eventVersion, action: 'list' }, request.signal).then(result => {
+        const rows = result.enabled ? result.rows.filter(row => row.ticket === 'group' && row.pending === undefined)
+          .map(row => ({ id: row.personId, label: row.label })) : []
+        return { total: rows.length, rows: rows.slice((page - 1) * size, page * size) }
+      })
+      : client.queryRegistrationRoster(event, {
       eventVersion, contextVersion: crypto.randomUUID(), status: 'all', search: '', page, pageSize: size,
-    }, request.signal).then(result => {
+    }, request.signal)
+    query.then(result => {
       if (!Number.isSafeInteger(result.total) || result.total < 0 ||
           result.rows.length !== Math.min(size, Math.max(0, result.total - (page - 1) * size)) ||
           result.rows.some(row => !registrationId(row.id) || !row.label.trim())) throw Error()
       if (!request.signal.aborted) load(result)
     }).catch(() => { if (!request.signal.aborted) setState('failed') })
     return () => request.abort()
-  }, [client, event, eventVersion, page])
+  }, [client, event, eventVersion, page, flight, pilot])
 
   const key = kind === 'room' ? 'room:' + date : kind
   const category = kind === 'group' ? name.trim() : kinds[kind]
@@ -74,11 +82,12 @@ export function GroupSetup({ client, scope, existing, back }: Props) {
         </div>
       </AdminSectionCard> : <>
         <AdminSectionCard title="安排項目">
-          <label className="operations-field">類型<select value={kind} onChange={e => choose(e.target.value as keyof typeof kinds)}>
-            {Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          <label className="operations-field">類型<select value={kind} onChange={e => { choose(e.target.value as keyof typeof kinds); go(1); select(new Map()) }}>
+            {Object.entries(kinds).filter(([key]) => pilot || !key.startsWith('flight_')).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select></label>
           {kind === 'group' && <label className="operations-field">類別名稱<input value={name} maxLength={40} onChange={e => rename(e.target.value)} /></label>}
           {kind === 'room' && <label className="operations-field">住宿日期<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>}
+          {flight && <p>僅列已核准團體票、沒有待審變更的人員。請先至交通審核確認。</p>}
           {duplicate && <p role="alert">這項安排已存在，請返回查看。</p>}
         </AdminSectionCard>
         <AdminSectionCard title="各組名額" description="每組名稱需不同，名額請填正整數。最多 20 組。">

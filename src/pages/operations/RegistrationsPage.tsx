@@ -7,6 +7,9 @@ import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
 import { createRegistrationRosterSource } from './registration-roster-source'
 import { RegistrationRoster } from '../../features/registration/RegistrationRoster'
+import { TravelDesk } from './TravelDesk'
+import { ReportDesk } from './ReportDesk'
+import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
 import { RegistrationFamily } from './RegistrationFamily'
 import { RegistrationFees } from './RegistrationFees'
@@ -20,7 +23,7 @@ import { RegistrationSettings, type NewEventDraft } from './RegistrationSettings
 
 type Client = OperationsApi['registrations']
 type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
-type Tab = '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
+type Tab = '交通審核' | '報表與統計' | '表單與年度複製' | '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
 const permission = routeCapabilities['/operations/registrations']
 const pageSize = 10
 
@@ -122,10 +125,15 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   if (reviewing && family) return <RegistrationFamily actor={id} client={family} back={reload} />
   if (creating || selection?.tab === '活動設定') return <RegistrationSettings client={client}
     data={data} draft={draft} saveDraft={saveDraft} event={selection?.event} reload={reload} invalidate={invalidate} />
+  const pilot = pilotRetention(data.maxRetentionDays) === 'ready'
   if (selection) {
     const { event, tab } = selection
     const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event) }
-    if (tab === '分房與分組' && grants.logistics) return <GroupDesk scope={scope} client={client} back={reload} />
+    if (pilot && tab === '交通審核' && grants.logistics) return <TravelDesk scope={scope} client={client} back={reload} />
+    if (pilot && tab === '報表與統計') return <ReportDesk scope={scope} client={client} back={reload} grants={grants} />
+    if (pilot && tab === '表單與年度複製') return <ProgramDesk scope={scope} client={client} back={reload}
+      editable={!event.published && !event.open} />
+    if (tab === '分房與分組' && grants.logistics) return <GroupDesk pilot={pilot} scope={scope} client={client} back={reload} />
     if (tab === '取消待審')
       return <CancellationReview event={event} client={client} back={reload} invalidate={invalidate} />
     function query(search: string, page: number, pageSize: number, signal: AbortSignal) {
@@ -166,6 +174,10 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
     {data.rows.map(event => {
       const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '取消待審', '現場報到', '活動設定']
       if (!event.archived && grants.logistics) tabs.push('分房與分組')
+      if (pilot && !event.archived) {
+        if (grants.logistics) tabs.push('交通審核')
+        tabs.push('報表與統計', '表單與年度複製')
+      }
       return <AdminSectionCard key={event.eventId} title={eventTitle(event)}
         description={'活動代碼 ' + event.eventId}>
         <p>{event.archived ? '已封存' : event.published ? '已發布' : '未發布'} · {data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now() ? '收件中' : '未收件'} · {event.capacity ? '名額 ' + event.capacity + ' 人' : '不限名額'}</p>

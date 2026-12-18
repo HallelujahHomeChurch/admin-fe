@@ -6,7 +6,7 @@ import { registrationId } from './registration-receipts'
 import type { Client, Scope } from './registration-finance'
 import { GroupSetup } from './GroupSetup'
 
-type Props = { client: Client; scope: Scope; back: () => void }
+type Props = { pilot?: boolean; client: Client; scope: Scope; back: () => void }
 type Catalog = Awaited<ReturnType<Client['listRegistrationGroups']>>
 function failure(reason: unknown) {
   if (reason instanceof OperationsApiError) {
@@ -61,7 +61,7 @@ function assignmentSource(client: Client, { event, version: eventVersion }: Scop
   }
 }
 
-export function GroupDesk({ client, scope, back }: Props) {
+export function GroupDesk({ pilot, client, scope, back }: Props) {
   const { event, version } = scope
   const [source] = useState(() => assignmentSource(client, scope))
   const [catalog, load] = useState<Catalog>()
@@ -71,11 +71,13 @@ export function GroupDesk({ client, scope, back }: Props) {
     const request = new AbortController()
     client.listRegistrationGroups(event, { eventVersion: version }, request.signal).then(result => {
       if (!Array.isArray(result.scopes)) throw Error()
-      if (!request.signal.aborted) load(result)
+      if (!request.signal.aborted) load(pilot ? result : {
+        ...result, scopes: result.scopes.filter(id => !id.startsWith('flight_')),
+      })
     }).catch(() => { if (!request.signal.aborted) fail(true) })
     return () => request.abort()
-  }, [client, event, version])
-  if (creating && catalog) return <GroupSetup client={client} scope={scope} existing={catalog.scopes} back={back} />
+  }, [client, event, version, pilot])
+  if (creating && catalog) return <GroupSetup pilot={pilot} client={client} scope={scope} existing={catalog.scopes} back={back} />
   return <section className="page-stack registration-roster">
     <div className="toolbar-actions">
       <Button variant="ghost" onPress={back}>返回活動總覽</Button>
