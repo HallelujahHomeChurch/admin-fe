@@ -25,6 +25,10 @@ function providerLabel(provider: string) {
 
 const explicitAI = new Set(['ai:webui:admin', 'ai:webui:use'])
 
+function explicitAIRoleIDs(roles: readonly Role[]) {
+  return new Set(roles.filter(role => role.permissions?.some(p => explicitAI.has(p.code))).map(role => role.id))
+}
+
 // On partial failure, display persisted AI grants without discarding unrelated edits.
 function reconcileGrants(draft: Set<string>, saved: Set<string>, protectedKeys: Set<string>) {
   const next = new Set(draft)
@@ -80,7 +84,7 @@ export function UserDetailPage() {
     setPermissions(nextPermissions.filter(p => p.code !== 'cms:staff-assistant:use'))
     const savedPermissions = new Set(nextDetail.direct_permissions ?? [])
     const savedRoles = new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id))
-    const aiRoles = new Set(nextRoles.filter(role => role.permissions?.some(p => explicitAI.has(p.code))).map(r => r.id))
+    const aiRoles = explicitAIRoleIDs(nextRoles)
     setSelectedPermissions(draft => preserveAccessDraft ? reconcileGrants(draft, savedPermissions, explicitAI) : savedPermissions)
     setSelectedRoleIDs(draft => preserveAccessDraft ? reconcileGrants(draft, savedRoles, aiRoles) : savedRoles)
     setAccessSaveUncertain(false)
@@ -168,12 +172,16 @@ export function UserDetailPage() {
     if (!detail || !accessChanged || accessSaveUncertain || !canManageUsers || deletionReserved) return
     await mutate(async () => {
       if (addedRoleIDs.some((id) => !roles.some((role) => role.id === id && canGrantRole(role))) || addedPermissions.some((code) => !hasPermission(profile, code))) throw new Error('permission-denied')
-      // An incomplete downgrade must never add replacement access before revocation.
+      // Revoke explicit AI access first, but preserve ordinary roles until assignment succeeds.
+      const aiRoles = explicitAIRoleIDs(roles)
+      const removedAIRoleIDs = removedRoleIDs.filter(id => aiRoles.has(id))
+      const removedOtherRoleIDs = removedRoleIDs.filter(id => !aiRoles.has(id))
       const aiRevocations = removedPermissions.filter(code => explicitAI.has(code))
       const otherRevocations = removedPermissions.filter(code => !explicitAI.has(code))
       if (aiRevocations.length) await api.removeDirectPermissionsFromUser(detail.id, aiRevocations)
-      if (removedRoleIDs.length) await api.removeRolesFromUser(detail.id, removedRoleIDs)
+      if (removedAIRoleIDs.length) await api.removeRolesFromUser(detail.id, removedAIRoleIDs)
       if (addedRoleIDs.length) await api.assignRolesToUser(detail.id, addedRoleIDs)
+      if (removedOtherRoleIDs.length) await api.removeRolesFromUser(detail.id, removedOtherRoleIDs)
       if (addedPermissions.length) await api.addDirectPermissionsToUser(detail.id, addedPermissions)
       if (otherRevocations.length) await api.removeDirectPermissionsFromUser(detail.id, otherRevocations)
     }, messages.userAccessUpdated, messages.updateUserAccessError, quotaChanged, true)

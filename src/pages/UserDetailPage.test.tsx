@@ -366,6 +366,51 @@ describe('UserDetailPage', () => {
     expect(api.removeRolesFromUser).toHaveBeenCalledWith('user-42', ['role-editor'])
   })
 
+  it('keeps existing ordinary roles if the replacement assignment fails', async () => {
+    api.assignRolesToUser.mockRejectedValueOnce(new Error('unavailable'))
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Administrator/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Page settings editor/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await screen.findByRole('alert')
+    expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
+    expect(api.removeRolesFromUser).not.toHaveBeenCalled()
+  })
+
+  it.each(['revoke', 'assign', 'success'])('revokes only AI roles before their replacements on %s', async outcome => {
+    api.getUser.mockResolvedValue({ ...detail, roles: ['page_settings_editor', 'chat_manager'] })
+    api.listRoles.mockResolvedValue([
+      { id: 'role-editor', name: 'page_settings_editor', permissions: [{ code: 'cms:pages:write' }] },
+      { id: 'role-manager', name: 'chat_manager', permissions: [{ code: 'ai:webui:admin' }] },
+      { id: 'role-reader', name: 'chat_reader', permissions: [{ code: 'ai:webui:use' }] },
+    ])
+    if (outcome === 'revoke') api.removeRolesFromUser.mockRejectedValueOnce(new Error('unavailable'))
+    if (outcome === 'assign') api.assignRolesToUser.mockRejectedValueOnce(new Error('unavailable'))
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Chat Manager/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Chat Reader/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Page settings editor/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(api.getUser).toHaveBeenCalledTimes(2))
+    expect(api.removeRolesFromUser).toHaveBeenNthCalledWith(1, 'user-42', ['role-manager'])
+    expect(api.removeRolesFromUser).toHaveBeenCalledTimes(outcome === 'success' ? 2 : 1)
+    if (outcome === 'revoke') {
+      expect(api.assignRolesToUser).not.toHaveBeenCalled()
+    } else {
+      expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-reader'])
+      const assigned = api.assignRolesToUser.mock.invocationCallOrder[0]
+      expect(api.removeRolesFromUser.mock.invocationCallOrder[0]).toBeLessThan(assigned)
+      if (outcome === 'success') {
+        expect(api.removeRolesFromUser).toHaveBeenNthCalledWith(2, 'user-42', ['role-editor'])
+        expect(api.removeRolesFromUser.mock.invocationCallOrder[1]).toBeGreaterThan(assigned)
+      }
+    }
+  })
+
   it('starts force deletion for an active account and refreshes durable state', async () => {
 	api.getUser.mockReset()
 		.mockResolvedValueOnce(structuredClone(detail))
