@@ -1,0 +1,410 @@
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, it, vi } from 'vitest'
+import { useAuth } from '../../auth/auth-context'
+import { RegistrationsPage } from './RegistrationsPage'
+
+vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
+const uuid = () => crypto.randomUUID()
+const event = { eventId: uuid(), eventVersion: uuid(), endsAt: '2090-06-01T00:00:00Z',
+  archiveAt: '2090-07-01T00:00:00Z', purgeAt: '2090-08-01T00:00:00Z', published: false, open: false, archived: false }
+const person = { canReview: true, personId: uuid(), label: '甲', revision: uuid(), pending: 'group' }
+const program = { eventVersion: event.eventVersion, reviewed: false }
+const click = async (name: string) => userEvent.click(await screen.findByRole('button', { name }))
+function setup(permissions: string[], days = 180, rows = [event]) {
+  vi.stubEnv('MODE', 'registration-pilot')
+  vi.stubEnv('DEV', true)
+  const profile = { id: uuid(), permissions: ['*', ...['manage', ...permissions].map(p => 'operations:registrations:' + p)] }
+  const api = {
+    refreshProfile: vi.fn().mockResolvedValue(profile),
+    queryRegistrationEvents: vi.fn().mockResolvedValue({ rows, total: rows.length, maxRetentionDays: days, intakeEnabled: false }),
+    listRegistrationGroups: vi.fn().mockResolvedValue({ scopes: [], categories: {} }),
+    manageRegistrationTravel: vi.fn().mockResolvedValue({ enabled: true, rows: [person] }),
+    manageRegistrationSurface: vi.fn(), changeRegistrationEvent: vi.fn(), manageRegistrationProgram: vi.fn().mockResolvedValue(program),
+    registrationReportSummary: vi.fn().mockResolvedValue({ people: 1, asOf: new Date().toISOString() }),
+    registrationReportPreview: vi.fn(), registrationReportDownload: vi.fn(),
+    queryRegistrationRoster: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
+  }
+  vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
+    operationsApi: { registrations: api }, refreshProfile: api.refreshProfile } as unknown as ReturnType<typeof useAuth>)
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
+  return api
+}
+it('keeps pilot desks hidden outside the approved retention policy', async () => {
+  setup(['logistics', 'finance', 'export'], 90)
+  await screen.findByText('報名名冊')
+  expect(screen.queryByText(/交通審核|報表與統計|表單與年度複製|公開資訊/)).toBeNull()
+})
+it('requires direct logistic and export grants even with wildcard access', async () => {
+  const api = setup([])
+  await click('報表與統計')
+  expect(screen.queryByText('交通審核')).toBeNull()
+  expect(screen.queryByText('預覽報表')).toBeNull()
+  await click('查詢統計')
+  expect(api.registrationReportSummary.mock.calls[0][1]).toMatchObject({ includeFinance: false, includeLogistics: false })
+})
+it('reviews a pending ticket using its exact revision only after confirmation', async () => {
+  const api = setup(['logistics'])
+  await click('交通審核')
+  await click('核准')
+  expect(api.manageRegistrationTravel).toHaveBeenCalledTimes(1)
+  api.manageRegistrationTravel.mockResolvedValue({ enabled: true, rows: [{ ...person, pending: undefined, ticket: 'group', revision: uuid() }] })
+  await click('確認核准')
+  expect(api.manageRegistrationTravel.mock.calls[1][1]).toEqual({
+    action: 'approve', eventVersion: event.eventVersion, revision: person.revision, personId: person.personId,
+  })
+  await screen.findByText('已核准。')
+})
+it('only lists group ticket holders without pending changes for flights', async () => {
+  const api = setup(['logistics'])
+  api.manageRegistrationTravel.mockResolvedValue({ enabled: true, rows: [
+    { ...person, ticket: 'group', pending: 'self' },
+    { personId: uuid(), revision: uuid(), label: '乙', ticket: 'group' },
+    { personId: uuid(), revision: uuid(), label: '丙', ticket: 'self' },
+  ] })
+  await click('分房與分組')
+  await click('新增安排')
+  await userEvent.selectOptions(screen.getByLabelText('類型'), 'flight_out')
+  await screen.findByLabelText('乙')
+  expect(screen.queryByLabelText('甲')).toBeNull()
+  expect(screen.queryByLabelText('丙')).toBeNull()
+})
+it('binds a single XLSX attempt to a reviewed preview and clears uncertain downloads', async () => {
+  const api = setup(['export', 'finance'])
+  const reportVersion = uuid()
+  api.registrationReportPreview.mockResolvedValue({ reportVersion, total: 1, rows: [{ id: uuid(), label: '甲' }],
+    expiresAt: new Date(Date.now()+60000).toISOString(), asOf: new Date().toISOString() })
+  api.registrationReportDownload.mockRejectedValue(new Error())
+  await click('報表與統計')
+  await userEvent.selectOptions(screen.getByLabelText('報表種類'), 'payments')
+  await click('預覽報表')
+  await screen.findByText('甲')
+  expect(api.registrationReportDownload).not.toHaveBeenCalled()
+  await click('下載一次 XLSX')
+  expect(api.registrationReportDownload.mock.calls[0][1]).toEqual({ ...api.registrationReportPreview.mock.calls[0][1], reportVersion })
+  await screen.findByRole('alert')
+  expect(screen.queryByText('下載一次 XLSX')).toBeNull()
+  expect(screen.queryByText('甲')).toBeNull()
+})
+it('keeps annual form review separate from saving the draft', async () => {
+  const api = setup([])
+  await click('表單與年度複製')
+  await click('建立年會表單')
+  await userEvent.type(screen.getByLabelText('頁面標題'), '餐點')
+  await userEvent.type(screen.getByLabelText('題目'), '需要素食嗎')
+  api.manageRegistrationProgram.mockImplementation(async (_, input) => ({ ...program, revision: uuid(), draft: input.draft }))
+  await click('儲存草稿')
+  const saved = api.manageRegistrationProgram.mock.calls[1][1]
+  expect(saved.draft).toMatchObject({ annual: true, settings: { Rules: { Audience: 1 } }, form: { Pages: [{ Title: '餐點' }] } })
+  await screen.findByText('核對設定')
+  expect(api.manageRegistrationProgram).toHaveBeenCalledTimes(2)
+})
+it('offers no self-review even for logistics staff', async () => {
+  const api = setup(['logistics'])
+  api.manageRegistrationTravel.mockResolvedValue({ enabled: true, rows: [{ ...person, canReview: false }] })
+  await click('交通審核')
+  await screen.findByText('請由其他同工審核。')
+  expect(screen.queryByText('核准')).toBeNull()
+  expect(screen.queryByText('駁回')).toBeNull()
+})
+it('copies only selected pages from the exact reviewed source into an empty draft', async () => {
+  const source = { ...event, eventId: uuid(), eventVersion: uuid() }
+  const api = setup([], 180, [event, source])
+  const revision = uuid()
+  const first = { ID: uuid(), Title: '接駁', Questions: [{ ID: uuid(), Label: '上車點', Kind: 'short' }] }
+  const draft = { annual: true, modules: ['form', 'rules'], settings: { Rules: { Audience: 1 } },
+    form: { ID: uuid(), Pages: [first, { ...first, ID: uuid(), Title: '住宿' }] } }
+  api.manageRegistrationProgram.mockImplementation(async id => id === event.eventId ? program :
+    { eventVersion: source.eventVersion, revision, reviewed: true, draft })
+  await userEvent.click((await screen.findAllByText('表單與年度複製'))[0])
+  await click('從其他活動複製')
+  await click('選取來源')
+  await userEvent.click(await screen.findByLabelText('表單及條件邏輯'))
+  await userEvent.click(screen.getByLabelText('接駁'))
+  await click('核對複製範圍')
+  expect(api.manageRegistrationProgram).toHaveBeenCalledTimes(2)
+  await click('確認複製')
+  expect(api.manageRegistrationProgram.mock.calls[2][1]).toEqual({ action: 'copy', eventVersion: event.eventVersion,
+    sourceEventId: source.eventId, sourceEventVersion: source.eventVersion, sourceRevision: revision,
+    modules: ['form'], pages: [first.ID] })
+  await screen.findByRole('alert')
+})
+it('explicitly enables ticket preferences without opening intake', async () => {
+  const api = setup(['logistics'])
+  api.manageRegistrationTravel.mockResolvedValueOnce({ enabled: false, rows: [] })
+  await click('交通審核')
+  await click('啟用試辦交通')
+  expect(api.manageRegistrationTravel).toHaveBeenCalledTimes(1)
+  await click('確認啟用試辦交通')
+  await screen.findByText('已啟用試辦交通。')
+  expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+})
+it('accepts rejection when the last pending choice is removed', async () => {
+  const api = setup(['logistics'])
+  await click('交通審核')
+  await click('駁回')
+  api.manageRegistrationTravel.mockResolvedValue({ enabled: true, rows: [] })
+  await click('確認駁回')
+  await screen.findByText('已駁回。')
+  expect(api.manageRegistrationTravel.mock.calls[1][1].action).toBe('reject')
+})
+it('restricts transport reports to shuttles and clears preview on search', async () => {
+  const api = setup(['export', 'logistics'])
+  api.listRegistrationGroups.mockResolvedValue({ scopes: ['flight_out', 'shuttle_back'], categories: {} })
+  api.registrationReportPreview.mockResolvedValue({ reportVersion: uuid(), total: 1, rows: [{ id: uuid(), label: '甲' }],
+    expiresAt: new Date(Date.now()+60000).toISOString(), asOf: new Date().toISOString() })
+  await click('報表與統計')
+  const type = screen.getByLabelText('報表種類')
+  expect(screen.queryByRole('option', { name: '繳費' })).toBeNull()
+  await userEvent.selectOptions(type, 'transport')
+  expect(screen.queryByRole('option', { name: '去程' })).toBeNull()
+  await userEvent.selectOptions(screen.getByLabelText('安排項目'), 'shuttle_back')
+  await click('預覽報表')
+  await screen.findByText('甲')
+  expect(api.registrationReportPreview.mock.calls[0][1]).toMatchObject({ scope: 'shuttle_back', columns: ['label', 'assignment'] })
+  await userEvent.type(screen.getByLabelText('搜尋報名識別碼'), '乙')
+  expect(screen.queryByText('下載一次 XLSX')).toBeNull()
+  expect(screen.queryByText('甲')).toBeNull()
+})
+it('saves the branch by option ID and reviews the returned revision only', async () => {
+  const api = setup([])
+  const revision = uuid()
+  await click('表單與年度複製')
+  await click('建立年會表單')
+  await userEvent.type(screen.getByLabelText('頁面標題'), '餐點')
+  await userEvent.type(screen.getByLabelText('題目'), '是否用餐')
+  await userEvent.selectOptions(screen.getByLabelText('題型'), 'single')
+  await click('新增選項')
+  await userEvent.type(screen.getByLabelText('選項 1'), '是')
+  await click('新增題目')
+  await userEvent.type(screen.getAllByLabelText('題目')[1], '份數')
+  await click('新增顯示條件')
+  api.manageRegistrationProgram.mockImplementation(async (_, input) => ({ ...program, revision, draft: input.draft }))
+  await click('儲存草稿')
+  const saved = api.manageRegistrationProgram.mock.calls[1][1]
+  const [parent, child] = saved.draft.form.Pages[0].Questions
+  expect(child.When).toEqual([{ Parent: parent.ID, Option: parent.Options[0].ID }])
+  await click('核對設定')
+  api.manageRegistrationProgram.mockResolvedValue({ ...program, reviewed: true, revision: uuid(), draft: saved.draft })
+  await click('確認核對此版本')
+  expect(api.manageRegistrationProgram.mock.calls[2][1]).toEqual({ action: 'review', revision, eventVersion: event.eventVersion })
+  await screen.findByText('此版本已核對。')
+})
+it('saves selected templates without activating live operations', async () => {
+  const api = setup([])
+  await click('表單與年度複製')
+  await click('建立年會表單')
+  await userEvent.type(screen.getByLabelText('頁面標題'), '日期')
+  await userEvent.type(screen.getByLabelText('題目'), '參加日期')
+  await click('新增費項')
+  await userEvent.type(screen.getByLabelText('費項名稱'), '住宿')
+  await userEvent.type(screen.getByLabelText('應收金額'), '250')
+  await click('新增通知')
+  await userEvent.type(screen.getByLabelText('通知內容'), '請核對')
+  api.manageRegistrationProgram.mockImplementation(async (_, input) => ({ ...program, revision: uuid(), draft: input.draft }))
+  await click('儲存草稿')
+  expect(api.manageRegistrationProgram.mock.calls[1][1].draft).toMatchObject({
+    modules: ['form', 'rules', 'fees', 'notices'], settings: { Fees: [{ Label: '住宿', Currency: 'TWD', Amount: 250 }], Notices: [{ Body: '請核對' }] },
+  })
+  expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+})
+it('does not offer flight plans or pilot tools in a production build', async () => {
+  const api = setup(['logistics', 'export'])
+  vi.stubEnv('DEV', false)
+  api.listRegistrationGroups.mockResolvedValue({ scopes: ['flight_out'], categories: {} })
+  await click('分房與分組')
+  await screen.findByText('尚未建立安排。')
+  await click('新增安排')
+  expect(screen.queryByRole('option', { name: '去程航班' })).toBeNull()
+  expect(api.manageRegistrationTravel).not.toHaveBeenCalled()
+})
+it('blocks exports for empty results', async () => {
+  const api = setup(['export'])
+  api.registrationReportPreview.mockResolvedValue({ reportVersion: '00000000-0000-0000-0000-000000000000',
+    total: 0, rows: [], expiresAt: new Date().toISOString(), asOf: new Date().toISOString() })
+  await click('報表與統計')
+  await click('預覽報表')
+  await screen.findByText('沒有符合條件的人員。')
+  expect(screen.queryByText('下載一次 XLSX')).toBeNull()
+  expect(api.registrationReportDownload).not.toHaveBeenCalled()
+})
+it('blocks copy when the selected notice depends on an omitted group', async () => {
+  const source = { ...event, eventId: uuid(), eventVersion: uuid() }
+  const api = setup([], 180, [event, source])
+  const id = uuid()
+  api.manageRegistrationProgram.mockImplementation(async current => current === event.eventId ? program :
+    { eventVersion: source.eventVersion, revision: uuid(), reviewed: true, draft: {
+      annual: true, modules: ['groups', 'notices'], settings: { Groups: [{ ID: id, Kind: 'group', Label: '分組' }],
+        Notices: [{ ID: uuid(), Group: id, Body: '上車' }] },
+    } })
+  await userEvent.click((await screen.findAllByText('表單與年度複製'))[0])
+  await click('從其他活動複製')
+  await click('選取來源')
+  await userEvent.click(await screen.findByLabelText('通知範本'))
+  expect(screen.getByRole('button', { name: '核對複製範圍' })).toBeDisabled()
+  await userEvent.click(screen.getByLabelText('分組設定'))
+  expect(screen.getByRole('button', { name: '核對複製範圍' })).toBeEnabled()
+})
+
+function surface(published = true) {
+  const api = setup([], 180, [{ ...event, published }])
+  const programRevision = uuid()
+  const layout = [{ ID: uuid(), Kind: 'heading', Text: '試辦合成活動' }]
+  api.manageRegistrationProgram.mockResolvedValue({ ...program, reviewed: true, revision: programRevision,
+    draft: { modules: ['page'], settings: { Layout: layout }, form: { Label: '禁止外流' } } })
+  const state = { eventVersion: event.eventVersion, enabled: false, programRevision: published ? programRevision : undefined }
+  api.manageRegistrationSurface.mockResolvedValue(state)
+  return { api, state, programRevision }
+}
+it('schedules only reviewed public text, then rotates and withdraws a local link', async () => {
+  const { api, state } = surface()
+  const link = uuid(), next = uuid()
+  await click('公開資訊')
+  await screen.findByText('試辦合成活動')
+  expect(screen.queryByText(/禁止外流/)).toBeNull()
+  const review = screen.getByRole('button', { name: '核對刊登排程' })
+  expect(review).toBeDisabled()
+  await userEvent.selectOptions(screen.getByLabelText('顯示位置'), 'home')
+  await userEvent.click(screen.getByRole('checkbox'))
+  await userEvent.click(review)
+  expect(api.manageRegistrationSurface).toHaveBeenCalledTimes(1)
+  const revision = uuid()
+  api.manageRegistrationSurface.mockImplementationOnce((_, input) => Promise.resolve({
+    ...state, ...input, enabled: true, revision, link,
+  }))
+  await click('確認刊登排程')
+  await screen.findByText('http://127.0.0.1:56543/registrations/zh-Hant#' + link)
+  expect(screen.getByRole('img', { name: '試辦活動網址 QR Code' })).toBeInTheDocument()
+  const command = api.manageRegistrationSurface.mock.calls[1][1]
+  expect(command).toMatchObject({ action: 'schedule', listed: true, featured: true, eventVersion: event.eventVersion, programRevision: state.programRevision })
+  expect(command.until).toBe('2090-06-01T00:00:00.000Z')
+  expect(JSON.stringify(command)).not.toContain('試辦合成活動')
+  await click('更新網址')
+  const rotated = { ...command, revision: uuid(), link: next, enabled: true }
+  api.manageRegistrationSurface.mockResolvedValueOnce(rotated)
+  await click('確認更新網址')
+  await screen.findByText(new RegExp(next))
+  expect(screen.queryByText(new RegExp(link))).toBeNull()
+  await click('撤回刊登')
+  api.manageRegistrationSurface.mockResolvedValueOnce({ ...state, revision: uuid() })
+  await click('確認撤回刊登')
+  await screen.findByText(/已撤回刊登/)
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+})
+it('blocks mixed revisions and hides expired or unverified links', async () => {
+  const { api, state } = surface()
+  const link = uuid()
+  api.manageRegistrationSurface.mockResolvedValue({ ...state, enabled: true, programRevision: uuid(),
+    revision: uuid(), link, from: '2020-01-01T00:00:00Z', until: event.endsAt, featured: false, listed: false })
+  await click('公開資訊')
+  await screen.findByRole('alert')
+  expect(screen.queryByText(new RegExp(link))).toBeNull()
+  expect(screen.queryByText('核對刊登排程')).toBeNull()
+})
+it('publishes reviewed settings only and requires a new read before scheduling', async () => {
+  const { api, programRevision } = surface(false)
+  api.changeRegistrationEvent.mockResolvedValue({ eventVersion: uuid(), published: true, open: false, archived: false })
+  await click('公開資訊')
+  await screen.findByText('試辦合成活動')
+  await userEvent.click(screen.getByRole('checkbox'))
+  await click('發布活動設定')
+  await click('確認發布活動設定')
+  await screen.findByText(/只發布設定，尚未刊登/)
+  expect(api.changeRegistrationEvent).toHaveBeenCalledWith(event.eventId,
+    { action: 'publish', programRevision, eventVersion: event.eventVersion, operationId: expect.any(String) }, expect.any(AbortSignal))
+  expect(api.manageRegistrationSurface).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText('核對刊登排程')).toBeNull()
+  await click('返回活動總覽')
+  await screen.findByText('報名名冊')
+  expect(api.queryRegistrationEvents).toHaveBeenCalledTimes(3)
+})
+it('hides expired QR and URL and stops unverified schedule receipts', async () => {
+  const { api, state } = surface()
+  const link = uuid(), revision = uuid()
+  api.manageRegistrationSurface.mockResolvedValueOnce({ ...state, enabled: true, link, revision,
+    from: '2001-01-01T00:00:00Z', until: '2002-01-01T00:00:00Z', featured: false, listed: false })
+  await click('公開資訊')
+  await screen.findByText('已下架')
+  expect(screen.queryByText(new RegExp(link))).toBeNull()
+  expect(screen.queryByRole('img')).toBeNull()
+  const field = screen.getByLabelText('自動下架')
+  await userEvent.clear(field)
+  await userEvent.type(field, '2090-06-01T08:00')
+  await userEvent.click(screen.getByRole('checkbox'))
+  await click('核對刊登排程')
+  api.manageRegistrationSurface.mockImplementationOnce((_, input) => Promise.resolve({
+    ...state, ...input, enabled: true, revision, link,
+  }))
+  await click('確認刊登排程')
+  await screen.findByRole('alert')
+  expect(screen.queryByText(new RegExp(link))).toBeNull()
+  expect(screen.queryByText('核對刊登排程')).toBeNull()
+})
+it('rechecks the reviewed program after the operator confirms publication', async () => {
+  const { api } = surface(false)
+  await click('公開資訊')
+  await screen.findByText('試辦合成活動')
+  await userEvent.click(screen.getByRole('checkbox'))
+  await click('發布活動設定')
+  api.manageRegistrationProgram.mockResolvedValueOnce({ ...program, reviewed: true, revision: uuid() })
+  await click('確認發布活動設定')
+  await screen.findByRole('alert')
+  expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+})
+
+function switchTabs() {
+  act(() => { window.dispatchEvent(new Event('pagehide')) })
+  expect(screen.queryByLabelText('頁面標題')).toBeNull()
+  expect(screen.queryByLabelText('顯示位置')).toBeNull()
+  act(() => { window.dispatchEvent(new Event('pageshow')) })
+}
+
+it('recovers unsaved questions only after rechecking membership and the same draft', async () => {
+  const api = setup([])
+  await click('表單與年度複製')
+  await click('建立一般活動表單')
+  await userEvent.type(screen.getByLabelText('頁面標題'), '合成餐點')
+  switchTabs()
+  expect(await screen.findByLabelText('頁面標題')).toHaveValue('合成餐點')
+  expect(api.manageRegistrationProgram).toHaveBeenCalledTimes(2)
+  expect(screen.getByText(/僅暫存於此分頁/)).toBeVisible()
+  api.manageRegistrationProgram.mockResolvedValue({ ...program, revision: uuid(),
+    draft: { modules: ['rules'], settings: { Rules: { Audience: 1 } } } })
+  switchTabs()
+  await screen.findByText(/版本已變更/)
+  expect(screen.queryByDisplayValue('合成餐點')).toBeNull()
+})
+
+it('restores only unsent scheduling fields, never a prior confirmation', async () => {
+  const { api, state } = surface()
+  await click('公開資訊')
+  await userEvent.selectOptions(await screen.findByLabelText('顯示位置'), 'home')
+  await userEvent.click(screen.getByRole('checkbox'))
+  switchTabs()
+  expect(await screen.findByLabelText('顯示位置')).toHaveValue('home')
+  expect(screen.getByRole('checkbox')).not.toBeChecked()
+  expect(screen.getByText(/僅暫存於此分頁/)).toBeVisible()
+  api.manageRegistrationSurface.mockResolvedValue({ ...state, revision: uuid() })
+  switchTabs()
+  await screen.findByText(/版本已變更/)
+  expect(screen.getByLabelText('顯示位置')).toHaveValue('hidden')
+  expect(api.manageRegistrationSurface).toHaveBeenCalledTimes(3)
+})
+
+it('drops unsaved form data when a different staff account returns', async () => {
+  const api = setup([])
+  await click('表單與年度複製')
+  await click('建立一般活動表單')
+  await userEvent.type(screen.getByLabelText('頁面標題'), '合成')
+  api.refreshProfile.mockResolvedValueOnce({ id: uuid(), permissions: ['operations:registrations:manage'] })
+  switchTabs()
+  await screen.findByText(/身分或權限已變更/)
+  expect(screen.queryByDisplayValue('合成')).toBeNull()
+  expect(api.manageRegistrationProgram).toHaveBeenCalledTimes(1)
+  switchTabs()
+  await screen.findByText('報名名冊')
+  expect(screen.queryByDisplayValue('合成')).toBeNull()
+})

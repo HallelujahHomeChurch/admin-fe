@@ -1,6 +1,7 @@
 import {
   AccountSessionError,
   createAccountDataRequestsClient,
+  createAccountFamilyClient,
   isPermissionList,
   createAccountSessionClient,
   createRefreshCoordinator,
@@ -151,6 +152,9 @@ export class AdminApi {
   private readonly setAccessToken?: (token: string | null) => void
   private readonly refreshAfterUnauthorized?: (rejectedToken: string) => Promise<string | null>
   private csrfToken: string | null = null
+  readonly family = createAccountFamilyClient((path, options) => this.request<unknown>(path, {
+    ...options, cache: 'no-store', retry: false, csrfRetry: false,
+  }))
   readonly dataRequests = createAccountDataRequestsClient((path, options) => this.request<unknown>(path, {
     ...options,
     // Writes reconcile their nonce/version in the controller; never replay a lost response.

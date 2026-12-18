@@ -22,6 +22,7 @@ function setup(rows = [event]) {
   const registrations = {
     queryRegistrationEvents: vi.fn().mockResolvedValue({ rows, total: rows.length, intakeEnabled: false, maxRetentionDays: 0 }),
     queryRegistrationRoster: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
+    queryRegistrationFees: vi.fn(), assessRegistrationFees: vi.fn(), collectRegistrationFees: vi.fn(), reverseRegistrationFees: vi.fn(),
     recordRegistrationCheckIn: vi.fn(), changeRegistrationEvent: vi.fn(),
   }
   const auth = { profile, status: 'authenticated', authorizationStatus: 'available',
@@ -303,4 +304,227 @@ it.each(['resume', 'submit', 'unchanged'])('checks the current 180-day policy fo
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+const itemId = '00000000-0000-4000-8000-000000000001'
+async function financeDesk(...grants: string[]) {
+  const api = setup()
+  const personId = crypto.randomUUID(), ledgerVersion = crypto.randomUUID(), revision = crypto.randomUUID()
+  api.auth.profile.permissions.push('*', ...grants.map(scope => 'operations:registrations:' + scope))
+  api.queryRegistrationRoster.mockResolvedValue({ total: 1, rows: [{ id: personId, label: '甲', balance: 60 }] })
+  api.queryRegistrationFees.mockResolvedValue({
+    ledgerVersion, currency: 'TWD', items: [{ itemId, due: 100, paid: 40 }],
+    payments: [{ revision, amount: 40, method: 'cash', lines: [{ personId, itemId, amount: 40 }] }],
+  })
+  renderWorkspace()
+  const click = async (name: string) => api.user.click(await screen.findByRole('button', { name }))
+  await click('報名名冊')
+  await screen.findByText('甲')
+  return { ...api, personId, ledgerVersion, revision, click }
+}
+it('never derives finance from wildcard, collection or refund grants', async () => {
+  const api = await financeDesk('collect', 'refund')
+  expect(screen.queryByLabelText('繳費狀態')).toBeNull()
+  expect(screen.queryByText('核對費用')).toBeNull()
+  expect(api.queryRegistrationFees).not.toHaveBeenCalled()
+})
+it('keeps finance and reminder access read-only without collection authority', async () => {
+  const api = await financeDesk('finance', 'notify')
+  expect(screen.queryByText('收款')).toBeNull()
+  await api.click('核對甲的費用')
+  await screen.findByText(/原應收/)
+  expect(screen.queryByText('核對變更')).toBeNull()
+  expect(screen.queryByLabelText('應收金額（元）')).toBeNull()
+  expect(screen.queryByText('沖銷')).toBeNull()
+})
+it('checks the statement before assessment and retries only the same unverified receipt', async () => {
+  const api = await financeDesk('finance', 'collect')
+  expect(screen.queryByText(/預覽催繳/)).toBeNull()
+  await api.click('核對甲的費用')
+  expect(screen.queryByText('沖銷')).toBeNull()
+  const due = await screen.findByLabelText('應收金額（元）')
+  await api.user.clear(due)
+  await api.user.type(due, '80')
+  await api.click('核對變更')
+  expect(api.assessRegistrationFees).not.toHaveBeenCalled()
+  api.assessRegistrationFees.mockResolvedValueOnce({ amount: 0, ledgerVersion: api.ledgerVersion })
+    .mockResolvedValue({ amount: 0, ledgerVersion: crypto.randomUUID() })
+  await api.click('確認核費')
+  await api.click('重查原操作')
+  await screen.findByText('已更新應收金額。')
+  const [first, second] = api.assessRegistrationFees.mock.calls
+  expect(first[1]).toEqual({ operationId: expect.any(String), eventVersion: event.eventVersion,
+    ledgerVersion: api.ledgerVersion, charges: [{ personId: api.personId, itemId, due: 80 }], reason: 'correction' })
+  expect(second[1]).toEqual(first[1])
+})
+it('collects against the freshly verified statement with an explicit grant', async () => {
+  const api = await financeDesk('finance', 'collect')
+  await api.user.selectOptions(screen.getByLabelText('繳費狀態'), 'outstanding')
+  await api.click('為甲收款')
+  await api.click('核對款項')
+  api.collectRegistrationFees.mockResolvedValue({ amount: 60, ledgerVersion: crypto.randomUUID() })
+  await api.click('確認入帳')
+  await screen.findByText('收款已入帳。')
+  expect(api.collectRegistrationFees.mock.calls[0][1]).toEqual({ eventVersion: event.eventVersion,
+    ledgerVersion: api.ledgerVersion, operationId: expect.any(String), amount: 60, method: 'cash',
+    lines: [{ personId: api.personId, itemId, amount: 60 }] })
+})
+it('requires confirmation of the original receipt before full reversal', async () => {
+  const api = await financeDesk('finance', 'refund')
+  await api.click('核對甲的費用')
+  await screen.findByText(/原應收/)
+  expect(screen.queryByText('核對變更')).toBeNull()
+  await api.click('沖銷')
+  expect(api.reverseRegistrationFees).not.toHaveBeenCalled()
+  api.reverseRegistrationFees.mockResolvedValue({ amount: -40, ledgerVersion: crypto.randomUUID() })
+  await api.click('確認沖銷')
+  await screen.findByText(/已沖銷原收款/)
+  expect(api.reverseRegistrationFees.mock.calls[0][1]).toMatchObject({ reverses: api.revision, ledgerVersion: api.ledgerVersion })
+})
+
+async function openFamily(own = false, hasSource = false, missingTarget = false) {
+  const { auth, user } = setup([])
+  auth.profile.permissions.push('operations:registrations:family')
+  const item = { requestId: crypto.randomUUID(), kind: 'claim', state: 'pending',
+    applicantId: own ? auth.profile.id : crypto.randomUUID(), subjectId: crypto.randomUUID(),
+    basicVersion: hasSource ? crypto.randomUUID() : undefined, targetVersion: !hasSource || missingTarget ? undefined : crypto.randomUUID() }
+  const family = { listFamilyRequests: vi.fn().mockResolvedValue({ items: [item] }), reviewFamilyRequest: vi.fn() }
+  Object.assign(auth, { api: { family } })
+  renderWorkspace()
+  const click = async (name: string) => user.click(await screen.findByRole('button', { name }))
+  await click('家屬核實')
+  await screen.findByText(new RegExp(item.requestId))
+  return { family, item, click, user }
+}
+it('requires explicit evidence and fresh MFA before approving a claim', async () => {
+  const { family, item, click, user } = await openFamily()
+  await click('核實申請')
+  expect(screen.getByRole('button', { name: '核准' })).toBeDisabled()
+  await user.click(screen.getByRole('checkbox'))
+  await click('核准')
+  expect(family.reviewFamilyRequest).not.toHaveBeenCalled()
+  family.reviewFamilyRequest.mockResolvedValue({ requestId: item.requestId, state: 'approved', subjectId: item.subjectId })
+  await user.type(screen.getByLabelText('六位數驗證碼'), '123456')
+  await click('確認核准')
+  expect(family.reviewFamilyRequest).toHaveBeenCalledWith({ action: 'approve', requestId: item.requestId,
+    mfaCode: '123456', evidence: 'claimant_verified' })
+  await screen.findByText('已核准申請。')
+  expect(screen.queryByLabelText('六位數驗證碼')).toBeNull()
+})
+it('does not allow self-review', async () => {
+  await openFamily(true)
+  expect(screen.queryByText('核實申請')).toBeNull()
+})
+it('blocks approval when the source record needs reconciliation even with both versions', async () => {
+  const { click } = await openFamily(false, true)
+  await click('核實申請')
+  expect(screen.queryByRole('button', { name: '核准' })).toBeNull()
+  expect(screen.getByRole('alert')).toHaveTextContent('保留原資料')
+})
+it('blocks claim merge without a target and never replays an uncertain rejection', async () => {
+  const { family, click, user } = await openFamily(false, true, true)
+  await click('核實申請')
+  expect(screen.queryByRole('button', { name: '核准' })).toBeNull()
+  await click('駁回')
+  family.reviewFamilyRequest.mockResolvedValue({ requestId: crypto.randomUUID(), state: 'rejected' })
+  await user.type(screen.getByLabelText('六位數驗證碼'), '123456')
+  await click('確認駁回')
+  await screen.findByRole('alert')
+  expect(screen.queryByLabelText('六位數驗證碼')).toBeNull()
+  expect(family.reviewFamilyRequest).toHaveBeenCalledTimes(1)
+})
+
+it('opens a logistics scope with a direct grant and verifies the move receipt', async () => {
+  const api = setup()
+  const { eventId, eventVersion } = event
+  const person = crypto.randomUUID(), to = crypto.randomUUID(), plan = crypto.randomUUID()
+  const listRegistrationGroups = vi.fn().mockResolvedValue({ scopes: ['shuttle_back'], categories: {} })
+  const queryRegistrationGroups = vi.fn().mockResolvedValue({
+    event: eventId, version: eventVersion, scope: 'shuttle_back', revision: 'initial', plan, mode: 'assign',
+    groups: [{ id: to, name: '甲車', capacity: 3, details: '早上出發', published: null }],
+    people: [{ id: person, label: '甲', draft: null, visible: null }],
+  })
+  const changeRegistrationGroups = vi.fn().mockResolvedValue({ revision: 'initial', changedRecipients: 0 })
+  Object.assign(api.auth.operationsApi.registrations, { listRegistrationGroups, queryRegistrationGroups, changeRegistrationGroups })
+  api.auth.profile.permissions.push('operations:registrations:logistics')
+  renderWorkspace()
+  await api.user.click(await screen.findByRole('button', { name: '分房與分組' }))
+  await api.user.click(await screen.findByLabelText('選取甲'))
+  await api.user.click(screen.getByRole('button', { name: '核對移組' }))
+  expect(changeRegistrationGroups).not.toHaveBeenCalled()
+  await api.user.click(await screen.findByRole('button', { name: '確認移組' }))
+  await screen.findByText(/尚未收到結果/)
+  expect(changeRegistrationGroups).toHaveBeenCalledWith(eventId, {
+    eventVersion, scope: 'shuttle_back', revision: 'initial', plan, operation: expect.any(String),
+    to, action: 'move', people: [person],
+  }, expect.any(AbortSignal))
+})
+
+it('creates a new scope only after reviewing named participants and capacity', async () => {
+  const api = setup()
+  const id = crypto.randomUUID()
+  api.queryRegistrationRoster.mockResolvedValue({ rows: [{ id, label: '甲' }], total: 1 })
+  const createRegistrationGroups = vi.fn().mockResolvedValue({ plan: crypto.randomUUID() })
+  Object.assign(api.auth.operationsApi.registrations, {
+    listRegistrationGroups: vi.fn().mockResolvedValue({ scopes: [], categories: {} }), createRegistrationGroups,
+  })
+  api.auth.profile.permissions.push('operations:registrations:logistics')
+  renderWorkspace()
+  const click = async (name: string) => api.user.click(await screen.findByRole('button', { name }))
+  await click('分房與分組')
+  await click('新增安排')
+  await api.user.type(screen.getByLabelText('類別名稱'), '同工')
+  await api.user.type(screen.getByLabelText('第 1 組名稱'), '早班')
+  await api.user.type(screen.getByLabelText('第 1 組名額'), '5')
+  await api.user.click(await screen.findByLabelText('甲'))
+  await click('核對安排')
+  expect(createRegistrationGroups).not.toHaveBeenCalled()
+  await click('確認建立安排')
+  await screen.findByText(/已建立安排/)
+  expect(createRegistrationGroups.mock.calls[0][1]).toMatchObject({ eventVersion: event.eventVersion,
+    name: '同工', groups: [{ name: '早班', capacity: 5, details: '' }], participants: [id] })
+})
+
+it('uses the approved inbox notice only on a matching selection with an explicit grant', async () => {
+  const api = await financeDesk('finance', 'notify')
+  const previewId = crypto.randomUUID(), selectionVersion = crypto.randomUUID()
+  const receipt = { previewId, count: 1, expiresAt: new Date(Date.now() + 60000).toISOString(), queued: false }
+  const previewRegistrationNotice = vi.fn().mockResolvedValue(receipt)
+  const confirmRegistrationNotice = vi.fn().mockResolvedValue({ ...receipt, queued: true })
+  Object.assign(api.auth.operationsApi.registrations, { previewRegistrationNotice, confirmRegistrationNotice,
+    reviewRegistrationNoticeRecipients: vi.fn().mockResolvedValue({ ...receipt, labels: ['甲'] }) })
+  await api.user.selectOptions(screen.getByLabelText('繳費狀態'), 'outstanding')
+  await screen.findByText('甲')
+  expect(screen.queryByRole('button', { name: /核對通知對象/ })).toBeNull()
+  api.queryRegistrationRoster.mockResolvedValue({ total: 1, asOf: new Date().toISOString(), selectionVersion,
+    rows: [{ id: api.personId, label: '甲', balance: 60 }] })
+  await api.user.type(screen.getByLabelText('搜尋報名識別碼'), '甲')
+  await api.click('核對通知對象（1 人）')
+  await screen.findByText('您的活動報名尚有未繳費用，請向承辦同工核對。')
+  expect(previewRegistrationNotice.mock.calls[0][1]).toMatchObject({
+    selectionVersion, search: '甲', contentVersion: '00000000-0000-4000-8000-000000000002', channel: 'inbox',
+  })
+  expect(confirmRegistrationNotice).not.toHaveBeenCalled()
+  await api.click('確認排程（1 人）')
+  await screen.findByText(/投遞尚未啟用/)
+})
+
+it('keeps CSRF and never replays family reviews after a rejected request', async () => {
+  const { AdminApi } = await import('../../lib/api')
+  let writes = 0
+  const api = new AdminApi({
+    baseUrl: '/api/account/v1',
+    fetcher: async (path, options) => {
+      if (path === '/api/account/v1/csrf-token') return Response.json({ csrf_token: 'synthetic' })
+      expect(path).toBe('/api/account/v1/admin/family/requests')
+      expect(options?.cache).toBe('no-store')
+      expect(options?.method).toBe('POST')
+      expect(new Headers(options?.headers).has('X-CSRF-Token')).toBe(true)
+      writes++
+      return Response.json({ error_code: 'ACC_CSRF_TOKEN_INVALID' }, { status: 403 })
+    },
+  })
+  await expect(api.family.reviewFamilyRequest({ requestId: crypto.randomUUID(), action: 'reject', mfaCode: '123456' }))
+    .rejects.toMatchObject({ status: 403 })
+  expect(writes).toBe(1)
 })

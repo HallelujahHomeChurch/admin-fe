@@ -144,7 +144,9 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
         </form>
         {error && <p role="alert">{error}</p>}
       </AdminSectionCard> : <AdminSectionCard title="發布與收件"
-        description={enabled ? '發布後才能開放收件。封存會停止收件並限制名冊查閱。' : '尚未啟用發布與收件，仍能停止收件或封存。'}>
+        description={enabled ? '發布後才能開放收件。封存會停止收件並限制名冊查閱。' : policy === 'ready'
+          ? '收件維持關閉。請從「公開資訊」核對活動設定並排程刊登。取消發布會讓舊網址和 QR Code 失效。'
+          : '尚未啟用發布與收件，仍能停止收件或封存。'}>
         <div className="toolbar-actions">
           {(['publish', 'open', 'close', 'unpublish', 'archive'] as const).map(action => {
             const allowed = {
@@ -162,6 +164,8 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
     {stage === 'saved' ? <p role="status">已完成{command && titles[command.action]}，請返回總覽核對最新狀態。</p>
       : command && <AdminSectionCard title={'確認' + titles[command.action]} tone={command.action === 'archive' ? 'danger' : 'default'}>
         {command.action === 'create' && <p>名額 {command.capacity || '不限'} · 結束 {taipei(command.endsAt)} · 封存 {taipei(command.archiveAt)} · 清除 {taipei(command.purgeAt)}。草稿不會開放收件。</p>}
+        {policy === 'ready' && (command.action === 'archive' || command.action === 'unpublish') &&
+          <p>試辦官網的活動介紹將立即下架，舊網址和 QR Code 會失效。</p>}
         {command.action === 'restore' && <p>{reasons[command.reason]} · 封存 {taipei(command.archiveAt)}</p>}
         {stage === 'unknown' && <p role="alert">尚未確認結果，請用原操作重試或返回總覽核對。</p>}
         <div className="toolbar-actions">
