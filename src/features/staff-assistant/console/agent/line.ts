@@ -1,4 +1,4 @@
-import { fileWrites, receiptEvent } from '../../../../lib/line-receipts'
+import { fileWrites, groupReceiptEvent, receiptEvent } from '../../../../lib/line-receipts'
 import { hasHarnessAdmin } from '../../../../lib/access-control'
 import { readRuntimeConfig } from '../../../../auth/runtime-config'
 import type { Context, Tool } from './types'
@@ -121,8 +121,14 @@ export const lineTools: Tool[] = [
           check()
           if (!current || Date.parse(preview.expiresAt) <= Date.now()) throw new Error()
           sessionStorage.setItem(key, JSON.stringify({ ...preview, attempted: true }))
-          if ((await current.line.confirm(preview.id, preview.token)).state !== 'completed') throw new Error()
-          sessionStorage.removeItem(key)
+          try {
+            if ((await current.line.confirm(preview.id, preview.token)).state !== 'completed') throw new Error()
+            sessionStorage.removeItem(key)
+          } catch (error) {
+            // Reuse the native receipt even if the group view is already mounted.
+            window.dispatchEvent(new CustomEvent(groupReceiptEvent, { detail: key }))
+            throw error
+          }
           return '已暫停所選群組。'
         },
       }

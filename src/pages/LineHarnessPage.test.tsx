@@ -1136,3 +1136,19 @@ it.each([409, 503])('checks a collection-only draft before suggesting confirmati
     expect(screen.getByText(/核對草稿後/)).toBeVisible()
   }
 })
+
+it('syncs a failed agent confirmation into the mounted group view for the same actor only', async () => {
+  fixture()
+  render(<MemoryRouter initialEntries={['/line-harness?view=groups']}><LineHarnessPage /></MemoryRouter>)
+  const operation = { id, token: 'recover-token', action: 'pause', groupId: id, revision: 1,
+    text: '先前已送出的暫停', expiresAt: '2020-01-01T00:00:00Z', attempted: true }
+  const key = 'hhc-line-harness-confirm:admin-a'
+  try {
+    sessionStorage.setItem(key, JSON.stringify(operation))
+    const sync = (detail: string) => fireEvent(window, new CustomEvent('hhc-line-group-receipt-change', { detail }))
+    sync('hhc-line-harness-confirm:other')
+    expect(screen.queryByRole('button', {name: '重試確認結果'})).toBeNull()
+    sync(key)
+    expect(await screen.findByRole('button', {name: '重試確認結果'})).toBeVisible()
+  } finally { sessionStorage.removeItem(key) }
+})
