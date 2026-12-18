@@ -1,4 +1,3 @@
-import {fileWrites, receiptEvent} from '../lib/line-receipts'
 import {
   Button,
   Input,
@@ -37,6 +36,8 @@ const allFolders = 'view:all' // Asset identifiers cannot contain a colon.
 const statuses = Object.keys(fileCopy.en.states) as HarnessFileStatus[]
 const forbidden = (error: unknown) =>
   error instanceof ApiError && [401, 403].includes(error.status)
+const fileWrites = new Set<string>()
+const receiptEvent = 'hhc-line-file-receipt-change'
 type ReceiptChange = { storageKey: string; refreshFiles: boolean }
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 

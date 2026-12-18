@@ -1,4 +1,3 @@
-import { groupReceiptEvent } from '../lib/line-receipts'
 import {
   Button,
   Card,
@@ -315,16 +314,6 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     }[]
   } | null>(null)
   const creation = useRef<CollectionCreation | null>(readCreation(creationKey))
-  useEffect(() => {
-    function recover(event: Event) {
-      if ((event as CustomEvent<string>).detail !== recoveryKey) return
-      const submitted = readConfirmation(recoveryKey)
-      if (submitted) setPreview(submitted)
-    }
-    window.addEventListener(groupReceiptEvent, recover)
-    return () => window.removeEventListener(groupReceiptEvent, recover)
-  }, [recoveryKey])
-
   function clearConfirmation() {
     try { sessionStorage.removeItem(recoveryKey) } catch { /* Recovery can safely repeat the same operation. */ }
     setPreview(null)
@@ -575,10 +564,6 @@ function HarnessPanel({ intent, pendingOnly, groupId }: { intent: string; pendin
     if (!preview) return
     const operation = { ...preview, attempted: true }
     try {
-      if (sessionStorage.getItem(recoveryKey) && readConfirmation(recoveryKey)?.id !== operation.id) {
-        setError(t.storageUnavailable)
-        return
-      }
       sessionStorage.setItem(recoveryKey, JSON.stringify(operation))
     } catch {
       setError(t.storageUnavailable)

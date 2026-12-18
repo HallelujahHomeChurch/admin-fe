@@ -46,7 +46,6 @@ type AuthContextValue = {
   signIn: (returnTo?: string) => Promise<string | null>
   completeOAuthCallback: () => Promise<string>
   logout: () => Promise<void>
-  loadOperationsAccess?: () => Promise<OperationsAccessState>
   refreshProfile: () => Promise<Profile>
   retrySession: () => Promise<void>
   redirectToPublicSite: () => void
@@ -347,8 +346,8 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     profile: state.profile, operationsAccess: state.operationsAccess, authorizationStatus: state.authorizationStatus,
     status: state.status, authError: state.authError, logoutError: state.logoutError,
     isBootstrapping: state.status === 'loading', signIn, completeOAuthCallback, logout,
-    refreshProfile, retrySession, redirectToPublicSite, loadOperationsAccess,
-  }), [navigation, api, auditApi, cmsApi, completeOAuthCallback, getAccessToken, logout, operationsApi, redirectToPublicSite, refreshAccessToken, refreshProfile, retrySession, signIn, state, loadOperationsAccess])
+    refreshProfile, retrySession, redirectToPublicSite,
+  }), [navigation, api, auditApi, cmsApi, completeOAuthCallback, getAccessToken, logout, operationsApi, redirectToPublicSite, refreshAccessToken, refreshProfile, retrySession, signIn, state])
 
   return <AuthContext.Provider value={value}><PrivateCoverProvider accountId={state.status==='anonymous'?null:state.status==='authenticated'&&state.authorizationStatus==='available'?(hasPermission(state.profile,'cms:recordings:read')?state.profile?.id:null):undefined}>{children}</PrivateCoverProvider></AuthContext.Provider>
 }

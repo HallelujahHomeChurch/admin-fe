@@ -1,4 +1,3 @@
-import { ConsoleAssistant } from '../features/staff-assistant/console/ConsoleAssistant'
 import { resourceListPath, resourceWorkspaceEntry } from '../pages/operations/resource-routes'
 import { rosterLabels } from '../pages/operations/booking-roster-labels'
 import { emailCorrectionMessages } from '../features/email-correction/messages'
@@ -47,22 +46,12 @@ const navGroups = [
 ] as const
 
 export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donationSandboxEnabled === true, children}: {donationSandboxEnabled?: boolean; children?: ReactNode}) {
-	const { api, status, isBootstrapping, authorizationStatus, profile, operationsAccess, logout, logoutError } = useAuth()
+	const { status, isBootstrapping, authorizationStatus, profile, operationsAccess, logout, logoutError } = useAuth()
   const { locale, messages } = useLocale()
   const location = useLocation()
   const verifiedProfile = status === 'authenticated' && !isBootstrapping ? profile : null
   const displayName = displayAccountName(verifiedProfile, messages.memberFallback)
-  const { publicSiteUrl, accountSiteUrl, bookingSiteUrl, staffAssistantEnabled, staffAssistantAIEnabled } = readRuntimeConfig()
-  const [correctionEnabled, setCorrectionEnabled] = useState(false)
-  const correctionEligible = status === 'authenticated' && authorizationStatus === 'available' && canReviewEmailCorrection(verifiedProfile)
-  useEffect(() => {
-    setCorrectionEnabled(false)
-    if (!correctionEligible || !('dataRequests' in api)) return
-    let active = true
-    void api.dataRequests.capability().then(result => { if (active) setCorrectionEnabled(result.dataRequests.emailCorrection.enabled) }).catch(() => {})
-    return () => { active = false }
-  }, [api, correctionEligible, verifiedProfile?.id])
-
+  const { publicSiteUrl, accountSiteUrl, bookingSiteUrl } = readRuntimeConfig()
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
   const mobileTitle = /^\/operations\/resources\/rosters(?:\/|$)/.test(location.pathname)
     ? rosterLabels[locale].title : mobileTitleKey ? messages[mobileTitleKey] : null
@@ -75,7 +64,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
           <strong>{messages.brand}</strong>
         </a>
 
-        <Navigation correctionEnabled={correctionEnabled && correctionEligible} donationSandboxEnabled={donationSandboxEnabled} />
+        <Navigation donationSandboxEnabled={donationSandboxEnabled} />
         <SidebarFooter />
       </aside>
 
@@ -99,7 +88,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
           >
             {(close) => (
               <div className="mobile-navigation-body">
-                <Navigation correctionEnabled={correctionEnabled && correctionEligible} className="mobile-navigation-links" donationSandboxEnabled={donationSandboxEnabled} label={messages.adminNavigation} onNavigate={close} />
+                <Navigation className="mobile-navigation-links" donationSandboxEnabled={donationSandboxEnabled} label={messages.adminNavigation} onNavigate={close} />
                 <SidebarFooter className="mobile-navigation-footer" />
               </div>
             )}
@@ -113,9 +102,6 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
             </a>
           )}
           <HeaderSearch />
-          {staffAssistantEnabled && verifiedProfile && !children ? (
-            <ConsoleAssistant correction={correctionEnabled && correctionEligible} sandbox={donationSandboxEnabled} remote={staffAssistantAIEnabled === true} />
-          ) : null}
           {verifiedProfile ? (
             <ProductAccountMenu
               key={verifiedProfile.id}
@@ -218,8 +204,17 @@ function HeaderSearch() {
   )
 }
 
-function Navigation({ correctionEnabled, className = '', donationSandboxEnabled, label = 'Admin', onNavigate }: { correctionEnabled: boolean; className?: string; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
-  const { operationsAccess, profile, navigation } = useAuth()
+function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', onNavigate }: { className?: string; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
+  const { api, operationsAccess, profile, navigation, status, authorizationStatus } = useAuth()
+  const [correctionEnabled, setCorrectionEnabled] = useState(false)
+  const correctionEligible = status === 'authenticated' && authorizationStatus === 'available' && canReviewEmailCorrection(profile)
+  useEffect(() => {
+    setCorrectionEnabled(false)
+    if (!correctionEligible || !('dataRequests' in api)) return
+    let active = true
+    void api.dataRequests.capability().then(result => { if (active) setCorrectionEnabled(result.dataRequests.emailCorrection.enabled) }).catch(() => {})
+    return () => { active = false }
+  }, [api, correctionEligible])
   const { messages } = useLocale()
   const location = useLocation()
   const { locale } = useLocale()
@@ -232,7 +227,7 @@ function Navigation({ correctionEnabled, className = '', donationSandboxEnabled,
       items: group.items.filter(item => {
         if (item.to === resourceListPath) return Boolean(workspaceEntry)
         if (item.to === '/data-requests') {
-          return correctionEnabled && (!navigation || navigation.sources.account?.ids.includes(item.to))
+          return correctionEnabled && correctionEligible && (!navigation || navigation.sources.account?.ids.includes(item.to))
         }
         if ('feature' in item && !donationSandboxEnabled) return false
         if (navigation) return hasNavigationId(item.to)
