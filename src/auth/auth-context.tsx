@@ -7,7 +7,7 @@ import {
   type AccountAuthState,
   type NavigationPresentation,
 } from '@hallelujahhomechurch/account-client'
-import { createOperationsClient, type OperationsAccessState } from '@hallelujahhomechurch/operations-client'
+import { createOperationsClient, createRegistrationWindowsClient, type OperationsAccessState } from '@hallelujahhomechurch/operations-client'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 import { createAdminNavigationPresentation, accountNavigation, operationsNavigation } from '../lib/navigation-presentation'
@@ -150,12 +150,15 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const auditApi = useMemo(() => config.mockApi ? new MockAuditApi() : new AuditApi({
     getAccessToken: () => tokenRef.current, refreshAfterUnauthorized: runtimeRefresh,
   }), [config.mockApi, runtimeRefresh])
-  const operationsClient = useMemo(() => createOperationsClient({
+  const operationsOptions = useMemo(() => ({
     baseUrl: config.operationsApiBaseUrl,
     getAccessToken: async () => tokenRef.current,
     refreshAfterUnauthorized: runtimeRefresh,
   }), [config.operationsApiBaseUrl, runtimeRefresh])
-  const operationsApi = useMemo<OperationsApiClient>(() => config.mockApi ? new MockCmsApi() : new OperationsApi(operationsClient), [config.mockApi, operationsClient])
+  const operationsClient = useMemo(() => createOperationsClient(operationsOptions), [operationsOptions])
+  const operationsApi = useMemo<OperationsApiClient>(() => config.mockApi ? new MockCmsApi()
+    : new OperationsApi(operationsClient, createRegistrationWindowsClient(operationsOptions).admin),
+  [config.mockApi, operationsClient, operationsOptions])
 
   const loadOperationsAccess = useCallback(async (): Promise<OperationsAccessState> => {
     if (config.mockApi) return { status: 'available', snapshot: { memberDetailsEligible: false, memberships: [], orgRoles: [], responsibilities: [], entitlements: [], version: 'mock' } }

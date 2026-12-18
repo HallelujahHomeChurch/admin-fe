@@ -1,0 +1,208 @@
+{
+  "annual": true,
+  "modules": [
+    "page",
+    "form",
+    "rules",
+    "groups",
+    "notices",
+    "exports",
+    "dashboard"
+  ],
+  "form": {
+    "ID": "3d487a41-0ad0-4264-84cc-634274037b16",
+    "Pages": [
+      {
+        "ID": "120a02e3-589e-491e-ad7a-e448b80ffe2f",
+        "Title": "參加與機票安排",
+        "Questions": [
+          {
+            "ID": "0188ffb6-167c-4db7-964e-4216509f0bac",
+            "Label": "會員姓名",
+            "Kind": "member",
+            "Individual": true,
+            "Required": true,
+            "Field": "name"
+          },
+          {
+            "ID": "bb6c581a-e410-4e8b-ae4d-bacd56174af5",
+            "Label": "聯絡手機",
+            "Kind": "member",
+            "Individual": true,
+            "Required": true,
+            "Field": "phone"
+          },
+          {
+            "ID": "bedd2c71-49df-45bd-9ecf-c471d0bd5e58",
+            "Label": "是否第一次參加宣教年會？",
+            "Kind": "single",
+            "Individual": true,
+            "Required": true,
+            "Options": [
+              {
+                "ID": "d34b21ed-a61b-4bf0-8e3f-7808ba3a2687",
+                "Label": "是"
+              },
+              {
+                "ID": "66b7b321-5405-45f9-b4b4-0ff02b1b4037",
+                "Label": "否"
+              }
+            ],
+            "Field": ""
+          },
+          {
+            "ID": "0b362ae9-b152-4a93-ba38-569d04ce0dd6",
+            "Label": "這次的機票需要教會辦公室協助訂購嗎？",
+            "Kind": "single",
+            "Individual": true,
+            "Required": true,
+            "Options": [
+              {
+                "ID": "b1d58d80-b1d7-4066-83e5-1f7d2d4d5500",
+                "Label": "請辦公室協助訂票"
+              },
+              {
+                "ID": "55bdbfd1-d9a5-4fde-b8ea-5740773cdb3f",
+                "Label": "有特殊情況，希望另行聯絡"
+              }
+            ],
+            "Field": ""
+          }
+        ]
+      },
+      {
+        "ID": "c896cbe3-a397-4b7f-88ba-c41342378c19",
+        "Title": "行前核對",
+        "Questions": [
+          {
+            "ID": "e86794ff-e38f-48db-8991-bfc3909b4ff7",
+            "Label": "護照效期確認了嗎？",
+            "Kind": "single",
+            "Individual": true,
+            "Required": true,
+            "Options": [
+              {
+                "ID": "9f6ba886-b158-40d4-a745-8063a6fa6c8f",
+                "Label": "已確認"
+              },
+              {
+                "ID": "fce53fa8-e222-4c59-801f-fca601f4aaa4",
+                "Label": "需要換發或申辦"
+              },
+              {
+                "ID": "7c12965c-8e8d-4e35-aabc-e32f050ed27e",
+                "Label": "還沒確認"
+              }
+            ],
+            "Field": ""
+          },
+          {
+            "ID": "eee96404-2d17-4ea0-be05-7898df7e2a78",
+            "Label": "訂票英文姓名須與護照拼法一致。",
+            "Kind": "single",
+            "Individual": true,
+            "Required": true,
+            "Options": [
+              {
+                "ID": "aebb56d1-aff6-4e55-b6b8-cca736704391",
+                "Label": "我知道，訂票前會再次核對"
+              }
+            ],
+            "Field": ""
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "Rules": {
+      "Audience": 1,
+      "ReviewFull": false,
+      "ReviewLate": false
+    },
+    "Charts": [
+      {
+        "ID": "74b5f071-af26-4f9f-9c30-209f463016da",
+        "Fee": "00000000-0000-0000-0000-000000000000",
+        "Kind": "answers",
+        "Question": "0b362ae9-b152-4a93-ba38-569d04ce0dd6"
+      }
+    ],
+    "Groups": [
+      {
+        "ID": "c223c30f-18f1-452a-8758-28a4434b0445",
+        "Kind": "group",
+        "Label": "訂票聯繫",
+        "Question": "0b362ae9-b152-4a93-ba38-569d04ce0dd6"
+      }
+    ],
+    "Layout": [
+      {
+        "ID": "4123fe31-f7ff-49bd-bb92-c433a467fff0",
+        "Kind": "heading",
+        "Text": "2027 馬來西亞宣教年會"
+      },
+      {
+        "ID": "4f20e754-1833-40f0-83b9-f125db618fbf",
+        "Kind": "schedule",
+        "Text": "2027 年 4 月 3 日（週六）至 4 月 8 日（週四）"
+      },
+      {
+        "ID": "803d3386-98d3-4247-ba1a-cf2d04458707",
+        "Kind": "location",
+        "Text": "馬來西亞吉隆坡，去程及回程皆使用吉隆坡國際機場。"
+      },
+      {
+        "ID": "1bd3f207-d5a4-42bb-b4f4-7865fd7cdcc3",
+        "Kind": "paragraph",
+        "Text": "邀請海內外委身的弟兄姊妹，一同參與會議、旅遊及共同生活。"
+      },
+      {
+        "ID": "a0c74977-12ef-4785-ad99-bcf38c810645",
+        "Kind": "paragraph",
+        "Text": "機票價格隨時間變動，教會辦公室統一協助訂票，採刷卡付款。已確定參加或有特殊情況請洽淑芬師母。"
+      },
+      {
+        "ID": "7d38459f-d0a3-43a8-9d4b-d6b1bd49ac99",
+        "Kind": "paragraph",
+        "Text": "年會費用包含住宿、餐食、旅遊及當地交通，金額將於行程規劃確定後公布。"
+      },
+      {
+        "ID": "984740c5-718c-4818-b1ff-885fb8c0abc8",
+        "Kind": "paragraph",
+        "Text": "開放時間以本頁顯示的台灣時間為準。請先申請官網帳號，備妥護照並核對會員資料。送出後須經同工審查，確認後再加入「馬來西亞年會群」。"
+      },
+      {
+        "ID": "eb315484-b8cd-4799-8848-62d0fd077fd0",
+        "Kind": "paragraph",
+        "Text": "依年會簡報提醒，入境馬來西亞當天護照效期須至少還有 6 個月。若需換發請及早辦理，訂票英文姓名須與護照一致。"
+      },
+      {
+        "ID": "f7baf486-1308-4431-9715-5b127c2b0569",
+        "Kind": "paragraph",
+        "Text": "請為參加的弟兄姊妹，以及報名、訂票和年會行程的安排禱告。"
+      },
+      {
+        "ID": "23b631ff-9247-48a9-9cc3-6435c85f9903",
+        "Kind": "paragraph",
+        "Text": "如有任何問題，請直接洽詢淑芬師母。"
+      }
+    ],
+    "Exports": [
+      {
+        "ID": "6e9711d7-d0fa-48cc-99ea-bc7c8b6c66f9",
+        "Kind": "roster",
+        "Questions": [
+          "0b362ae9-b152-4a93-ba38-569d04ce0dd6"
+        ]
+      }
+    ],
+    "Notices": [
+      {
+        "ID": "2aa4a2c3-921e-4ed2-ae18-88ca60228e2b",
+        "Body": "請先檢查護照效期，訂票英文姓名須與護照拼法一致。如需換發，請提早辦理。",
+        "Group": "00000000-0000-0000-0000-000000000000"
+      }
+    ]
+  }
+}

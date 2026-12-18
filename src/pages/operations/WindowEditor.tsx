@@ -1,0 +1,138 @@
+import { Button, Field } from '@hallelujahhomechurch/ui'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { OperationsApiError, type RegistrationWindow as Schedule, type RegistrationWindowPreview } from '@hallelujahhomechurch/operations-client'
+import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
+import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
+import { registrationId } from './registration-receipts'
+import { eventTitle, taipei, phaseLabel } from './registration-time'
+import { ProgramDetails } from './ProgramDesk'
+import { useWindowNames } from './window-names'
+import { WindowPeople } from './WindowPeople'
+import type { WindowProps } from './RegistrationWindows'
+import annual from './annual.json'
+
+
+function preset(): Schedule {
+  return {
+    eventId: crypto.randomUUID(), title: '2027 馬來西亞宣教年會',
+    opensAt: '2026-12-21T12:00:00+08:00', closesAt: '2026-12-31T00:00:00+08:00',
+    endsAt: '2027-04-09T00:00:00+08:00', paused: false, testerIds: [], managerIds: [],
+    draft: annual as Schedule['draft'],
+  }
+}
+function wall(value: string) {
+  return value && new Date(Date.parse(value) + 8 * 3600000).toISOString().slice(0, 16)
+}
+const times = { opensAt: '開放時間', closesAt: '截止時間', endsAt: '活動結束時間' }
+function matches(input: Schedule, result: Omit<Schedule, 'testerIds' | 'managerIds' | 'draft'>) {
+  return input.eventId === result.eventId && input.title === result.title && input.paused === result.paused &&
+    Date.parse(input.opensAt) === Date.parse(result.opensAt) && Date.parse(input.closesAt) === Date.parse(result.closesAt) &&
+    Date.parse(input.endsAt) === Date.parse(result.endsAt)
+}
+function same(a: string[], b: string[]) {
+  return a.length === b.length && a.every(id => b.includes(id))
+}
+
+export function WindowEditor({ api, client, events, initial, done }: WindowProps & {
+  initial?: Schedule; done: (message?: string) => void
+}) {
+  const [form, setForm] = useState<Schedule>(initial ?? preset)
+  const [original] = useState(() => [...form.testerIds, ...form.managerIds])
+  const { names, remember } = useWindowNames(original)
+  const [preview, setPreview] = useState<RegistrationWindowPreview>()
+  const [error, fail] = useState('')
+  const [unknown, lock] = useState(false)
+  const [dirty, mark] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const { dialog, confirmDiscard } = useUnsavedChanges(dirty && !unknown, busy)
+  const running = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => running.current?.abort(), [])
+  function update(patch: Partial<Schedule>) {
+    setForm({ ...form, ...patch }); mark(true); fail('')
+  }
+  async function run(source?: WindowProps['events'][number]) {
+    if (running.current || unknown) return
+    const c = new AbortController()
+    running.current = c
+    setBusy(true); fail('')
+    const signal = AbortSignal.any([c.signal, AbortSignal.timeout(30000)])
+    try {
+      if (source) {
+        const program = await client.manageRegistrationProgram(source.eventId, { action: 'query', eventVersion: source.eventVersion }, signal)
+        signal.throwIfAborted()
+        if (program.eventVersion !== source.eventVersion || !registrationId(program.revision) || !program.draft) throw Error()
+        update({ draft: program.draft, title: program.draft.settings.Layout?.find(row => row.Kind === 'heading')?.Text ?? '',
+          opensAt: '', closesAt: '', endsAt: '' })
+      } else if (!preview) {
+        const result = await api.preview(form, signal)
+        signal.throwIfAborted()
+        const item = result.window
+        if (!matches(form, item) || item.eventVersion !== form.eventVersion ||
+          !same(form.managerIds, item.managerIds) || !same(form.testerIds, item.testerIds)) throw Error()
+        setPreview(result)
+      } else {
+        const receipt = await api.save(form, signal)
+        signal.throwIfAborted()
+        if (!matches(form, receipt) || !registrationId(receipt.eventVersion) || receipt.eventVersion === form.eventVersion) throw Error()
+        done('已套用「' + receipt.title + '」排程。')
+      }
+    } catch (reason) {
+      if (c.signal.aborted) return
+      if (!preview && !source && reason instanceof OperationsApiError && [400, 409, 422].includes(reason.status)) {
+        fail('預覽失敗。請確認會員資格、表單與時間。若他人已更新排程，請返回重新載入。')
+      } else if (reason instanceof OperationsApiError && [401, 403, 409, 410].includes(reason.status)) {
+        lock(true); fail('權限或排程已變更，請返回排程重新核對。')
+      } else if (preview) {
+        lock(true); fail('無法確認套用結果，請返回排程核對，避免重複建立。')
+      } else fail(source ? '找不到可匯入的表單草稿。' : '無法預覽，請核對設定及人員後再試。')
+    } finally {
+      running.current = null
+      if (!c.signal.aborted) setBusy(false)
+    }
+  }
+  const questions = form.draft.form?.Pages.flatMap(page => page.Questions) ?? []
+  const issue = !questions.some(q => q.Kind === 'member') || questions.some(q => !['member', 'single', 'multi', 'dropdown'].includes(q.Kind))
+    ? '請匯入含會員資料欄位的表單，其他題目限單選、複選或下拉選單。'
+    : !form.title.trim() ? '請填寫活動名稱。'
+    : !(Date.parse(form.opensAt) < Date.parse(form.closesAt) && Date.parse(form.closesAt) < Date.parse(form.endsAt))
+      ? '請依序填寫開放、截止及活動結束時間。'
+      : [...form.managerIds, ...form.testerIds].some(id => !names[id]) ? '請先核對所有帳號。無法辨識時請確認會員目錄權限。' : ''
+  const current = preview?.window ?? form
+  return <AdminEditorPageLayout className="registration-roster" title={preview ? '核對排程' : initial ? '更改排程與人員' : '建立排程'}
+    actions={<Button isDisabled={busy} onPress={() => confirmDiscard(() => done())}>返回排程</Button>}>
+    {dialog}
+    {error && <p role="alert">{error}</p>}
+    {busy ? <p role="status">處理中…</p> : !unknown && <>
+      {!initial && !preview && <AdminSectionCard title="報名表單" description="已帶入宣教年會設定。也可從活動總覽目前這一頁的草稿匯入表單，另設時間與人員。">
+        <div className="toolbar-actions">
+          <Button onPress={() => update({ ...preset(), testerIds: form.testerIds, managerIds: form.managerIds, paused: form.paused })}>載入年會預設</Button>
+          {events.filter(e => !e.archived).map(e => <Button key={e.eventId} onPress={() => run(e)}>匯入 {eventTitle(e)}</Button>)}
+        </div>
+      </AdminSectionCard>}
+      {preview ? <AdminSectionCard title={current.title + ' · ' + phaseLabel[preview.phase]}>
+        <p>台灣時間 {taipei(current.opensAt)} 至 {taipei(current.closesAt)}，截止當下停止收件。</p>
+        <p>活動結束 {taipei(current.endsAt)} · 正式 {preview.liveCount} 筆 · 試報 {preview.trialCount} 筆</p>
+        <p>{current.paused ? '套用後暫停收件。' : '套用後依排程收件。'}已開啟表單的會員須重新載入。</p>
+      </AdminSectionCard> : <AdminSectionCard title="報名時間（台灣）" description="截止當下停止收件。建立後，活動名稱、表單與結束時間無法更改。">
+        <Field label="活動名稱" maxLength={120} value={form.title} isDisabled={!!initial} onChange={title => update({ title })} />
+        <div className="operations-form-grid">
+          {(Object.keys(times) as (keyof typeof times)[]).map(key => <label className="operations-field" key={key}>
+            {times[key]}<input type="datetime-local" disabled={!!initial && key === 'endsAt'} value={wall(form[key])}
+              onChange={e => update({ [key]: e.target.value && e.target.value + ':00+08:00' })} />
+          </label>)}
+        </div>
+        <label><input type="checkbox" checked={form.paused} onChange={e => update({ paused: e.target.checked })} /> 暫停收件</label>
+      </AdminSectionCard>}
+      {(['testerIds', 'managerIds'] as const).map(key => <WindowPeople key={key} names={names} ids={current[key]}
+        title={key === 'testerIds' ? '試報會員' : '單場管理員'}
+        description={key === 'testerIds' ? '限有效會員。開放前可試填，正式報名須重新送出。' : '限有效會員。可在會員站查看及審查本場名單、重置試報。'}
+        change={preview ? undefined : (ids, user) => { if (user) remember(user); update({ [key]: ids }) }} />)}
+      <details open={!!preview}><summary>查看表單與活動內容</summary><ProgramDetails draft={current.draft} /></details>
+      {issue && <p role="status">{issue}</p>}
+      <div className="toolbar-actions">
+        {preview && <Button onPress={() => setPreview(undefined)}>返回修改</Button>}
+        <Button variant="primary" isDisabled={!!issue} onPress={() => run()}>{preview ? '確認套用排程' : '預覽排程'}</Button>
+      </div>
+    </>}
+  </AdminEditorPageLayout>
+}
