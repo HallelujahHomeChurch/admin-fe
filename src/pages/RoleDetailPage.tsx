@@ -71,13 +71,13 @@ export function RoleDetailPage() {
       if (!draftBase) setSelected(actual)
       else {
         // Replay only local edits. Never undo a concurrent administrator's
-        // changes or show a failed WebUI downgrade as if it had succeeded.
+        // changes or show a failed AI access change as if it had succeeded.
         const previous = new Set(draftBase.permissions?.map(item => item.id))
-        const webui = allCapabilityCodes('webui')
+        const aiGrants = new Set([...allCapabilityCodes('webui'), ...allCapabilityCodes('staffAssistant')])
         setSelected(current => {
           const next = new Set(actual)
           for (const { id, code } of nextPermissions) {
-            if (webui.has(code) || current.has(id) === previous.has(id)) continue
+            if (aiGrants.has(code) || current.has(id) === previous.has(id)) continue
             if (current.has(id)) next.add(id)
             else next.delete(id)
           }
@@ -112,9 +112,10 @@ export function RoleDetailPage() {
     if (!role || !canManage || !changed || saveUncertain || invalid) return
     setSaving(true); setError(null); setMessage(null)
     try {
-      const revokeAdmin = removed.filter(id => permissions.some(p => p.id === id && p.code === 'ai:webui:admin'))
-      const remaining = removed.filter(id => !revokeAdmin.includes(id))
-      if (revokeAdmin.length) await api.removePermissionsFromRole(role.id, revokeAdmin)
+      const aiGrants = new Set([...allCapabilityCodes('webui'), ...allCapabilityCodes('staffAssistant')])
+      const revokedAI = removed.filter(id => permissions.some(p => p.id === id && aiGrants.has(p.code)))
+      const remaining = removed.filter(id => !revokedAI.includes(id))
+      if (revokedAI.length) await api.removePermissionsFromRole(role.id, revokedAI)
       if (added.length) await api.assignPermissionsToRole(role.id, added)
       if (remaining.length) await api.removePermissionsFromRole(role.id, remaining)
       if (await load()) setMessage(messages.roleUpdated)
