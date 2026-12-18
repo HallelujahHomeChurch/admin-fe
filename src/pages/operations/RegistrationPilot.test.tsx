@@ -21,7 +21,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
     queryRegistrationEvents: vi.fn().mockResolvedValue({ rows, total: rows.length, maxRetentionDays: days, intakeEnabled: false }),
     listRegistrationGroups: vi.fn().mockResolvedValue({ scopes: [], categories: {} }),
     manageRegistrationTravel: vi.fn().mockResolvedValue({ enabled: true, rows: [person] }),
-    changeRegistrationEvent: vi.fn(), manageRegistrationProgram: vi.fn().mockResolvedValue(program),
+    manageRegistrationSurface: vi.fn(), changeRegistrationEvent: vi.fn(), manageRegistrationProgram: vi.fn().mockResolvedValue(program),
     registrationReportSummary: vi.fn().mockResolvedValue({ people: 1, asOf: new Date().toISOString() }),
     registrationReportPreview: vi.fn(), registrationReportDownload: vi.fn(),
     queryRegistrationRoster: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
@@ -34,7 +34,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
 it('keeps pilot desks hidden outside the approved retention policy', async () => {
   setup(['logistics', 'finance', 'export'], 90)
   await screen.findByText('報名名冊')
-  expect(screen.queryByText(/交通審核|報表與統計|表單與年度複製/)).toBeNull()
+  expect(screen.queryByText(/交通審核|報表與統計|表單與年度複製|公開資訊/)).toBeNull()
 })
 it('requires direct logistic and export grants even with wildcard access', async () => {
   const api = setup([])
@@ -245,4 +245,111 @@ it('blocks copy when the selected notice depends on an omitted group', async () 
   expect(screen.getByRole('button', { name: '核對複製範圍' })).toBeDisabled()
   await userEvent.click(screen.getByLabelText('分組設定'))
   expect(screen.getByRole('button', { name: '核對複製範圍' })).toBeEnabled()
+})
+
+function surface(published = true) {
+  const api = setup([], 180, [{ ...event, published }])
+  const programRevision = uuid()
+  const layout = [{ ID: uuid(), Kind: 'heading', Text: '試辦合成活動' }]
+  api.manageRegistrationProgram.mockResolvedValue({ ...program, reviewed: true, revision: programRevision,
+    draft: { modules: ['page'], settings: { Layout: layout }, form: { Label: '禁止外流' } } })
+  const state = { eventVersion: event.eventVersion, enabled: false, programRevision: published ? programRevision : undefined }
+  api.manageRegistrationSurface.mockResolvedValue(state)
+  return { api, state }
+}
+it('schedules only reviewed public text, then rotates and withdraws a local link', async () => {
+  const { api, state } = surface()
+  const link = uuid(), next = uuid()
+  await click('公開資訊')
+  await screen.findByText('試辦合成活動')
+  expect(screen.queryByText(/禁止外流/)).toBeNull()
+  const review = screen.getByRole('button', { name: '核對刊登排程' })
+  expect(review).toBeDisabled()
+  await userEvent.selectOptions(screen.getByLabelText('顯示位置'), 'home')
+  await userEvent.click(screen.getByRole('checkbox'))
+  await userEvent.click(review)
+  expect(api.manageRegistrationSurface).toHaveBeenCalledTimes(1)
+  const revision = uuid()
+  api.manageRegistrationSurface.mockImplementationOnce((_, input) => Promise.resolve({
+    ...state, ...input, enabled: true, revision, link,
+  }))
+  await click('確認刊登排程')
+  await screen.findByText('http://127.0.0.1:56543/registrations/zh-Hant#' + link)
+  expect(screen.getByRole('img', { name: '試辦活動網址 QR Code' })).toBeInTheDocument()
+  const command = api.manageRegistrationSurface.mock.calls[1][1]
+  expect(command).toMatchObject({ action: 'schedule', listed: true, featured: true, eventVersion: event.eventVersion, programRevision: state.programRevision })
+  expect(command.until).toBe('2090-06-01T00:00:00.000Z')
+  expect(JSON.stringify(command)).not.toContain('試辦合成活動')
+  await click('更新網址')
+  const rotated = { ...command, revision: uuid(), link: next, enabled: true }
+  api.manageRegistrationSurface.mockResolvedValueOnce(rotated)
+  await click('確認更新網址')
+  await screen.findByText(new RegExp(next))
+  expect(screen.queryByText(new RegExp(link))).toBeNull()
+  await click('撤回刊登')
+  api.manageRegistrationSurface.mockResolvedValueOnce({ ...state, revision: uuid() })
+  await click('確認撤回刊登')
+  await screen.findByText(/已撤回刊登/)
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+})
+it('blocks mixed revisions and hides expired or unverified links', async () => {
+  const { api, state } = surface()
+  const link = uuid()
+  api.manageRegistrationSurface.mockResolvedValue({ ...state, enabled: true, programRevision: uuid(),
+    revision: uuid(), link, from: '2020-01-01T00:00:00Z', until: event.endsAt, featured: false, listed: false })
+  await click('公開資訊')
+  await screen.findByRole('alert')
+  expect(screen.queryByText(new RegExp(link))).toBeNull()
+  expect(screen.queryByText('核對刊登排程')).toBeNull()
+})
+it('publishes reviewed settings only and requires a new read before scheduling', async () => {
+  const { api } = surface(false)
+  api.changeRegistrationEvent.mockResolvedValue({ eventVersion: uuid(), published: true, open: false, archived: false })
+  await click('公開資訊')
+  await screen.findByText('試辦合成活動')
+  await userEvent.click(screen.getByRole('checkbox'))
+  await click('發布活動設定')
+  await click('確認發布活動設定')
+  await screen.findByText(/只發布設定，尚未刊登/)
+  expect(api.changeRegistrationEvent).toHaveBeenCalledWith(event.eventId,
+    { action: 'publish', eventVersion: event.eventVersion, operationId: expect.any(String) }, expect.any(AbortSignal))
+  expect(api.manageRegistrationSurface).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText('核對刊登排程')).toBeNull()
+  await click('返回活動總覽')
+  await screen.findByText('報名名冊')
+  expect(api.queryRegistrationEvents).toHaveBeenCalledTimes(3)
+})
+it('hides expired QR and URL and stops unverified schedule receipts', async () => {
+  const { api, state } = surface()
+  const link = uuid(), revision = uuid()
+  api.manageRegistrationSurface.mockResolvedValueOnce({ ...state, enabled: true, link, revision,
+    from: '2001-01-01T00:00:00Z', until: '2002-01-01T00:00:00Z', featured: false, listed: false })
+  await click('公開資訊')
+  await screen.findByText('已下架')
+  expect(screen.queryByText(new RegExp(link))).toBeNull()
+  expect(screen.queryByRole('img')).toBeNull()
+  const field = screen.getByLabelText('自動下架')
+  await userEvent.clear(field)
+  await userEvent.type(field, '2090-06-01T08:00')
+  await userEvent.click(screen.getByRole('checkbox'))
+  await click('核對刊登排程')
+  api.manageRegistrationSurface.mockImplementationOnce((_, input) => Promise.resolve({
+    ...state, ...input, enabled: true, revision, link,
+  }))
+  await click('確認刊登排程')
+  await screen.findByRole('alert')
+  expect(screen.queryByText(new RegExp(link))).toBeNull()
+  expect(screen.queryByText('核對刊登排程')).toBeNull()
+})
+it('rechecks the reviewed program after the operator confirms publication', async () => {
+  const { api } = surface(false)
+  await click('公開資訊')
+  await screen.findByText('試辦合成活動')
+  await userEvent.click(screen.getByRole('checkbox'))
+  await click('發布活動設定')
+  api.manageRegistrationProgram.mockResolvedValueOnce({ ...program, reviewed: true, revision: uuid() })
+  await click('確認發布活動設定')
+  await screen.findByRole('alert')
+  expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
 })

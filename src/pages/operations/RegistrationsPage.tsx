@@ -9,6 +9,7 @@ import { createRegistrationRosterSource } from './registration-roster-source'
 import { RegistrationRoster } from '../../features/registration/RegistrationRoster'
 import { TravelDesk } from './TravelDesk'
 import { ReportDesk } from './ReportDesk'
+import { SurfaceDesk } from './SurfaceDesk'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
 import { RegistrationFamily } from './RegistrationFamily'
@@ -23,7 +24,7 @@ import { RegistrationSettings, type NewEventDraft } from './RegistrationSettings
 
 type Client = OperationsApi['registrations']
 type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
-type Tab = '交通審核' | '報表與統計' | '表單與年度複製' | '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
+type Tab = '公開資訊' | '交通審核' | '報表與統計' | '表單與年度複製' | '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
 const permission = routeCapabilities['/operations/registrations']
 const pageSize = 10
 
@@ -126,9 +127,11 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   if (creating || selection?.tab === '活動設定') return <RegistrationSettings client={client}
     data={data} draft={draft} saveDraft={saveDraft} event={selection?.event} reload={reload} invalidate={invalidate} />
   const pilot = pilotRetention(data.maxRetentionDays) === 'ready'
+  const canShowSurface = pilot && data.intakeEnabled === false && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
   if (selection) {
     const { event, tab } = selection
     const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event) }
+    if (canShowSurface && tab === '公開資訊') return <SurfaceDesk client={client} event={event} back={reload} />
     if (pilot && tab === '交通審核' && grants.logistics) return <TravelDesk scope={scope} client={client} back={reload} />
     if (pilot && tab === '報表與統計') return <ReportDesk scope={scope} client={client} back={reload} grants={grants} />
     if (pilot && tab === '表單與年度複製') return <ProgramDesk scope={scope} client={client} back={reload}
@@ -177,6 +180,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
       if (pilot && !event.archived) {
         if (grants.logistics) tabs.push('交通審核')
         tabs.push('報表與統計', '表單與年度複製')
+        if (canShowSurface) tabs.push('公開資訊')
       }
       return <AdminSectionCard key={event.eventId} title={eventTitle(event)}
         description={'活動代碼 ' + event.eventId}>
