@@ -1,5 +1,5 @@
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { act, render, screen } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
@@ -26,13 +26,18 @@ function setup(permissions: string[], days = 180, rows = [event]) {
     manageRegistrationTravel: vi.fn().mockResolvedValue({ enabled: true, rows: [person] }),
     manageRegistrationSurface: vi.fn(), changeRegistrationEvent: vi.fn(), manageRegistrationProgram: vi.fn().mockResolvedValue(program),
     registrationReportSummary: vi.fn().mockResolvedValue({ people: 1, asOf: new Date().toISOString() }),
-    registrationReportPreview: vi.fn(), registrationReportDownload: vi.fn(),
+    registrationReportPreview: vi.fn(), registrationReportDownload: vi.fn(), registrationHandoff: vi.fn(), registrationHandoffDownload: vi.fn(),
     approveRegistration: vi.fn(), rejectRegistration: vi.fn(), queryRegistrationRoster: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
   }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
     operationsApi: { registrations: api }, refreshProfile: api.refreshProfile } as unknown as ReturnType<typeof useAuth>)
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
-  return api
+  function SessionRoute() {
+    useLocation()
+    return <RegistrationsPage />
+  }
+  const router = createMemoryRouter([{ path: '/', element: <SessionRoute /> }])
+  render(<RouterProvider router={router} />)
+  return Object.assign(api, { router, profile })
 }
 it('keeps pilot desks hidden outside the approved retention policy', async () => {
   setup(['logistics', 'finance', 'export'], 90)
@@ -618,12 +623,222 @@ it('discards ambiguous companion rows instead of displaying an incorrect pairing
   expect(screen.queryByText('停用室友互選')).toBeNull()
 })
 
-it('keeps protected reports unavailable even with export, logistics and document grants', async () => {
-  const api = setup(['export', 'logistics', 'documents', 'finance'])
+it('keeps protected reports unavailable without document grants', async () => {
+  const api = setup(['export', 'logistics', 'finance'])
   await click('報表與統計')
   expect(screen.getByLabelText('報表種類').querySelectorAll('option')).toHaveLength(6)
-  expect(screen.getByText(/特殊需求、緊急聯絡人與團體訂票/)).toBeVisible()
+  expect(screen.getByText(/特殊需求尚未開放/)).toBeVisible()
+  expect(screen.queryByText('團體訂票交接')).toBeNull()
   expect(screen.queryByRole('option', { name: /特殊需求|緊急聯絡人|團體訂票/ })).toBeNull()
   expect(api.registrationReportPreview).not.toHaveBeenCalled()
   expect(api.registrationReportDownload).not.toHaveBeenCalled()
+})
+
+it('binds a private proof to the emergency report and invalidates it on change', async () => {
+  const api = setup(['export', 'documents'])
+  const proofId = uuid()
+  api.registrationReportPreview.mockResolvedValue({ reportVersion: uuid(), total: 1, rows: [{ id: uuid(), label: '測試甲' }],
+    expiresAt: new Date(Date.now()+60000).toISOString(), asOf: new Date().toISOString() })
+  await click('報表與統計')
+  await userEvent.selectOptions(screen.getByLabelText('報表種類'), 'emergency')
+  await click('預覽報表')
+  expect(api.registrationReportPreview).not.toHaveBeenCalled()
+  const field = screen.getByLabelText('報表驗證碼')
+  fireEvent.change(field, {target: {value: proofId}})
+  await click('預覽報表')
+  await screen.findByText('測試甲')
+  expect(api.registrationReportPreview.mock.calls[0][1]).toMatchObject({proofId,purpose:'emergency',columns:['label','emergencyName','emergencyPhone']})
+  await userEvent.clear(field)
+  expect(screen.queryByText('下載一次 XLSX')).toBeNull()
+})
+it('requires venue, purpose and explicit review for a single group export', async () => {
+  const api = setup(['export', 'documents', 'logistics'])
+  const batchId = uuid(), destinationId = uuid(), proofId = uuid()
+  api.registrationHandoff.mockResolvedValue({batchId, state:'ready', expiresAt:new Date(Date.now()+60000).toISOString(), rows:[{personId:uuid()}]})
+  await click('報表與統計')
+  await click('團體訂票交接')
+  fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target: {value: destinationId}})
+  fireEvent.change(screen.getByLabelText('交接驗證碼'), {target: {value: proofId}})
+  await click('建立核對單')
+  await screen.findByText(/已核對 1 人/)
+  expect(api.registrationHandoff.mock.calls[0][1]).toMatchObject({destinationId,proofId,purpose:'group_booking',action:'prepare'})
+  expect(api.registrationHandoffDownload).not.toHaveBeenCalled()
+  await userEvent.clear(screen.getByLabelText('交接驗證碼'))
+  expect(screen.queryByText('下載一次訂票檔')).toBeNull()
+})
+
+it('binds email reminders to a fresh authorized selection and never auto-confirms', async () => {
+  const api = setup(['finance', 'notify'])
+  const selectionVersion = uuid()
+  const receipt = {previewId: uuid(), count: 1, queued:false, expiresAt: new Date(Date.now()+60000).toISOString()}
+  const previewRegistrationNotice = vi.fn().mockResolvedValue(receipt)
+  const reviewRegistrationNoticeRecipients = vi.fn().mockResolvedValue({...receipt,labels:['測試甲']})
+  const confirmRegistrationNotice = vi.fn()
+  Object.assign(api,{previewRegistrationNotice, reviewRegistrationNoticeRecipients, confirmRegistrationNotice})
+  api.queryRegistrationRoster.mockResolvedValue({ total:1, asOf:new Date().toISOString(), selectionVersion,
+    rows:[{id:uuid(),label:'測試甲',balance:70}] })
+  await click('報名名冊')
+  await userEvent.selectOptions(await screen.findByLabelText('繳費狀態'), 'outstanding')
+  await screen.findByText('測試甲')
+  await userEvent.selectOptions(screen.getByLabelText('通知方式'), 'email')
+  await click('核對通知對象（1 人）')
+  await screen.findByText('請登入官方網站，開啟「我的報名」查看最新資訊。')
+  expect(previewRegistrationNotice.mock.calls[0][1]).toMatchObject({
+    selectionVersion,contentVersion:'00000000-0000-4000-8000-000000000003',channel:'email',
+  })
+  expect(confirmRegistrationNotice).not.toHaveBeenCalled()
+})
+
+it('keeps the mandatory identifier for protected reports and drops proof when hidden', async () => {
+  setup(['export','documents'])
+  await click('報表與統計')
+  await userEvent.selectOptions(screen.getByLabelText('報表種類'), 'emergency')
+  expect(screen.getByRole('checkbox', {name: '報名識別碼'})).toBeDisabled()
+  const field = screen.getByLabelText('報表驗證碼')
+  fireEvent.change(field, {target: {value: uuid()}})
+  act(() => { window.dispatchEvent(new Event('pagehide')) })
+  expect(field).not.toBeInTheDocument()
+  act(() => { window.dispatchEvent(new Event('pageshow')) })
+  await click('報表與統計')
+  await userEvent.selectOptions(screen.getByLabelText('報表種類'), 'emergency')
+  expect(screen.getByLabelText('報表驗證碼')).toHaveValue('')
+  expect(screen.getByRole('button',{name:'預覽報表'})).toBeDisabled()
+})
+
+it('uses a separate receipt for each traveler after explicit handoff confirmation', async () => {
+  const api = setup(['export','documents','logistics'])
+  const batchId = uuid(), personId = uuid(), evidenceId = uuid()
+  const snapshot = {batchId,expiresAt:new Date(Date.now()+60000).toISOString(),rows:[{personId}]}
+  api.registrationHandoff.mockResolvedValueOnce({...snapshot,state:'downloaded'})
+    .mockResolvedValueOnce({...snapshot,state:'awaiting_individual_receipts'})
+    .mockResolvedValueOnce({...snapshot,state:'reconciled',rows:[{personId,outcome:'accepted'}]})
+  await click('報表與統計')
+  await click('團體訂票交接')
+  fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target: {value: uuid()}})
+  fireEvent.change(screen.getByLabelText('交接驗證碼'), {target: {value: uuid()}})
+  fireEvent.change(screen.getByLabelText('既有核對單編號（新建時留白）'), {target: {value: batchId}})
+  await click('查詢交接狀態')
+  await click('已核對檔案與接收單位')
+  expect(api.registrationHandoff).toHaveBeenCalledTimes(1)
+  await click('確認開始交付並逐人追蹤')
+  fireEvent.change(await screen.findByLabelText('個人回執編號'), {target: {value: evidenceId}})
+  await click('核對受理回執')
+  expect(api.registrationHandoff.mock.calls[2][1]).toMatchObject({batchId,action:'receipt',personId,evidenceId,outcome:'accepted'})
+  await screen.findByText(/已完成逐人核對/)
+  expect(api.registrationHandoffDownload).not.toHaveBeenCalled()
+})
+
+it('recovers a lost correction response with the original key even after checking parent status', async () => {
+  const api = setup(['export','documents','logistics'])
+  const batchId = uuid(), personId = uuid(), child = uuid()
+  const snapshot = {batchId,expiresAt:new Date(Date.now()+60000).toISOString(),state:'reconciled',rows:[{personId,outcome:'rejected'}]}
+  api.registrationHandoff.mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce(snapshot).mockResolvedValueOnce({...snapshot,batchId:child,state:'ready',rows:[{personId}]})
+  await click('報表與統計')
+  await click('團體訂票交接')
+  fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target:{value:uuid()}})
+  fireEvent.change(screen.getByLabelText('交接驗證碼'), {target:{value:uuid()}})
+  fireEvent.change(screen.getByLabelText('既有核對單編號（新建時留白）'), {target:{value:batchId}})
+  await click('查詢交接狀態')
+  await click('建立更正核對單')
+  await screen.findByText(/未能確認結果/)
+  await click('查詢交接狀態')
+  await click('重查原更正結果')
+  expect(api.registrationHandoff.mock.calls[3][1]).toEqual(api.registrationHandoff.mock.calls[1][1])
+  expect(screen.getByLabelText('既有核對單編號（新建時留白）')).toHaveValue(child)
+})
+
+it('rechecks a lost handoff after hiding the workspace without retaining proof or returning data automatically', async () => {
+  const api = setup(['export','documents','logistics'])
+  const destinationId = uuid(), batchId = uuid(), newProof = uuid()
+  api.registrationHandoff.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({
+    batchId, state: 'ready', expiresAt: new Date(Date.now()+60000).toISOString(), rows:[{personId:uuid()}],
+  })
+  const enter = async (proofId: string) => {
+    await click('報表與統計')
+    await click('團體訂票交接')
+    expect(screen.getByLabelText('交接驗證碼')).toHaveValue('')
+    expect(screen.getByLabelText('核准的旅行社代碼')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target:{value:destinationId}})
+    fireEvent.change(screen.getByLabelText('交接驗證碼'), {target:{value:proofId}})
+  }
+  await enter(uuid())
+  await click('建立核對單')
+  await screen.findByText(/未能確認結果/)
+  act(() => { window.dispatchEvent(new Event('pagehide')) })
+  act(() => { window.dispatchEvent(new Event('pageshow')) })
+  await enter(newProof)
+  expect(api.registrationHandoff).toHaveBeenCalledTimes(1)
+  await click('重試原核對單')
+  await screen.findByText(/已核對 1 人/)
+  expect(api.registrationHandoff.mock.calls[1][1]).toEqual({...api.registrationHandoff.mock.calls[0][1], proofId:newProof})
+  expect(api.registrationHandoffDownload).not.toHaveBeenCalled()
+})
+
+it('keeps the original operation on an in-flight hide and clears it when the staff account changes', async () => {
+  const api = setup(['export','documents','logistics'])
+  const destination = uuid()
+  api.registrationHandoff.mockImplementation(() => new Promise(() => {}))
+  async function enter() {
+    await click('報表與統計')
+    await click('團體訂票交接')
+    fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target:{value:destination}})
+    fireEvent.change(screen.getByLabelText('交接驗證碼'), {target:{value:uuid()}})
+  }
+  await enter()
+  await click('建立核對單')
+  const signal = api.registrationHandoff.mock.calls[0][2]
+  act(() => { window.dispatchEvent(new Event('pagehide')) })
+  expect(signal.aborted).toBe(true)
+  act(() => { window.dispatchEvent(new Event('pageshow')) })
+  await enter()
+  expect(screen.getByRole('button',{name:'重試原核對單'})).toBeEnabled()
+  const next = {...api.profile, id:uuid()}
+  api.refreshProfile.mockResolvedValue(next)
+  vi.mocked(useAuth).mockReturnValue({ profile:next, status:'authenticated', authorizationStatus:'available',
+    operationsApi:{registrations:api}, refreshProfile:api.refreshProfile } as unknown as ReturnType<typeof useAuth>)
+  await act(async () => { await api.router.navigate('/?refresh') })
+  await enter()
+  expect(screen.getByRole('button',{name:'建立核對單'})).toBeEnabled()
+  expect(api.registrationHandoff).toHaveBeenCalledTimes(1)
+})
+
+it.each(['emergency', 'handoff'])('downloads a single workbook for all 120 authorized people (%s)', async kind => {
+  const api = setup(['export', 'documents', 'logistics'])
+  const blob = new Blob(['synthetic'])
+  let filename = ''
+  const save = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { filename = this.download })
+  const create = vi.fn(() => 'blob:synthetic')
+  vi.stubGlobal('URL', class extends URL { static createObjectURL = create; static revokeObjectURL = vi.fn() })
+  const expiresAt = new Date(Date.now()+60000).toISOString()
+  await click('報表與統計')
+  if (kind === 'emergency') {
+    const rows = Array.from({ length: 20 }, (_,i) => ({ id:uuid(),label:'測試'+i }))
+    const reportVersion = uuid()
+    api.registrationReportPreview.mockResolvedValue({reportVersion, total:120, rows, expiresAt, asOf:new Date().toISOString()})
+    api.registrationReportDownload.mockResolvedValue(blob)
+    await userEvent.selectOptions(screen.getByLabelText('報表種類'), 'emergency')
+    fireEvent.change(screen.getByLabelText('報表驗證碼'), {target:{value:uuid()}})
+    await click('預覽報表')
+    await screen.findByText(/一份 Excel 檔案包含全部 120 人/)
+    await click('下載一次 XLSX')
+    expect(api.registrationReportDownload).toHaveBeenCalledTimes(1)
+    expect(api.registrationReportDownload.mock.calls[0][1].reportVersion).toBe(reportVersion)
+  } else {
+    const rows = Array.from({ length: 120 }, () => ({personId:uuid()}))
+    const batchId = uuid()
+    api.registrationHandoff.mockResolvedValue({batchId, state:'ready', expiresAt, rows})
+    api.registrationHandoffDownload.mockResolvedValue(blob)
+    await click('團體訂票交接')
+    fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target:{value:uuid()}})
+    fireEvent.change(screen.getByLabelText('交接驗證碼'), {target:{value:uuid()}})
+    await click('建立核對單')
+    await screen.findByText(/一份 Excel 檔案包含全部 120 人/)
+    await click('下載一次訂票檔')
+    expect(api.registrationHandoffDownload).toHaveBeenCalledTimes(1)
+    expect(api.registrationHandoffDownload.mock.calls[0][1].batchId).toBe(batchId)
+  }
+  expect(create).toHaveBeenCalledExactlyOnceWith(blob)
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(filename).toMatch(/\.xlsx$/)
 })

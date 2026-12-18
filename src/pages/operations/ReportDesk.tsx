@@ -5,24 +5,25 @@ import type { Client, Scope, registrationGrants } from './registration-finance'
 import { registrationId } from './registration-receipts'
 import { taipei } from './registration-time'
 
-type Props = { client: Client; scope: Scope; back: () => void; grants: ReturnType<typeof registrationGrants> }
-// Only the six layouts backed by the pilot are available here.
+type Props = { retries: HandoffAttempts; client: Client; scope: Scope; back: () => void; grants: ReturnType<typeof registrationGrants> }
+import { HandoffDesk, type HandoffAttempts } from './HandoffDesk'
 type Input = Parameters<Client['registrationReportPreview']>[1] & {
   kind: keyof typeof kinds
   columns: (keyof typeof columns)[]
-  purpose?: never
+  purpose?: 'emergency'
 }
 type Page = Awaited<ReturnType<Client['registrationReportPreview']>>
 type Summary = Awaited<ReturnType<Client['registrationReportSummary']>>
 type Snapshot = { input: Input; page: Page; deadline: number }
-const kinds = { roster: '報名名冊', checkin: '報到', payments: '繳費', rooms: '住宿', groups: '分組', transport: '接駁' }
-const columns = { label: '報名識別碼', state: '報名狀態', checkedIn: '報到狀態', balance: '未收餘額', assignment: '已公布安排' }
+const kinds = { roster: '報名名冊', checkin: '報到', payments: '繳費', rooms: '住宿', groups: '分組', transport: '接駁', emergency: '緊急聯絡人' }
+const columns = { label: '報名識別碼', state: '報名狀態', checkedIn: '報到狀態', balance: '未收餘額', assignment: '已公布安排', emergencyName: '聯絡人姓名', emergencyPhone: '聯絡電話' }
 const extra = { roster: 'state', checkin: 'checkedIn', payments: 'balance', rooms: 'assignment', groups: 'assignment', transport: 'assignment' } as const
 const prefixes = { rooms: 'room:', groups: 'group:', transport: 'shuttle_' }
 const size = 20
 
-export function ReportDesk({ client, scope, back, grants }: Props) {
+export function ReportDesk({ client, scope, back, grants, retries }: Props) {
   const [kind, choose] = useState<Input['kind']>('roster')
+  const [proofId, proof] = useState('')
   const [search, setSearch] = useState('')
   const [status, filter] = useState<Input['status']>('all')
   const [arrived, check] = useState(false)
@@ -48,12 +49,14 @@ export function ReportDesk({ client, scope, back, grants }: Props) {
     const timer = setTimeout(() => { show(undefined); fail('預覽已到期，請重新預覽。') }, Math.max(0, snapshot.deadline - Date.now()))
     return () => clearTimeout(timer)
   }, [snapshot])
+  const available = kind === 'emergency' ? ['label', 'emergencyName', 'emergencyPhone'] as const : ['label', extra[kind]] as const
+  const blocked = kind === 'emergency' && (!grants.documents || !registrationId(proofId) || !fields.includes('label') || !fields.some(f => f !== 'label'))
   const prefix = prefixes[kind as keyof typeof prefixes]
   const plans = catalog?.scopes.filter(id => id.startsWith(prefix)) ?? []
   function reset() { show(undefined); count(undefined); fail(''); finish(false) }
 
   async function run(action: 'summary' | 'preview' | 'download', page = 1) {
-    if (work.current || (action !== 'summary' && !grants.export)) return
+    if (work.current || (action !== 'summary' && (!grants.export || blocked))) return
     const c = new AbortController()
     work.current = c
     const signal = AbortSignal.any([c.signal, AbortSignal.timeout(30000)])
@@ -85,7 +88,8 @@ export function ReportDesk({ client, scope, back, grants }: Props) {
       } else {
         const previous = snapshot?.page.total ? snapshot : undefined
         const input: Input = previous ? { ...previous.input, page, reportVersion: previous.page.reportVersion }
-          : { ...query, kind, page, pageSize: size, columns: fields, arrivedOnly: arrived, ...(prefix && { scope: plan }) }
+          : { ...query, kind, page, pageSize: size, columns: fields, arrivedOnly: arrived, ...(prefix && { scope: plan }),
+              ...(kind === 'emergency' && {purpose: 'emergency' as const, proofId}) }
         const start = Date.now()
         const result = await client.registrationReportPreview(event, input, signal)
         signal.throwIfAborted()
@@ -100,7 +104,7 @@ export function ReportDesk({ client, scope, back, grants }: Props) {
       }
     } catch {
       if (!c.signal.aborted) fail(action === 'download' ? '下載結果不明，請檢查下載資料夾。若仍需要檔案，請重新預覽。' : '資料或權限可能已變更，請重新查詢。')
-    } finally { work.current = null; if (!c.signal.aborted) setBusy(false) }
+    } finally { if (work.current === c) { work.current = null; if (!c.signal.aborted) setBusy(false) } }
   }
 
   return <AdminEditorPageLayout title="報表與統計" description={scope.title} className="registration-roster"
@@ -123,37 +127,40 @@ export function ReportDesk({ client, scope, back, grants }: Props) {
       </>}
     </AdminSectionCard>
     {grants.export && <AdminSectionCard title="選擇匯出欄位" description="下載後請妥善保管，僅供本次活動使用。">
-      <p>特殊需求、緊急聯絡人與團體訂票尚未接上本人驗證及授權資料來源，暫不提供預覽或下載。團體訂票須另走票務核對流程。</p>
+      <p>特殊需求尚未開放。緊急聯絡人需另行授權。團體訂票請使用旅行社交接。</p>
       <fieldset disabled={busy} onChange={reset} className="operations-form-grid">
         <label className="operations-field">報表種類<select value={kind} onChange={e => {
           const next = e.target.value as Input['kind']
           if (!Object.hasOwn(kinds, next)) return
-          choose(next); select(['label', extra[next]]); check(false); assign('')
+          proof(''); choose(next); select(next === 'emergency' ? ['label', 'emergencyName', 'emergencyPhone'] : ['label', extra[next]]); check(false); assign('')
         }}>
-          {Object.entries(kinds).filter(([id]) => id === 'payments' ? grants.finance : !(id in prefixes) || grants.logistics)
+          {Object.entries(kinds).filter(([id]) => id === 'emergency' ? grants.documents : id === 'payments' ? grants.finance : !(id in prefixes) || grants.logistics)
             .map(([id, label]) => <option value={id} key={id}>{label}</option>)}
         </select></label>
+        {kind === 'emergency' && <label className="operations-field" data-sentry-block data-sentry-mask>報表驗證碼<input
+          type="password" autoComplete="off" maxLength={36} value={proofId} onChange={e => proof(e.target.value.trim())} /></label>}
         {prefix && <label className="operations-field">安排項目<select value={plan} onChange={e => assign(e.target.value)}>
           <option value="">{plans.length ? '請選擇' : '尚無可用安排'}</option>
           {plans.map(id => <option value={id} key={id}>{id === 'shuttle_out' ? '去程' : id === 'shuttle_back' ? '回程' :
             id.startsWith('room:') ? id.slice(5) : catalog?.categories[id] + ' · ' + id.slice(6, 14)}</option>)}
         </select></label>}
         {kind === 'checkin' && <label><input type="checkbox" checked={arrived} onChange={e => check(e.target.checked)} />只列已報到</label>}
-        {(['label', extra[kind]] as const).map(col => <label key={col}><input type="checkbox" checked={fields.includes(col)}
+        {available.map(col => <label key={col}><input type="checkbox" disabled={kind === 'emergency' && col === 'label'} checked={fields.includes(col)}
           onChange={e => select(e.target.checked ? [...fields, col] : fields.filter(c => c !== col))} />{columns[col]}</label>)}
       </fieldset>
-      {!snapshot?.page.total && <Button isDisabled={busy || !fields.length || (!!prefix && !plans.includes(plan))} onPress={() => run('preview')}>預覽報表</Button>}
+      {!snapshot?.page.total && <Button isDisabled={busy || blocked || !fields.length || (!!prefix && !plans.includes(plan))} onPress={() => run('preview')}>預覽報表</Button>}
     </AdminSectionCard>}
     {busy && <p role="status">正在處理…</p>}
     {error && <p role="alert">{error}</p>}
     {done && <p role="status">已交給瀏覽器下載。此預覽已失效。</p>}
     {snapshot && (snapshot.page.total === 0 ? <p>沒有符合條件的人員。</p> :
-      <AdminSectionCard title={kinds[kind] + ' · ' + snapshot.page.total + ' 人'} description="預覽列出報名識別碼供核對，下載包含全部符合條件的人員。">
+      <AdminSectionCard title={kinds[kind] + ' · ' + snapshot.page.total + ' 人'} description={`一份 Excel 檔案包含全部 ${snapshot.page.total} 人。預覽只列報名識別碼供核對。`}>
         <p>檔案欄位為 {fields.map(c => columns[c]).join('、')}。預覽於 {taipei(snapshot.page.expiresAt)} 到期。</p>
         <ul>{snapshot.page.rows.map(row => <li key={row.id}>{row.label}</li>)}</ul>
         {snapshot.page.total > size && <PaginationBar page={snapshot.input.page} totalPages={Math.ceil(snapshot.page.total / size)}
           labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={page => run('preview', page)} countLabel={snapshot.page.total + ' 人'} />}
         <Button onPress={() => run('download')}>下載一次 XLSX</Button>
       </AdminSectionCard>)}
+    {grants.documents && grants.export && grants.logistics && <HandoffDesk retries={retries} client={client} scope={scope} />}
   </AdminEditorPageLayout>
 }

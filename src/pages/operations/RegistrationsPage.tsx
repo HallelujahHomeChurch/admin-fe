@@ -1,7 +1,7 @@
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
@@ -9,6 +9,7 @@ import { createRegistrationRosterSource } from './registration-roster-source'
 import { RegistrationRoster } from '../../features/registration/RegistrationRoster'
 import { CompanionDesk } from './CompanionDesk'
 import { TravelDesk } from './TravelDesk'
+import type { HandoffAttempts } from './HandoffDesk'
 import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
 import { ProgramDesk } from './ProgramDesk'
@@ -51,6 +52,9 @@ export function RegistrationsPage() {
 type Session = { id: string; client: Client; refresh: ReturnType<typeof useAuth>['refreshProfile'] }
 
 function RegistrationSession(props: Session) {
+  // The session key changes with the account and grants. Only opaque retry
+  // identifiers survive hiding this workspace, never proofs or results.
+  const retries = useState<Record<string, string>>({})
   const editor = useRef<EditorDraft | undefined>(undefined)
   const [draft, setDraft] = useState<NewEventDraft>()
   const [revision, setRevision] = useState(0)
@@ -72,12 +76,13 @@ function RegistrationSession(props: Session) {
     }
   }, [])
   if (hidden) return null
-  return <Workspace {...props} editor={editor} key={page + '-' + revision} page={page}
+  return <Workspace {...props} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
     reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} />
 }
 
-function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, editor }: Session & {
+function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
+  retries: HandoffAttempts
   editor: EditorMemory
   draft?: NewEventDraft
   saveDraft: (draft?: NewEventDraft) => void
@@ -94,14 +99,14 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   const [discarded, markDiscarded] = useState(false)
   const [creating, setCreating] = useState(!!draft)
   const [session] = useState(() => crypto.randomUUID())
-  function invalidate(reason: unknown) {
+  const invalidate = useCallback((reason: unknown) => {
     const status = reason instanceof OperationsApiError ? reason.status : 0
     if (status === 401 || status === 403) setError('身分或權限已變更，請重新確認報名管理權限。')
     else if (status === 409 || status === 410) setError('活動已更新或封存，請重新載入後核對。')
     else if (status === 503 || status === 404) setError('報名服務尚未啟用或暫時無法使用。')
     else return false
     return true
-  }
+  }, [])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -137,7 +142,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       if (!signal.aborted && !invalidate(reason)) setError('無法確認身分或取得活動，請稍後再試。')
     })
     return () => controller.abort()
-  }, [client, refresh, page, id, go, editor])
+  }, [client, refresh, page, id, go, editor, invalidate])
 
   if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
   if (!data) return <p role="status">正在核對權限與活動…</p>
@@ -161,7 +166,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
     if (canShowSurface && tab === '公開資訊') return <SurfaceDesk editor={editor} client={client} event={event} back={reload} />
     if (pilot && tab === '同行與室友' && grants.logistics) return <CompanionDesk scope={scope} client={client} back={reload} />
     if (pilot && tab === '交通審核' && grants.logistics) return <TravelDesk scope={scope} client={client} back={reload} />
-    if (pilot && tab === '報表與統計') return <ReportDesk scope={scope} client={client} back={reload} grants={grants} />
+    if (pilot && tab === '報表與統計') return <ReportDesk retries={retries} key={JSON.stringify([scope.event, scope.version, session, grants])} scope={scope} client={client} back={reload} grants={grants} />
     if (pilot && tab === '表單與年度複製') return <ProgramDesk editor={editor} scope={scope} client={client} back={reload}
       editable={!event.published && !event.open} />
     if (tab === '分房與分組' && grants.logistics) return <GroupDesk pilot={pilot} scope={scope} client={client} back={reload} />
@@ -187,7 +192,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       },
     }
     if (tab === '報名名冊')
-      return <EventRoster grants={grants} scope={scope} client={client} session={session} back={reload} invalidate={invalidate} />
+      return <EventRoster pilot={pilot} grants={grants} scope={scope} client={client} session={session} back={reload} invalidate={invalidate} />
     return <>
       <Button variant="ghost" onPress={reload}>返回活動總覽</Button>
       <RegistrationCheckIn {...scope} personLabel="報名識別碼" allowed sessionVersion={session} source={desk} />
@@ -196,7 +201,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
   return <section className="page-stack registration-roster">
     <AdminPageHeader title="活動報名" countLabel={data.total + ' 場'}
-      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。試辦通知僅建立排程，投遞尚未啟用。"
+      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。"
       actions={!blocked && data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
     {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>家屬核實</Button></div>}
     {discarded && <p role="alert">活動版本已變更或無法重新核對，未還原暫存的編輯內容。</p>}
@@ -227,7 +232,8 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   </section>
 }
 
-function EventRoster({ grants, scope, client, session, back, invalidate }: {
+function EventRoster({ pilot, grants, scope, client, session, back, invalidate }: {
+  pilot: boolean
   grants: ReturnType<typeof registrationGrants>
   scope: { event: string; version: string; title: string }
   client: Client
@@ -236,14 +242,18 @@ function EventRoster({ grants, scope, client, session, back, invalidate }: {
   invalidate: (reason: unknown) => boolean
 }) {
   const [person, select] = useState<{ id: string; label: string }>()
-  // Only a server-issued selection can enable this immutable inbox template.
+  const [channel, changeChannel] = useState<'inbox' | 'email'>('inbox')
   const notify = grants.finance && grants.notify
-  const [source] = useState(() => {
-    const template = notify ? {
+  const { event, version } = scope
+  const source = useMemo(() => {
+    const template = !notify ? undefined : pilot && channel === 'email' ? {
+      id: '00000000-0000-4000-8000-000000000003', channel: 'email' as const,
+      message: '請登入官方網站，開啟「我的報名」查看最新資訊。', scheduledAt: 0,
+    } : {
       id: '00000000-0000-4000-8000-000000000002', channel: 'inbox' as const,
       message: '您的活動報名尚有未繳費用，請向承辦同工核對。', scheduledAt: 0,
-    } : undefined
-    const roster = createRegistrationRosterSource(client, scope, () => ({
+    }
+    const roster = createRegistrationRosterSource(client, { event, version }, () => ({
       sessionVersion: session, read: true, finance: grants.finance, notify, template,
     }), invalidate)
     return {
@@ -255,11 +265,12 @@ function EventRoster({ grants, scope, client, session, back, invalidate }: {
         return { ...result, template: result.selection && template ? { ...template } : undefined }
       },
     }
-  })
+  }, [channel, client, grants.finance, invalidate, notify, pilot, event, version, session])
   if (person && grants.finance) return <RegistrationFees scope={scope} person={person} client={client}
     collect={grants.collect} refund={grants.refund} invalidate={invalidate} back={() => select(undefined)} />
   return <RegistrationRoster {...scope} personLabel="報名識別碼" onBack={back}
     read finance={grants.finance} notify={notify} queueOnly source={source}
+    reminderChannel={pilot && notify ? { channel, changeChannel } : undefined}
     fees={grants.finance ? select : undefined}
     collection={grants.collect ? people => paymentSource(client, scope, people) : undefined} />
 }

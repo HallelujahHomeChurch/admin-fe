@@ -92,6 +92,7 @@ export class OperationsApi {
 
   get registrations(): Pick<OperationsClient, 'queryRegistrationEvents' | 'queryRegistrationRoster' | 'changeRegistrationEvent' | 'recordRegistrationCheckIn' | 'approveRegistration' | 'rejectRegistration' |
     'manageRegistrationCompanions' | 'manageRegistrationTravel' | 'manageRegistrationProgram' | 'manageRegistrationSurface' |
+    'registrationHandoff' | 'registrationHandoffDownload' |
     'registrationReportSummary' | 'registrationReportPreview' | 'registrationReportDownload' |
     'createRegistrationGroups' | 'listRegistrationGroups' | 'queryRegistrationGroups' | 'changeRegistrationGroups' |
     'queryRegistrationFees' | 'assessRegistrationFees' | 'collectRegistrationFees' | 'reverseRegistrationFees' |
