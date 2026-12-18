@@ -88,7 +88,7 @@ export function HandoffDesk({ client, scope, retries }: {client: Client; scope: 
   return <AdminSectionCard title="旅行社交接" description="只處理已授權並核對完成的團體訂票。系統不會自動寄送或對外傳檔。">
     <Button variant="secondary" isDisabled={busy} onPress={() => { clearReview(); proof(''); expand(!open) }}>{open ? '收起交接作業' : '團體訂票交接'}</Button>
     {open && <div data-sentry-block data-sentry-mask>
-      <p>一次最多核對 100 人，超過時整批停止。檔案含護照英文姓、名、號碼、效期及國籍。請先核對用途、接收單位與核准文件。</p>
+      <p>檔案含護照英文姓、名、號碼、效期及國籍。請先核對用途、接收單位與核准文件。</p>
       <fieldset className="operations-form-grid" disabled={busy}>
         <label className="operations-field">核准的旅行社代碼<input autoComplete="off" maxLength={36} value={destinationId} onChange={e => {clearReview(); destination(e.target.value.trim()); batch('')}} /></label>
         <label className="operations-field">交接驗證碼<input type="password" autoComplete="off" maxLength={36} value={proofId} onChange={e => {clearReview(); proof(e.target.value.trim())}} /></label>
@@ -101,6 +101,7 @@ export function HandoffDesk({ client, scope, retries }: {client: Client; scope: 
       {data && <>
         <p role="status">{stages[data.state]} · 已核對 {data.rows.length} 人</p>
         {['ready','downloaded'].includes(data.state) && <p>核對期限至 {taipei(data.expiresAt)}</p>}
+        {data.state==='ready' && <p>一份 Excel 檔案包含全部 {data.rows.length} 人，請確認人數後再下載。</p>}
         {data.state==='ready' && <Button onPress={() => run('download')}>下載一次訂票檔</Button>}
         {data.state==='downloaded' && (confirm
           ? <Button onPress={() => run('begin')}>確認開始交付並逐人追蹤</Button>

@@ -515,8 +515,8 @@ is mandatory. The screen shows aliases only. Never paste a password or MFA
 code into a proof field. No approved issuer means no download.
 
 For group tickets use 旅行社交接 with the authorized destination and proof.
-Sensitive reports and handoff are limited to 100 people per batch. Never
-truncate a larger selection. If the response is lost while switching tabs,
+Confirm the complete count. A single Excel download includes the entire
+authorized selection, even when the preview spans several pages. If the response is lost while switching tabs,
 re-enter the same destination and fresh proof in this workspace, then retry
 the original operation. For corrections recheck the same parent and person.
 Only the pending operation identifiers survive hiding the workspace. A full

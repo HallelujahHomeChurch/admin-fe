@@ -127,7 +127,7 @@ export function ReportDesk({ client, scope, back, grants, retries }: Props) {
       </>}
     </AdminSectionCard>
     {grants.export && <AdminSectionCard title="選擇匯出欄位" description="下載後請妥善保管，僅供本次活動使用。">
-      <p>特殊需求尚未開放。緊急聯絡人需另行授權，一次最多核對 100 人，超過時請縮小範圍。團體訂票請使用旅行社交接。</p>
+      <p>特殊需求尚未開放。緊急聯絡人需另行授權。團體訂票請使用旅行社交接。</p>
       <fieldset disabled={busy} onChange={reset} className="operations-form-grid">
         <label className="operations-field">報表種類<select value={kind} onChange={e => {
           const next = e.target.value as Input['kind']
@@ -154,7 +154,7 @@ export function ReportDesk({ client, scope, back, grants, retries }: Props) {
     {error && <p role="alert">{error}</p>}
     {done && <p role="status">已交給瀏覽器下載。此預覽已失效。</p>}
     {snapshot && (snapshot.page.total === 0 ? <p>沒有符合條件的人員。</p> :
-      <AdminSectionCard title={kinds[kind] + ' · ' + snapshot.page.total + ' 人'} description="預覽列出報名識別碼供核對，下載包含全部符合條件的人員。">
+      <AdminSectionCard title={kinds[kind] + ' · ' + snapshot.page.total + ' 人'} description={`一份 Excel 檔案包含全部 ${snapshot.page.total} 人。預覽只列報名識別碼供核對。`}>
         <p>檔案欄位為 {fields.map(c => columns[c]).join('、')}。預覽於 {taipei(snapshot.page.expiresAt)} 到期。</p>
         <ul>{snapshot.page.rows.map(row => <li key={row.id}>{row.label}</li>)}</ul>
         {snapshot.page.total > size && <PaginationBar page={snapshot.input.page} totalPages={Math.ceil(snapshot.page.total / size)}
