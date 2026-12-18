@@ -505,3 +505,22 @@ and current regular and additional seats before choosing a reason.
 A changed count requires a fresh review. Unknown outcomes require
 reconciliation, never a second write. The separate 取消待審 queue keeps
 the existing cancellation contract. Neither workflow opens new intake.
+
+### Isolated handoff, reports and reminders
+
+Use the local registration pilot with synthetic records only. For an emergency
+contact export choose 報表與統計 → 緊急聯絡人. A short-lived proof must cover the
+event version, staff member, people, purpose and exact columns. The identifier
+is mandatory. The screen shows aliases only. Never paste a password or MFA
+code into a proof field. No approved issuer means no download.
+
+For group tickets use 旅行社交接 with the authorized destination and proof.
+Keep the batch ID. Download once, recheck the recipient, explicitly begin
+handoff and reconcile each verified receipt. After any interruption check the
+existing batch before acting. Never resend the whole file. Record erasure
+evidence for invalidated copies. Corrections have their own single-person batch.
+
+For unpaid balances choose a notification channel before checking recipients.
+Changing it requests a new selection. Review aliases and the scheduled text,
+then confirm separately. Queued does not imply receipt. External delivery,
+production intake and unverified special-needs exports remain unavailable.

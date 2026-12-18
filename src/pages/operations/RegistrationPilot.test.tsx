@@ -1,5 +1,5 @@
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
@@ -26,7 +26,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
     manageRegistrationTravel: vi.fn().mockResolvedValue({ enabled: true, rows: [person] }),
     manageRegistrationSurface: vi.fn(), changeRegistrationEvent: vi.fn(), manageRegistrationProgram: vi.fn().mockResolvedValue(program),
     registrationReportSummary: vi.fn().mockResolvedValue({ people: 1, asOf: new Date().toISOString() }),
-    registrationReportPreview: vi.fn(), registrationReportDownload: vi.fn(),
+    registrationReportPreview: vi.fn(), registrationReportDownload: vi.fn(), registrationHandoff: vi.fn(), registrationHandoffDownload: vi.fn(),
     approveRegistration: vi.fn(), rejectRegistration: vi.fn(), queryRegistrationRoster: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
   }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
@@ -618,12 +618,107 @@ it('discards ambiguous companion rows instead of displaying an incorrect pairing
   expect(screen.queryByText('停用室友互選')).toBeNull()
 })
 
-it('keeps protected reports unavailable even with export, logistics and document grants', async () => {
-  const api = setup(['export', 'logistics', 'documents', 'finance'])
+it('keeps protected reports unavailable without document grants', async () => {
+  const api = setup(['export', 'logistics', 'finance'])
   await click('報表與統計')
   expect(screen.getByLabelText('報表種類').querySelectorAll('option')).toHaveLength(6)
-  expect(screen.getByText(/特殊需求、緊急聯絡人與團體訂票/)).toBeVisible()
+  expect(screen.getByText(/特殊需求尚未開放/)).toBeVisible()
+  expect(screen.queryByText('團體訂票交接')).toBeNull()
   expect(screen.queryByRole('option', { name: /特殊需求|緊急聯絡人|團體訂票/ })).toBeNull()
   expect(api.registrationReportPreview).not.toHaveBeenCalled()
   expect(api.registrationReportDownload).not.toHaveBeenCalled()
+})
+
+it('binds a private proof to the emergency report and invalidates it on change', async () => {
+  const api = setup(['export', 'documents'])
+  const proofId = uuid()
+  api.registrationReportPreview.mockResolvedValue({ reportVersion: uuid(), total: 1, rows: [{ id: uuid(), label: '測試甲' }],
+    expiresAt: new Date(Date.now()+60000).toISOString(), asOf: new Date().toISOString() })
+  await click('報表與統計')
+  await userEvent.selectOptions(screen.getByLabelText('報表種類'), 'emergency')
+  await click('預覽報表')
+  expect(api.registrationReportPreview).not.toHaveBeenCalled()
+  const field = screen.getByLabelText('報表驗證碼')
+  fireEvent.change(field, {target: {value: proofId}})
+  await click('預覽報表')
+  await screen.findByText('測試甲')
+  expect(api.registrationReportPreview.mock.calls[0][1]).toMatchObject({proofId,purpose:'emergency',columns:['label','emergencyName','emergencyPhone']})
+  await userEvent.clear(field)
+  expect(screen.queryByText('下載一次 XLSX')).toBeNull()
+})
+it('requires venue, purpose and explicit review for a single group export', async () => {
+  const api = setup(['export', 'documents', 'logistics'])
+  const batchId = uuid(), destinationId = uuid(), proofId = uuid()
+  api.registrationHandoff.mockResolvedValue({batchId, state:'ready', expiresAt:new Date(Date.now()+60000).toISOString(), rows:[{personId:uuid()}]})
+  await click('報表與統計')
+  await click('團體訂票交接')
+  fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target: {value: destinationId}})
+  fireEvent.change(screen.getByLabelText('交接驗證碼'), {target: {value: proofId}})
+  await click('建立核對單')
+  await screen.findByText(/已核對 1 人/)
+  expect(api.registrationHandoff.mock.calls[0][1]).toMatchObject({destinationId,proofId,purpose:'group_booking',action:'prepare'})
+  expect(api.registrationHandoffDownload).not.toHaveBeenCalled()
+  await userEvent.clear(screen.getByLabelText('交接驗證碼'))
+  expect(screen.queryByText('下載一次訂票檔')).toBeNull()
+})
+
+it('binds email reminders to a fresh authorized selection and never auto-confirms', async () => {
+  const api = setup(['finance', 'notify'])
+  const selectionVersion = uuid()
+  const receipt = {previewId: uuid(), count: 1, queued:false, expiresAt: new Date(Date.now()+60000).toISOString()}
+  const previewRegistrationNotice = vi.fn().mockResolvedValue(receipt)
+  const reviewRegistrationNoticeRecipients = vi.fn().mockResolvedValue({...receipt,labels:['測試甲']})
+  const confirmRegistrationNotice = vi.fn()
+  Object.assign(api,{previewRegistrationNotice, reviewRegistrationNoticeRecipients, confirmRegistrationNotice})
+  api.queryRegistrationRoster.mockResolvedValue({ total:1, asOf:new Date().toISOString(), selectionVersion,
+    rows:[{id:uuid(),label:'測試甲',balance:70}] })
+  await click('報名名冊')
+  await userEvent.selectOptions(await screen.findByLabelText('繳費狀態'), 'outstanding')
+  await screen.findByText('測試甲')
+  await userEvent.selectOptions(screen.getByLabelText('通知方式'), 'email')
+  await click('核對通知對象（1 人）')
+  await screen.findByText('請登入官方網站，開啟「我的報名」查看最新資訊。')
+  expect(previewRegistrationNotice.mock.calls[0][1]).toMatchObject({
+    selectionVersion,contentVersion:'00000000-0000-4000-8000-000000000003',channel:'email',
+  })
+  expect(confirmRegistrationNotice).not.toHaveBeenCalled()
+})
+
+it('keeps the mandatory identifier for protected reports and drops proof when hidden', async () => {
+  setup(['export','documents'])
+  await click('報表與統計')
+  await userEvent.selectOptions(screen.getByLabelText('報表種類'), 'emergency')
+  expect(screen.getByRole('checkbox', {name: '報名識別碼'})).toBeDisabled()
+  const field = screen.getByLabelText('報表驗證碼')
+  fireEvent.change(field, {target: {value: uuid()}})
+  act(() => { window.dispatchEvent(new Event('pagehide')) })
+  expect(field).not.toBeInTheDocument()
+  act(() => { window.dispatchEvent(new Event('pageshow')) })
+  await click('報表與統計')
+  await userEvent.selectOptions(screen.getByLabelText('報表種類'), 'emergency')
+  expect(screen.getByLabelText('報表驗證碼')).toHaveValue('')
+  expect(screen.getByRole('button',{name:'預覽報表'})).toBeDisabled()
+})
+
+it('uses a separate receipt for each traveler after explicit handoff confirmation', async () => {
+  const api = setup(['export','documents','logistics'])
+  const batchId = uuid(), personId = uuid(), evidenceId = uuid()
+  const snapshot = {batchId,expiresAt:new Date(Date.now()+60000).toISOString(),rows:[{personId}]}
+  api.registrationHandoff.mockResolvedValueOnce({...snapshot,state:'downloaded'})
+    .mockResolvedValueOnce({...snapshot,state:'awaiting_individual_receipts'})
+    .mockResolvedValueOnce({...snapshot,state:'reconciled',rows:[{personId,outcome:'accepted'}]})
+  await click('報表與統計')
+  await click('團體訂票交接')
+  fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target: {value: uuid()}})
+  fireEvent.change(screen.getByLabelText('交接驗證碼'), {target: {value: uuid()}})
+  fireEvent.change(screen.getByLabelText('既有核對單編號（新建時留白）'), {target: {value: batchId}})
+  await click('查詢交接狀態')
+  await click('已核對檔案與接收單位')
+  expect(api.registrationHandoff).toHaveBeenCalledTimes(1)
+  await click('確認開始交付並逐人追蹤')
+  fireEvent.change(await screen.findByLabelText('個人回執編號'), {target: {value: evidenceId}})
+  await click('核對受理回執')
+  expect(api.registrationHandoff.mock.calls[2][1]).toMatchObject({batchId,action:'receipt',personId,evidenceId,outcome:'accepted'})
+  await screen.findByText(/已完成逐人核對/)
+  expect(api.registrationHandoffDownload).not.toHaveBeenCalled()
 })

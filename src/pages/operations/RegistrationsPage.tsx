@@ -1,7 +1,7 @@
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
@@ -161,7 +161,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
     if (canShowSurface && tab === '公開資訊') return <SurfaceDesk editor={editor} client={client} event={event} back={reload} />
     if (pilot && tab === '同行與室友' && grants.logistics) return <CompanionDesk scope={scope} client={client} back={reload} />
     if (pilot && tab === '交通審核' && grants.logistics) return <TravelDesk scope={scope} client={client} back={reload} />
-    if (pilot && tab === '報表與統計') return <ReportDesk scope={scope} client={client} back={reload} grants={grants} />
+    if (pilot && tab === '報表與統計') return <ReportDesk key={JSON.stringify([scope.event, scope.version, session, grants])} scope={scope} client={client} back={reload} grants={grants} />
     if (pilot && tab === '表單與年度複製') return <ProgramDesk editor={editor} scope={scope} client={client} back={reload}
       editable={!event.published && !event.open} />
     if (tab === '分房與分組' && grants.logistics) return <GroupDesk pilot={pilot} scope={scope} client={client} back={reload} />
@@ -187,7 +187,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       },
     }
     if (tab === '報名名冊')
-      return <EventRoster grants={grants} scope={scope} client={client} session={session} back={reload} invalidate={invalidate} />
+      return <EventRoster pilot={pilot} grants={grants} scope={scope} client={client} session={session} back={reload} invalidate={invalidate} />
     return <>
       <Button variant="ghost" onPress={reload}>返回活動總覽</Button>
       <RegistrationCheckIn {...scope} personLabel="報名識別碼" allowed sessionVersion={session} source={desk} />
@@ -196,7 +196,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
   return <section className="page-stack registration-roster">
     <AdminPageHeader title="活動報名" countLabel={data.total + ' 場'}
-      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。試辦通知僅建立排程，投遞尚未啟用。"
+      description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。"
       actions={!blocked && data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
     {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>家屬核實</Button></div>}
     {discarded && <p role="alert">活動版本已變更或無法重新核對，未還原暫存的編輯內容。</p>}
@@ -227,7 +227,8 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   </section>
 }
 
-function EventRoster({ grants, scope, client, session, back, invalidate }: {
+function EventRoster({ pilot, grants, scope, client, session, back, invalidate }: {
+  pilot: boolean
   grants: ReturnType<typeof registrationGrants>
   scope: { event: string; version: string; title: string }
   client: Client
@@ -236,13 +237,16 @@ function EventRoster({ grants, scope, client, session, back, invalidate }: {
   invalidate: (reason: unknown) => boolean
 }) {
   const [person, select] = useState<{ id: string; label: string }>()
-  // Only a server-issued selection can enable this immutable inbox template.
+  const [channel, changeChannel] = useState<'inbox' | 'email'>('inbox')
   const notify = grants.finance && grants.notify
-  const [source] = useState(() => {
-    const template = notify ? {
+  const source = useMemo(() => {
+    const template = !notify ? undefined : pilot && channel === 'email' ? {
+      id: '00000000-0000-4000-8000-000000000003', channel: 'email' as const,
+      message: '請登入官方網站，開啟「我的報名」查看最新資訊。', scheduledAt: 0,
+    } : {
       id: '00000000-0000-4000-8000-000000000002', channel: 'inbox' as const,
       message: '您的活動報名尚有未繳費用，請向承辦同工核對。', scheduledAt: 0,
-    } : undefined
+    }
     const roster = createRegistrationRosterSource(client, scope, () => ({
       sessionVersion: session, read: true, finance: grants.finance, notify, template,
     }), invalidate)
@@ -255,11 +259,12 @@ function EventRoster({ grants, scope, client, session, back, invalidate }: {
         return { ...result, template: result.selection && template ? { ...template } : undefined }
       },
     }
-  })
+  }, [channel, client, grants.finance, invalidate, notify, pilot, scope, session])
   if (person && grants.finance) return <RegistrationFees scope={scope} person={person} client={client}
     collect={grants.collect} refund={grants.refund} invalidate={invalidate} back={() => select(undefined)} />
   return <RegistrationRoster {...scope} personLabel="報名識別碼" onBack={back}
     read finance={grants.finance} notify={notify} queueOnly source={source}
+    reminderChannel={pilot && notify ? { channel, changeChannel } : undefined}
     fees={grants.finance ? select : undefined}
     collection={grants.collect ? people => paymentSource(client, scope, people) : undefined} />
 }

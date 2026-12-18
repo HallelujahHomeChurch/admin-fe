@@ -68,6 +68,7 @@ type Props = Scope & {
   read: boolean
   finance: boolean
   queueOnly?: boolean
+  reminderChannel?: {channel: 'email' | 'inbox'; changeChannel: (channel: 'email' | 'inbox') => void}
   notify: boolean
   template?: Template
   source: RosterSource
@@ -102,7 +103,7 @@ export function RegistrationRoster(props: Props) {
 function Roster({
   personLabel = '姓名',
   onBack,
-  payments, fees, collection, queueOnly,
+  payments, fees, collection, queueOnly, reminderChannel,
   source,
   title,
   event,
@@ -358,7 +359,7 @@ function Roster({
           role={stage === 'queued' ? 'status' : 'alert'}
         >
           {stage === 'queued'
-            ? queueOnly ? '已建立排程，投遞尚未啟用。' : '已建立排程，稍後可查看投遞結果。'
+            ? reminderChannel ? '已建立試辦排程，請另行核對投遞結果。' : queueOnly ? '已建立排程，投遞尚未啟用。' : '已建立排程，稍後可查看投遞結果。'
             : '名冊或預覽已失效，請重新查詢並核對收件人。'}
         </h2>
         <Button onPress={reload}>重新查詢名冊</Button>
@@ -394,7 +395,7 @@ function Roster({
             （台灣時間）
           </p>
           <p>{template.message}</p>
-          {queueOnly && <p>試辦僅建立排程，投遞尚未啟用。</p>}
+          {reminderChannel ? <p>僅供隔離試辦，確認後建立排程。請核對收件人與通知方式。</p> : queueOnly && <p>試辦僅建立排程，投遞尚未啟用。</p>}
           <ul>
             {review.recipients.map((name, i) => (
               <li key={i}>{name}</li>
@@ -446,6 +447,17 @@ function Roster({
             <Label>搜尋{personLabel}</Label>
             <Input autoComplete="off" maxLength={100} />
           </TextField>
+          {reminderChannel && notify && finance && filters.status === 'outstanding' && (
+            <label>通知方式
+              <select value={reminderChannel.channel} disabled={stage !== 'list'} onChange={e => {
+                reminderChannel.changeChannel(e.target.value === 'email' ? 'email' : 'inbox')
+                update({ ...filters, page: 1 })
+              }}>
+                <option value="inbox">站內通知</option>
+                <option value="email">電子郵件</option>
+              </select>
+            </label>
+          )}
           {finance && (
             <label>
               繳費狀態

@@ -1,0 +1,113 @@
+import { Button } from '@hallelujahhomechurch/ui'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AdminSectionCard } from '../../components/patterns'
+import type { Client, Scope } from './registration-finance'
+import { registrationId } from './registration-receipts'
+import { taipei } from './registration-time'
+
+type Batch = Awaited<ReturnType<Client['registrationHandoff']>>
+type Action = Parameters<Client['registrationHandoff']>[1]['action'] | 'download'
+const stages = {
+  ready: '可下載一次', downloaded: '已下載，尚未交付', invalid: '已失效',
+  erasure_required: '請先銷毀下載副本', awaiting_individual_receipts: '待逐人核對回執', reconciled: '已完成逐人核對',
+}
+
+export function HandoffDesk({ client, scope }: {client: Client; scope: Scope}) {
+  const [open, expand] = useState(false)
+  const [destinationId, destination] = useState('')
+  const [proofId, proof] = useState('')
+  const [batchId, batch] = useState('')
+  const [evidenceId, evidence] = useState('')
+  const [data, show] = useState<Batch>()
+  const [busy, working] = useState(false)
+  const [error, warn] = useState('')
+  const [confirm, ask] = useState(false)
+  const active = useRef<AbortController | null>(null)
+  const original = useRef<string | undefined>(undefined)
+  const valid = registrationId(destinationId) && registrationId(proofId)
+
+  function clearReview() { show(undefined); ask(false); evidence(''); warn('') }
+  // The registration workspace unmounts on pagehide and every visibility change.
+  useLayoutEffect(() => () => { active.current?.abort() }, [])
+  useEffect(() => {
+    if (!data || !['ready','downloaded'].includes(data.state)) return
+    const timer = setTimeout(() => { clearReview(); warn('核對時間已過，請重新查詢處理狀態。') }, Math.max(0, Date.parse(data.expiresAt)-Date.now()))
+    return () => clearTimeout(timer)
+  }, [data])
+  async function run(action: Action, personId?: string, outcome?: 'accepted'|'rejected') {
+    if (!valid || active.current || (action !== 'prepare' && !registrationId(batchId))) return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30000)])
+    active.current = controller
+    working(true); clearReview()
+    const base = { eventVersion:scope.version, destinationId, proofId, purpose:'group_booking' as const }
+    try {
+      if (action === 'download') {
+        if (data?.state !== 'ready' || Date.parse(data.expiresAt) <= Date.now()) throw Error()
+        const file = await client.registrationHandoffDownload(scope.event, {...base,batchId}, signal)
+        signal.throwIfAborted()
+        const url = URL.createObjectURL(file)
+        try {
+          const link = document.createElement('a')
+          link.download = '團體訂票-' + batchId.slice(0,8) + '.xlsx'
+          link.href = url
+          link.click()
+        } finally { setTimeout(() => URL.revokeObjectURL(url), 1000) }
+        warn('請在受控裝置確認下載結果，再查詢交接狀態。')
+        return
+      }
+      const create = action === 'prepare' || action === 'correct'
+      if (create) original.current ??= crypto.randomUUID()
+      const result = await client.registrationHandoff(scope.event, {
+        ...base, action, ...(action !== 'prepare' && {batchId}),
+        ...(create && {operationId:original.current}), ...(personId && {personId}),
+        ...((action === 'erase' || action === 'receipt') && {evidenceId}), ...(outcome && {outcome}),
+      }, signal)
+      signal.throwIfAborted()
+      if (!registrationId(result.batchId) || !Object.hasOwn(stages,result.state) ||
+        (!create && result.batchId !== batchId) || !Number.isFinite(Date.parse(result.expiresAt)) ||
+        !Array.isArray(result.rows) || result.rows.some(r => !registrationId(r.personId))) throw Error()
+      original.current = undefined
+      batch(result.batchId); show(result)
+    } catch {
+      if (!controller.signal.aborted) warn('未能確認結果。請核對授權及交接狀態，切勿重複交付。')
+    } finally {
+      if (active.current === controller) { active.current = null; working(false) }
+    }
+  }
+
+  return <AdminSectionCard title="旅行社交接" description="只處理已授權並核對完成的團體訂票。系統不會自動寄送或對外傳檔。">
+    <Button variant="secondary" isDisabled={busy} onPress={() => { clearReview(); proof(''); expand(!open) }}>{open ? '收起交接作業' : '團體訂票交接'}</Button>
+    {open && <div data-sentry-block data-sentry-mask>
+      <p>檔案含護照英文姓、名、號碼、效期及國籍。請先核對用途、接收單位與核准文件。</p>
+      <fieldset className="operations-form-grid" disabled={busy}>
+        <label className="operations-field">核准的旅行社代碼<input autoComplete="off" maxLength={36} value={destinationId} onChange={e => {clearReview(); destination(e.target.value.trim()); batch(''); original.current=undefined}} /></label>
+        <label className="operations-field">交接驗證碼<input type="password" autoComplete="off" maxLength={36} value={proofId} onChange={e => {clearReview(); proof(e.target.value.trim())}} /></label>
+        <label className="operations-field">既有核對單編號（新建時留白）<input autoComplete="off" maxLength={36} value={batchId} onChange={e => {clearReview(); batch(e.target.value.trim());original.current=undefined}} /></label>
+      </fieldset>
+      {batchId ? <Button isDisabled={busy || !valid || !registrationId(batchId)} onPress={() => run('status')}>查詢交接狀態</Button>
+        : <Button isDisabled={busy || !valid} onPress={() => run('prepare')}>建立核對單</Button>}
+      {busy && <p role="status">正在核對授權與最新版本…</p>}
+      {error && <p role="alert">{error}</p>}
+      {data && <>
+        <p role="status">{stages[data.state]} · 已核對 {data.rows.length} 人</p>
+        {['ready','downloaded'].includes(data.state) && <p>核對期限至 {taipei(data.expiresAt)}</p>}
+        {data.state==='ready' && <Button onPress={() => run('download')}>下載一次訂票檔</Button>}
+        {data.state==='downloaded' && (confirm
+          ? <Button onPress={() => run('begin')}>確認開始交付並逐人追蹤</Button>
+          : <Button onPress={() => ask(true)}>已核對檔案與接收單位</Button>)}
+        {['erasure_required','awaiting_individual_receipts'].includes(data.state) &&
+          <label className="operations-field">{data.state==='erasure_required' ? '銷毀證明編號':'個人回執編號'}<input autoComplete="off" value={evidenceId} maxLength={36} onChange={e => evidence(e.target.value.trim())}/></label>}
+        {data.state==='erasure_required' && <Button isDisabled={!registrationId(evidenceId)} onPress={() => run('erase')}>驗證銷毀證明</Button>}
+        <ul>{data.rows.map(r => <li key={r.personId}>報名識別碼 {r.personId.slice(0,8)}
+          {r.outcome && <span>{r.outcome==='accepted' ? ' 已受理' : ' 未受理'}</span>}
+          {data.state==='awaiting_individual_receipts' && !r.outcome && <>
+            <Button isDisabled={!registrationId(evidenceId)} onPress={() => run('receipt', r.personId, 'accepted')}>核對受理回執</Button>
+            <Button isDisabled={!registrationId(evidenceId)} onPress={() => run('receipt', r.personId, 'rejected')}>核對退回回執</Button>
+          </>}
+          {data.state==='reconciled' && <Button onPress={() => run('correct',r.personId)}>建立更正核對單</Button>}
+        </li>)}</ul>
+      </>}
+    </div>}
+  </AdminSectionCard>
+}
