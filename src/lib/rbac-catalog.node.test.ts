@@ -3,6 +3,17 @@ import { describe, expect, it } from 'vitest'
 import { allCapabilityCodes, capabilityCodes, canonicalRoleCodes, isCapabilitySelectionValid, permissionMessageKey, roleDescription, roleMessageKey, selectedCapabilityLevel } from './rbac-catalog'
 
 describe('RBAC catalog presentation', () => {
+  it('keeps private chat separate from wildcard and assistant access', () => {
+    expect(selectedCapabilityLevel('webui', new Set(['*']))).toBe('none')
+    expect(selectedCapabilityLevel('webui', new Set(['*', 'cms:staff-assistant:use']))).toBe('none')
+    expect(selectedCapabilityLevel('webui', new Set(['ai:webui:use']))).toBe('use')
+    expect(selectedCapabilityLevel('webui', new Set(['ai:webui:admin']))).toBe('manage')
+    expect(capabilityCodes('webui', 'manage')).toEqual(['ai:webui:admin'])
+    expect(isCapabilitySelectionValid('webui', new Set(['ai:webui:use', 'ai:webui:admin']))).toBe(true)
+    expect(permissionMessageKey('ai:webui:use')).toBe('permissionPrivateChat')
+    expect(permissionMessageKey('ai:webui:admin')).toBe('permissionPrivateChatAdmin')
+  })
+
   it('keeps service-account credential administration distinct from metadata editing', () => {
     expect(capabilityCodes('servicePrincipals', 'credentials')).toEqual(['iam:service-principals:read', 'iam:service-principals:credentials'])
     expect(capabilityCodes('servicePrincipals', 'edit')).toEqual(['iam:service-principals:read', 'iam:service-principals:write'])

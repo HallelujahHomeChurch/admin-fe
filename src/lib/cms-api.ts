@@ -529,6 +529,13 @@ export class CmsApi {
   updateCampaignSchedule(id: string, input: CampaignScheduleInput) { return this.request<CampaignSchedule>(`/admin/campaign-schedules/${id}`, { method: 'PUT', body: JSON.stringify(input) }) }
   deleteCampaignSchedule(id: string) { return this.request<void>(`/admin/campaign-schedules/${id}`, { method: 'DELETE' }) }
 
+  suggestConsoleTask(codes: readonly string[], signal: AbortSignal) {
+    if (new URL(this.baseUrl).origin !== globalThis.location.origin) throw new Error('assistant_origin')
+    return this.request<unknown>('/admin/staff-assistant/suggest', {
+      method: 'POST', body: JSON.stringify(codes), signal, cache: 'no-store', redirect: 'error',
+    })
+  }
+
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers)
     headers.set('Accept', 'application/json')

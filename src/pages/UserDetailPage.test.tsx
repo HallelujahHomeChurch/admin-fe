@@ -151,6 +151,18 @@ describe('UserDetailPage', () => {
     expect(api.setUserStatus).toHaveBeenCalledWith('user-42', false)
   })
 
+  it('excludes the retired assistant scope and does not mark explicit AI permissions as inherited from a wildcard', async () => {
+    api.getUser.mockResolvedValue({
+      ...structuredClone(detail), roles: ['admin'], direct_permissions: ['ai:webui:admin'],
+      effective_permissions: ['*','ai:webui:admin','cms:staff-assistant:use'],
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Ada Lin' })
+    const effective = screen.getByRole('region', { name: 'Effective permissions' })
+    expect(effective).not.toHaveTextContent('cms:staff-assistant:use')
+    expect(effective).toHaveTextContent('AI administrator (chat, files, management and staff assistant) (Direct permissions)')
+  })
+
   it('saves role and direct-permission differences together across tabs', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Ada Lin' })
@@ -163,6 +175,26 @@ describe('UserDetailPage', () => {
     expect(api.assignRolesToUser).toHaveBeenCalledWith('user-42', ['role-admin'])
     expect(api.addDirectPermissionsToUser).toHaveBeenCalledWith('user-42', ['cms:pages:read'])
     expect(api.removeDirectPermissionsFromUser).toHaveBeenCalledWith('user-42', ['cms:pages:write'])
+  })
+
+  it.each(['revoke','assign'])('shows saved direct WebUI grants when downgrade fails at %s', async failure => {
+    const admin='ai:webui:admin', use='ai:webui:use'
+    api.listPermissions.mockResolvedValue([{id:'admin',code:admin},{id:'use',code:use}])
+    api.getUser.mockResolvedValueOnce({...detail,direct_permissions:[admin]}).mockResolvedValue({...detail,direct_permissions:failure==='revoke'?[admin]:[]})
+    if(failure==='revoke') api.removeDirectPermissionsFromUser.mockRejectedValueOnce(new Error('unavailable'))
+    else api.addDirectPermissionsToUser.mockRejectedValueOnce(new Error('unavailable'))
+    renderPage()
+    await userEvent.click(await screen.findByRole('tab',{name:'Direct permissions'}))
+    const grant=()=>screen.getByRole('checkbox',{name:'AI user (chat and files)'})
+    const manage=()=>screen.getByRole('checkbox',{name:'AI administrator (chat, files, management and staff assistant)'})
+    await userEvent.click(manage())
+    await userEvent.click(grant())
+    await userEvent.click(screen.getByRole('button',{name:'Save'}))
+    await screen.findByRole('alert')
+    expect(api.removeDirectPermissionsFromUser).toHaveBeenCalledWith(detail.id,[admin])
+    if(failure==='revoke')expect(api.addDirectPermissionsToUser).not.toHaveBeenCalled()
+    expect(manage().matches(':checked')).toBe(failure==='revoke')
+    expect(grant()).not.toBeChecked()
   })
 
   it('preserves both drafts when an access mutation fails', async () => {
