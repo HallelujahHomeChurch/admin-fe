@@ -21,7 +21,7 @@ export function ConsoleAssistant({ correction, sandbox, remote }: Props) {
     auth.isBootstrapping ||
     auth.authorizationStatus !== 'available' ||
     !profile?.is_active || !profile.is_email_verified ||
-    !profile.permissions?.includes('cms:staff-assistant:use') ||
+    !profile.permissions?.includes('ai:webui:admin') ||
     !hasConsoleAccess(profile, operationsAccess) ||
     location.pathname === '/forbidden'
   )

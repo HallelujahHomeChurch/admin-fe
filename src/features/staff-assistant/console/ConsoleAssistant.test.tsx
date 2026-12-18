@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
-const auth = (permissions = ['cms:news:read', 'cms:staff-assistant:use']) => {
+const auth = (permissions = ['cms:news:read', 'ai:webui:admin']) => {
   const cmsApi = Object.assign(new MockCmsApi(), {
     suggestConsoleTask: vi.fn(async (_codes: readonly string[], _signal: AbortSignal) => ({
       version: 1,
@@ -105,7 +105,7 @@ it('passes only fixed cues and confirms before native reads and navigation', asy
   expect(screen.getByTestId('path')).toHaveTextContent('/content/news?status=draft')
 })
 it('uses the previous subject for a short follow-up, no free text or history', async () => {
-  const { cmsApi } = auth(['*','cms:staff-assistant:use'])
+  const { cmsApi } = auth(['*','ai:webui:admin'])
   render(app())
   click('助理')
   ask('週報')

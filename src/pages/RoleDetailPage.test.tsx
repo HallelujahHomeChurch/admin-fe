@@ -40,7 +40,7 @@ describe('RoleDetailPage', () => {
     expect(screen.getByLabelText('Page settings Access level')).toHaveClass('hhc-select__trigger')
     expect(screen.getByLabelText('Page settings Access level')).toHaveTextContent('Edit')
     expect(screen.getByLabelText('Reservations Access level')).toHaveTextContent('None')
-    expect(screen.getByLabelText('Open WebUI Access level')).toBeDisabled()
+    expect(screen.getByLabelText('AI chat and files (Manage includes staff assistant) Access level')).toBeDisabled()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText('Advanced: effective permission codes (read-only)')).not.toBeInTheDocument()
     expect(document.querySelector('code')).not.toBeInTheDocument()
@@ -53,7 +53,7 @@ describe('RoleDetailPage', () => {
       { id: 'assistant', code: 'cms:staff-assistant:use' },
     ])
     render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
-    await userEvent.click(await screen.findByLabelText('Open WebUI Access level'))
+    await userEvent.click(await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level'))
     await userEvent.click(await screen.findByRole('option', { name: label }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
     expect(api.assignPermissionsToRole).toHaveBeenCalledWith('role-editor', [id])
@@ -68,50 +68,23 @@ describe('RoleDetailPage', () => {
     if (failure === 'revoke') api.removePermissionsFromRole.mockRejectedValueOnce(new Error('failed'))
     else api.assignPermissionsToRole.mockRejectedValueOnce(new Error('failed'))
     render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
-    await userEvent.click(await screen.findByLabelText('Open WebUI Access level'))
+    await userEvent.click(await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level'))
     await userEvent.click(await screen.findByRole('option', { name: 'Use' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to update role permissions.')
     expect(api.removePermissionsFromRole).toHaveBeenCalledWith('role-editor', ['chat-admin'])
     if (failure === 'revoke') expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
     else expect(api.removePermissionsFromRole).toHaveBeenCalledBefore(api.assignPermissionsToRole)
-    expect(await screen.findByLabelText('Open WebUI Access level')).toHaveTextContent(failure === 'revoke' ? 'Manage' : 'None')
+    expect(await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level')).toHaveTextContent(failure === 'revoke' ? 'Manage' : 'None')
   })
 
-  it('revokes assistant access before granting chat and shows actual access if revocation fails', async () => {
-    const assistant = { id: 'assistant', code: 'cms:staff-assistant:use' }
-    const role = { id: 'role-editor', name: 'custom_editor', permissions: [assistant] }
+  it('does not promote retired assistant grants or expose a third AI capability', async () => {
+    const assistant = { id: 'old', code: 'cms:staff-assistant:use' }
     api.listPermissions.mockResolvedValue([...permissions, assistant, { id: 'use', code: 'ai:webui:use' }, { id: 'manage', code: 'ai:webui:admin' }])
-    api.listRoles.mockResolvedValue([role])
-    api.removePermissionsFromRole.mockRejectedValueOnce(new Error('unavailable'))
+    api.listRoles.mockResolvedValue([{ id: 'role-editor', name: 'custom_editor', permissions: [assistant] }])
     render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
-    const label = 'Staff assistant queries and confirmed actions Access level'
-    await userEvent.click(await screen.findByLabelText(label))
-    await userEvent.click(await screen.findByRole('option', { name: 'None' }))
-    await userEvent.click(await screen.findByLabelText('Open WebUI Access level'))
-    await userEvent.click(await screen.findByRole('option', { name: 'Use' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
-    await screen.findByRole('alert')
-    expect(api.removePermissionsFromRole).toHaveBeenCalledWith(role.id, ['assistant'])
-    expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
-    expect(await screen.findByLabelText(label)).toHaveTextContent('Use')
-    expect(await screen.findByLabelText('Open WebUI Access level')).toHaveTextContent('None')
-  })
-
-  it('keeps a concurrent assistant revocation after a failed WebUI downgrade', async () => {
-    const admin = { id: 'chat-admin', code: 'ai:webui:admin' }
-    const assistant = { id: 'assistant', code: 'cms:staff-assistant:use' }
-    const role = { id: 'role-editor', name: 'custom_editor', permissions: [admin, assistant] }
-    api.listPermissions.mockResolvedValue([...permissions, admin, assistant, { id: 'chat-use', code: 'ai:webui:use' }])
-    api.listRoles.mockResolvedValueOnce([role]).mockResolvedValue([{ ...role, permissions: [admin] }])
-    api.removePermissionsFromRole.mockRejectedValueOnce(new Error('failed'))
-    render(<RouterProvider router={createMemoryRouter([{ path: '/access/roles/:roleId', element: <RoleDetailPage /> }], { initialEntries: ['/access/roles/role-editor'] })} />)
-    await userEvent.click(await screen.findByLabelText('Open WebUI Access level'))
-    await userEvent.click(await screen.findByRole('option', { name: 'Use' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to update role permissions.')
-    expect(await screen.findByLabelText('Open WebUI Access level')).toHaveTextContent('Manage')
-    expect(screen.getByRole('button', { name: 'Save role changes' })).toBeDisabled()
+    expect(await screen.findByLabelText('AI chat and files (Manage includes staff assistant) Access level')).toHaveTextContent('None')
+    expect(screen.queryByLabelText('Staff assistant queries and confirmed actions Access level')).not.toBeInTheDocument()
     expect(api.assignPermissionsToRole).not.toHaveBeenCalled()
   })
 
