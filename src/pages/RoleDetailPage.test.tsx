@@ -62,7 +62,9 @@ describe('RoleDetailPage', () => {
       return
     }
     expect(field).toBeEnabled()
+    expect(screen.getByText(/first save None/)).toBeInTheDocument()
     await userEvent.click(field)
+    if (mode === 'revoke') expect(screen.queryByRole('option', { name: 'Use' })).not.toBeInTheDocument()
     await userEvent.click(await screen.findByRole('option', { name: mode === 'assign' ? 'Manage' : 'None' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save role changes' }))
     if (mode === 'assign') {
