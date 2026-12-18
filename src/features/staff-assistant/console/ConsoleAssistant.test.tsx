@@ -82,14 +82,11 @@ it('mounts in the global header only with a live session and explicit switch', (
   )
   expect(screen.queryByLabelText('助理')).toBeNull()
 })
-it('does not use the model without an explicit grant and allows local help', async () => {
-  const { cmsApi } = auth(['cms:news:read'])
-  render(app())
-  click('助理')
-  ask('我想知道消息草稿數量')
-  expect(cmsApi.suggestConsoleTask).not.toHaveBeenCalled()
-  click('還有幾則消息草稿？')
-  await screen.findByText(/消息草稿 [0-9]+ 則/)
+it.each(['cms:news:read','*','ai:webui:admin'])('requires explicit assistant access even with %s', code=>{
+ const {cmsApi}=auth([code])
+ render(app())
+ expect(screen.queryByLabelText('助理')).toBeNull()
+ expect(cmsApi.suggestConsoleTask).not.toHaveBeenCalled()
 })
 it('passes only fixed cues and confirms before native reads and navigation', async () => {
   const { cmsApi } = auth()
@@ -108,7 +105,7 @@ it('passes only fixed cues and confirms before native reads and navigation', asy
   expect(screen.getByTestId('path')).toHaveTextContent('/content/news?status=draft')
 })
 it('uses the previous subject for a short follow-up, no free text or history', async () => {
-  const { cmsApi } = auth(['*'])
+  const { cmsApi } = auth(['*','cms:staff-assistant:use'])
   render(app())
   click('助理')
   ask('週報')

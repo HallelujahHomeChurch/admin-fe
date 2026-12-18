@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Field, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../auth/auth-context'
-import { hasConsoleAccess, hasPermission } from '../../../lib/access-control'
+import { hasConsoleAccess } from '../../../lib/access-control'
 import { AssistantShell } from '../StaffAssistant'
 import styles from '../assistant.module.css'
 import { areas, available, currentTopic, type Topic } from './catalog'
@@ -20,7 +20,8 @@ export function ConsoleAssistant({ correction, sandbox, remote }: Props) {
     auth.status !== 'authenticated' ||
     auth.isBootstrapping ||
     auth.authorizationStatus !== 'available' ||
-    !profile ||
+    !profile?.is_active || !profile.is_email_verified ||
+    !profile.permissions?.includes('cms:staff-assistant:use') ||
     !hasConsoleAccess(profile, operationsAccess) ||
     location.pathname === '/forbidden'
   )
@@ -29,7 +30,7 @@ export function ConsoleAssistant({ correction, sandbox, remote }: Props) {
   if (!visible.length) return null
   const current = currentTopic(location.pathname, location.search)
   const suggest: Suggest | undefined =
-    remote && hasPermission(profile, 'cms:staff-assistant:use') && 'suggestConsoleTask' in cmsApi
+    remote && 'suggestConsoleTask' in cmsApi
       ? (codes, signal) => cmsApi.suggestConsoleTask(codes, signal)
       : undefined
   // React scope only. None of this data is sent with a model request.
