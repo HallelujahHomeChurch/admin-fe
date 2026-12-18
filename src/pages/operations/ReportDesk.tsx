@@ -6,7 +6,12 @@ import { registrationId } from './registration-receipts'
 import { taipei } from './registration-time'
 
 type Props = { client: Client; scope: Scope; back: () => void; grants: ReturnType<typeof registrationGrants> }
-type Input = Parameters<Client['registrationReportPreview']>[1]
+// The SDK also describes protected reports. This desk has no trusted proof or field source.
+type Input = Parameters<Client['registrationReportPreview']>[1] & {
+  kind: keyof typeof kinds
+  columns: (keyof typeof columns)[]
+  purpose?: never
+}
 type Page = Awaited<ReturnType<Client['registrationReportPreview']>>
 type Summary = Awaited<ReturnType<Client['registrationReportSummary']>>
 type Snapshot = { input: Input; page: Page; deadline: number }
@@ -21,7 +26,7 @@ export function ReportDesk({ client, scope, back, grants }: Props) {
   const [search, setSearch] = useState('')
   const [status, filter] = useState<Input['status']>('all')
   const [arrived, check] = useState(false)
-  const [fields, select] = useState<Input['columns']>(['label', 'state'])
+  const [fields, select] = useState<(keyof typeof columns)[]>(['label', 'state'])
   const [plan, assign] = useState('')
   const [catalog, load] = useState<Awaited<ReturnType<Client['listRegistrationGroups']>>>()
   const [summary, count] = useState<Summary>()
@@ -118,9 +123,11 @@ export function ReportDesk({ client, scope, back, grants }: Props) {
       </>}
     </AdminSectionCard>
     {grants.export && <AdminSectionCard title="選擇匯出欄位" description="下載後請妥善保管，僅供本次活動使用。">
+      <p>特殊需求、緊急聯絡人與團體訂票尚未接上本人驗證及授權資料來源，暫不提供預覽或下載。團體訂票須另走票務核對流程。</p>
       <fieldset disabled={busy} onChange={reset} className="operations-form-grid">
         <label className="operations-field">報表種類<select value={kind} onChange={e => {
           const next = e.target.value as Input['kind']
+          if (!Object.hasOwn(kinds, next)) return
           choose(next); select(['label', extra[next]]); check(false); assign('')
         }}>
           {Object.entries(kinds).filter(([id]) => id === 'payments' ? grants.finance : !(id in prefixes) || grants.logistics)

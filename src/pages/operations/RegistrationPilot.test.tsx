@@ -21,6 +21,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
     refreshProfile: vi.fn().mockResolvedValue(profile),
     queryRegistrationEvents: vi.fn().mockResolvedValue({ rows, total: rows.length, maxRetentionDays: days, intakeEnabled: false }),
     listRegistrationGroups: vi.fn().mockResolvedValue({ scopes: [], categories: {} }),
+    manageRegistrationCompanions: vi.fn(),
     manageRegistrationTravel: vi.fn().mockResolvedValue({ enabled: true, rows: [person] }),
     manageRegistrationSurface: vi.fn(), changeRegistrationEvent: vi.fn(), manageRegistrationProgram: vi.fn().mockResolvedValue(program),
     registrationReportSummary: vi.fn().mockResolvedValue({ people: 1, asOf: new Date().toISOString() }),
@@ -35,10 +36,13 @@ function setup(permissions: string[], days = 180, rows = [event]) {
 it('keeps pilot desks hidden outside the approved retention policy', async () => {
   setup(['logistics', 'finance', 'export'], 90)
   await screen.findByText('報名名冊')
-  expect(screen.queryByText(/申請審核|交通審核|報表與統計|表單與年度複製|公開資訊/)).toBeNull()
+  expect(screen.queryByText(/申請審核|同行與室友|交通審核|報表與統計|表單與年度複製|公開資訊/)).toBeNull()
 })
 it('requires direct logistic and export grants even with wildcard access', async () => {
   const api = setup([])
+  await screen.findByText('報名名冊')
+  expect(screen.queryByText('同行與室友')).toBeNull()
+  expect(api.manageRegistrationCompanions).not.toHaveBeenCalled()
   await click('報表與統計')
   expect(screen.queryByText('交通審核')).toBeNull()
   expect(screen.queryByText('預覽報表')).toBeNull()
@@ -474,4 +478,82 @@ it('refuses to decide a response whose extra seats exceed the whole party', asyn
   expect(await screen.findByRole('alert')).toHaveTextContent('資料不完整')
   expect(screen.queryByText('核准整筆')).toBeNull()
   expect(api.approveRegistration).not.toHaveBeenCalled()
+})
+
+
+it('lists companion groups with only reciprocal roommate choices and no raw IDs', async () => {
+  const api = setup(['logistics'])
+  const [a, b, c, d, e, f, g] = Array.from({ length: 7 }, uuid)
+  const groupId = uuid()
+  api.manageRegistrationCompanions.mockResolvedValue({ enabled: true, rows: [
+    { personId: a, groupId, label: '甲', roommateId: b },
+    { personId: b, groupId, label: '乙', roommateId: a },
+    { personId: c, groupId, label: '丙', roommateId: a },
+    { personId: d, groupId, label: '丁', roommateId: d },
+    { personId: e, groupId, label: '戊', roommateId: f },
+    { personId: f, groupId: uuid(), label: '己', roommateId: e },
+    { personId: g, groupId, label: '庚', roommateId: uuid() },
+  ] })
+  await click('同行與室友')
+  await screen.findByText('甲、乙已互選室友')
+  expect(api.manageRegistrationCompanions).toHaveBeenCalledWith(event.eventId, { action: 'list', eventVersion: event.eventVersion }, expect.any(AbortSignal))
+  expect(screen.getAllByText(/已互選室友$/)).toHaveLength(1)
+  expect(screen.getByText('同行第 1 組 · 6 人')).toBeVisible()
+  expect(screen.getByText('同行第 2 組 · 1 人')).toBeVisible()
+  for (const id of [a, b, c, d, e, f, g, groupId]) expect(document.body).not.toHaveTextContent(id)
+})
+
+it('confirms each companion setting and refuses uncertain writes', async () => {
+  const api = setup(['logistics'])
+  api.manageRegistrationCompanions.mockResolvedValueOnce({ enabled: false, rows: [] })
+    .mockResolvedValueOnce({ enabled: true, rows: [] }).mockResolvedValueOnce({ enabled: true, rows: [] })
+  await click('同行與室友')
+  await click('啟用室友互選')
+  await click('取消')
+  await click('啟用室友互選')
+  expect(api.manageRegistrationCompanions).toHaveBeenCalledTimes(1)
+  await click('確認啟用')
+  await screen.findByText('目前沒有同行組別。')
+  await click('停用室友互選')
+  expect(screen.getByText(/清除所有人的室友選擇/)).toBeVisible()
+  await click('確認停用')
+  expect(await screen.findByRole('alert')).toHaveTextContent('請返回活動總覽重新查詢')
+  expect(screen.queryByText('確認停用')).toBeNull()
+  expect(api.manageRegistrationCompanions.mock.calls.map(call => call[1])).toEqual(
+    ['list', 'enable', 'disable'].map(action => ({ action, eventVersion: event.eventVersion })))
+})
+
+it('retains the companion roster but suppresses all roommate choices after disabling', async () => {
+  const api = setup(['logistics'])
+  const [a, b, groupId] = [uuid(), uuid(), uuid()]
+  const rows = [{ personId: a, groupId, label: '甲', roommateId: b }, { personId: b, groupId, label: '乙', roommateId: a }]
+  api.manageRegistrationCompanions.mockResolvedValueOnce({ enabled: true, rows }).mockResolvedValueOnce({ enabled: false, rows })
+  await click('同行與室友')
+  await screen.findByText('甲、乙已互選室友')
+  await click('停用室友互選')
+  await click('確認停用')
+  await screen.findByText('尚未啟用室友互選')
+  expect(screen.getByText('甲、乙')).toBeVisible()
+  expect(screen.queryByText(/已互選室友$/)).toBeNull()
+  expect(screen.getByRole('button', { name: '啟用室友互選' })).toBeEnabled()
+})
+
+it('discards ambiguous companion rows instead of displaying an incorrect pairing', async () => {
+  const api = setup(['logistics'])
+  const row = { personId: uuid(), groupId: uuid(), label: '不應顯示' }
+  api.manageRegistrationCompanions.mockResolvedValue({ enabled: true, rows: [row, row] })
+  await click('同行與室友')
+  await screen.findByRole('alert')
+  expect(screen.queryByText('不應顯示')).toBeNull()
+  expect(screen.queryByText('停用室友互選')).toBeNull()
+})
+
+it('keeps protected reports unavailable even with export, logistics and document grants', async () => {
+  const api = setup(['export', 'logistics', 'documents', 'finance'])
+  await click('報表與統計')
+  expect(screen.getByLabelText('報表種類').querySelectorAll('option')).toHaveLength(6)
+  expect(screen.getByText(/特殊需求、緊急聯絡人與團體訂票/)).toBeVisible()
+  expect(screen.queryByRole('option', { name: /特殊需求|緊急聯絡人|團體訂票/ })).toBeNull()
+  expect(api.registrationReportPreview).not.toHaveBeenCalled()
+  expect(api.registrationReportDownload).not.toHaveBeenCalled()
 })
