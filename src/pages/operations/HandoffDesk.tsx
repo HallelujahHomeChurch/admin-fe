@@ -23,7 +23,8 @@ export function HandoffDesk({ client, scope }: {client: Client; scope: Scope}) {
   const [error, warn] = useState('')
   const [confirm, ask] = useState(false)
   const active = useRef<AbortController | null>(null)
-  const original = useRef<string | undefined>(undefined)
+  const [attempts, remember] = useState<Record<string, string>>({})
+  const retryKey = (personId?: string) => JSON.stringify([scope.event, scope.version, destinationId, batchId, personId])
   const valid = registrationId(destinationId) && registrationId(proofId)
 
   function clearReview() { show(undefined); ask(false); evidence(''); warn('') }
@@ -57,17 +58,23 @@ export function HandoffDesk({ client, scope }: {client: Client; scope: Scope}) {
         return
       }
       const create = action === 'prepare' || action === 'correct'
-      if (create) original.current ??= crypto.randomUUID()
+      const key = retryKey(personId)
+      const operationId = create ? attempts[key] ?? crypto.randomUUID() : undefined
+      if (operationId) remember(old => ({...old, [key]: operationId}))
       const result = await client.registrationHandoff(scope.event, {
         ...base, action, ...(action !== 'prepare' && {batchId}),
-        ...(create && {operationId:original.current}), ...(personId && {personId}),
+        ...(create && {operationId}), ...(personId && {personId}),
         ...((action === 'erase' || action === 'receipt') && {evidenceId}), ...(outcome && {outcome}),
       }, signal)
       signal.throwIfAborted()
       if (!registrationId(result.batchId) || !Object.hasOwn(stages,result.state) ||
         (!create && result.batchId !== batchId) || !Number.isFinite(Date.parse(result.expiresAt)) ||
         !Array.isArray(result.rows) || result.rows.some(r => !registrationId(r.personId))) throw Error()
-      original.current = undefined
+      if (create) remember(old => {
+        const next = {...old}
+        delete next[key]
+        return next
+      })
       batch(result.batchId); show(result)
     } catch {
       if (!controller.signal.aborted) warn('未能確認結果。請核對授權及交接狀態，切勿重複交付。')
@@ -81,9 +88,9 @@ export function HandoffDesk({ client, scope }: {client: Client; scope: Scope}) {
     {open && <div data-sentry-block data-sentry-mask>
       <p>檔案含護照英文姓、名、號碼、效期及國籍。請先核對用途、接收單位與核准文件。</p>
       <fieldset className="operations-form-grid" disabled={busy}>
-        <label className="operations-field">核准的旅行社代碼<input autoComplete="off" maxLength={36} value={destinationId} onChange={e => {clearReview(); destination(e.target.value.trim()); batch(''); original.current=undefined}} /></label>
+        <label className="operations-field">核准的旅行社代碼<input autoComplete="off" maxLength={36} value={destinationId} onChange={e => {clearReview(); destination(e.target.value.trim()); batch('')}} /></label>
         <label className="operations-field">交接驗證碼<input type="password" autoComplete="off" maxLength={36} value={proofId} onChange={e => {clearReview(); proof(e.target.value.trim())}} /></label>
-        <label className="operations-field">既有核對單編號（新建時留白）<input autoComplete="off" maxLength={36} value={batchId} onChange={e => {clearReview(); batch(e.target.value.trim());original.current=undefined}} /></label>
+        <label className="operations-field">既有核對單編號（新建時留白）<input autoComplete="off" maxLength={36} value={batchId} onChange={e => {clearReview(); batch(e.target.value.trim())}} /></label>
       </fieldset>
       {batchId ? <Button isDisabled={busy || !valid || !registrationId(batchId)} onPress={() => run('status')}>查詢交接狀態</Button>
         : <Button isDisabled={busy || !valid} onPress={() => run('prepare')}>建立核對單</Button>}
@@ -105,7 +112,9 @@ export function HandoffDesk({ client, scope }: {client: Client; scope: Scope}) {
             <Button isDisabled={!registrationId(evidenceId)} onPress={() => run('receipt', r.personId, 'accepted')}>核對受理回執</Button>
             <Button isDisabled={!registrationId(evidenceId)} onPress={() => run('receipt', r.personId, 'rejected')}>核對退回回執</Button>
           </>}
-          {data.state==='reconciled' && <Button onPress={() => run('correct',r.personId)}>建立更正核對單</Button>}
+          {r.outcome && <Button onPress={() => run('correct',r.personId)}>
+            {attempts[retryKey(r.personId)] ? '重查原更正結果' : '建立更正核對單'}
+          </Button>}
         </li>)}</ul>
       </>}
     </div>}

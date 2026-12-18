@@ -722,3 +722,23 @@ it('uses a separate receipt for each traveler after explicit handoff confirmatio
   await screen.findByText(/已完成逐人核對/)
   expect(api.registrationHandoffDownload).not.toHaveBeenCalled()
 })
+
+it('recovers a lost correction response with the original key even after checking parent status', async () => {
+  const api = setup(['export','documents','logistics'])
+  const batchId = uuid(), personId = uuid(), child = uuid()
+  const snapshot = {batchId,expiresAt:new Date(Date.now()+60000).toISOString(),state:'reconciled',rows:[{personId,outcome:'rejected'}]}
+  api.registrationHandoff.mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce(snapshot).mockResolvedValueOnce({...snapshot,batchId:child,state:'ready',rows:[{personId}]})
+  await click('報表與統計')
+  await click('團體訂票交接')
+  fireEvent.change(screen.getByLabelText('核准的旅行社代碼'), {target:{value:uuid()}})
+  fireEvent.change(screen.getByLabelText('交接驗證碼'), {target:{value:uuid()}})
+  fireEvent.change(screen.getByLabelText('既有核對單編號（新建時留白）'), {target:{value:batchId}})
+  await click('查詢交接狀態')
+  await click('建立更正核對單')
+  await screen.findByText(/未能確認結果/)
+  await click('查詢交接狀態')
+  await click('重查原更正結果')
+  expect(api.registrationHandoff.mock.calls[3][1]).toEqual(api.registrationHandoff.mock.calls[1][1])
+  expect(screen.getByLabelText('既有核對單編號（新建時留白）')).toHaveValue(child)
+})

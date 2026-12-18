@@ -1,7 +1,7 @@
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
@@ -94,14 +94,14 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   const [discarded, markDiscarded] = useState(false)
   const [creating, setCreating] = useState(!!draft)
   const [session] = useState(() => crypto.randomUUID())
-  function invalidate(reason: unknown) {
+  const invalidate = useCallback((reason: unknown) => {
     const status = reason instanceof OperationsApiError ? reason.status : 0
     if (status === 401 || status === 403) setError('身分或權限已變更，請重新確認報名管理權限。')
     else if (status === 409 || status === 410) setError('活動已更新或封存，請重新載入後核對。')
     else if (status === 503 || status === 404) setError('報名服務尚未啟用或暫時無法使用。')
     else return false
     return true
-  }
+  }, [])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -137,7 +137,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       if (!signal.aborted && !invalidate(reason)) setError('無法確認身分或取得活動，請稍後再試。')
     })
     return () => controller.abort()
-  }, [client, refresh, page, id, go, editor])
+  }, [client, refresh, page, id, go, editor, invalidate])
 
   if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
   if (!data) return <p role="status">正在核對權限與活動…</p>
@@ -239,6 +239,7 @@ function EventRoster({ pilot, grants, scope, client, session, back, invalidate }
   const [person, select] = useState<{ id: string; label: string }>()
   const [channel, changeChannel] = useState<'inbox' | 'email'>('inbox')
   const notify = grants.finance && grants.notify
+  const { event, version } = scope
   const source = useMemo(() => {
     const template = !notify ? undefined : pilot && channel === 'email' ? {
       id: '00000000-0000-4000-8000-000000000003', channel: 'email' as const,
@@ -247,7 +248,7 @@ function EventRoster({ pilot, grants, scope, client, session, back, invalidate }
       id: '00000000-0000-4000-8000-000000000002', channel: 'inbox' as const,
       message: '您的活動報名尚有未繳費用，請向承辦同工核對。', scheduledAt: 0,
     }
-    const roster = createRegistrationRosterSource(client, scope, () => ({
+    const roster = createRegistrationRosterSource(client, { event, version }, () => ({
       sessionVersion: session, read: true, finance: grants.finance, notify, template,
     }), invalidate)
     return {
@@ -259,7 +260,7 @@ function EventRoster({ pilot, grants, scope, client, session, back, invalidate }
         return { ...result, template: result.selection && template ? { ...template } : undefined }
       },
     }
-  }, [channel, client, grants.finance, invalidate, notify, pilot, scope, session])
+  }, [channel, client, grants.finance, invalidate, notify, pilot, event, version, session])
   if (person && grants.finance) return <RegistrationFees scope={scope} person={person} client={client}
     collect={grants.collect} refund={grants.refund} invalidate={invalidate} back={() => select(undefined)} />
   return <RegistrationRoster {...scope} personLabel="報名識別碼" onBack={back}

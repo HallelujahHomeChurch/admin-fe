@@ -348,6 +348,11 @@ function Roster({
     update({ ...filters, page: 1 })
     setRetry((x) => x + 1)
   }
+  if (stage === 'forbidden' && reminderChannel && onBack)
+    return <section className="registration-roster page-stack">
+      <p role="alert">無法核對權限、通知方式或完整收件範圍，請重新查詢。</p>
+      <Button onPress={onBack}>返回活動總覽</Button>
+    </section>
   if (stage === 'forbidden')
     return <p role="alert">權限已變更，請重新進入活動。</p>
   if (stage === 'queued' || stage === 'stale')
