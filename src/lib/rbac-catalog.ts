@@ -104,7 +104,7 @@ export type CapabilityLevel = keyof (typeof capabilityLevels)[CapabilityKey]
 
 export function selectedCapabilityLevel(capability: CapabilityKey, selected: ReadonlySet<string>) {
   const levels = Object.entries(capabilityLevels[capability]) as Array<[string, readonly string[]]>
-  if (selected.has('*') && capability !== 'webui') return levels.at(-1)![0]
+  if (selected.has('*') && capability !== 'webui' && capability !== 'staffAssistant') return levels.at(-1)![0]
   return [...levels].reverse().find(([, codes]) => codes.every((code) => selected.has(code)))?.[0] ?? 'none'
 }
 
