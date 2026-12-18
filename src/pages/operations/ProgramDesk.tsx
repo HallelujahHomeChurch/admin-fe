@@ -9,8 +9,9 @@ import { fields, formIssue, kinds, modules, page, settingsIssue, formats, charts
 import { ProgramCopy } from './ProgramCopy'
 import { ProgramModules } from './ProgramModules'
 import { ProgramForm } from './ProgramForm'
+import type { EditorMemory } from './RegistrationsPage'
 
-type Props = { client: Client; scope: Scope; editable: boolean; back: () => void }
+type Props = { editor: EditorMemory; client: Client; scope: Scope; editable: boolean; back: () => void }
 const audiences = ['未設定', '限會員', '開放訪客', '限已驗證訪客']
 
 function Details({ draft }: { draft: Draft }) {
@@ -49,7 +50,7 @@ function Details({ draft }: { draft: Draft }) {
   </AdminSectionCard>
 }
 
-export function ProgramDesk({ client, scope, editable, back }: Props) {
+export function ProgramDesk({ editor, client, scope, editable, back }: Props) {
   const [saved, load] = useState<Program>()
   const [draft, edit] = useState<Draft>()
   const [copy, copying] = useState(false)
@@ -68,10 +69,24 @@ export function ProgramDesk({ client, scope, editable, back }: Props) {
     client.manageRegistrationProgram(event, { action: 'query', eventVersion }, c.signal).then(result => {
       if (result.eventVersion !== eventVersion || !!result.draft !== registrationId(result.revision) ||
           (!result.draft && result.reviewed)) throw Error()
-      if (!c.signal.aborted) load(result)
-    }).catch(() => { if (!c.signal.aborted) fail('無法讀取設定，請返回重新確認權限。') })
+      if (c.signal.aborted) return
+      const pending = editor.current
+      if (pending?.tab === '表單與年度複製' && pending.event === event && pending.version === eventVersion) {
+        if (editable && pending.program === result.revision) {
+          edit(pending.draft)
+          inform('已還原未儲存的表單，請核對後儲存。')
+        } else inform('設定版本已變更，未還原暫存的表單。')
+      }
+      load(result)
+    }).catch(() => { if (!c.signal.aborted) { editor.current = undefined; fail('無法讀取設定，請返回重新確認權限。') } })
     return () => c.abort()
-  }, [client, event, eventVersion])
+  }, [client, event, eventVersion, editable, editor])
+  useLayoutEffect(() => {
+    if (!saved) return
+    editor.current = draft && !busy && !locked
+      ? { tab: '表單與年度複製', event, version: eventVersion, program: saved.revision, draft }
+      : undefined
+  }, [editor, event, eventVersion, saved, draft, busy, locked])
 
   async function submit(command: Command) {
     const signal = work.current?.signal
@@ -104,6 +119,7 @@ export function ProgramDesk({ client, scope, editable, back }: Props) {
   }
 
   function start(annual: boolean) {
+    inform('')
     edit({ annual, modules: ['form', 'rules'], form: { ID: crypto.randomUUID(), Pages: [page()] }, settings: { Rules: { Audience: 1 } } })
   }
   const rules = draft?.settings.Rules
@@ -112,7 +128,8 @@ export function ProgramDesk({ client, scope, editable, back }: Props) {
     actions={<Button variant="ghost" isDisabled={busy} onPress={() => confirmDiscard(back)}>返回活動總覽</Button>}>
     {dialog}
     {error && <p role="alert">{error}</p>}
-    {message && !draft && <p role="status">{message}</p>}
+    {message && <p role="status">{message}</p>}
+    {draft && !busy && !locked && <p>未儲存的表單僅暫存於此分頁。重新整理或關閉前，請先儲存草稿。</p>}
     {locked ? null : busy ? <p role="status">正在核對版本…</p> : !saved ? !error && <p role="status">正在查詢…</p>
       : copy ? <ProgramCopy scope={scope} client={client} submit={submit} />
       : draft ? <>
@@ -137,7 +154,7 @@ export function ProgramDesk({ client, scope, editable, back }: Props) {
         <ProgramModules draft={draft} edit={edit} />
         {issue && <p role="status">{issue}</p>}
         <div className="toolbar-actions">
-          <Button variant="secondary" onPress={() => confirmDiscard(() => edit(undefined))}>取消編輯</Button>
+          <Button variant="secondary" onPress={() => confirmDiscard(() => { inform(''); edit(undefined) })}>取消編輯</Button>
           <Button isDisabled={!!issue} onPress={() => submit({ action: 'save', eventVersion, revision: saved.revision, draft })}>儲存草稿</Button>
         </div>
       </> : saved.draft ? <>
@@ -149,7 +166,7 @@ export function ProgramDesk({ client, scope, editable, back }: Props) {
             <Button variant="secondary" onPress={() => confirm(false)}>返回修改</Button>
             <Button onPress={() => submit({ action: 'review', eventVersion, revision: saved.revision! })}>確認核對此版本</Button>
           </> : <>
-            <Button variant="secondary" onPress={() => edit(saved.draft)}>編輯表單</Button>
+            <Button variant="secondary" onPress={() => { inform(''); edit(saved.draft) }}>編輯表單</Button>
             {!saved.reviewed && <Button onPress={() => confirm(true)}>核對設定</Button>}
           </>}
         </div>}

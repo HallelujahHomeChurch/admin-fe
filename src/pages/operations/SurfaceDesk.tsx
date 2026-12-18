@@ -9,8 +9,9 @@ import { matchesEventReceipt, registrationId } from './registration-receipts'
 import { eventTitle, taipei } from './registration-time'
 import { pilotRetention } from './registration-pilot'
 import { checkChange, checkSurface, placement, placements, wallTime, type Command, type EventRow, type State } from './registration-surface'
+import type { EditorMemory } from './RegistrationsPage'
 
-type Props = { client: Client; event: EventRow; back: () => void }
+type Props = { editor: EditorMemory; client: Client; event: EventRow; back: () => void }
 type Intent = 'publish' | 'schedule' | 'rotate' | 'withdraw'
 const actions = { publish: '發布活動設定', schedule: '刊登排程', rotate: '更新網址', withdraw: '撤回刊登' }
 const notices = {
@@ -37,7 +38,7 @@ function LocalLink({ link }: { link: string }) {
   </AdminSectionCard>
 }
 
-export function SurfaceDesk({ client, event, back }: Props) {
+export function SurfaceDesk({ editor, client, event, back }: Props) {
   const { eventId, eventVersion } = event
   const [data, load] = useState<{ state: State; program: Program }>()
   const [error, fail] = useState('')
@@ -66,12 +67,30 @@ export function SurfaceDesk({ client, event, back }: Props) {
         setStart(wallTime(Date.parse(state.from!)))
         setEnd(wallTime(Date.parse(state.until!)))
       }
+      const pending = editor.current
+      if (pending?.tab === '公開資訊' && pending.event === eventId && pending.version === eventVersion) {
+        if (pending.program === state.programRevision && pending.revision === state.revision &&
+          state.programRevision && Date.parse(event.endsAt) > Date.now()) {
+          place(pending.position)
+          setStart(pending.start)
+          setEnd(pending.end)
+          edit(true)
+          inform('已還原未送出的排程，請重新核對內容與時間。')
+        } else inform('排程或設定版本已變更，未還原暫存的排程。')
+      }
       load({ state, program })
-    }).catch(() => { if (!c.signal.aborted) fail('無法核對活動與公開資訊版本，請返回總覽重新查詢。') })
+    }).catch(() => { if (!c.signal.aborted) { editor.current = undefined; fail('無法核對活動與公開資訊版本，請返回總覽重新查詢。') } })
     return () => c.abort()
-  }, [client, event, eventId, eventVersion])
+  }, [client, event, eventId, eventVersion, editor])
 
   const { state, program } = data ?? {}
+  useLayoutEffect(() => {
+    if (!state) return
+    editor.current = dirty && !busy && !error
+      ? { tab: '公開資訊', event: eventId, version: eventVersion, program: state.programRevision,
+        revision: state.revision, start, end, position }
+      : undefined
+  }, [editor, eventId, eventVersion, state, dirty, busy, error, start, end, position])
   const blocks = program?.draft?.settings.Layout
   const eligible = program?.reviewed === true && registrationId(program.revision) && program.draft?.modules.includes('page') &&
     !!blocks?.length && blocks.length <= 40 && blocks.every(b => Object.hasOwn(layouts, b.Kind) && b.Text?.trim() && [...b.Text].length <= 2000)
@@ -114,7 +133,7 @@ export function SurfaceDesk({ client, event, back }: Props) {
         const latest = await client.manageRegistrationProgram(eventId, { action: 'query', eventVersion }, timeout)
         timeout.throwIfAborted()
         if (!latest.reviewed || latest.eventVersion !== eventVersion || latest.revision !== program.revision) throw Error()
-        const command = { action: 'publish', eventVersion, operationId: crypto.randomUUID() } as const
+        const command = { action: 'publish', programRevision: latest.revision, eventVersion, operationId: crypto.randomUUID() } as const
         const receipt = await client.changeRegistrationEvent(eventId, command, timeout)
         if (!matchesEventReceipt(command, receipt, event) || receipt.open) throw Error()
         if (!signal.aborted) load(undefined)
@@ -145,6 +164,7 @@ export function SurfaceDesk({ client, event, back }: Props) {
     actions={<Button variant="ghost" isDisabled={busy} onPress={() => confirmDiscard(back)}>返回活動總覽</Button>}>
     {dialog}
     <p>隔離試辦 · 僅刊登活動介紹，不開放報名。時間均為台灣時間。</p>
+    {dirty && !busy && !error && <p>未送出的排程僅暫存於此分頁。重新整理或關閉後會清除。</p>}
     {message && !error && !busy && <p role="status">{message}</p>}
     {error ? <p role="alert">{error}</p> : busy || (!data && !message) ? <p role="status">正在核對版本…</p> : state && <>
       <AdminSectionCard title={active ? now < from ? '已排程，尚未刊登' : '刊登中' : state.enabled ? '已下架' : '未刊登'}

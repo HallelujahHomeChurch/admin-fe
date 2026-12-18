@@ -1,7 +1,7 @@
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
@@ -21,6 +21,16 @@ import type { OperationsApi } from '../../lib/operations-api'
 import { eventTitle, taipei } from './registration-time'
 import { CancellationReview } from './CancellationReview'
 import { RegistrationSettings, type NewEventDraft } from './RegistrationSettings'
+import type { Draft } from './registration-program'
+import type { placements } from './registration-surface'
+
+// Owned by the identity-keyed session. Never cache a public link, a decision,
+// a command, an operation ID or an attendee projection.
+type EditorDraft = { event: string; version: string; program?: string } & (
+  | { tab: '表單與年度複製'; draft: Draft }
+  | { tab: '公開資訊'; revision?: string; start: string; end: string; position: keyof typeof placements }
+)
+export type EditorMemory = RefObject<EditorDraft | undefined>
 
 type Client = OperationsApi['registrations']
 type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
@@ -40,8 +50,7 @@ export function RegistrationsPage() {
 type Session = { id: string; client: Client; refresh: ReturnType<typeof useAuth>['refreshProfile'] }
 
 function RegistrationSession(props: Session) {
-  // Retain only unsubmitted new-event fields while suspended. Never retain a
-  // roster, recipient, pass or command across the permission refresh.
+  const editor = useRef<EditorDraft | undefined>(undefined)
   const [draft, setDraft] = useState<NewEventDraft>()
   const [revision, setRevision] = useState(0)
   const [hidden, setHidden] = useState(document.hidden)
@@ -62,12 +71,13 @@ function RegistrationSession(props: Session) {
     }
   }, [])
   if (hidden) return null
-  return <Workspace {...props} key={page + '-' + revision} page={page}
+  return <Workspace {...props} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
-    reload={() => { setDraft(undefined); setRevision(value => value + 1) }} />
+    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} />
 }
 
-function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: Session & {
+function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, editor }: Session & {
+  editor: EditorMemory
   draft?: NewEventDraft
   saveDraft: (draft?: NewEventDraft) => void
   page: number
@@ -80,6 +90,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   const [data, setData] = useState<Events>()
   const [error, setError] = useState('')
   const [selection, select] = useState<{event: Events['rows'][number]; tab: Tab}>()
+  const [discarded, markDiscarded] = useState(false)
   const [creating, setCreating] = useState(!!draft)
   const [session] = useState(() => crypto.randomUUID())
   function invalidate(reason: unknown) {
@@ -97,20 +108,35 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
       const current = await refresh()
       if (signal.aborted) return
       if (current.id !== id || !hasCapability(current, permission)) {
+        editor.current = undefined
         setError('身分或權限已變更，請重新登入。')
         return
       }
       setGrants(registrationGrants(current.permissions ?? []))
       const result = await client.queryRegistrationEvents({ page, pageSize }, signal)
       if (signal.aborted) return
+      const pending = editor.current
+      if (pending) {
+        const row = result.rows.find(r => r.eventId === pending.event && r.eventVersion === pending.version)
+        const available = pending.tab === '公開資訊'
+          ? result.intakeEnabled === false && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+          : !row?.open && !row?.published
+        if (row && !row.archived && available && pilotRetention(result.maxRetentionDays) === 'ready') {
+          select({ event: row, tab: pending.tab })
+        } else {
+          editor.current = undefined
+          markDiscarded(true)
+        }
+      }
       if (!result.rows.length && page > 1) go(1)
       else setData(result)
     }
     load().catch(reason => {
+      if (!signal.aborted) editor.current = undefined
       if (!signal.aborted && !invalidate(reason)) setError('無法確認身分或取得活動，請稍後再試。')
     })
     return () => controller.abort()
-  }, [client, refresh, page, id, go])
+  }, [client, refresh, page, id, go, editor])
 
   if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
   if (!data) return <p role="status">正在核對權限與活動…</p>
@@ -131,10 +157,10 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
   if (selection) {
     const { event, tab } = selection
     const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event) }
-    if (canShowSurface && tab === '公開資訊') return <SurfaceDesk client={client} event={event} back={reload} />
+    if (canShowSurface && tab === '公開資訊') return <SurfaceDesk editor={editor} client={client} event={event} back={reload} />
     if (pilot && tab === '交通審核' && grants.logistics) return <TravelDesk scope={scope} client={client} back={reload} />
     if (pilot && tab === '報表與統計') return <ReportDesk scope={scope} client={client} back={reload} grants={grants} />
-    if (pilot && tab === '表單與年度複製') return <ProgramDesk scope={scope} client={client} back={reload}
+    if (pilot && tab === '表單與年度複製') return <ProgramDesk editor={editor} scope={scope} client={client} back={reload}
       editable={!event.published && !event.open} />
     if (tab === '分房與分組' && grants.logistics) return <GroupDesk pilot={pilot} scope={scope} client={client} back={reload} />
     if (tab === '取消待審')
@@ -171,6 +197,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
       description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。試辦通知僅建立排程，投遞尚未啟用。"
       actions={!blocked && data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
     {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>家屬核實</Button></div>}
+    {discarded && <p role="alert">活動版本已變更或無法重新核對，未還原暫存的編輯內容。</p>}
     {!data.intakeEnabled && <p role="status">系統尚未開放收件。</p>}
     {blocked ? <p role="alert">{pilotRetentionWarning}</p> : data.maxRetentionDays === 0 && <p>保存期限尚未核准，目前無法建立活動。</p>}
     {!data.total && <p>尚無報名活動。</p>}

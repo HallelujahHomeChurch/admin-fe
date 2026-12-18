@@ -1,5 +1,5 @@
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
@@ -18,6 +18,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
   vi.stubEnv('DEV', true)
   const profile = { id: uuid(), permissions: ['*', ...['manage', ...permissions].map(p => 'operations:registrations:' + p)] }
   const api = {
+    refreshProfile: vi.fn().mockResolvedValue(profile),
     queryRegistrationEvents: vi.fn().mockResolvedValue({ rows, total: rows.length, maxRetentionDays: days, intakeEnabled: false }),
     listRegistrationGroups: vi.fn().mockResolvedValue({ scopes: [], categories: {} }),
     manageRegistrationTravel: vi.fn().mockResolvedValue({ enabled: true, rows: [person] }),
@@ -27,7 +28,7 @@ function setup(permissions: string[], days = 180, rows = [event]) {
     queryRegistrationRoster: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
   }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
-    operationsApi: { registrations: api }, refreshProfile: vi.fn().mockResolvedValue(profile) } as unknown as ReturnType<typeof useAuth>)
+    operationsApi: { registrations: api }, refreshProfile: api.refreshProfile } as unknown as ReturnType<typeof useAuth>)
   render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
   return api
 }
@@ -255,7 +256,7 @@ function surface(published = true) {
     draft: { modules: ['page'], settings: { Layout: layout }, form: { Label: '禁止外流' } } })
   const state = { eventVersion: event.eventVersion, enabled: false, programRevision: published ? programRevision : undefined }
   api.manageRegistrationSurface.mockResolvedValue(state)
-  return { api, state }
+  return { api, state, programRevision }
 }
 it('schedules only reviewed public text, then rotates and withdraws a local link', async () => {
   const { api, state } = surface()
@@ -304,7 +305,7 @@ it('blocks mixed revisions and hides expired or unverified links', async () => {
   expect(screen.queryByText('核對刊登排程')).toBeNull()
 })
 it('publishes reviewed settings only and requires a new read before scheduling', async () => {
-  const { api } = surface(false)
+  const { api, programRevision } = surface(false)
   api.changeRegistrationEvent.mockResolvedValue({ eventVersion: uuid(), published: true, open: false, archived: false })
   await click('公開資訊')
   await screen.findByText('試辦合成活動')
@@ -313,7 +314,7 @@ it('publishes reviewed settings only and requires a new read before scheduling',
   await click('確認發布活動設定')
   await screen.findByText(/只發布設定，尚未刊登/)
   expect(api.changeRegistrationEvent).toHaveBeenCalledWith(event.eventId,
-    { action: 'publish', eventVersion: event.eventVersion, operationId: expect.any(String) }, expect.any(AbortSignal))
+    { action: 'publish', programRevision, eventVersion: event.eventVersion, operationId: expect.any(String) }, expect.any(AbortSignal))
   expect(api.manageRegistrationSurface).toHaveBeenCalledTimes(1)
   expect(screen.queryByText('核對刊登排程')).toBeNull()
   await click('返回活動總覽')
@@ -352,4 +353,58 @@ it('rechecks the reviewed program after the operator confirms publication', asyn
   await click('確認發布活動設定')
   await screen.findByRole('alert')
   expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+})
+
+function switchTabs() {
+  act(() => { window.dispatchEvent(new Event('pagehide')) })
+  expect(screen.queryByLabelText('頁面標題')).toBeNull()
+  expect(screen.queryByLabelText('顯示位置')).toBeNull()
+  act(() => { window.dispatchEvent(new Event('pageshow')) })
+}
+
+it('recovers unsaved questions only after rechecking membership and the same draft', async () => {
+  const api = setup([])
+  await click('表單與年度複製')
+  await click('建立一般活動表單')
+  await userEvent.type(screen.getByLabelText('頁面標題'), '合成餐點')
+  switchTabs()
+  expect(await screen.findByLabelText('頁面標題')).toHaveValue('合成餐點')
+  expect(api.manageRegistrationProgram).toHaveBeenCalledTimes(2)
+  expect(screen.getByText(/僅暫存於此分頁/)).toBeVisible()
+  api.manageRegistrationProgram.mockResolvedValue({ ...program, revision: uuid(),
+    draft: { modules: ['rules'], settings: { Rules: { Audience: 1 } } } })
+  switchTabs()
+  await screen.findByText(/版本已變更/)
+  expect(screen.queryByDisplayValue('合成餐點')).toBeNull()
+})
+
+it('restores only unsent scheduling fields, never a prior confirmation', async () => {
+  const { api, state } = surface()
+  await click('公開資訊')
+  await userEvent.selectOptions(await screen.findByLabelText('顯示位置'), 'home')
+  await userEvent.click(screen.getByRole('checkbox'))
+  switchTabs()
+  expect(await screen.findByLabelText('顯示位置')).toHaveValue('home')
+  expect(screen.getByRole('checkbox')).not.toBeChecked()
+  expect(screen.getByText(/僅暫存於此分頁/)).toBeVisible()
+  api.manageRegistrationSurface.mockResolvedValue({ ...state, revision: uuid() })
+  switchTabs()
+  await screen.findByText(/版本已變更/)
+  expect(screen.getByLabelText('顯示位置')).toHaveValue('hidden')
+  expect(api.manageRegistrationSurface).toHaveBeenCalledTimes(3)
+})
+
+it('drops unsaved form data when a different staff account returns', async () => {
+  const api = setup([])
+  await click('表單與年度複製')
+  await click('建立一般活動表單')
+  await userEvent.type(screen.getByLabelText('頁面標題'), '合成')
+  api.refreshProfile.mockResolvedValueOnce({ id: uuid(), permissions: ['operations:registrations:manage'] })
+  switchTabs()
+  await screen.findByText(/身分或權限已變更/)
+  expect(screen.queryByDisplayValue('合成')).toBeNull()
+  expect(api.manageRegistrationProgram).toHaveBeenCalledTimes(1)
+  switchTabs()
+  await screen.findByText('報名名冊')
+  expect(screen.queryByDisplayValue('合成')).toBeNull()
 })
