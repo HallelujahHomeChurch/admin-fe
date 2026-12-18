@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
-import { RegistrationRoster, type RosterSource } from '../../features/registration/RegistrationRoster'
+import { createRegistrationRosterSource } from './registration-roster-source'
+import { RegistrationRoster } from '../../features/registration/RegistrationRoster'
 import { readPass } from '../../features/registration/readPass'
 import { hasCapability, routeCapabilities } from '../../lib/access-control'
 import type { OperationsApi } from '../../lib/operations-api'
@@ -120,14 +121,6 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
         eventVersion: event.eventVersion, contextVersion: crypto.randomUUID(), status: 'all', search, page, pageSize,
       }, signal), signal)
     }
-    const roster: RosterSource = {
-      async query(input, signal) {
-        const { rows, total } = await query(input.search, input.page, input.pageSize, signal)
-        return { total, rows: rows.map(({ id, label }) => ({ id, label, balance: null })) }
-      },
-      async preview() { return 'forbidden' },
-      async confirm() { return 'forbidden' },
-    }
     const desk: CheckInSource = {
       scan: readPass,
       async find({ search }, signal) {
@@ -143,7 +136,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
       },
     }
     if (tab === '報名名冊')
-      return <RegistrationRoster {...scope} personLabel="報名識別碼" onBack={reload} read finance={false} notify={false} source={roster} />
+      return <ReadOnlyRoster scope={scope} client={client} session={session} back={reload} invalidate={invalidate} />
     return <>
       <Button variant="ghost" onPress={reload}>返回活動總覽</Button>
       <RegistrationCheckIn {...scope} personLabel="報名識別碼" allowed sessionVersion={session} source={desk} />
@@ -171,4 +164,19 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
     {data.total > pageSize && <PaginationBar page={page} totalPages={Math.ceil(data.total / pageSize)}
       labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={go} countLabel={data.total + ' 場'} />}
   </section>
+}
+
+function ReadOnlyRoster({ scope, client, session, back, invalidate }: {
+  scope: { event: string; version: string; title: string }
+  client: Client
+  session: string
+  back: () => void
+  invalidate: (reason: unknown) => boolean
+}) {
+  // The event catalog does not grant finance, delivery or immutable content.
+  const [source] = useState(() => createRegistrationRosterSource(client, scope, () => ({
+    sessionVersion: session, read: true, finance: false, notify: false,
+  }), invalidate))
+  return <RegistrationRoster {...scope} personLabel="報名識別碼" onBack={back}
+    read finance={false} notify={false} source={source} />
 }

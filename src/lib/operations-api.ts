@@ -90,7 +90,8 @@ export function operationFailure(error: unknown): 'stale' | 'conflict' | 'failed
 export class OperationsApi {
   private readonly client: OperationsClient
 
-  get registrations(): Pick<OperationsClient, 'queryRegistrationEvents' | 'queryRegistrationRoster' | 'changeRegistrationEvent' | 'recordRegistrationCheckIn' | 'approveRegistration' | 'rejectRegistration'> {
+  get registrations(): Pick<OperationsClient, 'queryRegistrationEvents' | 'queryRegistrationRoster' | 'changeRegistrationEvent' | 'recordRegistrationCheckIn' | 'approveRegistration' | 'rejectRegistration' |
+    'previewRegistrationNotice' | 'reviewRegistrationNoticeRecipients' | 'confirmRegistrationNotice'> {
     return this.client
   }
 
