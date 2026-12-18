@@ -7,7 +7,7 @@ const fixture = () => {
     id: 'actor',
     is_active: true,
     is_email_verified: true,
-    permissions: ['cms:staff-assistant:use', 'cms:news:read', 'cms:news:write'],
+    permissions: ['ai:webui:admin', 'cms:news:read', 'cms:news:write'],
   }
   const me = vi.fn(async () => profile)
   const ctx = {
@@ -57,7 +57,7 @@ it.each(['actor', 'revoked', 'aborted', 'target', 'expiry', 'changed options', '
     const review = await f.open()
     if (reason === 'actor') f.me.mockResolvedValue({ ...f.profile, id: 'other' })
     if (reason === 'revoked')
-      f.me.mockResolvedValue({ ...f.profile, permissions: ['cms:staff-assistant:use', 'cms:news:read'] })
+      f.me.mockResolvedValue({ ...f.profile, permissions: ['ai:webui:admin', 'cms:news:read'] })
     if (reason === 'aborted') f.controller.abort()
     if (reason === 'target')
       vi.mocked(f.tool.prepare).mockResolvedValue({ summary: ['測試'], fingerprint: 'v2', execute: f.execute })

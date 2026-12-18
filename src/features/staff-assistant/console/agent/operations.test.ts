@@ -131,7 +131,7 @@ describe('營運工具', () => {
         getMeeting: async () => meeting,
         setMeetingStatus: save,
       },
-      ['cms:staff-assistant:use'],
+      ['ai:webui:admin'],
       'meeting_manager',
     )
     const profile = { ...ctx.profile!, is_active: true, is_email_verified: true }

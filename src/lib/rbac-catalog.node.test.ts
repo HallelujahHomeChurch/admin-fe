@@ -4,7 +4,7 @@ import { allCapabilityCodes, capabilityCodes, canonicalRoleCodes, isCapabilitySe
 
 describe('RBAC catalog presentation', () => {
   it('keeps private chat separate from wildcard and assistant access', () => {
-    expect(selectedCapabilityLevel('staffAssistant', new Set(['*']))).toBe('none')
+    expect(selectedCapabilityLevel('webui', new Set(['*']))).toBe('none')
     expect(selectedCapabilityLevel('webui', new Set(['*', 'cms:staff-assistant:use']))).toBe('none')
     expect(selectedCapabilityLevel('webui', new Set(['ai:webui:use']))).toBe('use')
     expect(selectedCapabilityLevel('webui', new Set(['ai:webui:admin']))).toBe('manage')

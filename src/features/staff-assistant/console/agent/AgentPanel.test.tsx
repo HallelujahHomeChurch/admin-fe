@@ -6,7 +6,7 @@ import { AgentPanel } from './AgentPanel'
 function show() {
   const profile = {
     id: 'a',
-    permissions: ['cms:staff-assistant:use', 'rbac:manage', 'rbac:read'],
+    permissions: ['ai:webui:admin', 'rbac:manage', 'rbac:read'],
     is_active: true,
     is_email_verified: true,
   }

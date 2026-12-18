@@ -23,7 +23,7 @@ function providerLabel(provider: string) {
   return provider
 }
 
-const explicitAI = new Set(['ai:webui:admin', 'ai:webui:use', 'cms:staff-assistant:use'])
+const explicitAI = new Set(['ai:webui:admin', 'ai:webui:use'])
 
 // On partial failure, display persisted AI grants without discarding unrelated edits.
 function reconcileGrants(draft: Set<string>, saved: Set<string>, protectedKeys: Set<string>) {
@@ -77,7 +77,7 @@ export function UserDetailPage() {
     signal?.throwIfAborted()
     setDetail(nextDetail)
     setRoles(nextRoles)
-    setPermissions(nextPermissions)
+    setPermissions(nextPermissions.filter(p => p.code !== 'cms:staff-assistant:use'))
     const savedPermissions = new Set(nextDetail.direct_permissions ?? [])
     const savedRoles = new Set(nextRoles.filter((role) => nextDetail.roles.includes(role.name)).map((role) => role.id))
     const aiRoles = new Set(nextRoles.filter(role => role.permissions?.some(p => explicitAI.has(p.code))).map(r => r.id))
@@ -309,7 +309,7 @@ export function UserDetailPage() {
             </div>
             <div role="tabpanel" id="user-access-permissions-panel" aria-labelledby="user-access-permissions" hidden={accessTab !== 'permissions'}>
               <div className="role-options">
-                {[...new Set([...permissions.map(({ code }) => code), ...originalPermissions])].map((code) => <label key={code} className="role-option">
+                {[...new Set([...permissions.map(({ code }) => code), ...originalPermissions])].filter(code => code !== 'cms:staff-assistant:use').map((code) => <label key={code} className="role-option">
                   <input type="checkbox" checked={selectedPermissions.has(code)} disabled={isMutating || !canManageUsers || deletionReserved || (!originalPermissions.has(code) && !hasPermission(profile, code))} onChange={() => togglePermission(code)} />
                   <span><strong>{permissionLabel(messages, code)}</strong></span>
                 </label>)}

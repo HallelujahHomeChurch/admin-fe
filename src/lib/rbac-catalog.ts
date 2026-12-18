@@ -49,7 +49,6 @@ const roleDescriptionMessageKeys = {
 const permissionMessageKeys = {
   'ai:webui:use': 'permissionPrivateChat',
   'ai:webui:admin': 'permissionPrivateChatAdmin',
-  'cms:staff-assistant:use': 'permissionStaffAssistant',
   'cms:recordings:investigate': 'permissionRecordingsInvestigate',
   'cms:recordings:read': 'permissionRecordingsRead', 'cms:recordings:write': 'permissionRecordingsWrite', 'cms:recordings:publish': 'permissionRecordingsPublish',
   'iam:service-principals:read': 'permissionServicePrincipalsRead', 'iam:service-principals:write': 'permissionServicePrincipalsWrite', 'iam:service-principals:credentials': 'permissionServiceCredentials',
@@ -79,7 +78,6 @@ const permissionMessageKeys = {
 
 export const capabilityLevels = {
   webui: { none: [], use: ['ai:webui:use'], manage: ['ai:webui:admin'] },
-  staffAssistant: { none: [], use: ['cms:staff-assistant:use'] },
   recordings: { none: [], view: ['cms:recordings:read'], edit: ['cms:recordings:read', 'cms:recordings:write'], publish: ['cms:recordings:read', 'cms:recordings:write', 'cms:recordings:publish'] },
   servicePrincipals: { none: [], view: ['iam:service-principals:read'], edit: ['iam:service-principals:read', 'iam:service-principals:write'], credentials: ['iam:service-principals:read', 'iam:service-principals:credentials'], manage: ['iam:service-principals:read', 'iam:service-principals:write', 'iam:service-principals:credentials'] },
   pageSettings: { none: [], view: ['cms:pages:read'], edit: ['cms:pages:read', 'cms:pages:write'], publish: ['cms:pages:read', 'cms:pages:write', 'cms:pages:publish'] },
@@ -104,7 +102,7 @@ export type CapabilityLevel = keyof (typeof capabilityLevels)[CapabilityKey]
 
 export function selectedCapabilityLevel(capability: CapabilityKey, selected: ReadonlySet<string>) {
   const levels = Object.entries(capabilityLevels[capability]) as Array<[string, readonly string[]]>
-  if (selected.has('*') && capability !== 'webui' && capability !== 'staffAssistant') return levels.at(-1)![0]
+  if (selected.has('*') && capability !== 'webui') return levels.at(-1)![0]
   return [...levels].reverse().find(([, codes]) => codes.every((code) => selected.has(code)))?.[0] ?? 'none'
 }
 

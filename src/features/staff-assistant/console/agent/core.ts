@@ -10,7 +10,7 @@ export const isAgent = (c: Context) =>
   c.authorizationStatus === 'available' &&
   c.profile?.is_active === true &&
   c.profile.is_email_verified === true &&
-  c.profile.permissions?.includes('cms:staff-assistant:use') === true
+  c.profile.permissions?.includes('ai:webui:admin') === true
 
 export function canUse(c: Context, tool: Tool) {
   return isAgent(c) && available(c, true, true).includes(tool.topic) && tool.allowed(c)

@@ -87,7 +87,7 @@ describe('官網內容工具', () => {
     const { ctx, api } = fixture()
     const profile = {
       id: 'operator',
-      permissions: ['cms:staff-assistant:use', 'cms:news:read', 'cms:news:publish', 'campaigns:send'],
+      permissions: ['ai:webui:admin', 'cms:news:read', 'cms:news:publish', 'campaigns:send'],
       is_active: true,
       is_email_verified: true,
     }
