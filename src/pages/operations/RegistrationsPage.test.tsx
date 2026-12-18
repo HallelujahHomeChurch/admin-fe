@@ -215,7 +215,7 @@ it.each([
   { dev: false, mode: 'registration-pilot', days: 180, expected: '' },
   { dev: true, mode: 'development', days: 180, expected: '' },
   { dev: false, mode: 'production', days: 180, expected: '' },
-  { dev: true, mode: 'registration-pilot', days: 90, expected: '' },
+  { dev: false, mode: 'production', days: 365, expected: '' },
 ])('limits purge suggestions to the isolated 180-day pilot $mode $dev $days', async ({ dev, mode, days, expected }) => {
   vi.stubEnv('DEV', dev)
   vi.stubEnv('MODE', mode)
@@ -244,6 +244,61 @@ it.each([
     fill('清除時間', '')
     fill('活動結束時間', '2033-01-02T14:35')
     expect(screen.getByLabelText('清除時間')).toHaveValue('')
+    expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it.each([0, 90, 365])('rejects a pilot retention mismatch of %i days without hiding existing activities', async days => {
+  vi.stubEnv('DEV', true)
+  vi.stubEnv('MODE', 'registration-pilot')
+  try {
+    const api = setup()
+    api.queryRegistrationEvents.mockResolvedValue({ rows: [event], total: 1, intakeEnabled: false, maxRetentionDays: days })
+    renderWorkspace()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/隔離試辦.*180 天/)
+    expect(screen.queryByRole('button', { name: '建立草稿' })).toBeNull()
+    await api.user.click(await screen.findByRole('button', { name: '報名名冊' }))
+    expect(await screen.findByText(/沒有符合條件/)).toBeVisible()
+    await api.user.click(screen.getByRole('button', { name: '返回活動總覽' }))
+    if (days > 0) {
+      await api.user.click(await screen.findByRole('button', { name: '活動設定' }))
+      expect(screen.getByRole('button', { name: '封存活動' })).toBeEnabled()
+    }
+    expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it.each(['resume', 'submit', 'unchanged'])('checks the current 180-day policy for a pilot draft on %s', async step => {
+  vi.stubEnv('DEV', true)
+  vi.stubEnv('MODE', 'registration-pilot')
+  try {
+    const api = setup([])
+    const catalog = { rows: [], total: 0, intakeEnabled: false }
+    api.queryRegistrationEvents.mockResolvedValueOnce({ ...catalog, maxRetentionDays: 180 })
+      .mockResolvedValue({ ...catalog, maxRetentionDays: step === 'unchanged' ? 180 : 365 })
+    api.changeRegistrationEvent.mockResolvedValue({ eventVersion: crypto.randomUUID(), published: false, open: false, archived: false })
+    renderWorkspace()
+    await api.user.click(await screen.findByRole('button', { name: '建立草稿' }))
+    await api.user.type(screen.getByLabelText(/名額/), '8')
+    fireEvent.change(screen.getByLabelText('活動結束時間'), { target: { value: '2032-01-01T00:00' } })
+    fireEvent.change(screen.getByLabelText('封存時間'), { target: { value: '2032-01-05T00:00' } })
+    await api.user.click(screen.getByRole('button', { name: '核對設定' }))
+    if (step === 'resume') {
+      fireEvent(window, new Event('pagehide'))
+      fireEvent(window, new Event('pageshow'))
+    } else await api.user.click(screen.getByRole('button', { name: '確認建立草稿' }))
+    if (step === 'unchanged') {
+      expect(await screen.findByText(/已完成建立草稿/)).toBeVisible()
+      expect(api.queryRegistrationEvents).toHaveBeenCalledTimes(2)
+      expect(api.changeRegistrationEvent).toHaveBeenCalledTimes(1)
+      return
+    }
+    expect(await screen.findByRole('alert')).toHaveTextContent(/隔離試辦.*180 天/)
+    expect(screen.queryByRole('button', { name: /確認建立草稿|重試原操作|核對設定/ })).toBeNull()
     expect(api.changeRegistrationEvent).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllEnvs()

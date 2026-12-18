@@ -1,3 +1,4 @@
+import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { matchesEventReceipt } from './registration-receipts'
 import { eventTitle, taipei } from './registration-time'
@@ -31,6 +32,7 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
   const [command, setCommand] = useState<Action>()
   const [stage, setStage] = useState<'edit' | 'saving' | 'unknown' | 'saved'>('edit')
   const [error, setError] = useState('')
+  const [policyChanged, setPolicyChanged] = useState(false)
   const [edited, setEdited] = useState(!!draft)
   const { dialog, confirmDiscard } = useUnsavedChanges(
     stage !== 'saved' && (edited || !!command), stage === 'saving',
@@ -38,8 +40,9 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
   const running = useRef<AbortController | null>(null)
   useLayoutEffect(() => () => running.current?.abort(), [])
   const enabled = data.intakeEnabled && data.maxRetentionDays > 0
-  const pilot = import.meta.env.DEV && import.meta.env.MODE === 'registration-pilot' &&
-    !event && data.maxRetentionDays === 180
+  const policy = pilotRetention(data.maxRetentionDays)
+  const pilot = !event && policy === 'ready'
+  const blocked = !event && (policyChanged || policy === 'blocked')
   const purgeInput = useRef<HTMLInputElement>(null)
   function edit(e: FormEvent<HTMLFormElement>) {
     setEdited(true)
@@ -59,6 +62,7 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
   }
   function prepare(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (blocked) return
     const fields = new FormData(e.currentTarget)
     const readTime = (name: string) => Date.parse(fields.get(name) + ':00+08:00')
     const archive = readTime('archive')
@@ -87,12 +91,22 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
     })
   }
   async function submit() {
-    if (!command || running.current || stage === 'saved') return
+    if (blocked || !command || running.current || stage === 'saved') return
     const controller = new AbortController()
     running.current = controller
-    saveDraft(undefined)
     setStage('saving')
     try {
+      if (pilot && command.action === 'create') {
+        // The operator may have kept the confirmation open across a policy change.
+        const latest = await client.queryRegistrationEvents({ page: 1, pageSize: 1 }, controller.signal)
+        if (controller.signal.aborted) return
+        if (pilotRetention(latest.maxRetentionDays) !== 'ready') {
+          setStage('edit')
+          setPolicyChanged(true)
+          return
+        }
+      }
+      saveDraft(undefined)
       const receipt = await client.changeRegistrationEvent(eventId, command, controller.signal)
       if (!controller.signal.aborted) setStage(matchesEventReceipt(command, receipt, event) ? 'saved' : 'unknown')
     } catch (reason) {
@@ -101,8 +115,9 @@ export function RegistrationSettings({ client, data, event, reload, invalidate, 
       running.current = null
     }
   }
-  if (data.maxRetentionDays <= 0) return <AdminSectionCard title="活動設定">
-    <p>保存期限尚未核准，目前僅供查看。</p>
+  if (blocked || data.maxRetentionDays <= 0) return <AdminSectionCard title="活動設定">
+    {dialog}
+    {blocked ? <p role="alert">{pilotRetentionWarning}</p> : <p>保存期限尚未核准，目前僅供查看。</p>}
     <Button onPress={() => confirmDiscard(reload)}>返回活動總覽</Button>
   </AdminSectionCard>
   return <section className="page-stack registration-roster">

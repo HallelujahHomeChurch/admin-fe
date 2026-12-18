@@ -1,3 +1,4 @@
+import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { useEffect, useLayoutEffect, useState } from 'react'
@@ -142,12 +143,13 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft }: 
       <RegistrationCheckIn {...scope} personLabel="報名識別碼" allowed sessionVersion={session} source={desk} />
     </>
   }
+  const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
   return <section className="page-stack registration-roster">
     <AdminPageHeader title="活動報名" countLabel={data.total + ' 場'}
       description="依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。新報名審核、收款及通知尚未開通。"
-      actions={data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
+      actions={!blocked && data.maxRetentionDays > 0 && <Button variant="primary" onPress={() => setCreating(true)}>建立草稿</Button>} />
     {!data.intakeEnabled && <p role="status">系統尚未開放收件。</p>}
-    {data.maxRetentionDays === 0 && <p>保存期限尚未核准，目前無法建立活動。</p>}
+    {blocked ? <p role="alert">{pilotRetentionWarning}</p> : data.maxRetentionDays === 0 && <p>保存期限尚未核准，目前無法建立活動。</p>}
     {!data.total && <p>尚無報名活動。</p>}
     {data.rows.map(event => {
       const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '取消待審', '現場報到', '活動設定']
