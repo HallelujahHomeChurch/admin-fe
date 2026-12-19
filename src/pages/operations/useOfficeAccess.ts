@@ -18,6 +18,42 @@ function stillReadable(row: RegistrationWindowSummary, table: OfficeTable, bindi
 // office proof or read a roster. A new interaction never reuses an older check.
 export function useOfficeAccess(api: WindowProps['api'], table: OfficeTable | undefined,
   binding: Binding, denied: () => void) {
+  return useSummaryAccess(api, table, row => !!table && Date.parse(table.until) > Date.now() &&
+    stillReadable(row, table, binding), denied)
+}
+
+// Basic review, trials and room requests also contain names. They have no
+// office proof or table expiry, and remain usable without a bound office.
+export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindowSummary | undefined,
+  denied: (hidden: boolean) => void, trial = false) {
+  const access = useSummaryAccess(api, event, row => !!event &&
+    row.eventVersion === event.eventVersion && row.paused === event.paused &&
+    row.authorityId === event.authorityId && row.assignmentId === event.assignmentId &&
+    (!event.globalAdmin || row.globalAdmin === true) &&
+    (event.globalAdmin || !event.eventAdmin || row.eventAdmin === true && !row.globalAdmin) &&
+    (!trial || row.trialVersion === event.trialVersion), () => denied(false))
+
+  const discard = useEffectEvent(() => {
+    access.cancel()
+    denied(true)
+  })
+  useEffect(() => {
+    if (!event) return
+    function leave() { discard() }
+    function hide() { if (document.hidden) discard() }
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', leave)
+    hide()
+    return () => {
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', leave)
+    }
+  }, [event])
+  return access
+}
+
+function useSummaryAccess(api: WindowProps['api'], scope: {eventId: string} | undefined,
+  allowed: (row: RegistrationWindowSummary) => boolean, denied: () => void) {
   const monitor = useRef<AbortController | null>(null)
   const interaction = useRef<AbortController | null>(null)
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -33,27 +69,30 @@ export function useOfficeAccess(api: WindowProps['api'], table: OfficeTable | un
     monitor.current = null
   }
 
+  function rejectAccess() {
+    cancel()
+    denied()
+  }
   async function check(apply?: () => void) {
-    if (!table || document.hidden) return
+    if (!scope || document.hidden) return
     const request = new AbortController()
     if (apply) interaction.current = request
     else monitor.current = request
     const timeout = setTimeout(() => {
-      if (!request.signal.aborted) denied()
+      if (!request.signal.aborted) rejectAccess()
     }, 5000)
     request.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
     try {
       const { rows } = await api.query({}, request.signal)
       if (request.signal.aborted) return
-      const matched = rows.filter(row => row.eventId === table.eventId)
-      if (document.hidden || Date.parse(table.until) <= Date.now() || matched.length !== 1 ||
-          !stillReadable(matched[0], table, binding)) {
-        denied()
+      const matched = rows.filter(row => row.eventId === scope.eventId)
+      if (document.hidden || matched.length !== 1 || !allowed(matched[0])) {
+        rejectAccess()
         return
       }
       apply?.()
     } catch {
-      if (!request.signal.aborted) denied()
+      if (!request.signal.aborted) rejectAccess()
     } finally {
       clearTimeout(timeout)
       if (monitor.current === request) monitor.current = null
@@ -65,13 +104,13 @@ export function useOfficeAccess(api: WindowProps['api'], table: OfficeTable | un
     if (!monitor.current) void check()
   })
   useEffect(() => {
-    if (!table) return
+    if (!scope) return
     const timer = setInterval(poll, 5000)
     return () => {
       clearInterval(timer)
       cancel()
     }
-  }, [table, api, binding.authorityId, binding.assignmentId])
+  }, [scope, api])
 
   function verify(apply: () => void, delay = 0) {
     cancelInteraction()

@@ -343,7 +343,7 @@ it('shows the new independent choice while preserving older requests for contact
   api.desk.mockResolvedValueOnce({rows:[{...row, mode:'live', answers}], total:1})
   await click(/管理名單/)
   fireEvent.click(await screen.findByText(/查看回答/))
-  expect(screen.getByText('自行購票或有特殊情況')).toBeVisible()
+  expect(await screen.findByText('自行購票或有特殊情況')).toBeVisible()
   expect(screen.getByText('有特殊情況，希望另行聯絡')).toBeVisible()
   expect(screen.getByText('請辦公室協助訂票')).toBeVisible()
 })
@@ -526,4 +526,95 @@ it('aborts a stalled permission check and clears the previous page', async () =>
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('requires current authority before rendering answers on the basic fallback desk', async () => {
+  const api = await setup(['logistics'], true)
+  api.challenge.mockRejectedValueOnce({status:404})
+  await screen.findByText(/無法確認資料或權限/)
+  await click('重新查詢基本審核名單')
+  await screen.findByText(row.name)
+  expect(screen.queryByText('回答')).toBeNull()
+  await click(/查看回答/)
+  expect(await screen.findByText('回答')).toBeVisible()
+  await click(/收起回答/)
+  api.query.mockResolvedValueOnce({rows:[{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId:crypto.randomUUID()}]})
+  await click(/查看回答/)
+  await screen.findByText(/無法確認本場最新權限/)
+  expect(screen.queryByText('回答')).toBeNull()
+  expect(screen.queryByText(row.name)).toBeNull()
+  expect(api.challenge).toHaveBeenCalledTimes(1)
+})
+
+it.each(['basic','stay','trial'])('removes an idle %s desk after revocation', async view => {
+  vi.useFakeTimers({toFake:['setInterval','clearInterval']})
+  try {
+    const api = await setup(['logistics'], true, {...event,officeTables:false,stayLocked:false})
+    const stayDesk = vi.fn().mockResolvedValue({locked:false,total:1,rows:[{...row,
+      choice:'family',revision:crypto.randomUUID(),people:1,name:'合成住宿'}]})
+    Object.assign(api,{stayDesk})
+    await screen.findByText(row.name)
+    if(view==='stay') {
+      await click('同房需求')
+      await screen.findByText('合成住宿')
+    } else if(view==='trial') {
+      await click('試報名單')
+      await screen.findByText('試報共 1 筆')
+    } else {
+      await click('核准')
+      await screen.findByText(/核准合成資料/)
+    }
+    api.query.mockResolvedValueOnce({rows:[]})
+    await act(async()=>{ await vi.advanceTimersByTimeAsync(5000) })
+    expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
+    expect(document.body.textContent).not.toMatch(/合成資料|合成住宿/)
+    expect(api.desk).toHaveBeenCalledTimes(view==='trial'?2:1)
+    expect(stayDesk).toHaveBeenCalledTimes(view==='stay'?1:0)
+    expect(api.challenge).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('discards basic rows and aborts a pending answer check on page hide', async () => {
+  const api = await setup(['logistics'], true, {...event,officeTables:false})
+  await screen.findByText(row.name)
+  let finish!: (value: unknown) => void
+  api.query.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await click(/查看回答/)
+  fireEvent(window,new Event('pagehide'))
+  expect(api.query.mock.calls.at(-1)?.[1].aborted).toBe(true)
+  await act(async()=>finish({rows:[{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId}]}))
+  expect(screen.queryByText(row.name)).toBeNull()
+  expect(screen.queryByText('回答')).toBeNull()
+})
+
+
+it('leaves the whole desk if the manager list loses its global authority', async () => {
+  const api = await setup([],false,{...event,globalAdmin:true,annual:true,authorityId:officeAuthority,officeTables:false})
+  const managers = vi.fn().mockResolvedValue({revision:crypto.randomUUID(),managerIds:[users[0].id]})
+  Object.assign(api,{managers})
+  Object.assign(vi.mocked(useAuth)().api,{getUser:vi.fn().mockResolvedValue({...users[0],roles:['admin']})})
+  await click('活動設定 · 管理員')
+  await click('移除')
+  await screen.findByText(/確定移除.*one@example.org/)
+  api.query.mockResolvedValueOnce({rows:[{...event,eventAdmin:true,assignmentId,authorityId:officeAuthority}]})
+  await click('取消')
+  await screen.findByText(/無法確認本場最新權限/)
+  expect(document.body.textContent).not.toContain(users[0].email)
+  expect(screen.queryByText(row.name)).toBeNull()
+  expect(managers).toHaveBeenCalledTimes(1)
+})
+
+it('does not reuse cached rows after leaving the room list', async () => {
+  const api = await setup(['logistics'],true,{...event,officeTables:false,stayLocked:false})
+  Object.assign(api,{stayDesk:vi.fn().mockResolvedValue({locked:false,total:0,rows:[]})})
+  await screen.findByText(row.name)
+  await click('同房需求')
+  await screen.findByText(/可調整同房/)
+  api.desk.mockRejectedValueOnce({status:403})
+  await click('正式名單')
+  await screen.findByText(/無法核對名單/)
+  expect(screen.queryByText(row.name)).toBeNull()
+  expect(api.desk).toHaveBeenCalledTimes(2)
 })

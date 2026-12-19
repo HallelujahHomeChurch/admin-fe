@@ -5,13 +5,14 @@ import type { AdminUserSummary } from '../../lib/api'
 import { useAuth } from '../../auth/auth-context'
 import { AdminSectionCard } from '../../components/patterns'
 import type { WindowProps } from './RegistrationWindows'
+import { useDeskAccess } from './useOfficeAccess'
 import { registrationId } from './registration-receipts'
 
 function identify(user: AdminUserSummary) {
   return [user.last_name, user.first_name].join('') + ' ' + (user.nickname ?? '') + ' · ' + user.email
 }
 
-export function WindowManagers({ api, event }: { api: WindowProps['api']; event: RegistrationWindowSummary }) {
+export function WindowManagers({ api, event, discard }: { discard: (hidden: boolean) => void; api: WindowProps['api']; event: RegistrationWindowSummary }) {
   const { api: account } = useAuth()
   const [open, toggle] = useState(false)
   const [data, setData] = useState<RegistrationManagers>()
@@ -23,13 +24,14 @@ export function WindowManagers({ api, event }: { api: WindowProps['api']; event:
   const [busy, working] = useState(false)
   const active = useRef<AbortController | null>(null)
   const { eventId, eventVersion, authorityId } = event
+  const access = useDeskAccess(api, open || busy ? event : undefined, discard)
   useEffect(() => () => active.current?.abort(), [])
   function close() {
     active.current?.abort()
     toggle(false); setData(undefined); show([]); search(''); choose(undefined); setDirectory([]); notify(''); working(false)
   }
   async function run(action:'list'|'search'|'update') {
-    if (busy || !authorityId) return
+    if (busy || !authorityId || document.hidden) return
     const controller = new AbortController()
     active.current = controller
     const {signal} = controller
@@ -66,7 +68,7 @@ export function WindowManagers({ api, event }: { api: WindowProps['api']; event:
         <p>確定{confirm.action==='add'?'加入':'移除'} {confirm.label}？</p>
         <p>{confirm.action==='add'?'可審核、移交、查驗及下載全場護照、聯絡資料與特殊需求，並辦理訂票交辦。':'立即停止這筆單場權限，保留全域角色與其他場次的權限。'}</p>
         <Button isDisabled={busy} onPress={()=>run('update')}>確認{confirm.action==='add'?'加入':'移除'}</Button>
-        <Button isDisabled={busy} variant="secondary" onPress={()=>choose(undefined)}>取消</Button>
+        <Button isDisabled={busy} variant="secondary" onPress={()=>access.verify(()=>choose(undefined))}>取消</Button>
       </> : <>
         {data.managerIds.map(id=>{
           const user=directory.find(u=>u.id===id)

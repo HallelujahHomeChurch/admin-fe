@@ -27,8 +27,9 @@ export type OfficeApi = {
 }
 const size = 20
 
-export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding,openRoster, onDecided, fallback }: Scope & {
+export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding,openRoster, onDecided, onRevoked, fallback }: Scope & {
   binding:OfficeAuthority & {authorityId:string}
+  onRevoked: () => void
   openRoster?: boolean
   fallback: React.ReactNode; onDecided:()=>void
   api: OfficeApi & WindowProps['api']; grants: WindowProps['grants']
@@ -54,7 +55,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
   const download = grants.documents && grants.export && api.officeDownload
   const access = useOfficeAccess(api, table, binding, () => {
     clear()
-    tell('無法確認本場最新權限，已隱藏名單。請返回排程重新查詢。')
+    onRevoked()
   })
   function reveal(apply: () => void) {
     if (current.current) return

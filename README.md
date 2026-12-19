@@ -588,8 +588,10 @@ page number is retained for recovery after a rate limit. The server must bind
 sensitive operations to an approved event and version. Until then, the office
 tables are unavailable. The Admin host routes require their own Gateway release.
 
-While a protected table is visible, the console rechecks the event summary
-every five seconds and before revealing cached rows, details or special needs.
+While a protected table, basic or trial review, room list or manager directory
+is visible, the console rechecks the event summary every five seconds. Cached
+rows, answers and special needs require a fresh check before expansion.
+Switching back from rooms requests a fresh list.
 This check does not request another sensitive proof. An authority change,
 an unavailable summary or a five-second timeout clears the view and aborts
 pending operations. Search input is debounced locally and never sent as part
