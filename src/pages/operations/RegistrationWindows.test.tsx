@@ -70,6 +70,9 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
 })
 it('preserves the immutable event and requires a fresh preview after pausing', async () => {
   const api = await setup()
+  const link = await screen.findByRole('link', {name:'單場同工入口'})
+  expect(link).toHaveAttribute('href', expect.stringContaining('/registrations#desk-' + event.eventId))
+  expect(link).toHaveAttribute('rel','noreferrer')
   await click('更改排程與人員')
   expect(await screen.findByLabelText('活動結束時間')).toBeDisabled()
   await click('預覽排程')

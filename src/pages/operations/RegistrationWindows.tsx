@@ -1,3 +1,4 @@
+import { readRuntimeConfig } from '../../auth/runtime-config'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
 import type { RegistrationWindow, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
@@ -17,6 +18,7 @@ export type WindowProps = {
 
 export function RegistrationWindows(props: WindowProps) {
   const { api, back } = props
+  const { accountSiteUrl } = readRuntimeConfig()
   const [list, load] = useState<Summary[]>()
   const [target, edit] = useState<Summary>()
   const [creating, create] = useState(false)
@@ -55,6 +57,7 @@ export function RegistrationWindows(props: WindowProps) {
         {list.map(item => <AdminSectionCard key={item.eventId} title={item.title}
           description={phaseLabel[item.phase] + ' · ' + taipei(item.opensAt) + ' 至 ' + taipei(item.closesAt)}>
           <div className="toolbar-actions">
+            <a className="underline" rel="noreferrer" href={accountSiteUrl + '/registrations#desk-' + item.eventId}>單場同工入口</a>
             <Button onPress={() => edit(item)}>更改排程與人員</Button>
             <Button onPress={() => select(item)}>管理名單（正式 {item.liveCount}、試報 {item.trialCount}）</Button>
           </div>
