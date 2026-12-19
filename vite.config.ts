@@ -1,11 +1,13 @@
+/// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite'
-import { configDefaults, defineConfig } from 'vitest/config'
+import { defineConfig } from 'vite'
+import { configDefaults } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 const buildSourceMaps = process.env.SENTRY_BUILD_SOURCEMAPS === 'true'
 
 // https://vite.dev/config/
-export default defineConfig(() => ({
+export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
@@ -42,4 +44,4 @@ export default defineConfig(() => ({
       },
     ],
   },
-}))
+})
