@@ -1,3 +1,4 @@
+import { useTransferCount } from '../features/secure-transfer/poll'
 import { resourceListPath, resourceWorkspaceEntry } from '../pages/operations/resource-routes'
 import { rosterLabels } from '../pages/operations/booking-roster-labels'
 import { emailCorrectionMessages } from '../features/email-correction/messages'
@@ -23,6 +24,7 @@ const navGroups = [
     { to: '/content/recordings', label: 'memberVideos', icon: PlaySquare, capability: routeCapabilities['/content/recordings'] },
   ] },
   { label: 'messaging', collapsible: true, items: [
+    { to: '/secure', label: 'secureTransfer', icon: ShieldCheck, capability: routeCapabilities['/secure'] },
     { to: '/campaigns', label: 'newsletters', icon: Mail, capability: routeCapabilities['/campaigns'] },
     { to: '/campaign-schedules', label: 'schedules', icon: CalendarClock, capability: routeCapabilities['/campaign-schedules'] },
   ] },
@@ -47,6 +49,7 @@ const navGroups = [
 
 export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donationSandboxEnabled === true, children}: {donationSandboxEnabled?: boolean; children?: ReactNode}) {
 	const { status, isBootstrapping, authorizationStatus, profile, operationsAccess, logout, logoutError } = useAuth()
+  const count = useTransferCount()
   const { locale, messages } = useLocale()
   const location = useLocation()
   const verifiedProfile = status === 'authenticated' && !isBootstrapping ? profile : null
@@ -64,7 +67,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
           <strong>{messages.brand}</strong>
         </a>
 
-        <Navigation donationSandboxEnabled={donationSandboxEnabled} />
+        <Navigation count={count} donationSandboxEnabled={donationSandboxEnabled} />
         <SidebarFooter />
       </aside>
 
@@ -88,7 +91,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
           >
             {(close) => (
               <div className="mobile-navigation-body">
-                <Navigation className="mobile-navigation-links" donationSandboxEnabled={donationSandboxEnabled} label={messages.adminNavigation} onNavigate={close} />
+                <Navigation count={count} className="mobile-navigation-links" donationSandboxEnabled={donationSandboxEnabled} label={messages.adminNavigation} onNavigate={close} />
                 <SidebarFooter className="mobile-navigation-footer" />
               </div>
             )}
@@ -204,7 +207,7 @@ function HeaderSearch() {
   )
 }
 
-function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', onNavigate }: { className?: string; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
+function Navigation({ count, className = '', donationSandboxEnabled, label = 'Admin', onNavigate }: { count?: number; className?: string; donationSandboxEnabled: boolean; label?: string; onNavigate?: () => void }) {
   const { api, operationsAccess, profile, navigation, status, authorizationStatus } = useAuth()
   const [correctionEnabled, setCorrectionEnabled] = useState(false)
   const correctionEligible = status === 'authenticated' && authorizationStatus === 'available' && canReviewEmailCorrection(profile)
@@ -225,6 +228,7 @@ function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', o
     .map((group) => ({
       ...group,
       items: group.items.filter(item => {
+        if (item.to === '/secure') return status === 'authenticated' && authorizationStatus === 'available' && hasCapability(profile, item.capability)
         if (item.to === resourceListPath) return Boolean(workspaceEntry)
         if (item.to === '/data-requests') {
           return correctionEnabled && correctionEligible && (!navigation || navigation.sources.account?.ids.includes(item.to))
@@ -244,7 +248,7 @@ function Navigation({ className = '', donationSandboxEnabled, label = 'Admin', o
         const Icon = item.icon
         const content = <>
           <Icon size={18} aria-hidden="true" />
-          <span>{item.to === '/data-requests' ? emailCorrectionMessages[locale].adminTitle : messages[item.label]}</span>
+          <span>{item.to === '/data-requests' ? emailCorrectionMessages[locale].adminTitle : messages[item.label]}{item.to === '/secure' && count ? ' (' + count + ')' : ''}</span>
         </>
         return item.to === '/content/recordings' ? (
           <Link key={item.to} to={item.to} className={mediaWorkspaceActive ? 'active' : undefined}

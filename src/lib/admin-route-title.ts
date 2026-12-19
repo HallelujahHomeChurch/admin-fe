@@ -16,6 +16,7 @@ export type MobileEditorTitleKey =
   | 'rolesPermissions'
   | 'servicePrincipals'
   | 'lineHarness'
+  | 'secureTransfer'
   | 'registrations'
   | 'meetings'
   | 'resources'
@@ -26,6 +27,7 @@ export function isMediaWorkspacePath(pathname: string): boolean {
 }
 
 export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | null {
+  if (pathname === '/secure') return 'secureTransfer'
   if (pathname === '/operations/registrations') return 'registrations'
   if (pathname === '/campaigns/new') return 'createNewsletter'
   if (/^\/campaigns\/[^/]+$/.test(pathname)) return 'newsletters'

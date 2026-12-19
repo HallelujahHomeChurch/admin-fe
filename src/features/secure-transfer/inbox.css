@@ -22,3 +22,7 @@
   .transfer-inbox li { grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:16px; }
   .transfer-inbox li > div { grid-area:1 / 2 / 4 / 3; }
 }
+.transfer-device { display:flex; gap:12px; flex-wrap:wrap; align-items:center; padding-block:12px; }
+.transfer-device span { margin-inline-end:auto; color:var(--hhc-text-muted); }
+.transfer-message { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; user-select:text; }
+.transfer-input { display:block; max-width:100%; border:1px solid var(--admin-border); padding:12px; background:transparent; color:inherit; font-size:1rem; border-radius:8px; margin-block:8px; }

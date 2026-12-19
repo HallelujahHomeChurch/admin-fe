@@ -1,5 +1,8 @@
 {
   "compilerOptions": {
+    "paths": {
+      "@hallelujahhomechurch/operations-client/secure-transfer": ["./node_modules/@hallelujahhomechurch/operations-client/dist/secure-transfer/index", "./src/features/secure-transfer/disabled"]
+    },
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
