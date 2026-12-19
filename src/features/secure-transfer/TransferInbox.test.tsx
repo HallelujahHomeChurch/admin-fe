@@ -45,3 +45,13 @@ it('removes expired rows without requiring another response', () => {
   expect(screen.queryByText('測試乙')).toBeNull()
   expect(screen.getByText('測試甲')).toBeInTheDocument()
 })
+
+it('drops expired entries immediately when reconnecting after an idle interval', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+  const view = render(<TransferInbox rows={[]} connected={false} onClaim={vi.fn()}/>)
+  act(() => { vi.advanceTimersByTime(61000) })
+  view.rerender(<TransferInbox rows={rows} connected onClaim={vi.fn()}/>)
+  expect(screen.queryByText('測試乙')).toBeNull()
+  expect(screen.getByText('測試甲')).toBeInTheDocument()
+})
