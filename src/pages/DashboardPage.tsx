@@ -21,6 +21,7 @@ const countCards = {
 type CountKey = keyof typeof countCards
 
 const shortcuts = [
+  { to: '/secure', label: 'secureTransfer', icon: ShieldCheck },
   { to: '/content/recordings', label: 'memberVideos', icon: PlaySquare },
   { to: '/operations/registrations', label: 'registrations', icon: ClipboardList },
   { to: '/operations/meetings', label: 'meetings', icon: CalendarDays },

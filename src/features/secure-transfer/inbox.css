@@ -1,0 +1,61 @@
+.transfer-actions { display:flex; gap:12px; justify-content:flex-end; margin-top:20px; }
+.transfer-empty { padding:24px; text-align:center; color:var(--hhc-text-muted); }
+.transfer-inbox { list-style:none; padding:0; margin:0; }
+.transfer-inbox li {
+  display:grid;
+  grid-template-columns:minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.5fr) auto;
+  align-items:center;
+  gap:12px;
+  padding:16px 20px;
+  border-top:1px solid var(--admin-border);
+}
+.transfer-inbox strong { overflow-wrap:anywhere; }
+.transfer-inbox svg { margin-inline-start:8px; display:inline; vertical-align:middle; }
+.transfer-inbox span { color:var(--hhc-text-muted); font-size:0.875rem; }
+.transfer-inbox time, .transfer-inbox b {
+  color:var(--hhc-text);
+  font-variant-numeric:tabular-nums;
+  font-family:var(--admin-font-mono);
+}
+.transfer-inbox b[data-urgent="true"] { color:var(--hhc-danger); }
+@media(max-width:760px) {
+  .transfer-inbox li { grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:16px; }
+  .transfer-inbox li > div { grid-area:1 / 2 / 4 / 3; }
+}
+.transfer-device { display:flex; gap:12px; flex-wrap:wrap; align-items:center; padding-block:12px; }
+.transfer-device span { margin-inline-end:auto; color:var(--hhc-text-muted); }
+.transfer-message { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; user-select:text; }
+.transfer-input { display:block; max-width:100%; border:1px solid var(--admin-border); padding:12px; background:transparent; color:inherit; font-size:1rem; border-radius:8px; margin-block:8px; }
+.transfer-announcement {
+  position:absolute;
+  inline-size:1px;
+  block-size:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+.transfer-inbox { min-block-size:5rem; }
+.transfer-arrival {
+  display:inline-block;
+  margin-inline-start:0.5rem;
+  inline-size:3.5rem;
+  block-size:1.375rem;
+  line-height:1.375rem;
+  text-align:center;
+  vertical-align:middle;
+  border-radius:1rem;
+  white-space:nowrap;
+  color:var(--hhc-text);
+  font-size:0.75rem;
+  font-weight:600;
+  background:color-mix(in srgb, currentColor 10%, transparent);
+}
+/* Retain dimensions after the marker fades, even when the label wraps. */
+.transfer-arrival:empty { visibility:hidden; }
+.transfer-inbox li:has(.transfer-arrival:not(:empty)) {
+  box-shadow:inset 3px 0 0 var(--hhc-primary, #197764);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .transfer-arrival { animation: transfer-fade-in 180ms ease-out; }
+  @keyframes transfer-fade-in { from { opacity:0; } to { opacity:1; } }
+}

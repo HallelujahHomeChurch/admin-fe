@@ -41,6 +41,7 @@ const PageEditorPage = lazy(() => import('./pages/pages/PageEditorPage').then((m
 const LegalPublicationPage = lazy(() => import('./pages/pages/LegalPublicationPage').then(module => ({default:module.LegalPublicationPage})))
 const PageListPage = lazy(() => import('./pages/pages/PageListPage').then((module) => ({ default: module.PageListPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
+const SecurePage = lazy(() => import('./features/secure-transfer/SecurePage'))
 const RegistrationsPage = lazy(() => import('./pages/operations/RegistrationsPage').then(module => ({ default: module.RegistrationsPage })))
 const MeetingListPage = lazy(() => import('./pages/operations/MeetingListPage').then((module) => ({ default: module.MeetingListPage })))
 const MeetingEditorPage = lazy(() => import('./pages/operations/MeetingEditorPage').then((module) => ({ default: module.MeetingEditorPage })))
@@ -132,6 +133,9 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/memberships/organization-units/:orgUnitId/members/new" element={<Deferred><MembershipCreatePage /></Deferred>} />
                 <Route path="/memberships/organization-units/:orgUnitId" element={<Deferred><OrgUnitDetailPage /></Deferred>} />
                 <Route path="/memberships/:memberId" element={<Deferred><MembershipDetailPage /></Deferred>} />
+              </Route>
+              <Route element={<RequireCapability capability={routeCapabilities['/secure']} />}>
+                <Route path="/secure" element={<Deferred><SecurePage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/operations/registrations']} />}>
                 <Route path="/operations/registrations" element={<Deferred><RegistrationsPage /></Deferred>} />

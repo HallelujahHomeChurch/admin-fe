@@ -545,3 +545,23 @@ Review the live and trial lists separately. Reset clears all trial pages and
 rotates the event version. An uncertain result requires a fresh read before
 another action. The annual template contains no tester or manager assignments.
 Deploy Operations and its authenticated Gateway routes before this consumer.
+
+## Secure transfer draft
+
+`VITE_SECURE_TRANSFER_ENABLED` defaults to off. Production reads the repository variable `SECURE_TRANSFER_ENABLED` during build. The /secure route and sidebar
+require an active, verified profile with the explicit
+`operations:secure-transfer:receive` grant. Staff who only have wildcard
+permissions cannot receive messages. Use a personal browser with IndexedDB
+and Web Crypto support. Register, approve and claim with a fresh authenticator
+code each time. Revocation prevents future pickup. Clearing site storage
+removes this browser's private key. Revoke obsolete devices from another
+signed-in browser and register a new key. It cannot open earlier deliveries.
+
+Use the published Operations SDK and Account client pinned to 1.1.80. Never use a local package link for a release.
+
+The visible inbox polls every 15 seconds and the sidebar requests the count
+every 60 seconds. Both require fresh device proof. Before submitting a code,
+switching apps preserves only the action and IDs. Returning rechecks the
+device and any selected message before showing an empty code field.
+Device state refreshes on entry, foreground,
+reconnect, after actions and after errors. Both loops pause in the background.
