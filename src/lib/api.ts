@@ -23,6 +23,7 @@ export type ServiceCredentialPage = { credentials: ServiceCredential[]; page: nu
 const refreshCoordinator = createRefreshCoordinator()
 
 export type Profile = {
+  annualDesk?: boolean
   is_active?: boolean
   is_email_verified?: boolean
   id: string

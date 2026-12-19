@@ -16,7 +16,7 @@ function preset(): Schedule {
   return {
     eventId: crypto.randomUUID(), title: '2027 馬來西亞宣教年會',
     opensAt: '2026-12-20T12:00:00+08:00', closesAt: '2027-01-01T00:00:00+08:00',
-    endsAt: '2027-04-09T00:00:00+08:00', paused: false, testerIds: [], managerIds: [],
+    endsAt: '2027-04-09T00:00:00+08:00', paused: true, testerIds: [], managerIds: [],
     draft: annual as Schedule['draft'],
   }
 }
@@ -62,7 +62,7 @@ export function WindowEditor({ api, client, events, initial, done }: WindowProps
         signal.throwIfAborted()
         if (program.eventVersion !== source.eventVersion || !registrationId(program.revision) || !program.draft) throw Error()
         update({ draft: program.draft, title: program.draft.settings.Layout?.find(row => row.Kind === 'heading')?.Text ?? '',
-          opensAt: '', closesAt: '', endsAt: '' })
+          opensAt: '', closesAt: '', endsAt: '', paused: program.draft.form?.ID === annual.form.ID })
       } else if (!preview) {
         const result = await api.preview(form, signal)
         signal.throwIfAborted()
@@ -98,6 +98,7 @@ export function WindowEditor({ api, client, events, initial, done }: WindowProps
       ? '請依序填寫開放、截止及活動結束時間。'
       : [...form.managerIds, ...form.testerIds].some(id => !names[id]) ? '請先核對所有帳號。無法辨識時請確認會員目錄權限。' : ''
   const current = preview?.window ?? form
+  const pausedOnCreate = !initial && form.draft.form?.ID === annual.form.ID
   return <AdminEditorPageLayout className="registration-roster" title={preview ? '核對排程' : initial ? '更改排程與人員' : '建立排程'}
     actions={<Button isDisabled={busy} onPress={() => confirmDiscard(() => done())}>返回排程</Button>}>
     {dialog}
@@ -121,13 +122,16 @@ export function WindowEditor({ api, client, events, initial, done }: WindowProps
               onChange={e => update({ [key]: e.target.value && e.target.value + ':00+08:00' })} />
           </label>)}
         </div>
-        <label><input type="checkbox" disabled={initial?.paused} checked={form.paused} onChange={e => update({ paused: e.target.checked })} /> 暫停收件{initial?.paused && '（請到名單頁恢復原排程）'}</label>
+        <label><input type="checkbox" disabled={pausedOnCreate || initial?.paused} checked={form.paused} onChange={e => update({ paused: e.target.checked })} /> 暫停收件{initial?.paused && '（請到名單頁恢復原排程）'}</label>
+        {pausedOnCreate && <p>年會建立後先暫停收件。確認活動版本後，請到名單頁選擇「恢復原排程」。</p>}
       </AdminSectionCard>}
+      {current.draft.form?.ID === annual.form.ID && !!Date.parse(current.endsAt) &&
+        <p>活動結束後保留 30 天，預計於台灣時間 {taipei(new Date(Date.parse(current.endsAt)+30*86400000).toISOString())} 清理。離線檔需自行刪除。</p>}
       {(['testerIds', 'managerIds'] as const).map(key => <WindowPeople key={key} names={names} ids={current[key]}
-        title={key === 'testerIds' ? '試報會員' : '單場管理員'}
-        description={key === 'testerIds' ? '限有效會員。開放前可試填，正式報名須重新送出。' : '限有效會員。可在會員站查看及審查本場名單、重置試報。'}
+        title={key === 'testerIds' ? '試報會員' : '一般審核人員'}
+        description={key === 'testerIds' ? '限有效會員。開放前可試填，正式報名須重新送出。' : '保留既有一般審核範圍。完整名冊權限請由全域管理員到本場名單的「活動設定 · 管理員」指派。'}
         change={preview ? undefined : (ids, user) => { if (user) remember(user); update({ [key]: ids }) }} />)}
-      <details open={!!preview}><summary>查看表單與活動內容</summary><ProgramDetails draft={current.draft} /></details>
+      <details open={!!preview}><summary>查看表單與活動內容</summary><ProgramDetails draft={current.draft} annualFlightId={current.draft.form?.ID === annual.form.ID ? annual.form.Pages[0].Questions[3].ID : undefined} /></details>
       {issue && <p role="status">{issue}</p>}
       <div className="toolbar-actions">
         {preview && <Button onPress={() => setPreview(undefined)}>返回修改</Button>}

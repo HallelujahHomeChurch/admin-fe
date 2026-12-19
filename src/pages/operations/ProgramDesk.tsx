@@ -14,7 +14,7 @@ import type { EditorMemory } from './RegistrationsPage'
 type Props = { editor: EditorMemory; client: Client; scope: Scope; editable: boolean; back: () => void }
 const audiences = ['未設定', '限會員', '開放訪客', '限已驗證訪客']
 
-export function ProgramDetails({ draft }: { draft: Draft }) {
+export function ProgramDetails({ draft, annualFlightId }: { draft: Draft; annualFlightId?: string }) {
   const s = draft.settings
   const questions = draft.form?.Pages.flatMap(p => p.Questions) ?? []
   function related(id?: string, option?: string) {
@@ -32,7 +32,9 @@ export function ProgramDetails({ draft }: { draft: Draft }) {
       <ol>{p.Questions.map(q => <li key={q.ID}>
         {q.Label} · {kinds[q.Kind]} {q.Required ? '必填' : '選填'} {q.Individual ? '逐人' : '整筆'}
         {q.Field && fields[q.Field as keyof typeof fields]}
-        {!!q.Options?.length && <p>選項為 {q.Options.map(o => o.Label).join('、')}</p>}
+        {annualFlightId && annualFlightId === q.ID
+          ? <p>機票預設「請辦公室協助訂票」，也可選「自行購票或有特殊情況」。</p>
+          : !!q.Options?.length && <p>選項為 {q.Options.map(o => o.Label).join('、')}</p>}
         {q.When?.map(c => {
           const parent = questions.find(item => item.ID === c.Parent)
           return <p key={c.Parent}>須符合「{parent?.Label}」選擇「{parent?.Options?.find(o => o.ID === c.Option)?.Label}」</p>

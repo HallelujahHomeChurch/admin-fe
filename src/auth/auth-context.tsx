@@ -174,6 +174,18 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     catch { return { status: 'unavailable' } }
   }, [config.mockApi, operationsClient])
 
+  const loadProfile = useCallback(async (): Promise<Profile> => {
+    const profile = await api.me()
+    if (!('windows' in operationsApi) || !operationsApi.windows || profile.permissions?.includes('operations:registrations:manage')) return profile
+    try {
+      const result = await operationsApi.windows.query({}, AbortSignal.timeout(5000))
+      if (result.globalAdmin || result.rows.some(row => row.authorityId && (row.globalAdmin || (row.eventAdmin && row.assignmentId)))) {
+        return {...profile, annualDesk:true}
+      }
+    } catch { /* Unrelated console permissions remain available. */ }
+    return profile
+  }, [api, operationsApi])
+
   const hydrate = useCallback((snapshot: AccountAuthState = authRuntime.getSnapshot()) => {
     if (snapshot.status === 'anonymous') {
       revisionRef.current += 1
@@ -212,7 +224,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
         if (!token) throw new AccountSessionError(401, 'ACCESS_TOKEN_REQUIRED')
         tokenRef.current = token
         const commitNavigation = presentation.capture(snapshot.session.user.id)
-        const profile = await api.me()
+        const profile = await loadProfile()
         if (revision !== revisionRef.current) return
         if (profile.id !== snapshot.session.user.id) { authRuntime.clear(); return }
         commitNavigation('account', accountNavigation(profile))
@@ -236,7 +248,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     })().finally(() => { if (hydrationRef.current === pending) hydrationRef.current = null })
     hydrationRef.current = pending
     return pending
-  }, [api, authRuntime, commitState, loadOperationsAccess, patchState, presentation])
+  }, [authRuntime, commitState, loadOperationsAccess, loadProfile, patchState, presentation])
 
   const bootstrapMock = useCallback(async () => {
     const token = await api.issueAccessToken()
@@ -316,13 +328,13 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
 
   const refreshProfile = useCallback(async () => {
     const revision = revisionRef.current
-    const profile = await api.me()
+    const profile = await loadProfile()
     if (revision !== revisionRef.current) return profile
     presentation.identify(profile.id)
     presentation.capture(profile.id)('account', accountNavigation(profile))
     patchState({ status: 'authenticated', profile, authError: null })
     return profile
-  }, [api, patchState, presentation])
+  }, [loadProfile, patchState, presentation])
 
   const retrySession = useCallback(async () => {
     if (config.mockApi) return bootstrapMock()

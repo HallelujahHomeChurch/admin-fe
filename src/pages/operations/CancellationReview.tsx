@@ -1,5 +1,5 @@
+import { registrationFailureStatus } from './registration-receipts'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
-import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import type { OperationsApi } from '../../lib/operations-api'
@@ -147,7 +147,7 @@ function Queue({ admission, event, client, back, invalidate, page, go }: Props &
       setDone('已' + action + '，共 ' + request.people + ' 人。')
     } catch (reason) {
       if (signal.aborted) return
-      if (reason instanceof OperationsApiError && [401, 403, 409, 410].includes(reason.status) && invalidate(reason)) return
+      if ([401, 403, 409, 410].includes(registrationFailureStatus(reason)) && invalidate(reason)) return
       unknown()
     } finally {
       window.clearTimeout(timeout)

@@ -545,3 +545,15 @@ Review the live and trial lists separately. Reset clears all trial pages and
 rotates the event version. An uncertain result requires a fresh read before
 another action. The annual template contains no tester or manager assignments.
 Deploy Operations and its authenticated Gateway routes before this consumer.
+
+Assigned staff open 活動報名 in the admin console. A single assignment opens
+the live desk directly. With logistics access, the first visit loads the
+searchable roster for an eligible nonempty live event. Search and sorting
+only affect the display. 完整 Excel requires document and export access
+in addition to logistics and covers the whole authorized event. Trial mode
+does not offer these office actions. Hidden pages discard the protected table.
+
+Use the Account office challenge handler that accepts the authenticated
+session and the scoped action without an extra code before deploying this
+client. Views, downloads, document inspection and confirmation still require
+separate proofs. Family verification and the isolated pilot remain separate.

@@ -1,6 +1,6 @@
+import { registrationFailureStatus } from './registration-receipts'
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
-import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
@@ -46,7 +46,7 @@ export function RegistrationsPage() {
   if (!profile || status !== 'authenticated' || authorizationStatus !== 'available' || !hasCapability(profile, permission))
     return <p role="alert">請重新確認報名管理權限。</p>
   if (!('registrations' in operationsApi)) return <p role="alert">此環境未啟用報名管理。</p>
-  return <RegistrationSession key={JSON.stringify([profile.id, profile.permissions?.toSorted(), profile.roles?.toSorted()])}
+  return <RegistrationSession key={JSON.stringify([profile.id, profile.annualDesk, profile.permissions?.toSorted(), profile.roles?.toSorted()])}
     id={profile.id} refresh={refreshProfile} client={operationsApi.registrations} />
 }
 
@@ -77,12 +77,13 @@ function RegistrationSession(props: Session) {
     }
   }, [])
   if (hidden) return null
-  return <Workspace {...props} retries={retries} editor={editor} key={page + '-' + revision} page={page}
+  return <Workspace {...props} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
     reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} />
 }
 
-function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
+function Workspace({ initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
+  initialVisit: boolean
   retries: HandoffAttempts
   editor: EditorMemory
   draft?: NewEventDraft
@@ -91,10 +92,11 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   go: (page: number) => void
   reload: () => void
 }) {
-  const { api, operationsApi } = useAuth()
+  const { api, operationsApi,profile } = useAuth()
   const windows = 'windows' in operationsApi && operationsApi.windows
   const [assigned, setAssigned] = useState(false)
   const [scheduling, schedule] = useState(false)
+  const direct = initialVisit && !!profile?.roles?.includes('admin') && !!windows && !draft
   const [reviewing, review] = useState(false)
   const [grants, setGrants] = useState(registrationGrants([]))
   const [data, setData] = useState<Events>()
@@ -104,7 +106,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   const [creating, setCreating] = useState(!!draft)
   const [session] = useState(() => crypto.randomUUID())
   const invalidate = useCallback((reason: unknown) => {
-    const status = reason instanceof OperationsApiError ? reason.status : 0
+    const status = registrationFailureStatus(reason)
     if (status === 401 || status === 403) setError('身分或權限已變更，請重新確認報名管理權限。')
     else if (status === 409 || status === 410) setError('活動已更新或封存，請重新載入後核對。')
     else if (status === 503 || status === 404) setError('報名服務尚未啟用或暫時無法使用。')
@@ -125,7 +127,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       const permissions = current.permissions ?? []
       const grants = registrationGrants(permissions)
       if (!permissions.includes(permission)) {
-        if (!permissions.includes('operations:registrations:assigned')) throw Error()
+        if (!hasCapability(current, permission)) throw Error()
         setGrants({...grants,
           logistics: permissions.includes('operations:registrations:logistics'),
           documents: permissions.includes('operations:registrations:documents'),
@@ -135,6 +137,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
         return
       }
       setGrants(grants)
+      if (direct) { schedule(true); return }
       const result = await client.queryRegistrationEvents({ page, pageSize }, signal)
       if (signal.aborted) return
       const pending = editor.current
@@ -158,12 +161,13 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       if (!signal.aborted && !invalidate(reason)) setError('無法確認身分或取得活動，請稍後再試。')
     })
     return () => controller.abort()
-  }, [client, refresh, page, id, go, editor, invalidate])
+  }, [client, refresh, page, id, go, editor, invalidate, direct])
 
   if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
   if (assigned) return windows
-    ? <RegistrationWindows assigned grants={grants} api={windows} client={client} events={[]} back={reload} />
+    ? <RegistrationWindows assigned openRoster={initialVisit} grants={grants} api={windows} client={client} events={[]} back={reload} />
     : <p role="alert">此環境未啟用單場工作台。</p>
+  if (windows && scheduling && profile?.permissions?.includes(permission)) return <RegistrationWindows grants={grants} api={windows} client={client} events={data?.rows??[]} back={reload} />
   if (!data) return <p role="status">正在核對權限與活動…</p>
 
   async function guarded<T>(request: Promise<T>, signal: AbortSignal) {
@@ -173,7 +177,6 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       throw reason
     }
   }
-  if (windows && scheduling) return <RegistrationWindows grants={grants} api={windows} client={client} events={data.rows} back={reload} />
   const family = grants.family && api && 'family' in api ? api.family : undefined
   if (reviewing && family) return <RegistrationFamily actor={id} client={family} back={reload} />
   if (creating || selection?.tab === '活動設定') return <RegistrationSettings client={client}
