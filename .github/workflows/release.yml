@@ -154,6 +154,7 @@ jobs:
       - name: Build production site
         id: build
         env:
+          VITE_SECURE_TRANSFER_ENABLED: ${{ vars.SECURE_TRANSFER_ENABLED == 'true' && 'true' || 'false' }}
           VITE_DONATION_SANDBOX_ENABLED: ${{ vars.DONATION_SANDBOX_ENABLED == 'true' && 'true' || 'false' }}
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SENTRY_BUILD_SOURCEMAPS: ${{ secrets.SENTRY_AUTH_TOKEN != '' && vars.SENTRY_ORG != '' && vars.SENTRY_PROJECT != '' && 'true' || 'false' }}

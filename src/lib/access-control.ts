@@ -31,6 +31,7 @@ export const routeCapabilities = {
   '/assets': 'assets:read',
   '/presenter/cloud': 'presenter:cloud:manage',
   '/presenter/line': 'presenter:line:manage',
+  '/secure': 'operations:secure-transfer:receive',
   '/operations/registrations': 'operations:registrations:manage',
   '/operations/meetings': { global: 'operations:meetings:read', grantRoles: ['meeting_manager'] },
   '/operations/resources': { global: 'operations:resources:read', grantRoles: ['resource_manager'] },
@@ -41,6 +42,11 @@ export const routeCapabilities = {
 } as const satisfies Record<string, AdminCapability>
 
 export function hasPermission(profile: Profile | null, permission: string) {
+  if (permission === routeCapabilities['/secure']) {
+    return import.meta.env.VITE_SECURE_TRANSFER_ENABLED === 'true'
+      && profile?.is_active === true && profile.is_email_verified === true
+      && profile.permissions?.includes(permission) === true
+  }
   // Account includes the named grant for the built-in admin role. A wildcard alone is insufficient.
   if (permission === routeCapabilities['/operations/registrations']) return profile?.permissions?.includes(permission) === true
   return profile !== null && hasExactPermission(profile.permissions ?? [], permission)
@@ -72,7 +78,8 @@ export function hasConsoleAccess(profile: Profile | null, operations: Operations
 }
 
 export function hasGlobalConsoleAccess(profile: Profile | null) {
-  return profile?.annualDesk === true || hasHarnessAdmin(profile) || profile !== null && canAccessAdmin(profile.permissions ?? [])
+  return profile?.annualDesk === true || hasHarnessAdmin(profile) || hasPermission(profile, routeCapabilities['/secure'])
+    || profile !== null && canAccessAdmin((profile.permissions ?? []).filter(code => code !== routeCapabilities['/secure']))
 }
 
 export function firstScopedOperationsRoute(operations: OperationsAccessState) {
@@ -94,7 +101,7 @@ export function firstAuthorizedAdminRoute(
   const routes = [
     '/content/pages', '/content/news', '/content/bulletins', '/content/recordings', ...(recordingTraceEnabled ? ['/content/recordings/investigations'] : []), '/content/bulletins/investigations', '/campaigns',
     '/operations/registrations', '/operations/meetings', '/operations/resources', '/operations/resources/reservations',
-    '/memberships', '/users', '/access', '/service-principals', '/audit', '/line-harness',
+    '/memberships', '/users', '/access', '/service-principals', '/audit', '/line-harness', '/secure',
     ...(donationSandboxEnabled ? ['/donations/sandbox'] : []),
   ] as Array<keyof typeof routeCapabilities>
   return routes.find((path) => hasCapability(profile, routeCapabilities[path], operations))
