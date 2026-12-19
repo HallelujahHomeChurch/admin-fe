@@ -548,7 +548,7 @@ Deploy Operations and its authenticated Gateway routes before this consumer.
 
 ## Secure transfer draft
 
-`VITE_SECURE_TRANSFER_ENABLED` defaults to off. The /secure route and sidebar
+`VITE_SECURE_TRANSFER_ENABLED` defaults to off. Production reads the repository variable `SECURE_TRANSFER_ENABLED` during build. The /secure route and sidebar
 require an active, verified profile with the explicit
 `operations:secure-transfer:receive` grant. Staff who only have wildcard
 permissions cannot receive messages. Use a personal browser with IndexedDB
