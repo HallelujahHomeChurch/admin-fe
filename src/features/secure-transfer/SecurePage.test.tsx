@@ -109,7 +109,10 @@ it.each(['register','approve','revoke','claim'] as const)('resumes %s only after
     expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
     expect(await screen.findByLabelText('驗證器代碼')).toHaveValue('')
     expect(api.devices).toHaveBeenCalledTimes(2)
-    if (kind === 'claim') expect(screen.getByText(/更新姓名/)).toBeVisible()
+    if (kind === 'claim') {
+      expect(api.inbox).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText(/更新姓名|測試甲/)).toBeNull()
+    }
     expect(api[kind]).not.toHaveBeenCalled()
   } finally { hidden.mockRestore() }
 })
@@ -144,6 +147,35 @@ it('removes stale names after proof failure and recovers registration on retry',
     expect(screen.queryByText('測試甲')).toBeNull()
     await act(() => vi.advanceTimersByTimeAsync(60000))
     expect(screen.getByText('登記此裝置')).toBeVisible()
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it.each([false,true])('expires only unsubmitted verification (submitted=%s)', async submitted => {
+  const user = userEvent.setup()
+  const {api,row} = fixture()
+  api.claim.mockReturnValue(new Promise(() => {}))
+  const view = render(<Receiver api={api}/>)
+  await user.click(await screen.findByRole('button',{name:'領取測試甲的訊息'}))
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByRole('button',{name:'確認領取'}))
+    const field = screen.getByLabelText('驗證器代碼')
+    fireEvent.change(field,{target:{value:'123456'}})
+    expect(field).toHaveValue('123456')
+    if (submitted) fireEvent.submit(field.closest('form')!)
+    await act(() => vi.advanceTimersByTimeAsync(row.expiresAt-Date.now()+1))
+    if (submitted) {
+      expect(api.claim).toHaveBeenCalledOnce()
+      expect(api.claim.mock.calls[0][2].aborted).toBe(false)
+      expect(field).toBeDisabled()
+    } else {
+      expect(api.claim).not.toHaveBeenCalled()
+      expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
+      expect(screen.getByText(/訊息已到期/)).toBeVisible()
+    }
   } finally {
     view.unmount()
     vi.useRealTimers()

@@ -121,6 +121,13 @@ function Verification({api,action,finish,pending}: {api:Api;pending:RefObject<Pe
     request.current?.abort()
     claimed.current?.clear()
   }, [])
+  useLayoutEffect(() => {
+    if (action.kind !== 'claim' || busy) return
+    const timeout = window.setTimeout(() => {
+      if (!request.current) finish('訊息已到期，已取消領取。')
+    }, Math.max(0,action.row.expiresAt-Date.now()))
+    return () => window.clearTimeout(timeout)
+  },[action,busy,finish])
   async function confirm() {
     if (!/^\d{6}$/.test(otp) || request.current || document.hidden) return
     pending.current = null
@@ -150,7 +157,7 @@ function Verification({api,action,finish,pending}: {api:Api;pending:RefObject<Pe
   if (packet && action.kind === 'claim') return <Viewer packet={packet} row={action.row} finish={finish}/>
   return <AdminSectionCard title={verbs[action.kind]}>
     {action.kind === 'revoke' && <p>確認撤銷末碼 {action.deviceId.slice(-8)} 的裝置？撤銷後無法用它領取舊訊息。</p>}
-    {action.kind === 'claim' && <p>即將領取{action.row.name}的訊息，領取後無法重開。</p>}
+    {action.kind === 'claim' && <p>領取後無法重開。{action.row.passwordRequired && '請先備妥解密密碼。'}</p>}
     <p>請輸入驗證器目前顯示的六位數，每次操作請使用新代碼。</p>
     <form autoComplete="off" onSubmit={e => { e.preventDefault(); void confirm() }}>
       <label>驗證器代碼<input className="transfer-input" type="password" inputMode="numeric" maxLength={6} autoComplete="off" disabled={busy} value={otp} onChange={e => setOtp(e.target.value)}/></label>
