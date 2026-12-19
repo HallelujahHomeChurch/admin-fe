@@ -58,6 +58,8 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   const questions = saved.draft.form.Pages.flatMap((page: typeof annual.form.Pages[number]) => page.Questions)
   expect(questions.filter((q: { Kind: string }) => q.Kind !== 'member')).toHaveLength(4)
   expect(questions).toContainEqual(expect.objectContaining({ Label: '是否第一次參加宣教年會？' }))
+  expect(saved.draft.settings.Exports[0].Questions).toEqual(questions.map((q: { ID: string }) => q.ID))
+  expect(questions.filter((q: { Kind: string }) => q.Kind === 'member').map((q: { Field: string }) => q.Field)).toEqual(['name', 'phone'])
   const ticket = questions[3]
   expect(ticket.Options[1].Label).toContain('自行購票')
   expect(questions.slice(4)).toHaveLength(2)
