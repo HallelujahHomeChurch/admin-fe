@@ -1,3 +1,4 @@
+import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary, RegistrationWindowMode } from '@hallelujahhomechurch/operations-client'
@@ -11,8 +12,8 @@ const state = { pending: '待審查', confirmed: '已核准', rejected: '已拒�
 const size = 10
 const modes = { live: '正式', trial: '試報' }
 
-export function WindowDesk({ api, event, back }: {
-  api: WindowProps['api']; event: Summary; back: (message?: string) => void
+export function WindowDesk({ api, event, back, grants }: {
+  api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: Summary & { officeTables?: boolean }; back: (message?: string) => void
 }) {
   const [mode, setMode] = useState<RegistrationWindowMode>('live')
   const [page, go] = useState(1)
@@ -81,6 +82,9 @@ export function WindowDesk({ api, event, back }: {
         </Button>)}</div>
       {message && <p role="status">{message}</p>}
       {!data ? <p role="status">讀取名單中…</p> : <>
+        {mode === 'live' && event.officeTables === true && !event.paused && data.total > 0 && grants.logistics && api.officeView &&
+          <WindowOfficeTables key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
+            api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         <p>{modes[mode]}共 {data.total} 筆</p>
         {data.rows.map(row => <AdminSectionCard key={row.entryId} title={row.name}
           description={state[row.state] + ' · ' + taipei(row.submittedAt) + ' · ' + row.entryId.slice(0, 8)}>

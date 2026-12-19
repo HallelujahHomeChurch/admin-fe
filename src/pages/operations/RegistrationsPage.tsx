@@ -157,7 +157,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       throw reason
     }
   }
-  if (windows && scheduling) return <RegistrationWindows api={windows} client={client} events={data.rows} back={reload} />
+  if (windows && scheduling) return <RegistrationWindows grants={grants} api={windows} client={client} events={data.rows} back={reload} />
   const family = grants.family && api && 'family' in api ? api.family : undefined
   if (reviewing && family) return <RegistrationFamily actor={id} client={family} back={reload} />
   if (creating || selection?.tab === '活動設定') return <RegistrationSettings client={client}

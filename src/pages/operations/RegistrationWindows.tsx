@@ -3,13 +3,14 @@ import { Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
 import type { RegistrationWindow, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
-import type { Client } from './registration-finance'
+import type { Client, registrationGrants } from './registration-finance'
 import type { OperationsApi } from '../../lib/operations-api'
 import { taipei, phaseLabel } from './registration-time'
 import { WindowEditor } from './WindowEditor'
 import { WindowDesk } from './WindowDesk'
 
 export type WindowProps = {
+  grants: ReturnType<typeof registrationGrants>
   api: NonNullable<OperationsApi['windows']>
   client: Client
   events: Awaited<ReturnType<Client['queryRegistrationEvents']>>['rows']
@@ -43,7 +44,7 @@ export function RegistrationWindows(props: WindowProps) {
     return () => c.abort()
   }, [api, revision, target])
 
-  if (desk) return <WindowDesk api={api} event={desk} back={reload} />
+  if (desk) return <WindowDesk grants={props.grants} api={api} event={desk} back={reload} />
   if (creating || initial) return <WindowEditor {...props} initial={initial} done={reload} />
   return <AdminEditorPageLayout className="registration-roster" title="報名排程與名單" description="台灣時間。截止時間一到即停止收件，試報資料不會轉為正式報名。"
     actions={<>
