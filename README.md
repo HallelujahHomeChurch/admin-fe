@@ -546,6 +546,18 @@ rotates the event version. An uncertain result requires a fresh read before
 another action. The annual template contains no tester or manager assignments.
 Deploy Operations and its authenticated Gateway routes before this consumer.
 
+Assigned staff open 活動報名 in the admin console. A single assignment opens
+the live desk directly. With logistics access, the first visit loads the
+searchable roster for an eligible nonempty live event. Search and sorting
+only affect the display. 完整 Excel requires document and export access
+in addition to logistics and covers the whole authorized event. Trial mode
+does not offer these office actions. Hidden pages discard the protected table.
+
+Use the Account office challenge handler that accepts the authenticated
+session and the scoped action without an extra code before deploying this
+client. Views, downloads, document inspection and confirmation still require
+separate proofs. Family verification and the isolated pilot remain separate.
+
 ## Secure transfer draft
 
 `VITE_SECURE_TRANSFER_ENABLED` defaults to off. Production reads the repository variable `SECURE_TRANSFER_ENABLED` during build. The /secure route and sidebar
@@ -557,7 +569,7 @@ code each time. Revocation prevents future pickup. Clearing site storage
 removes this browser's private key. Revoke obsolete devices from another
 signed-in browser and register a new key. It cannot open earlier deliveries.
 
-Use the published Operations SDK and Account client pinned to 1.1.80. Never use a local package link for a release.
+Use the published Operations SDK and Account client pinned to 1.1.81. Never use a local package link for a release.
 
 The visible inbox polls every 15 seconds and the sidebar requests the count
 every 60 seconds. Both require fresh device proof. Before submitting a code,
@@ -565,3 +577,25 @@ switching apps preserves only the action and IDs. Returning rechecks the
 device and any selected message before showing an empty code field.
 Device state refreshes on entry, foreground,
 reconnect, after actions and after errors. Both loops pause in the background.
+
+### Annual office access
+
+Use the current global administrator role or a current assignment for one event.
+The administration list and authority are checked again after a change. A former
+assignment never becomes valid when the person is added again. Opening the basic
+desk after a rejected sensitive operation requires a separate request. Only a
+page number is retained for recovery after a rate limit. The server must bind
+sensitive operations to an approved event and version. Until then, the office
+tables are unavailable. The Admin host routes require their own Gateway release.
+
+While a protected table, basic or trial review, room list or manager directory
+is visible, the console rechecks the event summary every five seconds. Cached
+rows, answers and special needs require a fresh check before expansion.
+Switching back from rooms requests a fresh list.
+This check does not request another sensitive proof. An authority change,
+an unavailable summary or a five-second timeout clears the view and aborts
+pending operations. Search input is debounced locally and never sent as part
+of this check. Hiding the page discards the result immediately. The server
+remains responsible for authorizing each new read, decision and download.
+Only annual events expose the manager list. Supplement deadlines also require
+the protected annual form.

@@ -1,5 +1,5 @@
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
 import { RegistrationsPage } from './RegistrationsPage'
@@ -11,14 +11,15 @@ const event = {
   opensAt: '2026-12-21T04:00:00Z', closesAt: '2026-12-31T16:00:00Z', endsAt: '2027-04-08T16:00:00Z',
   phase: 'scheduled', paused: false, trialVersion:crypto.randomUUID(), controlVersion:crypto.randomUUID(), officeTables: true, liveCount: 1, trialCount: 1,
 }
+const officeAuthority=crypto.randomUUID(), assignmentId=crypto.randomUUID()
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
-async function setup(scopes: string[] = [], assigned = false) {
+async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean} = event) {
   const profile = { id: 'a', permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
     pause: vi.fn().mockResolvedValue({eventId:event.eventId,paused:true}), challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
-    query: vi.fn().mockResolvedValue({ rows: [event], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
+    query: vi.fn().mockResolvedValue({ rows: [scopes.includes('logistics')?{...summary,authorityId:officeAuthority,...(assigned?{assignmentId,eventAdmin:true}:{})}:summary], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
     preview: vi.fn(async input => ({ window: input, phase: 'scheduled', liveCount: 0, trialCount: 0 })),
     save: vi.fn(async input => ({ ...input, eventVersion: crypto.randomUUID() })),
     desk: vi.fn(async ({ mode }) => ({ rows: [{ ...row, mode }], total: 1 })),
@@ -42,19 +43,24 @@ async function click(name: string | RegExp) {
 it('requires explicit selection and uses the same Taipei schedule and four annual questions for preview and save', async () => {
   const api = await setup()
   await click('建立排程')
+  expect(screen.getByLabelText('暫停收件')).toBeChecked()
+  expect(screen.getByLabelText('暫停收件')).toBeDisabled()
   expect(screen.getByLabelText('開放時間')).toHaveValue('2026-12-20T12:00')
   expect(screen.getByLabelText('截止時間')).toHaveValue('2027-01-01T00:00')
-  for (const title of ['試報會員', '單場管理員']) {
+  for (const title of ['試報會員', '一般審核人員']) {
     fireEvent.change(screen.getByLabelText('搜尋' + title), { target: { value: '同名' } })
     await screen.findByText('同名 · one@example.org')
     await click('加入' + title + ' two@example.org')
   }
   await click('預覽排程')
   expect(await screen.findByText(/最後可報名時間/)).toHaveTextContent(/2026.*12.*31.*23:59:59/)
+  expect(screen.getByText(/機票預設「請辦公室協助訂票」/)).toHaveTextContent('自行購票或有特殊情況')
+  expect(screen.queryByText(/選項為 .*有特殊情況，希望另行聯絡/)).toBeNull()
   expect(api.save).not.toHaveBeenCalled()
   await click('確認套用排程')
   expect(api.save.mock.calls[0][0]).toEqual(api.preview.mock.calls[0][0])
   const saved = api.save.mock.calls[0][0]
+  expect(saved.paused).toBe(true)
   expect(Date.parse(saved.opensAt)).toBe(Date.parse('2026-12-20T04:00:00Z'))
   expect(Date.parse(saved.closesAt)).toBe(Date.parse('2026-12-31T16:00:00Z'))
   expect(Date.parse(saved.endsAt)).toBe(Date.parse('2027-04-08T16:00:00Z'))
@@ -66,6 +72,7 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   expect(saved.draft.settings.Exports[0].Questions).toEqual(questions.map((q: { ID: string }) => q.ID))
   expect(questions.filter((q: { Kind: string }) => q.Kind === 'member').map((q: { Field: string }) => q.Field)).toEqual(['name', 'phone'])
   const ticket = questions[3]
+  expect(ticket.Options).toHaveLength(3)
   expect(ticket.Options[1].Label).toContain('自行購票')
   expect(questions.slice(4)).toHaveLength(2)
   for (const check of questions.slice(4)) {
@@ -75,11 +82,11 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
 })
 it('preserves the immutable event and requires a fresh preview after pausing', async () => {
   const api = await setup()
-  const link = await screen.findByRole('link', {name:'單場同工入口'})
-  expect(link).toHaveAttribute('href', expect.stringContaining('/registrations#desk-' + event.eventId))
-  expect(link).toHaveAttribute('rel','noreferrer')
+  await screen.findByText('更改排程與人員')
+  expect(screen.queryByRole('link', {name:'單場同工入口'})).toBeNull()
   await click('更改排程與人員')
   expect(await screen.findByLabelText('活動結束時間')).toBeDisabled()
+  expect(screen.getByLabelText('暫停收件')).not.toBeChecked()
   await click('預覽排程')
   await click('返回修改')
   fireEvent.click(screen.getByLabelText('暫停收件'))
@@ -156,15 +163,13 @@ it('restricts proof-backed office tables to the live desk and clears them on tri
   expect(api.officeView).not.toHaveBeenCalled()
   const proofId = crypto.randomUUID()
   api.challenge.mockResolvedValueOnce(proofId)
-  const input = screen.getByLabelText('一次性驗證碼')
-  fireEvent.change(input, {target: {value: "012345"}})
+  expect(screen.queryByLabelText('一次性驗證碼')).toBeNull()
   api.officeView.mockResolvedValueOnce({...event, view: 'missing', until: new Date(Date.now()+60000).toISOString(),
     headers: ['編號','姓名','電話','Email','缺件','補件','核對'], rows: [['1','合成甲','-','-','效期','待補件','未核對']]})
   await click('待補件')
   expect(await screen.findByText('合成甲')).toBeVisible()
-  expect(input).toHaveValue('')
-  expect(api.challenge).toHaveBeenCalledWith({eventId:event.eventId,eventVersion:event.eventVersion,code:'012345',action:'missing'},expect.any(AbortSignal))
-  expect(api.officeView).toHaveBeenCalledWith({eventId:event.eventId, eventVersion:event.eventVersion, proofId, view:'missing'}, expect.any(AbortSignal))
+  expect(api.challenge).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId,eventVersion:event.eventVersion,action:'missing'},expect.any(AbortSignal))
+  expect(api.officeView).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId, eventVersion:event.eventVersion, proofId, view:'missing'}, expect.any(AbortSignal))
   fireEvent.change(screen.getByLabelText('搜尋本表'), {target:{value:'合成乙'}})
   expect(screen.queryByText('合成甲')).toBeNull()
   await click('試報名單')
@@ -175,7 +180,7 @@ it('restricts proof-backed office tables to the live desk and clears them on tri
 it('rejects a different event and requires additional export permission', async () => {
   const api = await setup(['logistics','documents'])
   await click(/管理名單/)
-  fireEvent.change(await screen.findByLabelText('一次性驗證碼'), {target:{value:'012345'}})
+  await screen.findByText('正式報名表格')
   expect(screen.queryByText(/下載完整 Excel/)).toBeNull()
   api.officeView.mockResolvedValueOnce({...event, eventId:crypto.randomUUID(), view:'tickets', until:new Date(Date.now()+60000).toISOString(),
     headers:Array(13).fill('標題'), rows:[Array(13).fill('不應顯示')]})
@@ -187,28 +192,27 @@ it('rejects a different event and requires additional export permission', async 
 it('paginates one authorized result locally, clears it on pagehide and drops late replies', async () => {
   const api = await setup(['logistics','documents','export'])
   await click(/管理名單/)
-  const input = await screen.findByLabelText('一次性驗證碼')
+  await screen.findByText('正式報名表格')
   expect(screen.getByText(/下載完整 Excel/)).toBeVisible()
   const result = {...event, view:'roster', until:new Date(Date.now()+60000).toISOString(),
     headers:Array.from({length:14},(_,i)=>'欄位'+i),
     rows:Array.from({length:21},(_,i)=>['合成人員'+(i+1),...Array(13).fill('-')])}
   api.officeView.mockResolvedValueOnce(result)
-  fireEvent.change(input, {target:{value:'012345'}})
   await click('報名總表')
   await screen.findByText('合成人員1')
   expect(screen.queryByText('合成人員21')).toBeNull()
+  api.query.mockResolvedValue({rows:[{...event,authorityId:officeAuthority,globalAdmin:true}]})
   await click(/下一頁/)
-  expect(screen.getByText('合成人員21')).toBeVisible()
+  expect(await screen.findByText('合成人員21')).toBeVisible()
   await click(/欄位0/)
-  expect(screen.getByText('合成人員1')).toBeVisible()
+  expect(await screen.findByText('合成人員1')).toBeVisible()
   await click(/欄位0/)
-  expect(screen.getAllByRole('row')[1]).toHaveTextContent('合成人員21')
+  await waitFor(()=>expect(screen.getAllByRole('row')[1]).toHaveTextContent('合成人員21'))
   expect(api.officeView).toHaveBeenCalledTimes(1)
-  await click('清除表格')
+  await click('隱藏名單')
   expect(screen.queryByRole('table')).toBeNull()
   let finish!: (value: typeof result) => void
   api.officeView.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-  fireEvent.change(input, {target:{value:'012345'}})
   await click('報名總表')
   await waitFor(() => expect(api.officeView).toHaveBeenCalledTimes(2))
   fireEvent(window, new Event('pagehide'))
@@ -217,11 +221,11 @@ it('paginates one authorized result locally, clears it on pagehide and drops lat
   await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
 })
 
-it('inspects and confirms only the selected revision with separate codes', async () => {
+it('inspects and confirms only the selected revision with separate proofs', async () => {
   const api = await setup(['logistics','documents'])
   await click(/管理名單/)
   const target = {entryId:crypto.randomUUID(), subjectId:crypto.randomUUID(), snapshotId:crypto.randomUUID()}
-  const input = await screen.findByLabelText('一次性驗證碼')
+  await screen.findByText('正式報名表格')
   api.officeView.mockResolvedValueOnce({...event,view:'missing',until:new Date(Date.now()+60000).toISOString(),
     targets:{A:target},headers:['編號','姓名','電話','Email','缺件','補件','核對'],rows:[['A','合成甲','-','-','無','已補件','待同工核對']]})
   const inspectionId=crypto.randomUUID()
@@ -232,20 +236,16 @@ it('inspects and confirms only the selected revision with separate codes', async
     Document:body.action==='confirm'?null:{Name:'合成甲',Birthday:'1990-01-02',Gender:'female',Revision:target.snapshotId,
       Passport:{Family:'TEST',Given:'A',Number:'SYNTHETIC',Expiry:'2030-01-01',Nationality:'TW',IssuingCountry:'TW'}}
   }))
-  fireEvent.change(input,{target:{value:'100001'}})
   await click('待補件')
   await click('核對護照')
-  expect(screen.queryByText(/SYNTHETIC/)).toBeNull()
-  fireEvent.change(input,{target:{value:'100002'}})
-  await click('查驗本場護照')
   expect(await screen.findByText(/SYNTHETIC/)).toBeVisible()
-  expect(screen.getByRole('button',{name:'確認核對無誤'})).toBeDisabled()
-  fireEvent.change(input,{target:{value:'100003'}})
+  expect(screen.getByRole('button',{name:'確認核對無誤'})).toBeEnabled()
   await click('確認核對無誤')
   expect(await screen.findByText(/已核對這份護照/)).toBeVisible()
   expect(screen.queryByText(/SYNTHETIC/)).toBeNull()
   expect(api.officeCheck.mock.calls[1][0]).toMatchObject({...target,inspectionId,action:'confirm'})
-  expect(JSON.stringify(api.officeCheck.mock.calls)).not.toContain('100003')
+  expect(api.challenge.mock.calls.map(([body]) => body.action)).toEqual(['missing', 'inspect', 'confirm'])
+  for (const [body] of api.challenge.mock.calls) expect(body).not.toHaveProperty('code')
 })
 
 it('takes assigned staff straight to their only desk without querying the global list', async () => {
@@ -266,4 +266,355 @@ it('requires confirmation and only submits the assigned intake control', async (
   expect(api.pause).toHaveBeenCalledWith({eventId:event.eventId, controlVersion:event.controlVersion, paused:true},expect.any(AbortSignal))
   expect(api.save).not.toHaveBeenCalled()
   expect(await screen.findByText(/已暫停收件/)).toBeVisible()
+})
+
+it('opens the assigned live roster and obtains a fresh download proof independent of the filter', async () => {
+  const api = await setup(['logistics','documents','export'], true)
+  const scope = {assignmentId,authorityId:officeAuthority,eventId:event.eventId, eventVersion:event.eventVersion}
+  const proofId = crypto.randomUUID()
+  api.challenge.mockResolvedValueOnce(crypto.randomUUID()).mockResolvedValueOnce(proofId)
+  api.officeView.mockResolvedValueOnce({...scope, view:'roster', until:new Date(Date.now()+60000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i), rows:[['合成甲',...Array(13).fill('-')]]})
+  await screen.findByText('合成甲')
+  expect(api.challenge).toHaveBeenCalledWith({...scope,action:'roster'},expect.any(AbortSignal))
+  fireEvent.change(screen.getByLabelText('搜尋本表'), {target:{value:'不存在'}})
+  expect(screen.queryByText('合成甲')).toBeNull()
+  api.officeDownload.mockRejectedValueOnce(Error('revoked'))
+  await click(/下載完整 Excel/)
+  expect(await screen.findByText(/無法確認資料或權限/)).toBeVisible()
+  expect(api.challenge).toHaveBeenLastCalledWith({...scope,action:'download'},expect.any(AbortSignal))
+  expect(api.officeDownload).toHaveBeenCalledWith({...scope,proofId},expect.any(AbortSignal))
+  expect(api.officeDownload).toHaveBeenCalledTimes(1)
+  expect(screen.queryByLabelText('搜尋本表')).toBeNull()
+})
+
+it('does not open an office view on the assigned desk without logistics permission', async () => {
+  const api = await setup(['documents','export'], true)
+  await screen.findByText('正式共 1 筆')
+  expect(api.challenge).not.toHaveBeenCalled()
+  expect(screen.queryByText(/下載完整 Excel/)).toBeNull()
+})
+
+it('clears the assigned roster on leave without requesting a new proof on return', async () => {
+  const api = await setup(['logistics'], true)
+  api.officeView.mockResolvedValueOnce({...event, view:'roster', until:new Date(Date.now()+60000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i), rows:[['合成甲',...Array(13).fill('-')]]})
+  await screen.findByText('合成甲')
+  fireEvent(window, new Event('pagehide'))
+  expect(screen.queryByText('合成甲')).toBeNull()
+  fireEvent(window, new Event('pageshow'))
+  await screen.findByText('正式報名表格')
+  expect(api.challenge).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText('合成甲')).toBeNull()
+})
+
+it('downloads the single server workbook once for a double click, regardless of roster pagination', async () => {
+  const api = await setup(['logistics','documents','export'])
+  await click(/管理名單/)
+  const button = await screen.findByRole('button', {name:/下載完整 Excel/})
+  const file = new Blob(['synthetic workbook'])
+  api.officeDownload.mockResolvedValueOnce(file)
+  const create = vi.fn(() => 'blob:synthetic')
+  const save = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  vi.stubGlobal('URL', class extends URL { static createObjectURL = create; static revokeObjectURL = vi.fn() })
+  try {
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await screen.findByText(/已送出下載/)
+    expect(api.challenge).toHaveBeenCalledTimes(1)
+    expect(api.officeDownload).toHaveBeenCalledTimes(1)
+    expect(create).toHaveBeenCalledWith(file)
+    expect(save).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:synthetic'), {timeout:3000})
+  } finally {
+    save.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('shows the new independent choice while preserving older requests for contact', async () => {
+  const api = await setup()
+  const label = '這次的機票如何安排？'
+  const answers = [
+    {label, value:'請辦公室協助訂票'},
+    {label, value:'自行購票（含海外出發），免填護照資料'},
+    {label, value:'有特殊情況，希望另行聯絡'},
+  ]
+  api.desk.mockResolvedValueOnce({rows:[{...row, mode:'live', answers}], total:1})
+  await click(/管理名單/)
+  fireEvent.click(await screen.findByText(/查看回答/))
+  expect(await screen.findByText('自行購票或有特殊情況')).toBeVisible()
+  expect(screen.getByText('有特殊情況，希望另行聯絡')).toBeVisible()
+  expect(screen.getByText('請辦公室協助訂票')).toBeVisible()
+})
+
+it('restores a paused window without requesting the blocked roster', async () => {
+  const authorityId=crypto.randomUUID()
+  const api=await setup([],false,{...event,paused:true,intakePaused:false,globalAdmin:true,authorityId})
+  api.pause.mockResolvedValue({eventId:event.eventId,paused:false})
+  await click('恢復原排程')
+  expect(api.desk).not.toHaveBeenCalled()
+  await click('確認恢復原排程')
+  await screen.findByText(/已恢復原排程/)
+  expect(api.pause).toHaveBeenCalledWith({eventId:event.eventId,controlVersion:event.controlVersion,authorityId,paused:false},expect.any(AbortSignal))
+  expect(screen.queryByText('更改排程與人員')).toBeNull()
+})
+
+it('shows the affected family before deciding one pending stay change', async () => {
+  const api=await setup(['logistics','documents','export'])
+  await click(/管理名單/)
+  const subjectId=crypto.randomUUID(), revision=crypto.randomUUID(), groupId=crypto.randomUUID()
+  const [parent,child]=['01','02'].map(n=>row.entryId.slice(0,8).toUpperCase()+'-'+n)
+  const pending={choice:'friends',groupId}
+  const stay={entryId:row.entryId,choice:'family',pending}
+  api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i), stays:{[parent]:stay,[child]:stay},
+    rows:[[parent,'家長','已核准',...Array(11).fill('-')],[child,'小孩','已核准',...Array(11).fill('-')]]})
+  await click('報名總表')
+  api.query.mockResolvedValue({rows:[{...event,authorityId:officeAuthority,globalAdmin:true}]})
+  await click('待審 2')
+  api.desk.mockResolvedValueOnce({rows:[{...row,mode:'live',state:'confirmed',participants:[
+    {position:1,state:'active',subjectId,revision,pendingStay:{...pending,affectedPositions:[1,2]}},
+    {position:2,state:'active',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()},
+  ]} as typeof row & {mode:string}],total:1})
+  fireEvent.click((await screen.findAllByRole('button',{name:'查看原單'}))[1])
+  await click('核准同房調整')
+  expect(await screen.findByText(/確定核准家長.*小孩.*自行安排/)).toBeVisible()
+  expect(api.decide).not.toHaveBeenCalled()
+  await click('確認核准同房調整')
+  await waitFor(()=>expect(api.decide).toHaveBeenCalledWith(expect.objectContaining({subjectId,personRevision:revision,decision:'approve',entryId:row.entryId}),expect.any(AbortSignal)))
+})
+
+it('shows family selection changes before approving a group without exposing identifiers', async () => {
+  const api=await setup([],false,{...event,stayLocked:false})
+  const keep=crypto.randomUUID(), remove=crypto.randomUUID(), added=crypto.randomUUID()
+  const revision=crypto.randomUUID()
+  const stayDesk=vi.fn().mockResolvedValue({locked:false,total:1,rows:[{...row,state:'confirmed',
+    choice:'family',revision,people:1,familySubjects:[keep,remove],pending:{choice:'family',familySubjects:[keep,added]}}]})
+  Object.assign(api,{stayDesk})
+  await click(/管理名單/)
+  await click('同房需求')
+  expect(await screen.findByText(/由 2 人改為 2 人，新增 1 人、移出 1 人/)).toBeVisible()
+  expect(document.body.textContent).not.toContain(added)
+  await click('核准調整')
+  expect(api.decide).not.toHaveBeenCalled()
+  await click('確認核准調整')
+  await waitFor(()=>expect(api.decide).toHaveBeenCalledWith(expect.objectContaining({stayRevision:revision,decision:'approve',entryId:row.entryId}),expect.any(AbortSignal)))
+})
+
+it('checks current assignment again before showing a basic desk after office denial', async () => {
+  const api=await setup(['logistics'],true)
+  api.challenge.mockRejectedValueOnce({status:404})
+  await screen.findByText(/無法確認資料或權限/)
+  expect(screen.queryByText('合成資料')).toBeNull()
+  api.desk.mockRejectedValueOnce({status:403})
+  await click('重新查詢基本審核名單')
+  await screen.findByText(/無法核對名單/)
+  expect(screen.queryByText('合成資料')).toBeNull()
+  expect(api.desk.mock.calls.at(-1)?.[0]).toMatchObject({eventId:event.eventId,assignmentId,authorityId:officeAuthority})
+})
+
+async function assignedRoster() {
+  const api = await setup(['logistics'], true)
+  api.officeView.mockResolvedValueOnce({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i),
+    needs:{'1':'合成特殊需求'},
+    rows:Array.from({length:21},(_,i)=>[String(i+1),'受保護人員'+(i+1),...Array(12).fill('-')])})
+  await screen.findByText('受保護人員1')
+  return api
+}
+
+it.each([
+  ['removed', []],
+  ['reassigned', [{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId:crypto.randomUUID()}]],
+  ['new authority', [{...event,authorityId:crypto.randomUUID(),eventAdmin:true,assignmentId}]],
+  ['other event', [{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId,eventId:crypto.randomUUID()}]],
+  ['new version', [{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId,eventVersion:crypto.randomUUID()}]],
+  ['paused', [{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId,paused:true}]],
+  ['unbound', [{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId,officeTables:false}]],
+])('discards protected rows before a local page change if access changed (%s)', async (_,rows) => {
+  const api = await assignedRoster()
+  api.query.mockResolvedValueOnce({rows})
+  await click(/下一頁/)
+  await screen.findByText(/無法確認本場最新權限/)
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(screen.queryByText('受保護人員21')).toBeNull()
+  expect(api.officeView).toHaveBeenCalledTimes(1)
+  expect(api.challenge).toHaveBeenCalledTimes(1)
+})
+
+it('revokes a visible inactive roster and aborts a late office download', async () => {
+  const api = await assignedRoster()
+  let finish!: (value: Blob) => void
+  api.officeDownload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await click(/下載完整 Excel/)
+  await waitFor(()=>expect(api.officeDownload).toHaveBeenCalledTimes(1))
+  api.query.mockRejectedValueOnce(new Error('revoked'))
+  await screen.findByText(/無法確認本場最新權限/,{}, {timeout:8000})
+  expect(api.officeDownload.mock.calls[0][1].aborted).toBe(true)
+  await act(async()=>finish(new Blob(['synthetic'])))
+  expect(screen.queryByText(/已送出下載/)).toBeNull()
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(api.challenge).toHaveBeenCalledTimes(2)
+}, 12000)
+
+it('does not render special needs until the same assignment is revalidated, or after hiding', async () => {
+  const api = await assignedRoster()
+  let finish!: (value: unknown) => void
+  api.query.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await click('特殊需求')
+  expect(screen.queryByText('合成特殊需求')).toBeNull()
+  fireEvent(window, new Event('pagehide'))
+  expect(api.query.mock.calls.at(-1)?.[1].aborted).toBe(true)
+  await act(async()=>finish({rows:[{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId}]}))
+  expect(screen.queryByText('合成特殊需求')).toBeNull()
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+it('coalesces search input and checks permission before rendering filtered rows', async () => {
+  const api = await assignedRoster()
+  const search = screen.getByLabelText('搜尋本表')
+  api.query.mockClear()
+  for (const value of ['人員','人員2','人員21']) fireEvent.change(search,{target:{value}})
+  expect(screen.queryByText('受保護人員21')).toBeNull()
+  await screen.findByText('受保護人員21')
+  expect(api.query).toHaveBeenCalledTimes(1)
+  expect(api.query).toHaveBeenCalledWith({},expect.any(AbortSignal))
+  api.query.mockResolvedValueOnce({rows:[]})
+  fireEvent.change(search,{target:{value:''}})
+  expect(screen.queryByText('受保護人員1')).toBeNull()
+  await screen.findByText(/無法確認本場最新權限/)
+  expect(screen.queryByLabelText('搜尋本表')).toBeNull()
+})
+
+it('keeps global authority when only its optional event assignment is removed', async () => {
+  const api=await setup([],false,{...event,authorityId:officeAuthority,globalAdmin:true,eventAdmin:true})
+  api.officeView.mockResolvedValueOnce({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
+    headers:Array(14).fill('欄位'),needs:{'1':'合成需求'},rows:[['1','合成甲',...Array(12).fill('-')]]})
+  await screen.findByText('合成甲')
+  api.query.mockResolvedValueOnce({rows:[{...event,authorityId:officeAuthority,globalAdmin:true,eventAdmin:false}]})
+  await click('特殊需求')
+  await screen.findByText('合成需求')
+  expect(api.challenge).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  [false, false, false, false],
+  [true, false, true, false],
+  [true, true, true, true],
+  [undefined, true, true, true],
+] as const)('shows eligible manager and deadline actions for annual=%s, protected=%s',async (annual,protectedWindow,managers,deadline)=>{
+  await setup([],false,{...event,...(annual===undefined?{}:{annual}),globalAdmin:true,
+    officeTables:false,stayEnabled:protectedWindow,authorityId:officeAuthority})
+  await screen.findByText('正式共 1 筆')
+  expect(!!screen.queryByText('活動設定 · 管理員')).toBe(managers)
+  expect(!!screen.queryByText(/補件期限 ·/)).toBe(deadline)
+})
+
+it('aborts a stalled permission check and clears the previous page', async () => {
+  const api = await assignedRoster()
+  api.query.mockImplementationOnce(() => new Promise(() => {}))
+  const next = screen.getByRole('button',{name:/下一頁/})
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']})
+  try {
+    fireEvent.click(next)
+    expect(screen.queryByText('受保護人員21')).toBeNull()
+    await act(async()=>{ await vi.advanceTimersByTimeAsync(5000) })
+    expect(api.query.mock.calls.at(-1)?.[1].aborted).toBe(true)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('requires current authority before rendering answers on the basic fallback desk', async () => {
+  const api = await setup(['logistics'], true)
+  api.challenge.mockRejectedValueOnce({status:404})
+  await screen.findByText(/無法確認資料或權限/)
+  await click('重新查詢基本審核名單')
+  await screen.findByText(row.name)
+  expect(screen.queryByText('回答')).toBeNull()
+  await click(/查看回答/)
+  expect(await screen.findByText('回答')).toBeVisible()
+  await click(/收起回答/)
+  api.query.mockResolvedValueOnce({rows:[{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId:crypto.randomUUID()}]})
+  await click(/查看回答/)
+  await screen.findByText(/無法確認本場最新權限/)
+  expect(screen.queryByText('回答')).toBeNull()
+  expect(screen.queryByText(row.name)).toBeNull()
+  expect(api.challenge).toHaveBeenCalledTimes(1)
+})
+
+it.each(['basic','stay','trial'])('removes an idle %s desk after revocation', async view => {
+  vi.useFakeTimers({toFake:['setInterval','clearInterval']})
+  try {
+    const api = await setup(['logistics'], true, {...event,officeTables:false,stayLocked:false})
+    const stayDesk = vi.fn().mockResolvedValue({locked:false,total:1,rows:[{...row,
+      choice:'family',revision:crypto.randomUUID(),people:1,name:'合成住宿'}]})
+    Object.assign(api,{stayDesk})
+    await screen.findByText(row.name)
+    if(view==='stay') {
+      await click('同房需求')
+      await screen.findByText('合成住宿')
+    } else if(view==='trial') {
+      await click('試報名單')
+      await screen.findByText('試報共 1 筆')
+    } else {
+      await click('核准')
+      await screen.findByText(/核准合成資料/)
+    }
+    api.query.mockResolvedValueOnce({rows:[]})
+    await act(async()=>{ await vi.advanceTimersByTimeAsync(5000) })
+    expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
+    expect(document.body.textContent).not.toMatch(/合成資料|合成住宿/)
+    expect(api.desk).toHaveBeenCalledTimes(view==='trial'?2:1)
+    expect(stayDesk).toHaveBeenCalledTimes(view==='stay'?1:0)
+    expect(api.challenge).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('discards basic rows and aborts a pending answer check on page hide', async () => {
+  const api = await setup(['logistics'], true, {...event,officeTables:false})
+  await screen.findByText(row.name)
+  let finish!: (value: unknown) => void
+  api.query.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await click(/查看回答/)
+  fireEvent(window,new Event('pagehide'))
+  expect(api.query.mock.calls.at(-1)?.[1].aborted).toBe(true)
+  await act(async()=>finish({rows:[{...event,authorityId:officeAuthority,eventAdmin:true,assignmentId}]}))
+  expect(screen.queryByText(row.name)).toBeNull()
+  expect(screen.queryByText('回答')).toBeNull()
+})
+
+
+it('leaves the whole desk if the manager list loses its global authority', async () => {
+  const api = await setup([],false,{...event,globalAdmin:true,annual:true,authorityId:officeAuthority,officeTables:false})
+  const managers = vi.fn().mockResolvedValue({revision:crypto.randomUUID(),managerIds:[users[0].id]})
+  Object.assign(api,{managers})
+  Object.assign(vi.mocked(useAuth)().api,{getUser:vi.fn().mockResolvedValue({...users[0],roles:['admin']})})
+  await click('活動設定 · 管理員')
+  await click('移除')
+  await screen.findByText(/確定移除.*one@example.org/)
+  api.query.mockResolvedValueOnce({rows:[{...event,eventAdmin:true,assignmentId,authorityId:officeAuthority}]})
+  await click('取消')
+  await screen.findByText(/無法確認本場最新權限/)
+  expect(document.body.textContent).not.toContain(users[0].email)
+  expect(screen.queryByText(row.name)).toBeNull()
+  expect(managers).toHaveBeenCalledTimes(1)
+})
+
+it('does not reuse cached rows after leaving the room list', async () => {
+  const api = await setup(['logistics'],true,{...event,officeTables:false,stayLocked:false})
+  Object.assign(api,{stayDesk:vi.fn().mockResolvedValue({locked:false,total:0,rows:[]})})
+  await screen.findByText(row.name)
+  await click('同房需求')
+  await screen.findByText(/可調整同房/)
+  api.desk.mockRejectedValueOnce({status:403})
+  await click('正式名單')
+  await screen.findByText(/無法核對名單/)
+  expect(screen.queryByText(row.name)).toBeNull()
+  expect(api.desk).toHaveBeenCalledTimes(2)
 })

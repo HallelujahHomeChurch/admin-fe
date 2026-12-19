@@ -1,4 +1,3 @@
-import { readRuntimeConfig } from '../../auth/runtime-config'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
 import type { RegistrationWindow, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
@@ -11,6 +10,7 @@ import { WindowDesk } from './WindowDesk'
 
 export type WindowProps = {
   assigned?: boolean
+  openRoster?: boolean
   grants: ReturnType<typeof registrationGrants>
   api: NonNullable<OperationsApi['windows']>
   client: Client
@@ -20,7 +20,7 @@ export type WindowProps = {
 
 export function RegistrationWindows(props: WindowProps) {
   const { api, back, assigned } = props
-  const { accountSiteUrl } = readRuntimeConfig()
+  const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
   const [list, load] = useState<Summary[]>()
   const [target, edit] = useState<Summary>()
   const [creating, create] = useState(false)
@@ -41,14 +41,17 @@ export function RegistrationWindows(props: WindowProps) {
         if (result.window?.eventId !== target.eventId || result.window.eventVersion !== target.eventVersion) throw Error()
         setInitial(result.window)
       } else {
-        load(result.rows)
-        if (assigned && !revision && result.rows.length === 1) select(result.rows[0])
+        setCleanup(result.globalAdmin?result.cleanup:undefined);load(result.rows)
+        if ((assigned || result.rows[0]?.globalAdmin || result.rows[0]?.eventAdmin) && !revision && result.rows.length === 1) select(result.rows[0])
       }
     }).catch(() => { if (!c.signal.aborted) fail(true) })
     return () => c.abort()
   }, [api, revision, target, assigned])
 
-  if (desk) return <WindowDesk assigned={assigned} grants={props.grants} api={api} event={desk} back={reload} />
+  if (desk) {
+    const full=!!desk.authorityId && (desk.globalAdmin || (desk.eventAdmin && !!desk.assignmentId))
+    return <WindowDesk key={[desk.eventId,desk.eventVersion,desk.authorityId,desk.assignmentId].join('/')} openRoster={(props.openRoster || full) && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={reload} />
+  }
   if (!assigned && (creating || initial)) return <WindowEditor {...props} initial={initial} done={reload} />
   return <AdminEditorPageLayout className="registration-roster" title="報名排程與名單" description="台灣時間。截止時間一到即停止收件，試報資料不會轉為正式報名。"
     actions={!assigned && <>
@@ -58,12 +61,19 @@ export function RegistrationWindows(props: WindowProps) {
     {error ? <><p role="alert">無法核對最新排程，請重新載入。</p><Button onPress={() => reload()}>重新載入</Button></>
       : !list || target ? <p role="status">讀取排程中…</p> : <>
         {notice && <p role="status">{notice}</p>}
+        {cleanup?.map(c=><p key={c.eventId}>
+          {list.find(r=>r.eventId===c.eventId)?.title??c.eventId.slice(0,8)} · {taipei(c.purgeAt)} · {{scheduled:'預計清理，請確認未結交辦並處理已下載的離線檔',running:'清理中',complete:'系統資料已清理',failed:'需處理，仍維持封鎖'}[c.status]}
+          {c.status === 'complete' && 'entryCount' in c && 'confirmedCount' in c &&
+            typeof c.entryCount === 'number' && Number.isSafeInteger(c.entryCount) && c.entryCount >= 0 &&
+            typeof c.confirmedCount === 'number' && Number.isSafeInteger(c.confirmedCount) && c.confirmedCount >= 0 &&
+            <> · 正式報名 {c.entryCount} 筆，核准 {c.confirmedCount} 人</>}
+          {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> · 未結交辦 {String(c.pendingBookings)} 人</>}
+        </p>)}
         {!list.length && <p>尚無排程。</p>}
         {list.map(item => <AdminSectionCard key={item.eventId} title={item.title}
           description={phaseLabel[item.phase] + ' · ' + taipei(item.opensAt) + ' 至 ' + lastSecond(item.closesAt)}>
           <div className="toolbar-actions">
-            <a className="underline" rel="noreferrer" href={accountSiteUrl + '/registrations#desk-' + item.eventId}>單場同工入口</a>
-            {!assigned && <Button onPress={() => edit(item)}>更改排程與人員</Button>}
+            {!assigned && !(item.authorityId && (item.officeTables || typeof item.stayLocked==="boolean")) && <Button onPress={() => edit(item)}>更改排程與人員</Button>}
             <Button onPress={() => select(item)}>管理名單（正式 {item.liveCount}、試報 {item.trialCount}）</Button>
           </div>
         </AdminSectionCard>)}

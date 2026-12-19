@@ -60,3 +60,62 @@
 .registration-office .hhc-data-table-frame__body {
   max-block-size: 60vh;
 }
+
+.registration-window-desk {
+  --admin-editor-max-width: 100%;
+}
+.registration-window-desk .registration-office .hhc-sortable-column-header__button {
+  white-space: nowrap;
+  min-inline-size: max-content;
+}
+
+.registration-office .office-room {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--admin-border);
+}
+.registration-office .office-action p {
+  max-inline-size: 18rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.registration-office .office-action summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+}
+@media (max-width: 700px) {
+  .registration-office .data-table,
+  .registration-office .data-table tbody,
+  .registration-office .data-table tr {
+    display: block;
+    inline-size: 100%;
+  }
+  .registration-office .data-table thead {
+    display: none;
+  }
+  .registration-office .data-table tbody tr {
+    padding: 0.625rem;
+    border-block-end: 1px solid var(--admin-border);
+  }
+  .registration-window-desk .registration-office .data-table td {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 0.25rem;
+    border: 0;
+  }
+  .registration-office .data-table td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 35%;
+    font-weight: 600;
+  }
+  .registration-office .data-table td.office-action {
+    flex-wrap: wrap;
+  }
+}

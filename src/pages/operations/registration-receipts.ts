@@ -20,3 +20,11 @@ export function matchesEventReceipt(command: Action, receipt: Receipt, previous?
   return receipt.archived === (action === 'archive') &&
     receipt.published === published && receipt.open === open
 }
+
+// SDK copies loaded by distinct browser bundles need not share a prototype.
+// This status can only discard stale data or force a fresh authority check.
+export function registrationFailureStatus(reason: unknown) {
+  if (!reason || typeof reason !== 'object' || !('name' in reason) || reason.name !== 'OperationsApiError'
+    || !('status' in reason) || typeof reason.status !== 'number') return 0
+  return reason.status
+}
