@@ -30,6 +30,7 @@ it('claims once, retries password locally, clears on pagehide', async () => {
   }
   expect(await screen.findByText('<b>test</b>')).toBeInTheDocument()
   expect(api.claim).toHaveBeenCalledOnce()
+  expect(api.claim.mock.calls[0][2]).toBe('here')
   expect(packet.open).toHaveBeenCalledTimes(2)
   fireEvent(window,new Event('pagehide'))
   expect(screen.queryByText('<b>test</b>')).toBeNull()
@@ -169,7 +170,7 @@ it.each([false,true])('expires only unsubmitted verification (submitted=%s)', as
     await act(() => vi.advanceTimersByTimeAsync(row.expiresAt-Date.now()+1))
     if (submitted) {
       expect(api.claim).toHaveBeenCalledOnce()
-      expect(api.claim.mock.calls[0][2].aborted).toBe(false)
+      expect(api.claim.mock.calls[0][3].aborted).toBe(false)
       expect(field).toBeDisabled()
     } else {
       expect(api.claim).not.toHaveBeenCalled()
@@ -180,4 +181,18 @@ it.each([false,true])('expires only unsubmitted verification (submitted=%s)', as
     view.unmount()
     vi.useRealTimers()
   }
+})
+
+it('cancels verification without submitting when the inbox is rate limited on return', async () => {
+  const user = userEvent.setup()
+  const {api} = fixture()
+  render(<Receiver api={api}/>)
+  await user.click(await screen.findByRole('button',{name:'撤銷裝置'}))
+  await user.type(screen.getByLabelText('驗證器代碼'),'123456')
+  fireEvent(window,new Event('pagehide'))
+  api.inbox.mockRejectedValueOnce(new Error('429'))
+  fireEvent(window,new Event('pageshow'))
+  expect(await screen.findByText(/操作已取消/)).toBeInTheDocument()
+  expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
+  expect(api.revoke).not.toHaveBeenCalled()
 })

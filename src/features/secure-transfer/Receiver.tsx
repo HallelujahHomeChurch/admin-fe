@@ -8,7 +8,7 @@ import { usePoll } from './poll'
 
 type Api = ReturnType<typeof staffTransfers>
 type Packet = Awaited<ReturnType<Api['claim']>>
-type Action = {kind:'register'|'approve'} | {kind:'revoke';deviceId:string} | {kind:'claim';row:TransferRow}
+type Action = {kind:'register'} | {kind:'approve'|'revoke';deviceId:string} | {kind:'claim';row:TransferRow;deviceId:string}
 type Pending = {kind:'register'} | {kind:'approve'|'revoke';deviceId:string} | {kind:'claim';deviceId:string;id:string}
 type Devices = Awaited<ReturnType<Api['devices']>>
 
@@ -16,13 +16,13 @@ function resume(intent:Pending, {devices,localId,rows}:Devices & {rows:TransferR
   const local = devices.find(device => device.deviceId === localId)
   switch (intent.kind) {
     case 'register': return !local ? {kind:'register'} : undefined
-    case 'approve': return local && !local.active && local.deviceId === intent.deviceId ? {kind:'approve'} : undefined
+    case 'approve': return local && !local.active && local.deviceId === intent.deviceId ? {kind:'approve',deviceId:intent.deviceId} : undefined
     case 'revoke': return devices.some(device => device.deviceId === intent.deviceId)
       ? {kind:'revoke', deviceId:intent.deviceId} : undefined
     case 'claim': {
       const row = rows.find(item => item.id === intent.id)
       return local?.active && local.deviceId === intent.deviceId && row && row.expiresAt > Date.now()
-        ? {kind:'claim',row} : undefined
+        ? {kind:'claim',row,deviceId:intent.deviceId} : undefined
     }
   }
 }
@@ -139,14 +139,15 @@ function Verification({api,action,finish,pending}: {api:Api;pending:RefObject<Pe
     try {
       if (action.kind === 'claim') {
         if (action.row.expiresAt <= Date.now()) throw Error()
-        const result = await api.claim(action.row,otp,signal)
+        const result = await api.claim(action.row,otp,action.deviceId,signal)
         if (signal.aborted || document.hidden) { result.clear(); return }
         claimed.current = result
         setPacket(result)
         return
       }
       if (action.kind === 'revoke') await api.revoke(action.deviceId,otp,signal)
-      else await api[action.kind](otp,signal)
+      else if (action.kind === 'approve') await api.approve(otp,action.deviceId,signal)
+      else await api.register(otp,signal)
       if (!signal.aborted) finish(verbs[action.kind]+'完成。')
     } catch {
       if (!signal.aborted) finish(action.kind === 'claim'
