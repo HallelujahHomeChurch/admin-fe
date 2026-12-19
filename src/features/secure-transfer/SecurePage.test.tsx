@@ -61,3 +61,26 @@ it('clears a late claim instead of trying to open it after leaving the inbox', a
   expect(packet.clear).toHaveBeenCalledOnce()
   expect(packet.open).not.toHaveBeenCalled()
 })
+
+it('shares the gateway budget by polling only the inbox every 15s and refreshing devices on return', async () => {
+  vi.useFakeTimers()
+  const {api} = fixture()
+  const view = render(<Receiver api={api}/>)
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(14999))
+    expect(api.inbox).toHaveBeenCalledOnce()
+    await act(() => vi.advanceTimersByTimeAsync(30001))
+    expect(api.inbox).toHaveBeenCalledTimes(4)
+    expect(api.devices).toHaveBeenCalledOnce()
+    fireEvent(window,new Event('pagehide'))
+    await act(() => vi.advanceTimersByTimeAsync(60000))
+    expect(api.inbox).toHaveBeenCalledTimes(4)
+    fireEvent(window,new Event('pageshow'))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(api.devices).toHaveBeenCalledTimes(2)
+    expect(api.inbox).toHaveBeenCalledTimes(5)
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
+})

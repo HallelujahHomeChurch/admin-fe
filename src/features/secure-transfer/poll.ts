@@ -5,7 +5,7 @@ import { transferPost } from './post'
 
 type Snapshot<T> = { data?: T; last?: Date; failed?: boolean }
 
-export function usePoll<T>(read: (signal: AbortSignal) => Promise<T>, interval: number, enabled = true) {
+export function usePoll<T>(read: (signal: AbortSignal, repeat: boolean) => Promise<T>, interval: number, enabled = true) {
   const [snapshot, setSnapshot] = useState<Snapshot<T> & { read?: typeof read }>({})
   useEffect(() => {
     if (!enabled) return
@@ -16,13 +16,14 @@ export function usePoll<T>(read: (signal: AbortSignal) => Promise<T>, interval: 
       request?.abort()
       window.clearTimeout(timer)
     }
-    async function refresh() {
+    function refresh() { void poll(false) }
+    async function poll(repeat: boolean) {
       stop()
       if (document.hidden) return
       request = new AbortController()
       const { signal } = request
       try {
-        const data = await read(signal)
+        const data = await read(signal, repeat)
         if (signal.aborted) return
         failures = 0
         setSnapshot({ read, data, last:new Date() })
@@ -31,9 +32,9 @@ export function usePoll<T>(read: (signal: AbortSignal) => Promise<T>, interval: 
         failures++
         setSnapshot(previous => ({ read, failed:true, last: previous.read === read ? previous.last : undefined }))
       }
-      timer = window.setTimeout(refresh, Math.min(60000, interval * 2 ** failures))
+      timer = window.setTimeout(() => void poll(failures === 0), Math.min(60000, interval * 2 ** failures))
     }
-    void refresh()
+    refresh()
     window.addEventListener('online',refresh)
     window.addEventListener('pageshow',refresh)
     window.addEventListener('pagehide',stop)

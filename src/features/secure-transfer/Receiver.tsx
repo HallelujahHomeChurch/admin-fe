@@ -31,14 +31,22 @@ export function Receiver({api}: {api:Api}) {
 function Workspace({api}: {api:Api}) {
   const [action,setAction] = useState<Action>()
   const [notice,setNotice] = useState('')
-  const read = useCallback(async (signal:AbortSignal) => {
+  // Reuse the device list only across uninterrupted foreground inbox polls.
+  // New sessions, foreground, device actions and failed polls require a new check.
+  const known = useRef<Awaited<ReturnType<Api['devices']>> | null>(null)
+  const read = useCallback(async (signal:AbortSignal, repeat:boolean) => {
     if (action) throw Error()
-    const {devices,localId} = await api.devices(signal)
+    if (!repeat || !known.current) {
+      const value = await api.devices(signal)
+      signal.throwIfAborted()
+      known.current = value
+    }
+    const {devices,localId} = known.current
     const local = devices.find(device => device.deviceId === localId)
     const rows = local?.active ? await api.inbox(signal) : []
     return {devices,local,rows}
   },[api,action])
-  const {data,failed,last} = usePoll(read,3000,!action)
+  const {data,failed,last} = usePoll(read,15000,!action)
   const finish = useCallback((message = '') => {
     setAction(undefined)
     setNotice(message)

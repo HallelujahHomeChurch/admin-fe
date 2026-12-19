@@ -561,3 +561,7 @@ Install the published Operations SDK with the secure-transfer subpath and
 compatible Account client before rollout. Remove the draft disabled adapter
 and path aliases when upgrading. Enabling without SDK support fails the
 build. Never use a local package link for a release.
+
+The visible inbox polls every 15 seconds. Only the count is requested by
+the sidebar every 30 seconds. Device state refreshes on entry, foreground,
+reconnect, after actions and after errors. Both loops pause in the background.
