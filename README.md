@@ -557,10 +557,7 @@ code each time. Revocation prevents future pickup. Clearing site storage
 removes this browser's private key. Revoke obsolete devices from another
 signed-in browser and register a new key. It cannot open earlier deliveries.
 
-Install the published Operations SDK with the secure-transfer subpath and
-compatible Account client before rollout. Remove the draft disabled adapter
-and path aliases when upgrading. Enabling without SDK support fails the
-build. Never use a local package link for a release.
+Use the published Operations SDK and Account client pinned to 1.1.80. Never use a local package link for a release.
 
 The visible inbox polls every 15 seconds and the sidebar requests the count
 every 60 seconds. Both require fresh device proof. Before submitting a code,

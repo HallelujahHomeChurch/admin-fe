@@ -1,25 +1,11 @@
 import tailwindcss from '@tailwindcss/vite'
-import { existsSync } from 'node:fs'
-import { loadEnv } from 'vite'
 import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 const buildSourceMaps = process.env.SENTRY_BUILD_SOURCEMAPS === 'true'
 
 // https://vite.dev/config/
-function transferAlias(mode: string) {
-  const hasTransferSdk = existsSync('node_modules/@hallelujahhomechurch/operations-client/dist/secure-transfer/index.js')
-  const env = loadEnv(mode, process.cwd(), 'VITE_SECURE_TRANSFER_')
-  if (!hasTransferSdk && env.VITE_SECURE_TRANSFER_ENABLED === 'true') {
-    throw new Error('Secure transfer requires a published Operations SDK with secure-transfer support.')
-  }
-  return hasTransferSdk ? undefined : {
-    '@hallelujahhomechurch/operations-client/secure-transfer': new URL('./src/features/secure-transfer/disabled.ts', import.meta.url).pathname,
-  }
-}
-
-export default defineConfig(({ mode }) => ({
-  resolve: { alias: transferAlias(mode) },
+export default defineConfig(() => ({
   plugins: [
     react(),
     tailwindcss(),
