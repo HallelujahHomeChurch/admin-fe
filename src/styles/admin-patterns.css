@@ -806,6 +806,18 @@ body {
   transition: background-color 120ms ease, color 120ms ease;
 }
 
+/* Mobile Menu and AccountMenu share touch targets from @layer hhc.components.
+   Keep the compact desktop, context menu and listbox rules above. */
+@media (max-width: 767px) {
+  .hhc-menu__popover .hhc-menu__item {
+    min-height: revert-layer;
+    padding: revert-layer;
+    border-radius: revert-layer;
+    font-size: revert-layer;
+    font-weight: revert-layer;
+  }
+}
+
 .hhc-searchable-select__option-label {
   font-weight: 550;
 }

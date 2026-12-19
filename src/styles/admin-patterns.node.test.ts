@@ -51,6 +51,15 @@ describe('admin-patterns CSS cascade safety against @layer hhc.components', () =
   const css = stripCssComments(readFileSync(join(process.cwd(), 'src/styles/admin-patterns.css'), 'utf8'))
   const rules = extractCssRules(css)
 
+  it('lets mobile popover menus inherit shared touch sizes without changing listboxes', () => {
+    const mobile = rules.find(rule => rule.media === '@media (max-width: 767px)' &&
+      rule.selectors.includes('.hhc-menu__popover .hhc-menu__item'))
+    expect(mobile?.selectors).toHaveLength(1)
+    for (const property of ['min-height', 'padding', 'font-size', 'font-weight']) {
+      expect(mobile?.body).toContain(property + ': revert-layer;')
+    }
+  })
+
   it('sizes list bodies from their content when the mobile page has auto height', () => {
     const mobile = rules.filter(rule => rule.media === '@media (max-width: 960px)')
     expect(mobile.find(rule => rule.selectors.includes('.admin-list-page__body'))?.body)
