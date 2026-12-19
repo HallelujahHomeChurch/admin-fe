@@ -1,5 +1,6 @@
 import '../../features/registration/registration.css'
-import { Button, DataTableFrame, PaginationBar } from '@hallelujahhomechurch/ui'
+import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
+import { Button, DataTableFrame, PaginationBar, SortableColumnHeader } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import { registrationId } from './registration-receipts'
@@ -22,6 +23,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion }: Scope
 }) {
   const [proofId, proof] = useState('')
   const [table, show] = useState<Table>()
+  const [sort, setSort] = useState<{ key: string; direction: SortDirection } | null>(null)
   const [search, filter] = useState('')
   const [page, go] = useState(1)
   const [notice, tell] = useState('')
@@ -31,7 +33,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion }: Scope
   function clear() {
     current.current?.abort()
     current.current = null
-    working(false); show(undefined); filter(''); go(1); proof(''); tell('')
+    working(false); setSort(null); show(undefined); filter(''); go(1); proof(''); tell('')
   }
   useEffect(() => {
     function hide() { if (document.hidden) clear() }
@@ -89,7 +91,8 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion }: Scope
       if (!signal.aborted) { working(false); current.current = null }
     }
   }
-  const matches = table?.rows.filter(row => row.some(value => value.toLowerCase().includes(search.trim().toLowerCase()))) ?? []
+  const filtered = table?.rows.filter(row => row.some(value => value.toLowerCase().includes(search.trim().toLowerCase()))) ?? []
+  const matches = sort ? sortTableRows(filtered, row => row[Number(sort.key)], sort.direction, 'zh-TW') : filtered
   return <AdminSectionCard title="正式報名表格" description="每次查詢或下載需重新驗證。切換瀏覽器分頁或最晚五分鐘後，表格會自動清除。">
     <div className="registration-office sentry-block" data-sentry-block="">
       <label className="operations-field">一次性驗證碼<input type="password" autoComplete="off" disabled={busy} maxLength={36}
@@ -107,7 +110,9 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion }: Scope
         <DataTableFrame className="cms-list-frame" footer={<PaginationBar page={page} totalPages={Math.max(1, Math.ceil(matches.length / size))}
           countLabel={matches.length + ' 筆'} labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={go} />}>
           <table className="data-table" aria-label={labels[table.view]}>
-            <thead><tr>{table.headers.map((value, i) => <th key={i} scope="col" data-sort-excluded="report">{value}</th>)}</tr></thead>
+            <thead><tr>{table.headers.map((value, i) => <SortableColumnHeader key={i}
+              direction={sort?.key === String(i) ? sort.direction : undefined}
+              onSort={() => { setSort(current => nextSort(current, String(i))); go(1) }}>{value}</SortableColumnHeader>)}</tr></thead>
             <tbody>{matches.slice((page - 1) * size, page * size).map((row, i) =>
               <tr key={i}>{row.map((value, col) => <td key={col}>{value}</td>)}</tr>)}
               {!matches.length && <tr><td colSpan={table.headers.length}>沒有符合的資料</td></tr>}</tbody>
