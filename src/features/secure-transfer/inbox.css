@@ -26,3 +26,36 @@
 .transfer-device span { margin-inline-end:auto; color:var(--hhc-text-muted); }
 .transfer-message { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; user-select:text; }
 .transfer-input { display:block; max-width:100%; border:1px solid var(--admin-border); padding:12px; background:transparent; color:inherit; font-size:1rem; border-radius:8px; margin-block:8px; }
+.transfer-announcement {
+  position:absolute;
+  inline-size:1px;
+  block-size:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+.transfer-inbox { min-block-size:5rem; }
+.transfer-arrival {
+  display:inline-block;
+  margin-inline-start:0.5rem;
+  inline-size:3.5rem;
+  block-size:1.375rem;
+  line-height:1.375rem;
+  text-align:center;
+  vertical-align:middle;
+  border-radius:1rem;
+  white-space:nowrap;
+  color:var(--hhc-text);
+  font-size:0.75rem;
+  font-weight:600;
+  background:color-mix(in srgb, currentColor 10%, transparent);
+}
+/* Retain dimensions after the marker fades, even when the label wraps. */
+.transfer-arrival:empty { visibility:hidden; }
+.transfer-inbox li:has(.transfer-arrival:not(:empty)) {
+  box-shadow:inset 3px 0 0 var(--hhc-primary, #197764);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .transfer-arrival { animation: transfer-fade-in 180ms ease-out; }
+  @keyframes transfer-fade-in { from { opacity:0; } to { opacity:1; } }
+}

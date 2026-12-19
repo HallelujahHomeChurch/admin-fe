@@ -47,21 +47,44 @@ function Claim({ row, onClaim }: { row: Pending; onClaim: Props['onClaim'] }) {
   )
 }
 
+// Reconcile by ID so the server controls visibility and deadlines without
+// moving an existing claim button when a more urgent message arrives.
+function reconcile(rows: readonly Pending[], previous?: Map<string, number>) {
+  const updatedAt = Date.now()
+  const live = new Set(rows.map(row => row.id))
+  const order = new Map<string, number>()
+  previous?.forEach((arrival,id) => {
+    if (live.has(id)) order.set(id,arrival)
+  })
+  const additions = rows.filter(row => !order.has(row.id))
+    .sort((a,b) => a.expiresAt - b.expiresAt)
+  for (const row of additions) order.set(row.id,previous ? updatedAt : 0)
+  return {source:rows, order, updatedAt}
+}
+
 function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
-  const [now, setNow] = useState(() => Date.now())
+  const [snapshot,setSnapshot] = useState(() => reconcile(rows))
+  if (rows !== snapshot.source) setSnapshot(reconcile(rows,snapshot.order))
+  const [tick, setNow] = useState(() => Date.now())
+  const now = Math.max(tick,snapshot.updatedAt)
   useEffect(() => {
     if (!rows.length) return
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [rows.length])
-  const pending = rows.filter(row => row.expiresAt > now).sort((a,b) => a.expiresAt - b.expiresAt)
+  const byId = new Map(rows.map(row => [row.id,row]))
+  const pending = Array.from(snapshot.order.keys(),id => byId.get(id)).filter((row): row is Pending => !!row && row.expiresAt > now)
+  const count = pending.filter(row => snapshot.order.get(row.id) === snapshot.updatedAt).length
   return (
     <AdminSectionCard title={`待領取（${pending.length}）`} flush>
+        <div className="transfer-announcement" aria-live="polite" aria-atomic="true">
+          {count > 0 && `收到 ${count} 筆新訊息，已加入清單末端。`}
+        </div>
         {!pending.length ? <p className="transfer-empty">目前沒有待領取的訊息。</p> :
           <ul className="transfer-inbox">
             {pending.map(row => <li key={row.id}>
               <strong>{row.name}{row.passwordRequired && <KeyRound size={16} aria-label="需要解密密碼"/>}</strong>
-              <span>傳送時間 <time dateTime={new Date(row.sentAt).toISOString()}>{new Date(row.sentAt).toLocaleTimeString('zh-TW', { hour12:false, hour:'2-digit', minute:'2-digit' })}</time></span>
+              <span>傳送時間 <time dateTime={new Date(row.sentAt).toISOString()}>{new Date(row.sentAt).toLocaleTimeString('zh-TW', { hour12:false, hour:'2-digit', minute:'2-digit' })}</time>{!!snapshot.order.get(row.id) && <small className="transfer-arrival">{now - (snapshot.order.get(row.id) ?? 0) < 30000 ? "新訊息" : null}</small>}</span>
               <span>剩餘時間 <b data-urgent={row.expiresAt - now <= 180000}>{remaining(row.expiresAt - now)}</b></span>
               <div><Claim row={row} onClaim={onClaim}/></div>
             </li>)}
@@ -73,9 +96,9 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
 export function TransferInbox({ rows, connected, onClaim }: Props) {
   return (
     <section className="page-stack">
-      <AdminPageHeader title="安全傳遞" description="即將到期的排在前面，每筆限領一次。"
+      <AdminPageHeader title="安全傳遞" description="每 15 秒自動更新，新訊息會加在下方。每筆限領一次。"
         badges={<span role="status">{connected ? '已連線' : '連線中斷，請重新連線後再領取。'}</span>}/>
-      {connected && <PendingList key={rows.length ? "active" : "idle"} rows={rows} onClaim={onClaim}/>}
+      {connected && <PendingList rows={rows} onClaim={onClaim}/>}
     </section>
   )
 }

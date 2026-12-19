@@ -55,3 +55,44 @@ it('drops expired entries immediately when reconnecting after an idle interval',
   expect(screen.queryByText('測試乙')).toBeNull()
   expect(screen.getByText('測試甲')).toBeInTheDocument()
 })
+
+it('appends an earlier-expiring arrival without moving focus or remounting other rows', async () => {
+  const onClaim = vi.fn()
+  const view = render(<TransferInbox rows={[rows[0]]} connected onClaim={onClaim}/>)
+  const button = screen.getByRole('button', {name:'領取測試甲的訊息'})
+  button.focus()
+  expect(screen.queryByText('新訊息')).toBeNull()
+  view.rerender(<TransferInbox rows={[rows[1],rows[0]]} connected onClaim={onClaim}/>)
+  expect(screen.getAllByRole('button')[0]).toBe(button)
+  expect(button).toHaveFocus()
+  expect(screen.getByText('新訊息').closest('li')).toHaveTextContent('測試乙')
+  await userEvent.click(button)
+  view.rerender(<TransferInbox rows={[...rows]} connected onClaim={onClaim}/>)
+  expect(screen.getByRole('dialog')).toHaveTextContent('測試甲')
+  expect(onClaim).not.toHaveBeenCalled()
+})
+
+it('marks only new arrivals and clears their highlight without replaying it on repeated polls', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+  const props = {connected:true,onClaim:vi.fn()}
+  const view = render(<TransferInbox rows={[]} {...props}/>)
+  view.rerender(<TransferInbox rows={[rows[1]]} {...props}/>)
+  expect(screen.getByText('新訊息')).toBeVisible()
+  act(() => vi.advanceTimersByTime(31000))
+  view.rerender(<TransferInbox rows={[{...rows[1]}]} {...props}/>)
+  expect(screen.queryByText('新訊息')).toBeNull()
+  view.rerender(<TransferInbox rows={[]} {...props}/>)
+  expect(screen.queryByText('測試乙')).toBeNull()
+})
+
+it('checks the current deadline on the first background response after an empty inbox', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+  const props = {connected:true,onClaim:vi.fn()}
+  const view = render(<TransferInbox rows={[]} {...props}/>)
+  act(() => vi.advanceTimersByTime(61000))
+  view.rerender(<TransferInbox rows={rows} {...props}/>)
+  expect(screen.queryByText('測試乙')).toBeNull()
+  expect(screen.getByText('測試甲')).toBeVisible()
+})
