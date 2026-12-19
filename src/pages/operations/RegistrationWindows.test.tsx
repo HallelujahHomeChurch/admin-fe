@@ -132,3 +132,12 @@ it('does not disclose rows received in the wrong mode', async () => {
   expect(screen.queryByText(row.name)).toBeNull()
   expect(screen.queryByText('核准')).toBeNull()
 })
+
+it('keeps the annual passport step limited to the office choice with a deferred option',()=>{
+  expect(annual.form.ID).toBe('3d487a41-0ad0-4264-84cc-634274037b16')
+  const [passport, spelling] = annual.form.Pages[1].Questions
+  const when = [{Parent:'0b362ae9-b152-4a93-ba38-569d04ce0dd6',Option:'b1d58d80-b1d7-4066-83e5-1f7d2d4d5500'}]
+  expect(passport).toMatchObject({ID:'e86794ff-e38f-48db-8991-bfc3909b4ff7', When:when})
+  expect(spelling).toMatchObject({When:when})
+  expect(passport.Options).toContainEqual({ID:'fce53fa8-e222-4c59-801f-fca601f4aaa4',Label:expect.stringContaining('待補件')})
+})
