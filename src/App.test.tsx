@@ -1885,3 +1885,16 @@ describe('App', () => {
     })))
   })
 })
+
+it('admits an assigned-only session to the registration route without granting other workspaces', async () => {
+  vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({
+    id: 'desk', email: 'desk@example.test', permissions: ['operations:registrations:assigned'],
+  })
+  const redirectToPublicSite = vi.fn()
+  window.history.pushState({}, '', '/operations/registrations')
+  render(<App config={{ mockApi: true }} navigateExternal={redirectToPublicSite} />)
+  // The mock environment has no Operations registration provider.
+  expect(await screen.findByText('此環境未啟用報名管理。', {}, {timeout: 5000})).toBeVisible()
+  expect(redirectToPublicSite).not.toHaveBeenCalled()
+  expect(screen.queryByRole('heading', { name: 'Access denied' })).toBeNull()
+})

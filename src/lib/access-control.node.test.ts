@@ -141,3 +141,9 @@ it('requires an explicit registration grant even on wildcard accounts', () => {
   expect(hasPermission(profile(['*']), capability)).toBe(false)
   expect(hasCapability(profile(['*', 'operations:registrations:manage']), capability)).toBe(true)
 })
+
+it('admits assigned staff to the route without authorizing module management', () => {
+  const staff = profile(['operations:registrations:assigned'])
+  expect(hasCapability(staff, routeCapabilities['/operations/registrations'])).toBe(true)
+  expect(hasPermission(staff, 'operations:registrations:manage')).toBe(false)
+})

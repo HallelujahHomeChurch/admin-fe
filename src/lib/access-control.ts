@@ -47,7 +47,7 @@ export function hasPermission(profile: Profile | null, permission: string) {
       && profile?.is_active === true && profile.is_email_verified === true
       && profile.permissions?.includes(permission) === true
   }
-  // Account requires a direct registration grant, even for wildcard staff.
+  // Account includes the named grant for the built-in admin role. A wildcard alone is insufficient.
   if (permission === routeCapabilities['/operations/registrations']) return profile?.permissions?.includes(permission) === true
   return profile !== null && hasExactPermission(profile.permissions ?? [], permission)
 }
@@ -61,6 +61,7 @@ export function hasCapability(
   capability: AdminCapability,
   operations: OperationsAccessState = { status: 'unavailable' },
 ) {
+  if (capability === routeCapabilities['/operations/registrations'] && profile?.permissions?.includes('operations:registrations:assigned')) return true
   if (capability === 'role:admin') return hasHarnessAdmin(profile)
   if (typeof capability === 'string') return hasPermission(profile, capability)
   if (hasPermission(profile, capability.global)) return true

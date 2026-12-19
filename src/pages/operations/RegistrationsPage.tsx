@@ -93,6 +93,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
 }) {
   const { api, operationsApi } = useAuth()
   const windows = 'windows' in operationsApi && operationsApi.windows
+  const [assigned, setAssigned] = useState(false)
   const [scheduling, schedule] = useState(false)
   const [reviewing, review] = useState(false)
   const [grants, setGrants] = useState(registrationGrants([]))
@@ -121,7 +122,19 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
         setError('身分或權限已變更，請重新登入。')
         return
       }
-      setGrants(registrationGrants(current.permissions ?? []))
+      const permissions = current.permissions ?? []
+      const grants = registrationGrants(permissions)
+      if (!permissions.includes(permission)) {
+        if (!permissions.includes('operations:registrations:assigned')) throw Error()
+        setGrants({...grants,
+          logistics: permissions.includes('operations:registrations:logistics'),
+          documents: permissions.includes('operations:registrations:documents'),
+          export: permissions.includes('operations:registrations:export'),
+        })
+        setAssigned(true)
+        return
+      }
+      setGrants(grants)
       const result = await client.queryRegistrationEvents({ page, pageSize }, signal)
       if (signal.aborted) return
       const pending = editor.current
@@ -148,6 +161,9 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
   }, [client, refresh, page, id, go, editor, invalidate])
 
   if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
+  if (assigned) return windows
+    ? <RegistrationWindows assigned grants={grants} api={windows} client={client} events={[]} back={reload} />
+    : <p role="alert">此環境未啟用單場工作台。</p>
   if (!data) return <p role="status">正在核對權限與活動…</p>
 
   async function guarded<T>(request: Promise<T>, signal: AbortSignal) {
@@ -157,7 +173,7 @@ function Workspace({ id, client, refresh, page, go, reload, draft, saveDraft, ed
       throw reason
     }
   }
-  if (windows && scheduling) return <RegistrationWindows api={windows} client={client} events={data.rows} back={reload} />
+  if (windows && scheduling) return <RegistrationWindows grants={grants} api={windows} client={client} events={data.rows} back={reload} />
   const family = grants.family && api && 'family' in api ? api.family : undefined
   if (reviewing && family) return <RegistrationFamily actor={id} client={family} back={reload} />
   if (creating || selection?.tab === '活動設定') return <RegistrationSettings client={client}

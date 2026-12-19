@@ -4,7 +4,7 @@ import { OperationsApiError, type RegistrationWindow as Schedule, type Registrat
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import { registrationId } from './registration-receipts'
-import { eventTitle, taipei, phaseLabel } from './registration-time'
+import { eventTitle, lastSecond, taipei, phaseLabel } from './registration-time'
 import { ProgramDetails } from './ProgramDesk'
 import { useWindowNames } from './window-names'
 import { WindowPeople } from './WindowPeople'
@@ -15,7 +15,7 @@ import annual from './annual.json'
 function preset(): Schedule {
   return {
     eventId: crypto.randomUUID(), title: '2027 馬來西亞宣教年會',
-    opensAt: '2026-12-21T12:00:00+08:00', closesAt: '2026-12-31T00:00:00+08:00',
+    opensAt: '2026-12-20T12:00:00+08:00', closesAt: '2027-01-01T00:00:00+08:00',
     endsAt: '2027-04-09T00:00:00+08:00', paused: false, testerIds: [], managerIds: [],
     draft: annual as Schedule['draft'],
   }
@@ -110,10 +110,10 @@ export function WindowEditor({ api, client, events, initial, done }: WindowProps
         </div>
       </AdminSectionCard>}
       {preview ? <AdminSectionCard title={current.title + ' · ' + phaseLabel[preview.phase]}>
-        <p>台灣時間 {taipei(current.opensAt)} 至 {taipei(current.closesAt)}，截止當下停止收件。</p>
-        <p>活動結束 {taipei(current.endsAt)} · 正式 {preview.liveCount} 筆 · 試報 {preview.trialCount} 筆</p>
+        <p>台灣時間 {taipei(current.opensAt)} 開放，最後可報名時間 {lastSecond(current.closesAt)}。</p>
+        <p>活動結束 {lastSecond(current.endsAt)} · 正式 {preview.liveCount} 筆 · 試報 {preview.trialCount} 筆</p>
         <p>{current.paused ? '套用後暫停收件。' : '套用後依排程收件。'}已開啟表單的會員須重新載入。</p>
-      </AdminSectionCard> : <AdminSectionCard title="報名時間（台灣）" description="截止當下停止收件。建立後，活動名稱、表單與結束時間無法更改。">
+      </AdminSectionCard> : <AdminSectionCard title="報名時間（台灣）" description="截止時間與活動結束時間請填下一分鐘的起點。例如收件到 12/31 全天，請填 1/1 00:00。建立後，活動名稱、表單與結束時間無法更改。">
         <Field label="活動名稱" maxLength={120} value={form.title} isDisabled={!!initial} onChange={title => update({ title })} />
         <div className="operations-form-grid">
           {(Object.keys(times) as (keyof typeof times)[]).map(key => <label className="operations-field" key={key}>
@@ -121,7 +121,7 @@ export function WindowEditor({ api, client, events, initial, done }: WindowProps
               onChange={e => update({ [key]: e.target.value && e.target.value + ':00+08:00' })} />
           </label>)}
         </div>
-        <label><input type="checkbox" checked={form.paused} onChange={e => update({ paused: e.target.checked })} /> 暫停收件</label>
+        <label><input type="checkbox" disabled={initial?.paused} checked={form.paused} onChange={e => update({ paused: e.target.checked })} /> 暫停收件{initial?.paused && '（請到名單頁恢復原排程）'}</label>
       </AdminSectionCard>}
       {(['testerIds', 'managerIds'] as const).map(key => <WindowPeople key={key} names={names} ids={current[key]}
         title={key === 'testerIds' ? '試報會員' : '單場管理員'}
