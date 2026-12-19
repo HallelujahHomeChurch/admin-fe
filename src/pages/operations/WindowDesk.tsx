@@ -27,6 +27,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
 }) {
   const [deadline,setDeadline]=useState('')
   const [mode, setMode] = useState<RegistrationWindowMode>('live')
+  const [basicOnly, setBasicOnly]=useState(false)
   const [stay, setStay] = useState(false)
   const [page, go] = useState(1)
   const [data, load] = useState<Awaited<ReturnType<typeof api.desk>>>()
@@ -122,7 +123,10 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         {data.total > size && <PaginationBar page={page} totalPages={Math.ceil(data.total / size)} countLabel={data.total + ' 筆'}
           labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={v => { load(undefined); go(v) }} />}
   </>
-  const office = !stay && mode==='live' && event.officeTables && !event.paused && !!data?.total && grants.logistics && typeof api.officeView==='function'
+  function switchDesk(basic:boolean) {
+    load(undefined); go(1); setBasicOnly(basic); refresh(n=>n+1)
+  }
+  const office = !basicOnly && registrationId(event.authorityId) && !stay && mode==='live' && event.officeTables && !event.paused && !!data?.total && grants.logistics && typeof api.officeView==='function'
   return <AdminEditorPageLayout className="registration-roster registration-window-desk" title={event.title + ' · ' + modes[mode] + '名單'}
     description={phaseLabel[event.phase] + " · 台灣時間 " + taipei(event.opensAt) + " 至 " + lastSecond(event.closesAt)}
     actions={<>
@@ -159,15 +163,16 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
       {event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event}/>}
       {event.paused ? <p role="status">本場已全面暫停，名單與補件暫不開放。</p> : <>
       <div className="toolbar-actions">{(['live', 'trial'] as const).map(value =>
-        <Button key={value} variant={!stay && mode === value ? "primary" : "secondary"} isDisabled={!stay && mode === value} onPress={() => { setStay(false); if (value===mode) return; load(undefined); go(1); notify(''); setMode(value) }}>
+        <Button key={value} variant={!stay && mode === value ? "primary" : "secondary"} isDisabled={!stay && mode === value} onPress={() => { setBasicOnly(false);setStay(false); if (value===mode) return; load(undefined); go(1); notify(''); setMode(value) }}>
           {modes[value]}名單
-        </Button>)}{roomEnabled&&!event.paused&&<Button isDisabled={stay} onPress={()=>setStay(true)}>同房需求</Button>}</div>
+        </Button>)}{roomEnabled&&!event.paused&&<Button isDisabled={stay} onPress={()=>{setBasicOnly(false);setStay(true)}}>同房需求</Button>}</div>
       {message && <p role="status">{message}</p>}
       {stay?<WindowStayDesk binding={binding} api={api} eventId={eventId}/>:!data ? <p role="status">讀取名單中…</p> : <>
-        {office &&
-          <WindowOfficeTables binding={binding} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
-            fallback={event.authorityId?null:basic} onDecided={()=>refresh(n=>n+1)} openRoster={openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
+        {office && event.authorityId &&
+          <WindowOfficeTables binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
+            fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>重新查詢基本審核名單</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {mode === 'trial' && <p role="note">試報不列入正式名單，開放後請重新報名。</p>}
+        {basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>返回正式報名表格</Button>}
         {!office && basic}
         {mode === 'trial' && event.trialVersion && data.total > 0 && <AdminSectionCard tone="danger" title="清除試報資料">
           <Button variant="danger" onPress={() => confirm('reset')}>重置試報</Button>

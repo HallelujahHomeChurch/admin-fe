@@ -11,14 +11,15 @@ const event = {
   opensAt: '2026-12-21T04:00:00Z', closesAt: '2026-12-31T16:00:00Z', endsAt: '2027-04-08T16:00:00Z',
   phase: 'scheduled', paused: false, trialVersion:crypto.randomUUID(), controlVersion:crypto.randomUUID(), officeTables: true, liveCount: 1, trialCount: 1,
 }
+const officeAuthority=crypto.randomUUID(), assignmentId=crypto.randomUUID()
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
-async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean} = event) {
+async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean} = event) {
   const profile = { id: 'a', permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
     pause: vi.fn().mockResolvedValue({eventId:event.eventId,paused:true}), challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
-    query: vi.fn().mockResolvedValue({ rows: [summary], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
+    query: vi.fn().mockResolvedValue({ rows: [scopes.includes('logistics')?{...summary,authorityId:officeAuthority,...(assigned?{assignmentId,eventAdmin:true}:{})}:summary], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
     preview: vi.fn(async input => ({ window: input, phase: 'scheduled', liveCount: 0, trialCount: 0 })),
     save: vi.fn(async input => ({ ...input, eventVersion: crypto.randomUUID() })),
     desk: vi.fn(async ({ mode }) => ({ rows: [{ ...row, mode }], total: 1 })),
@@ -167,8 +168,8 @@ it('restricts proof-backed office tables to the live desk and clears them on tri
     headers: ['編號','姓名','電話','Email','缺件','補件','核對'], rows: [['1','合成甲','-','-','效期','待補件','未核對']]})
   await click('待補件')
   expect(await screen.findByText('合成甲')).toBeVisible()
-  expect(api.challenge).toHaveBeenCalledWith({eventId:event.eventId,eventVersion:event.eventVersion,action:'missing'},expect.any(AbortSignal))
-  expect(api.officeView).toHaveBeenCalledWith({eventId:event.eventId, eventVersion:event.eventVersion, proofId, view:'missing'}, expect.any(AbortSignal))
+  expect(api.challenge).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId,eventVersion:event.eventVersion,action:'missing'},expect.any(AbortSignal))
+  expect(api.officeView).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId, eventVersion:event.eventVersion, proofId, view:'missing'}, expect.any(AbortSignal))
   fireEvent.change(screen.getByLabelText('搜尋本表'), {target:{value:'合成乙'}})
   expect(screen.queryByText('合成甲')).toBeNull()
   await click('試報名單')
@@ -268,7 +269,7 @@ it('requires confirmation and only submits the assigned intake control', async (
 
 it('opens the assigned live roster and obtains a fresh download proof independent of the filter', async () => {
   const api = await setup(['logistics','documents','export'], true)
-  const scope = {eventId:event.eventId, eventVersion:event.eventVersion}
+  const scope = {assignmentId,authorityId:officeAuthority,eventId:event.eventId, eventVersion:event.eventVersion}
   const proofId = crypto.randomUUID()
   api.challenge.mockResolvedValueOnce(crypto.randomUUID()).mockResolvedValueOnce(proofId)
   api.officeView.mockResolvedValueOnce({...scope, view:'roster', until:new Date(Date.now()+60000).toISOString(),
@@ -380,4 +381,33 @@ it('shows the affected family before deciding one pending stay change', async ()
   expect(api.decide).not.toHaveBeenCalled()
   await click('確認核准同房調整')
   await waitFor(()=>expect(api.decide).toHaveBeenCalledWith(expect.objectContaining({subjectId,personRevision:revision,decision:'approve',entryId:row.entryId}),expect.any(AbortSignal)))
+})
+
+it('shows family selection changes before approving a group without exposing identifiers', async () => {
+  const api=await setup([],false,{...event,stayLocked:false})
+  const keep=crypto.randomUUID(), remove=crypto.randomUUID(), added=crypto.randomUUID()
+  const revision=crypto.randomUUID()
+  const stayDesk=vi.fn().mockResolvedValue({locked:false,total:1,rows:[{...row,state:'confirmed',
+    choice:'family',revision,people:1,familySubjects:[keep,remove],pending:{choice:'family',familySubjects:[keep,added]}}]})
+  Object.assign(api,{stayDesk})
+  await click(/管理名單/)
+  await click('同房需求')
+  expect(await screen.findByText(/由 2 人改為 2 人，新增 1 人、移出 1 人/)).toBeVisible()
+  expect(document.body.textContent).not.toContain(added)
+  await click('核准調整')
+  expect(api.decide).not.toHaveBeenCalled()
+  await click('確認核准調整')
+  await waitFor(()=>expect(api.decide).toHaveBeenCalledWith(expect.objectContaining({stayRevision:revision,decision:'approve',entryId:row.entryId}),expect.any(AbortSignal)))
+})
+
+it('checks current assignment again before showing a basic desk after office denial', async () => {
+  const api=await setup(['logistics'],true)
+  api.challenge.mockRejectedValueOnce({status:404})
+  await screen.findByText(/無法確認資料或權限/)
+  expect(screen.queryByText('合成資料')).toBeNull()
+  api.desk.mockRejectedValueOnce({status:403})
+  await click('重新查詢基本審核名單')
+  await screen.findByText(/無法核對名單/)
+  expect(screen.queryByText('合成資料')).toBeNull()
+  expect(api.desk.mock.calls.at(-1)?.[0]).toMatchObject({eventId:event.eventId,assignmentId,authorityId:officeAuthority})
 })

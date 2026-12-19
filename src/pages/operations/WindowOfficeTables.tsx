@@ -27,7 +27,7 @@ export type OfficeApi = {
 const size = 20
 
 export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding,openRoster, onDecided, fallback }: Scope & {
-  binding:OfficeAuthority
+  binding:OfficeAuthority & {authorityId:string}
   openRoster?: boolean
   fallback: React.ReactNode; onDecided:()=>void
   api: OfficeApi & WindowProps['api']; grants: WindowProps['grants']
@@ -47,6 +47,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
   const [notice, tell] = useState('')
   const [busy, working] = useState(false)
   const current = useRef<AbortController | null>(null)
+  const resumePage = useRef<number|undefined>(undefined)
   const download = grants.documents && grants.export && api.officeDownload
   function clear() {
     current.current?.abort()
@@ -108,6 +109,8 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
           !result.headers.every(h => typeof h === 'string') || !Array.isArray(result.rows) ||
           !result.rows.every(row => Array.isArray(row) && row.length === result.headers.length && row.every(v => typeof v === 'string'))) throw Error()
       if (!validExtras(result) || document.hidden || (command && !registrationId(result.batchId))) throw Error()
+      if(action==='missing' && resumePage.current) go(resumePage.current)
+      resumePage.current=undefined
       show(result)
       if (command){setBooking(undefined);setBatch('');setRecipient('');tell('已更新這位參加者的訂票紀錄，未傳送通知。')}
       else if (preserve) tell('已更新原單。')
@@ -172,7 +175,11 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
         select({...person,result})
       }
     } catch(error) {
-      if (!signal.aborted) { clear(); tell(failure(error,'無法確認核對結果，請重新查詢待補件表。')) }
+      if (!signal.aborted) {
+        // Keep only a page number. Never retain a passport or retry a proof.
+        resumePage.current=error && typeof error==='object' && 'status' in error && error.status===429 ? page : undefined
+        clear(); tell(failure(error,'無法確認核對結果，請重新查詢待補件表。'))
+      }
     } finally {
       if (!signal.aborted) { working(false); current.current=null }
     }

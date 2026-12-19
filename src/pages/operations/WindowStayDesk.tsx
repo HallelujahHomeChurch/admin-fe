@@ -5,7 +5,21 @@ import { failure, roomLabel, validRoom, type Stay } from './office-rows'
 import { registrationId } from './registration-receipts'
 import { AdminSectionCard } from '../../components/patterns'
 
-type RoomRow = Stay & { entryId:string; entryVersion:string; revision:string; state:string; name:string; people:number; vacancies?:number; unplaced?:number; pending?:Stay }
+type Request = {choice:Stay['choice']; groupId?:string; familySubjects?:string[]}
+function validRequest(room:Request) {
+  const ids=room.familySubjects
+  return validRoom(room) && (ids===undefined || (room.choice==='family' && Array.isArray(ids) &&
+    ids.every(registrationId) && new Set(ids).size===ids.length))
+}
+function selectionChange(before:Request,after:Request) {
+  if(!before.familySubjects&&!after.familySubjects)return ''
+  const current=new Set(before.familySubjects)
+  const next=new Set(after.familySubjects)
+  const added=[...next].filter(id=>!current.has(id)).length
+  const removed=[...current].filter(id=>!next.has(id)).length
+  return '同住意願名單（不含發起人）由 '+current.size+' 人改為 '+next.size+' 人，新增 '+added+' 人、移出 '+removed+' 人。'
+}
+type RoomRow = Request & { entryId:string; entryVersion:string; revision:string; state:string; name:string; people:number; vacancies?:number; unplaced?:number; pending?:Request }
 type RoomList = { rows:RoomRow[]; total:number; locked:boolean }
 const size=20
 
@@ -26,7 +40,7 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
     api.stayDesk({authorityId:binding.authorityId,assignmentId:binding.assignmentId,mode:'live',eventId,stay:true,page,size},signal).then(result=>{
       if(signal.aborted)return
       if(typeof result.locked!=='boolean'||!Number.isSafeInteger(result.total)||result.total<0||
-        !result.rows.every(r=>[r.entryId,r.entryVersion,r.revision].every(registrationId) && validRoom(r) && (!r.pending||validRoom(r.pending)) && Number.isSafeInteger(r.people) && [r.vacancies,r.unplaced].every(n=>n===undefined||Number.isSafeInteger(n)&&n>=0)))throw Error()
+        !result.rows.every(r=>[r.entryId,r.entryVersion,r.revision].every(registrationId) && validRequest(r) && (!r.pending||(validRequest(r.pending) && !('pending' in r.pending))) && Number.isSafeInteger(r.people) && [r.vacancies,r.unplaced].every(n=>n===undefined||Number.isSafeInteger(n)&&n>=0)))throw Error()
       if(page>1&&!result.rows.length)go(1)
       else load(result)
     }).catch(error=>{if(!signal.aborted)tell(failure(error,'無法讀取同房需求。'))})
@@ -42,7 +56,7 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
     working(true)
     try {
       const request={...binding,mode:'live' as const,eventId,entryId,entryVersion,stayRevision:revision,decision}
-      const receipt=await api.decide({...request,...binding},signal)
+      const receipt=await api.decide(request,signal)
       signal.throwIfAborted()
       if(receipt.entryId!==entryId||receipt.mode!=='live')throw Error()
       tell(decision==='approve'?'已核准同房調整。':'已拒絕調整，保留原同房安排。')
@@ -56,10 +70,11 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
       <p>{rooms.locked?'同房已鎖定':'可調整同房'} · 共 {rooms.total} 筆</p>
       {rooms.rows.map(room=><section key={room.entryId} className="office-room">
         <div><strong>{room.name}</strong> · {room.entryId.slice(0,8).toUpperCase()} · {room.people} 人
-          <p>{roomLabel(room)}</p>
+          <p>{roomLabel({choice:room.choice,groupId:room.groupId})}</p>
           {!!room.vacancies && <p>鎖房後保留空位 {room.vacancies} 位，請人工確認。</p>}
           {!!room.unplaced && <p>尚有 {room.unplaced} 人待安排。</p>}
-          {room.pending && <p>申請改為 {roomLabel(room.pending)}</p>}
+          {room.pending && <><p>申請改為 {roomLabel(room.pending)}</p>
+            {selectionChange(room,room.pending) && <p>{selectionChange(room,room.pending)}</p>}</>}
         </div>
         {room.pending&&!rooms.locked&&(selection?.room===room?<div className="toolbar-actions">
           <Button isDisabled={busy} onPress={decide}>{selection.decision==='approve'?'確認核准調整':'確認拒絕調整'}</Button>
