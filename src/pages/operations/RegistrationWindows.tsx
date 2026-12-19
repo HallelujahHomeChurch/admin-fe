@@ -63,6 +63,10 @@ export function RegistrationWindows(props: WindowProps) {
         {notice && <p role="status">{notice}</p>}
         {cleanup?.map(c=><p key={c.eventId}>
           {list.find(r=>r.eventId===c.eventId)?.title??c.eventId.slice(0,8)} · {taipei(c.purgeAt)} · {{scheduled:'預計清理，請確認未結交辦並處理已下載的離線檔',running:'清理中',complete:'系統資料已清理',failed:'需處理，仍維持封鎖'}[c.status]}
+          {c.status === 'complete' && 'entryCount' in c && 'confirmedCount' in c &&
+            typeof c.entryCount === 'number' && Number.isSafeInteger(c.entryCount) && c.entryCount >= 0 &&
+            typeof c.confirmedCount === 'number' && Number.isSafeInteger(c.confirmedCount) && c.confirmedCount >= 0 &&
+            <> · 正式報名 {c.entryCount} 筆，核准 {c.confirmedCount} 人</>}
           {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> · 未結交辦 {String(c.pendingBookings)} 人</>}
         </p>)}
         {!list.length && <p>尚無排程。</p>}
