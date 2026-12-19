@@ -17,7 +17,7 @@ const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), s
 async function setup(scopes: string[] = []) {
   const profile = { id: 'a', permissions: ['operations:registrations:manage', 'memberships:read', ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
-    officeView: vi.fn(), officeDownload: vi.fn(),
+    challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
     query: vi.fn().mockResolvedValue({ rows: [event], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
     preview: vi.fn(async input => ({ window: input, phase: 'scheduled', liveCount: 0, trialCount: 0 })),
     save: vi.fn(async input => ({ ...input, eventVersion: crypto.randomUUID() })),
@@ -28,7 +28,7 @@ async function setup(scopes: string[] = []) {
   const registrations = { queryRegistrationEvents: vi.fn().mockResolvedValue({ rows: [event], total: 1, intakeEnabled: false, maxRetentionDays: 0 }),
     manageRegistrationProgram: vi.fn().mockResolvedValue({ eventVersion: event.eventVersion, revision: crypto.randomUUID(), draft: annual }) }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
-    api: { listMembershipDirectoryUsers: vi.fn().mockResolvedValue({ users, total: 2 }) },
+    api: { registrationOffice:{challenge:windows.challenge}, listMembershipDirectoryUsers: vi.fn().mockResolvedValue({ users, total: 2 }) },
     operationsApi: { registrations, windows }, refreshProfile: vi.fn().mockResolvedValue(profile),
   } as unknown as ReturnType<typeof useAuth>)
   render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
@@ -151,13 +151,15 @@ it('restricts proof-backed office tables to the live desk and clears them on tri
   expect(screen.queryByText(/下載完整 Excel/)).toBeNull()
   expect(api.officeView).not.toHaveBeenCalled()
   const proofId = crypto.randomUUID()
+  api.challenge.mockResolvedValueOnce(proofId)
   const input = screen.getByLabelText('一次性驗證碼')
-  fireEvent.change(input, {target: {value: proofId}})
+  fireEvent.change(input, {target: {value: "012345"}})
   api.officeView.mockResolvedValueOnce({...event, view: 'missing', until: new Date(Date.now()+60000).toISOString(),
     headers: ['編號','姓名','電話','Email','缺件','補件','核對'], rows: [['1','合成甲','-','-','效期','待補件','未核對']]})
   await click('待補件')
   expect(await screen.findByText('合成甲')).toBeVisible()
   expect(input).toHaveValue('')
+  expect(api.challenge).toHaveBeenCalledWith({eventId:event.eventId,eventVersion:event.eventVersion,code:'012345',action:'missing'},expect.any(AbortSignal))
   expect(api.officeView).toHaveBeenCalledWith({eventId:event.eventId, eventVersion:event.eventVersion, proofId, view:'missing'}, expect.any(AbortSignal))
   fireEvent.change(screen.getByLabelText('搜尋本表'), {target:{value:'合成乙'}})
   expect(screen.queryByText('合成甲')).toBeNull()
@@ -169,7 +171,7 @@ it('restricts proof-backed office tables to the live desk and clears them on tri
 it('rejects a different event and requires additional export permission', async () => {
   const api = await setup(['logistics','documents'])
   await click(/管理名單/)
-  fireEvent.change(await screen.findByLabelText('一次性驗證碼'), {target:{value:crypto.randomUUID()}})
+  fireEvent.change(await screen.findByLabelText('一次性驗證碼'), {target:{value:'012345'}})
   expect(screen.queryByText(/下載完整 Excel/)).toBeNull()
   api.officeView.mockResolvedValueOnce({...event, eventId:crypto.randomUUID(), view:'tickets', until:new Date(Date.now()+60000).toISOString(),
     headers:Array(13).fill('標題'), rows:[Array(13).fill('不應顯示')]})
@@ -187,7 +189,7 @@ it('paginates one authorized result locally, clears it on pagehide and drops lat
     headers:Array.from({length:14},(_,i)=>'欄位'+i),
     rows:Array.from({length:21},(_,i)=>['合成人員'+(i+1),...Array(13).fill('-')])}
   api.officeView.mockResolvedValueOnce(result)
-  fireEvent.change(input, {target:{value:crypto.randomUUID()}})
+  fireEvent.change(input, {target:{value:'012345'}})
   await click('報名總表')
   await screen.findByText('合成人員1')
   expect(screen.queryByText('合成人員21')).toBeNull()
@@ -202,10 +204,42 @@ it('paginates one authorized result locally, clears it on pagehide and drops lat
   expect(screen.queryByRole('table')).toBeNull()
   let finish!: (value: typeof result) => void
   api.officeView.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-  fireEvent.change(input, {target:{value:crypto.randomUUID()}})
+  fireEvent.change(input, {target:{value:'012345'}})
   await click('報名總表')
+  await waitFor(() => expect(api.officeView).toHaveBeenCalledTimes(2))
   fireEvent(window, new Event('pagehide'))
   expect(api.officeView.mock.calls[1][1].aborted).toBe(true)
   finish(result)
   await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
+})
+
+it('inspects and confirms only the selected revision with separate codes', async () => {
+  const api = await setup(['logistics','documents'])
+  await click(/管理名單/)
+  const target = {entryId:crypto.randomUUID(), subjectId:crypto.randomUUID(), snapshotId:crypto.randomUUID()}
+  const input = await screen.findByLabelText('一次性驗證碼')
+  api.officeView.mockResolvedValueOnce({...event,view:'missing',until:new Date(Date.now()+60000).toISOString(),
+    targets:{A:target},headers:['編號','姓名','電話','Email','缺件','補件','核對'],rows:[['A','合成甲','-','-','無','已補件','待同工核對']]})
+  const inspectionId=crypto.randomUUID()
+  api.challenge.mockResolvedValueOnce(crypto.randomUUID()).mockResolvedValueOnce(inspectionId).mockResolvedValueOnce(crypto.randomUUID())
+  api.officeCheck.mockImplementation(async body=>({
+    Event:event.eventId,Version:event.eventVersion,Entry:target.entryId,Subject:target.subjectId,Snapshot:target.snapshotId,
+    Proof:body.proofId,Until:new Date(Date.now()+60000).toISOString(),Checked:body.action==='confirm',
+    Document:body.action==='confirm'?null:{Name:'合成甲',Birthday:'1990-01-02',Gender:'female',Revision:target.snapshotId,
+      Passport:{Family:'TEST',Given:'A',Number:'SYNTHETIC',Expiry:'2030-01-01',Nationality:'TW',IssuingCountry:'TW'}}
+  }))
+  fireEvent.change(input,{target:{value:'100001'}})
+  await click('待補件')
+  await click('核對護照')
+  expect(screen.queryByText(/SYNTHETIC/)).toBeNull()
+  fireEvent.change(input,{target:{value:'100002'}})
+  await click('查驗本場護照')
+  expect(await screen.findByText(/SYNTHETIC/)).toBeVisible()
+  expect(screen.getByRole('button',{name:'確認核對無誤'})).toBeDisabled()
+  fireEvent.change(input,{target:{value:'100003'}})
+  await click('確認核對無誤')
+  expect(await screen.findByText(/已核對這份護照/)).toBeVisible()
+  expect(screen.queryByText(/SYNTHETIC/)).toBeNull()
+  expect(api.officeCheck.mock.calls[1][0]).toMatchObject({...target,inspectionId,action:'confirm'})
+  expect(JSON.stringify(api.officeCheck.mock.calls)).not.toContain('100003')
 })

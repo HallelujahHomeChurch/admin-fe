@@ -82,7 +82,7 @@ export function WindowDesk({ api, event, back, grants }: {
         </Button>)}</div>
       {message && <p role="status">{message}</p>}
       {!data ? <p role="status">讀取名單中…</p> : <>
-        {mode === 'live' && event.officeTables === true && !event.paused && data.total > 0 && grants.logistics && api.officeView &&
+        {mode === 'live' && event.officeTables === true && !event.paused && data.total > 0 && grants.logistics && typeof api.officeView === "function" &&
           <WindowOfficeTables key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
             api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         <p>{modes[mode]}共 {data.total} 筆</p>
