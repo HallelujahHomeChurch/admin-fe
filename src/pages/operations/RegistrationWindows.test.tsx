@@ -9,15 +9,15 @@ vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 const event = {
   eventId: crypto.randomUUID(), eventVersion: crypto.randomUUID(), title: '測試場次',
   opensAt: '2026-12-21T04:00:00Z', closesAt: '2026-12-31T16:00:00Z', endsAt: '2027-04-08T16:00:00Z',
-  phase: 'scheduled', paused: false, officeTables: true, liveCount: 1, trialCount: 1,
+  phase: 'scheduled', paused: false, trialVersion:crypto.randomUUID(), controlVersion:crypto.randomUUID(), officeTables: true, liveCount: 1, trialCount: 1,
 }
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
-async function setup(scopes: string[] = []) {
-  const profile = { id: 'a', permissions: ['operations:registrations:manage', 'memberships:read', ...scopes.map(s => 'operations:registrations:' + s)] }
+async function setup(scopes: string[] = [], assigned = false) {
+  const profile = { id: 'a', permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
-    challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
+    pause: vi.fn().mockResolvedValue({eventId:event.eventId,paused:true}), challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
     query: vi.fn().mockResolvedValue({ rows: [event], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
     preview: vi.fn(async input => ({ window: input, phase: 'scheduled', liveCount: 0, trialCount: 0 })),
     save: vi.fn(async input => ({ ...input, eventVersion: crypto.randomUUID() })),
@@ -32,7 +32,7 @@ async function setup(scopes: string[] = []) {
     operationsApi: { registrations, windows }, refreshProfile: vi.fn().mockResolvedValue(profile),
   } as unknown as ReturnType<typeof useAuth>)
   render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
-  await click('報名排程與名單')
+  if (!assigned) await click('報名排程與名單')
   return windows
 }
 async function click(name: string | RegExp) {
@@ -111,7 +111,7 @@ it.each(['approve', 'reject'])('confirms scoped decision %s, keeping reset trial
   expect(screen.getByText('重置「測試場次」的全部試報（目前 1 筆）？')).toBeInTheDocument()
   expect(api.reset).not.toHaveBeenCalled()
   await click('確認重置試報')
-  await waitFor(() => expect(api.reset).toHaveBeenCalledWith({ eventId: event.eventId, eventVersion: event.eventVersion }, expect.any(AbortSignal)))
+  await waitFor(() => expect(api.reset).toHaveBeenCalledWith({ eventId: event.eventId, eventVersion: event.trialVersion }, expect.any(AbortSignal)))
 })
 
 it('blocks a mismatched preview and never resubmits an uncertain save', async () => {
@@ -246,4 +246,24 @@ it('inspects and confirms only the selected revision with separate codes', async
   expect(screen.queryByText(/SYNTHETIC/)).toBeNull()
   expect(api.officeCheck.mock.calls[1][0]).toMatchObject({...target,inspectionId,action:'confirm'})
   expect(JSON.stringify(api.officeCheck.mock.calls)).not.toContain('100003')
+})
+
+it('takes assigned staff straight to their only desk without querying the global list', async () => {
+  const api = await setup([], true)
+  await waitFor(() => expect(api.desk).toHaveBeenCalledTimes(1))
+  expect(api.desk.mock.calls[0][0]).toMatchObject({eventId:event.eventId, mode:'live'})
+  const operations = vi.mocked(useAuth)().operationsApi
+  if (!('registrations' in operations)) throw Error('missing test API')
+  expect(operations.registrations.queryRegistrationEvents).not.toHaveBeenCalled()
+  for (const label of ['建立排程','更改排程與人員','返回活動總覽']) expect(screen.queryByText(label)).toBeNull()
+})
+
+it('requires confirmation and only submits the assigned intake control', async () => {
+  const api = await setup([],true)
+  await click('暫停收件')
+  expect(api.pause).not.toHaveBeenCalled()
+  await click('確認暫停收件')
+  expect(api.pause).toHaveBeenCalledWith({eventId:event.eventId, controlVersion:event.controlVersion, paused:true},expect.any(AbortSignal))
+  expect(api.save).not.toHaveBeenCalled()
+  expect(await screen.findByText(/已暫停收件/)).toBeVisible()
 })

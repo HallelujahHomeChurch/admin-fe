@@ -55,6 +55,7 @@ export function hasCapability(
   capability: AdminCapability,
   operations: OperationsAccessState = { status: 'unavailable' },
 ) {
+  if (capability === routeCapabilities['/operations/registrations'] && profile?.permissions?.includes('operations:registrations:assigned')) return true
   if (capability === 'role:admin') return hasHarnessAdmin(profile)
   if (typeof capability === 'string') return hasPermission(profile, capability)
   if (hasPermission(profile, capability.global)) return true

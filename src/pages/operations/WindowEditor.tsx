@@ -121,7 +121,7 @@ export function WindowEditor({ api, client, events, initial, done }: WindowProps
               onChange={e => update({ [key]: e.target.value && e.target.value + ':00+08:00' })} />
           </label>)}
         </div>
-        <label><input type="checkbox" checked={form.paused} onChange={e => update({ paused: e.target.checked })} /> 暫停收件</label>
+        <label><input type="checkbox" disabled={initial?.paused} checked={form.paused} onChange={e => update({ paused: e.target.checked })} /> 暫停收件{initial?.paused && '（請到名單頁恢復原排程）'}</label>
       </AdminSectionCard>}
       {(['testerIds', 'managerIds'] as const).map(key => <WindowPeople key={key} names={names} ids={current[key]}
         title={key === 'testerIds' ? '試報會員' : '單場管理員'}
