@@ -13,7 +13,7 @@ function fixture() {
     register:vi.fn(), approve:vi.fn(), revoke:vi.fn(), count:vi.fn(),
     inbox:vi.fn().mockResolvedValue([row]), claim:vi.fn().mockResolvedValue(packet),
   }
-  return { api, packet }
+  return { api, packet, row }
 }
 
 it('claims once, retries password locally, clears on pagehide', async () => {
@@ -56,6 +56,10 @@ it('clears a late claim instead of trying to open it after leaving the inbox', a
   await user.click(screen.getByRole('button',{name:'確認領取'}))
   await user.type(screen.getByLabelText('驗證器代碼'), '123456')
   await user.click(screen.getByRole('button',{name:'驗證並領取'}))
+  fireEvent(window,new Event('pagehide'))
+  fireEvent(window,new Event('pageshow'))
+  expect(await screen.findByRole('button',{name:'領取測試甲的訊息'})).toBeVisible()
+  expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
   view.unmount()
   await act(async () => { resolve(packet) })
   expect(packet.clear).toHaveBeenCalledOnce()
@@ -79,6 +83,67 @@ it('shares the gateway budget by polling only the inbox every 15s and refreshing
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(api.devices).toHaveBeenCalledTimes(2)
     expect(api.inbox).toHaveBeenCalledTimes(5)
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it.each(['register','approve','revoke','claim'] as const)('resumes %s only after revalidation, with an empty code', async kind => {
+  const user = userEvent.setup()
+  const {api,row} = fixture()
+  if (kind === 'register') api.devices.mockResolvedValue({localId:null,devices:[]})
+  if (kind === 'approve') api.devices.mockResolvedValue({localId:'here',devices:[{...device,active:false}]})
+  const names = {register:'登記此裝置',approve:'核准此裝置',revoke:'撤銷裝置',claim:'領取測試甲的訊息'}
+  render(<Receiver api={api}/>)
+  await user.click(await screen.findByRole('button',{name:names[kind]}))
+  if (kind === 'claim') await user.click(screen.getByRole('button',{name:'確認領取'}))
+  await user.type(screen.getByLabelText('驗證器代碼'),'123456')
+  const hidden = vi.spyOn(document,'hidden','get').mockReturnValue(true)
+  try {
+    fireEvent(document,new Event('visibilitychange'))
+    expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
+    api.inbox.mockResolvedValue([{...row,name:'更新姓名'}])
+    hidden.mockReturnValue(false)
+    fireEvent(document,new Event('visibilitychange'))
+    expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
+    expect(await screen.findByLabelText('驗證器代碼')).toHaveValue('')
+    expect(api.devices).toHaveBeenCalledTimes(2)
+    if (kind === 'claim') expect(screen.getByText(/更新姓名/)).toBeVisible()
+    expect(api[kind]).not.toHaveBeenCalled()
+  } finally { hidden.mockRestore() }
+})
+
+it.each(['expired','removed','revoked','changed'] as const)('drops a pending claim if %s on return', async reason => {
+  const user = userEvent.setup()
+  const {api,row} = fixture()
+  render(<Receiver api={api}/>)
+  await user.click(await screen.findByRole('button',{name:'領取測試甲的訊息'}))
+  await user.click(screen.getByRole('button',{name:'確認領取'}))
+  fireEvent(window,new Event('pagehide'))
+  if (reason === 'expired') api.inbox.mockResolvedValue([{...row,expiresAt:Date.now()-1}])
+  if (reason === 'removed') api.inbox.mockResolvedValue([])
+  if (reason === 'revoked') api.devices.mockResolvedValue({localId:null,devices:[]})
+  if (reason === 'changed') api.devices.mockResolvedValue({localId:'new',devices:[{...device,deviceId:'new'}]})
+  fireEvent(window,new Event('pageshow'))
+  expect(await screen.findByText(/操作已取消/)).toBeVisible()
+  expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
+  expect(api.claim).not.toHaveBeenCalled()
+})
+
+it('removes stale names after proof failure and recovers registration on retry', async () => {
+  vi.useFakeTimers()
+  const {api} = fixture()
+  const view = render(<Receiver api={api}/>)
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByText('測試甲')).toBeVisible()
+    api.inbox.mockRejectedValue(Error())
+    api.devices.mockResolvedValue({localId:null,devices:[]})
+    await act(() => vi.advanceTimersByTimeAsync(15000))
+    expect(screen.queryByText('測試甲')).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(60000))
+    expect(screen.getByText('登記此裝置')).toBeVisible()
   } finally {
     view.unmount()
     vi.useRealTimers()

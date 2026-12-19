@@ -1,6 +1,6 @@
 import type { staffTransfers, TransferRow } from '@hallelujahhomechurch/operations-client/secure-transfer'
 import { Button } from '@hallelujahhomechurch/ui'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { AdminSectionCard } from '../../components/patterns'
 import { TransferInbox } from './TransferInbox'
@@ -9,9 +9,29 @@ import { usePoll } from './poll'
 type Api = ReturnType<typeof staffTransfers>
 type Packet = Awaited<ReturnType<Api['claim']>>
 type Action = {kind:'register'|'approve'} | {kind:'revoke';deviceId:string} | {kind:'claim';row:TransferRow}
+type Pending = {kind:'register'} | {kind:'approve'|'revoke';deviceId:string} | {kind:'claim';deviceId:string;id:string}
+type Devices = Awaited<ReturnType<Api['devices']>>
+
+function resume(intent:Pending, {devices,localId,rows}:Devices & {rows:TransferRow[]}):Action | undefined {
+  const local = devices.find(device => device.deviceId === localId)
+  switch (intent.kind) {
+    case 'register': return !local ? {kind:'register'} : undefined
+    case 'approve': return local && !local.active && local.deviceId === intent.deviceId ? {kind:'approve'} : undefined
+    case 'revoke': return devices.some(device => device.deviceId === intent.deviceId)
+      ? {kind:'revoke', deviceId:intent.deviceId} : undefined
+    case 'claim': {
+      const row = rows.find(item => item.id === intent.id)
+      return local?.active && local.deviceId === intent.deviceId && row && row.expiresAt > Date.now()
+        ? {kind:'claim',row} : undefined
+    }
+  }
+}
+
 const verbs = { register:'登記此裝置', approve:'核准此裝置', revoke:'撤銷裝置', claim:'領取' }
 
 export function Receiver({api}: {api:Api}) {
+  // SecurePage keys this component by account. Only opaque IDs survive a hidden tab.
+  const pending = useRef<Pending | null>(null)
   const [visible, setVisible] = useState(() => !document.hidden)
   useLayoutEffect(() => {
     const hide = () => flushSync(() => setVisible(false))
@@ -25,15 +45,15 @@ export function Receiver({api}: {api:Api}) {
       window.removeEventListener('pageshow',show)
     }
   }, [])
-  return visible ? <Workspace api={api}/> : null
+  return visible ? <Workspace api={api} pending={pending}/> : null
 }
 
-function Workspace({api}: {api:Api}) {
+function Workspace({api,pending}: {api:Api;pending:RefObject<Pending | null>}) {
   const [action,setAction] = useState<Action>()
   const [notice,setNotice] = useState('')
   // Reuse the device list only across uninterrupted foreground inbox polls.
   // New sessions, foreground, device actions and failed polls require a new check.
-  const known = useRef<Awaited<ReturnType<Api['devices']>> | null>(null)
+  const known = useRef<Devices | null>(null)
   const read = useCallback(async (signal:AbortSignal, repeat:boolean) => {
     if (action) throw Error()
     if (!repeat || !known.current) {
@@ -44,31 +64,46 @@ function Workspace({api}: {api:Api}) {
     const {devices,localId} = known.current
     const local = devices.find(device => device.deviceId === localId)
     const rows = local?.active ? await api.inbox(signal) : []
-    return {devices,local,rows}
+    return {devices,localId,local,rows}
   },[api,action])
   const {data,failed,last} = usePoll(read,15000,!action)
+  useLayoutEffect(() => {
+    if (action || !pending.current || (!data && !failed)) return
+    const next = data && resume(pending.current,data)
+    if (next) setAction(next)
+    else {
+      pending.current = null
+      setNotice('操作已取消，請確認收件裝置和最新清單。')
+    }
+  },[action,data,failed,pending])
+  function begin(intent:Pending) {
+    const next = data && resume(intent,data)
+    if (!next) return
+    pending.current = intent
+    setAction(next)
+  }
   const finish = useCallback((message = '') => {
+    pending.current = null
     setAction(undefined)
     setNotice(message)
-  },[])
-  if (action) return <Verification api={api} action={action} finish={finish}/>
+  },[pending])
+  if (action) return <Verification api={api} pending={pending} action={action} finish={finish}/>
   return <div className="page-stack">
     {notice && <p role="status">{notice}</p>}
     {last && <p>上次更新 {last.toLocaleTimeString()}</p>}
-    {failed && <p role="alert">收件暫時中斷，將自動重試。若持續失敗，請確認收件權限並重新登入。</p>}
+    {failed && <p role="alert">收件暫時中斷，將自動重試。若持續失敗，請確認裝置是否已撤銷及帳號的收件權限。</p>}
     {!data && !failed && <p role="status">確認收件裝置中…</p>}
     {data && <>
       {data.local?.active && <TransferInbox rows={data.rows} connected onClaim={id => {
-        const row = data.rows.find(item => item.id === id)
-        if (row) setAction({kind:'claim',row})
+        if (data.local) begin({kind:'claim',deviceId:data.local.deviceId,id})
       }}/>}
-      <AdminSectionCard title="收件裝置" description="所有具收件權限的同工都能看見傳送者姓名。請只在自己的裝置登記。">
-        {!data.local && <Button onPress={() => setAction({kind:'register'})}>登記此裝置</Button>}
-        {data.local && !data.local.active && <Button onPress={() => setAction({kind:'approve'})}>核准此裝置</Button>}
+      <AdminSectionCard title="收件裝置" description="具收件權限的同工可在已核准的裝置查看傳送者姓名。請只在自己的裝置登記。">
+        {!data.local && <Button onPress={() => begin({kind:'register'})}>登記此裝置</Button>}
+        {data.local && !data.local.active && <Button onPress={() => data.local && begin({kind:'approve',deviceId:data.local.deviceId})}>核准此裝置</Button>}
         {data.devices.map(device => <div key={device.deviceId} className="transfer-device">
           <strong>{device === data.local ? '此裝置' : '其他裝置'} · {device.active ? '已核准' : '待核准'}</strong>
           <span>{new Date(device.createdAt).toLocaleString()} · {device.deviceId.slice(-8)}</span>
-          <Button variant="secondary" onPress={() => setAction({kind:'revoke', deviceId:device.deviceId})}>撤銷裝置</Button>
+          <Button variant="secondary" onPress={() => begin({kind:'revoke', deviceId:device.deviceId})}>撤銷裝置</Button>
         </div>)}
       </AdminSectionCard>
 
@@ -76,7 +111,7 @@ function Workspace({api}: {api:Api}) {
   </div>
 }
 
-function Verification({api,action,finish}: {api:Api;action:Action;finish:(message?:string)=>void}) {
+function Verification({api,action,finish,pending}: {api:Api;pending:RefObject<Pending | null>;action:Action;finish:(message?:string)=>void}) {
   const [otp,setOtp] = useState('')
   const [busy,setBusy] = useState(false)
   const [packet,setPacket] = useState<Packet>()
@@ -88,6 +123,7 @@ function Verification({api,action,finish}: {api:Api;action:Action;finish:(messag
   }, [])
   async function confirm() {
     if (!/^\d{6}$/.test(otp) || request.current || document.hidden) return
+    pending.current = null
     const controller = new AbortController()
     const { signal } = controller
     request.current = controller

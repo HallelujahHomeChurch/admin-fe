@@ -562,6 +562,9 @@ compatible Account client before rollout. Remove the draft disabled adapter
 and path aliases when upgrading. Enabling without SDK support fails the
 build. Never use a local package link for a release.
 
-The visible inbox polls every 15 seconds. Only the count is requested by
-the sidebar every 30 seconds. Device state refreshes on entry, foreground,
+The visible inbox polls every 15 seconds and the sidebar requests the count
+every 60 seconds. Both require fresh device proof. Before submitting a code,
+switching apps preserves only the action and IDs. Returning rechecks the
+device and any selected message before showing an empty code field.
+Device state refreshes on entry, foreground,
 reconnect, after actions and after errors. Both loops pause in the background.

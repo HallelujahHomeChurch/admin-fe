@@ -64,5 +64,5 @@ export function useTransferCount() {
     if (!account || signal.aborted) throw Error()
     return staffTransfers(transferPost(getAccessToken),account).count(signal)
   }, [account,getAccessToken])
-  return usePoll(read,30000,Boolean(account)).data
+  return usePoll(read,60000,Boolean(account)).data
 }
