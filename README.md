@@ -569,7 +569,7 @@ code each time. Revocation prevents future pickup. Clearing site storage
 removes this browser's private key. Revoke obsolete devices from another
 signed-in browser and register a new key. It cannot open earlier deliveries.
 
-Use the published Operations SDK and Account client pinned to 1.1.80. Never use a local package link for a release.
+Use the published Operations SDK and Account client pinned to 1.1.81. Never use a local package link for a release.
 
 The visible inbox polls every 15 seconds and the sidebar requests the count
 every 60 seconds. Both require fresh device proof. Before submitting a code,
@@ -577,3 +577,13 @@ switching apps preserves only the action and IDs. Returning rechecks the
 device and any selected message before showing an empty code field.
 Device state refreshes on entry, foreground,
 reconnect, after actions and after errors. Both loops pause in the background.
+
+### Annual office access
+
+Use the current global administrator role or a current assignment for one event.
+The administration list and authority are checked again after a change. A former
+assignment never becomes valid when the person is added again. Opening the basic
+desk after a rejected sensitive operation requires a separate request. Only a
+page number is retained for recovery after a rate limit. The server must bind
+sensitive operations to an approved event and version. Until then, the office
+tables are unavailable. The Admin host routes require their own Gateway release.
