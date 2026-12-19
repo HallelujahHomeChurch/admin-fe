@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary, RegistrationWindowMode } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import type { WindowProps } from './RegistrationWindows'
-import { taipei } from './registration-time'
+import { phaseLabel, taipei } from './registration-time'
 import { registrationId } from './registration-receipts'
 
 type Action = { row: Row; decision: 'approve' | 'reject' } | 'reset'
@@ -61,10 +61,11 @@ export function WindowDesk({ api, event, back }: {
     }
   }
   return <AdminEditorPageLayout className="registration-roster" title={event.title + ' · ' + modes[mode] + '名單'}
+    description={phaseLabel[event.phase] + " · 台灣時間 " + taipei(event.opensAt) + " 至 " + taipei(event.closesAt)}
     actions={<Button isDisabled={busy} onPress={() => back()}>返回排程</Button>}>
     {error ? <p role="alert">{error}</p> : action ? <AdminSectionCard
       tone={action === 'reset' || action.decision === 'reject' ? 'danger' : 'default'}
-      title={action === 'reset' ? '重置全部試報？' : (action.decision === 'approve' ? '核准' : '拒絕') + action.row.name + '的' + modes[mode] + '申請？'}>
+      title={action === 'reset' ? '重置「' + event.title + '」的全部試報（目前 ' + data?.total + ' 筆）？' : (action.decision === 'approve' ? '核准' : '拒絕') + action.row.name + '的' + modes[mode] + '申請？'}>
       <p>{action === 'reset' ? '所有頁面的試報紀錄都會清除，包括剛送出的試報。無法復原，正式資料保留。'
         : '送出時間 ' + taipei(action.row.submittedAt) + ' · ' + action.row.entryId.slice(0, 8)}</p>
       <div className="toolbar-actions">

@@ -41,7 +41,7 @@ export const routeCapabilities = {
 } as const satisfies Record<string, AdminCapability>
 
 export function hasPermission(profile: Profile | null, permission: string) {
-  // Account requires a direct registration grant, even for wildcard staff.
+  // Account includes the named grant for the built-in admin role. A wildcard alone is insufficient.
   if (permission === routeCapabilities['/operations/registrations']) return profile?.permissions?.includes(permission) === true
   return profile !== null && hasExactPermission(profile.permissions ?? [], permission)
 }

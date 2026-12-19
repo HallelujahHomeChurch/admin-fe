@@ -8,7 +8,7 @@ import annual from './annual.json'
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 const event = {
   eventId: crypto.randomUUID(), eventVersion: crypto.randomUUID(), title: '測試場次',
-  opensAt: '2026-12-21T04:00:00Z', closesAt: '2026-12-30T16:00:00Z', endsAt: '2027-04-08T16:00:00Z',
+  opensAt: '2026-12-21T04:00:00Z', closesAt: '2026-12-31T16:00:00Z', endsAt: '2027-04-08T16:00:00Z',
   phase: 'scheduled', paused: false, liveCount: 1, trialCount: 1,
 }
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
@@ -42,7 +42,7 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   const api = await setup()
   await click('建立排程')
   expect(screen.getByLabelText('開放時間')).toHaveValue('2026-12-21T12:00')
-  expect(screen.getByLabelText('截止時間')).toHaveValue('2026-12-31T00:00')
+  expect(screen.getByLabelText('截止時間')).toHaveValue('2027-01-01T00:00')
   for (const title of ['試報會員', '單場管理員']) {
     fireEvent.change(screen.getByLabelText('搜尋' + title), { target: { value: '同名' } })
     await screen.findByText('同名 · one@example.org')
@@ -92,6 +92,7 @@ it.each(['approve', 'reject'])('confirms scoped decision %s, keeping reset trial
     entryVersion: row.entryVersion, mode: 'live', decision }, expect.any(AbortSignal))
   await click('試報名單')
   await click('重置試報')
+  expect(screen.getByText('重置「測試場次」的全部試報（目前 1 筆）？')).toBeInTheDocument()
   expect(api.reset).not.toHaveBeenCalled()
   await click('確認重置試報')
   await waitFor(() => expect(api.reset).toHaveBeenCalledWith({ eventId: event.eventId, eventVersion: event.eventVersion }, expect.any(AbortSignal)))

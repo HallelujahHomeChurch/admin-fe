@@ -15,7 +15,7 @@ import annual from './annual.json'
 function preset(): Schedule {
   return {
     eventId: crypto.randomUUID(), title: '2027 馬來西亞宣教年會',
-    opensAt: '2026-12-21T12:00:00+08:00', closesAt: '2026-12-31T00:00:00+08:00',
+    opensAt: '2026-12-21T12:00:00+08:00', closesAt: '2027-01-01T00:00:00+08:00',
     endsAt: '2027-04-09T00:00:00+08:00', paused: false, testerIds: [], managerIds: [],
     draft: annual as Schedule['draft'],
   }
