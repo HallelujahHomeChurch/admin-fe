@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary, RegistrationWindowMode } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import type { WindowProps } from './RegistrationWindows'
-import { phaseLabel, taipei } from './registration-time'
+import { phaseLabel, lastSecond, taipei } from './registration-time'
 import { registrationId } from './registration-receipts'
 
 type Action = { row: Row; decision: 'approve' | 'reject' } | 'reset'
@@ -62,7 +62,7 @@ export function WindowDesk({ api, event, back, grants }: {
     }
   }
   return <AdminEditorPageLayout className="registration-roster" title={event.title + ' · ' + modes[mode] + '名單'}
-    description={phaseLabel[event.phase] + " · 台灣時間 " + taipei(event.opensAt) + " 至 " + taipei(event.closesAt)}
+    description={phaseLabel[event.phase] + " · 台灣時間 " + taipei(event.opensAt) + " 至 " + lastSecond(event.closesAt)}
     actions={<Button isDisabled={busy} onPress={() => back()}>返回排程</Button>}>
     {error ? <p role="alert">{error}</p> : action ? <AdminSectionCard
       tone={action === 'reset' || action.decision === 'reject' ? 'danger' : 'default'}

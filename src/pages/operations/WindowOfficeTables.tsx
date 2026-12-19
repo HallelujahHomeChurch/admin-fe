@@ -181,7 +181,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion }: Scope
           <table className="data-table" aria-label={labels[table.view]}>
             <thead><tr>{table.headers.map((value, i) => <SortableColumnHeader key={i}
               direction={sort?.key === String(i) ? sort.direction : undefined}
-              onSort={() => { setSort(current => nextSort(current, String(i))); go(1) }}>{value}</SortableColumnHeader>)}{allowReview && <th>證件核對</th>}</tr></thead>
+              onSort={() => { setSort(current => nextSort(current, String(i))); go(1) }}>{value}</SortableColumnHeader>)}{allowReview && <th scope="col" data-sort-excluded="action">證件核對</th>}</tr></thead>
             <tbody>{matches.slice((page - 1) * size, page * size).map((row, i) =>
               <tr key={i}>{row.map((value, col) => <td key={col}>{value}</td>)}{allowReview && <td>
                 {table.targets?.[row[0]] && <Button onPress={() => {

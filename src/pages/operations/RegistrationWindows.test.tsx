@@ -42,7 +42,7 @@ async function click(name: string | RegExp) {
 it('requires explicit selection and uses the same Taipei schedule and four annual questions for preview and save', async () => {
   const api = await setup()
   await click('建立排程')
-  expect(screen.getByLabelText('開放時間')).toHaveValue('2026-12-21T12:00')
+  expect(screen.getByLabelText('開放時間')).toHaveValue('2026-12-20T12:00')
   expect(screen.getByLabelText('截止時間')).toHaveValue('2027-01-01T00:00')
   for (const title of ['試報會員', '單場管理員']) {
     fireEvent.change(screen.getByLabelText('搜尋' + title), { target: { value: '同名' } })
@@ -50,10 +50,14 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
     await click('加入' + title + ' two@example.org')
   }
   await click('預覽排程')
+  expect(await screen.findByText(/最後可報名時間/)).toHaveTextContent(/2026.*12.*31.*23:59:59/)
   expect(api.save).not.toHaveBeenCalled()
   await click('確認套用排程')
   expect(api.save.mock.calls[0][0]).toEqual(api.preview.mock.calls[0][0])
   const saved = api.save.mock.calls[0][0]
+  expect(Date.parse(saved.opensAt)).toBe(Date.parse('2026-12-20T04:00:00Z'))
+  expect(Date.parse(saved.closesAt)).toBe(Date.parse('2026-12-31T16:00:00Z'))
+  expect(Date.parse(saved.endsAt)).toBe(Date.parse('2027-04-08T16:00:00Z'))
   expect(saved.testerIds).toEqual([users[1].id])
   expect(saved.managerIds).toEqual([users[1].id])
   const questions = saved.draft.form.Pages.flatMap((page: typeof annual.form.Pages[number]) => page.Questions)

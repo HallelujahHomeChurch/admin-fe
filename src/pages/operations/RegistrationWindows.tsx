@@ -5,7 +5,7 @@ import type { RegistrationWindow, RegistrationWindowSummary as Summary } from '@
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import type { Client, registrationGrants } from './registration-finance'
 import type { OperationsApi } from '../../lib/operations-api'
-import { taipei, phaseLabel } from './registration-time'
+import { lastSecond, taipei, phaseLabel } from './registration-time'
 import { WindowEditor } from './WindowEditor'
 import { WindowDesk } from './WindowDesk'
 
@@ -56,7 +56,7 @@ export function RegistrationWindows(props: WindowProps) {
         {notice && <p role="status">{notice}</p>}
         {!list.length && <p>尚無排程。</p>}
         {list.map(item => <AdminSectionCard key={item.eventId} title={item.title}
-          description={phaseLabel[item.phase] + ' · ' + taipei(item.opensAt) + ' 至 ' + taipei(item.closesAt)}>
+          description={phaseLabel[item.phase] + ' · ' + taipei(item.opensAt) + ' 至 ' + lastSecond(item.closesAt)}>
           <div className="toolbar-actions">
             <a className="underline" rel="noreferrer" href={accountSiteUrl + '/registrations#desk-' + item.eventId}>單場同工入口</a>
             <Button onPress={() => edit(item)}>更改排程與人員</Button>
