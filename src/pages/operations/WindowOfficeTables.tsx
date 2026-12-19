@@ -1,3 +1,4 @@
+import '../../features/registration/registration.css'
 import { Button, DataTableFrame, PaginationBar } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
@@ -90,8 +91,8 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion }: Scope
   }
   const matches = table?.rows.filter(row => row.some(value => value.toLowerCase().includes(search.trim().toLowerCase()))) ?? []
   return <AdminSectionCard title="正式報名表格" description="每次查詢或下載需重新驗證。切換瀏覽器分頁或最晚五分鐘後，表格會自動清除。">
-    <div className="sentry-block" data-sentry-block="">
-      <label>一次性驗證碼<input type="password" autoComplete="off" disabled={busy} maxLength={36}
+    <div className="registration-office sentry-block" data-sentry-block="">
+      <label className="operations-field">一次性驗證碼<input type="password" autoComplete="off" disabled={busy} maxLength={36}
         value={proofId} onChange={e => proof(e.target.value.trim())} /></label>
       <div className="toolbar-actions">
         {(['roster', 'tickets', 'missing'] as const).map(view => (view !== 'tickets' || grants.documents) &&
@@ -102,7 +103,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion }: Scope
       {(busy || notice) && <p role="status">{busy ? '核對中…' : notice}</p>}
       {table && <>
         <h3>{labels[table.view]}</h3>
-        <label>搜尋本表<input type="search" autoComplete="off" value={search} onChange={e => { filter(e.target.value); go(1) }} /></label>
+        <label className="operations-field">搜尋本表<input type="search" autoComplete="off" value={search} onChange={e => { filter(e.target.value); go(1) }} /></label>
         <DataTableFrame className="cms-list-frame" footer={<PaginationBar page={page} totalPages={Math.max(1, Math.ceil(matches.length / size))}
           countLabel={matches.length + ' 筆'} labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={go} />}>
           <table className="data-table" aria-label={labels[table.view]}>
