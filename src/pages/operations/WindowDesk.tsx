@@ -39,6 +39,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   const request = useRef<AbortController | null>(null)
   const { eventId, eventVersion } = event
   const binding = event.authorityId ? {authorityId:event.authorityId,assignmentId:event.assignmentId} : {}
+  const protectedAnnual = event.officeTables === true || typeof event.stayLocked === 'boolean' ||
+    ('stayEnabled' in event && event.stayEnabled === true)
+  const annual = 'annual' in event ? event.annual === true : protectedAnnual
   const scoped=typeof event.intakePaused==='boolean'
   const roomEnabled=typeof event.stayLocked==='boolean' && typeof api.stayDesk==='function'
   const controls={
@@ -154,13 +157,13 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
       </div>
     </AdminSectionCard> : <>
       {event.authorityId && <p>{[event.globalAdmin && '全域管理員',event.eventAdmin && '單場管理員'].filter(Boolean).join(' · ')}</p>}
-      {event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
+      {annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>補件期限 · {event.supplementUntil?taipei(event.supplementUntil):'尚未設定'}</summary>
           <p>僅影響本場補件。報名時間、住宿與清理期限維持不變。</p>
           <label className="operations-field">補件截止（台灣時間）<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
           <Button isDisabled={busy||!deadline} onPress={saveDeadline}>確認設定補件期限</Button>
         </details>}
-      {event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event}/>}
+      {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event}/>}
       {event.paused ? <p role="status">本場已全面暫停，名單與補件暫不開放。</p> : <>
       <div className="toolbar-actions">{(['live', 'trial'] as const).map(value =>
         <Button key={value} variant={!stay && mode === value ? "primary" : "secondary"} isDisabled={!stay && mode === value} onPress={() => { setBasicOnly(false);setStay(false); if (value===mode) return; load(undefined); go(1); notify(''); setMode(value) }}>

@@ -587,3 +587,13 @@ desk after a rejected sensitive operation requires a separate request. Only a
 page number is retained for recovery after a rate limit. The server must bind
 sensitive operations to an approved event and version. Until then, the office
 tables are unavailable. The Admin host routes require their own Gateway release.
+
+While a protected table is visible, the console rechecks the event summary
+every five seconds and before revealing cached rows, details or special needs.
+This check does not request another sensitive proof. An authority change,
+an unavailable summary or a five-second timeout clears the view and aborts
+pending operations. Search input is debounced locally and never sent as part
+of this check. Hiding the page discards the result immediately. The server
+remains responsible for authorizing each new read, decision and download.
+Only annual events expose the manager list. Supplement deadlines also require
+the protected annual form.
