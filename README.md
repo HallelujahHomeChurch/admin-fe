@@ -558,25 +558,22 @@ session and the scoped action without an extra code before deploying this
 client. Views, downloads, document inspection and confirmation still require
 separate proofs. Family verification and the isolated pilot remain separate.
 
-## Secure transfer draft
+## Secure transfer
 
-`VITE_SECURE_TRANSFER_ENABLED` defaults to off. Production reads the repository variable `SECURE_TRANSFER_ENABLED` during build. The /secure route and sidebar
+`VITE_SECURE_TRANSFER_ENABLED` defaults to off. Production reads the repository
+variable `SECURE_TRANSFER_ENABLED` during build. The /secure route and sidebar
 require an active, verified profile with the explicit
-`operations:secure-transfer:receive` grant. Staff who only have wildcard
-permissions cannot receive messages. Use a personal browser with IndexedDB
-and Web Crypto support. Register, approve and claim with a fresh authenticator
-code each time. Revocation prevents future pickup. Clearing site storage
-removes this browser's private key. Revoke obsolete devices from another
-signed-in browser and register a new key. It cannot open earlier deliveries.
+`operations:secure-transfer:receive` grant. Wildcard permission alone is insufficient.
 
-Use the published Operations SDK and Account client pinned to 1.1.81. Never use a local package link for a release.
+Deploy the password-transfer Operations API and Gateway before enabling this
+consumer. Use the matching published Operations SDK for release. Authorized
+staff see the sender and time before opening. Obtain the password separately.
+A valid password opens the message once. After an interrupted request, check
+the latest list before asking the sender to resend. Leaving the page or hiding
+the tab clears the viewer, as does expiry or the 60-second display limit.
 
 The visible inbox polls every 15 seconds and the sidebar requests the count
-every 60 seconds. Both require fresh device proof. Before submitting a code,
-switching apps preserves only the action and IDs. Returning rechecks the
-device and any selected message before showing an empty code field.
-Device state refreshes on entry, foreground,
-reconnect, after actions and after errors. Both loops pause in the background.
+every 60 seconds. Both loops pause in the background.
 
 ### Annual office access
 

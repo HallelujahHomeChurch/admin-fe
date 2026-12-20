@@ -1,198 +1,128 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Receiver } from './Receiver'
 
-const device = { deviceId:'here', active:true, createdAt:Date.now() }
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
-function fixture() {
-  const row = {id:'row', name:'測試甲', sentAt:Date.now(), expiresAt:Date.now()+600000, passwordRequired:true}
-  const packet = { expiresAt:Date.now()+60000, clear:vi.fn(), open:vi.fn().mockRejectedValueOnce(Error()).mockResolvedValue('<b>test</b>') }
+function fixture(ttl = 600000) {
+  const row = {id:'row',name:'測試甲',sentAt:Date.now(),expiresAt:Date.now()+ttl,passwordRequired:true}
   const api = {
-    devices:vi.fn().mockResolvedValue({localId:'here', devices:[device]}),
-    register:vi.fn(), approve:vi.fn(), revoke:vi.fn(), count:vi.fn(),
-    inbox:vi.fn().mockResolvedValue([row]), claim:vi.fn().mockResolvedValue(packet),
+    inbox:vi.fn().mockResolvedValue([row]),count:vi.fn(),
+    claim:vi.fn().mockResolvedValue('<b>test</b>'),
   }
-  return { api, packet, row }
+  const view = render(<Receiver api={api}/>)
+  return {api,row,view}
 }
 
-it('claims once, retries password locally, clears on pagehide', async () => {
-  const user = userEvent.setup()
-  const {api,packet} = fixture()
-  render(<Receiver api={api}/>)
-  await user.click(await screen.findByRole('button',{name:'領取測試甲的訊息'}))
-  await user.click(screen.getByRole('button',{name:'確認領取'}))
-  await user.type(screen.getByLabelText('驗證器代碼'), '123456')
-  await user.click(screen.getByRole('button',{name:'驗證並領取'}))
-  for (const password of ['bad','right']) {
-    await user.type(await screen.findByLabelText('解密密碼'), password)
-    await user.click(screen.getByRole('button',{name:'解密'}))
-  }
-  expect(await screen.findByText('<b>test</b>')).toBeInTheDocument()
-  expect(api.claim).toHaveBeenCalledOnce()
-  expect(api.claim.mock.calls[0][2]).toBe('here')
-  expect(packet.open).toHaveBeenCalledTimes(2)
+async function select() {
+  await userEvent.click(await screen.findByRole('button',{name:'開啟測試甲的訊息'}))
+  return screen.getByLabelText('解密密碼')
+}
+
+function submit(field:HTMLElement,password = ' synthetic ') {
+  fireEvent.change(field,{target:{value:password}})
+  fireEvent.submit(field.closest('form')!)
+}
+
+it('shows metadata before opening and preserves the exact password for an explicit retry', async () => {
+  const {api,row} = fixture()
+  expect(await screen.findByText('測試甲')).toBeVisible()
+  expect(screen.getByText(/傳送時間/)).toBeVisible()
+  expect(screen.getByText(/剩餘時間/)).toBeVisible()
+  const field = await select()
+  for (const invalid of ['','   ','界'.repeat(129)]) submit(field,invalid)
+  expect(api.claim).not.toHaveBeenCalled()
+  api.claim.mockRejectedValueOnce({status:422})
+  submit(field)
+  expect(await screen.findByText(/密碼不正確/)).toBeVisible()
+  expect(field).toHaveValue('')
+  expect(api.claim).toHaveBeenCalledExactlyOnceWith(row,' synthetic ',expect.any(AbortSignal))
+  submit(field,'🌙'.repeat(128))
+  expect(await screen.findByText('<b>test</b>')).toBeVisible()
+  expect(api.claim).toHaveBeenCalledTimes(2)
   fireEvent(window,new Event('pagehide'))
   expect(screen.queryByText('<b>test</b>')).toBeNull()
-  expect(packet.clear).toHaveBeenCalled()
+  expect(screen.queryByText('測試甲')).toBeNull()
 })
 
-it('never polls inbox until this device is active and rejects late results', async () => {
+it.each([[429,/次數過多/],[410,/撤回/],[403,/權限/],[503,/無法確認開啟結果/]] as const)(
+  'distinguishes status %s without automatic retry',async (status,notice) => {
+    const {api} = fixture()
+    api.claim.mockRejectedValueOnce({status})
+    submit(await select())
+    expect(await screen.findByText(notice)).toBeVisible()
+    expect(api.claim).toHaveBeenCalledOnce()
+  })
+
+it('clears input on hide, rechecks on return, and aborts late results', async () => {
   const {api} = fixture()
-  api.devices.mockResolvedValue({localId:'here',devices:[{...device,active:false}]})
-  render(<Receiver api={api}/>)
-  expect(await screen.findByText('核准此裝置')).toBeInTheDocument()
-  expect(api.inbox).not.toHaveBeenCalled()
-  act(() => window.dispatchEvent(new Event('pagehide')))
-  expect(screen.queryByText('核准此裝置')).toBeNull()
-})
-
-it('clears a late claim instead of trying to open it after leaving the inbox', async () => {
-  const user = userEvent.setup()
-  const {api,packet} = fixture()
-  let resolve!: (value:typeof packet) => void
-  api.claim.mockReturnValue(new Promise<typeof packet>(done => { resolve = done }))
-  const view = render(<Receiver api={api}/>)
-  await user.click(await screen.findByRole('button',{name:'領取測試甲的訊息'}))
-  await user.click(screen.getByRole('button',{name:'確認領取'}))
-  await user.type(screen.getByLabelText('驗證器代碼'), '123456')
-  await user.click(screen.getByRole('button',{name:'驗證並領取'}))
-  fireEvent(window,new Event('pagehide'))
-  fireEvent(window,new Event('pageshow'))
-  expect(await screen.findByRole('button',{name:'領取測試甲的訊息'})).toBeVisible()
-  expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
-  view.unmount()
-  await act(async () => { resolve(packet) })
-  expect(packet.clear).toHaveBeenCalledOnce()
-  expect(packet.open).not.toHaveBeenCalled()
-})
-
-it('shares the gateway budget by polling only the inbox every 15s and refreshing devices on return', async () => {
-  vi.useFakeTimers()
-  const {api} = fixture()
-  const view = render(<Receiver api={api}/>)
-  try {
-    await act(() => vi.advanceTimersByTimeAsync(14999))
-    expect(api.inbox).toHaveBeenCalledOnce()
-    await act(() => vi.advanceTimersByTimeAsync(30001))
-    expect(api.inbox).toHaveBeenCalledTimes(4)
-    expect(api.devices).toHaveBeenCalledOnce()
-    fireEvent(window,new Event('pagehide'))
-    await act(() => vi.advanceTimersByTimeAsync(60000))
-    expect(api.inbox).toHaveBeenCalledTimes(4)
-    fireEvent(window,new Event('pageshow'))
-    await act(() => vi.advanceTimersByTimeAsync(0))
-    expect(api.devices).toHaveBeenCalledTimes(2)
-    expect(api.inbox).toHaveBeenCalledTimes(5)
-  } finally {
-    view.unmount()
-    vi.useRealTimers()
-  }
-})
-
-it.each(['register','approve','revoke','claim'] as const)('resumes %s only after revalidation, with an empty code', async kind => {
-  const user = userEvent.setup()
-  const {api,row} = fixture()
-  if (kind === 'register') api.devices.mockResolvedValue({localId:null,devices:[]})
-  if (kind === 'approve') api.devices.mockResolvedValue({localId:'here',devices:[{...device,active:false}]})
-  const names = {register:'登記此裝置',approve:'核准此裝置',revoke:'撤銷裝置',claim:'領取測試甲的訊息'}
-  render(<Receiver api={api}/>)
-  await user.click(await screen.findByRole('button',{name:names[kind]}))
-  if (kind === 'claim') await user.click(screen.getByRole('button',{name:'確認領取'}))
-  await user.type(screen.getByLabelText('驗證器代碼'),'123456')
+  const field = await select()
+  fireEvent.change(field,{target:{value:'synthetic'}})
   const hidden = vi.spyOn(document,'hidden','get').mockReturnValue(true)
-  try {
-    fireEvent(document,new Event('visibilitychange'))
-    expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
-    api.inbox.mockResolvedValue([{...row,name:'更新姓名'}])
-    hidden.mockReturnValue(false)
-    fireEvent(document,new Event('visibilitychange'))
-    expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
-    expect(await screen.findByLabelText('驗證器代碼')).toHaveValue('')
-    expect(api.devices).toHaveBeenCalledTimes(2)
-    if (kind === 'claim') {
-      expect(api.inbox).toHaveBeenCalledTimes(2)
-      expect(screen.queryByText(/更新姓名|測試甲/)).toBeNull()
-    }
-    expect(api[kind]).not.toHaveBeenCalled()
-  } finally { hidden.mockRestore() }
-})
-
-it.each(['expired','removed','revoked','changed'] as const)('drops a pending claim if %s on return', async reason => {
-  const user = userEvent.setup()
-  const {api,row} = fixture()
-  render(<Receiver api={api}/>)
-  await user.click(await screen.findByRole('button',{name:'領取測試甲的訊息'}))
-  await user.click(screen.getByRole('button',{name:'確認領取'}))
+  fireEvent(document,new Event('visibilitychange'))
+  expect(screen.queryByLabelText('解密密碼')).toBeNull()
+  hidden.mockReturnValue(false)
+  fireEvent(document,new Event('visibilitychange'))
+  const fresh = await select()
+  expect(fresh).toHaveValue('')
+  let resolve!:(text:string)=>void
+  api.claim.mockReturnValue(new Promise(done => { resolve = done }))
+  submit(fresh)
   fireEvent(window,new Event('pagehide'))
-  if (reason === 'expired') api.inbox.mockResolvedValue([{...row,expiresAt:Date.now()-1}])
-  if (reason === 'removed') api.inbox.mockResolvedValue([])
-  if (reason === 'revoked') api.devices.mockResolvedValue({localId:null,devices:[]})
-  if (reason === 'changed') api.devices.mockResolvedValue({localId:'new',devices:[{...device,deviceId:'new'}]})
+  expect(api.claim.mock.calls[0][2].aborted).toBe(true)
   fireEvent(window,new Event('pageshow'))
-  expect(await screen.findByText(/操作已取消/)).toBeVisible()
-  expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
-  expect(api.claim).not.toHaveBeenCalled()
+  await act(async () => resolve('late result'))
+  expect(screen.queryByText('late result')).toBeNull()
 })
 
-it('removes stale names after proof failure and recovers registration on retry', async () => {
+it('keeps focus and draft across polls, then cancels if the row disappears', async () => {
+  const {api,row} = fixture()
+  const field = await select()
+  field.focus()
+  fireEvent.change(field,{target:{value:'synthetic'}})
+  api.inbox.mockResolvedValue([{...row}])
+  await act(async () => { fireEvent(window,new Event('online')) })
+  expect(field).toHaveFocus()
+  expect(field).toHaveValue('synthetic')
+  api.inbox.mockResolvedValue([])
+  fireEvent(window,new Event('online'))
+  expect(await screen.findByText(/撤回/)).toBeVisible()
+  expect(screen.queryByLabelText('解密密碼')).toBeNull()
+})
+
+it.each([20000,600000])('honors expiry and 60s limit after removal by a successful claim (%s)',async ttl => {
+  const {api,row} = fixture(ttl)
+  const field = await select()
+  vi.useFakeTimers()
+  api.inbox.mockResolvedValue([])
+  await act(async () => { submit(field) })
+  await act(async () => { fireEvent(window,new Event('online')) })
+  const until = Math.min(row.expiresAt-Date.now(),60000)
+  await act(() => vi.advanceTimersByTimeAsync(until-1))
+  expect(screen.getByText('<b>test</b>')).toBeVisible()
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(screen.queryByText('<b>test</b>')).toBeNull()
+})
+
+it('polls every 15s, clears names on failure, and pauses when hidden', async () => {
   vi.useFakeTimers()
   const {api} = fixture()
-  const view = render(<Receiver api={api}/>)
-  try {
-    await act(() => vi.advanceTimersByTimeAsync(0))
-    expect(screen.getByText('測試甲')).toBeVisible()
-    api.inbox.mockRejectedValue(Error())
-    api.devices.mockResolvedValue({localId:null,devices:[]})
-    await act(() => vi.advanceTimersByTimeAsync(15000))
-    expect(screen.queryByText('測試甲')).toBeNull()
-    await act(() => vi.advanceTimersByTimeAsync(60000))
-    expect(screen.getByText('登記此裝置')).toBeVisible()
-  } finally {
-    view.unmount()
-    vi.useRealTimers()
-  }
-})
-
-it.each([false,true])('expires only unsubmitted verification (submitted=%s)', async submitted => {
-  const user = userEvent.setup()
-  const {api,row} = fixture()
-  api.claim.mockReturnValue(new Promise(() => {}))
-  const view = render(<Receiver api={api}/>)
-  await user.click(await screen.findByRole('button',{name:'領取測試甲的訊息'}))
-  vi.useFakeTimers()
-  try {
-    fireEvent.click(screen.getByRole('button',{name:'確認領取'}))
-    const field = screen.getByLabelText('驗證器代碼')
-    fireEvent.change(field,{target:{value:'123456'}})
-    expect(field).toHaveValue('123456')
-    if (submitted) fireEvent.submit(field.closest('form')!)
-    await act(() => vi.advanceTimersByTimeAsync(row.expiresAt-Date.now()+1))
-    if (submitted) {
-      expect(api.claim).toHaveBeenCalledOnce()
-      expect(api.claim.mock.calls[0][3].aborted).toBe(false)
-      expect(field).toBeDisabled()
-    } else {
-      expect(api.claim).not.toHaveBeenCalled()
-      expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
-      expect(screen.getByText(/訊息已到期/)).toBeVisible()
-    }
-  } finally {
-    view.unmount()
-    vi.useRealTimers()
-  }
-})
-
-it('cancels verification without submitting when the inbox is rate limited on return', async () => {
-  const user = userEvent.setup()
-  const {api} = fixture()
-  render(<Receiver api={api}/>)
-  await user.click(await screen.findByRole('button',{name:'撤銷裝置'}))
-  await user.type(screen.getByLabelText('驗證器代碼'),'123456')
+  await act(() => vi.advanceTimersByTimeAsync(14999))
+  expect(api.inbox).toHaveBeenCalledOnce()
+  await act(() => vi.advanceTimersByTimeAsync(30001))
+  expect(api.inbox).toHaveBeenCalledTimes(4)
+  expect(screen.getByText('測試甲')).toBeVisible()
+  api.inbox.mockRejectedValueOnce(Error())
+  await act(() => vi.advanceTimersByTimeAsync(15000))
+  expect(screen.queryByText('測試甲')).toBeNull()
   fireEvent(window,new Event('pagehide'))
-  api.inbox.mockRejectedValueOnce(new Error('429'))
+  await act(() => vi.advanceTimersByTimeAsync(60000))
+  expect(api.inbox).toHaveBeenCalledTimes(5)
   fireEvent(window,new Event('pageshow'))
-  expect(await screen.findByText(/操作已取消/)).toBeInTheDocument()
-  expect(screen.queryByLabelText('驗證器代碼')).toBeNull()
-  expect(api.revoke).not.toHaveBeenCalled()
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(api.inbox).toHaveBeenCalledTimes(6)
 })

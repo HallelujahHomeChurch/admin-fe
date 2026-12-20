@@ -5,8 +5,8 @@ import { transferPost } from './post'
 
 type Snapshot<T> = { data?: T; last?: Date; failed?: boolean }
 
-export function usePoll<T>(read: (signal: AbortSignal, repeat: boolean) => Promise<T>, interval: number, enabled = true) {
-  const [snapshot, setSnapshot] = useState<Snapshot<T> & { read?: typeof read }>({})
+export function usePoll<T>(read: (signal: AbortSignal) => Promise<T>, interval: number, enabled = true, revision = 0) {
+  const [snapshot, setSnapshot] = useState<Snapshot<T> & { read?: typeof read; revision?: number }>({})
   useEffect(() => {
     if (!enabled) return
     let request: AbortController | undefined
@@ -16,23 +16,23 @@ export function usePoll<T>(read: (signal: AbortSignal, repeat: boolean) => Promi
       request?.abort()
       window.clearTimeout(timer)
     }
-    function refresh() { void poll(false) }
-    async function poll(repeat: boolean) {
+    function refresh() { void poll() }
+    async function poll() {
       stop()
       if (document.hidden) return
       request = new AbortController()
       const { signal } = request
       try {
-        const data = await read(signal, repeat)
+        const data = await read(signal)
         if (signal.aborted) return
         failures = 0
-        setSnapshot({ read, data, last:new Date() })
+        setSnapshot({ read, revision, data, last:new Date() })
       } catch {
         if (signal.aborted) return
         failures++
-        setSnapshot(previous => ({ read, failed:true, last: previous.read === read ? previous.last : undefined }))
+        setSnapshot(previous => ({ read, revision, failed:true, last: previous.read === read ? previous.last : undefined }))
       }
-      timer = window.setTimeout(() => void poll(failures === 0), Math.min(60000, interval * 2 ** failures))
+      timer = window.setTimeout(() => void poll(), Math.min(60000, interval * 2 ** failures))
     }
     refresh()
     window.addEventListener('online',refresh)
@@ -46,8 +46,8 @@ export function usePoll<T>(read: (signal: AbortSignal, repeat: boolean) => Promi
       window.removeEventListener('pagehide',stop)
       document.removeEventListener('visibilitychange',refresh)
     }
-  }, [read, interval, enabled])
-  return enabled && snapshot.read === read ? snapshot : {}
+  }, [read, interval, enabled, revision])
+  return enabled && snapshot.read === read && snapshot.revision === revision ? snapshot : {}
 }
 
 export function useReceiverId() {
@@ -60,9 +60,9 @@ export function useTransferCount() {
   const account = useReceiverId()
   const { getAccessToken } = useAuth()
   const read = useCallback(async (signal:AbortSignal) => {
-    const { staffTransfers } = await import('@hallelujahhomechurch/operations-client/secure-transfer')
+    const { passwordStaffTransfers } = await import('@hallelujahhomechurch/operations-client/secure-transfer')
     if (!account || signal.aborted) throw Error()
-    return staffTransfers(transferPost(getAccessToken),account).count(signal)
+    return passwordStaffTransfers(transferPost(getAccessToken)).count(signal)
   }, [account,getAccessToken])
   return usePoll(read,60000,Boolean(account)).data
 }

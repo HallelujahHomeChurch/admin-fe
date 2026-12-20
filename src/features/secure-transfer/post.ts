@@ -2,7 +2,7 @@ import type {TransferPost} from '@hallelujahhomechurch/operations-client/secure-
 
 export function transferPost(token: () => string | null | Promise<string | null>): TransferPost {
   return async (path, body, signal) => {
-    if (!/^\/api\/admin\/operations\/secure-transfer\/(?:devices|count|inbox|challenge|register|approve|revoke|claim)$/.test(path)) throw Error();
+    if (!/^\/api\/admin\/operations\/secure-transfer\/(?:count|inbox|claim)$/.test(path)) throw Error();
     const access = await token();
     if (!access || signal?.aborted) throw Error();
     const timeout = AbortSignal.timeout(15000);
