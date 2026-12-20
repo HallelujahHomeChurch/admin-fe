@@ -7,10 +7,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAuth } from '../auth/auth-context'
 import { MockAdminApi } from '../lib/mock-api'
 import { createAdminNavigationPresentation } from '../lib/navigation-presentation'
+import { LocaleProvider } from '../preferences/locale-context'
 import { AppLayout } from './AppLayout'
 
 vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  document.cookie = 'hhc_admin_locale=; Max-Age=0; Path=/'
+})
 
 const verifiedAuth = {
   status: 'authenticated',
@@ -22,7 +26,7 @@ const verifiedAuth = {
   logout: vi.fn(),
 } satisfies Partial<ReturnType<typeof useAuth>>
 
-const scopedAccess: OperationsAccessState = {
+const scopedAccess = {
   status: 'available',
   snapshot: {
     memberDetailsEligible: false,
@@ -36,6 +40,16 @@ const scopedAccess: OperationsAccessState = {
     }],
     version: '1',
   },
+} satisfies OperationsAccessState
+
+function memberAccess(membershipId = 'membership-1'): OperationsAccessState {
+  return {
+    status: 'available',
+    snapshot: {
+      ...scopedAccess.snapshot,
+      churchMembership: { membershipId, church: { id: 'church-1', kind: 'church', name: 'Church' } },
+    },
+  }
 }
 
 function setAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
@@ -51,7 +65,8 @@ it('shows the ordered cross-site destinations and runs the existing sign-out act
   vi.stubEnv('VITE_ACCOUNT_SITE_URL', 'https://account-test.alive.org.tw')
   vi.stubEnv('VITE_BOOKING_SITE_URL', 'https://booking-test.alive.org.tw/')
   const logout = vi.fn().mockResolvedValue(undefined)
-  setAuth({ profile: { ...verifiedAuth.profile, permissions: ['audit:read'] }, logout })
+  vi.stubEnv('VITE_SECURE_TRANSFER_ENABLED', 'false')
+  setAuth({ profile: { ...verifiedAuth.profile, permissions: ['audit:read'] }, operationsAccess: memberAccess(), logout })
   render(layout())
 
   const user = userEvent.setup()
@@ -61,6 +76,7 @@ it('shows the ordered cross-site destinations and runs the existing sign-out act
     ['Official site', 'https://www-test.alive.org.tw/en'],
     ['Account', 'https://account-test.alive.org.tw/profile'],
     ['Booking', 'https://booking-test.alive.org.tw/'],
+    ['Secure transfer', 'https://www-test.alive.org.tw/en/secure'],
     ['Admin', '/'],
     ['Sign out', null],
   ])
@@ -71,6 +87,35 @@ it('shows the ordered cross-site destinations and runs the existing sign-out act
   await user.click(trigger)
   await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
   expect(logout).toHaveBeenCalledTimes(1)
+})
+
+it('shows the localized member page only while current membership is confirmed', async () => {
+  vi.stubEnv('VITE_PUBLIC_SITE_URL', 'https://www.alive.org.tw/')
+  document.cookie = 'hhc_admin_locale=zh-Hant; path=/'
+  const localizedLayout = () => <LocaleProvider>{layout()}</LocaleProvider>
+  setAuth({ operationsAccess: { status: 'loading' } })
+  const view = render(localizedLayout())
+  await userEvent.click(screen.getByRole('button', { name: '帳號選單' }))
+  const transfer = () => screen.queryByRole('menuitem', { name: '安全傳遞' })
+  expect(transfer()).not.toBeInTheDocument()
+
+  setAuth({ operationsAccess: memberAccess() })
+  view.rerender(localizedLayout())
+  expect(transfer()).toHaveAttribute('href', 'https://www.alive.org.tw/zh-Hant/secure')
+
+  for (const operationsAccess of [scopedAccess, memberAccess('  '), { status: 'unavailable' }] as const) {
+    setAuth({ operationsAccess })
+    view.rerender(localizedLayout())
+    expect(transfer()).not.toBeInTheDocument()
+  }
+})
+
+it('omits the member page for an unrecognized website origin', async () => {
+  vi.stubEnv('VITE_PUBLIC_SITE_URL', 'https://www.alive.org.tw.example.test')
+  setAuth({ operationsAccess: memberAccess() })
+  render(layout())
+  await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+  expect(screen.queryByRole('menuitem', { name: 'Secure transfer' })).not.toBeInTheDocument()
 })
 
 it('updates the admin destination when the current scoped projection resolves or becomes unavailable', async () => {
@@ -108,7 +153,7 @@ it('keeps the verified identity and sign-out available when permissions cannot b
   setAuth({
     authorizationStatus: 'unavailable',
     profile: { ...verifiedAuth.profile, permissions: ['audit:read'] },
-    operationsAccess: scopedAccess,
+    operationsAccess: memberAccess(),
     logout,
   })
   render(layout())

@@ -573,6 +573,11 @@ separate proofs. Family verification and the isolated pilot remain separate.
 
 ## Secure transfer
 
+The avatar menu links confirmed church members to the public website's
+`/{locale}/secure` page when account permissions are available. Enable that
+page on the matching production or test website before releasing this menu.
+Sending is independent of the Admin inbox switch and receiver permission.
+
 `VITE_SECURE_TRANSFER_ENABLED` defaults to off. Production reads the repository
 variable `SECURE_TRANSFER_ENABLED` during build. The /secure route and sidebar
 require an active, verified profile with the explicit

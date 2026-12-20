@@ -12,7 +12,7 @@ import { TravelDesk } from './TravelDesk'
 import type { HandoffAttempts } from './HandoffDesk'
 import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
-import { RegistrationWindows } from './RegistrationWindows'
+import { RegistrationWindows, type WindowRoute } from './RegistrationWindows'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
 import { RegistrationFamily } from './RegistrationFamily'
@@ -53,8 +53,8 @@ export function RegistrationsPage() {
 type Session = { id: string; client: Client; refresh: ReturnType<typeof useAuth>['refreshProfile'] }
 
 function RegistrationSession(props: Session) {
-  // The session key changes with the account and grants. Only opaque retry
-  // identifiers survive hiding this workspace, never proofs or results.
+  // Navigation and draft state are scoped to the current identity and grants.
+  const route = useRef<WindowRoute>(undefined)
   const retries = useState<Record<string, string>>({})
   const editor = useRef<EditorDraft | undefined>(undefined)
   const [draft, setDraft] = useState<NewEventDraft>()
@@ -62,9 +62,17 @@ function RegistrationSession(props: Session) {
   const [hidden, setHidden] = useState(document.hidden)
   const [page, setPage] = useState(1)
   useLayoutEffect(() => {
-    function suspend() { setHidden(true) }
+    // A single restoration can dispatch both visibilitychange and pageshow.
+    let suspended = document.hidden
+    function suspend() {
+      suspended = true
+      setHidden(true)
+    }
     function resume() {
-      setHidden(document.hidden)
+      if (document.hidden) return suspend()
+      if (!suspended) return
+      suspended = false
+      setHidden(false)
       setRevision(value => value + 1)
     }
     window.addEventListener('pagehide', suspend)
@@ -77,12 +85,13 @@ function RegistrationSession(props: Session) {
     }
   }, [])
   if (hidden) return null
-  return <Workspace {...props} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
+  return <Workspace {...props} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
     reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} />
 }
 
-function Workspace({ initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
+function Workspace({ route, initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
+  route: RefObject<WindowRoute>
   initialVisit: boolean
   retries: HandoffAttempts
   editor: EditorMemory
@@ -96,7 +105,7 @@ function Workspace({ initialVisit, id, client, refresh, page, go, reload, draft,
   const windows = 'windows' in operationsApi && operationsApi.windows
   const [assigned, setAssigned] = useState(false)
   const [scheduling, schedule] = useState(false)
-  const direct = initialVisit && !!profile?.roles?.includes('admin') && !!windows && !draft
+  const direct = !!windows && !draft
   const [reviewing, review] = useState(false)
   const [grants, setGrants] = useState(registrationGrants([]))
   const [data, setData] = useState<Events>()
@@ -137,7 +146,10 @@ function Workspace({ initialVisit, id, client, refresh, page, go, reload, draft,
         return
       }
       setGrants(grants)
-      if (direct) { schedule(true); return }
+      if (direct && current.roles?.includes('admin') && route.current !== 'overview') {
+        schedule(true)
+        return
+      }
       const result = await client.queryRegistrationEvents({ page, pageSize }, signal)
       if (signal.aborted) return
       const pending = editor.current
@@ -154,20 +166,24 @@ function Workspace({ initialVisit, id, client, refresh, page, go, reload, draft,
         }
       }
       if (!result.rows.length && page > 1) go(1)
-      else setData(result)
+      else {
+        setData(result)
+        if (direct && route.current && route.current !== 'overview') schedule(true)
+      }
     }
     load().catch(reason => {
       if (!signal.aborted) editor.current = undefined
       if (!signal.aborted && !invalidate(reason)) setError('無法確認身分或取得活動，請稍後再試。')
     })
     return () => controller.abort()
-  }, [client, refresh, page, id, go, editor, invalidate, direct])
+  }, [client, refresh, page, id, go, editor, invalidate, direct, route])
 
   if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
   if (assigned) return windows
-    ? <RegistrationWindows assigned openRoster={initialVisit} grants={grants} api={windows} client={client} events={[]} back={reload} />
+    ? <RegistrationWindows route={route} assigned openRoster={initialVisit} grants={grants} api={windows} client={client} events={[]} back={reload} />
     : <p role="alert">此環境未啟用單場工作台。</p>
-  if (windows && scheduling && profile?.permissions?.includes(permission)) return <RegistrationWindows grants={grants} api={windows} client={client} events={data?.rows??[]} back={reload} />
+  if (windows && scheduling && profile?.permissions?.includes(permission)) return <RegistrationWindows route={route}
+    grants={grants} api={windows} client={client} events={data?.rows??[]} back={() => { route.current = 'overview'; reload() }} />
   if (!data) return <p role="status">正在核對權限與活動…</p>
 
   async function guarded<T>(request: Promise<T>, signal: AbortSignal) {

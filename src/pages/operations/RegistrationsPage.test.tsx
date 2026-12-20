@@ -528,3 +528,101 @@ it('keeps CSRF and never replays family reviews after a rejected request', async
     .rejects.toMatchObject({ status: 403 })
   expect(writes).toBe(1)
 })
+
+function annualWorkspace() {
+  const api = setup([])
+  const profile = { ...api.auth.profile, roles: ['admin'] }
+  api.auth.refreshProfile.mockResolvedValue(profile)
+  const annual = {
+    ...event, title: '合成年會', phase: 'open', opensAt: event.endsAt, closesAt: event.endsAt,
+    globalAdmin: true, authorityId: crypto.randomUUID(), officeTables: true, liveCount: 1, paused: false,
+  }
+  const challenge = vi.fn(async () => crypto.randomUUID())
+  const roster = (name: string) => ({
+    ...annual, view: 'roster', until: new Date(Date.now() + 60_000).toISOString(),
+    headers: Array(14).fill('欄位'), rows: [['1', name, ...Array(12).fill('-')]],
+  })
+  const windows = {
+    query: vi.fn().mockResolvedValue({ rows: [annual] }),
+    desk: vi.fn().mockResolvedValue({ rows: [], total: 1 }),
+    officeView: vi.fn().mockResolvedValue(roster('合成人員')),
+  }
+  vi.mocked(useAuth).mockReturnValue({ ...api.auth, profile, api: { registrationOffice: { challenge } },
+    operationsApi: { ...api.auth.operationsApi, windows } } as unknown as ReturnType<typeof useAuth>)
+  return { ...api, annual, windows, challenge, roster }
+}
+
+it('rechecks identity, schedule and proof before showing the annual roster after a tab switch', async () => {
+  const api = annualWorkspace()
+  renderWorkspace()
+  await screen.findByText('合成人員')
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  try {
+    fireEvent(document, new Event('visibilitychange'))
+    expect(screen.queryByText('合成人員')).toBeNull()
+    api.windows.officeView.mockResolvedValueOnce(api.roster('更新後人員'))
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    await screen.findByText('更新後人員')
+    fireEvent(window, new Event('pageshow'))
+    expect(screen.getByText('更新後人員')).toBeVisible()
+    expect(screen.queryByText('合成人員')).toBeNull()
+    expect(api.auth.refreshProfile).toHaveBeenCalledTimes(2)
+    expect(api.windows.query).toHaveBeenCalledTimes(2)
+    expect(api.challenge).toHaveBeenCalledTimes(2)
+    expect(api.queryRegistrationEvents).not.toHaveBeenCalled()
+  } finally {
+    hidden.mockRestore()
+  }
+})
+
+it('restores only the same event and authority, and respects returning to general events', async () => {
+  const api = annualWorkspace()
+  const other = { ...api.annual, eventId: crypto.randomUUID(), title: '其他年會' }
+  api.windows.query.mockResolvedValue({ rows: [other, api.annual] })
+  renderWorkspace()
+  await api.user.click((await screen.findAllByRole('button', { name: /管理名單/ }))[1])
+  await screen.findByText('合成人員')
+  fireEvent(window, new Event('pagehide'))
+  fireEvent(window, new Event('pageshow'))
+  await screen.findByText('合成人員')
+  expect(api.windows.desk).toHaveBeenLastCalledWith(expect.objectContaining({ eventId: api.annual.eventId }), expect.any(AbortSignal))
+  fireEvent(window, new Event('pagehide'))
+  api.windows.query.mockResolvedValue({ rows: [{ ...api.annual, authorityId: crypto.randomUUID() }] })
+  fireEvent(window, new Event('pageshow'))
+  await screen.findByRole('button', { name: /管理名單/ })
+  expect(api.windows.desk).toHaveBeenCalledTimes(2)
+  await api.user.click(screen.getByRole('button', { name: '返回活動總覽' }))
+  await screen.findByText('尚無一般活動。')
+  fireEvent(window, new Event('pagehide'))
+  fireEvent(window, new Event('pageshow'))
+  await screen.findByText('尚無一般活動。')
+  expect(api.windows.desk).toHaveBeenCalledTimes(2)
+})
+
+it.each([{ eventVersion: crypto.randomUUID() }, { globalAdmin: false }])(
+  'does not reopen the desk if its version or access changed while hidden (%o)', async update => {
+    const api = annualWorkspace()
+    renderWorkspace()
+    await screen.findByText('合成人員')
+    fireEvent(window, new Event('pagehide'))
+    api.windows.query.mockResolvedValue({ rows: [{ ...api.annual, ...update }] })
+    fireEvent(window, new Event('pageshow'))
+    await screen.findByRole('button', { name: /管理名單/ })
+    expect(api.windows.desk).toHaveBeenCalledTimes(1)
+    expect(api.challenge).toHaveBeenCalledTimes(1)
+  })
+
+it.each([{ id: 'a', permissions: [] }, { id: 'other', permissions: ['operations:registrations:manage'] }])(
+  'does not request a new list after loss of access or a change of account (%o)', async profile => {
+    const api = annualWorkspace()
+    renderWorkspace()
+    await screen.findByText('合成人員')
+    fireEvent(window, new Event('pagehide'))
+    api.auth.refreshProfile.mockResolvedValueOnce(profile)
+    fireEvent(window, new Event('pageshow'))
+    await screen.findByRole('alert')
+    expect(screen.queryByText('合成人員')).toBeNull()
+    expect(api.windows.query).toHaveBeenCalledTimes(1)
+    expect(api.challenge).toHaveBeenCalledTimes(1)
+  })

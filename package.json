@@ -23,7 +23,7 @@
     "@hallelujahhomechurch/hhc-web-client": "1.1.60",
     "@hallelujahhomechurch/operations-client": "1.1.82",
     "@hallelujahhomechurch/preferences": "1.0.37",
-    "@hallelujahhomechurch/ui": "1.1.74",
+    "@hallelujahhomechurch/ui": "1.1.80",
     "@internationalized/date": "3.12.3",
     "@noble/hashes": "^2.4.0",
     "@sentry/react": "10.69.0",

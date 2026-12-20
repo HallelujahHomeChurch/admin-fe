@@ -56,6 +56,9 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
   const verifiedProfile = status === 'authenticated' && !isBootstrapping ? profile : null
   const displayName = displayAccountName(verifiedProfile, messages.memberFallback)
   const { publicSiteUrl, accountSiteUrl, bookingSiteUrl } = readRuntimeConfig()
+  const membershipId = operationsAccess?.status === 'available' ? operationsAccess.snapshot.churchMembership?.membershipId : undefined
+  const canSendTransfer = authorizationStatus === 'available' && typeof membershipId === 'string' && membershipId.trim() !== ''
+    && (publicSiteUrl === 'https://www.alive.org.tw' || publicSiteUrl === 'https://www-test.alive.org.tw')
   const mobileTitleKey = mobileEditorTitleKey(location.pathname)
   const mobileTitle = /^\/operations\/resources\/rosters(?:\/|$)/.test(location.pathname)
     ? rosterLabels[locale].title : mobileTitleKey ? messages[mobileTitleKey] : null
@@ -118,6 +121,7 @@ export function AppLayout({donationSandboxEnabled = readRuntimeConfig().donation
                 website: { label: messages.officialSite, href: `${publicSiteUrl}/${locale}` },
                 account: { label: messages.menuAccount, href: `${accountSiteUrl}/profile` },
                 booking: bookingSiteUrl ? { label: messages.menuBooking, href: `${bookingSiteUrl}/` } : undefined,
+                secureTransfer: canSendTransfer ? { label: messages.secureTransfer, href: `${publicSiteUrl}/${locale}/secure` } : undefined,
                 admin: authorizationStatus === 'available' && hasConsoleAccess(verifiedProfile, operationsAccess)
                   ? { label: messages.menuAdmin, href: '/' } : undefined,
               }}

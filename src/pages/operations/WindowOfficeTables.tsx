@@ -2,7 +2,7 @@ import '../../features/registration/registration.css'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { Button, DataTableFrame, PaginationBar, SortableColumnHeader } from '@hallelujahhomechurch/ui'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import { useAuth } from '../../auth/auth-context'
 import { registrationId } from './registration-receipts'
@@ -27,6 +27,19 @@ export type OfficeApi = {
 }
 const size = 20
 
+// The workbook also contains two historical form answers (12 and 13).
+// Neither is a reliable signal of missing documents or staff verification.
+const rosterColumns = [1, 0, 2, 3, 4]
+const detailColumns = [5, 6, 7, 8, 9, 10, 11]
+function rosterValue(table: Table, row: string[], key: string) {
+  if (key === 'stay') {
+    const stay = table.stays?.[row[0]]
+    return stay ? roomLabel(stay) : '—'
+  }
+  if (key === '3' && row[3] === '請辦公室協助訂票') return '辦公室代訂'
+  return row[Number(key)]
+}
+
 export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding,openRoster, onDecided, onRevoked, fallback }: Scope & {
   binding:OfficeAuthority & {authorityId:string}
   onRevoked: () => void
@@ -46,7 +59,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
   const [sort, setSort] = useState<{ key: string; direction: SortDirection } | null>(null)
   const [search, filter] = useState<string | undefined>('')
   const [query, typeQuery] = useState('')
-  const [expanded, expand] = useState<string>()
+  const [expanded, expand] = useState<{ code: string; panel: 'needs' | 'details' }>()
   const [page, go] = useState(1)
   const [notice, tell] = useState('')
   const [busy, working] = useState(false)
@@ -207,14 +220,26 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
   }
   const doc=selected?.result?.Document
   const allowReview = !!(typeof api.officeCheck === "function" && grants.documents && table?.view==='missing')
-  const filtered = query !== search ? [] : table?.rows.filter(row => matchesFilter(table,row,task) && row.some(value => value.toLowerCase().includes(query.trim().toLowerCase()))) ?? []
-  const matches = sort ? sortTableRows(filtered, row => row[Number(sort.key)], sort.direction, 'zh-TW') : filtered
+  const roster = table?.view === 'roster'
+  const term = query.trim().toLowerCase()
+  const filtered = query !== search || !table ? [] : table.rows.filter(row => {
+    if (!matchesFilter(table, row, task)) return false
+    if (!term) return true
+    const fields = roster ? [...row.slice(0, 12), rosterValue(table, row, '3'), rosterValue(table, row, 'stay')] : row
+    return fields.some(value => value.toLowerCase().includes(term))
+  })
+  const matches = sort && table ? sortTableRows(filtered, row => roster ? rosterValue(table, row, sort.key) : row[Number(sort.key)], sort.direction, 'zh-TW') : filtered
   const currentPage=Math.min(page,Math.max(1,Math.ceil(matches.length/size)))
   const changed=new Set(table?.deliveryChanged)
-  const columns=table?.headers.map((_,i)=>i)??[]
+  const columns = table ? (roster ? rosterColumns : table.headers.map((_, i) => i)).map(i => ({
+    key: String(i), label: roster && i === 4 ? '補件與核對' : table.headers[i],
+  })) : []
+  if (roster && table.stays) columns.push({ key: 'stay', label: '住宿' })
   const visibleFilters = table?.view==='roster'?filters:table?.view==='missing'?filters.slice(0,1).concat(filters.slice(2,4)):[]
-  const hasExtras=!!(table?.batchId || allowReview || table?.stays || table?.needs || changed.size)
-  return <><AdminSectionCard title="正式報名表格" description="切換分頁或五分鐘內會自動隱藏名單，屆時請重新查詢。">
+  const hasExtras = roster || !!(table?.batchId || allowReview || changed.size)
+  const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">處理</th>
+  const columnCount = columns.length + Number(hasExtras)
+  return <><AdminSectionCard title="正式報名表格" description="名單最多顯示五分鐘。切換分頁會隱藏資料，回來時會重新確認權限。">
     <div className="registration-office sentry-block" data-sentry-block="">
       {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry} close={()=>reveal(()=>open(undefined))}
         failed={message=>{clear();tell(message)}} done={()=>{onDecided();void run('roster',true)}}/> : <>
@@ -268,34 +293,47 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
         }} /></label>
         <DataTableFrame className="cms-list-frame" footer={<PaginationBar page={currentPage} totalPages={Math.max(1, Math.ceil(matches.length / size))}
           countLabel={matches.length + ' 筆'} labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={next=>reveal(()=>go(next))} />}>
-          <table className="data-table" aria-label={labels[table.view]}>
-            <thead><tr>{hasExtras && <th scope="col" data-sort-excluded="action">處理</th>}{columns.map(i => <SortableColumnHeader key={i}
-              direction={sort?.key === String(i) ? sort.direction : undefined}
-              onSort={() => reveal(() => { setSort(current => nextSort(current, String(i))); go(1) })}>{table.headers[i]}</SortableColumnHeader>)}</tr></thead>
+          <table className="data-table" data-view={table.view} aria-label={labels[table.view]}>
+            <thead><tr>{!roster && actionHeader}{columns.map(({key, label}) => <SortableColumnHeader key={key}
+              direction={sort?.key === key ? sort.direction : undefined}
+              onSort={() => reveal(() => { setSort(current => nextSort(current, key)); go(1) })}>{label}</SortableColumnHeader>)}
+              {roster && actionHeader}</tr></thead>
             <tbody>{matches.slice((currentPage - 1) * size, currentPage * size).map(row =>{
               const [code,name]=row
               const stay=table.stays?.[code]
               const target=table.targets?.[code]
-              return <tr key={code}>
-                {hasExtras && <td className="office-action">
+              const panel = expanded?.code === code ? expanded.panel : undefined
+              const toggle = (next: 'needs' | 'details') => panel === next ? expand(undefined) : reveal(() => expand({code, panel: next}))
+              const actions = hasExtras && <td className="office-action">
                   {table.view==='tickets'&&registrationId(table.batchId)&& (row[12]==='可訂票'||row[12].startsWith('已交辦'))&&
                     <Button isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[12]}))}>{row[12]==='可訂票'?'交辦':'處理交辦'}</Button>}
                   {table.view==='roster' && binding.authorityId && registrationId(table.batchId) && row[4]==='已交辦，需追蹤' &&
                     <Button isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[4]}))}>處理交辦</Button>}
-                  {stay && <><Button isDisabled={disabled} onPress={()=>reveal(()=>open(stay.entryId))}>查看原單</Button><p>{roomLabel(stay)}</p></>}
+                  {stay && <Button variant="secondary" isDisabled={disabled} onPress={()=>reveal(()=>open(stay.entryId))}>查看原單</Button>}
+                  {roster && <Button variant="ghost" isDisabled={disabled} aria-expanded={panel==='details'}
+                    onPress={()=>toggle('details')}>詳細資料</Button>}
                   {allowReview && (target ? <Button id={'office-review-'+code} isDisabled={disabled} onPress={()=>inspect({target,code,label:code+' · '+name})}>核對護照</Button>
                     : row[6]==='待同工核對' && <span>請其他有權同工核對</span>)}
                   {changed.has(code) && <p>交付後異動</p>}
-                  {table.needs?.[code] && <>
-                    <Button variant="ghost" isDisabled={disabled} aria-expanded={expanded===code}
-                      onPress={()=>expanded===code ? expand(undefined) : reveal(()=>expand(code))}>特殊需求</Button>
-                    {expanded===code && <p>{table.needs[code]}</p>}
-                  </>}
-                </td>}
-                {columns.map(i => <td key={i} data-label={table.headers[i]}>{row[i]}</td>)}
-              </tr>
+                  {table.needs?.[code] && <Button variant="ghost" isDisabled={disabled} aria-expanded={panel==='needs'}
+                    onPress={()=>toggle('needs')}>特殊需求</Button>}
+                </td>
+              return <Fragment key={code}>
+                <tr>
+                  {!roster && actions}
+                  {columns.map(({key, label}) => <td key={key} data-label={label}>
+                    {roster ? rosterValue(table, row, key) : row[Number(key)]}
+                  </td>)}
+                  {roster && actions}
+                </tr>
+                {panel && <tr><td className="office-details" colSpan={columnCount}>
+                  {panel === 'needs' ? <p>{table.needs?.[code]}</p> : <dl>
+                    {detailColumns.map(i => <div key={i}><dt>{table.headers[i]}</dt><dd>{row[i] || '—'}</dd></div>)}
+                  </dl>}
+                </td></tr>}
+              </Fragment>
             })}
-              {!matches.length && <tr><td colSpan={table.headers.length+Number(hasExtras)}>{query !== search ? '查詢中…' : '沒有符合的資料'}</td></tr>}</tbody>
+              {!matches.length && <tr><td colSpan={columnCount}>{query !== search ? '查詢中…' : '沒有符合的資料'}</td></tr>}</tbody>
           </table>
         </DataTableFrame>
       </>}
