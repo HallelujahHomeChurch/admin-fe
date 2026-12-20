@@ -50,7 +50,7 @@ export function ResourceWeekGrid({ days, selected, renderEvent }: {
     {days.map((day, index) => <section key={day.date} data-selected={day.date === selected}>
       <h3 className="resource-week-header"><time dateTime={day.date}>{day.label}</time></h3>
       <ul className="resource-week-body" style={{ height: (last - first) * 3 + 'rem' }}>
-        {columns[index].map(({ item, start, end, lane, lanes }, i) => <li key={i} style={{
+        {columns[index].map(({ item, start, end, lane, lanes }, i) => <li key={i} data-late={start > last - 4 || undefined} style={{
           top: (start - first) * 3 + 'rem', height: (end - start) * 3 + 'rem',
           insetInlineStart: (lane / lanes) * 100 + '%', width: (100 / lanes) + '%',
         }}>{renderEvent(item, day)}</li>)}

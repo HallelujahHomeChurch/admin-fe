@@ -1,8 +1,10 @@
+import { NoFilterMatches } from '../components/patterns/NoFilterMatches'
 import { Button, DataTableFrame, DatePicker, Dialog, IconButton, PaginationBar, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Eye } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { listCopy } from '../components/patterns/list-copy'
 import { useAuth } from '../auth/auth-context'
 import { AdminPageHeader } from '../components/patterns'
 import type { AuditEvent, AuditEventQuery } from '../lib/audit-api'
@@ -34,14 +36,17 @@ export function AuditLogPage() {
   const [page, setPage] = useState(1)
   const [cursors, setCursors] = useState<Array<string | undefined>>([undefined])
   const [detail, setDetail] = useState<AuditEvent | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<null | { retry: () => void }>(null)
+  const detailSequence = useRef(0)
   const [loading, setLoading] = useState(true)
   const detailTrigger = useRef<HTMLElement | null>(null)
   const loadSequence = useRef(0)
 
   const load = useCallback(async (cursor?: string, targetPage = 1) => {
     const sequence = ++loadSequence.current
-    setError(false); setLoading(true)
+    detailSequence.current++
+    setDetail(null)
+    setError(null); setLoading(true)
     try {
       const result = await auditApi.listEvents(toQuery(appliedFilters, cursor, sortKey, direction, queryText))
       if (sequence !== loadSequence.current) return
@@ -49,16 +54,26 @@ export function AuditLogPage() {
       setNextCursor(result.nextCursor)
       setPage(targetPage)
       setDetail(null)
-    } catch { if (sequence === loadSequence.current) setError(true) }
+    } catch { if (sequence === loadSequence.current) {
+      setEvents([])
+      setNextCursor(undefined)
+      setError({ retry: () => void load(cursor, targetPage) })
+    } }
     finally { if (sequence === loadSequence.current) setLoading(false) }
   }, [appliedFilters, auditApi, direction, queryText, sortKey])
 
   useEffect(() => { setFilters(appliedFilters); setCursors([undefined]); void load() }, [appliedFilters, load])
 
   async function inspect(event: AuditEvent) {
-    setError(false)
-    try { setDetail(await auditApi.getEvent(event.eventId)) }
-    catch { setError(true) }
+    if (loading) return
+    const sequence = ++detailSequence.current
+    setError(null)
+    try {
+      const result = await auditApi.getEvent(event.eventId)
+      if (sequence === detailSequence.current) setDetail(result)
+    } catch {
+      if (sequence === detailSequence.current) setError({ retry: () => void inspect(event) })
+    }
   }
 
   function changeSort(key: NonNullable<ReturnType<typeof auditSortKey>>, firstDirection: SortDirection = 'asc') {
@@ -86,19 +101,20 @@ export function AuditLogPage() {
     }
   }
 
+  const countLabel = `${listCopy[locale].page} · ${events.length} ${labels.title}`
   return <section className="page-stack audit-log-page">
-    <AdminPageHeader title={labels.title} countLabel={`${events.length} ${labels.title}`} />
+    <AdminPageHeader title={labels.title} countLabel={countLabel} />
     <form className="audit-filter-card" onSubmit={(event) => { event.preventDefault(); applyFilters() }}>
       <DatePicker label={labels.from} value={filters.from} onChange={(from) => setFilters({ ...filters, from: from ?? '' })} isRequired labels={{ calendar: labels.from, previous: labels.previous, next: labels.next }} />
       <DatePicker label={labels.to} value={filters.to} onChange={(to) => setFilters({ ...filters, to: to ?? '' })} isRequired labels={{ calendar: labels.to, previous: labels.previous, next: labels.next }} />
       <Select label={labels.outcome} items={[{ id: '', label: labels.all }, { id: 'success', label: 'success' }, { id: 'failure', label: 'failure' }, { id: 'denied', label: 'denied' }]} selectedKey={filters.outcome} onSelectionChange={(outcome) => setFilters({ ...filters, outcome: outcome as Filters['outcome'] })} />
       <Button type="submit">{labels.apply}</Button>
     </form>
-    {error ? <p className="error-notice" role="alert">{labels.error}</p> : null}
-    <DataTableFrame className="cms-list-frame audit-table-frame" footer={<PaginationBar countLabel={`${events.length} ${labels.title}`} page={page} totalPages={page + Number(Boolean(nextCursor))} onPageChange={changePage} labels={{ previous: labels.previous, next: labels.next }} />}>
+    {error ? <p className="error-notice" role="alert">{labels.error} <Button variant="ghost" onPress={error.retry}>{listCopy[locale].retry}</Button></p> : null}
+    <DataTableFrame className="cms-list-frame audit-table-frame" footer={<PaginationBar countLabel={countLabel} page={page} totalPages={page + Number(Boolean(nextCursor))} onPageChange={changePage} labels={{ previous: labels.previous, next: labels.next }} />}>
       <table className="data-table" aria-busy={loading}><thead><tr><SortableColumnHeader direction={sortKey === 'time' ? direction : undefined} onSort={() => changeSort('time', 'desc')}>{labels.time}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'action' ? direction : undefined} onSort={() => changeSort('action')}>{labels.action}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'actor' ? direction : undefined} onSort={() => changeSort('actor')}>{labels.actor}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'resource' ? direction : undefined} onSort={() => changeSort('resource')}>{labels.resource}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'source' ? direction : undefined} onSort={() => changeSort('source')}>{labels.source}</SortableColumnHeader><SortableColumnHeader direction={sortKey === 'outcome' ? direction : undefined} onSort={() => changeSort('outcome')}>{labels.outcome}</SortableColumnHeader><th data-sort-excluded="detail"><span className="sr-only">{labels.details}</span></th></tr></thead><tbody>
         {events.map((event) => <tr key={event.eventId}><td>{formatDate(locale, event.occurredAt)}</td><td><strong>{event.action}</strong></td><td>{actorLabel(event, locale, labels)}</td><td>{resourceLabel(event.resourceType, locale, labels.unknownResource)}</td><td>{sourceLabel(event.sourceService, locale, labels.unknownSource)}</td><td><StatusBadge tone={event.outcome === 'success' ? 'success' : event.outcome === 'denied' ? 'warning' : 'danger'}>{event.outcome}</StatusBadge></td><td><IconButton aria-label={labels.details} icon={<Eye size={16} aria-hidden="true" />} size="sm" variant="ghost" onPress={(pressEvent) => { detailTrigger.current = pressEvent.target as HTMLElement; void inspect(event) }} /></td></tr>)}
-        {!loading && !events.length ? <tr><td className="empty-table-cell" colSpan={7}>{labels.empty}</td></tr> : null}
+        {!loading && !error && !events.length ? <tr><td className="empty-table-cell" colSpan={7}>{queryText || appliedFilters.outcome ? <NoFilterMatches filters={['q','outcome']} /> : labels.empty}</td></tr> : null}
       </tbody></table>
     </DataTableFrame>
     <Dialog isOpen={Boolean(detail)} onOpenChange={(open) => { if (!open) { setDetail(null); queueMicrotask(() => detailTrigger.current?.focus()) } }} title={labels.detailTitle} closeLabel={labels.close}>{detail ? <div className="audit-detail-dialog"><dl className="data-request-facts audit-detail-facts"><div><dt>{labels.requestId}</dt><dd className="audit-identifier">{detail.requestId}</dd></div><div><dt>{labels.action}</dt><dd>{detail.action}</dd></div><div><dt>{labels.actor}</dt><dd className="audit-identifier">{detail.actorType}:{detail.actorId}</dd></div><div><dt>{labels.resource}</dt><dd className="audit-identifier">{detail.resourceType}:{detail.resourceId}</dd></div>{detail.traceId ? <div><dt>Trace ID</dt><dd className="audit-identifier">{detail.traceId}</dd></div> : null}</dl><section><h3>{labels.metadata}</h3><pre>{JSON.stringify(detail.metadata, null, 2)}</pre></section></div> : <span />}</Dialog>

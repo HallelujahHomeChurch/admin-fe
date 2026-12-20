@@ -233,3 +233,10 @@ it('removes a stale registration link on revocation or unavailable authorization
   view.rerender(layout())
   expect(link()).toBeNull()
 })
+
+it('routes investigation-only staff to their authorized destination once', () => {
+  setAuth({profile: {...verifiedAuth.profile, permissions: ['cms:bulletins:investigate']}})
+  const {container} = render(<MemoryRouter initialEntries={['/content/bulletins/investigations']}><AppLayout /></MemoryRouter>)
+  expect(screen.getByRole('link', {name: 'Bulletin investigations'})).toHaveAttribute('href', '/content/bulletins/investigations')
+  expect(container.querySelectorAll('nav [aria-current="page"]')).toHaveLength(1)
+})

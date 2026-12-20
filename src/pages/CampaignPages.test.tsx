@@ -70,7 +70,7 @@ describe('notification composer', () => {
   })
 
   it('opens the shared template selector and routes to the selected composer', async () => {
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listNotificationSummaries: vi.fn().mockResolvedValue({ items: [], total: 0 }) }, profile: { permissions: ['campaigns:read', 'campaigns:write'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listNotificationSummaries: vi.fn().mockResolvedValue({ items: [], total: 0 }) }, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send', 'cms:bulletins:read'] } } as never)
     const router = renderList()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Create newsletter' }))
@@ -79,6 +79,21 @@ describe('notification composer', () => {
 
     expect(router.state.location.pathname).toBe('/campaigns/new')
     expect(router.state.location.search).toBe('?template=weekly_bulletin_children')
+  })
+
+  it('protects edited custom content on return', async () => {
+    vi.mocked(useAuth).mockReturnValue({cmsApi: {}, api: {}, profile: { permissions: ['campaigns:read','campaigns:write','campaigns:send'] }} as never)
+    renderEditor('/campaigns/new?template=custom')
+    await pasteText(screen.getByLabelText('Notification name'), 'Unsaved')
+    await userEvent.click(screen.getByRole('button', {name: 'Back'}))
+    await userEvent.click(screen.getByRole('button', {name: 'Keep editing'}))
+    expect(screen.getByLabelText('Notification name')).toHaveValue('Unsaved')
+  })
+
+  it.each(['custom','weekly_bulletin_general'])('does not submit a %s template with write alone', template => {
+    vi.mocked(useAuth).mockReturnValue({cmsApi: {}, profile: {permissions: ['campaigns:read','campaigns:write']}} as never)
+    renderEditor('/campaigns/new?template=' + template)
+    expect(screen.getByRole('heading')).toHaveTextContent('Access denied')
   })
 
   it('submits both custom channels in one request', async () => {
@@ -90,6 +105,7 @@ describe('notification composer', () => {
     await pasteText(screen.getByLabelText('Subject'), 'Worship starts soon')
     await pasteText(screen.getByLabelText('Body'), 'Join us at 10:00.')
     await userEvent.click(screen.getByRole('button', { name: 'Send newsletter' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Email · Newsletter subscribers / Web Push · All push subscribers')
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Send newsletter' }))
 
     await waitFor(() => expect(submitCustomNotifications).toHaveBeenCalledTimes(1))
@@ -106,13 +122,14 @@ describe('notification composer', () => {
     const preview = { name: 'Children weekly bulletin 1740', series: 'children', hasPreviousNotification: true, latestGeneration: 1, latestAt: '2026-09-24T00:00:00Z', notifications: [{ channel: 'email', audienceType: 'bulletin_members', translations: { 'zh-Hant': { subject: '兒童週報 1740', body: '已發布' } } }, { channel: 'web_push', audienceType: 'bulletin_members', translations: { 'zh-Hant': { subject: '兒童週報 1740', body: '已發布' } } }] }
     const previewBulletinNotification = vi.fn().mockResolvedValue(preview)
     const submitBulletinNotification = vi.fn().mockResolvedValue({ issueId: children.id, series: 'children', notificationGeneration: 2 })
-    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listBulletins: vi.fn().mockResolvedValue({ data: [issue('1739', 'general'), children], meta: { page: 1, pageSize: 100, total: 2 } }), previewBulletinNotification, submitBulletinNotification }, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send'] } } as never)
+    vi.mocked(useAuth).mockReturnValue({ cmsApi: { listBulletins: vi.fn().mockResolvedValue({ data: [issue('1739', 'general'), children], meta: { page: 1, pageSize: 100, total: 2 } }), previewBulletinNotification, submitBulletinNotification }, profile: { permissions: ['campaigns:read', 'campaigns:write', 'campaigns:send', 'cms:bulletins:read'] } } as never)
     renderEditor('/campaigns/new?template=weekly_bulletin_children')
 
     expect(await screen.findByDisplayValue('Children weekly bulletin 1740')).toBeDisabled()
     expect(previewBulletinNotification).toHaveBeenCalledWith(children.id, 'children', expect.any(AbortSignal))
     expect(screen.getByText(/兒童週報 1740/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Send newsletter' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Email · Eligible bulletin members')
     expect(screen.getByRole('alertdialog')).toHaveTextContent('This issue was sent before')
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Send newsletter' }))
 
@@ -297,7 +314,42 @@ describe('bulletin notification channels', () => {
 		await waitFor(() => expect(retryFailedCampaignDeliveries).toHaveBeenLastCalledWith(push.id))
 	})
 
-	it('marks a missing sibling as not created', async () => {
+	it('refreshes an accepted retry without resubmitting after readback fails', async () => {
+    const retryFailedCampaignDeliveries = vi.fn().mockResolvedValue({})
+    const getCampaign = vi.fn().mockResolvedValueOnce(email).mockRejectedValueOnce(new Error()).mockResolvedValue(email)
+    const listCampaigns = vi.fn().mockResolvedValue({items: [email, push], total: 2})
+    vi.mocked(useAuth).mockReturnValue({cmsApi:{getCampaign, listCampaignDeliveries: vi.fn().mockResolvedValue(deliveries), listCampaigns, retryFailedCampaignDeliveries},profile:{permissions:['campaigns:read','campaigns:send']}} as never)
+    renderEditor('/campaigns/' + email.id)
+    const name = 'Retry failed Email deliveries'
+    await userEvent.click(await screen.findByRole('button', {name}))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name}))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Retry queued')
+    expect(screen.queryByRole('button',{name})).toBeNull()
+    await userEvent.click(screen.getByRole('button',{name:'Refresh results'}))
+    await waitFor(() => expect(getCampaign).toHaveBeenCalledTimes(3))
+    expect(retryFailedCampaignDeliveries).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['siblings','deliveries'])('retains the retry receipt when the slower %s read fails', async failed => {
+    const retryFailedCampaignDeliveries = vi.fn().mockResolvedValue({})
+    const listCampaigns = vi.fn().mockResolvedValue({items:[email,push],total:2})
+    const listCampaignDeliveries = vi.fn().mockResolvedValue(deliveries)
+    vi.mocked(useAuth).mockReturnValue({cmsApi:{getCampaign: vi.fn().mockResolvedValue(email), listCampaignDeliveries, listCampaigns, retryFailedCampaignDeliveries},profile:{permissions:['campaigns:read','campaigns:send']}} as never)
+    renderEditor('/campaigns/' + email.id)
+    const name = 'Retry failed Email deliveries'
+    await userEvent.click(await screen.findByRole('button', {name}))
+    let fail!: () => void
+    const slow = failed === 'siblings' ? listCampaigns : listCampaignDeliveries
+    slow.mockImplementationOnce(() => new Promise((_,reject) => { fail = () => reject(new Error()) }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name}))
+    await waitFor(() => expect(slow).toHaveBeenCalledTimes(2))
+    fail()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Retry queued')
+    expect(screen.queryByRole('button',{name})).toBeNull()
+    expect(retryFailedCampaignDeliveries).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks a missing sibling as not created', async () => {
 		vi.mocked(useAuth).mockReturnValue({ cmsApi: { getCampaign: vi.fn().mockResolvedValue(email), listCampaignDeliveries: vi.fn().mockResolvedValue(deliveries), listCampaigns: vi.fn().mockResolvedValue({ items: [email], page: 1, perPage: 20, total: 1 }) }, profile: { permissions: ['campaigns:read'] } } as never)
 
 		renderEditor(`/campaigns/${email.id}`)

@@ -230,12 +230,17 @@ function ScheduleEvent({ item, start, end, name, reason, booking, requester, exp
     if (booking.vehicleReturn?.condition === 'issue' && !booking.vehicleReturn.resolvedAt) status = t.attention
   }
   const returnState = booking ? { fromResourceSchedule: true } : undefined
-  return <div className="booking-schedule-event" data-kind={visible ? item.kind : 'occupied'} data-request={item.request}>
+  const openRule = maintenance && reason !== undefined && onMaintenance ? () => onMaintenance(sourceId) : undefined
+  const readOnlySlot = weekView && !source && !openRule
+  return <div className="booking-schedule-event"
+    role={readOnlySlot ? 'group' : undefined} tabIndex={readOnlySlot ? 0 : undefined}
+    aria-label={readOnlySlot ? `${from} – ${to} · ${title}` : undefined}
+    data-kind={visible ? item.kind : 'occupied'} data-request={item.request}>
     <span className="booking-event-time">{from} – {to}</span>
     {!weekView && <div className="booking-event-status">{status && <span>{status}</span>}</div>}
     <div className="booking-event-detail">
       {source ? <Link className="booking-event-title" state={returnState} to={source}>{title}<ArrowUpRight size={14} aria-hidden="true" /></Link>
-        : maintenance && reason !== undefined && onMaintenance ? <button type="button" className="booking-event-title" onClick={() => onMaintenance(sourceId)}>{title}<ChevronRight size={14} aria-hidden="true" /></button>
+        : openRule ? <button type="button" className="booking-event-title" onClick={openRule}>{title}<ChevronRight size={14} aria-hidden="true" /></button>
         : <span className="booking-event-title">{title}</span>}
       {visible && item.recurring && <small className="booking-event-source">{maintenanceLabels[locale].weekly}</small>}
     </div>

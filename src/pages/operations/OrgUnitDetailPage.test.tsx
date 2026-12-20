@@ -133,8 +133,9 @@ it('asks to end church membership only after the server reports the final bindin
   mount()
   await userEvent.click(await screen.findByRole('button', { name: 'Revoke Member' }))
   const dialog = await screen.findByRole('dialog', { name: 'Revoke' })
+  expect(dialog).toHaveTextContent('Member · Taipei Church')
   expect(dialog).toHaveTextContent('End this person’s Taipei Church membership?')
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'End membership' }))
   await waitFor(() => expect(operationsApi.removeOrgMembership).toHaveBeenLastCalledWith('binding-1', 2, true))
 })
 
@@ -144,8 +145,9 @@ it('keeps the final-binding dialog open when confirmation becomes stale', async 
   mount()
   await userEvent.click(await screen.findByRole('button', { name: 'Revoke Member' }))
   const dialog = await screen.findByRole('dialog', { name: 'Revoke' })
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'End membership' }))
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not remove this affiliation')
+  expect(within(dialog).getByRole('button', { name: 'End membership' })).toBeDisabled()
   expect(dialog).toBeInTheDocument()
 })
 
@@ -302,4 +304,35 @@ it('does not show stale ordinary members after responsible-person filtering fail
   await userEvent.click(await screen.findByRole('option', { name: 'Responsible person' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load organization unit')
   expect(screen.queryByText('alice@example.test')).not.toBeInTheDocument()
+})
+
+it('compares unit names without case sensitivity even when member search is excluded', async () => {
+  mount('/memberships/organization-units/church?q=NORTH&type=unit')
+  expect(await screen.findByText('North Family')).toBeVisible()
+  expect(operationsApi.listCurrentUnitMembers).not.toHaveBeenCalled()
+})
+
+it('does not escalate a final binding when the operator cancels', async () => {
+  operationsApi.listOrgMemberships.mockResolvedValue([{ id: 'binding-1', memberId: 'member', orgUnitId: 'church', version: 2 }])
+  operationsApi.removeOrgMembership.mockRejectedValueOnce(new OperationsApiError(409, 'last_binding_requires_membership_end'))
+  mount()
+  await userEvent.click(await screen.findByRole('button', {name: 'Revoke Member'}))
+  const dialog = await screen.findByRole('dialog', {name:'Revoke'})
+  await userEvent.click(within(dialog).getByText('Cancel'))
+  expect(operationsApi.removeOrgMembership.mock.calls).toEqual([['binding-1',2,false]])
+})
+
+it('does not retry a confirmed removal after a failed roster read', async () => {
+  operationsApi.listOrgMemberships.mockResolvedValue([{ id:'binding-1', memberId:'member', orgUnitId:'church', version:2 }])
+  operationsApi.removeOrgMembership.mockRejectedValueOnce(new OperationsApiError(409, 'last_binding_requires_membership_end')).mockResolvedValueOnce({})
+  mount()
+  await userEvent.click(await screen.findByRole('button', {name:'Revoke Member'}))
+  const dialog = await screen.findByRole('dialog', {name:'Revoke'})
+  operationsApi.listCurrentUnitMembers.mockRejectedValueOnce(new OperationsApiError(503, 'unavailable')).mockResolvedValueOnce({items:[], page:1})
+  await userEvent.click(within(dialog).getByRole('button', {name:'End membership'}))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load organization unit.')
+  expect(screen.queryByRole('button', {name:'Revoke Member'})).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', {name:'Retry'}))
+  await waitFor(() => expect(operationsApi.listCurrentUnitMembers).toHaveBeenCalledTimes(3))
+  expect(operationsApi.removeOrgMembership.mock.calls).toEqual([['binding-1', 2, false], ['binding-1', 2, true]])
 })

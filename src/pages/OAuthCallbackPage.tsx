@@ -1,4 +1,4 @@
-import { Button } from '@hallelujahhomechurch/ui'
+import { BrandLoadingScreen, Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -6,7 +6,7 @@ import { useAuth } from '../auth/auth-context'
 import { useLocale } from '../preferences/locale-context'
 
 export function OAuthCallbackPage() {
-  const { completeOAuthCallback, signIn } = useAuth()
+  const { completeOAuthCallback } = useAuth()
   const { messages } = useLocale()
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -37,19 +37,18 @@ export function OAuthCallbackPage() {
     completeOAuthCallback()
       .then((returnTo) => navigate(returnTo, { replace: true }))
       .catch(() => {
-        completionRef.current = null
         setError(messages.oauthCallbackError)
       })
-  }, [completeOAuthCallback, messages.missingOAuthParameters, messages.oauthCallbackError, messages.sessionStartError, messages.signInCancelled, navigate, params, signIn])
+  }, [completeOAuthCallback, messages.missingOAuthParameters, messages.oauthCallbackError, messages.sessionStartError, messages.signInCancelled, navigate, params])
 
-  if (!error) return <span className="hhc-sr-only" role="status">{messages.completingSignIn}</span>
+  if (!error) return <BrandLoadingScreen label={messages.completingSignIn} />
 
   return (
     <main className="center-screen">
       <div className="loading-panel">
         <h1>{messages.cannotSignIn}</h1>
-        <p>{error}</p>
-        <Button variant="primary" onPress={() => void signIn('/')}>{messages.tryAgain}</Button>
+        <p role="alert">{error}</p>
+        <Button variant="primary" onPress={() => navigate('/login', { replace: true })}>{messages.tryAgain}</Button>
       </div>
     </main>
   )

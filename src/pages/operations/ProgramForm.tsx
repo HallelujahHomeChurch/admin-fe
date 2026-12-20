@@ -1,14 +1,18 @@
+import { useId } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { AdminSectionCard } from '../../components/patterns'
-import { choice, fields, kinds, page, question, type Page, type Question } from './registration-program'
+import { choice, fields, type formProblem, kinds, page, question, type Page, type Question } from './registration-program'
 
-export function ProgramForm({ pages, edit }: { pages: Page[]; edit: (pages: Page[]) => void }) {
+export function ProgramForm({ pages, edit, problem }: { problem: ReturnType<typeof formProblem>; pages: Page[]; edit: (pages: Page[]) => void }) {
+  const description = useId()
   const all = pages.flatMap(p => p.Questions)
   return <>
     {pages.map((p, index) => {
       const update = (patch: Partial<Page>) => edit(pages.map(row => row === p ? { ...row, ...patch } : row))
       return <AdminSectionCard key={p.ID} title={'第 ' + (index + 1) + ' 頁'}>
-        <label className="operations-field">頁面標題<input value={p.Title} maxLength={160} onChange={e => update({ Title: e.target.value })} /></label>
+        <label className="operations-field">頁面標題<input id={problem?.target === p ? 'program-form-problem' : undefined}
+          aria-describedby={problem?.target === p ? description : undefined} value={p.Title} maxLength={160} onChange={e => update({ Title: e.target.value })} /></label>
+        {problem?.target === p && <p className="error-notice" id={description}>{problem.message}</p>}
         {p.Questions.map((q, i) => {
           const change = (patch: Partial<Question>) => update({ Questions: p.Questions.map(item => item === q ? { ...item, ...patch } : item) })
           const parents = all.slice(0, all.indexOf(q)).filter(item => item.Options?.length && (!item.Individual || q.Individual))
@@ -16,8 +20,10 @@ export function ProgramForm({ pages, edit }: { pages: Page[]; edit: (pages: Page
           const conditions = q.When ?? []
           const used = new Set(conditions.map(c => c.Parent))
           const next = parents.find(item => !used.has(item.ID))
-          return <fieldset key={q.ID} className="operations-form-grid">
+          return <fieldset key={q.ID} id={problem?.target === q ? 'program-form-problem' : undefined}
+            aria-describedby={problem?.target === q ? description : undefined} tabIndex={-1} className="operations-form-grid">
             <legend>第 {i + 1} 題</legend>
+            {problem?.target === q && <p className="error-notice col-span-full" id={description}>{problem.message}</p>}
             <label className="operations-field">題目<input maxLength={500} value={q.Label} onChange={e => change({ Label: e.target.value })} /></label>
             <label className="operations-field">題型<select value={q.Kind} onChange={e => {
               const Kind = e.target.value as Question['Kind']

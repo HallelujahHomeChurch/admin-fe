@@ -1,8 +1,11 @@
+import { NoFilterMatches } from '../components/patterns/NoFilterMatches'
 import { Button, DataTableFrame, Form, Input, Label, Modal, SortableColumnHeader, TextField, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
+import { listCopy } from '../components/patterns/list-copy'
+import { NarrowTableSort } from '../components/patterns/NarrowTableSort'
 import { useAuth } from '../auth/auth-context'
 import { AdminListPageLayout } from '../components/patterns'
 import { hasPermission } from '../lib/access-control'
@@ -16,12 +19,19 @@ export function AccessPage() {
   const { api, profile } = useAuth()
   const { locale, messages } = useLocale()
   const heading = { 'zh-Hant': '系統角色', 'zh-Hans': '系统角色', en: 'System roles' }[locale]
+  const copy = listCopy[locale]
   const toast = useToast()
   const [roles, setRoles] = useState<Role[]>([])
   const [roleName, setRoleName] = useState('')
   const [isRoleDialogOpen, setRoleDialogOpen] = useState(false)
-  const { dialog, confirmDiscard } = useUnsavedChanges(isRoleDialogOpen && roleName !== '')
-  const closeRole = () => confirmDiscard(() => { setRoleDialogOpen(false); setRoleName('') })
+  const creating = useRef(false)
+  const [saving, setSaving] = useState(false)
+  const { dialog, confirmDiscard } = useUnsavedChanges(isRoleDialogOpen && roleName !== '', saving)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const [createError, setCreateError] = useState(false)
+  const closeRole = () => {
+    if (!creating.current) confirmDiscard(() => { setRoleDialogOpen(false); setRoleName(''); setCreateError(false) })
+  }
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [sort, setSort] = useState<{ key: 'name' | 'permissions'; direction: SortDirection } | null>(null)
@@ -37,7 +47,7 @@ export function AccessPage() {
           .includes(query),
       )
     : roles
-  const visibleRoles = sort ? sortTableRows(filteredRoles, (role) => sort.key === 'name' ? roleLabel(messages, role.name) : role.permissions?.length ?? 0, sort.direction, locale) : filteredRoles
+  const visibleRoles = sort ? sortTableRows(filteredRoles, (role) => sort.key === 'name' ? roleLabel(messages, role.name) : role.permissions?.filter(permission => !permission.code.startsWith('oauth:')).length ?? 0, sort.direction, locale) : filteredRoles
   const canManage = hasPermission(profile, 'rbac:manage')
 
   const load = useCallback(async () => {
@@ -58,7 +68,10 @@ export function AccessPage() {
 
   async function createRole(event: React.FormEvent) {
     event.preventDefault()
-    if (!roleName.trim()) return
+    if (creating.current || !roleName.trim() || !canManage) return
+    creating.current = true
+    setSaving(true)
+    setCreateError(false)
     try {
       await api.createRole({ name: roleName.trim() })
       setRoleName('')
@@ -66,13 +79,18 @@ export function AccessPage() {
       toast.add({ message: messages.roleCreated, tone: 'success' })
       await load()
     } catch {
-      setError(messages.createRoleError)
+      setCreateError(true)
+      nameInput.current?.focus()
+    } finally {
+      creating.current = false
+      setSaving(false)
     }
   }
 
   return (
     <>
       <AdminListPageLayout
+        className="role-directory"
         title={heading}
         countLabel={`${filteredRoles.length} ${messages.roles}`}
         headerActions={canManage ? (
@@ -81,14 +99,17 @@ export function AccessPage() {
             <span className="mobile-action-label">{messages.create}</span>
           </Button>
         ) : null}
-        notices={error ? (
-          <div className="error-notice" role="alert">
-            <span>{error}</span>
-            <Button size="sm" variant="outline" onPress={() => void load()}>
-              {messages.retry}
-            </Button>
-          </div>
-        ) : null}
+        notices={<>
+          {error ? (
+            <div className="error-notice" role="alert">
+              <span>{error}</span>
+              <Button size="sm" variant="outline" onPress={() => void load()}>
+                {messages.retry}
+              </Button>
+            </div>
+          ) : null}
+          <NarrowTableSort columns={[{ key: 'name', label: messages.roleName }, { key: 'permissions', label: messages.permissions }]} current={sort} onChange={setSort} />
+        </>}
       >
         <DataTableFrame
           className="cms-list-frame"
@@ -109,6 +130,9 @@ export function AccessPage() {
               </tr>
             </thead>
             <tbody>
+              {!isLoading && !error && !visibleRoles.length ? <tr><td colSpan={3} className="empty-table-cell">
+                {query ? <NoFilterMatches filters={['q']} /> : copy.empty}
+              </td></tr> : null}
               {visibleRoles.map((role) => (
                 <tr key={role.id}>
                   <td data-column-kind="primary">
@@ -142,16 +166,17 @@ export function AccessPage() {
               </Modal.Header>
               <Form onSubmit={(event) => void createRole(event)}>
                 <Modal.Body className="modal-form-grid">
-                  <TextField isRequired value={roleName} onChange={setRoleName}>
+                  {createError ? <p role="alert" className="error-notice">{messages.createRoleError}</p> : null}
+                  <TextField isReadOnly={saving} isRequired value={roleName} onChange={setRoleName}>
                     <Label>{messages.roleName}</Label>
-                    <Input autoFocus />
+                    <Input ref={nameInput} autoFocus />
                   </TextField>
                 </Modal.Body>
                 <Modal.Footer className="modal-actions">
-                  <Button variant="ghost" onPress={closeRole}>
+                  <Button variant="ghost" isDisabled={saving} onPress={closeRole}>
                     {messages.cancel}
                   </Button>
-                  <Button type="submit">{messages.create}</Button>
+                  <Button type="submit" isDisabled={saving || !canManage} isPending={saving}>{messages.create}</Button>
                 </Modal.Footer>
               </Form>
             </Modal.Dialog>

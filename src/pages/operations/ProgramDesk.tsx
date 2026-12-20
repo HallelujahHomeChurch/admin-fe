@@ -5,7 +5,7 @@ import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patter
 import { useUnsavedChanges } from '../../lib/use-unsaved-changes'
 import type { Client, Scope } from './registration-finance'
 import { registrationId } from './registration-receipts'
-import { fields, formIssue, kinds, modules, page, settingsIssue, formats, charts, typeLabel, groupTypes, layouts, reference, type Command, type Draft, type Program } from './registration-program'
+import { fields, formProblem, kinds, modules, page, settingsIssue, formats, charts, typeLabel, groupTypes, layouts, reference, type Command, type Draft, type Program } from './registration-program'
 import { ProgramCopy } from './ProgramCopy'
 import { ProgramModules } from './ProgramModules'
 import { ProgramForm } from './ProgramForm'
@@ -125,7 +125,8 @@ export function ProgramDesk({ editor, client, scope, editable, back }: Props) {
     edit({ annual, modules: ['form', 'rules'], form: { ID: crypto.randomUUID(), Pages: [page()] }, settings: { Rules: { Audience: 1 } } })
   }
   const rules = draft?.settings.Rules
-  const issue = draft && (formIssue(draft.form?.Pages ?? []) || settingsIssue(draft.settings, draft.form?.Pages ?? []))
+  const problem = draft && formProblem(draft.form?.Pages ?? [])
+  const issue = draft && (problem?.message || settingsIssue(draft.settings, draft.form?.Pages ?? []))
   return <AdminEditorPageLayout title="表單與年度複製" description={scope.title} className="registration-roster"
     actions={<Button variant="ghost" isDisabled={busy} onPress={() => confirmDiscard(back)}>返回活動總覽</Button>}>
     {dialog}
@@ -149,12 +150,18 @@ export function ProgramDesk({ editor, client, scope, editable, back }: Props) {
               {k === 'ReviewFull' ? '額滿後送審' : '截止後送審'}</label>)}
           </div>}
         </AdminSectionCard>
-        <ProgramForm pages={draft.form?.Pages ?? []} edit={Pages => edit({ ...draft,
+        <ProgramForm problem={problem} pages={draft.form?.Pages ?? []} edit={Pages => edit({ ...draft,
           modules: draft.modules.includes('form') ? draft.modules : [...draft.modules, 'form'],
           form: { ID: draft.form?.ID ?? crypto.randomUUID(), Pages },
         })} />
         <ProgramModules draft={draft} edit={edit} />
-        {issue && <p role="status">{issue}</p>}
+        {issue && <div className="toolbar-actions"><p role="status">{problem?.position} {issue}</p>
+          {problem?.target && <Button variant="ghost" onPress={() => {
+            const target = document.getElementById('program-form-problem')
+            target?.focus()
+            target?.scrollIntoView?.({block:'center'})
+          }}>前往修正</Button>}
+        </div>}
         <div className="toolbar-actions">
           <Button variant="secondary" onPress={() => confirmDiscard(() => { inform(''); edit(undefined) })}>取消編輯</Button>
           <Button isDisabled={!!issue} onPress={() => submit({ action: 'save', eventVersion, revision: saved.revision, draft })}>儲存草稿</Button>

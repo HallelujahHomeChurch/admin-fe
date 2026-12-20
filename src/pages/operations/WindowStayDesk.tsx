@@ -29,12 +29,13 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
   const [selection,choose]=useState<{room:RoomRow;decision:'approve'|'reject'}>()
   const [busy,working]=useState(false)
   const [notice,tell]=useState('')
+  const [decisionResult,setDecisionResult]=useState('')
   const [refresh,update]=useState(0)
   const active=useRef<AbortController|null>(null)
   useEffect(()=>{
     const controller=new AbortController()
     active.current=controller
-    const hide=()=>{controller.abort();load(undefined);choose(undefined);working(false);tell('已隱藏同房需求。')}
+    const hide=()=>{controller.abort();load(undefined);choose(undefined);working(false);setDecisionResult('');tell('已隱藏同房需求。')}
     const visibility=()=>{if(document.hidden)hide()}
     const {signal}=controller
     api.stayDesk({authorityId:binding.authorityId,assignmentId:binding.assignmentId,mode:'live',eventId,stay:true,page,size},signal).then(result=>{
@@ -53,19 +54,21 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
     const signal=active.current?.signal
     if(busy||!selection||!signal||signal.aborted||document.hidden||rooms?.locked)return
     const {room:{entryId,entryVersion,revision},decision}=selection
+    setDecisionResult('')
     working(true)
     try {
       const request={...binding,mode:'live' as const,eventId,entryId,entryVersion,stayRevision:revision,decision}
       const receipt=await api.decide(request,signal)
       signal.throwIfAborted()
       if(receipt.entryId!==entryId||receipt.mode!=='live')throw Error()
-      tell(decision==='approve'?'已核准同房調整。':'已拒絕調整，保留原同房安排。')
+      setDecisionResult(decision==='approve'?'已核准同房調整。':'已拒絕調整，保留原同房安排。')
       update(n=>n+1)
     } catch(error){if(!signal.aborted)tell(failure(error,'無法確認調整結果，請重查同房需求。'))}
     finally{if(!signal.aborted){working(false);load(undefined);choose(undefined)}}
   }
   return <AdminSectionCard title="同房需求">
-    {notice&&<p role="status">{notice}</p>}
+    {decisionResult && <p role="status">{decisionResult}</p>}
+    {notice && <p role="alert">{notice}</p>}
     {!rooms ? notice?<Button onPress={()=>{tell('');update(n=>n+1)}}>重新查詢</Button>:<p role="status">讀取中…</p>:<div className="registration-office sentry-block" data-sentry-block="">
       <p>{rooms.locked?'同房已鎖定':'可調整同房'} · 共 {rooms.total} 筆</p>
       {rooms.rows.map(room=><section key={room.entryId} className="office-room">
@@ -85,7 +88,7 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
         </div>)}
       </section>)}
       {rooms.total>size&&<PaginationBar page={page} totalPages={Math.ceil(rooms.total/size)} countLabel={rooms.total+' 筆'}
-        labels={{previous:'上一頁',next:'下一頁'}} onPageChange={p=>{if(!busy){load(undefined);choose(undefined);go(p)}}}/>}
+        labels={{previous:'上一頁',next:'下一頁'}} onPageChange={p=>{if(!busy){setDecisionResult('');load(undefined);choose(undefined);go(p)}}}/>}
     </div>}
   </AdminSectionCard>
 }

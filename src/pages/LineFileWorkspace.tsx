@@ -671,6 +671,7 @@ function FileList({
                         </button>
                       </th>
                       <td>
+                        <span aria-hidden="true" className="line-file-column">{folder ? t.source : t.route}</span>
                         {file.groupName || t.unknownGroup}
                         {!folder && file.collectionId && (
                           <small className="line-file-destination">
@@ -679,6 +680,7 @@ function FileList({
                         )}
                       </td>
                       <td>
+                        <span aria-hidden="true" className="line-file-column">{t.received}</span>
                         <time dateTime={file.receivedAt}>
                           {fmt(file.receivedAt)}
                         </time>
@@ -768,7 +770,8 @@ function FileList({
                               <section aria-label={t.removeConfirm}>
                                 <p>
                                   <strong>{file.name}</strong> ·{' '}
-                                  {file.groupName || t.unknownGroup} ·{' '}
+                                  <span aria-hidden="true" className="line-file-column">{folder ? t.source : t.route}</span>
+                        {file.groupName || t.unknownGroup} ·{' '}
                                   {destination.name}
                                 </p>
                                 <p>{t.impact}</p>

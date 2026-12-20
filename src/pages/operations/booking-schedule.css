@@ -94,7 +94,20 @@ a.booking-event-title:hover, button.booking-event-title:hover { text-decoration:
 .resource-week-axis span:last-child { transform: translateY(-100%); }
 .resource-week-body li { position: absolute; min-height: 2px; padding: 1px; }
 .resource-week-body .booking-schedule-event { display: block; height: 100%; overflow: hidden; padding: .2rem; border-inline-start: 3px solid var(--event-color); border-radius: .3rem; background: color-mix(in srgb,var(--event-color) 13%,var(--admin-surface)); }
-.resource-week-body .booking-schedule-event:focus-within { height: auto; min-height: 100%; z-index: 1; }
+/* Expand a focused short slot within the week, including late and overlapping events. */
+.resource-week-body .booking-schedule-event:focus-within {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: 1px;
+  height: auto;
+  min-height: calc(100% - 2px);
+  min-width: max(100% - 2px, 8rem);
+  z-index: 1;
+  outline: 2px solid var(--hhc-primary);
+  outline-offset: -2px;
+}
+.resource-week-body [data-late] .booking-schedule-event:focus-within { inset-block: auto 1px; }
+.resource-week-grid section:nth-last-child(-n+3) .booking-schedule-event:focus-within { inset-inline: auto 1px; }
 .resource-week-body .booking-event-detail { display: block; }
 .resource-week-body .booking-event-title { font-size: .76rem; line-height: 1.25; color: var(--hhc-text); }
 .resource-week-body .booking-event-source, .resource-week-body .booking-event-title svg { display: none; }

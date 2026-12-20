@@ -9,6 +9,7 @@ import { CmsPage } from './CmsPage'
 
 const cmsApi = vi.hoisted(() => ({
   listBulletins: vi.fn(),
+  deleteBulletin: vi.fn(),
   createBulletin: vi.fn(),
   createBulletinUpload: vi.fn(),
   uploadFile: vi.fn(),
@@ -22,12 +23,12 @@ vi.mock('./bulletins/bulletin-file', async (importOriginal) => ({
   bulletinChecksum: async () => 'a'.repeat(64),
 }))
 
-function mount() {
+function mount(path = '/content/bulletins') {
   const router = createMemoryRouter([
     { path: '/content/bulletins', element: <CmsPage /> },
     { path: '/content/bulletins/:id', element: <h1>Saved issue</h1> },
     { path: '/elsewhere', element: <h1>Other page</h1> },
-  ], { initialEntries: ['/elsewhere', '/content/bulletins'], initialIndex: 1 })
+  ], { initialEntries: ['/elsewhere', path], initialIndex: 1 })
   render(<LocaleProvider><ToastProvider dismissLabel="Close"><RouterProvider router={router} /></ToastProvider></LocaleProvider>)
   return router
 }
@@ -144,4 +145,40 @@ it.each(['', '  Weekly message  '])('requires only the title and submits the tri
     title: 'Good Creation',
     subtitle: value.trim(),
   }), expect.any(AbortSignal))
+})
+
+it('returns to the last available filtered page after deleting its only successor', async () => {
+  const issue = { id:'draft', issueNumber:101, issueDate:'2026-08-09', status:'draft', version:8, versions:[], updatedAt:'2026-08-10T00:00:00Z' }
+  cmsApi.listBulletins.mockResolvedValueOnce({data:[issue], meta:{total:21}})
+    .mockResolvedValueOnce({data:[{...issue,id:'earlier',issueNumber:100}],meta:{total:20}})
+  const router = mount('/content/bulletins?page=2&q=meeting')
+  await userEvent.click(await screen.findByRole('button',{name:'Delete'}))
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Delete'}))
+  await waitFor(() => expect(cmsApi.listBulletins).toHaveBeenLastCalledWith(expect.objectContaining({page:1,query:'meeting'})))
+  expect(cmsApi.deleteBulletin).toHaveBeenCalledWith('draft',8)
+  expect(router.state.location.search).toBe('?q=meeting')
+  expect(screen.queryByText('Create the first weekly bulletin issue.')).not.toBeInTheDocument()
+})
+
+it('shows one load error without redirecting the operator to creation', async () => {
+  cmsApi.listBulletins.mockRejectedValueOnce(new Error('offline'))
+  mount()
+  await screen.findByRole('alert')
+  expect(screen.queryByText('Create the first weekly bulletin issue.')).not.toBeInTheDocument()
+})
+
+it('fills the gap from the next page without replaying deletion when readback fails', async () => {
+  const row = {id:'old',issueNumber:12,issueDate:'2026-08-09',status:'draft',version:2,versions:[],updatedAt:'2026-08-10T00:00:00Z'}
+  cmsApi.listBulletins.mockResolvedValueOnce({data:[row],meta:{total:21}})
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({data:[{...row,id:'from-next-page',issueNumber:13}],meta:{total:20}})
+  mount('/content/bulletins?q=meeting&sort=title&status=draft')
+  await userEvent.click(await screen.findByRole('button',{name:'Delete'}))
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Delete'}))
+  const error = await screen.findByRole('alert')
+  expect(screen.queryByRole('button',{name:'Delete'})).toBeNull()
+  await userEvent.click(within(error).getByRole('button'))
+  await screen.findByRole('button',{name:'Delete'})
+  expect(cmsApi.listBulletins).toHaveBeenLastCalledWith(expect.objectContaining({page:1,query:'meeting',sort:'title',status:'draft'}))
+  expect(cmsApi.deleteBulletin).toHaveBeenCalledOnce()
 })

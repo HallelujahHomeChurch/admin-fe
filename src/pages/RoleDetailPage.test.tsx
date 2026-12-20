@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '@hallelujahhomechurch/ui'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -180,6 +180,26 @@ it('confirms discarding an unfinished new role on dialog close',async()=>{
  render(<RouterProvider router={createMemoryRouter([{path:"/access",element:<ToastProvider dismissLabel="Close"><AccessPage /></ToastProvider>}],{initialEntries:["/access"]})}/>);
  await userEvent.click(await screen.findByRole('button',{name:'Create role'}));await userEvent.type(screen.getByLabelText('Role name'),'Draft role');await userEvent.click(screen.getByRole('button',{name:'Cancel'}));
  expect(await screen.findByRole('alertdialog',{name:'Discard unsaved changes?'})).toBeInTheDocument();await userEvent.click(screen.getByRole('button',{name:'Keep editing'}));expect(screen.getByLabelText('Role name')).toHaveValue('Draft role')
+})
+
+it('keeps creation failures in the role dialog and separates a successful save from a failed reload', async () => {
+  render(<RouterProvider router={createMemoryRouter([{path:"/access",element:<ToastProvider dismissLabel="Close"><AccessPage /></ToastProvider>}],{initialEntries:["/access"]})}/>)
+  await screen.findByText('Custom Editor')
+  await userEvent.click(screen.getByRole('button', {name:'Create role'}))
+  const dialog = await screen.findByRole('dialog')
+  const input = within(dialog).getByLabelText('Role name')
+  await userEvent.type(input, 'Reviewers')
+  api.createRole.mockRejectedValueOnce(new Error('duplicate'))
+  await userEvent.click(within(dialog).getByRole('button', {name:'Create'}))
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Unable to create role.')
+  expect(input).toHaveValue('Reviewers')
+  api.createRole.mockResolvedValueOnce({id:'role-reviewers'})
+  api.listRoles.mockRejectedValueOnce(new Error('offline'))
+  fireEvent.submit(input.closest('form')!)
+  fireEvent.submit(input.closest('form')!)
+  expect(await screen.findByText('Unable to load access data.')).toBeVisible()
+  await userEvent.click(screen.getByRole('button',{name:'Retry'}))
+  expect(api.createRole).toHaveBeenCalledTimes(2)
 })
 
 it('preserves requested role permissions and shows a failed save',async()=>{

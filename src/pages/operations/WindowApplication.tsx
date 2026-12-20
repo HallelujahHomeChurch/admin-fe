@@ -20,6 +20,8 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
   api:WindowProps['api']; table:OfficeTable; entryId:string
   close:()=>void; done:()=>void; failed:(message:string)=>void
 }) {
+  const region=useRef<HTMLElement>(null)
+  useEffect(()=>{ if (!document.hidden) region.current?.focus() },[])
   const [entry,show]=useState<Row>()
   const [decision,choose]=useState<'approve'|'reject'>()
   const [individual,pick]=useState<{subjectId:string;personRevision:string;label:string;room?:boolean}>()
@@ -66,7 +68,7 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
   }
   const initial=cancel ? people.filter(row=>row[2]==='取消待審') : people.filter(([code])=>!entry?.participants?.some(p=>p.position===Number(code.split('-')[1])&&p.state==='append_pending'))
   const label=decision==='approve'?'核准':'拒絕'
-  return <section className="registration-office" aria-label="報名原單">
+  return <section ref={region} tabIndex={-1} className="registration-office" aria-label="報名原單">
     <h3>{entry?.name} · 報名原單 · 共 {people.length} 人</h3>
     {people.map(([code,name,state,flight,status])=>{
       const person=entry?.participants?.find(p=>p.position===Number(code.split('-')[1]))

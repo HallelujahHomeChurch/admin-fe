@@ -14,7 +14,7 @@ export type CorrectionRequestSummary = {
   approvedBy?: string
   completedAt?: string
 }
-export type AdminCorrectionView = 'loading' | 'list' | 'empty' | 'error' | 'detail' | 'completed' | 'cancelled' | 'expired' | 'superseded' | 'invalidated' | 'forbidden' | 'not_found' | 'checking'
+export type AdminCorrectionView = 'loading' | 'paused' | 'list' | 'empty' | 'error' | 'detail' | 'completed' | 'cancelled' | 'expired' | 'superseded' | 'invalidated' | 'forbidden' | 'not_found' | 'checking'
 export type AdminCorrectionAction = 'refresh' | 'more' | 'view' | 'back' | 'approve' | 'home'
 export type DataRequestsPageProps = {
   locale: EmailCorrectionLocale
@@ -39,14 +39,14 @@ export function DataRequestsPage({ locale, view, requests = [], request, self = 
   const date = (value: string) => value ? <time dateTime={value}>{new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'long' }).format(new Date(value))}</time> : null
   return <section className="email-correction admin-corrections" aria-labelledby="data-requests-title">
     {detail || terminal || view === 'not_found' ? <Button variant="ghost" onPress={() => onAction('back')}>{t.backList}</Button> : null}
-    <header className="page-header"><div><h1 id="data-requests-title">{t.adminTitle}</h1>{view === 'list' || view === 'empty' ? <p>{t.approvalStep}</p> : null}</div>{view === 'list' || view === 'empty' ? <Button variant="secondary" isPending={busy} isDisabled={coolingDown || busy} onPress={() => onAction('refresh')}>{t.refresh}</Button> : null}</header>
+    <header className="page-header"><div><h1 id="data-requests-title">{t.adminTitle}</h1>{view === 'list' || view === 'empty' ? <p>{t.approvalStep}</p> : null}</div>{(view === 'list' || view === 'empty' || view === 'paused') && !error ? <Button variant="secondary" isPending={busy} isDisabled={coolingDown || busy} onPress={() => onAction('refresh')}>{t.refresh}</Button> : null}</header>
     {coolingDown && retryAt ? <p className="notice">{t.retryAvailableAt.replace('{time}', new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'long' }).format(new Date(retryAt)))}</p> : null}
-    {!enabled ? <p className="notice" role="status">{t.paused}</p> : null}
-    {error ? <div role="alert" className="error-message"><p>{error === 'unavailable' ? t.serviceError : t.conflict}</p><Button variant="secondary" isDisabled={coolingDown || busy} onPress={() => onAction('refresh')}>{t.retry}</Button></div> : null}
+    {!enabled && !error && !['loading','error','forbidden','not_found'].includes(view) ? <p className="notice" role="status">{t.paused}</p> : null}
+    {error && view !== 'error' ? <div role="alert" className="error-message"><p>{error === 'unavailable' ? t.serviceError : t.conflict}</p><Button variant="secondary" isDisabled={coolingDown || busy} onPress={() => onAction('refresh')}>{t.retry}</Button></div> : null}
     {view === 'loading' ? <Skeleton label={t.loading} /> : null}
     {view === 'error' ? <div role="alert"><p className="error-message">{t.loadError}</p><Button isDisabled={coolingDown || busy} onPress={() => onAction('refresh')}>{t.retry}</Button></div> : null}
     {view === 'forbidden' || view === 'not_found' ? <Card><Card.Content><p role="alert">{view === 'forbidden' ? t.forbidden : t.notFound}</p><Button variant="secondary" onPress={() => onAction('home')}>{t.adminHome}</Button></Card.Content></Card> : null}
-    {view === 'empty' ? <Card><Card.Content><p role="status">{t.empty}</p></Card.Content></Card> : null}
+    {view === 'empty' && !error && enabled ? <Card><Card.Content><p role="status">{t.empty}</p></Card.Content></Card> : null}
     {view === 'list' ? <><DataTableFrame><table className="data-table correction-table"><thead><tr><th scope="col" data-sort-excluded="email-correction-queue-order">{t.applicant}</th><th scope="col" data-sort-excluded="email-correction-queue-order">{t.requestType}</th><th scope="col" data-sort-excluded="email-correction-queue-order">{t.verifiedAt}</th><th scope="col" data-sort-excluded="email-correction-queue-order">{t.expires}</th><th scope="col" data-sort-excluded="action"><span className="sr-only">{t.view}</span></th></tr></thead><tbody>{requests.map(row => <tr key={row.id}>
       <td data-label={t.applicant}><strong>{row.applicantName}</strong><span className="correction-account-id">{row.applicantId}</span></td><td data-label={t.requestType}>{t.emailChange}</td><td data-label={t.verifiedAt}>{date(row.verifiedAt)}</td><td data-label={t.expires}>{date(row.expiresAt)}</td><td><a href={`/data-requests/${encodeURIComponent(row.id)}`} onClick={event => { event.preventDefault(); onAction('view', row.id) }}>{t.view}<span className="sr-only"> — {row.applicantName}</span></a></td>
     </tr>)}</tbody></table></DataTableFrame>{hasMore ? <Button variant="secondary" isPending={busy} isDisabled={coolingDown} onPress={() => onAction('more')}>{t.more}</Button> : null}</> : null}

@@ -1,3 +1,4 @@
+import { NoFilterMatches } from '../components/patterns/NoFilterMatches'
 import { AlertDialog, Button, DataTableFrame, DatePicker, Field, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -151,15 +152,15 @@ export function CampaignSchedulesPage() {
                     <Link className="table-icon-action" to={`/campaign-schedules/${item.id}`} aria-label={messages.selectItem}>
                       <Pencil size={16} aria-hidden="true" />
                     </Link>
-                    {canWrite ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={messages.deleteScheduleTitle} description={messages.deleteScheduleDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}
+                    {canWrite ? <AlertDialog trigger={<Button aria-label={messages.delete} className="table-icon-action table-icon-action--danger" size="sm" type="button" variant="ghost"><Trash2 size={16} aria-hidden="true" /></Button>} title={messages.deleteScheduleTitle} description={item.name + " — " + messages.deleteScheduleDescription} confirmLabel={messages.delete} cancelLabel={messages.cancel} confirmVariant="danger" onConfirm={() => remove(item)} /> : null}
                   </div>
                 </td>
               </tr>
             ))}
-            {!loading && visibleItems.length === 0 ? (
+            {!loading && !error && visibleItems.length === 0 ? (
               <tr>
                 <td className="empty-table-cell" colSpan={8}>
-                  {messages.noContent}
+                  {query ? <NoFilterMatches filters={['q']} /> : messages.noContent}
                 </td>
               </tr>
             ) : null}
@@ -248,7 +249,7 @@ export function CampaignScheduleEditorPage() {
       const next = draftFromSchedule(value)
       setDraft(next)
       setBaseline(next)
-      toast.add({ message: messages.scheduleSaved, tone: 'success' })
+      toast.add({ message: messages.scheduleSaved + " " + (value.enabled ? messages.enabled : messages.off), tone: 'success' })
       if (isCreating) {
         allowNavigation.current = true
         navigate(`/campaign-schedules/${value.id}`, { replace: true })
@@ -263,7 +264,7 @@ export function CampaignScheduleEditorPage() {
   const preset = recurrencePreset(draft.cronExpression)
   return (
     <section className="page-stack">
-      <header className="editor-page-header">
+      <header className="editor-page-header admin-context-header">
         <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leave}>
           <ArrowLeft size={17} aria-hidden="true" />
           <span className="mobile-action-label">{messages.back}</span>
@@ -273,7 +274,7 @@ export function CampaignScheduleEditorPage() {
           {item ? <StatusBadge tone={item.enabled ? 'success' : 'neutral'}>{item.enabled ? messages.enabled : messages.off}</StatusBadge> : null}
         </div>
         {canWrite ? (
-          <Button aria-label={messages.saveDraft} className="mobile-icon-action" type="submit" form="schedule-form" isDisabled={!isDirty || saving || ((isCreating || draft.enabled) && !canSend)}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button>
+          <Button aria-label={isCreating ? messages.createSchedule : messages.saveScheduleAction} className="mobile-icon-action" type="submit" form="schedule-form" isDisabled={!isDirty || saving || ((isCreating || draft.enabled) && !canSend)}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{isCreating ? messages.createSchedule : messages.saveScheduleAction}</span></Button>
         ) : null}
       </header>
       {error ? (

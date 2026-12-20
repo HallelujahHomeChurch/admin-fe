@@ -160,7 +160,10 @@
   font: inherit;
   overflow-wrap: anywhere;
 }
+.line-file-column { display: none; }
 @container (max-width: 38rem) {
+  .line-file-column { display: block; font-size: .875rem; color: var(--color-muted); }
+  .line-file-list td { overflow-wrap: anywhere; }
   .line-file-list thead {
     position: absolute;
     clip-path: inset(50%);
@@ -170,7 +173,7 @@
   }
   .line-file-list tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 0.4rem 0;
   }
   .line-file-list tbody :is(td, th) {

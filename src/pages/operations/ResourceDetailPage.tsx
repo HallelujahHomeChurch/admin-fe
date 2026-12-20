@@ -391,11 +391,12 @@ function ResourceSettings({ resource: selected, onMetadata: setSelected, edit, s
           {settings && !activeRules.length && <p className="resource-maintenance-empty">{labels.emptyMaintenance}</p>}
           <ul className="operations-maintenance-list">{activeRules.map((block) => <li key={block.id} tabIndex={-1} ref={node => { if (node && sourceBlock === block.id) { node.focus(); setSourceBlock('') } }}>
             <div><strong>{block.reason}</strong><div id={`${maintenanceId}-${block.id}`}>{formatMaintenance(block, locale)} · {schedule.zone}</div></div>
-            {block.recurrence === 'weekly' && <WeeklyException block={block} disabled={configurationUnavailable}
-              onUpdate={next => { setMaintenance(current => current.map(item => item.id === next.id && item.version <= next.version ? next : item)); setAgendaRevision(value => value + 1) }} />}
+            {block.recurrence === 'weekly' ? <WeeklyException resourceName={selected.name} onCancel={cancelMaintenance}
+              descriptionId={`${maintenanceId}-${block.id}`} block={block} disabled={configurationUnavailable}
+              onUpdate={next => { setMaintenance(current => current.map(item => item.id === next.id && item.version <= next.version ? next : item)); setAgendaRevision(value => value + 1) }} /> :
             <Button size="sm" variant="ghost" className="resource-rule-cancel" aria-describedby={`${maintenanceId}-${block.id}`}
-                  aria-label={`${block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel} ${block.reason}`}
-                  isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{block.recurrence === 'weekly' ? schedule.cancelSeries : labels.cancel}</Button>
+                  aria-label={`${labels.cancel} ${block.reason}`}
+                  isDisabled={configurationUnavailable} onPress={() => void cancelMaintenance(block)}>{labels.cancel}</Button>}
           </li>)}</ul>
 
           {!addingMaintenance && notice('schedule')}

@@ -95,3 +95,13 @@ it.each(['zh-Hant', 'zh-Hans', 'en'] as const)('renders scrubbed completed and p
     } finally { controller.dispose() }
   }
 })
+
+it('does not report a disabled service while loading or repeat an initial error', () => {
+  const t = emailCorrectionMessages.en
+  const {rerender} = render(<DataRequestsPage {...props} view="loading" enabled={false} />)
+  expect(screen.queryByText(t.paused)).not.toBeInTheDocument()
+  rerender(<DataRequestsPage {...props} view="error" enabled={false} error="unavailable" />)
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  expect(screen.getAllByRole('button', {name: t.retry})).toHaveLength(1)
+  expect(screen.queryByText(t.paused)).not.toBeInTheDocument()
+})

@@ -96,6 +96,7 @@ export function firstAuthorizedAdminRoute(
   profile: Profile | null,
   operations: OperationsAccessState,
   donationSandboxEnabled = false,
+  exclude?: string,
 ) {
   if (hasPermission(profile, '*')) return '/'
   const routes = [
@@ -104,7 +105,7 @@ export function firstAuthorizedAdminRoute(
     '/memberships', '/users', '/access', '/service-principals', '/audit', '/line-harness', '/secure',
     ...(donationSandboxEnabled ? ['/donations/sandbox'] : []),
   ] as Array<keyof typeof routeCapabilities>
-  return routes.find((path) => hasCapability(profile, routeCapabilities[path], operations))
+  return routes.find((path) => path !== exclude && hasCapability(profile, routeCapabilities[path], operations))
     ?? firstScopedOperationsRoute(operations)
 }
 

@@ -1,4 +1,5 @@
 import { Button } from '@hallelujahhomechurch/ui'
+import { readRuntimeConfig } from '../auth/runtime-config'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
@@ -14,15 +15,22 @@ const copy = {
 }
 
 export function NotFoundPage({ donationSandboxEnabled }: { donationSandboxEnabled: boolean }) {
-  const { operationsAccess, profile, redirectToPublicSite } = useAuth()
-  const { locale, messages } = useLocale()
+  const { locale } = useLocale()
   const labels = copy[locale]
-  const route = firstAuthorizedAdminRoute(profile, operationsAccess, donationSandboxEnabled)
   return (
     <section className="page-stack">
       <header className="page-header"><h1>{labels.title}</h1></header>
       <p>{labels.description}</p>
-      {route ? <Link className="text-link" to={route} replace>{route === '/' ? messages.backToOverview : labels.workspace}</Link> : <div><Button variant="secondary" onPress={redirectToPublicSite}>{labels.publicSite}</Button></div>}
+      <WorkspaceReturn donationSandboxEnabled={donationSandboxEnabled} />
     </section>
   )
+}
+
+export function WorkspaceReturn({ donationSandboxEnabled = readRuntimeConfig().donationSandboxEnabled, exclude }: { donationSandboxEnabled?: boolean; exclude?: string }) {
+  const { operationsAccess, profile, redirectToPublicSite } = useAuth()
+  const { locale, messages } = useLocale()
+  const labels = copy[locale]
+  const route = firstAuthorizedAdminRoute(profile, operationsAccess ?? { status: 'unavailable' }, donationSandboxEnabled, exclude)
+  return route ? <Link className="text-link" to={route} replace>{route === '/' ? messages.backToOverview : labels.workspace}</Link>
+    : <Button variant="secondary" onPress={redirectToPublicSite}>{labels.publicSite}</Button>
 }

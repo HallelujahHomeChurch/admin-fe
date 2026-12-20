@@ -31,7 +31,14 @@ describe('MeetingListPage', () => {
       resources: [{ id: 'venue-1', key: 'sanctuary', name: 'Sanctuary', kind: 'venue', churchUnitId: 'unit-1', timezone: 'Asia/Taipei', visibility: 'public', reservationEnabled: false, status: 'active', version: 1 }],
     })
     api.listPublicMeetings.mockResolvedValue([{ key: 'sunday', name: 'Sunday Service', timezone: 'Asia/Taipei', schedule: { type: 'weekly', daysOfWeek: [0, 3], startTime: '10:00' }, durationMinutes: 90, nextOccurrence: { occurrenceId: 'occurrence-1', meetingKey: 'sunday', startsAt: '2026-09-06T02:00:00Z', endsAt: '2026-09-06T03:30:00Z', status: 'scheduled' } }])
-    vi.mocked(useAuth).mockReturnValue({ operationsApi: api } as never)
+    vi.mocked(useAuth).mockReturnValue({ operationsApi: api, profile: { permissions: ['operations:meetings:write'] } } as never)
+  })
+
+  it('keeps meeting links available to readers without suggesting write actions', async () => {
+    vi.mocked(useAuth).mockReturnValue({operationsApi:api,profile:{permissions:['operations:meetings:read']},operationsAccess:{status:'unavailable'}} as never)
+    renderPage()
+    expect(await screen.findByRole('link', {name:/View Sunday Service/})).toBeVisible()
+    expect(screen.queryByRole('link', {name:'createMeeting'})).not.toBeInTheDocument()
   })
 
   it('shows schedule, ownership, next occurrence, status, and edit actions', async () => {

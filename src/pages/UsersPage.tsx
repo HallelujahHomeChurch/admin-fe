@@ -1,3 +1,5 @@
+import { NoFilterMatches } from '../components/patterns/NoFilterMatches'
+import '../styles/directory-tables.css'
 import { displayAccountName } from '../lib/account-display'
 import { Button, DataTableFrame, PaginationBar, Select as SharedSelect, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -114,7 +116,7 @@ export function UsersPage() {
   }
 
   return (
-    <AdminListPageLayout
+    <AdminListPageLayout className="user-directory"
       title={messages.users}
       countLabel={`${total} ${messages.users}`}
       toolbarLeft={(
@@ -161,7 +163,7 @@ export function UsersPage() {
             </thead>
             <tbody aria-busy={isLoading}>
               {!isLoading && !error && users.length === 0 ? (
-                <tr><td colSpan={7} className="empty-table-cell">{messages.noUsers}</td></tr>
+                <tr><td colSpan={7} className="empty-table-cell">{querySearch || roleFilter ? <NoFilterMatches filters={['search','role']} /> : messages.noUsers}</td></tr>
               ) : null}
               {users.map((user) => (
                 <tr key={user.id}>

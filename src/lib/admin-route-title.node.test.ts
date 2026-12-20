@@ -4,9 +4,9 @@ import { mobileEditorTitleKey } from './admin-route-title'
 
 describe('mobileEditorTitleKey', () => {
   it.each([
-    ['/campaigns/new', 'createNewsletter'],
+    ['/campaigns/new', 'newsletters'],
     ['/campaigns/campaign-1', 'newsletters'],
-    ['/campaign-schedules/new', 'createSchedule'],
+    ['/campaign-schedules/new', 'schedules'],
     ['/campaign-schedules/schedule-1', 'schedules'],
     ['/content/news/new', 'latestNews'],
     ['/content/news/news-1', 'latestNews'],

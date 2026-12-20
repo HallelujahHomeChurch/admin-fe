@@ -1,0 +1,76 @@
+/* The sort control replaces the column buttons only where the header is hidden. */
+.directory-sort { display: none; }
+
+@media (max-width: 960px) {
+  .role-directory .directory-sort { display: block; }
+  .access-roles-table.data-table td[data-column-kind="primary"] { min-width: 0; overflow-wrap: anywhere; }
+  .access-roles-table.data-table td { overflow-wrap: anywhere; }
+}
+
+/* When pending requests precede the directory, scroll both sections as a single
+   workspace. A nested fixed-height frame can otherwise shrink to zero. */
+@media (min-width: 961px) {
+  .membership-list-page.has-requests { overflow-y: auto; }
+  .membership-list-page.has-requests > * { flex: none; }
+}
+
+@media (max-width: 760px) {
+  .membership-list-page .directory-sort { display: block; }
+  .membership-table.data-table thead { display: none; }
+  .membership-table.data-table tbody,
+  .membership-table.data-table tr { display: grid; }
+  .membership-table.data-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding: 12px 10px;
+  }
+  .membership-table.data-table td:nth-child(n) {
+    display: block;
+    grid-column: 1;
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 0;
+  }
+  .membership-table.data-table td.data-table-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .membership-table.data-table td:nth-child(5) { color: var(--hhc-text-muted); }
+}
+
+.role-detail .permission-groups,
+.role-detail .permission-group-card,
+.role-detail .permission-summary-card { min-width: 0; overflow-wrap: anywhere; }
+.role-detail .capability-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+.role-detail .capability-table :is(th,td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.role-detail .capability-table :is(th,td):last-child { width: min(60%, 16rem); }
+.role-detail .capability-table .hhc-select__trigger { height: auto; white-space: normal; }
+
+.service-directory .page-header { flex-wrap: wrap; }
+.service-directory .page-header h1 { overflow-wrap: anywhere; }
+.service-directory .data-table [data-column-kind="primary"],
+.user-directory .data-table [data-column-kind="primary"],
+.user-directory .data-table td:nth-child(3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 20rem;
+}
+.user-directory .data-table td:nth-child(3) { min-width: 11rem; }
+.user-directory .account-email-with-status { max-width: 100%; }
+.user-directory .account-email-with-status svg { flex-shrink: 0; }
+
+.membership-list-page summary { cursor: pointer; font-weight: 600; padding-block: 10px; }
+@media (min-width: 961px) {
+  .role-directory .admin-list-page__notices:not(:has([role="alert"])) { display: none; }
+}
+@media (min-width: 761px) {
+  .membership-list-page:not(.has-requests) .admin-list-page__notices:not(:has([role="alert"])) { display: none; }
+}

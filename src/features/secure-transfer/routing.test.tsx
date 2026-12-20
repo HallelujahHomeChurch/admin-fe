@@ -26,7 +26,7 @@ it('opens the inbox from a receive-only home and shows a single sidebar count', 
   expect(await screen.findByText('目前沒有待領取的訊息。',{}, {timeout:5000})).toBeVisible()
   expect(window.location.pathname).toBe('/secure')
   await waitFor(() => expect(api.count).toHaveBeenCalledOnce())
-  expect(await screen.findByRole('link',{name:'Secure transfer (2)'})).toBeInTheDocument()
+  expect(await screen.findByRole('link',{name:'Secure transfer inbox (2)'})).toBeInTheDocument()
 })
 
 it('does not poll for wildcard users even at a direct link',async () => {

@@ -1,4 +1,4 @@
-import { Button, DatePicker } from '@hallelujahhomechurch/ui'
+import { AlertDialog, Button, DatePicker } from '@hallelujahhomechurch/ui'
 import { useEffect, useId, useRef, useState } from 'react'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 
@@ -8,6 +8,8 @@ import { operationFailure, type ResourceMaintenanceBlock } from '../../lib/opera
 import { useLocale } from '../../preferences/locale-context'
 import { OperationNotice, type OperationFeedback } from './operation-feedback'
 
+import { formatMaintenance, maintenanceLabels } from './maintenance-schedule'
+
 const copy = {
   'zh-Hant': { open: '單次例外', date: '開放日期（台北時間）', hint: '選擇該次禁借的開始日期，其他週照常禁借。', submit: '開放這一次', excluded: '已開放日期', invalid: '請選擇仍未開始且尚未開放的每週時段。' },
   'zh-Hans': { open: '单次例外', date: '开放日期（台北时间）', hint: '选择该次禁借的开始日期，其他周照常禁借。', submit: '开放这一次', excluded: '已开放日期', invalid: '请选择仍未开始且尚未开放的每周时段。' },
@@ -16,12 +18,18 @@ const copy = {
   ko: { open: '한 번만 예약 허용', date: '허용할 날짜(타이베이 시간)', hint: '해당 시간대가 시작되는 날짜를 선택하세요. 다른 주는 계속 예약이 제한됩니다.', submit: '이번 일정만 허용', excluded: '예약을 허용한 날짜', invalid: '아직 시작되지 않았고 예약이 제한된 주간 일정을 선택하세요.' },
 }
 
-type Props = { block: ResourceMaintenanceBlock; disabled: boolean; onUpdate: (next: ResourceMaintenanceBlock) => void }
+type Props = {
+  resourceName: string
+  descriptionId: string
+  onCancel: (block: ResourceMaintenanceBlock) => Promise<void>
+  block: ResourceMaintenanceBlock; disabled: boolean; onUpdate: (next: ResourceMaintenanceBlock) => void }
 
-export function WeeklyException({ block, disabled, onUpdate }: Props) {
+export function WeeklyException({ block, disabled, onUpdate, onCancel, descriptionId, resourceName }: Props) {
   const { operationsApi } = useAuth()
   const { locale, messages } = useLocale()
   const labels = copy[locale]
+  const schedule = maintenanceLabels[locale]
+  const [confirmedVersion, confirm] = useState<number | null>(null)
   const [date, setDate] = useState(() => nextClosedDate(block, new Date()))
   const [feedback, setFeedback] = useState<OperationFeedback | 'invalidDate' | null>(null)
   const dateGroup = useRef<HTMLDivElement>(null)
@@ -32,7 +40,7 @@ export function WeeklyException({ block, disabled, onUpdate }: Props) {
   const busy = feedback === 'pending' || feedback === 'loading'
   const needsReload = feedback === 'stale' || feedback === 'conflict' || feedback === 'reloadFailed'
   async function apply(reload: boolean) {
-    if (active.current || disabled || (!reload && needsReload)) return
+    if (active.current || disabled || confirmedVersion === block.version || (!reload && needsReload)) return
     const selectedDate = date
     if (!reload) {
       setDate(selectedDate)
@@ -63,7 +71,7 @@ export function WeeklyException({ block, disabled, onUpdate }: Props) {
       else setFeedback(operationFailure(error))
     } finally { active.current = false }
   }
-  return <div className="operations-weekly-exception">
+  return <><div className="operations-weekly-exception">
     {block.excludedDates && block.excludedDates.length > 0 && <p>{labels.excluded} · {new Intl.ListFormat(locale, { type: 'unit' }).format(block.excludedDates)}</p>}
     {block.status === 'active' && <details><summary>{labels.open}</summary>
       <form aria-label={`${labels.open} · ${block.reason}`} onSubmit={event => { event.preventDefault(); void apply(false) }}>
@@ -80,4 +88,16 @@ export function WeeklyException({ block, disabled, onUpdate }: Props) {
       </form>
     </details>}
   </div>
+    <Button size="sm" variant="ghost" className="resource-rule-cancel" aria-describedby={descriptionId}
+      aria-label={schedule.cancelSeries + ' ' + block.reason}
+      isDisabled={disabled || busy || needsReload} onPress={() => confirm(block.version)}>{schedule.cancelSeries}</Button>
+    <AlertDialog isOpen={confirmedVersion === block.version && !disabled} onOpenChange={open => { if (!open) confirm(null) }}
+      title={schedule.cancelSeries}
+      description={[resourceName, block.reason, formatMaintenance(block, locale), schedule.zone].join(' · ')}
+      confirmLabel={schedule.cancelSeries} cancelLabel={messages.back} onConfirm={async () => {
+        if (active.current || disabled || needsReload || confirmedVersion !== block.version) return
+        confirm(null)
+        await onCancel(block)
+      }} />
+  </>
 }
