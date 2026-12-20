@@ -369,6 +369,21 @@ it('restores a paused window without requesting the blocked roster', async () =>
   expect(screen.queryByText('更改排程與人員')).toBeNull()
 })
 
+it('preserves special needs line breaks and wraps long text in the original registration', async () => {
+  const api = await setup(['logistics'], true)
+  const code = row.entryId.slice(0, 8).toUpperCase() + '-01'
+  const note = '需要低樓層\n請留嬰兒床\n' + 'ABCD1234'.repeat(20)
+  api.officeView.mockResolvedValueOnce({
+    ...event, view: 'roster', until: new Date(Date.now() + 60000).toISOString(),
+    headers: Array(14).fill('欄位'), rows: [[code, row.name, '已核准', ...Array(11).fill('-')]],
+    stays: { [code]: { entryId: row.entryId, choice: 'family' } }, needs: { [code]: note },
+  })
+  await click('查看原單')
+  const paragraph = await screen.findByText(/需要低樓層/)
+  expect(paragraph.textContent).toBe('特殊需求　' + note)
+  expect(paragraph).toHaveStyle({ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })
+})
+
 it('shows the affected family before deciding one pending stay change', async () => {
   const api=await setup(['logistics','documents','export'])
   await click(/管理名單/)
