@@ -69,7 +69,7 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
       return <div key={code}>
       <strong>{name}</strong>　{code} · {state}
       <p>{flight} · {status} · {roomLabel(table.stays![code])}</p>
-      {table.needs?.[code] && <p>特殊需求　{table.needs[code]}</p>}
+      {table.needs?.[code] && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>特殊需求　{table.needs[code]}</p>}
       {!cancel && person && active.current && !decision && !operation && !table.stays?.[code]?.pending && !['已取消','已退回'].includes(state) && <WindowAgent canReturn={flight==='辦公室代訂'||flight==='請辦公室協助訂票'} api={api} scope={{eventId,eventVersion:table.eventVersion,entryId,...binding}} name={name} person={person} until={table.until} signal={active.current.signal} done={done} failed={failed}/>}
       {(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
         <div className="toolbar-actions">{(['approve','reject'] as const).map(choice=><Button key={choice}
