@@ -640,3 +640,18 @@ of this check. Hiding the page discards the result immediately. The server
 remains responsible for authorizing each new read, decision and download.
 Only annual events expose the manager list. Supplement deadlines also require
 the protected annual form.
+
+### Annual workspace and assisted review
+
+The bound annual event opens directly to 名單, 訂票 and 住宿. 場次管理
+holds the less frequent controls. 更多 groups supplemental lists, authorized
+export and hiding the roster. Sessions retain the original authority checks.
+Ordinary events keep their basic review and pagination.
+
+The alignment page initially loads counts only. To review a previously
+approved group, the same global administrator enters the Taiwan timestamp of
+the original query and compares its verified breakdown before confirming.
+Staff checks run sequentially, with independent inspection and decision
+proofs, up to ten people per run. Keep this tab visible. Expiry, loss of
+visibility or any failed response stops the queue. Recheck the totals after
+every run. No automatic retries, passport display, export or booking.

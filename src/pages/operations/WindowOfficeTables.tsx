@@ -289,7 +289,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         track={grants.documents&&event.authorityId?record=><TicketTracking record={record} event={event} api={api} reload={()=>void run('roster')}/>:undefined}
         allocation={event.roomsEnabled?<AnnualRooms event={event} api={api} table={table} reload={()=>void run('roster')}/>:undefined}
         verify={access.verify} original={(id,code)=>open({id,code})} reviewRooms={reviewRooms}
-        download={download&&event.globalAdmin?()=>void run('download'):undefined} hide={clear}
+        download={download?()=>void run('download'):undefined} hide={clear}
+        openTable={view=>void run(view)}
         resolve={(action,code)=>{
           if(action==='close'){
             const row=table.rows.find(r=>r[0]===code)
