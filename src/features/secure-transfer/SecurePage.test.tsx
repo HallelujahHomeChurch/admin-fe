@@ -157,3 +157,20 @@ it('requires a fresh password each time a reusable message opens', async () => {
   }
   expect(api.claim).toHaveBeenCalledTimes(2)
 })
+
+it('reports a reusable message only after rendering the decrypted text',async () => {
+  const report = vi.fn(async () => ({}))
+  const row = {id:'row',name:'測試甲',sentAt:Date.now(),expiresAt:Date.now()+600000,passwordRequired:true,reusable:true}
+  const api = {
+    inbox:vi.fn().mockResolvedValue([row]), count:vi.fn(), claim:vi.fn(),
+    read:vi.fn().mockRejectedValueOnce({status:422}).mockResolvedValue({text:'已解密的內容',report}),
+  }
+  render(<Receiver api={api}/>)
+  const field = await select()
+  submit(field)
+  await screen.findByText(/密碼不正確/)
+  expect(report).not.toHaveBeenCalled()
+  submit(field)
+  await screen.findByText('已解密的內容')
+  await vi.waitFor(() => expect(report).toHaveBeenCalledOnce())
+})

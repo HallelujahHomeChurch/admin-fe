@@ -16,7 +16,7 @@ it('sorts by expiry, omits expired rows and selects the requested row', async ()
   const onClaim = vi.fn()
   render(<TransferInbox rows={rows} connected onClaim={onClaim}/>)
   expect(screen.queryByText('測試丙')).toBeNull()
-  const first = screen.getAllByRole('button')[0]
+  const first = screen.getAllByRole('button',{name:/開啟.*的訊息/})[0]
   expect(first).toHaveAccessibleName('開啟測試乙的訊息')
   await user.click(first)
   expect(onClaim).toHaveBeenCalledExactlyOnceWith('first')
@@ -61,7 +61,7 @@ it('appends an earlier-expiring arrival without moving focus or remounting other
   button.focus()
   expect(screen.queryByText('新訊息')).toBeNull()
   view.rerender(<TransferInbox rows={[rows[1],rows[0]]} connected onClaim={onClaim}/>)
-  expect(screen.getAllByRole('button')[0]).toBe(button)
+  expect(screen.getAllByRole('button',{name:/開啟.*的訊息/})[0]).toBe(button)
   expect(button).toHaveFocus()
   expect(screen.getByText('新訊息').closest('li')).toHaveTextContent('測試乙')
   await userEvent.click(button)
@@ -105,4 +105,15 @@ it('distinguishes cross-day messages and switches to a clock below one day', () 
   vi.setSystemTime(sentAt+6*86400000)
   act(()=>vi.advanceTimersByTime(1000))
   expect(screen.getByText('23:59:59')).toBeVisible()
+})
+
+it('filters displayed messages without removing them from the full inbox',async () => {
+  const opened={...rows[0],firstOpenedAt:now,reusable:true}
+  render(<TransferInbox rows={[opened,rows[1]]} connected onClaim={vi.fn()}/>)
+  expect(screen.getByText('再次開啟')).toBeVisible()
+  await userEvent.click(screen.getByRole('button',{name:'尚無開啟紀錄'}))
+  expect(screen.queryByText('測試甲')).toBeNull()
+  expect(screen.getByText('測試乙')).toBeVisible()
+  await userEvent.click(screen.getByRole('button',{name:'全部'}))
+  expect(screen.getByText('測試甲')).toBeVisible()
 })

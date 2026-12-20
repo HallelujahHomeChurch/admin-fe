@@ -1,4 +1,4 @@
-import { canReopen } from './retention'
+import { canReopen, firstOpened } from './retention'
 import { Button } from '@hallelujahhomechurch/ui'
 import type { TransferRow as Pending } from '@hallelujahhomechurch/operations-client/secure-transfer'
 import { useEffect, useState } from 'react'
@@ -56,24 +56,31 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
     return () => window.clearInterval(timer)
   }, [rows.length])
   const byId = new Map(rows.map(row => [row.id,row]))
-  const pending = Array.from(snapshot.order.keys(),id => byId.get(id)).filter((row): row is Pending => !!row && row.expiresAt > now)
+  const [unopened,setUnopened] = useState(false)
+  const active = Array.from(snapshot.order.keys(),id => byId.get(id)).filter((row): row is Pending => !!row && row.expiresAt > now)
+  const pending = unopened ? active.filter(row => !firstOpened(row)) : active
   const count = pending.filter(row => snapshot.order.get(row.id) === snapshot.updatedAt).length
   return (
     <AdminSectionCard title={`訊息（${pending.length}）`} flush>
+        <div className="transfer-filters" role="group" aria-label="開啟狀態">
+          <button type="button" aria-pressed={!unopened} onClick={() => setUnopened(false)}>全部</button>
+          <button type="button" aria-pressed={unopened} onClick={() => setUnopened(true)}>尚無開啟紀錄</button>
+        </div>
         <div className="transfer-announcement" aria-live="polite" aria-atomic="true">
           {count > 0 && `收到 ${count} 筆新訊息，已加入清單末端。`}
         </div>
-        {!pending.length ? <p className="transfer-empty">目前沒有訊息。</p> :
+        {!pending.length ? <p className="transfer-empty">{unopened ? '目前沒有尚未開啟的訊息。' : '目前沒有訊息。'}</p> :
           <ul className="transfer-inbox">
             {pending.map(row => <li key={row.id}>
-              <span><strong>{row.name}</strong><br/><small>{canReopen(row) ? '期限內可重開' : '限開啟一次'}</small></span>
+              <span><strong>{row.name}</strong><br/><small>#{row.id.slice(0,8).toUpperCase()} · {firstOpened(row) ? '已開啟' : '尚無開啟紀錄'}</small>
+                <br/><small>{canReopen(row) ? '期限內可重開' : '限開啟一次'}</small></span>
               <span>傳送時間 <SentTime timestamp={row.sentAt}/>{!!snapshot.order.get(row.id) && <small className="transfer-arrival">{now - (snapshot.order.get(row.id) ?? 0) < 30000 ? "新訊息" : null}</small>}</span>
               <span>剩餘時間 <b data-urgent={row.expiresAt - now <= 180000}>{remaining(row.expiresAt - now)}</b></span>
               <div>
                 {/* Keep the sender out of DOM attributes recorded by click telemetry. */}
                 <Button variant="secondary" onPress={() => onClaim(row.id)}>
                   <span className="transfer-announcement">開啟{row.name}的訊息</span>
-                  <span aria-hidden="true">開啟</span>
+                  <span aria-hidden="true">{firstOpened(row) ? '再次開啟' : '開啟'}</span>
                 </Button>
               </div>
             </li>)}

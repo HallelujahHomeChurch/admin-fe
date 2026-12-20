@@ -1,13 +1,14 @@
+import type { staffMessages } from './display'
 import { canReopen } from './retention'
 import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/operations-client/secure-transfer'
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Clock, LockKeyhole } from 'lucide-react'
 import { SentTime, TransferInbox } from './TransferInbox'
 import { usePoll } from './poll'
 
-type Api = ReturnType<typeof passwordStaffTransfers>
+type Api = ReturnType<typeof passwordStaffTransfers> & Partial<Pick<ReturnType<typeof staffMessages>,'read'>>
 export function Receiver({api}: {api:Api}) {
   const [visible, setVisible] = useState(() => !document.hidden)
   useLayoutEffect(() => {
@@ -62,7 +63,22 @@ function OpenMessage({api,row,pending,finish}: {
   const [password,setPassword] = useState('')
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
-  const [message,setMessage] = useState<{text:string;until:number}>()
+  const [message,setMessage] = useState<{text:string;until:number;report?:()=>Promise<unknown>}>()
+  useEffect(() => {
+    if (!message?.report) return
+    const {report,until} = message
+    // Wait for the visible reader to paint. No report on decrypt failure or early close.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!document.hidden && Date.now() < until && !request.current?.signal.aborted) {
+          void report().catch(() => {
+            if (!request.current?.signal.aborted) setError('開啟紀錄未能更新，訊息仍可閱讀。')
+          })
+        }
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  },[message])
   const [now,setNow] = useState(Date.now)
   const request = useRef<AbortController | null>(null)
   const reusable = canReopen(row)
@@ -93,12 +109,13 @@ function OpenMessage({api,row,pending,finish}: {
     setPassword('')
     setError('')
     try {
-      const text = await api.claim(row,password,controller.signal)
+      const result = api.read ? await api.read(row,password,controller.signal)
+        : {text:await api.claim(row,password,controller.signal)}
       if (controller.signal.aborted || document.hidden) return
       const opened = Date.now()
       if (opened >= deadline) return finish(unavailable,true)
       setNow(opened)
-      setMessage({text,until:Math.min(opened + 60000,deadline)})
+      setMessage({...result,until:Math.min(opened + 60000,deadline)})
     } catch (cause) {
       if (controller.signal.aborted || document.hidden) return
       const status = (cause as {status?:number} | null)?.status
@@ -119,8 +136,9 @@ function OpenMessage({api,row,pending,finish}: {
     else finish()
   }
   return <Dialog isOpen title={row.name+'的訊息'} onOpenChange={open => { if (!open) close() }} closeLabel="關閉">
-    <p className="transfer-sent"><SentTime timestamp={row.sentAt}/> 傳送</p>
+    <p className="transfer-sent"><SentTime timestamp={row.sentAt}/> 傳送 · #{row.id.slice(0,8).toUpperCase()}</p>
     {message ? <div className="transfer-reader">
+      {error && <p role="status">{error}</p>}
       <div className="transfer-heading">
         <strong>訊息內容</strong>
         <span role="timer"><Clock size={16} aria-hidden="true"/>剩餘 {Math.max(0,Math.ceil((deadline-now)/1000))} 秒</span>
