@@ -1156,3 +1156,57 @@ it('hides guest policy with a legacy operations client while keeping the desk av
   await screen.findByText('正式共 1 筆')
   expect(screen.queryByText('家屬代報設定')).toBeNull()
 })
+
+const spouse: RegistrationGuestType = {
+  ...elder, typeId:'spouse', labels:{'zh-Hant':'配偶',en:'Spouse'}, sortOrder:2,
+  enabled:false, maxPerEntry:1, remindMembership:true,
+}
+
+it('limits the spouse guest policy to one adult, with a separate reminder and explicit event preview',async()=>{
+  const api = await editGuests([child,elder,spouse])
+  const fields = within(screen.getByRole('group',{name:'配偶'}))
+  expect(fields.getByLabelText('允許代報')).not.toBeChecked()
+  expect(fields.getByLabelText('提醒辦會員')).toBeChecked()
+  expect(fields.getByLabelText('行為規則')).toHaveValue('adultOnly')
+  expect(fields.getByLabelText('行為規則')).toBeDisabled()
+  expect(fields.getByLabelText('每筆上限')).toHaveValue(1)
+  expect(fields.getByLabelText('每筆上限')).toBeDisabled()
+  const types = [child,elder,{...spouse,enabled:true}]
+  api.guestPolicy.mockResolvedValueOnce({...policy,types,previewId})
+    .mockResolvedValueOnce({...policy,types,revision:crypto.randomUUID()})
+  fireEvent.click(fields.getByLabelText('允許代報'))
+  await click('預覽家屬設定')
+  await screen.findByRole('button',{name:'確認套用家屬設定'})
+  expect(screen.getByText(/配偶限成年，每筆最多 1 位/)).toBeVisible()
+  expect(screen.getByText(/僅適用「測試場次」/)).toBeVisible()
+  expect(screen.getByText('允許代報：關 → 開')).toBeVisible()
+  expect(api.guestPolicy).toHaveBeenCalledTimes(2)
+  await click('確認套用家屬設定')
+  await screen.findByText('已更新本場家屬代報設定。')
+  expect(api.guestPolicy.mock.calls[2][0].types).toEqual(types)
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it.each([
+  {remindMembership:false},
+  {enabled:false},
+])('independently disables the spouse reminder or admission in the guest policy',async change=>{
+  const api = await editGuests([child,elder,{...spouse,enabled:true}])
+  const fields = within(screen.getByRole('group',{name:'配偶'}))
+  const types = [child,elder,{...spouse,enabled:true,...change}]
+  api.guestPolicy.mockResolvedValueOnce({...policy,types,previewId})
+    .mockResolvedValueOnce({...policy,types,revision:crypto.randomUUID()})
+  fireEvent.click(fields.getByLabelText('enabled' in change ? '允許代報' : '提醒辦會員'))
+  await click('預覽家屬設定')
+  await click('確認套用家屬設定')
+  await screen.findByText('已更新本場家屬代報設定。')
+  expect(api.guestPolicy.mock.calls[2][0].types).toEqual(types)
+})
+
+it.each([{maxPerEntry:0},{maxPerEntry:2},{rule:'ageBased'}])('rejects a weakened spouse guest policy',async change=>{
+  const api = await setup([],false,policyEvent)
+  api.guestPolicy.mockResolvedValueOnce({...policy,types:[child,elder,{...spouse,...change}]})
+  await click('家屬代報設定')
+  await screen.findByText(/無法讀取本場設定/)
+  expect(screen.queryByText('預覽家屬設定')).toBeNull()
+})
