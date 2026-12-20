@@ -53,9 +53,9 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   const person=people.find(p=>p.code===focus)
   const rooms=tab==='住宿',tickets=tab==='訂票'
   const list=people.filter(p=>rooms?!p.closed&&p.stay&&['已核准','取消待審'].includes(p.row[2]):tickets?
-    (p.attention||!p.closed)&&(p.row[4]!=='不適用'||p.chase):true)
+    (p.attention||!p.closed||p.chase)&&(p.row[4]!=='不適用'||p.chase||p.contact):true)
   const predicates:Record<string,(p:Person)=>boolean>={
-    '全部':p=>!p.closed||p.attention,'需留意':p=>p.attention,'等待本人':p=>p.waiting&&!p.closed,
+    '全部':p=>!p.closed||p.attention||tickets&&p.chase,'需留意':p=>p.attention,'等待本人':p=>p.waiting&&!p.closed,
     '已取消':p=>p.row[2]==='已取消','已退回':p=>p.row[2]==='已退回',
     '待核對':p=>p.review,'可交辦':p=>p.ready,'已交辦':p=>p.ticket.startsWith('已交辦'),
     '已出票':p=>p.ticket.startsWith('已出票'),'異動追蹤':p=>p.chase,
@@ -123,7 +123,7 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
       return <div className="annual-line" key={code}>
         <button className="annual-name" onClick={()=>verify(()=>select(code))}>{row[1]}<small>{code}</small></button>
         <span>{rooms&&stay?roomLabel({...stay,room:undefined,pending:undefined}):row[2]}</span>
-        <span data-attention={rooms?!!stay?.pending:p.chase||p.review}>{rooms?stay?.room||'待配房':p.ticket}{!rooms&&table.flightRequests?.[code]&&<small>申請改為{table.flightRequests[code]}</small>}</span>
+        <span data-attention={rooms?!!stay?.pending:p.attention}>{rooms?stay?.room||'待配房':p.ticket}{!rooms&&table.flightRequests?.[code]&&<small>申請改為{table.flightRequests[code]}</small>}</span>
         <span>{rooms?(table.needs?.[code]?'有需求':'—'):tickets?p.follow?.recipient||'—':stay?.room||'未配房'}{stay?.pending&&<small>同房調整待審</small>}</span>
         {primary&&<button className="annual-action" onClick={()=>handle(p)}>{primary[0]}</button>}
       </div>

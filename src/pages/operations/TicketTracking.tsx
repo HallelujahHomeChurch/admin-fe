@@ -16,8 +16,8 @@ export function TicketTracking({record,event,api,reload}:{record:FollowUp;event:
   async function save(){
     if(!valid||active.current||document.hidden||!event.authorityId)return
     const {eventId,eventVersion,authorityId,assignmentId}=event
-    const {bookingId,revision}=record
-    const body={eventId,eventVersion,authorityId,assignmentId,bookingId,revision,action:'track' as const,outcome,
+    const {bookingId,trackingVersion,revision}=record
+    const body={eventId,eventVersion,authorityId,assignmentId,bookingId,trackingVersion,revision,action:'track' as const,outcome,
       ...(outcome==='resolved'?{}:{followAt:new Date(when).toISOString()})}
     const controller=new AbortController()
     active.current=controller

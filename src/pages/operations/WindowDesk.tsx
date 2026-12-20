@@ -159,7 +159,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
           <Button isDisabled={busy||!deadline} onPress={saveDeadline}>確認設定補件期限</Button>
         </details>}
       {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
-      {(('canSetStayDeadline' in event && event.canSetStayDeadline) || ('stayChangeUntil' in event && !!event.stayChangeUntil))&&
+      {modern&&(('canSetStayDeadline' in event && event.canSetStayDeadline) || ('stayChangeUntil' in event && !!event.stayChangeUntil))&&
         <StayDeadline event={event as AnnualEvent} api={api} done={back}/>}
   </>
   return <AdminEditorPageLayout className="registration-roster registration-window-desk" title={modern?event.title:event.title + ' · 正式名單'}

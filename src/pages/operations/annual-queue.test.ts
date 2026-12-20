@@ -38,9 +38,30 @@ it('keeps cancelled bookings visible and reopens a reminder on its due date',()=
   row[2]='已取消'
   row[4]='已出票，需追蹤'
   expect(classify(table,row)).toMatchObject({attention:true,chase:true,closed:true})
-  const record={bookingId:'a',revision:'r',recipient:'測試',outcome:'office' as const,followAt:new Date(Date.now()+60000).toISOString()}
+  const record={bookingId:'a',trackingVersion:'v',revision:'r',recipient:'測試',outcome:'office' as const,followAt:new Date(Date.now()+60000).toISOString()}
   table.tracking={[row[0]]:record}
   expect(classify(table,row).attention).toBe(false)
   record.followAt=new Date(Date.now()-60000).toISOString()
   expect(classify(table,row).attention).toBe(true)
+})
+
+it('keeps issued warnings searchable after resolution and reopens when evidence changes',()=>{
+  const {table,row}=example()
+  row[4]='已出票，需追蹤'
+  const record={bookingId:'b',trackingVersion:'v',revision:'r',recipient:'測試'}
+  table.tracking={[row[0]]:{...record,outcome:'resolved'}}
+  expect(classify(table,row)).toMatchObject({attention:false,chase:true,ticket:row[4]})
+  table.tracking[row[0]]={...record,trackingVersion:'next'}
+  expect(classify(table,row).attention).toBe(true)
+})
+
+it('separates requests for special contact from independent travel',()=>{
+  const {table,row}=example()
+  row[3]='有特殊情況，希望另行聯絡'
+  row[4]='不適用'
+  expect(classify(table,row)).toMatchObject({attention:true,contact:true,ready:false})
+  expect(previewAlignment(table).counts).toMatchObject({'其他例外':1,'自行安排':0})
+  row[3]='自行購票或有特殊情況'
+  expect(classify(table,row)).toMatchObject({attention:false,contact:false})
+  expect(previewAlignment(table).counts['自行安排']).toBe(1)
 })
