@@ -3,7 +3,7 @@ import { resourceListPath, resourceWorkspaceEntry } from '../pages/operations/re
 import { rosterLabels } from '../pages/operations/booking-roster-labels'
 import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { Button, Drawer, ExpandableSearchField, ProductAccountMenu, Select, Toast } from '@hallelujahhomechurch/ui'
-import { BookOpen, Building2, CalendarClock, ChevronDown, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
+import { BookOpen, Building2, CalendarClock, ChevronDown, ClipboardList, FileText, LayoutDashboard, Mail, Menu, Newspaper, PlaySquare, ScrollText, ShieldCheck, Users, FolderCog, Warehouse } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 
@@ -40,6 +40,7 @@ const navGroups = [
     { to: '/memberships/organization-units', label: 'organizationUnits', icon: Building2, capability: routeCapabilities['/memberships'] },
   ] },
   { label: 'operationsManagement', collapsible: true, items: [
+    { to: '/operations/registrations', label: 'registrations', icon: ClipboardList, capability: routeCapabilities['/operations/registrations'] },
     { to: '/operations/meetings', label: 'meetings', icon: CalendarClock, capability: routeCapabilities['/operations/meetings'] },
     { to: '/operations/resources', label: 'resources', icon: Warehouse, capability: routeCapabilities['/operations/resources'] },
     { to: '/line-harness', label: 'lineHarness', icon: FolderCog, capability: routeCapabilities['/line-harness'] },
@@ -228,7 +229,9 @@ function Navigation({ count, className = '', donationSandboxEnabled, label = 'Ad
     .map((group) => ({
       ...group,
       items: group.items.filter(item => {
-        if (item.to === '/secure') return status === 'authenticated' && authorizationStatus === 'available' && hasCapability(profile, item.capability)
+        if (item.to === '/secure' || item.to === '/operations/registrations') {
+          return status === 'authenticated' && authorizationStatus === 'available' && hasCapability(profile, item.capability, operationsAccess)
+        }
         if (item.to === resourceListPath) return Boolean(workspaceEntry)
         if (item.to === '/data-requests') {
           return correctionEnabled && correctionEligible && (!navigation || navigation.sources.account?.ids.includes(item.to))
