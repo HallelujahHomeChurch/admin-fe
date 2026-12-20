@@ -597,7 +597,7 @@ session and the scoped action without an extra code before deploying this
 client. Views, downloads, document inspection and confirmation still require
 separate proofs. Family verification and the isolated pilot remain separate.
 
-## Secure transfer
+## Encrypted messages
 
 The avatar menu links confirmed church members to the public website's
 `/{locale}/secure` page when account permissions are available. Enable that
@@ -612,7 +612,7 @@ require an active, verified profile with the explicit
 Deploy the password-transfer Operations API and Gateway before enabling this
 consumer. Use the matching published Operations SDK for release. Authorized
 staff see the sender and time before opening. Obtain the password separately.
-A valid password opens the message once. After an interrupted request, check
+Rows marked reusable allow fresh password entry until expiry or revocation. Older rows open once. After an interrupted request, check
 the latest list before asking the sender to resend. Leaving the page or hiding
 the tab clears the viewer, as does expiry or the 60-second display limit.
 

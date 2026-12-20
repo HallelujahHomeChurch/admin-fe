@@ -1,3 +1,4 @@
+import { canReopen, firstOpened } from './retention'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button } from '@hallelujahhomechurch/ui'
 import type { TransferRow as Pending } from '@hallelujahhomechurch/operations-client/secure-transfer'
@@ -8,6 +9,7 @@ import './inbox.css'
 // The list view never needs the ciphertext or a preview.
 type Props = {
   rows: readonly Pending[]
+  filtered?: boolean
   connected: boolean
   onClaim: (id: string) => void
 }
@@ -45,9 +47,8 @@ function reconcile(rows: readonly Pending[], previous?: Map<string, number>) {
   return {source:rows, order, updatedAt}
 }
 
-function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
+function PendingList({ rows, onClaim, filtered }: Omit<Props, 'connected'>) {
   const tr = useStaffCopy()
-
   const [snapshot,setSnapshot] = useState(() => reconcile(rows))
   if (rows !== snapshot.source) setSnapshot(reconcile(rows,snapshot.order))
   const [tick, setNow] = useState(() => Date.now())
@@ -58,24 +59,31 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
     return () => window.clearInterval(timer)
   }, [rows.length])
   const byId = new Map(rows.map(row => [row.id,row]))
-  const pending = Array.from(snapshot.order.keys(),id => byId.get(id)).filter((row): row is Pending => !!row && row.expiresAt > now)
+  const [unopened,setUnopened] = useState(false)
+  const active = Array.from(snapshot.order.keys(),id => byId.get(id)).filter((row): row is Pending => !!row && row.expiresAt > now)
+  const pending = unopened ? active.filter(row => !firstOpened(row)) : active
   const count = pending.filter(row => snapshot.order.get(row.id) === snapshot.updatedAt).length
   return (
-    <AdminSectionCard title={tr("待領取（{0}）", pending.length)} flush>
+    <AdminSectionCard title={tr('訊息（{0}）',pending.length)} flush>
+        {filtered === undefined && <div className="transfer-filters" role="group" aria-label={tr('開啟狀態')}>
+          <button type="button" aria-pressed={!unopened} onClick={() => setUnopened(false)}>{tr('全部')}</button>
+          <button type="button" aria-pressed={unopened} onClick={() => setUnopened(true)}>{tr('尚無開啟紀錄')}</button>
+        </div>}
         <div className="transfer-announcement" aria-live="polite" aria-atomic="true">
           {count > 0 && tr("收到 {0} 筆新訊息，已加入清單末端。", count)}
         </div>
-        {!pending.length ? <p className="transfer-empty">{tr("目前沒有待領取的訊息。")}</p> :
+        {!pending.length ? <p className="transfer-empty">{(filtered ?? unopened) ? tr('目前沒有尚未開啟的訊息。') : tr('目前沒有訊息。')}</p> :
           <ul className="transfer-inbox">
             {pending.map(row => <li key={row.id}>
-              <strong>{row.name}</strong>
-              <span>{tr("傳送時間")} <SentTime timestamp={row.sentAt}/>{!!snapshot.order.get(row.id) && <small className="transfer-arrival">{now - (snapshot.order.get(row.id) ?? 0) < 30000 ? tr("新訊息") : null}</small>}</span>
-              <span>{tr("剩餘時間")} <b data-urgent={row.expiresAt - now <= 180000}>{remaining(row.expiresAt - now, tr)}</b></span>
+              <span><strong>{row.name}</strong><br/><small>#{row.id.slice(0,8).toUpperCase()} · {firstOpened(row) ? tr('已開啟') : tr('尚無開啟紀錄')}</small>
+                <br/><small>{canReopen(row) ? tr('期限內可重開') : tr('限開啟一次')}</small></span>
+              <span>{tr('傳送時間')} <SentTime timestamp={row.sentAt}/>{!!snapshot.order.get(row.id) && <small className="transfer-arrival">{now - (snapshot.order.get(row.id) ?? 0) < 30000 ? tr("新訊息") : null}</small>}</span>
+              <span>{tr('剩餘時間')} <b data-urgent={row.expiresAt - now <= 180000}>{remaining(row.expiresAt - now,tr)}</b></span>
               <div>
                 {/* Keep the sender out of DOM attributes recorded by click telemetry. */}
                 <Button variant="secondary" onPress={() => onClaim(row.id)}>
-                  <span className="transfer-announcement">{tr("開啟{0}的訊息", row.name)}</span>
-                  <span aria-hidden="true">{tr("開啟")}</span>
+                  <span className="transfer-announcement">{tr('開啟{0}的訊息',row.name)}</span>
+                  <span aria-hidden="true">{firstOpened(row) ? tr('再次開啟') : tr('開啟')}</span>
                 </Button>
               </div>
             </li>)}
@@ -84,14 +92,13 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
   )
 }
 
-export function TransferInbox({ rows, connected, onClaim }: Props) {
+export function TransferInbox({ rows, connected, onClaim, filtered }: Props) {
   const tr = useStaffCopy()
-
   return (
     <section className="page-stack">
-      <AdminPageHeader title={tr("安全傳遞")} description={tr("每 15 秒自動更新，新訊息會加在下方。請向傳送者取得密碼，每筆限開啟一次。")}
-        badges={<span role="status">{connected ? tr("已連線") : tr("連線中斷，請重新連線後再領取。")}</span>}/>
-      {connected && <PendingList rows={rows} onClaim={onClaim}/>}
+      <AdminPageHeader title={tr('加密訊息')} description={tr('每 15 秒自動更新，每頁最多 50 則。請向傳送者取得密碼，開啟前請確認保留期限。')}
+        badges={<span role="status">{connected ? tr('已連線') : tr('連線中斷，請重新連線後再開啟。')}</span>}/>
+      {connected && <PendingList filtered={filtered} rows={rows} onClaim={onClaim}/>}
     </section>
   )
 }

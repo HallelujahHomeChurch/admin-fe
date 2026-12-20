@@ -8,8 +8,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function fixture(ttl = 600000) {
-  const row = {id:'row',name:'測試甲',sentAt:Date.now(),expiresAt:Date.now()+ttl,passwordRequired:true}
+function fixture(ttl = 600000, reusable = false) {
+  const row = {...(reusable ? {reusable} : {}),id:'row',name:'測試甲',sentAt:Date.now(),expiresAt:Date.now()+ttl,passwordRequired:true}
   const api = {
     inbox:vi.fn().mockResolvedValue([row]),count:vi.fn(),
     claim:vi.fn().mockResolvedValue('<b>test</b>'),
@@ -144,6 +144,65 @@ it('keeps a labelled read-only text region separate from the countdown and clear
   expect(api.claim).toHaveBeenCalledOnce()
 })
 
+it('requires a fresh password each time a reusable message opens', async () => {
+  const {api} = fixture(600000,true)
+  for (let i=0;i<2;i++) {
+    const field = await select()
+    expect(field).toHaveValue('')
+    expect(screen.getByText('期限內可用原密碼重複開啟')).toBeVisible()
+    submit(field)
+    await screen.findByRole('region',{name:'訊息內容'})
+    await userEvent.click(screen.getByRole('button',{name:'關閉並清除'}))
+    expect(screen.queryByText('<b>test</b>')).toBeNull()
+  }
+  expect(api.claim).toHaveBeenCalledTimes(2)
+})
+
+it('reports a reusable message only after rendering the decrypted text',async () => {
+  const report = vi.fn(async () => ({}))
+  const row = {id:'row',name:'測試甲',sentAt:Date.now(),expiresAt:Date.now()+600000,passwordRequired:true,reusable:true}
+  const api = {
+    inbox:vi.fn().mockResolvedValue([row]), count:vi.fn(), claim:vi.fn(),
+    read:vi.fn().mockRejectedValueOnce({status:422}).mockResolvedValue({text:'已解密的內容',report}),
+  }
+  render(<Receiver api={api}/>)
+  const field = await select()
+  submit(field)
+  await screen.findByText(/密碼不正確/)
+  expect(report).not.toHaveBeenCalled()
+  submit(field)
+  await screen.findByText('已解密的內容')
+  await vi.waitFor(() => expect(report).toHaveBeenCalledOnce())
+})
+
+it('searches across pages and resets pagination when filtering',async () => {
+  const page = vi.fn().mockResolvedValue({rows:[],hasMore:true})
+  render(<Receiver api={{page,inbox:vi.fn(),count:vi.fn(),claim:vi.fn()}}/>)
+  await screen.findByText('目前沒有訊息。')
+  await userEvent.click(screen.getByRole('button',{name:'下一頁'}))
+  expect(page.mock.lastCall?.[0]).toEqual({page:1,code:'',unopened:false})
+  await userEvent.type(screen.getByLabelText('訊息短編號'),'#AB1234EF')
+  await userEvent.click(screen.getByRole('button',{name:'查詢'}))
+  expect(page.mock.lastCall?.[0]).toEqual({page:0,code:'ab1234ef',unopened:false})
+  await userEvent.click(screen.getByRole('button',{name:'尚無開啟紀錄'}))
+  expect(page.mock.lastCall?.[0]).toEqual({page:0,code:'ab1234ef',unopened:true})
+})
+
+it('keeps the reader open when a row leaves the filter but clears it on revocation',async () => {
+  const row = {id:'ab1234ef-1234',name:'測試甲',sentAt:Date.now(),expiresAt:Date.now()+600000,passwordRequired:true,reusable:true}
+  const page = vi.fn().mockResolvedValue({rows:[row],hasMore:false})
+  render(<Receiver api={{page,inbox:vi.fn(),count:vi.fn(),claim:vi.fn().mockResolvedValue('已解密的內容')}}/>)
+  await userEvent.click(screen.getByRole('button',{name:'尚無開啟紀錄'}))
+  submit(await select())
+  await screen.findByText('已解密的內容')
+  page.mockResolvedValueOnce({rows:[],hasMore:false})
+  await act(async () => { window.dispatchEvent(new Event('online')) })
+  expect(page.mock.lastCall?.[0]).toEqual({page:0,code:'ab1234ef',unopened:false})
+  expect(screen.getByText('已解密的內容')).toBeVisible()
+  page.mockResolvedValue({rows:[],hasMore:false})
+  await act(async () => { window.dispatchEvent(new Event('online')) })
+  expect(screen.queryByText('已解密的內容')).toBeNull()
+})
 it('copies only the exact opened text on demand, handles denial and blocks late clicks', async () => {
   const {api} = fixture()
   const field = await select()
