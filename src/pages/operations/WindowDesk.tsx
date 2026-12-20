@@ -5,6 +5,8 @@ import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
+import { hasGuestPolicy } from './registration-guest-policy'
+import { WindowGuestPolicy } from './WindowGuestPolicy'
 import { WindowManagers } from './WindowManagers'
 import type { WindowProps } from './RegistrationWindows'
 import { phaseLabel, windowTimes, taipei } from './registration-time'
@@ -177,6 +179,10 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
           <label className="operations-field">補件截止（台灣時間）<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
           <Button isDisabled={busy||!deadline} onPress={saveDeadline}>確認設定補件期限</Button>
         </details>}
+      {annual && protectedAnnual && event.globalAdmin === true && !event.assignmentId &&
+        registrationId(event.authorityId) && registrationId(eventId) && registrationId(eventVersion) &&
+        hasGuestPolicy(api) &&
+        <WindowGuestPolicy api={api} event={event} discard={discard} monitor={!!office || event.paused} />}
       {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
       {event.paused ? <p role="status">本場已全面暫停，名單與補件暫不開放。</p> : <>
       {roomEnabled && <div className="toolbar-actions">
