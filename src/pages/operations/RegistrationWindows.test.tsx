@@ -45,30 +45,40 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   await click('建立排程')
   expect(screen.getByLabelText('暫停收件')).toBeChecked()
   expect(screen.getByLabelText('暫停收件')).toBeDisabled()
-  expect(screen.getByLabelText('開放時間')).toHaveValue('2026-12-20T12:00')
-  expect(screen.getByLabelText('截止時間')).toHaveValue('2027-01-01T00:00')
-  for (const title of ['試報會員', '一般審核人員']) {
+  expect(screen.getByLabelText('全面開放時間')).toHaveValue('2026-12-20T12:00')
+  expect(screen.getByLabelText('截止時間（不含此時刻）')).toHaveValue('2026-12-31T00:00')
+  expect(screen.getByText(/最後可報名時間/)).toHaveTextContent('2026/12/30 23:59:59')
+  for (const title of ['提前報名名單', '一般審核人員']) {
     fireEvent.change(screen.getByLabelText('搜尋' + title), { target: { value: '同名' } })
     await screen.findByText('同名 · one@example.org')
     await click('加入' + title + ' two@example.org')
   }
   await click('預覽排程')
-  expect(await screen.findByText(/最後可報名時間/)).toHaveTextContent(/2026.*12.*31.*23:59:59/)
+  expect(await screen.findByText(/最後可報名時間/)).toHaveTextContent(/2026.*12.*30.*23:59:59/)
   expect(screen.getByText(/機票預設「請辦公室協助訂票」/)).toHaveTextContent('自行購票或有特殊情況')
   expect(screen.queryByText(/選項為 .*有特殊情況，希望另行聯絡/)).toBeNull()
+  expect(screen.getByText(/活動結束後保留 30 天/)).toHaveTextContent(/2027.*5.*9/)
+  expect(screen.getByText('提前報名名單（1）')).toBeVisible()
+  expect(screen.getByText(/不用重新報名/)).toBeVisible()
+  expect(document.body.textContent).not.toMatch(/試報|試填|重置/)
   expect(api.save).not.toHaveBeenCalled()
   await click('確認套用排程')
   expect(api.save.mock.calls[0][0]).toEqual(api.preview.mock.calls[0][0])
   const saved = api.save.mock.calls[0][0]
   expect(saved.paused).toBe(true)
   expect(Date.parse(saved.opensAt)).toBe(Date.parse('2026-12-20T04:00:00Z'))
-  expect(Date.parse(saved.closesAt)).toBe(Date.parse('2026-12-31T16:00:00Z'))
+  expect(Date.parse(saved.closesAt)).toBe(Date.parse('2026-12-30T16:00:00Z'))
   expect(Date.parse(saved.endsAt)).toBe(Date.parse('2027-04-08T16:00:00Z'))
   expect(saved.testerIds).toEqual([users[1].id])
   expect(saved.managerIds).toEqual([users[1].id])
   const questions = saved.draft.form.Pages.flatMap((page: typeof annual.form.Pages[number]) => page.Questions)
   expect(questions.filter((q: { Kind: string }) => q.Kind !== 'member')).toHaveLength(4)
   expect(questions).toContainEqual(expect.objectContaining({ Label: '是否第一次參加宣教年會？' }))
+  expect(saved.draft.annual).toBe(true)
+  expect(saved.draft.form).toEqual(annual.form)
+  expect(saved.draft.modules).toContain('exports')
+  expect(saved.draft.settings.Exports).toHaveLength(1)
+  expect(saved.draft.settings.Exports[0].Kind).toBe('roster')
   expect(saved.draft.settings.Exports[0].Questions).toEqual(questions.map((q: { ID: string }) => q.ID))
   expect(questions.filter((q: { Kind: string }) => q.Kind === 'member').map((q: { Field: string }) => q.Field)).toEqual(['name', 'phone'])
   const ticket = questions[3]
@@ -99,26 +109,24 @@ it('imports a draft by selecting an event and clears unrelated dates', async () 
   await setup()
   await click('建立排程')
   await click(/^匯入 /)
-  expect(await screen.findByLabelText('開放時間')).toHaveValue('')
+  expect(await screen.findByLabelText('全面開放時間')).toHaveValue('')
   expect(screen.getByText('預覽排程')).toBeDisabled()
 })
-it.each(['approve', 'reject'])('confirms scoped decision %s, keeping reset trial-only', async decision => {
+it.each(['approve', 'reject'])('uses one live desk before the public opening for %s', async decision => {
   const api = await setup()
   await click(/管理名單/)
   await screen.findByText('核准')
-  expect(screen.queryByText('重置試報')).toBeNull()
+  expect(document.body.textContent).not.toMatch(/試報|試填|重置/)
+  expect(screen.getByText(/尚未全面開放/)).toBeVisible()
   const choice = decision === 'approve' ? '核准' : '拒絕'
   await click(choice)
   expect(api.decide).not.toHaveBeenCalled()
   await click('確認' + choice)
   expect(api.decide).toHaveBeenCalledWith({ eventId: event.eventId, entryId: row.entryId,
     entryVersion: row.entryVersion, mode: 'live', decision }, expect.any(AbortSignal))
-  await click('試報名單')
-  await click('重置試報')
-  expect(screen.getByText('重置「測試場次」的全部試報（目前 1 筆）？')).toBeInTheDocument()
+  await waitFor(() => expect(api.desk).toHaveBeenCalledTimes(2))
+  expect(api.desk.mock.calls.every(([body]) => body.mode === 'live')).toBe(true)
   expect(api.reset).not.toHaveBeenCalled()
-  await click('確認重置試報')
-  await waitFor(() => expect(api.reset).toHaveBeenCalledWith({ eventId: event.eventId, eventVersion: event.trialVersion }, expect.any(AbortSignal)))
 })
 
 it('blocks a mismatched preview and never resubmits an uncertain save', async () => {
@@ -154,7 +162,7 @@ it('keeps the annual passport step limited to the office choice with a deferred 
   expect(passport.Options).toContainEqual({ID:'fce53fa8-e222-4c59-801f-fca601f4aaa4',Label:expect.stringContaining('待補件')})
 })
 
-it('restricts proof-backed office tables to the live desk and clears them on trial switch', async () => {
+it('shows the same protected office before public opening and clears it when exiting', async () => {
   const api = await setup(['logistics', 'export'])
   await click(/管理名單/)
   await screen.findByText('正式報名表格')
@@ -172,8 +180,9 @@ it('restricts proof-backed office tables to the live desk and clears them on tri
   expect(api.officeView).toHaveBeenCalledWith({authorityId:officeAuthority,eventId:event.eventId, eventVersion:event.eventVersion, proofId, view:'missing'}, expect.any(AbortSignal))
   fireEvent.change(screen.getByLabelText('搜尋本表'), {target:{value:'合成乙'}})
   expect(screen.queryByText('合成甲')).toBeNull()
-  await click('試報名單')
-  await screen.findByText('試報共 1 筆')
+  await click('返回排程')
+  await screen.findByText('管理名單（正式 1 筆）')
+  expect(document.body.textContent).not.toMatch(/試報|試填|重置/)
   expect(screen.queryByText('正式報名表格')).toBeNull()
 })
 
@@ -255,7 +264,7 @@ it('takes assigned staff straight to their only desk without querying the global
   const operations = vi.mocked(useAuth)().operationsApi
   if (!('registrations' in operations)) throw Error('missing test API')
   expect(operations.registrations.queryRegistrationEvents).not.toHaveBeenCalled()
-  for (const label of ['建立排程','更改排程與人員','返回活動總覽']) expect(screen.queryByText(label)).toBeNull()
+  for (const label of ['建立排程','更改排程與人員','另建新場次','場次綁定資訊','返回活動總覽']) expect(screen.queryByText(label)).toBeNull()
 })
 
 it('requires confirmation and only submits the assigned intake control', async () => {
@@ -546,7 +555,7 @@ it('requires current authority before rendering answers on the basic fallback de
   expect(api.challenge).toHaveBeenCalledTimes(1)
 })
 
-it.each(['basic','stay','trial'])('removes an idle %s desk after revocation', async view => {
+it.each(['basic','stay'])('removes an idle %s desk after revocation', async view => {
   vi.useFakeTimers({toFake:['setInterval','clearInterval']})
   try {
     const api = await setup(['logistics'], true, {...event,officeTables:false,stayLocked:false})
@@ -557,9 +566,6 @@ it.each(['basic','stay','trial'])('removes an idle %s desk after revocation', as
     if(view==='stay') {
       await click('同房需求')
       await screen.findByText('合成住宿')
-    } else if(view==='trial') {
-      await click('試報名單')
-      await screen.findByText('試報共 1 筆')
     } else {
       await click('核准')
       await screen.findByText(/核准合成資料/)
@@ -568,7 +574,7 @@ it.each(['basic','stay','trial'])('removes an idle %s desk after revocation', as
     await act(async()=>{ await vi.advanceTimersByTimeAsync(5000) })
     expect(screen.getByText(/無法確認本場最新權限/)).toBeVisible()
     expect(document.body.textContent).not.toMatch(/合成資料|合成住宿/)
-    expect(api.desk).toHaveBeenCalledTimes(view==='trial'?2:1)
+    expect(api.desk).toHaveBeenCalledTimes(1)
     expect(stayDesk).toHaveBeenCalledTimes(view==='stay'?1:0)
     expect(api.challenge).not.toHaveBeenCalled()
   } finally {
@@ -617,4 +623,142 @@ it('does not reuse cached rows after leaving the room list', async () => {
   await screen.findByText(/無法核對名單/)
   expect(screen.queryByText(row.name)).toBeNull()
   expect(api.desk).toHaveBeenCalledTimes(2)
+})
+
+it('does not carry an unpaused import into a new annual schedule', async () => {
+  const api = await setup()
+  const operations = vi.mocked(useAuth)().operationsApi
+  if (!('registrations' in operations)) throw Error('missing test API')
+  vi.mocked(operations.registrations.manageRegistrationProgram).mockResolvedValueOnce({
+    eventVersion: event.eventVersion, revision: crypto.randomUUID(),
+    draft: {...annual, annual:false, form:{...annual.form,ID:crypto.randomUUID()}},
+  } as Awaited<ReturnType<typeof operations.registrations.manageRegistrationProgram>>)
+  await click('建立排程')
+  fireEvent.change(screen.getByLabelText('搜尋提前報名名單'), {target:{value:'同名'}})
+  await click('加入提前報名名單 two@example.org')
+  await click(/^匯入 /)
+  expect(await screen.findByLabelText('暫停收件')).not.toBeChecked()
+  expect(screen.queryByLabelText('搜尋提前報名名單')).toBeNull()
+  await click('載入年會預設')
+  expect(screen.getByLabelText('暫停收件')).toBeChecked()
+  expect(screen.getByLabelText('暫停收件')).toBeDisabled()
+  await click('預覽排程')
+  expect(api.preview.mock.calls[0][0]).toMatchObject({paused:true, testerIds:[]})
+})
+
+it('refuses a changed early list in the preview and never applies it', async () => {
+  const api = await setup()
+  api.preview.mockImplementationOnce(async input => ({window:{...input, testerIds:[users[0].id]},
+    phase:'scheduled',liveCount:0,trialCount:0}))
+  await click('建立排程')
+  await click('預覽排程')
+  expect(await screen.findByText(/無法預覽/)).toBeVisible()
+  expect(screen.queryByText('確認套用排程')).toBeNull()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('counts only live submissions and keeps protected settings locked before public opening', async () => {
+  const api = await setup([],false,{...event,globalAdmin:true,authorityId:officeAuthority,
+    stayLocked:false,annual:true,liveCount:0,trialCount:20,officeTables:false})
+  await screen.findByText(/尚未全面開放/)
+  expect(screen.getByText('活動設定 · 管理員')).toBeVisible()
+  expect(screen.getByText(/補件期限 ·/)).toBeVisible()
+  await click('返回排程')
+  await screen.findByText('管理名單（正式 0 筆）')
+  expect(screen.queryByText('更改排程與人員')).toBeNull()
+  expect(document.body.textContent).not.toMatch(/試報|試填|重置/)
+  expect(api.reset).not.toHaveBeenCalled()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+const templateSource = { ...event, annual:true, globalAdmin:true, authorityId:officeAuthority, stayLocked:false }
+const earlyUsers = Array.from({length:4},(_,i)=>({id:crypto.randomUUID(),nickname:'合成會員',email:'early'+i+'@example.org'}))
+const sourceWindow = { ...event, testerIds:earlyUsers.map(u=>u.id), managerIds:[users[0].id],
+  draft:{...annual,form:{...annual.form,ID:crypto.randomUUID()}}, registrationEntries:[{name:'不應複製'}] }
+async function openSource() {
+  const api = await setup([],false,templateSource)
+  api.query.mockResolvedValue({rows:[templateSource],window:sourceWindow,globalAdmin:true})
+  Object.assign(vi.mocked(useAuth)().api,{getMembershipDirectoryUser:vi.fn(async (id:string) =>
+    [...earlyUsers,...users].find(u=>u.id===id))})
+  await click('返回排程')
+  await screen.findByText('另建新場次')
+  return api
+}
+
+it('previews a fresh paused annual event with four early members, original reviewers and no prior records', async () => {
+  const api=await openSource()
+  await click('另建新場次')
+  expect(await screen.findByText('提前報名名單（4）')).toBeVisible()
+  expect(screen.getByText('一般審核人員（1）')).toBeVisible()
+  expect(screen.getByLabelText('暫停收件')).toBeDisabled()
+  expect(screen.getByLabelText('暫停收件')).toBeChecked()
+  expect(screen.queryByText('載入年會預設')).toBeNull()
+  const cutoff = screen.getByLabelText('截止時間（不含此時刻）')
+  expect(cutoff).toBeEnabled()
+  expect(cutoff).toHaveValue('2027-01-01T00:00')
+  fireEvent.change(cutoff, { target:{value:'2026-12-31T00:00'} })
+  expect(screen.getByText(/最後可報名時間/)).toHaveTextContent('2026/12/30 23:59:59')
+  await waitFor(()=>expect(screen.getByText('預覽排程')).toBeEnabled())
+  await click('預覽排程')
+  await screen.findByText('確認建立新場次')
+  expect(screen.getByText(/最後可報名時間/)).toHaveTextContent('2026/12/30 23:59:59')
+  expect(api.save).not.toHaveBeenCalled()
+  const body = api.preview.mock.calls[0][0]
+  expect(body).toEqual({eventId:expect.any(String),title:event.title,opensAt:event.opensAt,closesAt:'2026-12-31T00:00:00+08:00',
+    endsAt:event.endsAt,paused:true,testerIds:sourceWindow.testerIds,managerIds:sourceWindow.managerIds,draft:annual})
+  expect(body.eventId).not.toBe(event.eventId)
+  expect(document.body.textContent).not.toContain('不應複製')
+  const eventVersion=crypto.randomUUID()
+  api.save.mockImplementationOnce(async input=>({...input,eventVersion,liveCount:0}))
+  api.query.mockResolvedValue({rows:[templateSource,{...templateSource,...body,eventVersion,liveCount:0}],globalAdmin:true})
+  await click('確認建立新場次')
+  await screen.findByText(/已另建/)
+  expect(api.save.mock.calls[0][0]).toEqual(body)
+  expect(api.save).toHaveBeenCalledTimes(1)
+  expect(screen.getAllByText(/最後可報名時間/)).toHaveLength(2)
+  const [original, created] = screen.getAllByText(/最後可報名時間/)
+  expect(original).toHaveTextContent('2026/12/31 23:59:59')
+  expect(created).toHaveTextContent('2026/12/30 23:59:59')
+  expect(screen.getByText(body.eventId)).toBeInTheDocument()
+  expect(screen.getByText(eventVersion)).toBeInTheDocument()
+  expect(api.reset).not.toHaveBeenCalled()
+})
+
+it('discards copied people if the source authority is revoked before confirmation', async () => {
+  const api=await openSource()
+  await click('另建新場次')
+  await waitFor(()=>expect(screen.getByText('預覽排程')).toBeEnabled())
+  await click('預覽排程')
+  await screen.findByText('確認建立新場次')
+  api.query.mockResolvedValue({rows:[{...templateSource,globalAdmin:false,eventAdmin:true,assignmentId}]})
+  await click('確認建立新場次')
+  await screen.findByText(/已清除/)
+  expect(document.body.textContent).not.toContain('early0@example.org')
+  expect(screen.queryByText('另建新場次')).toBeNull()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('never imports a different source version into the new annual event', async () => {
+  const api=await openSource()
+  api.query.mockResolvedValueOnce({rows:[templateSource],window:{...sourceWindow,eventVersion:crypto.randomUUID()}})
+  await click('另建新場次')
+  await screen.findByText(/無法核對最新排程/)
+  expect(document.body.textContent).not.toContain('early0@example.org')
+  expect(api.preview).not.toHaveBeenCalled()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('hides early membership for ordinary events without changing other settings', async () => {
+  const api=await setup([],false,{...event,annual:false,officeTables:false})
+  const ordinary={...event,annual:false,officeTables:false}
+  api.query.mockResolvedValue({rows:[ordinary],window:{...ordinary,draft:{...annual,annual:false,form:{...annual.form,ID:crypto.randomUUID()}},
+    testerIds:[users[1].id],managerIds:[]}})
+  expect(screen.queryByText('另建新場次')).toBeNull()
+  await click('更改排程與人員')
+  await screen.findByText('一般審核人員（0）')
+  expect(screen.queryByText(/提前報名/)).toBeNull()
+  expect(screen.queryByLabelText('搜尋提前報名名單')).toBeNull()
+  await click('預覽排程')
+  await click('確認套用排程')
+  expect(api.save.mock.calls[0][0]).toMatchObject({eventId:event.eventId,testerIds:[users[1].id]})
 })

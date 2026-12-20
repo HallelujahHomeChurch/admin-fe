@@ -224,7 +224,7 @@ function Workspace({ initialVisit, id, client, refresh, page, go, reload, draft,
   const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
   return <section className="page-stack registration-roster">
     <AdminPageHeader title="活動報名" countLabel={(windows ? '一般活動 ' : '') + data.total + ' 場'}
-      description={windows ? '宣教年會、指定會員試報與審查請進入「報名排程與名單」。下方列出一般活動。'
+      description={windows ? '宣教年會、指定會員提前報名與審查請進入「報名排程與名單」。下方列出一般活動。'
         : '依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。'}
       actions={<>
         {windows && <Button variant="primary" onPress={() => schedule(true)}>報名排程與名單</Button>}
