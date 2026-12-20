@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { useInRouterContext, useSearchParams } from 'react-router-dom'
 import { AlignmentSummary } from './AlignmentSummary'
 import { Button } from '@hallelujahhomechurch/ui'
@@ -54,6 +55,8 @@ function RoutedWindows(props: WindowProps) {
 }
 
 function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
+  const tr = useStaffCopy()
+
   const { api, client, memory, directory, directoryAllowed, verify, back, assigned, route } = props
   const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
   const [list, load] = useState<Summary[]>()
@@ -137,8 +140,8 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
         if (!pending) memory?.clearDraft()
         fail(reason instanceof DirectoryDenied ? directoryMessage :
           reason instanceof SourceChanged && reason.message === 'expired' ? expiredMessage :
-          reason instanceof SourceChanged && reason.message === 'target' ? '新場次編號已存在，請先核對排程。' : changedMessage)
-      } else fail('無法核對最新排程，請重新載入。')
+          reason instanceof SourceChanged && reason.message === 'target' ? "新場次編號已存在，請先核對排程。" : changedMessage)
+      } else fail("無法核對最新排程，請重新載入。")
     })
     return () => c.abort()
   }, [api, client, memory, directory, directoryAllowed, verify, revision, target, assigned, route, visit, pending])
@@ -147,9 +150,9 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   if(props.countsOnly){
     const eligible=list?.filter(item=>item.globalAdmin&&!item.assignmentId&&item.officeTables&&
       'canPreviewAlignment' in item&&item.canPreviewAlignment===true)
-    return <AdminEditorPageLayout title="舊單對齊預覽" description="僅供全域管理員核對人數">
-      {error?<p role="alert">無法載入場次。</p>:!eligible?<p>讀取中…</p>:!eligible.length?<p>目前沒有可預覽的場次。</p>:
-        eligible.map(item=><AdminSectionCard key={deskKey(item)} title="本場統計"><AlignmentSummary api={api} event={item}/></AdminSectionCard>)}
+    return <AdminEditorPageLayout title={tr("舊單對齊預覽")} description={tr("僅供全域管理員核對人數")}>
+      {error?<p role="alert">{tr("無法載入場次。")}</p>:!eligible?<p>{tr("讀取中…")}</p>:!eligible.length?<p>{tr("目前沒有可預覽的場次。")}</p>:
+        eligible.map(item=><AdminSectionCard key={deskKey(item)} title={tr("本場統計")}><AlignmentSummary api={api} event={item}/></AdminSectionCard>)}
     </AdminEditorPageLayout>
   }
   if (desk) {
@@ -158,53 +161,53 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     return <WindowDesk key={deskKey(desk)} openRoster={openRoster && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={backFromDesk} />
   }
   if (!assigned && editor && memory && verify) return <WindowEditor {...props} {...editor} memory={memory} verify={verify} done={reload} />
-  return <AdminEditorPageLayout className="registration-roster" title="報名排程與名單" description="採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。"
+  return <AdminEditorPageLayout className="registration-roster" title={tr("報名排程與名單")} description={tr("採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。")}
     actions={!assigned && <>
-      {!memory?.draft && <Button variant="ghost" onPress={back}>返回活動總覽</Button>}
-      {list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>建立排程</Button>}
+      {!memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
+      {list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>{tr("建立排程")}</Button>}
     </>}>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status">{tr(notice)}</p>}
     {memory && !target && Array.from(memory.pending).map(([id, version]) =>
-      <AdminSectionCard key={id} title="待核對排程">
-        <p role="alert">無法確認上次套用結果，請先核對排程。請勿重複建立或套用。</p>
-        <p>場次編號 <code>{id}</code>{version && <> · 原版本 <code>{version}</code></>}</p>
-        {pending === id && list && !list.length && <p>目前查無此場次，仍無法判定是否已套用。</p>}
+      <AdminSectionCard key={id} title={tr("待核對排程")}>
+        <p role="alert">{tr("無法確認上次套用結果，請先核對排程。請勿重複建立或套用。")}</p>
+        <p>{tr("場次編號")} <code>{id}</code>{version && <> {tr("· 原版本")} <code>{version}</code></>}</p>
+        {pending === id && list && !list.length && <p>{tr("目前查無此場次，仍無法判定是否已套用。")}</p>}
         <div className="toolbar-actions">
-          <Button onPress={() => query(id)}>重新查詢此場次</Button>
-          <Button onPress={() => { memory.pending.delete(id); query(memory.pending.keys().next().value) }}>已人工核對，結束提示</Button>
+          <Button onPress={() => query(id)}>{tr("重新查詢此場次")}</Button>
+          <Button onPress={() => { memory.pending.delete(id); query(memory.pending.keys().next().value) }}>{tr("已人工核對，結束提示")}</Button>
         </div>
       </AdminSectionCard>)}
     {pending && <Button onPress={() => query()}>
-      {memory?.draft ? '繼續編輯其他排程' : '查看全部排程'}</Button>}
-    {error ? <><p role="alert">{error}</p>{!pending && <>
+      {memory?.draft ? tr("繼續編輯其他排程") : tr("查看全部排程")}</Button>}
+    {error ? <><p role="alert">{tr(error)}</p>{!pending && <>
         <Button onPress={() => {
           if (memory?.draft) query()
           else reload(notice)
-        }}>重新載入</Button>
-        {memory?.draft && <Button onPress={() => reload()}>放棄未儲存的修改</Button>}
+        }}>{tr("重新載入")}</Button>
+        {memory?.draft && <Button onPress={() => reload()}>{tr("放棄未儲存的修改")}</Button>}
       </>}</>
-      : !list || target ? <p role="status">讀取排程中…</p> : <>
+      : !list || target ? <p role="status">{tr("讀取排程中…")}</p> : <>
         {cleanup?.map(c=><p key={c.eventId}>
-          {list.find(r=>r.eventId===c.eventId)?.title??c.eventId.slice(0,8)} · {taipei(c.purgeAt)} · {{scheduled:'預計清理，請確認未結交辦並處理已下載的離線檔',running:'清理中',complete:'系統資料已清理',failed:'需處理，仍維持封鎖'}[c.status]}
+          {list.find(r=>r.eventId===c.eventId)?.title??c.eventId.slice(0,8)} · {taipei(c.purgeAt,tr.locale)} · {tr({scheduled:'預計清理，請確認未結交辦並處理已下載的離線檔',running:'清理中',complete:'系統資料已清理',failed:'需處理，仍維持封鎖'}[c.status])}
           {c.status === 'complete' && 'entryCount' in c && 'confirmedCount' in c &&
             typeof c.entryCount === 'number' && Number.isSafeInteger(c.entryCount) && c.entryCount >= 0 &&
             typeof c.confirmedCount === 'number' && Number.isSafeInteger(c.confirmedCount) && c.confirmedCount >= 0 &&
-            <> · 正式報名 {c.entryCount} 筆，核准 {c.confirmedCount} 人</>}
-          {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> · 未結交辦 {String(c.pendingBookings)} 人</>}
+            <> {tr("· 正式報名")} {c.entryCount} {tr("筆，核准")} {c.confirmedCount} {tr("人")}</>}
+          {c.status==='scheduled' && 'pendingBookings' in c && Number.isSafeInteger(c.pendingBookings) && <> {tr("· 未結交辦")} {String(c.pendingBookings)} {tr("人")}</>}
         </p>)}
-        {!pending && !list.length && <p>尚無排程。</p>}
+        {!pending && !list.length && <p>{tr("尚無排程。")}</p>}
         {list.map(item => <AdminSectionCard key={item.eventId} title={item.title}
-          description={phaseLabel[item.phase] + ' · ' + windowTimes(item)}>
-          {memory?.pending.has(item.eventId) && <p>目前版本 <code>{item.eventVersion}</code> · 活動結束 {taipei(item.endsAt)}</p>}
+          description={tr(phaseLabel[item.phase]) + ' · ' + windowTimes(item,tr)}>
+          {memory?.pending.has(item.eventId) && <p>{tr("目前版本")} <code>{item.eventVersion}</code> {tr("· 活動結束")} {taipei(item.endsAt,tr.locale)}</p>}
           {!assigned && item.globalAdmin && registrationId(item.authorityId) && <details>
-            <summary>場次綁定資訊</summary>
-            <p>場次編號（eventId） <code>{item.eventId}</code></p>
-            <p>場次版本（eventVersion） <code>{item.eventVersion}</code></p>
+            <summary>{tr("場次綁定資訊")}</summary>
+            <p>{tr("場次編號（eventId）")} <code>{item.eventId}</code></p>
+            <p>{tr("場次版本（eventVersion）")} <code>{item.eventVersion}</code></p>
           </details>}
           <div className="toolbar-actions">
-            {!assigned && !memory?.pending.has(item.eventId) && canEdit(item) && <Button onPress={() => edit({item,copy:false})}>更改排程與人員</Button>}
-            {!assigned && !memory?.pending.has(item.eventId) && canCopy(item) && <Button variant="secondary" onPress={() => edit({item,copy:true})}>另建新場次</Button>}
-            <Button onPress={() => visit(item)}>管理名單（正式 {item.liveCount} 筆）</Button>
+            {!assigned && !memory?.pending.has(item.eventId) && canEdit(item) && <Button onPress={() => edit({item,copy:false})}>{tr("更改排程與人員")}</Button>}
+            {!assigned && !memory?.pending.has(item.eventId) && canCopy(item) && <Button variant="secondary" onPress={() => edit({item,copy:true})}>{tr("另建新場次")}</Button>}
+            <Button onPress={() => visit(item)}>{tr("管理名單（正式 {0} 筆）", item.liveCount)}</Button>
           </div>
         </AdminSectionCard>)}
       </>}

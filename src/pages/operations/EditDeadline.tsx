@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
@@ -7,15 +8,14 @@ import { lastSecond, taipei } from './registration-time'
 
 export type AnnualEvent = RegistrationWindowSummary & { canSetEditDeadline?: boolean }
 
-function showTime(value?: string) {
-  return value ? taipei(value) : '尚未設定'
-}
-
 export function EditDeadline({ event, api, done }: {
   event: AnnualEvent
   api: WindowProps['api']
   done: (message: string) => void
 }) {
+  const tr = useStaffCopy()
+  const showTime = (value?: string) => value ? taipei(value, tr.locale) : tr('尚未設定')
+
   const { eventId, eventVersion, authorityId, controlVersion, supplementUntil, stayChangeUntil } = event
   const [value, setValue] = useState('')
   const [preview, setPreview] = useState(false)
@@ -61,31 +61,31 @@ export function EditDeadline({ event, api, done }: {
   }
 
   return <details>
-    <summary>報名資料修改截止 · {same ? showTime(supplementUntil) : '目前分開設定'}</summary>
+    <summary>{tr("報名資料修改截止 · {0}", same ? showTime(supplementUntil) : tr("目前分開設定"))}</summary>
     <div className="annual-edit-deadline">
-      <p>適用於護照補件、住宿及同房調整。新報名截止時間不變。</p>
-      {!same && <p>護照補件 · {showTime(supplementUntil)}<br/>住宿及同房 · {showTime(stayChangeUntil)}</p>}
-      {event.stayLocked && <p>同房已鎖定，修改期限不會解鎖。</p>}
-      {closed && <p>全場補件已截止。已退件者可在個人明細選擇「重開補件」。</p>}
-      {!closed && !editable && <p>{event.globalAdmin ? '目前無法設定，請返回排程重新讀取。' : '由全域管理員設定。'}</p>}
+      <p>{tr("適用於護照補件、住宿及同房調整。新報名截止時間不變。")}</p>
+      {!same && <p>{tr("護照補件 ·")} {showTime(supplementUntil)}<br/>{tr("住宿及同房 ·")} {showTime(stayChangeUntil)}</p>}
+      {event.stayLocked && <p>{tr("同房已鎖定，修改期限不會解鎖。")}</p>}
+      {closed && <p>{tr("全場補件已截止。已退件者可在個人明細選擇「重開補件」。")}</p>}
+      {!closed && !editable && <p>{event.globalAdmin ? tr("目前無法設定，請返回排程重新讀取。") : tr("由全域管理員設定。")}</p>}
       {editable && <>
-        <label className="operations-field">修改截止（台灣時間）
+        <label className="operations-field">{tr("修改截止（台灣時間）")}
           <input type="datetime-local" value={value} disabled={busy || failed} onChange={e => {
             setPreview(false)
             setValue(e.target.value)
           }}/>
         </label>
-        {value && !inRange && <p role="alert">請選擇未來的時間，介於新報名截止與場次結束之間（含）。</p>}
-        {inRange && !changed && <p>與目前截止時間相同。</p>}
-        {failed ? <p role="alert">無法確認兩項期限是否已更新，請返回排程重新查詢。</p> :
+        {value && !inRange && <p role="alert">{tr("請選擇未來的時間，介於新報名截止與場次結束之間（含）。")}</p>}
+        {inRange && !changed && <p>{tr("與目前截止時間相同。")}</p>}
+        {failed ? <p role="alert">{tr("無法確認兩項期限是否已更新，請返回排程重新查詢。")}</p> :
           preview && valid ? <>
-            <p>最後可修改時間為 {lastSecond(new Date(time).toISOString())}。保留個別補件展延及訂票限制。</p>
-            {reopening && <p role="alert">儲存後將重新開放住宿及同房調整。</p>}
+            <p>{tr("最後可修改時間為 {0}。保留個別補件展延及訂票限制。", lastSecond(new Date(time).toISOString()))}</p>
+            {reopening && <p role="alert">{tr("儲存後將重新開放住宿及同房調整。")}</p>}
             <div className="toolbar-actions">
-              <Button isDisabled={busy} onPress={save}>確認儲存</Button>
-              <Button variant="secondary" isDisabled={busy} onPress={() => setPreview(false)}>取消</Button>
+              <Button isDisabled={busy} onPress={save}>{tr("確認儲存")}</Button>
+              <Button variant="secondary" isDisabled={busy} onPress={() => setPreview(false)}>{tr("取消")}</Button>
             </div>
-          </> : <Button isDisabled={!valid} onPress={() => setPreview(true)}>預覽影響</Button>}
+          </> : <Button isDisabled={!valid} onPress={() => setPreview(true)}>{tr("預覽影響")}</Button>}
       </>}
     </div>
   </details>

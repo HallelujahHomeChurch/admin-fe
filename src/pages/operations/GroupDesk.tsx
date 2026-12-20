@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { useLayoutEffect, useState } from 'react'
@@ -62,6 +63,8 @@ function assignmentSource(client: Client, { event, version: eventVersion }: Scop
 }
 
 export function GroupDesk({ pilot, client, scope, back }: Props) {
+  const tr = useStaffCopy()
+
   const { event, version } = scope
   const [source] = useState(() => assignmentSource(client, scope))
   const [catalog, load] = useState<Catalog>()
@@ -80,12 +83,12 @@ export function GroupDesk({ pilot, client, scope, back }: Props) {
   if (creating && catalog) return <GroupSetup pilot={pilot} client={client} scope={scope} existing={catalog.scopes} back={back} />
   return <section className="page-stack registration-roster">
     <div className="toolbar-actions">
-      <Button variant="ghost" onPress={back}>返回活動總覽</Button>
-      {catalog && <Button onPress={() => create(true)}>新增安排</Button>}
+      <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>
+      {catalog && <Button onPress={() => create(true)}>{tr("新增安排")}</Button>}
     </div>
-    {failed ? <p role="alert">無法查詢安排，請返回後重新確認權限。</p>
-      : !catalog ? <p role="status">正在查詢安排…</p>
-      : !catalog.scopes.length ? <p>尚未建立安排。</p>
+    {failed ? <p role="alert">{tr("無法查詢安排，請返回後重新確認權限。")}</p>
+      : !catalog ? <p role="status">{tr("正在查詢安排…")}</p>
+      : !catalog.scopes.length ? <p>{tr("尚未建立安排。")}</p>
       : <RegistrationGroups {...scope} {...catalog} initial={catalog.scopes[0]} source={source} />}
   </section>
 }

@@ -90,7 +90,7 @@ it('keeps the same key after a failed create and requires reload after a stale u
   await user.click(screen.getByRole('button', { name: 'Review changes' }))
   const confirm = screen.getByRole('button', { name: 'Confirm and save roster' })
   await user.click(confirm)
-  expect(await screen.findByRole('alert')).toHaveTextContent('save result is unknown')
+  expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t confirm the save')
   expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
   await user.click(confirm)
   expect(create.mock.calls[1]).toEqual(create.mock.calls[0])

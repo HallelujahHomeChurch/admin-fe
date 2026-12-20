@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import './registration.css'
 import { RegistrationPayment, type PaymentSource } from './RegistrationPayment'
 import {
@@ -84,8 +85,10 @@ const pageSize = 10
 // The host must replace version whenever identity, authority, activity or
 // selection context changes, including on restoration of a suspended tab.
 export function RegistrationRoster(props: Props) {
+  const tr = useStaffCopy()
+
   if (!props.read || !props.event || !props.version)
-    return <p role="alert">沒有查看報名名冊的權限。</p>
+    return <p role="alert">{tr("沒有查看報名名冊的權限。")}</p>
   return (
     <Roster
       key={JSON.stringify([
@@ -112,6 +115,8 @@ function Roster({
   notify,
   template: defaultTemplate,
 }: Props) {
+  const tr = useStaffCopy()
+
   const [filters, setFilters] = useState<Filters>({
     search: '',
     page: 1,
@@ -350,11 +355,11 @@ function Roster({
   }
   if (stage === 'forbidden' && reminderChannel && onBack)
     return <section className="registration-roster page-stack">
-      <p role="alert">無法核對權限、通知方式或完整收件範圍，請重新查詢。</p>
-      <Button onPress={onBack}>返回活動總覽</Button>
+      <p role="alert">{tr("無法核對權限、通知方式或完整收件範圍，請重新查詢。")}</p>
+      <Button onPress={onBack}>{tr("返回活動總覽")}</Button>
     </section>
   if (stage === 'forbidden')
-    return <p role="alert">權限已變更，請重新進入活動。</p>
+    return <p role="alert">{tr("權限已變更，請重新進入活動。")}</p>
   if (stage === 'queued' || stage === 'stale')
     return (
       <section className="registration-roster page-stack">
@@ -364,10 +369,10 @@ function Roster({
           role={stage === 'queued' ? 'status' : 'alert'}
         >
           {stage === 'queued'
-            ? reminderChannel ? '已建立試辦排程，請另行核對投遞結果。' : queueOnly ? '已建立排程，投遞尚未啟用。' : '已建立排程，稍後可查看投遞結果。'
-            : '名冊或預覽已失效，請重新查詢並核對收件人。'}
+            ? reminderChannel ? tr("已建立試辦排程，請另行核對投遞結果。") : queueOnly ? tr("已建立排程，投遞尚未啟用。") : tr("已建立排程，稍後可查看投遞結果。")
+            : tr("名冊或預覽已失效，請重新查詢並核對收件人。")}
         </h2>
-        <Button onPress={reload}>重新查詢名冊</Button>
+        <Button onPress={reload}>{tr("重新查詢名冊")}</Button>
       </section>
     )
   if (pending && template) {
@@ -375,32 +380,28 @@ function Roster({
     return (
       <section className="registration-roster page-stack">
         <h2 ref={focus} tabIndex={-1}>
-          核對收件範圍
+          {tr("核對收件範圍")}
         </h2>
         <AdminSectionCard
           title={title}
           description={
             !review.recipients.length
-              ? '預覽已到期，已隱藏收件人。'
+              ? tr("預覽已到期，已隱藏收件人。")
               : (filters.search.trim()
-                  ? personLabel + '包含「' + filters.search.trim() + '」，'
+                  ? tr(personLabel) + tr("包含「") + filters.search.trim() + '」，'
                   : '') +
-                '未繳清名單共 ' +
+                tr("未繳清名單共") + ' ' +
                 result?.total +
-                ' 人。實際收件 ' +
+                ' ' + tr("人。實際收件") + ' ' +
                 review.count +
-                ' 人。'
+                ' ' + tr("人。")
           }
         >
-          <p>
-            {channels[template.channel]} ·{' '}
-            {new Date(template.scheduledAt).toLocaleString('zh-TW', {
+          <p>{tr("{0} · {1} （台灣時間）", tr(channels[template.channel]), new Date(template.scheduledAt).toLocaleString(tr.locale, {
               timeZone: 'Asia/Taipei',
-            })}
-            （台灣時間）
-          </p>
+            }))}</p>
           <p>{template.message}</p>
-          {reminderChannel ? <p>僅供隔離試辦，確認後建立排程。請核對收件人與通知方式。</p> : queueOnly && <p>試辦僅建立排程，投遞尚未啟用。</p>}
+          {reminderChannel ? <p>{tr("僅供隔離試辦，確認後建立排程。請核對收件人與通知方式。")}</p> : queueOnly && <p>{tr("試辦僅建立排程，投遞尚未啟用。")}</p>}
           <ul>
             {review.recipients.map((name, i) => (
               <li key={i}>{name}</li>
@@ -408,7 +409,7 @@ function Roster({
           </ul>
           {stage === 'unknown' && (
             <p role="alert">
-              尚未收到排程結果。重試會沿用同一筆操作，若已排程就只取回結果。
+              {tr("尚未收到排程結果。重試會沿用同一筆操作，若已排程就只取回結果。")}
             </p>
           )}
           <div className="toolbar-actions">
@@ -421,15 +422,15 @@ function Roster({
                   setStage('list')
                 }}
               >
-                返回名冊
+                {tr("返回名冊")}
               </Button>
             )}
             <Button isDisabled={stage === 'submitting'} onPress={confirm}>
               {stage === 'submitting'
-                ? '正在確認…'
+                ? tr("正在確認…")
                 : stage === 'unknown'
-                  ? '重試原排程'
-                  : '確認排程（' + review.count + ' 人）'}
+                  ? tr("重試原排程")
+                  : tr("確認排程（") + review.count + ' ' + tr("人）")}
             </Button>
           </div>
         </AdminSectionCard>
@@ -439,33 +440,33 @@ function Roster({
   return (
     <AdminListPageLayout
       className="registration-roster"
-      title="報名名冊"
-      headerActions={onBack && <Button variant="ghost" onPress={onBack}>返回活動總覽</Button>}
+      title={tr("報名名冊")}
+      headerActions={onBack && <Button variant="ghost" onPress={onBack}>{tr("返回活動總覽")}</Button>}
       description={title}
-      countLabel={result ? result.total + ' 人' : undefined}
+      countLabel={result ? result.total + ' ' + tr("人") : undefined}
       toolbarLeft={
         <>
           <TextField
             value={filters.search}
             onChange={(search) => update({ ...filters, search, page: 1 })}
           >
-            <Label>搜尋{personLabel}</Label>
+            <Label>{tr("搜尋{0}", tr(personLabel))}</Label>
             <Input autoComplete="off" maxLength={100} />
           </TextField>
           {reminderChannel && notify && finance && filters.status === 'outstanding' && (
-            <label>通知方式
+            <label>{tr("通知方式")}
               <select value={reminderChannel.channel} disabled={stage !== 'list'} onChange={e => {
                 reminderChannel.changeChannel(e.target.value === 'email' ? 'email' : 'inbox')
                 update({ ...filters, page: 1 })
               }}>
-                <option value="inbox">站內通知</option>
-                <option value="email">電子郵件</option>
+                <option value="inbox">{tr("站內通知")}</option>
+                <option value="email">{tr("電子郵件")}</option>
               </select>
             </label>
           )}
           {finance && (
             <label>
-              繳費狀態
+              {tr("繳費狀態")}
               <select
                 value={filters.status}
                 onChange={(e) =>
@@ -476,9 +477,9 @@ function Roster({
                   })
                 }
               >
-                <option value="all">全部</option>
-                <option value="outstanding">未繳清</option>
-                <option value="settled">已繳清</option>
+                <option value="all">{tr("全部")}</option>
+                <option value="outstanding">{tr("未繳清")}</option>
+                <option value="settled">{tr("已繳清")}</option>
               </select>
             </label>
           )}
@@ -496,10 +497,10 @@ function Roster({
               onPress={preview}
             >
               {stage === 'retryPreview'
-                ? '重試原預覽'
+                ? tr("重試原預覽")
                 : stage === 'previewing'
-                  ? '正在核對…'
-                  : '核對通知對象（' + (result?.total ?? 0) + ' 人）'}
+                  ? tr("正在核對…")
+                  : tr("核對通知對象（") + (result?.total ?? 0) + ' ' + tr("人）")}
             </Button>
           </div>
         ) : null
@@ -511,18 +512,18 @@ function Roster({
         filters.status === 'outstanding' &&
         !!result?.total &&
         !result.selection ? (
-          <p role="status">無法核對完整收件範圍，暫時不能排程提醒。</p>
+          <p role="status">{tr("無法核對完整收件範圍，暫時不能排程提醒。")}</p>
         ) : stage === 'retryPreview' ? (
-          <p role="alert">沒有收到預覽，請重試或更改查詢條件。</p>
+          <p role="alert">{tr("沒有收到預覽，請重試或更改查詢條件。")}</p>
         ) : stage === 'failed' ? (
           <>
-            <p role="alert">無法取得名冊，請稍後重試。</p>
-            <Button onPress={reload}>重新查詢</Button>
+            <p role="alert">{tr("無法取得名冊，請稍後重試。")}</p>
+            <Button onPress={reload}>{tr("重新查詢")}</Button>
           </>
         ) : collection && filters.status === 'all' ? (
-          <p>要記錄收款，請將繳費狀態改為「未繳清」。</p>
+          <p>{tr("要記錄收款，請將繳費狀態改為「未繳清」。")}</p>
         ) : collection && filters.status === 'outstanding' && result && result.rows.length > 1 ? (
-          <p>合併收款時，先勾選同頁的同行者，再按主收款人的「收款」核對分攤。</p>
+          <p>{tr("合併收款時，先勾選同頁的同行者，再按主收款人的「收款」核對分攤。")}</p>
         ) : null
       }
     >
@@ -535,8 +536,8 @@ function Roster({
               <PaginationBar
                 page={filters.page}
                 totalPages={Math.ceil(result.total / pageSize)}
-                countLabel={result.total + ' 人'}
-                labels={{ previous: '上一頁', next: '下一頁' }}
+                countLabel={result.total + ' ' + tr("人")}
+                labels={{ previous: tr("上一頁"), next: tr("下一頁") }}
                 onPageChange={(page) => {
                   update({ ...filters, page }, true)
                 }}
@@ -547,14 +548,14 @@ function Roster({
           <table
             ref={table}
             tabIndex={-1}
-            aria-label={'報名名冊第 ' + filters.page + ' 頁'}
+            aria-label={tr('報名名冊第 {0} 頁', filters.page)}
             className="data-table"
           >
             <thead>
               <tr>
-                <th scope="col">{personLabel}</th>
-                {finance && <th scope="col">{fees && filters.status === 'all' ? '費用' : '未收餘額'}</th>}
-                {canCollect && <th scope="col">收款</th>}
+                <th scope="col">{tr(personLabel)}</th>
+                {finance && <th scope="col">{fees && filters.status === 'all' ? tr("費用") : tr("未收餘額")}</th>}
+                {canCollect && <th scope="col">{tr("收款")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -564,12 +565,12 @@ function Roster({
                   {finance && (
                     <td>
                       {fees && filters.status === 'all' ? null : row.balance === null
-                        ? '待核費'
+                        ? tr("待核費")
                         : row.balance === 0
-                          ? '已繳清'
+                          ? tr("已繳清")
                           : 'NT$ ' + row.balance.toLocaleString('zh-TW')}
                       {fees && stage === 'list' && <Button variant="secondary"
-                        aria-label={'核對' + row.label + '的費用'} onPress={() => fees(row)}>核對費用</Button>}
+                        aria-label={tr('核對{0}的費用', row.label)} onPress={() => fees(row)}>{tr("核對費用")}</Button>}
                     </td>
                   )}
                   {canCollect && (
@@ -581,7 +582,7 @@ function Roster({
                           {collection && result.rows.length > 1 && <label>
                             <input type="checkbox" checked={combined.includes(row.id)}
                               onChange={e => combine(e.target.checked ? [...combined, row.id] : combined.filter(id => id !== row.id))}
-                              aria-label={'可與' + row.label + '合併收款'} />可合併
+                              aria-label={tr('可與{0}合併收款', row.label)} />{tr("可合併")}
                           </label>}
                           <RegistrationPayment
                             event={event}
@@ -615,14 +616,11 @@ function Roster({
             </tbody>
           </table>
           {!result.total && (
-            <p role="status">
-              沒有符合條件的報名者，請調整
-              {finance ? '搜尋或繳費狀態' : '搜尋條件'}。
-            </p>
+            <p role="status">{tr("沒有符合條件的報名者，請調整 {0}。", finance ? tr("搜尋或繳費狀態") : tr("搜尋條件"))}</p>
           )}
         </DataTableFrame>
       ) : stage === 'loading' ? (
-        <p role="status">正在查詢名冊…</p>
+        <p role="status">{tr("正在查詢名冊…")}</p>
       ) : null}
     </AdminListPageLayout>
   )

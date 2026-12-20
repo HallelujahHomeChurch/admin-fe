@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import {
   AlertDialog,
   Button,
@@ -122,6 +123,8 @@ function valid(data: GroupSnapshot, ctx: Scope) {
   )
 }
 export function RegistrationGroups(p: Props) {
+  const tr = useStaffCopy()
+
   if (
     !p.event ||
     !p.version ||
@@ -129,7 +132,7 @@ export function RegistrationGroups(p: Props) {
     p.scopes.some((s) => !name(s, p.categories)) ||
     new Set(p.scopes).size !== p.scopes.length
   )
-    return <p role="alert">沒有查看這項安排的權限。</p>
+    return <p role="alert">{tr("沒有查看這項安排的權限。")}</p>
   return (
     <Workspace
       key={JSON.stringify([
@@ -151,22 +154,26 @@ const errors = {
   failed: '無法查詢安排，請稍後重試。',
 }
 function Workspace(p: Props) {
+  const tr = useStaffCopy()
+
   function heading(id: string) {
     const title = name(id, p.categories)
+    const display = id.startsWith('group:') ? tr('活動小組・{0}', p.categories?.[id]?.trim())
+      : id.startsWith('room:') ? tr('{0} 住宿', id.slice(5)) : tr(title)
     const same = p.scopes.filter((s) => name(s, p.categories) === title).sort()
     return same.length < 2
-      ? title
-      : '第 ' + (same.indexOf(id) + 1) + ' 類・' + title
+      ? display
+      : tr('第 {0} 類・{1}', same.indexOf(id) + 1, display)
   }
   const [scope, choose] = useState(p.initial)
   const writing = useRef<string | null>(null)
   const [blocked, block] = useState(false)
-  if (blocked) return <p role="alert">{errors.forbidden}</p>
+  if (blocked) return <p role="alert">{tr(errors.forbidden)}</p>
   return (
     <section className="registration-groups">
-      <AdminPageHeader title={p.title} eyebrow="分房與分組" />
+      <AdminPageHeader title={p.title} eyebrow={tr("分房與分組")} />
       <Tabs
-        label="安排項目"
+        label={tr("安排項目")}
         selectedKey={scope}
         onSelectionChange={(next) => {
           if (!writing.current) choose(next)
@@ -206,6 +213,8 @@ function Panel({
   source: AssignmentSource
   deny: () => void
 }) {
+  const tr = useStaffCopy()
+
   const [generation, reload] = useState(0)
   const [data, setData] = useState<GroupSnapshot | null>(null)
   const [saving, setSaving] = useState(false)
@@ -258,7 +267,7 @@ function Panel({
         if (page === 'stale' || !valid(page, ctx)) setError('stale')
         else {
           if (writing.current)
-            setStatus('已重新讀取，請核對這次安排是否已經生效。')
+            setStatus("已重新讀取，請核對這次安排是否已經生效。")
           writing.current = null
           setData(page)
         }
@@ -339,27 +348,27 @@ function Panel({
       if (request.current === c) request.current = null
     }
   }
-  if (saving) return <p role="status">正在核對並儲存，請稍候…</p>
+  if (saving) return <p role="status">{tr("正在核對並儲存，請稍候…")}</p>
   if (error)
     return (
       <>
         <p ref={feedback} tabIndex={-1} role="alert">
-          {errors[error]}
+          {tr(errors[error])}
         </p>
-        <Button onPress={() => refresh('')}>重新查詢</Button>
+        <Button onPress={() => refresh('')}>{tr("重新查詢")}</Button>
       </>
     )
   return (
     <>
       {status && (
         <p tabIndex={-1} ref={feedback} role="status">
-          {status}
+          {tr(status)}
         </p>
       )}
       {data ? (
         <Board caption={caption} data={data} submit={submit} />
       ) : (
-        <p role="status">正在核對安排…</p>
+        <p role="status">{tr("正在核對安排…")}</p>
       )}
     </>
   )
@@ -375,6 +384,8 @@ function Board({
   data: GroupSnapshot
   submit: Submit
 }) {
+  const tr = useStaffCopy()
+
   const [selected, select] = useState<string[]>([])
   const [destination, target] = useState('')
   const { scope, groups, people, mode } = data
@@ -382,7 +393,7 @@ function Board({
   const chosen = people.filter((p) => selected.includes(p.id))
   const from = chosen[0]?.draft ?? null
   const groupName = (id: string | null) =>
-    groups.find((g) => g.id === id)?.name ?? '尚未分配'
+    groups.find((g) => g.id === id)?.name ?? tr('尚未分配')
   const remaining = (g: Group) =>
     g.capacity === 0
       ? Infinity
@@ -390,8 +401,8 @@ function Board({
   const label = (g: Group) =>
     g.name +
     (g.capacity
-      ? '・剩 ' + remaining(g) + (room ? ' 床' : ' 位')
-      : '・不限人數')
+      ? tr(room ? '・剩 {0} 床' : '・剩 {0} 位', remaining(g))
+      : tr('・不限人數'))
   const choices = groups.filter((g) => g.id !== from)
   const options = choices.map((g) => ({
     id: g.id,
@@ -400,7 +411,7 @@ function Board({
   }))
   const unassigned = '__unassigned__'
   if (from !== null)
-    options.push({ id: unassigned, label: '尚未分配', isDisabled: false })
+    options.push({ id: unassigned, label: tr("尚未分配"), isDisabled: false })
   const release = from !== null && destination === unassigned
   const to = choices.find((g) => g.id === destination)
   const ready =
@@ -419,22 +430,22 @@ function Board({
   return (
     <div className="group-board">
       <AdminSectionCard
-        title={caption + '・' + people.length + ' 人'}
+        title={caption + '・' + people.length + ' ' + tr("人")}
         description={
           mode === 'assign'
-            ? '先選同一組的人，再核對目的地。儲存草稿後須另外公布。'
+            ? tr("先選同一組的人，再核對目的地。儲存草稿後須另外公布。")
             : mode === 'survey'
-              ? '只調查需求，不會自動分配。'
-              : '只能查看，無法調整。'
+              ? tr("只調查需求，不會自動分配。")
+              : tr("只能查看，無法調整。")
         }
       >
-        {!people.length && <p role="status">目前沒有人需要安排。</p>}
+        {!people.length && <p role="status">{tr("目前沒有人需要安排。")}</p>}
         {people.map((p) => (
           <div className="group-row" key={p.id}>
             <label>
               {mode === 'assign' && (
                 <input
-                  aria-label={'選取' + p.label}
+                  aria-label={tr('選取{0}', p.label)}
                   type="checkbox"
                   checked={selected.includes(p.id)}
                   disabled={!!chosen.length && p.draft !== from}
@@ -444,12 +455,12 @@ function Board({
               {p.label}
             </label>
             <div>
-              草稿　{groupName(p.draft)}
+              {tr("草稿")}　{groupName(p.draft)}
               <br />
-              會員看到　{p.visible ?? '未公布'}
+              {tr("會員看到")}　{p.visible ?? tr("未公布")}
             </div>
             {room && p.mutualPreference && (
-              <small>雙方同房意願　{p.mutualPreference}（尚需安排）</small>
+              <small>{tr("雙方同房意願 {0}（尚需安排）", p.mutualPreference)}</small>
             )}
           </div>
         ))}
@@ -457,8 +468,8 @@ function Board({
           <div className="group-tools">
             <Select
               key={JSON.stringify(selected)}
-              label={room ? '移入房間' : '移入組別'}
-              placeholder="請選擇"
+              label={room ? tr("移入房間") : tr("移入組別")}
+              placeholder={tr("請選擇")}
               items={options}
               selectedKey={destination || undefined}
               onSelectionChange={target}
@@ -466,27 +477,24 @@ function Board({
             {choices
               .filter((g) => remaining(g) < chosen.length)
               .map((g) => (
-                <p key={g.id} role="status">
-                  {g.name}
-                  {remaining(g) === 0 ? '已滿' : '剩餘名額不足'}，無法移入。
-                </p>
+                <p key={g.id} role="status">{tr("{0}{1}，無法移入。", g.name, remaining(g) === 0 ? tr("已滿") : tr("剩餘名額不足"))}</p>
               ))}
-            {!choices.length && <p>目前沒有其他組別。</p>}
+            {!choices.length && <p>{tr("目前沒有其他組別。")}</p>}
             <Dialog
-              title="核對移組"
-              closeLabel="關閉"
-              trigger={<Button isDisabled={!ready}>核對移組</Button>}
+              title={tr("核對移組")}
+              closeLabel={tr("關閉")}
+              trigger={<Button isDisabled={!ready}>{tr("核對移組")}</Button>}
             >
               {(close) => (
                 <div className="group-confirm">
                   <p>
                     {caption}・{groupName(from)} →{' '}
-                    {release ? '尚未分配' : to?.name}
+                    {release ? tr("尚未分配") : to?.name}
                   </p>
                   <p>{chosen.map((p) => p.label).join('、')}</p>
-                  <p>只更新這項安排的草稿，不影響其他項目。</p>
+                  <p>{tr("只更新這項安排的草稿，不影響其他項目。")}</p>
                   <Button variant="secondary" onPress={close}>
-                    取消
+                    {tr("取消")}
                   </Button>
                   <Button
                     isDisabled={!ready}
@@ -502,7 +510,7 @@ function Board({
                       }
                     }}
                   >
-                    確認移組
+                    {tr("確認移組")}
                   </Button>
                 </div>
               )}
@@ -514,13 +522,13 @@ function Board({
         <AdminSectionCard
           key={g.id}
           title={label(g)}
-          description={'草稿・' + g.details}
+          description={tr("草稿・") + g.details}
         >
           <div className="group-tools">
             <StatusBadge>
-              {g.published !== null ? '已公布' : '尚未公布'}
+              {g.published !== null ? tr("已公布") : tr("尚未公布")}
             </StatusBadge>
-            {g.published && <span>會員可見・{g.published}</span>}
+            {g.published && <span>{tr("會員可見・{0}", g.published)}</span>}
             {mode === 'assign' && g.publish && (
               <Announce
                 action="publish"
@@ -558,24 +566,26 @@ function Announce({
   group: Group
   submit: Submit
 }) {
-  const verb = action === 'publish' ? '公布' : '撤回'
+  const tr = useStaffCopy()
+
+  const verb = tr(action === 'publish' ? '公布' : '撤回')
   return (
     <AlertDialog
-      trigger={<Button variant="secondary">{verb + group.name}</Button>}
+      trigger={<Button variant="secondary">{tr('{0}{1}', verb, group.name)}</Button>}
       title={verb + caption + '・' + group.name}
       description={
         <span className="group-announcement">
           {((action === 'withdraw' ? group.published : group.details) ||
             group.name) +
-            '。確認後立即' +
+            tr("。確認後立即") +
             verb +
-            '，影響 ' +
+            tr("，影響") + ' ' +
             proof.count +
-            ' 位收件人，不會自動發送通知。'}
+            ' ' + tr("位收件人，不會自動發送通知。")}
         </span>
       }
-      confirmLabel={'確認' + verb}
-      cancelLabel="取消"
+      confirmLabel={tr('確認{0}', verb)}
+      cancelLabel={tr("取消")}
       confirmVariant={action === 'publish' ? 'primary' : 'danger'}
       onConfirm={() => submit({ action, to: group.id, seal: proof.seal })}
     />

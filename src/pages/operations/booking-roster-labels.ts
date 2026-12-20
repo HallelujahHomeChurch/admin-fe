@@ -17,7 +17,7 @@ export const rosterLabels = {
   },
   en: {
     count: (n: number) => `${n} ${n === 1 ? 'roster' : 'rosters'}`, memberSummary: (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`, editing: 'Editing', beforeSave: 'Review the impact before saving.', sortName: 'Sort by roster name', sortMembers: 'Sort by member count',
-    retryCreate: 'The save result is unknown. Confirm and save again to recover this same roster.',
+    retryCreate: 'We couldn’t confirm the save. Confirm and save again to recover the same roster.',
     title: 'Shared rosters', memberCount: 'Members', search: 'Search rosters', noMatches: 'No matching rosters.', create: 'Create roster', empty: 'No shared rosters yet.', name: 'Roster name', members: 'Roster members',
     resources: 'Venues and vehicles covered', individual: 'Individually designated members', eligible: 'Venues and vehicles appear here when their booking audience is set to designated members.',
     review: 'Review changes', confirm: 'Confirm and save roster', reviewTitle: 'Review booking access changes', impact: 'These venues and vehicles share this roster. Changing its members updates designated-member eligibility across them. Individually designated members keep their access.',

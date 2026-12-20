@@ -478,7 +478,7 @@ it('shows saved availability on the calendar after leaving settings', async () =
   await waitFor(() => expect(toggle).toBeChecked())
   await userEvent.click(screen.getByRole('button', { name: 'Save booking settings' }))
   expect(router.state.location.pathname).toBe('/operations/resources/resource-1/edit')
-  expect(await within(screen.getByRole('region',{name:'Asset settings'})).findByText('Enabled')).toBeVisible()
+  expect(await within(screen.getByRole('region',{name:'Resource settings'})).findByText('Enabled')).toBeVisible()
 })
 
 it('starts with maintenance history and cancels a new period without creating a rule', async () => {
@@ -619,9 +619,9 @@ it('opens asset settings from the default schedule and checks archive impact bef
   operationsApi.getArchiveImpact.mockResolvedValue({items:[{kind:'meeting', sourceId:'event', status:'scheduled'}]})
   renderResources('/operations/resources/resource-1')
   expect(await screen.findByRole('link',{name:'Schedule and bookings'})).toHaveAttribute('aria-current','page')
-  expect(screen.queryByRole('region',{name:'Asset settings'})).toBeNull()
-  await userEvent.click(screen.getByRole('link',{name:'Asset settings'}))
-  const settings = within(await screen.findByRole('region',{name:'Asset settings'}))
+  expect(screen.queryByRole('region',{name:'Resource settings'})).toBeNull()
+  await userEvent.click(screen.getByRole('link',{name:'Resource settings'}))
+  const settings = within(await screen.findByRole('region',{name:'Resource settings'}))
   expect(await settings.findByRole('link', {name:'Choir'})).toHaveAttribute('href', '/operations/resources/rosters/choir%2F1')
   expect(settings.getByText('North Church')).toBeVisible()
   expect(settings.getByText('Mary')).toBeVisible()

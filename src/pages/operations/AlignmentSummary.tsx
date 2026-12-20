@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useAuth } from '../../auth/auth-context'
@@ -12,11 +13,13 @@ type Plan = {view:'alignmentReview';eventId:string;eventVersion:string;reference
 type Result = {Event:string;Version:string;Entry:string;Subject:string;Snapshot:string;Proof:string;Checked:boolean;Document:null;Until:string}
 
 export function AlignmentSummary({api,event}:Props){
+  const tr = useStaffCopy()
+
   const inspect=useAlignmentRequest(api,event)
   const [revision,refresh]=useState(0)
   return <section className="registration-office sentry-block" data-sentry-block="">
     <h2>{event.title}</h2>
-    {inspect?<AlignmentPreview key={revision} table={event} inspect={inspect}/>:<p>本場目前無法預覽。</p>}
+    {inspect?<AlignmentPreview key={revision} table={event} inspect={inspect}/>:<p>{tr("本場目前無法預覽。")}</p>}
     {inspect&&typeof api.officeCheck==='function'&&<LegacyReview api={api} event={event} reset={()=>refresh(x=>x+1)}/>}
   </section>
 }
@@ -45,6 +48,8 @@ function cooldown(signal:AbortSignal){
 }
 
 function LegacyReview({api,event,reset}:Props&{reset:()=>void}){
+  const tr = useStaffCopy()
+
   const {api:account}=useAuth()
   const issuer=account&&'registrationOffice' in account?account.registrationOffice:undefined
   const [input,edit]=useState('')
@@ -61,7 +66,7 @@ function LegacyReview({api,event,reset}:Props&{reset:()=>void}){
   },[])
   useEffect(()=>{
     if(!plan)return
-    const timer=setTimeout(()=>{show(undefined);tell('核對時間已到，請重新比對。')},Date.parse(plan.until)-Date.now())
+    const timer=setTimeout(()=>{show(undefined);tell("核對時間已到，請重新比對。")},Date.parse(plan.until)-Date.now())
     return ()=>clearTimeout(timer)
   },[plan])
   const {eventId,eventVersion,authorityId}=event
@@ -80,7 +85,7 @@ function LegacyReview({api,event,reset}:Props&{reset:()=>void}){
     working(true);show(undefined);reset()
     try{
       if(!batch){
-        tell('比對原查詢中…')
+        tell(tr("比對原查詢中…"))
         const proofId=await challenge({...scope,action:'roster'},signal)
         signal.throwIfAborted()
         if(!registrationId(proofId)||document.hidden)throw Error()
@@ -94,10 +99,10 @@ function LegacyReview({api,event,reset}:Props&{reset:()=>void}){
       const targets=batch.targets.slice(0,10)
       for(const target of targets){
         if(completed===5){
-          tell('已完成 5 人。依核對頻率限制，約一分鐘後繼續，請保持此頁開啟。')
+          tell(tr("已完成 5 人。依核對頻率限制，約一分鐘後繼續，請保持此頁開啟。"))
           await cooldown(signal)
         }
-        tell('正在核對第 '+(completed+1)+' 人，共 '+targets.length+' 人。請保持此頁開啟。')
+        tell(tr("正在核對第") + ' '+(completed+1)+' ' + tr("人，共") + ' '+targets.length+' ' + tr("人。請保持此頁開啟。"))
         const {entryId,subjectId,snapshotId,expires,seal}=target
         const person={...scope,entryId,subjectId,snapshotId}
         let inspectionId=''
@@ -116,30 +121,30 @@ function LegacyReview({api,event,reset}:Props&{reset:()=>void}){
         }
         completed++
       }
-      tell('已完成 '+completed+' 人的同工核對。請再查詢統計。')
+      tell(tr("已完成") + ' '+completed+' ' + tr("人的同工核對。請再查詢統計。"))
     }catch{
-      tell(batch?'核對已停止。收到 '+completed+' 人完成回覆，請重新查詢結果，避免重複處理。':'無法核實原名冊。請確認查詢時間、權限或報名異動，未執行核對。')
+      tell(batch?tr("核對已停止。收到") + ' '+completed+' ' + tr("人完成回覆，請重新查詢結果，避免重複處理。"):tr("無法核實原名冊。請確認查詢時間、權限或報名異動，未執行核對。"))
     }finally{
       active.current=null;working(false)
     }
   }
   return <details className="annual-settings">
-    <summary>依原查詢協助核對</summary>
-    <label className="operations-field">原查詢時間（台灣時間）
+    <summary>{tr("依原查詢協助核對")}</summary>
+    <label className="operations-field">{tr("原查詢時間（台灣時間）")}
       <input placeholder="YYYY-MM-DD HH:mm:ss" value={input} disabled={busy}
         onChange={e=>{edit(e.target.value);show(undefined);tell('')}}/>
     </label>
-    {!plan&&!busy&&<Button variant="secondary" isDisabled={!valid} onPress={()=>run()}>比對原名冊</Button>}
+    {!plan&&!busy&&<Button variant="secondary" isDisabled={!valid} onPress={()=>run()}>{tr("比對原名冊")}</Button>}
     {plan&&<>
-      <p>已比對原名冊，共 {plan.totals.orders} 單、{plan.totals.people} 人。以下為目前狀態。</p>
+      <p>{tr("已比對原名冊，共 {0} 單、{1} 人。以下為目前狀態。", plan.totals.orders, plan.totals.people)}</p>
       <AlignmentCounts totals={plan.totals}/>
       {plan.targets.length>0&&<>
-        <p>請先比對核准人數及各項統計。只處理符合條件的原單，逐人記錄同工核對。保留本人原始聲明，不會訂票。</p>
-        <Button onPress={()=>run(plan)}>確認協助核對 {Math.min(plan.targets.length,10)} 人</Button>
+        <p>{tr("請先比對核准人數及各項統計。只處理符合條件的原單，逐人記錄同工核對。保留本人原始聲明，不會訂票。")}</p>
+        <Button onPress={()=>run(plan)}>{tr("確認協助核對 {0} 人", Math.min(plan.targets.length,10))}</Button>
       </>}
-      <Button variant="secondary" onPress={()=>show(undefined)}>取消</Button>
+      <Button variant="secondary" onPress={()=>show(undefined)}>{tr("取消")}</Button>
     </>}
-    {message&&<p role="status">{message}</p>}
-    {busy&&<Button variant="secondary" onPress={()=>active.current?.abort()}>停止後續核對</Button>}
+    {message&&<p role="status">{tr(message)}</p>}
+    {busy&&<Button variant="secondary" onPress={()=>active.current?.abort()}>{tr("停止後續核對")}</Button>}
   </details>
 }

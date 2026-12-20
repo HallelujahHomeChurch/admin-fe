@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { WindowProps } from './RegistrationWindows'
@@ -11,19 +12,21 @@ function validRequest(room:Request) {
   return validRoom(room) && (ids===undefined || (room.choice==='family' && Array.isArray(ids) &&
     ids.every(registrationId) && new Set(ids).size===ids.length))
 }
-function selectionChange(before:Request,after:Request) {
+function selectionChange(before:Request,after:Request,tr:ReturnType<typeof useStaffCopy>) {
   if(!before.familySubjects&&!after.familySubjects)return ''
   const current=new Set(before.familySubjects)
   const next=new Set(after.familySubjects)
   const added=[...next].filter(id=>!current.has(id)).length
   const removed=[...current].filter(id=>!next.has(id)).length
-  return '同住意願名單（不含發起人）由 '+current.size+' 人改為 '+next.size+' 人，新增 '+added+' 人、移出 '+removed+' 人。'
+  return tr('同住意願名單（不含發起人）由 {0} 人改為 {1} 人，新增 {2} 人、移出 {3} 人。',current.size,next.size,added,removed)
 }
 type RoomRow = Request & { entryId:string; entryVersion:string; revision:string; state:string; name:string; people:number; vacancies?:number; unplaced?:number; pending?:Request }
 type RoomList = { rows:RoomRow[]; total:number; locked:boolean }
 const size=20
 
 export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:string;assignmentId?:string};api:WindowProps['api'];eventId:string}) {
+  const tr = useStaffCopy()
+
   const [rooms,load]=useState<RoomList>()
   const [page,go]=useState(1)
   const [selection,choose]=useState<{room:RoomRow;decision:'approve'|'reject'}>()
@@ -35,7 +38,7 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
   useEffect(()=>{
     const controller=new AbortController()
     active.current=controller
-    const hide=()=>{controller.abort();load(undefined);choose(undefined);working(false);setDecisionResult('');tell('已隱藏同房需求。')}
+    const hide=()=>{controller.abort();load(undefined);choose(undefined);working(false);setDecisionResult('');tell("已隱藏同房需求。")}
     const visibility=()=>{if(document.hidden)hide()}
     const {signal}=controller
     api.stayDesk({authorityId:binding.authorityId,assignmentId:binding.assignmentId,mode:'live',eventId,stay:true,page,size},signal).then(result=>{
@@ -66,29 +69,29 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
     } catch(error){if(!signal.aborted)tell(failure(error,'無法確認調整結果，請重查同房需求。'))}
     finally{if(!signal.aborted){working(false);load(undefined);choose(undefined)}}
   }
-  return <AdminSectionCard title="同房需求">
-    {decisionResult && <p role="status">{decisionResult}</p>}
-    {notice && <p role="alert">{notice}</p>}
-    {!rooms ? notice?<Button onPress={()=>{tell('');update(n=>n+1)}}>重新查詢</Button>:<p role="status">讀取中…</p>:<div className="registration-office sentry-block" data-sentry-block="">
-      <p>{rooms.locked?'同房已鎖定':'可調整同房'} · 共 {rooms.total} 筆</p>
+  return <AdminSectionCard title={tr("同房需求")}>
+    {decisionResult && <p role="status">{tr(decisionResult)}</p>}
+    {notice && <p role="alert">{tr(notice)}</p>}
+    {!rooms ? notice?<Button onPress={()=>{tell('');update(n=>n+1)}}>{tr("重新查詢")}</Button>:<p role="status">{tr("讀取中…")}</p>:<div className="registration-office sentry-block" data-sentry-block="">
+      <p>{tr("{0} · 共 {1} 筆", rooms.locked ? tr("同房已鎖定") : tr("可調整同房"), rooms.total)}</p>
       {rooms.rows.map(room=><section key={room.entryId} className="office-room">
-        <div><strong>{room.name}</strong> · {room.entryId.slice(0,8).toUpperCase()} · {room.people} 人
-          <p>{roomLabel({choice:room.choice,groupId:room.groupId})}</p>
-          {!!room.vacancies && <p>鎖房後保留空位 {room.vacancies} 位，請人工確認。</p>}
-          {!!room.unplaced && <p>尚有 {room.unplaced} 人待安排。</p>}
-          {room.pending && <><p>申請改為 {roomLabel(room.pending)}</p>
-            {selectionChange(room,room.pending) && <p>{selectionChange(room,room.pending)}</p>}</>}
+        <div><strong>{room.name}</strong> · {room.entryId.slice(0,8).toUpperCase()} · {room.people} {tr("人")}
+          <p>{roomLabel({choice:room.choice,groupId:room.groupId},tr)}</p>
+          {!!room.vacancies && <p>{tr("鎖房後保留空位 {0} 位，請人工確認。", room.vacancies)}</p>}
+          {!!room.unplaced && <p>{tr("尚有 {0} 人待安排。", room.unplaced)}</p>}
+          {room.pending && <><p>{tr("申請改為 {0}", roomLabel(room.pending,tr))}</p>
+            {selectionChange(room,room.pending,tr) && <p>{selectionChange(room,room.pending,tr)}</p>}</>}
         </div>
         {room.pending&&!rooms.locked&&(selection?.room===room?<div className="toolbar-actions">
-          <Button isDisabled={busy} onPress={decide}>{selection.decision==='approve'?'確認核准調整':'確認拒絕調整'}</Button>
-          <Button isDisabled={busy} onPress={()=>choose(undefined)}>取消</Button>
+          <Button isDisabled={busy} onPress={decide}>{selection.decision==='approve'?tr("確認核准調整"):tr("確認拒絕調整")}</Button>
+          <Button isDisabled={busy} onPress={()=>choose(undefined)}>{tr("取消")}</Button>
         </div>:<div className="toolbar-actions">
-          <Button isDisabled={busy} onPress={()=>choose({room,decision:'approve'})}>核准調整</Button>
-          <Button isDisabled={busy} variant="danger" onPress={()=>choose({room,decision:'reject'})}>拒絕調整</Button>
+          <Button isDisabled={busy} onPress={()=>choose({room,decision:'approve'})}>{tr("核准調整")}</Button>
+          <Button isDisabled={busy} variant="danger" onPress={()=>choose({room,decision:'reject'})}>{tr("拒絕調整")}</Button>
         </div>)}
       </section>)}
-      {rooms.total>size&&<PaginationBar page={page} totalPages={Math.ceil(rooms.total/size)} countLabel={rooms.total+' 筆'}
-        labels={{previous:'上一頁',next:'下一頁'}} onPageChange={p=>{if(!busy){setDecisionResult('');load(undefined);choose(undefined);go(p)}}}/>}
+      {rooms.total>size&&<PaginationBar page={page} totalPages={Math.ceil(rooms.total/size)} countLabel={rooms.total+' ' + tr("筆")}
+        labels={{previous:tr("上一頁"),next:tr("下一頁")}} onPageChange={p=>{if(!busy){setDecisionResult('');load(undefined);choose(undefined);go(p)}}}/>}
     </div>}
   </AdminSectionCard>
 }
