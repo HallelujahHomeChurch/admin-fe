@@ -2,7 +2,10 @@ import type { components } from '@hallelujahhomechurch/operations-client'
 import { registrationId } from './registration-receipts'
 
 export type Stay = { choice:'office'|'family'|'friends'; groupId?:string; room?:string; pending?:{choice:Stay['choice'];groupId?:string} }
+export type FollowUp={bookingId:string;revision:string;recipient:string;outcome?:'office'|'member'|'resolved';followAt?:string}
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
+  stayCases?:Record<string,number>
+  tracking?:Record<string,FollowUp>
   flightRequests?:Record<string,string>
   batchId?:string
   stays?:Record<string,Stay & {entryId:string}>
@@ -24,6 +27,11 @@ export function validExtras(table:OfficeTable) {
   const codes=new Set(table.rows.map(row=>row[0]))
   if (table.view!=='roster' && (table.stays || table.needs || table.flightRequests)) return false
   if (table.targets && table.view!=='missing') return false
+  if(table.stayCases&&(table.view!=='roster'||!Object.entries(table.stayCases).every(([code,n])=>
+    codes.has(code)&&table.stays?.[code]?.pending&&Number.isSafeInteger(n)&&n>0)))return false
+  if(table.tracking&&(table.view!=='roster'||!Object.entries(table.tracking).every(([code,t])=>codes.has(code)&&
+    registrationId(t.bookingId)&&registrationId(t.revision)&&typeof t.recipient==='string'&&(!t.outcome||['office','member','resolved'].includes(t.outcome))&&
+    (!t.followAt||Number.isFinite(Date.parse(t.followAt))))))return false
   return Object.entries(table.flightRequests??{}).every(([code,text])=>codes.has(code) && typeof text==='string' && !!text.trim()) &&
     Object.entries(table.stays??{}).every(([code,stay])=>codes.has(code) && registrationId(stay.entryId) &&
       code.startsWith(stay.entryId.slice(0,8).toUpperCase()+'-') && validRoom(stay) && (!stay.pending || (validRoom(stay.pending) && !('pending' in stay.pending)))) &&
