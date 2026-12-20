@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { WorkspaceReturn } from './NotFoundPage'
 
 import { useLocale } from '../preferences/locale-context'
 
@@ -11,7 +11,7 @@ export function ForbiddenPage() {
         <h1>{messages.accessDenied}</h1>
       </header>
       <p>{messages.accessDeniedDescription}</p>
-      <Link className="text-link" to="/">{messages.backToOverview}</Link>
+      <WorkspaceReturn />
     </section>
   )
 }

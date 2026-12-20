@@ -440,6 +440,7 @@ describe('PageEditorPage', () => {
     await userEvent.type(title, 'New privacy section')
     await userEvent.click(screen.getByRole('link', { name: 'New privacy section' }))
     expect(screen.getByRole('link', { name: 'New privacy section' })).toHaveAttribute('aria-current', 'location')
+    expect(document.getElementById('legal-section-0')).toHaveFocus()
     expect(screen.getByRole('link', { name: 'New privacy section' })).toHaveAttribute('href', '#legal-section-0')
   })
 
@@ -452,6 +453,7 @@ describe('PageEditorPage', () => {
     const link = await screen.findByRole('link', { name: 'Locations' })
     await userEvent.click(link)
     expect(link).toHaveAttribute('aria-current', 'location')
+    expect(document.getElementById('home-locations')).toContainElement(document.activeElement as HTMLElement)
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
   })
 

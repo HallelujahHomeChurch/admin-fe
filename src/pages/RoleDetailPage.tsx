@@ -1,3 +1,4 @@
+import '../styles/directory-tables.css'
 import { Button, Select } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -145,8 +146,8 @@ export function RoleDetailPage() {
   }
 
   return (
-    <section className="page-stack">
-      <header className="editor-page-header">
+    <section className="page-stack role-detail">
+      <header className="editor-page-header admin-context-header">
         <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to="/access"><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Link>
         <div className="editor-title-group"><h1>{role ? roleLabel(messages, role.name) : messages.loadingRoles}</h1></div>
         {canManage ? <Button aria-label={messages.saveRoleChanges} className="mobile-icon-action" isDisabled={!changed || saving || saveUncertain || (wildcard && (!editAdminAI || !onlyAIChanges || !webuiAvailable)) || invalid} onPress={() => void save()}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}

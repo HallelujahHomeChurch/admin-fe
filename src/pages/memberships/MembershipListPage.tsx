@@ -1,9 +1,12 @@
+import { NoFilterMatches } from '../../components/patterns/NoFilterMatches'
 import { MemberFeatureGrantAction } from './MemberFeatureGrantAction'
 import { AlertDialog, Button, DataTableFrame, PaginationBar, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Check, Pencil, Plus, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
+import { listCopy } from '../../components/patterns/list-copy'
+import { NarrowTableSort } from '../../components/patterns/NarrowTableSort'
 import { useAuth } from '../../auth/auth-context'
 import { AdminListPageLayout } from '../../components/patterns'
 import { hasPermission } from '../../lib/access-control'
@@ -24,6 +27,12 @@ export function MembershipListPage() {
   const { operationsAccess, operationsApi, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
+  const strings = listCopy[locale]
+  const sequence = useRef(0)
+  const submitting = useRef(false)
+  const [deciding, setDeciding] = useState(false)
+  const [decisionError, setDecisionError] = useState(false)
+  const feedback = useRef<HTMLDivElement>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const [members, setMembers] = useState<MemberView[]>([])
   const [pendingMembers, setPendingMembers] = useState<MemberView[]>([])
@@ -47,6 +56,8 @@ export function MembershipListPage() {
   const approvalChurches = useMemo(() => new Set(scoped.grants.filter((item) => item.role === 'church_membership_manager').map((item) => item.orgUnit.id)), [scoped])
 
   const load = useCallback(async () => {
+    const request = ++sequence.current
+    setDecisionError(false)
     setLoading(true)
     setError(false)
     try {
@@ -57,7 +68,6 @@ export function MembershipListPage() {
       const memberLists = globalRead
         ? [await operationsApi.listMembers({ q: query, page: memberPage, limit: 50, sort: memberSortKey, direction: memberSortKey ? memberSortDirection : undefined })]
         : await Promise.all([...responsibleUnitIds.map((orgUnitId) => operationsApi.listMembers({ orgUnitId, q: query, page: memberPage, limit: 50, sort: memberSortKey, direction: memberSortKey ? memberSortDirection : undefined })), ...scoped.grants.filter((item) => item.role === 'church_membership_manager').map((item) => operationsApi.listMembers({ churchId: item.orgUnit.id, q: query, page: memberPage, limit: 50, sort: memberSortKey, direction: memberSortKey ? memberSortDirection : undefined }))])
-      setHasNext(!query && memberLists.some((items) => items.length === 50))
       const requestTargets = globalRead ? [] : nextUnits.filter((unit) => canManageRoster(scoped, unit.id, nextUnits)).map((unit) => unit.id)
       const [nextMemberships, scopedRequests] = await Promise.all([
         globalRead ? operationsApi.listChurchMemberships({ limit: 100 }) : Promise.all([...approvalChurches].map((churchId) => operationsApi.listChurchMemberships({ churchId, limit: 100 }))).then((items) => items.flat()),
@@ -67,15 +77,26 @@ export function MembershipListPage() {
       const requests = globalRead ? nextMemberships.filter((item) => item.status === 'pending') : uniqueBy(scopedRequests, (item) => item.id)
       const missing = requests.filter((item) => !mergedMembers.some((member) => member.id === item.memberId))
       const hydratedPendingMembers = await Promise.all(missing.map((item) => operationsApi.getMember(item.memberId)))
+      if (request !== sequence.current) return
+      setHasNext(!query && memberLists.some((items) => items.length === 50))
       setMembers(mergedMembers)
       setPendingMembers(hydratedPendingMembers)
       setUnits(nextUnits)
       setChurches(nextUnits.filter((unit) => unit.kind === 'church'))
       setChurchMemberships(uniqueBy([...nextMemberships, ...requests], (item) => item.id))
-    } catch { setError(true) } finally { setLoading(false) }
+    } catch {
+      if (request === sequence.current) setError(true)
+    } finally {
+      if (request === sequence.current) setLoading(false)
+    }
   }, [approvalChurches, globalRead, memberSortDirection, memberSortKey, operationsApi, scoped, searchParams, page])
 
   useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    if (!error && !decisionError) return
+    const frame = requestAnimationFrame(() => feedback.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [error, decisionError])
 
   const churchNames = useMemo(() => new Map(churches.map((unit) => [unit.id, unit.name])), [churches])
   const currentByMember = useMemo(() => new Map(churchMemberships.filter((item) => item.status === 'active' || item.status === 'pending').map((item) => [item.memberId, item])), [churchMemberships])
@@ -84,24 +105,56 @@ export function MembershipListPage() {
   const memberNames = useMemo(() => new Map(memberDirectory.map((item) => [item.id, item.account?.displayName || item.account?.email || labels.unknownMember])), [labels.unknownMember, memberDirectory])
   const memberEmails = useMemo(() => new Map(memberDirectory.map((item) => [item.id, item.account?.email ?? ''])), [memberDirectory])
   const sortedPending = pendingSort ? sortTableRows(pending, (item) => pendingSort.key === 'member' ? memberNames.get(item.memberId) : pendingSort.key === 'email' ? memberEmails.get(item.memberId) : pendingSort.key === 'church' ? churchNames.get(item.churchOrgUnitId) : item.status, pendingSort.direction, locale) : pending
+  const columns = (['displayName', 'email', 'church', 'status'] as const).map(key => ({
+    key, label: key === 'displayName' ? labels.member : key === 'email' ? 'Email' : labels[key],
+  }))
   function changeMemberSort(key: 'displayName' | 'email' | 'church' | 'status') {
     const next = nextSort(memberSortKey ? { key: memberSortKey, direction: memberSortDirection } : null, key)
+    applySort(next)
+  }
+
+  function applySort(next: {key: typeof columns[number]['key']; direction: SortDirection}) {
     const params = new URLSearchParams(searchParams)
     params.set('sort', next.key); params.set('direction', next.direction)
     setSearchParams(params, { replace: true }); setPage(1)
   }
 
   async function decide(item: ChurchMembership, action: 'approve' | 'reject' | 'cancel') {
-    try { await operationsApi.transitionChurchMembership(item.id, item.version, action); await load() }
-    catch { setError(true) }
+    if (submitting.current || loading || error || decisionError) return
+    const request = sequence.current
+    submitting.current = true
+    setDeciding(true)
+    try {
+      await operationsApi.transitionChurchMembership(item.id, item.version, action)
+      if (request === sequence.current) await load()
+    } catch {
+      if (request === sequence.current) setDecisionError(true)
+    } finally {
+      submitting.current = false
+      setDeciding(false)
+    }
   }
 
   const canApprove = (item: ChurchMembership) => globalManage || approvalChurches.has(item.churchOrgUnitId)
   const canCancel = (item: ChurchMembership) => item.requestedBy === profile?.id && Boolean(item.requestedOrgUnitId) && canManageRoster(scoped, item.requestedOrgUnitId ?? '', units)
 
+  const blocked = deciding || loading || error || decisionError
+  function actionDialog(item: ChurchMembership, action: 'approve' | 'reject') {
+    const variant = action === 'approve' ? 'primary' : 'danger'
+    const Icon = action === 'approve' ? Check : X
+    return <AlertDialog
+      key={item.version + action}
+      trigger={<Button size="sm" variant={variant} isDisabled={blocked}><Icon size={15} aria-hidden="true" />{labels[action]}</Button>}
+      title={labels[action]}
+      description={`${memberNames.get(item.memberId) ?? labels.unknownMember} · ${churchNames.get(item.churchOrgUnitId) ?? labels.unknownChurch}`}
+      confirmLabel={labels[action]} cancelLabel={strings.back} confirmVariant={variant}
+      onConfirm={() => decide(item, action)}
+    />
+  }
+
   return (
     <AdminListPageLayout
-      className="membership-list-page"
+      className={pending.length ? 'membership-list-page has-requests' : 'membership-list-page'}
       title={labels.title}
       headerActions={(
         <>
@@ -109,16 +162,20 @@ export function MembershipListPage() {
           {canCreate ? <Link aria-label={labels.create} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/memberships/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.create}</span></Link> : null}
         </>
       )}
-      notices={error || pending.length ? (
+      notices={(
         <>
-          {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
-          {pending.length ? <section className="operations-editor-card"><h2>{labels.pendingTitle}</h2><DataTableFrame><table className="data-table"><thead><tr>{(['member', 'email', 'church', 'status'] as const).map((key) => <SortableColumnHeader key={key} direction={pendingSort?.key === key ? pendingSort.direction : undefined} onSort={() => setPendingSort((current) => nextSort(current, key))}>{key === 'email' ? 'Email' : labels[key]}</SortableColumnHeader>)}<th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>{sortedPending.map((item) => <tr key={item.id}><td>{memberNames.get(item.memberId) ?? labels.unknownMember}</td><td>{memberEmails.get(item.memberId) ?? ''}</td><td>{churchNames.get(item.churchOrgUnitId) ?? labels.unknownChurch}</td><td><StatusBadge tone="warning">{labels.pending}</StatusBadge></td><td className="data-table-actions">{canApprove(item) ? <><AlertDialog trigger={<Button size="sm"><Check size={15} aria-hidden="true" />{labels.approve}</Button>} title={labels.approve} description={memberNames.get(item.memberId) ?? labels.unknownMember} confirmLabel={labels.approve} cancelLabel={labels.reject} onConfirm={() => decide(item, 'approve')} /><AlertDialog trigger={<Button size="sm" variant="danger"><X size={15} aria-hidden="true" />{labels.reject}</Button>} title={labels.reject} description={memberNames.get(item.memberId) ?? labels.unknownMember} confirmLabel={labels.reject} cancelLabel={labels.approve} confirmVariant="danger" onConfirm={() => decide(item, 'reject')} /></> : canCancel(item) ? <Button size="sm" variant="danger" onPress={() => void decide(item, 'cancel')}>{labels.cancel}</Button> : null}</td></tr>)}</tbody></table></DataTableFrame></section> : null}
+          {error || decisionError ? <div ref={feedback} tabIndex={-1} className="error-notice" role="alert"><span>{decisionError ? strings.decisionError : labels.loadError}</span><Button size="sm" variant="outline" onPress={() => void load()}>{labels.retry}</Button></div> : null}
+          {pending.length ? <details open className="operations-editor-card"><summary>{labels.pendingTitle} · {strings.page} {pending.length}{searchQuery ? ` · ${strings.unfiltered}` : null}</summary><DataTableFrame><table className="data-table"><thead><tr>{(['member', 'email', 'church', 'status'] as const).map((key) => <SortableColumnHeader key={key} direction={pendingSort?.key === key ? pendingSort.direction : undefined} onSort={() => setPendingSort((current) => nextSort(current, key))}>{key === 'email' ? 'Email' : labels[key]}</SortableColumnHeader>)}<th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>{sortedPending.map((item) => <tr key={item.id}><td>{memberNames.get(item.memberId) ?? labels.unknownMember}</td><td>{memberEmails.get(item.memberId) ?? ''}</td><td>{churchNames.get(item.churchOrgUnitId) ?? labels.unknownChurch}</td><td><StatusBadge tone="warning">{labels.pending}</StatusBadge></td><td className="data-table-actions">{canApprove(item) ? <>
+            {actionDialog(item, 'approve')}
+            {actionDialog(item, 'reject')}
+          </> : canCancel(item) ? <Button size="sm" variant="danger" isDisabled={blocked} onPress={() => void decide(item, 'cancel')}>{labels.cancel}</Button> : null}</td></tr>)}</tbody></table></DataTableFrame></details> : null}
+          <NarrowTableSort columns={columns} current={memberSortKey ? { key: memberSortKey, direction: memberSortDirection } : null} onChange={applySort} />
         </>
-      ) : null}
+      )}
     >
-      <DataTableFrame className="cms-list-frame" footer={searchQuery ? <div className="table-static-footer">{members.length} {labels.count}</div> : <PaginationBar countLabel={`${members.length} ${labels.count}`} page={page} totalPages={page + Number(hasNext)} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}>
-        <table className="data-table membership-table" aria-busy={loading}><thead><tr>{(['displayName', 'email', 'church', 'status'] as const).map((key) => <SortableColumnHeader key={key} direction={memberSortKey === key ? memberSortDirection : undefined} onSort={() => changeMemberSort(key)}>{key === 'displayName' ? labels.member : key === 'email' ? 'Email' : labels[key]}</SortableColumnHeader>)}<th data-sort-excluded="detail">{labels.latestUpdate}</th><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
-          {!loading && !error && members.length === 0 ? <tr><td className="empty-table-cell" colSpan={6}>{labels.empty}</td></tr> : null}
+      <DataTableFrame className="cms-list-frame" footer={searchQuery ? <div className="table-static-footer">{strings.page} · {members.length} {labels.count}</div> : <PaginationBar countLabel={`${members.length} ${labels.count}`} page={page} totalPages={page + Number(hasNext)} onPageChange={setPage} labels={{ previous: labels.previous, next: labels.next }} />}>
+        <table className="data-table membership-table" aria-busy={loading}><thead><tr>{columns.map(({key, label}) => <SortableColumnHeader key={key} direction={memberSortKey === key ? memberSortDirection : undefined} onSort={() => changeMemberSort(key)}>{label}</SortableColumnHeader>)}<th data-sort-excluded="detail">{labels.latestUpdate}</th><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>
+          {!loading && !error && members.length === 0 ? <tr><td className="empty-table-cell" colSpan={6}>{searchQuery ? <NoFilterMatches filters={['q']} /> : labels.empty}</td></tr> : null}
           {members.map((member) => { const membership = currentByMember.get(member.id); const churchStatus = member.churchStatus ?? membership?.status; const churchName = member.churchName ?? (membership ? churchNames.get(membership.churchOrgUnitId) ?? labels.unknownChurch : labels.noChurch); const memberName = member.account?.displayName || member.account?.email || labels.unknownMember; return <tr key={member.id}><td data-column-kind="primary"><strong>{memberName}</strong></td><td>{member.account?.email ?? ''}</td><td>{churchName}</td><td><StatusBadge tone={churchStatus === 'active' ? 'success' : churchStatus === 'pending' ? 'warning' : 'neutral'}>{churchStatus ? labels[churchStatus] : labels.noChurch}</StatusBadge></td><td>{member.updatedAt ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(member.updatedAt)) : '—'}</td><td className="data-table-actions"><Link aria-label={`${labels.edit} ${member.account?.email ?? memberName}`} className="table-icon-action" to={`/memberships/${member.id}`}><Pencil size={16} aria-hidden="true" /></Link></td></tr> })}
         </tbody></table>
       </DataTableFrame>

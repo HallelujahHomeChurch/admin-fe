@@ -83,7 +83,7 @@ it('renders the independent history page with requested and identified issues', 
   render(view())
 
   expect(await screen.findByRole('heading', {name: '週報查核'})).toBeVisible()
-  expect(screen.getByRole('button', {name: '返回'})).toBeVisible()
+  expect(screen.getByRole('button', {name: '返回教會網站'})).toBeVisible()
   expect(screen.getByRole('button', {name: '上傳'})).toBeVisible()
   expect(await screen.findByText('#1738 · 2026-08-24')).toBeVisible()
   expect(screen.getByText('#1737 · 2026-08-17')).toBeVisible()
@@ -230,4 +230,14 @@ it('does not load or render the workspace without investigate access', () => {
   render(view())
   expect(list).not.toHaveBeenCalled()
   expect(screen.queryByRole('heading', {name: '週報查核'})).not.toBeInTheDocument()
+})
+
+it('offers a retry for issue lookup failures instead of silently showing no results', async () => {
+  listBulletins.mockRejectedValueOnce({status:403})
+  render(view())
+  await userEvent.click(screen.getByRole('button', {name:'上傳'}))
+  expect(await screen.findByRole('alert')).toHaveTextContent('無法讀取週報期數。')
+  await userEvent.click(screen.getByRole('button', {name:'重試'}))
+  await waitFor(() => expect(listBulletins).toHaveBeenCalledTimes(2))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })

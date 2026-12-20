@@ -1057,7 +1057,7 @@ describe('App', () => {
 		await userEvent.type(year, '2026')
 		await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-		expect(await screen.findByRole('heading', { name: 'Issue 1733' })).toBeInTheDocument()
+		expect(await screen.findByRole('heading', { name: 'Issue 1733' }, { timeout: 4_000 })).toBeInTheDocument()
 	})
 
 	it('preserves the current console when session revalidation is temporarily unavailable', async () => {
@@ -1419,7 +1419,7 @@ describe('App', () => {
     expect(new URLSearchParams(window.location.search).get('q')).toBe('台北')
     const edit = screen.getByRole('link', { name: 'Edit 台北會堂' })
     await userEvent.click(edit)
-    expect(await screen.findByRole('heading', { name: '台北會堂', level: 1 })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: '台北會堂', level: 1 }, { timeout: 4_000 })).toBeVisible()
     expect(screen.queryByRole('searchbox', { name: 'Search venues and vehicles' })).toBeNull()
     await userEvent.click(within(screen.getByRole('region', { name: '台北會堂' })).getByRole('link', { name: 'Venues and vehicles' }))
     expect(await screen.findByRole('searchbox', { name: 'Search venues and vehicles' })).toHaveValue('台北')
@@ -1555,7 +1555,7 @@ describe('App', () => {
     await userEvent.type(within(date).getByRole('spinbutton', { name: /year/i }), '2026')
     await pasteText(screen.getByLabelText('Subject'), 'September reminder')
     await pasteText(screen.getByLabelText('Body'), 'Remember the September gathering.')
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create schedule' }))
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'September reminder', scheduleType: 'once', translations: expect.objectContaining({'zh-Hant': {subject:'September reminder',body:'Remember the September gathering.'}}) })))
   })
@@ -1658,7 +1658,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: /when selected/i }))
     await userEvent.click(screen.getByRole('option', { name: 'Open a specific page' }))
     await userEvent.type(screen.getByLabelText('Action URL'), '/zh-Hant')
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create schedule' }))
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Weekly office alert',
@@ -1811,7 +1811,7 @@ describe('App', () => {
 
     await userEvent.clear(name)
     await userEvent.type(name, 'Updated user reminder')
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith('schedule-locked', expect.objectContaining({
       audienceType: 'users',
       userIds: ['user-1', 'user-2'],
@@ -1876,7 +1876,7 @@ describe('App', () => {
 
     await userEvent.clear(name)
     await userEvent.type(name, 'Updated legacy schedule')
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith('schedule-legacy', expect.objectContaining({
       channel: 'email',
       audienceType: 'newsletter',

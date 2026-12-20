@@ -151,6 +151,20 @@ it('positions overlapping week events, extends the hours for overnight use, and 
   expect(api.listResourceSchedule).toHaveBeenCalledTimes(2)
 })
 
+it('focuses a short occupied slot only in week view without disclosing a hidden source', async () => {
+  api.listResourceSchedule.mockResolvedValue({items:[{...meeting, endsAt:'2028-02-02T00:45:00Z'}]})
+  renderSchedule()
+  expect((await screen.findByText('Occupied')).closest('.booking-schedule-event')).not.toHaveAttribute('tabindex')
+  await userEvent.click(screen.getByRole('button',{name:'Week'}))
+  const slot = await screen.findByRole('group',{name:'08:30 – 08:45 · Occupied'})
+  expect(slot).toHaveAttribute('tabindex','0')
+  slot.focus()
+  expect(slot).toHaveFocus()
+  expect(within(slot).queryByRole('link')).toBeNull()
+  expect(api.listMeetings).not.toHaveBeenCalled()
+  expect(slot.outerHTML).not.toContain('meeting/1')
+})
+
 it('falls back from a selected week grid to the selected day when the viewport narrows', async () => {
   const media = new EventTarget()
   vi.stubGlobal('matchMedia', (query: string) => query === '(width < 700px)' ? media : {matches: false})

@@ -1,3 +1,4 @@
+import { WorkspaceReturn } from './NotFoundPage'
 import {Button, Input, Label, TextField} from '@hallelujahhomechurch/ui'
 import {ArrowLeft, Search} from 'lucide-react'
 import {useEffect, useRef, useState} from 'react'
@@ -59,7 +60,7 @@ function ScopedRecordingWatermarkLookup() {
   }
   if (!canLookup) return <p role="alert">{copy.denied}</p>
   return <section className="page-stack">
-    <header className="editor-page-header"><Button variant="ghost" onPress={() => navigate('/content/recordings')}><ArrowLeft size={17} aria-hidden="true"/>{copy.back}</Button><div className="editor-title-group"><h1>{copy.title}</h1></div></header>
+    <header className="editor-page-header">{hasPermission(profile, 'cms:recordings:read') ? <Button variant="ghost" onPress={() => navigate('/content/recordings')}><ArrowLeft size={17} aria-hidden="true"/>{copy.back}</Button> : <WorkspaceReturn exclude="/content/recordings/investigations" />}<div className="editor-title-group"><h1>{copy.title}</h1></div></header>
     <form className="bulletin-editor-section" onSubmit={event => {event.preventDefault();void submit()}}>
       <p>{copy.intro}</p>
       <TextField value={recordingId} onChange={value => change(setRecordingId,value)} isRequired><Label>{copy.recording}</Label><Input autoComplete="off" maxLength={36} aria-describedby="recording-id-hint"/></TextField>

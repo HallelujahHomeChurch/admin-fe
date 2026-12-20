@@ -10,13 +10,13 @@ export const maintenanceLabels = {
     frequency: '重複方式', once: '單次', weekly: '每週', zone: '台北時間（Asia/Taipei）',
     hint: '填寫第一次的起訖時間，之後每週同時段不開放借用，直到取消。',
     firstStart: '第一次開始', firstEnd: '第一次結束', from: '首次日期',
-    cancelSeries: '取消系列', cancelled: '已取消',
+    cancelSeries: '解除整個每週禁借規則', cancelled: '已取消',
   },
   'zh-Hans': {
     frequency: '重复方式', once: '单次', weekly: '每周', zone: '台北时间（Asia/Taipei）',
     hint: '填写第一次的起止时间，之后每周同时段不开放借用，直到取消。',
     firstStart: '第一次开始', firstEnd: '第一次结束', from: '首次日期',
-    cancelSeries: '取消系列', cancelled: '已取消',
+    cancelSeries: '解除整个每周禁借规则', cancelled: '已取消',
   },
   en: {
     frequency: 'Frequency', once: 'One time', weekly: 'Weekly', zone: 'Taipei time (Asia/Taipei)',

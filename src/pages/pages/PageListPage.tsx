@@ -1,4 +1,4 @@
-import { DataTableFrame, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
+import { Button, DataTableFrame, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -15,18 +15,22 @@ export function PageListPage() {
   const { locale, messages } = useLocale()
   const [items, setItems] = useState<ContentItem[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
   const [loading, setLoading] = useState(true)
   const [sort, setSort] = useState<{ key: 'title' | 'status'; direction: SortDirection } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
+    setLoading(true)
+    setError(null)
     void cmsApi.listContent('pages', { page: 1, pageSize: 20, signal: controller.signal }).then((response) => {
+      if (controller.signal.aborted) return
       setItems(pageOrder.flatMap((key) => response.data.filter((item) => item.pageKey === key)))
     }).catch(() => { if (!controller.signal.aborted) setError(messages.loadContentError.replace('{module}', messages.pages)) }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [cmsApi, messages.loadContentError, messages.pages])
+  }, [reload, cmsApi, messages.loadContentError, messages.pages])
   const titleFor = (item: ContentItem) => item.pageKey ? { home: messages.fixedPageHome, about: messages.fixedPageAbout, 'privacy-policy': messages.fixedPagePrivacy, 'terms-of-use': messages.fixedPageTerms }[item.pageKey] : messages.untitled
   const visibleItems = sort ? sortTableRows(items, (item) => sort.key === 'title' ? titleFor(item) : item.status, sort.direction, locale) : items
 
@@ -40,12 +44,13 @@ export function PageListPage() {
           <Link className="hhc-button hhc-button--secondary hhc-button--sm" to="/content/legal/verified-member">{messages.fixedPagePrivacy} / {messages.fixedPageTerms} — verified-member</Link>
         </div>
       )}
-      notices={error ? <div className="error-notice" role="alert">{error}</div> : null}
+      notices={error ? <div className="error-notice" role="alert">{error}<Button variant="ghost" onPress={() => setReload(value => value + 1)}>{messages.retry}</Button></div> : null}
     >
       <DataTableFrame className="cms-list-frame">
         <table className="data-table" aria-busy={loading}>
           <thead><tr><SortableColumnHeader direction={sort?.key === 'title' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'title'))}>{messages.title}</SortableColumnHeader><SortableColumnHeader direction={sort?.key === 'status' ? sort.direction : undefined} onSort={() => setSort((current) => nextSort(current, 'status'))}>{messages.status}</SortableColumnHeader><th data-sort-excluded="action">{messages.edit}</th></tr></thead>
           <tbody>
+            {!loading && !error && !visibleItems.length ? <tr><td colSpan={3} className="empty-table-cell">{messages.noContent}</td></tr> : null}
             {visibleItems.map((item) => {
               const title = titleFor(item)
               return <tr key={item.id}><td data-column-kind="primary">{title}</td><td><StatusBadge tone={item.isPublished ? 'success' : isPublicationPending(item.status) ? 'warning' : 'neutral'}>{publicationLabel(item, messages)}</StatusBadge></td><td><Link aria-label={`${messages.edit} ${title}`} className="table-row-action" to={`/content/pages/${item.id}`}>{messages.edit}</Link></td></tr>

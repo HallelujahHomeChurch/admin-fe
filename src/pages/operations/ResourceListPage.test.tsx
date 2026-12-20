@@ -344,6 +344,13 @@ it('keeps separate weekly rules for a resource, shows Taipei weekdays across mid
   const first = await operationsApi.createResourceMaintenanceBlock.mock.results[0].value
   operationsApi.cancelResourceMaintenanceBlock.mockResolvedValueOnce({...first, status: 'cancelled', version: 2})
   await user.click(overnight)
+  const confirm = await screen.findByRole('alertdialog')
+  expect(confirm).toHaveTextContent(/Sanctuary.*Overnight.*Saturday.*23:30.*Sunday.*01:00.*Asia\/Taipei/)
+  await user.click(within(confirm).getByRole('button',{name:/back/i}))
+  expect(operationsApi.cancelResourceMaintenanceBlock).not.toHaveBeenCalled()
+  await user.click(overnight)
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Cancel weekly series'}))
+  expect(operationsApi.cancelResourceMaintenanceBlock).toHaveBeenCalledTimes(1)
   expect(operationsApi.cancelResourceMaintenanceBlock).toHaveBeenCalledWith(first.id, 1)
   expect(screen.queryByText('Overnight')).toBeNull()
   expect(screen.getByRole('button', { name: 'Cancel weekly series Afternoon' })).toBeInTheDocument()

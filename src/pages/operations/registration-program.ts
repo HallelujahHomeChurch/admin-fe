@@ -14,23 +14,29 @@ export const question = (): Question => ({ ID: crypto.randomUUID(), Label: '', K
 export const page = (): Page => ({ ID: crypto.randomUUID(), Title: '', Questions: [question()] })
 
 export function formIssue(pages: Page[]) {
+  return formProblem(pages)?.message
+}
+
+export function formProblem(pages: Page[]): { message: string; position?: string; target?: Page | Question } | undefined {
   const seen = new Map<string, Question>()
-  for (const p of pages) {
-    if (!p.Title.trim() || !p.Questions.length) return '請填寫每頁標題並加入題目。'
-    for (const q of p.Questions) {
-      if (!q.Label.trim()) return '請填寫題目。'
+  for (const [pageIndex, p] of pages.entries()) {
+    const position = `第 ${pageIndex + 1} 頁`
+    if (!p.Title.trim() || !p.Questions.length) return {message: '請填寫每頁標題並加入題目。', position, target: p}
+    for (const [questionIndex, q] of p.Questions.entries()) {
+      const problem = (message: string) => ({message, target: q, position: `${position}第 ${questionIndex + 1} 題`})
+      if (!q.Label.trim()) return problem('請填寫題目。')
       const options = (q.Options ?? []).map(o => o.Label.trim())
       if (choice(q.Kind) && (!options.length || options.includes('') || new Set(options).size !== options.length))
-        return '選項不可空白或重複。'
+        return problem('選項不可空白或重複。')
       for (const c of q.When ?? []) {
         const parent = seen.get(c.Parent)
         if (!parent?.Options?.some(o => o.ID === c.Option) || (parent.Individual && !q.Individual))
-          return '「' + q.Label + '」的顯示條件不完整，請核對前題、選項與逐人設定。'
+          return problem('「' + q.Label + '」的顯示條件不完整，請核對前題、選項與逐人設定。')
       }
       seen.set(q.ID, q)
     }
   }
-  if (seen.size > 500 || pages.length > 100) return '表單最多 100 頁、500 題。'
+  if (seen.size > 500 || pages.length > 100) return { message: '表單最多 100 頁、500 題。' }
 }
 
 export const layouts = { heading: '標題', paragraph: '說明', schedule: '日程', location: '地點' }

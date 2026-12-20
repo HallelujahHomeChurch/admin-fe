@@ -1,3 +1,4 @@
+import '../styles/directory-tables.css'
 import { AlertDialog, Button, DataTableFrame, Dialog, Form, Input, Label, PaginationBar, StatusBadge, TextField } from '@hallelujahhomechurch/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -49,13 +50,13 @@ export function ServicePrincipalsPage() {
     finally { setBusy(false) }
   }
   if (!canRead) return <p role="alert">{t.noAccess}</p>
-  return <section className="page-stack cms-list-page">
+  return <section className="page-stack cms-list-page service-directory">
     <header className="page-header"><div><h1>{t.title}</h1></div>{canWrite ? <Button onPress={() => { setName(''); setGrants([]); setOpen(true) }}>{t.create}</Button> : null}</header>
     {error && !open ? <div className="error-notice" role="alert">{t.error}<Button onPress={() => setReload(value => value + 1)}>{t.retry}</Button></div> : null}
     <DataTableFrame className="cms-list-frame" footer={<PaginationBar countLabel="" page={page} totalPages={page + (data?.has_more ? 1 : 0)} onPageChange={setPage} labels={{ previous: t.previous, next: t.next }} />}>
       <table className="data-table" aria-busy={!data && !error}><thead><tr><th data-sort-excluded="configuration-matrix">{t.name}</th><th data-sort-excluded="configuration-matrix">{t.status}</th><th data-sort-excluded="configuration-matrix">{t.permissions}</th><th data-sort-excluded="action">{t.edit}</th></tr></thead><tbody>
         {data?.principals.map(item => <tr key={item.id}><td data-column-kind="primary"><strong>{item.name}</strong></td><td><StatusBadge tone={item.active ? 'success' : 'warning'}>{item.active ? t.active : t.inactive}</StatusBadge></td><td>{item.permissions.map(code => [t.read, t.write, t.publish][permissions.indexOf(code)]).join(' · ') || '—'}</td><td><Link to={`/service-principals/${encodeURIComponent(item.id)}`} aria-label={`${t.edit} ${item.name}`}>{t.edit}</Link></td></tr>)}
-        {!data?.principals.length ? <tr><td colSpan={4}>{data ? t.empty : error ? t.error : t.loading}</td></tr> : null}
+        {!data?.principals.length && !error ? <tr><td colSpan={4}>{data ? t.empty : t.loading}</td></tr> : null}
       </tbody></table>
     </DataTableFrame>
     <Dialog isOpen={open} onOpenChange={value => { if (!value) closeCreation() }} title={t.create} closeLabel={t.cancel}>

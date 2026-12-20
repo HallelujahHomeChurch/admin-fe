@@ -1,8 +1,9 @@
+import './office-sort.css'
 import '../../features/registration/registration.css'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
 import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sort'
 import { Button, DataTableFrame, PaginationBar, SortableColumnHeader } from '@hallelujahhomechurch/ui'
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
 import { useAuth } from '../../auth/auth-context'
 import { registrationId } from './registration-receipts'
@@ -54,7 +55,11 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
   const [batch,setBatch]=useState('')
   const [recipient,setRecipient]=useState('')
   const [selected, select] = useState<{code:string; label:string; target:Target; result?:CheckResult}>()
-  const [entry, open] = useState<string>()
+  const [entry, open] = useState<{id:string;code:string}>()
+  const passportRegion = useRef<HTMLDivElement>(null)
+  const assignment = useRef<HTMLFieldSetElement>(null)
+  const listHeading = useRef<HTMLHeadingElement>(null)
+  const returnTo = useRef<string | null>(null)
   const [task, setTask] = useState<Filter>('全部')
   const [table, show] = useState<Table>()
   const [sort, setSort] = useState<{ key: string; direction: SortDirection } | null>(null)
@@ -79,12 +84,31 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
       apply()
     })
   }
+  useLayoutEffect(() => {
+    if (document.hidden || !table) return
+    if (selected?.code) passportRegion.current?.focus()
+    else if (booking) assignment.current?.focus()
+    else if (returnTo.current !== null) {
+      const target = (returnTo.current && document.getElementById(returnTo.current)) || listHeading.current
+      returnTo.current = null
+      target?.focus()
+    }
+  }, [entry, booking, selected?.code, table])
+  function resetTarget() {
+    returnTo.current = null
+    setBooking(undefined)
+    setBatch('')
+    setRecipient('')
+    open(undefined)
+    select(undefined)
+  }
   function clear() {
+    resetTarget()
     access.cancel()
     typeQuery(''); expand(undefined)
     current.current?.abort()
     current.current = null
-    setBooking(undefined);setBatch('');setRecipient('');open(undefined); setTask('全部'); select(undefined); working(false); setSort(null); show(undefined); filter(''); go(1); tell('')
+    setTask('全部'); working(false); setSort(null); show(undefined); filter(''); go(1); tell('')
   }
   const discard = useEffectEvent(() => clear())
   useEffect(() => {
@@ -111,7 +135,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
     if (!issuer || disabled || current.current || !grants.logistics || !api.officeView ||
         (action === 'tickets' && !grants.documents) || document.hidden) return
     if(action!=='download' && !preserve) clear()
-    if(preserve){access.cancel();open(undefined);show(undefined);expand(undefined);typeQuery(search ?? '');filter(search ?? '')}
+    if(preserve){access.cancel();resetTarget();show(undefined);expand(undefined);typeQuery(search ?? '');filter(search ?? '')}
     tell(''); working(true)
     const controller = new AbortController()
     current.current = controller
@@ -146,7 +170,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
       if(action==='missing' && resumePage.current) go(resumePage.current)
       resumePage.current=undefined
       show(result)
-      if (command){setBooking(undefined);setBatch('');setRecipient('');tell('已更新這位參加者的訂票紀錄，未傳送通知。')}
+      if (command) tell('已更新這位參加者的訂票紀錄，未傳送通知。')
       else if (preserve) tell('已更新原單。')
     } catch(error) {
       if (!signal.aborted) {clear(); tell(failure(error,command?'未能確認訂票狀態，請核對此人的最新版本與批次，避免重複交辦。':preserve?'已處理原單，名冊更新失敗，請重新查詢。':'無法確認資料或權限，請重新查詢。'))}
@@ -198,8 +222,8 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
             const code=next[0]
             const index=matches.filter(r=>r[0]!==person.code).findIndex(r=>r[0]===code)
             go(Math.floor(index/size)+1)
-            requestAnimationFrame(()=>document.getElementById('office-review-'+code)?.focus())
-          }
+            returnTo.current = 'office-review-'+code
+          } else returnTo.current = ''
         }
         tell('已核對這份護照。')
       } else {
@@ -242,9 +266,12 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
   const columnCount = columns.length + Number(hasExtras)
   return <><AdminSectionCard title="正式報名表格" description="名單最多顯示五分鐘。切換分頁會隱藏資料，回來時會重新確認權限。">
     <div className="registration-office sentry-block" data-sentry-block="">
-      {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry} close={()=>reveal(()=>open(undefined))}
+      {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} close={()=>reveal(()=>{
+        returnTo.current = 'office-original-'+entry.code
+        open(undefined)
+      })}
         failed={message=>{clear();tell(message)}} done={()=>{onDecided();void run('roster',true)}}/> : <>
-      {selected && <div className="grid gap-2" role="region" aria-label="核對本場護照">
+      {selected && <div ref={passportRegion} tabIndex={-1} className="grid gap-2" role="region" aria-label="核對本場護照">
         <h3>核對本場護照 · {selected.label}</h3>
         {doc ? <>
           <p>{doc.Name} · {doc.Birthday} · {doc.Gender}</p>
@@ -257,7 +284,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
       <div className="toolbar-actions">
         {selected ? <>
           {doc && <Button isDisabled={disabled} onPress={()=>inspect(selected)}>確認核對無誤</Button>}
-          <Button isDisabled={busy && !!doc} onPress={()=>{current.current?.abort();current.current=null;working(false);reveal(()=>select(undefined))}}>返回名冊</Button>
+          <Button isDisabled={busy && !!doc} onPress={()=>{current.current?.abort();current.current=null;working(false);reveal(()=>{returnTo.current='office-review-'+selected.code; select(undefined)})}}>返回名冊</Button>
         </> : <>
         {(['roster', 'tickets', 'missing'] as const).map(view => (view !== 'tickets' || grants.documents) &&
           <Button key={view} variant={table?.view === view ? 'primary' : 'secondary'} isDisabled={disabled} onPress={() => run(view)}>{view==='missing' && table?.view!=='tickets' && table?'補件與核對':labels[view]}</Button>)}
@@ -266,7 +293,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
       </div>
       {(busy || notice) && <p role="status">{busy ? '核對中…' : notice}</p>}
       {table && !selected && <>
-        {booking&&table.batchId&&<fieldset disabled={busy}>
+        {booking&&table.batchId&&<fieldset ref={assignment} tabIndex={-1} disabled={busy}>
           <legend>{booking.name} · {booking.code} · {booking.state}</legend>
           {booking.state==='可訂票'?<>
             <label className="operations-field">交辦對象<input maxLength={80} autoComplete="off" value={recipient} onChange={e=>setRecipient(e.target.value)}/></label>
@@ -276,9 +303,9 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
             <Button isDisabled={busy||booking.state!=='已交辦'} onPress={()=>run('tickets',true,{code:booking.code,action:'issued',batchId:table.batchId!})}>確認已出票</Button>
             <Button isDisabled={busy} variant="secondary" onPress={()=>run(table.view==='roster'?'roster':'tickets',true,{code:booking.code,action:'close',batchId:table.batchId!})}>已確認未購票，結案</Button>
           </>}
-          <Button variant="secondary" onPress={()=>{setBooking(undefined);setRecipient('');setBatch('')}}>取消</Button>
+          <Button variant="secondary" onPress={()=>{returnTo.current='office-assign-'+booking.code;setBooking(undefined);setRecipient('');setBatch('')}}>取消</Button>
         </fieldset>}
-        <h3>{labels[table.view]} · {table.rows.length} 筆</h3>
+        <h3 tabIndex={-1} ref={listHeading}>{labels[table.view]} · {table.rows.length} 筆</h3>
         {!!visibleFilters.length && <div className="toolbar-actions">{visibleFilters.map(option=>
           <Button key={option} variant={task===option?'primary':'secondary'} isDisabled={disabled}
             onPress={()=>reveal(()=>{setTask(option);go(1)})}>{option} {table.rows.filter(row=>matchesFilter(table,row,option)).length}</Button>)}</div>}
@@ -292,6 +319,19 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
           expand(undefined)
           access.verify(() => { filter(value); go(1) }, 250)
         }} /></label>
+        <label className="operations-field office-sort">本表排序
+          <select disabled={disabled} value={sort ? sort.key + ':' + sort.direction : ''} onChange={event => {
+            const [key, direction] = event.currentTarget.value.split(':')
+            if (!columns.some(column => column.key === key) || (direction !== 'asc' && direction !== 'desc')) return
+            reveal(() => { setSort({ key, direction }); go(1) })
+          }}>
+            <option value="" disabled>選擇欄位及方向</option>
+            {columns.map(({key, label}) => <Fragment key={key}>
+              <option value={key + ':asc'}>{label} · 升冪</option>
+              <option value={key + ':desc'}>{label} · 降冪</option>
+            </Fragment>)}
+          </select>
+        </label>
         <DataTableFrame className="cms-list-frame" footer={<PaginationBar page={currentPage} totalPages={Math.max(1, Math.ceil(matches.length / size))}
           countLabel={matches.length + ' 筆'} labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={next=>reveal(()=>go(next))} />}>
           <table className="data-table" data-view={table.view} aria-label={labels[table.view]}>
@@ -307,10 +347,10 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
               const toggle = (next: 'needs' | 'details') => panel === next ? expand(undefined) : reveal(() => expand({code, panel: next}))
               const actions = hasExtras && <td className="office-action">
                   {table.view==='tickets'&&registrationId(table.batchId)&& (row[12]==='可訂票'||row[12].startsWith('已交辦'))&&
-                    <Button isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[12]}))}>{row[12]==='可訂票'?'交辦':'處理交辦'}</Button>}
+                    <Button id={'office-assign-'+code} isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[12]}))}>{row[12]==='可訂票'?'交辦':'處理交辦'}</Button>}
                   {table.view==='roster' && binding.authorityId && registrationId(table.batchId) && row[4]==='已交辦，需追蹤' &&
-                    <Button isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[4]}))}>處理交辦</Button>}
-                  {stay && <Button variant="secondary" isDisabled={disabled} onPress={()=>reveal(()=>open(stay.entryId))}>查看原單</Button>}
+                    <Button id={'office-assign-'+code} isDisabled={disabled||!!booking} onPress={()=>reveal(()=>setBooking({name,code,state:row[4]}))}>處理交辦</Button>}
+                  {stay && <Button id={'office-original-'+code} variant="secondary" isDisabled={disabled || !!booking} onPress={()=>reveal(()=>open({id:stay.entryId,code}))}>查看原單</Button>}
                   {roster && <Button variant="ghost" isDisabled={disabled} aria-expanded={panel==='details'}
                     onPress={()=>toggle('details')}>詳細資料</Button>}
                   {allowReview && (target ? <Button id={'office-review-'+code} isDisabled={disabled} onPress={()=>inspect({target,code,label:code+' · '+name})}>核對護照</Button>

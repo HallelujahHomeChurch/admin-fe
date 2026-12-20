@@ -29,9 +29,9 @@ export function isMediaWorkspacePath(pathname: string): boolean {
 export function mobileEditorTitleKey(pathname: string): MobileEditorTitleKey | null {
   if (pathname === '/secure') return 'secureTransfer'
   if (pathname === '/operations/registrations') return 'registrations'
-  if (pathname === '/campaigns/new') return 'createNewsletter'
+  if (pathname === '/campaigns/new') return 'newsletters'
   if (/^\/campaigns\/[^/]+$/.test(pathname)) return 'newsletters'
-  if (pathname === '/campaign-schedules/new') return 'createSchedule'
+  if (pathname === '/campaign-schedules/new') return 'schedules'
   if (/^\/campaign-schedules\/[^/]+$/.test(pathname)) return 'schedules'
   if (/^\/content\/news\/[^/]+$/.test(pathname)) return 'latestNews'
   if (pathname === '/content/bulletins/investigations') return 'bulletinInvestigations'

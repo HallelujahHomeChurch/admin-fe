@@ -170,7 +170,7 @@ it('opens a filtered row in its own editor and preserves the list search when di
   await user.click(screen.getByRole('button', { name: 'Back' }))
   await user.click(await screen.findByRole('button', { name: 'Discard changes' }))
   await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(listPath + '?q=DRIVER&sort=name&direction=asc'))
-  expect(await screen.findByRole('link', { name: 'Edit Van drivers' })).toBeVisible()
+  await waitFor(() => expect(screen.getByRole('link', { name: 'Edit Van drivers' })).toBeVisible())
   expect(router.state.historyAction).toBe('POP')
 })
 

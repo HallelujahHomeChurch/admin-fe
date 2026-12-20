@@ -1,3 +1,5 @@
+import { useMeetingWriter } from './useMeetingWriter'
+import { MeetingOptionDialog } from './MeetingOptionDialog'
 import { Button, Select, StatusBadge } from '@hallelujahhomechurch/ui'
 import { ArrowLeft, Plus, Save } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -31,9 +33,9 @@ export function MeetingEditorPage() {
   const { operationsApi, operationsAccess, profile } = useAuth()
   const { messages, locale } = useLocale()
   const t = bookingDetailCopy[locale ?? 'en']
-  const canWrite = hasPermission(profile, 'operations:meetings:write') || operationsAccess.status === 'available' && operationsAccess.snapshot.orgRoles.some(({ role }) => role === 'meeting_manager')
-  const canCreateUnit = hasPermission(profile, 'memberships:manage')
-  const canCreateVenue = hasPermission(profile, 'operations:resources:write')
+  const canWrite = useMeetingWriter()
+  const canCreateUnit = canWrite && hasPermission(profile, 'memberships:manage')
+  const canCreateVenue = canWrite && hasPermission(profile, 'operations:resources:write')
   const loadErrorRef = useRef(messages.loadMeetingError)
   useEffect(() => { loadErrorRef.current = messages.loadMeetingError }, [messages.loadMeetingError])
   const nameRef = useRef<HTMLInputElement>(null)
@@ -52,8 +54,20 @@ export function MeetingEditorPage() {
   const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('date') ?? '') ? searchParams.get('date')! : ''
   const [dialog, setDialog] = useState<'unit' | 'venue' | 'occurrence' | null>(initialDate ? 'occurrence' : null)
 
+  useEffect(() => {
+    if ((dialog === 'unit' && !canCreateUnit) || (dialog === 'venue' && !canCreateVenue)) {
+      setDialog(null)
+      setPending(false)
+      setChildDirty(false)
+    }
+  }, [dialog, canCreateUnit, canCreateVenue])
+
   const draftDirty = JSON.stringify(draft) !== JSON.stringify(savedDraft)
   const unsaved = useUnsavedChanges(draftDirty || childDirty, pending)
+  function finishOption() {
+    setDialog(null)
+    setChildDirty(false)
+  }
   function closeDialog() { unsaved.confirmDiscard(() => { setDialog(null); setChildDirty(false); setError(null) }, childDirty) }
   function writeError(cause: unknown, fallback: string) {
     setConflictRoute('')
@@ -137,7 +151,7 @@ export function MeetingEditorPage() {
   if (loading) return <p>{messages.loading}</p>
 
   return <section className="page-stack operations-meeting-editor">
-    <header className="editor-page-header">
+    <header className="editor-page-header admin-context-header">
       <Link aria-label={messages.back} className="hhc-button hhc-button--ghost hhc-button--md" to="/operations/meetings"><ArrowLeft size={17} aria-hidden="true" /> {messages.back}</Link>
       <div className="editor-title-group"><h1>{isNew ? messages.createMeeting : meeting?.name ?? messages.meetings}</h1>{meeting ? <StatusBadge tone={meeting.status === 'active' ? 'success' : 'neutral'}>{messages[`${meeting.status}MeetingStatus`]}</StatusBadge> : null}</div>
       <div className="editor-header-actions">{canWrite ? <Button aria-label={messages.saveMeeting} className="mobile-icon-action" form="meeting-editor" type="submit" isPending={pending}><Save size={16} aria-hidden="true" /><span className="mobile-action-label">{messages.save}</span></Button> : null}</div>
@@ -168,8 +182,25 @@ export function MeetingEditorPage() {
     </form>
     {meeting ? <section className="operations-editor-card"><header className="operations-card-header"><h2>{messages.occurrenceChanges}</h2>{canWrite ? <Button variant="outline" onPress={() => { setError(null); setChildDirty(false); setDialog('occurrence') }}>{messages.changeOccurrence}</Button> : null}</header>{meeting.overrides.length ? <ul className="operations-override-list">{meeting.overrides.map((item) => <li key={item.occurrenceDate}><span>{item.occurrenceDate} · {item.cancelled ? messages.cancelledOccurrence : messages.changedOccurrence}{item.reason ? ` · ${item.reason}` : ''}</span>{canWrite ? <Button aria-label={`${messages.restoreOccurrence} ${item.occurrenceDate}`} size="sm" variant="ghost" onPress={() => void restoreOccurrence(item.occurrenceDate)}>{messages.restoreOccurrence}</Button> : null}</li>)}</ul> : <p>{messages.noOccurrenceChanges}</p>}</section> : null}
     {meeting && canWrite ? <section className="operations-editor-card"><h2>{messages.meetingStatusActions}</h2><div className="operations-status-actions">{statusActions(meeting.status).map((action) => <Button key={action} variant={action === 'archive' ? 'danger' : 'outline'} onPress={() => void changeStatus(action)}>{messages[`${action}Meeting`]}</Button>)}</div></section> : null}
-    {dialog === 'unit' ? <CreateUnitDialog onClose={closeDialog} onDirtyChange={setChildDirty} onCreate={async (name) => { const created = await operationsApi.createChurchUnit({ kind: 'church', name }, crypto.randomUUID()); await load(false, false); setChildDirty(false); setDraft((current) => ({ ...current, churchUnitId: created.id })); setDialog(null) }} /> : null}
-    {dialog === 'venue' ? <CreateVenueDialog onClose={closeDialog} onDirtyChange={setChildDirty} onCreate={async (input) => { const created = await operationsApi.createOperationsResource(input, crypto.randomUUID()); await load(false, false); setChildDirty(false); setDraft((current) => ({ ...current, venueResourceId: created.id, timezone: created.timezone })); setDialog(null) }} /> : null}
+    {((dialog === 'unit' && canCreateUnit) || (dialog === 'venue' && canCreateVenue)) && <MeetingOptionDialog
+      key={dialog}
+      kind={dialog}
+      onClose={() => unsaved.confirmDiscard(finishOption, childDirty)}
+      onDirtyChange={setChildDirty}
+      onPending={setPending}
+      onOptions={(orgUnits, resources) => { setUnits(orgUnits); setVenues(resources); finishOption() }}
+      onUnit={unit => {
+        // Merge only the returned option. A fresh meeting version would invalidate this draft's optimistic lock.
+        setUnits(items => [...items.filter(item => item.id !== unit.id), unit])
+        setDraft(current => ({ ...current, churchUnitId: unit.id }))
+        finishOption()
+      }}
+      onVenue={venue => {
+        setVenues(items => [...items.filter(item => item.id !== venue.id), venue])
+        setDraft(current => ({ ...current, venueResourceId: venue.id, timezone: venue.timezone }))
+        finishOption()
+      }}
+    />}
     {dialog === 'occurrence' && meeting && canWrite && <OccurrenceEditor meeting={meeting} venues={venues} initialDate={initialDate} pending={pending} error={error} conflictRoute={conflictRoute}
       onReload={conflict ? () => unsaved.confirmDiscard(() => { setDialog(null); setChildDirty(false); void load(true) }) : undefined}
       onClose={closeDialog} onDirty={setChildDirty} onSave={saveOccurrence} />}
@@ -182,29 +213,3 @@ function meetingDraft(item: MeetingDetail): MeetingDraft { return { key: item.ke
 function meetingInput(draft: MeetingDraft): MeetingInput { return { key: draft.key.trim(), name: draft.name.trim(), ...(draft.description.trim() ? { description: draft.description.trim() } : {}), churchUnitId: draft.churchUnitId, venueResourceId: draft.venueResourceId, additionalVenueResourceIds: draft.additionalVenueResourceIds, timezone: draft.timezone.trim(), schedule: draft.scheduleType === 'weekly' ? { type: 'weekly', daysOfWeek: draft.daysOfWeek, startTime: draft.startTime } : { type: 'once', startsAt: wallTimeToISOString(draft.startsAt.slice(0,10), draft.startsAt.slice(11), draft.timezone) }, durationMinutes: Number(draft.durationMinutes), visibility: draft.visibility } }
 function statusActions(status: MeetingDetail['status']): OperationsStatusAction[] { return status === 'active' ? ['pause', 'archive'] : status === 'paused' ? ['resume', 'archive'] : ['restore'] }
 function isVersionConflict(cause: unknown) { return typeof cause === 'object' && cause !== null && 'status' in cause && cause.status === 412 }
-
-function CreateUnitDialog({ onClose, onCreate, onDirtyChange }: { onDirtyChange: (dirty: boolean) => void; onClose: () => void; onCreate: (name: string) => Promise<void> }) { const { messages } = useLocale(); const [name, setName] = useState(''); useEffect(() => onDirtyChange(name !== ''), [name, onDirtyChange]); return <dialog aria-labelledby="unit-dialog-title" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }} open><h2 id="unit-dialog-title">{messages.createChurchUnit}</h2><form onSubmit={(event) => { event.preventDefault(); void onCreate(name.trim()) }}><Field label={messages.name}><input autoFocus required value={name} onChange={(event) => setName(event.currentTarget.value)} /></Field><div className="modal-actions"><Button variant="ghost" onPress={onClose}>{messages.cancel}</Button><Button type="submit">{messages.create}</Button></div></form></dialog> }
-function CreateVenueDialog({ onCreate, onClose, onDirtyChange }: {
-  onCreate: (input: {key: string; name: string; kind: 'venue'; timezone: string; visibility: 'public'}) => Promise<void>
-  onClose: () => void
-  onDirtyChange: (dirty: boolean) => void
-}) {
-  const { messages } = useLocale()
-  const [key, setKey] = useState('')
-  const [name, setName] = useState('')
-  const [timezone, setTimezone] = useState('Asia/Taipei')
-  useEffect(() => onDirtyChange(Boolean(key || name || timezone !== 'Asia/Taipei')), [key, name, timezone, onDirtyChange])
-
-  return <dialog aria-labelledby="venue-dialog-title" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }} open>
-    <h2 id="venue-dialog-title">{messages.createVenue}</h2>
-    <form aria-labelledby="venue-dialog-title" onSubmit={(event) => {
-      event.preventDefault()
-      void onCreate({ key: key.trim(), name: name.trim(), kind: 'venue', timezone, visibility: 'public' })
-    }}>
-      <Field label={messages.stableKey}><input autoFocus required value={key} onChange={(event) => setKey(event.currentTarget.value)} /></Field>
-      <Field label={messages.name}><input required value={name} onChange={(event) => setName(event.currentTarget.value)} /></Field>
-      <Field label={messages.meetingTimezone}><input required value={timezone} onChange={(event) => setTimezone(event.currentTarget.value)} /></Field>
-      <div className="modal-actions"><Button variant="ghost" onPress={onClose}>{messages.cancel}</Button><Button type="submit">{messages.create}</Button></div>
-    </form>
-  </dialog>
-}

@@ -124,7 +124,7 @@
 @container (max-width:1099px) { .online-compare-panes { grid-template-columns:1fr; } }
 /* The Admin shell switches from its own scroll pane to document scrolling here. */
 @media (max-width:960px) {
-  .online-editor { --online-shell-top:60px; }
+  .online-editor { --online-shell-top:var(--admin-mobile-header, 60px); }
   .online-preview-frame { position:static; max-height:none; overflow:visible; }
   .online-preview-header { position:sticky; top:calc(var(--online-shell-top) + var(--online-header-height,150px) + 80px); z-index:3; }
   .online-preview-scroll { max-height:calc(100dvh - var(--online-shell-top) - var(--online-header-height,150px) - 220px); }

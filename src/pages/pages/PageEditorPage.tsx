@@ -309,7 +309,11 @@ function EditorOutline({ items }: { items: OutlineItem[] }) {
   const jump = (id: string) => {
     setActive(id)
     const target = document.getElementById(id)
-    if (target?.scrollIntoView) target.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+    if (!target) return
+    const heading = target.matches('[tabindex],h2,h3') ? target : target.querySelector<HTMLElement>('h2,h3,legend') ?? target
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
+    heading.focus({ preventScroll: true })
+    if (target.scrollIntoView) target.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   }
   const go = (event: MouseEvent<HTMLAnchorElement>, id: string) => { event.preventDefault(); jump(id) }
   return <><Select className="fixed-editor-jump" label={messages.jumpToSection} items={items} selectedKey={active} onSelectionChange={(id) => jump(String(id))} /><nav aria-label="Page outline" className="fixed-editor-outline">{items.map((item) => <a aria-current={active === item.id ? 'location' : undefined} href={`#${item.id}`} key={item.id} onClick={(event) => go(event, item.id)}>{item.label}</a>)}</nav></>

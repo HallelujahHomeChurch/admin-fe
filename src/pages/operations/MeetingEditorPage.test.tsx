@@ -10,7 +10,7 @@ import { CmsApiError } from '../../lib/cms-api'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
 vi.mock('../../preferences/locale-context', () => ({
-  useLocale: vi.fn(() => ({ messages: new Proxy({}, { get: (_target, key) => String(key) }) })),
+  useLocale: vi.fn(() => ({ locale:'en', messages: new Proxy({}, { get: (_target, key) => String(key) }) })),
 }))
 
 const meeting = {
@@ -166,6 +166,7 @@ describe('MeetingEditorPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'createChurchUnit' }))
     let dialog = screen.getByRole('dialog', { name: 'createChurchUnit' })
+    api.getMeeting.mockResolvedValue({...meeting,version:9})
     const unitName = within(dialog).getByLabelText('name')
     expect(unitName).toHaveFocus()
     await userEvent.type(unitName, 'Branch Church')
@@ -175,6 +176,7 @@ describe('MeetingEditorPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'createVenue' }))
     dialog = screen.getByRole('dialog', { name: 'createVenue' })
     expect(within(dialog).queryByLabelText('churchUnit')).not.toBeInTheDocument()
+    expect(dialog).toHaveTextContent('visibility · publicVisibility')
     const venueKey = within(dialog).getByText('stableKey').closest('label')!.querySelector('input')!
     expect(venueKey).toHaveFocus()
     await userEvent.type(venueKey, 'hall')
@@ -182,8 +184,32 @@ describe('MeetingEditorPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'create' }))
     await waitFor(() => expect(api.createOperationsResource).toHaveBeenCalledWith({ key: 'hall', name: 'Hall', kind: 'venue', timezone: 'Asia/Taipei', visibility: 'public' }, expect.any(String)))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(api.getMeeting).toHaveBeenCalledTimes(1)
+    api.updateMeeting.mockRejectedValueOnce(new CmsApiError(412,'version_mismatch','conflict'))
     await userEvent.click(screen.getByRole('button', { name: 'saveMeeting' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('meetingVersionConflict')
     await waitFor(() => expect(api.updateMeeting).toHaveBeenCalledWith(meeting.id, 3, expect.objectContaining({ churchUnitId: 'unit-2', venueResourceId: 'venue-2' })))
+  })
+  it('rechecks options after ambiguous creation without replaying the write or refreshing the parent', async () => {
+    vi.mocked(useAuth).mockReturnValue({ operationsApi: api, profile: {permissions:['operations:meetings:write','memberships:manage']} } as never)
+    renderEditor()
+    await userEvent.type(await screen.findByLabelText('meetingName'), ' draft')
+    expect(screen.queryByRole('button',{name:'createVenue'})).toBeNull()
+    await userEvent.click(screen.getByRole('button',{name:'createChurchUnit'}))
+    const form = within(screen.getByRole('dialog'))
+    await userEvent.type(form.getByLabelText('name'), 'Branch')
+    api.createChurchUnit.mockRejectedValueOnce(new Error())
+    await userEvent.click(form.getByRole('button',{name:'create'}))
+    expect(await form.findByRole('alert')).toHaveTextContent(/not confirmed/)
+    expect(form.getByLabelText('name')).toHaveValue('Branch')
+    api.getOperationOptions.mockRejectedValueOnce(new Error())
+    await userEvent.click(form.getByRole('button',{name:'Refresh options'}))
+    expect(await form.findByRole('alert')).toHaveTextContent(/Unable to load/)
+    await userEvent.click(form.getByRole('button',{name:'Refresh options'}))
+    await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.createChurchUnit).toHaveBeenCalledTimes(1)
+    expect(api.getMeeting).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('meetingName')).toHaveValue('Sunday Service draft')
   })
 it('protects meeting edits until the original value is restored', async () => {
   renderEditor()
@@ -209,7 +235,7 @@ it('blocks leaving a meeting draft and preserves it when navigation is cancelled
 it('preserves a meeting draft when locale error copy changes', async () => {
   const view = renderEditor()
   await userEvent.type(await screen.findByLabelText('meetingName'), ' draft')
-  vi.mocked(useLocale).mockReturnValue({ messages: new Proxy({}, { get: (_target, key) => key === 'loadMeetingError' ? 'Translated error' : String(key) }) } as never)
+  vi.mocked(useLocale).mockReturnValue({ locale:'en', messages: new Proxy({}, { get: (_target, key) => key === 'loadMeetingError' ? 'Translated error' : String(key) }) } as never)
   view.rerender(<RouterProvider router={view.router} />)
   await userEvent.type(screen.getByLabelText('meetingName'), '!')
   await waitFor(() => expect(screen.getByLabelText('meetingName')).toHaveValue('Sunday Service draft!'))

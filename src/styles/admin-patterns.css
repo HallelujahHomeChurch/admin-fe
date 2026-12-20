@@ -217,6 +217,15 @@ body {
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
+/* Native iOS date and time controls can size the implicit grid track
+   wider than the field. Keep the picker and constrain its border box. */
+.operations-field > input:is([type="time"], [type="date"], [type="datetime-local"]) {
+  width: auto;
+  justify-self: stretch;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .hhc-field input:hover:not(:disabled):not(:read-only),
 .hhc-input:hover:not(:disabled):not(:read-only),
 .content-field input:hover:not(:disabled):not(:read-only),
@@ -912,28 +921,34 @@ body {
    ========================================================================== */
 
 @media (max-width: 960px) {
+  .account-header:has(.hhc-expandable-search--header-overlay) .mobile-shell-brand {
+    margin-inline-end: auto;
+    padding-inline-end: 54px;
+  }
   .hhc-expandable-search--header-overlay {
-    height: 40px;
+    top: 8px;
+    height: 46px;
     background: var(--admin-surface-raised);
   }
 
   .hhc-expandable-search--header-overlay:not([data-expanded="true"]) {
-    width: 40px;
+    width: 46px;
   }
 
   .hhc-expandable-search--header-overlay .hhc-expandable-search__trigger,
   .hhc-expandable-search--header-overlay .hhc-expandable-search__clear,
   .hhc-expandable-search--header-overlay .hhc-expandable-search__close {
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
   }
   .admin-shell {
     grid-template-columns: 1fr;
   }
 
+  .admin-shell { --admin-mobile-header: 63px; }
   .account-header {
-    min-height: 60px;
-    padding: 10px 16px;
+    min-height: var(--admin-mobile-header);
+    padding: 8px 16px;
   }
 
   .workspace {
@@ -963,5 +978,78 @@ body {
   .bulletin-editor-section,
   .content-editor-danger {
     padding: 16px;
+  }
+}
+
+/* Mobile editors keep the subject and decision visible without pinning a tall toolbar. */
+@media (max-width: 960px) {
+  .account-header :is(.mobile-navigation-trigger, .hhc-account-menu__trigger) {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+  .editor-page-header { top: var(--admin-mobile-header); }
+  .editor-page-header:is(.admin-context-header, .fixed-editor-header) {
+    position: static;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .editor-page-header:is(.admin-context-header, .fixed-editor-header) .editor-title-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .editor-page-header:is(.admin-context-header, .fixed-editor-header) h1 {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 1.125rem;
+  }
+  .editor-page-header.admin-context-header {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .admin-context-header .editor-title-group { flex: 1 1 8rem; }
+  .admin-context-header > :last-child:not(.editor-title-group) {
+    margin-inline-start: auto;
+    max-width: 100%;
+  }
+  .editor-page-header.fixed-editor-header > .editor-header-actions {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-self: end;
+    max-width: 100%;
+  }
+  .editor-page-header .editor-header-actions {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .editor-page-header .editor-header-actions .mobile-icon-action,
+  .editor-page-header.admin-context-header > button:not(:first-child) {
+    inline-size: auto;
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    block-size: auto;
+    padding: 8px 12px;
+    white-space: normal;
+  }
+  .editor-header-actions .mobile-action-label,
+  .admin-context-header > button:not(:first-child) .mobile-action-label { display: inline; }
+  .fixed-editor-content [id] { scroll-margin-block-start: 76px; }
+}
+@media (max-width: 360px) {
+  .account-header:has(.hhc-expandable-search--header-overlay) .mobile-shell-brand img { display: none; }
+}
+@media (max-width: 960px) and (max-height: 500px) {
+  .editor-page-header { position: static; }
+}
+
+/* Let Safari focus touch form controls without zooming past their right edge.
+   Preserve browser zoom and larger root text preferences. */
+@media (max-width: 960px) and (pointer: coarse) {
+  .operations-field > :is(input, textarea, select),
+  .content-field > :is(input, textarea, select),
+  .account-header .hhc-expandable-search__field input {
+    font-size: max(1rem, 16px);
   }
 }

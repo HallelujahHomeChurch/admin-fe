@@ -476,7 +476,7 @@ export function ContentEditorPage({ module }: { module: GenericContentModule }) 
 
   return (
     <section className="page-stack">
-      <header className="editor-page-header">
+      <header className="editor-page-header admin-context-header">
         <Button aria-label={messages.back} className="mobile-icon-action" variant="ghost" onPress={leaveEditor}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.back}</span></Button>
         <div className="editor-title-group"><h1>{isCreating ? formatMessage(messages.newItem, { module: module === 'news' && draft.kind === 'statement' ? messages.churchStatement : moduleLabel }) : selected?.translations.find((value) => value.locale === 'zh-Hant')?.title ?? selected?.translations[0]?.title ?? messages.untitled}</h1>{selected ? <StatusBadge tone={selected.status === 'pending_removal' ? 'warning' : selected.isPublished ? 'success' : 'neutral'}>{publicationLabel(selected, messages)}</StatusBadge> : null}{module === 'news' && (selected || draft.kind) ? <StatusBadge>{draft.kind === 'statement' ? messages.churchStatement : messages.latestNews}</StatusBadge> : null}</div>
         {headerActions}

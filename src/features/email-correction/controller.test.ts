@@ -68,3 +68,10 @@ it('exposes and enforces the server retry deadline while keeping known detail', 
   expect(c.getSnapshot()).toMatchObject({ view: 'detail', retryAt: Date.now() + 45000 })
   await vi.advanceTimersByTimeAsync(45000); await c.load('request'); expect(calls).toBe(3); c.dispose()
 })
+
+it('distinguishes pending capability from an explicit feature pause', async () => {
+  const controller = setup({ adminList: async () => { throw {status:403, code:'ACC_CORRECTION_DISABLED'} } })
+  expect(controller.getSnapshot().enabled).toBeUndefined()
+  await controller.load()
+  expect(controller.getSnapshot()).toMatchObject({view:'paused', enabled:false, error:undefined, busy:false})
+})

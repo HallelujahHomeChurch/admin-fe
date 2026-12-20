@@ -1,3 +1,4 @@
+import { NoFilterMatches } from '../../components/patterns/NoFilterMatches'
 import { AlertDialog, Button, Dialog, DataTableFrame, PaginationBar, Select, SortableColumnHeader, StatusBadge, useToast } from '@hallelujahhomechurch/ui'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -107,7 +108,7 @@ export function ContentModulePage({ module, basePath = `/content/${module}`, emb
         <thead><TableHead module={module} sort={sort} direction={direction} onSort={changeSort} /></thead>
         <tbody>
           {items.map((item) => <ContentRow key={item.id} module={module} item={item} basePath={basePath} canDelete={canWrite && !isPublicationPending(item.status) && item.status !== 'pending_removal' && (embedded || !item.isPublished)} requestRemoval={embedded && item.isPublished} onDelete={deleteItem} />)}
-          {!isLoading && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{messages.noContent}</td></tr> : null}
+          {!isLoading && !error && !total && items.length === 0 ? <tr><td className="empty-table-cell" colSpan={7}>{query || status || kind ? <NoFilterMatches filters={['q','status','kind']} /> : messages.noContent}</td></tr> : null}
         </tbody>
       </table>
     </DataTableFrame>

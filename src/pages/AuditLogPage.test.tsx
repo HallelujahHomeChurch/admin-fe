@@ -136,3 +136,28 @@ it('ignores a stale response after the sort changes', async () => {
   await waitFor(() => expect(screen.queryByText('old.result')).not.toBeInTheDocument())
   expect(screen.getByText('new.result')).toBeInTheDocument()
 })
+
+it('excludes empty state on failure and retries the failed read', async () => {
+  auditApi.listEvents.mockRejectedValueOnce(new Error('offline'))
+  mount()
+  await screen.findByRole('alert')
+  expect(screen.queryByText('No audit events in this range.')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', {name:'Reload'}))
+  expect(await screen.findByText(event.action)).toBeVisible()
+})
+
+it('ignores a late detail response for the previous selection', async () => {
+  const second = {...event, eventId:'second', requestId:'request-2'}
+  let resolve!: (value: AuditEvent) => void
+  auditApi.listEvents.mockResolvedValue({events: [event,second]})
+  auditApi.getEvent.mockReturnValueOnce(new Promise<AuditEvent>(done => {resolve = done})).mockResolvedValueOnce(second)
+  mount()
+  const buttons = await screen.findAllByRole('button', {name:'View details'})
+  await userEvent.click(buttons[0])
+  await userEvent.click(buttons[1])
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog).toHaveTextContent('request-2')
+  resolve(event)
+  await Promise.resolve()
+  expect(dialog).toHaveTextContent('request-2')
+})

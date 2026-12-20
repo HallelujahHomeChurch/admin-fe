@@ -1,3 +1,4 @@
+import { useMeetingWriter } from './useMeetingWriter'
 import { DataTableFrame, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -11,7 +12,9 @@ import { useLocale } from '../../preferences/locale-context'
 
 export function MeetingListPage() {
   const { operationsApi } = useAuth()
+  const canWrite = useMeetingWriter()
   const { locale, messages } = useLocale()
+  const action = canWrite ? messages.edit : ({'zh-Hant':'檢視', 'zh-Hans':'查看', en:'View', ja:'表示', ko:'보기'})[locale ?? 'en']
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [units, setUnits] = useState<ChurchUnit[]>([])
   const [venues, setVenues] = useState<OperationsResource[]>([])
@@ -49,14 +52,14 @@ export function MeetingListPage() {
       className="operations-meeting-list"
       title={messages.meetings}
       countLabel={`${visibleMeetings.length} ${messages.items}`}
-      headerActions={<Link aria-label={messages.createMeeting} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/operations/meetings/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Link>}
+      headerActions={canWrite && <Link aria-label={messages.createMeeting} className="hhc-button hhc-button--primary hhc-button--md mobile-icon-action" to="/operations/meetings/new"><Plus size={17} aria-hidden="true" /><span className="mobile-action-label">{messages.create}</span></Link>}
       toolbarLeft={<label className="operations-list-toolbar"><input checked={includeArchived} type="checkbox" onChange={(event) => setIncludeArchived(event.currentTarget.checked)} /> {messages.showArchivedMeetings}</label>}
       notices={error ? <div className="error-notice" role="alert">{messages.loadMeetingsError}</div> : null}
     >
       <DataTableFrame className="cms-list-frame">
         <table className="data-table" aria-busy={loading}>
           <thead><tr>
-            {header('name', messages.meetingName)}{header('unit', messages.churchUnit)}{header('venue', messages.venue)}{header('schedule', messages.meetingSchedule)}{header('next', messages.nextOccurrence, 'desc')}{header('visibility', messages.visibility)}{header('status', messages.status)}<th data-sort-excluded="action">{messages.edit}</th>
+            {header('name', messages.meetingName)}{header('unit', messages.churchUnit)}{header('venue', messages.venue)}{header('schedule', messages.meetingSchedule)}{header('next', messages.nextOccurrence, 'desc')}{header('visibility', messages.visibility)}{header('status', messages.status)}<th data-sort-excluded="action">{action}</th>
           </tr></thead>
           <tbody>{visibleMeetings.map((item) => <tr key={item.id}>
             <td data-column-kind="primary"><strong>{item.name}</strong></td>
@@ -66,7 +69,7 @@ export function MeetingListPage() {
             <td>{formatDateTime(item.nextOccurrence?.startsAt)}</td>
             <td>{messages[item.visibility === 'public' ? 'publicVisibility' : 'internalVisibility']}</td>
             <td><StatusBadge tone={item.status === 'active' ? 'success' : item.status === 'paused' ? 'warning' : 'neutral'}>{messages[`${item.status}MeetingStatus`]}</StatusBadge></td>
-            <td><Link className="table-row-action" aria-label={`${messages.edit} ${item.name}`} to={`/operations/meetings/${encodeURIComponent(item.id)}`}>{messages.edit}</Link></td>
+            <td><Link className="table-row-action" aria-label={`${action} ${item.name}`} to={`/operations/meetings/${encodeURIComponent(item.id)}`}>{action}</Link></td>
           </tr>)}{!loading && !error && meetings.length === 0 ? <tr><td className="empty-table-cell" colSpan={8}>—</td></tr> : null}</tbody>
         </table>
       </DataTableFrame>

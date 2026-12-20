@@ -803,10 +803,8 @@ textarea:focus-visible {
 .cms-file-name {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
   max-width: 100%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .cms-locale-actions {
@@ -1445,6 +1443,8 @@ textarea:focus-visible {
 }
 
 .banner-empty-state {
+  min-height: 9rem;
+  padding: 12px;
   place-content: center;
   justify-items: center;
   gap: 7px;
@@ -1882,7 +1882,8 @@ textarea:focus-visible {
 
 .campaign-results-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  container: delivery / inline-size;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(40%, 340px));
   gap: 18px;
   align-items: start;
 }
@@ -1903,6 +1904,8 @@ textarea:focus-visible {
 
 .campaign-summary {
   display: grid;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
   gap: 4px;
   min-height: 84px;
   align-content: center;
@@ -1949,6 +1952,7 @@ textarea:focus-visible {
 
 .campaign-content-preview {
   display: grid;
+  overflow-wrap: anywhere;
   gap: 8px;
   max-width: 760px;
   padding: 16px;
@@ -1963,10 +1967,16 @@ textarea:focus-visible {
   white-space: pre-wrap;
 }
 
-@media (max-width: 760px) {
-  .campaign-results-layout { grid-template-columns: 1fr; }
-  .campaign-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* The console sidebar can leave less room at 961px than at 960px. */
+@container delivery (max-width: 58rem) {
+  .campaign-results-main, .campaign-results-aside { grid-column: 1 / -1; }
   .campaign-delivery-section { min-height: 0; }
+}
+@container delivery (max-width: 46rem) {
+  .campaign-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container delivery (max-width: 22rem) {
+  .campaign-summary { padding-inline: 10px; }
 }
 
 .content-field {
