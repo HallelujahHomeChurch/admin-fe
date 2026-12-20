@@ -11,8 +11,20 @@ type Props = {
   onClaim: (id: string) => void
 }
 
+const sentTime = new Intl.DateTimeFormat('zh-TW', {
+  month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false,
+})
+
+export function SentTime({timestamp}: {timestamp: number}) {
+  return <time dateTime={new Date(timestamp).toISOString()}>{sentTime.format(timestamp)}</time>
+}
+
 function remaining(ms: number) {
   const seconds = Math.ceil(ms / 1000)
+  if (seconds >= 86400) {
+    const hours = Math.floor(seconds / 3600) % 24
+    return Math.floor(seconds / 86400) + ' 天' + (hours ? ' ' + hours + ' 小時' : '')
+  }
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .slice(seconds >= 3600 ? 0 : 1).map(n => String(n).padStart(2,'0')).join(':')
 }
@@ -54,7 +66,7 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
           <ul className="transfer-inbox">
             {pending.map(row => <li key={row.id}>
               <strong>{row.name}</strong>
-              <span>傳送時間 <time dateTime={new Date(row.sentAt).toISOString()}>{new Date(row.sentAt).toLocaleTimeString('zh-TW', { hour12:false, hour:'2-digit', minute:'2-digit' })}</time>{!!snapshot.order.get(row.id) && <small className="transfer-arrival">{now - (snapshot.order.get(row.id) ?? 0) < 30000 ? "新訊息" : null}</small>}</span>
+              <span>傳送時間 <SentTime timestamp={row.sentAt}/>{!!snapshot.order.get(row.id) && <small className="transfer-arrival">{now - (snapshot.order.get(row.id) ?? 0) < 30000 ? "新訊息" : null}</small>}</span>
               <span>剩餘時間 <b data-urgent={row.expiresAt - now <= 180000}>{remaining(row.expiresAt - now)}</b></span>
               <div>
                 {/* Keep the sender out of DOM attributes recorded by click telemetry. */}

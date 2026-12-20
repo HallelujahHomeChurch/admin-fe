@@ -1,3 +1,8 @@
+import { TicketTracking } from './TicketTracking'
+import { useAlignmentRequest } from './AlignmentPreview'
+import { AnnualRooms } from './AnnualRooms'
+import { AnnualOffice } from './AnnualOffice'
+import type { AnnualEvent } from './StayDeadline'
 import './office-sort.css'
 import '../../features/registration/registration.css'
 import type { BookingCommand,OfficeAuthority,components } from '@hallelujahhomechurch/operations-client'
@@ -42,13 +47,15 @@ function rosterValue(table: Table, row: string[], key: string) {
   return row[Number(key)]
 }
 
-export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding,openRoster, onDecided, onRevoked, fallback }: Scope & {
+export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, eventId, eventVersion, binding,openRoster, onDecided, onRevoked, fallback }: Scope & {
+  modern?:boolean; event?:AnnualEvent; reviewRooms?:()=>void
   binding:OfficeAuthority & {authorityId:string}
   onRevoked: () => void
   openRoster?: boolean
   fallback: React.ReactNode; onDecided:()=>void
   api: OfficeApi & WindowProps['api']; grants: WindowProps['grants']
 }) {
+  const inspectAlignment = useAlignmentRequest(api,event)
   const { api: account } = useAuth()
   const issuer = account && 'registrationOffice' in account ? account.registrationOffice : undefined
   const [booking,setBooking]=useState<{code:string;name:string;state:string}>()
@@ -131,7 +138,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
     return () => clearTimeout(timer)
   }, [table, selected])
   const disabled = busy || !issuer
-  async function run(action: View | 'download', preserve=false, command?:BookingCommand) {
+  async function run(action: View | 'download', preserve=false, command?:BookingCommand, targetCode?:string, expectedState?:string) {
     if (!issuer || disabled || current.current || !grants.logistics || !api.officeView ||
         (action === 'tickets' && !grants.documents) || document.hidden) return
     if(action!=='download' && !preserve) clear()
@@ -169,16 +176,26 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
       if (!validExtras(result) || document.hidden || (command && !registrationId(result.batchId))) throw Error()
       if(action==='missing' && resumePage.current) go(resumePage.current)
       resumePage.current=undefined
+      if(targetCode){
+        const rows=result.rows.filter(row=>row[0]===targetCode)
+        if(rows.length!==1)throw Error()
+        const [row]=rows
+        if(action==='tickets'&&registrationId(result.batchId)&&(row[12]===expectedState&&(row[12]==='可訂票'||row[12]==='已交辦'))){
+          setBooking({code:targetCode,name:row[1],state:row[12]})
+        } else if(action==='missing'&&result.targets?.[targetCode]){
+          typeQuery(targetCode);filter(targetCode);go(1);returnTo.current='office-review-'+targetCode
+        } else throw Error()
+      }
       show(result)
       if (command) tell('已更新這位參加者的訂票紀錄，未傳送通知。')
       else if (preserve) tell('已更新原單。')
     } catch(error) {
-      if (!signal.aborted) {clear(); tell(failure(error,command?'未能確認訂票狀態，請核對此人的最新版本與批次，避免重複交辦。':preserve?'已處理原單，名冊更新失敗，請重新查詢。':'無法確認資料或權限，請重新查詢。'))}
+      if (!signal.aborted) {clear(); tell(failure(error,targetCode?'該筆狀態或權限已變更，請重新查詢。':command?'未能確認訂票狀態，請核對此人的最新版本與批次，避免重複交辦。':preserve?'已處理原單，名冊更新失敗，請重新查詢。':'無法確認資料或權限，請重新查詢。'))}
     } finally {
       if (!signal.aborted) { working(false); current.current = null }
     }
   }
-  const loadRoster = useEffectEvent(() => run('roster'))
+  const loadRoster = useEffectEvent(() => !table && !current.current && run('roster'))
   useEffect(() => {
     if (!openRoster) return
     const timer = setTimeout(() => void loadRoster(), 0)
@@ -264,8 +281,26 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
   const hasExtras = roster || !!(table?.batchId || allowReview || changed.size)
   const actionHeader = hasExtras && <th scope="col" data-sort-excluded="action">處理</th>
   const columnCount = columns.length + Number(hasExtras)
+  if(modern && event && reviewRooms && roster && table && !booking && !entry && !selected && !busy) {
+    return <div className="registration-office sentry-block" data-sentry-block="">
+      {notice&&<p role="status">{notice}</p>}
+      <AnnualOffice table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
+        inspectAlignment={inspectAlignment}
+        track={grants.documents&&event.authorityId?record=><TicketTracking record={record} event={event} api={api} reload={()=>void run('roster')}/>:undefined}
+        allocation={event.roomsEnabled?<AnnualRooms event={event} api={api} table={table} reload={()=>void run('roster')}/>:undefined}
+        verify={access.verify} original={(id,code)=>open({id,code})} reviewRooms={reviewRooms}
+        download={download&&event.globalAdmin?()=>void run('download'):undefined} hide={clear}
+        resolve={(action,code)=>{
+          if(action==='close'){
+            const row=table.rows.find(r=>r[0]===code)
+            if(row&&registrationId(table.batchId))setBooking({code,name:row[1],state:row[4]})
+          }else void run(action,false,undefined,code,table.rows.find(r=>r[0]===code)?.[4]==='已核對'?'可訂票':'已交辦')
+        }}/>
+    </div>
+  }
   return <><AdminSectionCard title="正式報名表格" description="名單最多顯示五分鐘。切換分頁會隱藏資料，回來時會重新確認權限。">
     <div className="registration-office sentry-block" data-sentry-block="">
+      {modern&&table&&!roster&&!selected&&!busy&&<Button variant="secondary" onPress={()=>run('roster')}>返回工作名單</Button>}
       {entry && table ? <WindowApplication binding={binding} api={api} table={table} entryId={entry.id} close={()=>reveal(()=>{
         returnTo.current = 'office-original-'+entry.code
         open(undefined)
@@ -286,9 +321,10 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
           {doc && <Button isDisabled={disabled} onPress={()=>inspect(selected)}>確認核對無誤</Button>}
           <Button isDisabled={busy && !!doc} onPress={()=>{current.current?.abort();current.current=null;working(false);reveal(()=>{returnTo.current='office-review-'+selected.code; select(undefined)})}}>返回名冊</Button>
         </> : <>
+        {modern?<>{!table&&!busy&&<Button onPress={()=>run('roster')}>查詢工作名單</Button>}</>:<>
         {(['roster', 'tickets', 'missing'] as const).map(view => (view !== 'tickets' || grants.documents) &&
           <Button key={view} variant={table?.view === view ? 'primary' : 'secondary'} isDisabled={disabled} onPress={() => run(view)}>{view==='missing' && table?.view!=='tickets' && table?'補件與核對':labels[view]}</Button>)}
-        {download && <Button variant="primary" isDisabled={disabled} onPress={() => run('download')}>下載完整 Excel（全場，含可訂票者護照）</Button>}
+        {download && <Button variant="primary" isDisabled={disabled} onPress={() => run('download')}>下載完整 Excel（全場，含可訂票者護照）</Button>}</>}
         {(table || busy) && <Button variant="ghost" onPress={clear}>隱藏名單</Button>}</>}
       </div>
       {(busy || notice) && <p role="status">{busy ? '核對中…' : notice}</p>}
@@ -303,8 +339,9 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
             <Button isDisabled={busy||booking.state!=='已交辦'} onPress={()=>run('tickets',true,{code:booking.code,action:'issued',batchId:table.batchId!})}>確認已出票</Button>
             <Button isDisabled={busy} variant="secondary" onPress={()=>run(table.view==='roster'?'roster':'tickets',true,{code:booking.code,action:'close',batchId:table.batchId!})}>已確認未購票，結案</Button>
           </>}
-          <Button variant="secondary" onPress={()=>{returnTo.current='office-assign-'+booking.code;setBooking(undefined);setRecipient('');setBatch('')}}>取消</Button>
+          <Button variant="secondary" onPress={()=>{if(modern){void run('roster');return}returnTo.current='office-assign-'+booking.code;setBooking(undefined);setRecipient('');setBatch('')}}>取消</Button>
         </fieldset>}
+        {(!modern||!booking&&table.view!=='tickets')&&<>
         <h3 tabIndex={-1} ref={listHeading}>{labels[table.view]} · {table.rows.length} 筆</h3>
         {!!visibleFilters.length && <div className="toolbar-actions">{visibleFilters.map(option=>
           <Button key={option} variant={task===option?'primary':'secondary'} isDisabled={disabled}
@@ -376,7 +413,7 @@ export function WindowOfficeTables({ api, grants, eventId, eventVersion, binding
             })}
               {!matches.length && <tr><td colSpan={columnCount}>{query !== search ? '查詢中…' : '沒有符合的資料'}</td></tr>}</tbody>
           </table>
-        </DataTableFrame>
+        </DataTableFrame></>}
       </>}
       </>}
     </div>

@@ -2,7 +2,8 @@ import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { TransferInbox } from './TransferInbox'
+import { Clock, LockKeyhole } from 'lucide-react'
+import { SentTime, TransferInbox } from './TransferInbox'
 import { usePoll } from './poll'
 
 type Api = ReturnType<typeof passwordStaffTransfers>
@@ -116,12 +117,17 @@ function OpenMessage({api,row,pending,finish}: {
     else finish()
   }
   return <Dialog isOpen title={row.name+'的訊息'} onOpenChange={open => { if (!open) close() }} closeLabel="關閉">
-    {message ? <>
-      <p>剩餘 {Math.max(0,Math.ceil((deadline-now)/1000))} 秒。切換分頁或關閉後立即清除。</p>
-      {now < deadline && <pre className="transfer-message">{message.text}</pre>}
+    <p className="transfer-sent"><SentTime timestamp={row.sentAt}/> 傳送</p>
+    {message ? <div className="transfer-reader">
+      <div className="transfer-heading">
+        <strong>訊息內容</strong>
+        <span role="timer"><Clock size={16} aria-hidden="true"/>剩餘 {Math.max(0,Math.ceil((deadline-now)/1000))} 秒</span>
+      </div>
+      {now < deadline && <pre className="transfer-message" role="region" aria-label="訊息內容" tabIndex={0}>{message.text}</pre>}
+      <p className="transfer-help"><LockKeyhole size={16} aria-hidden="true"/>切換分頁或關閉後，內容立即清除</p>
       <div className="transfer-actions"><Button onPress={close}>關閉並清除</Button></div>
-    </> : <form autoComplete="off" onSubmit={event => { event.preventDefault(); void confirm() }}>
-      <p>只能開啟一次。內容最多顯示 60 秒，到期或離開畫面會提前清除。</p>
+    </div> : <form className="transfer-unlock" autoComplete="off" onSubmit={event => { event.preventDefault(); void confirm() }}>
+      <p className="transfer-warning"><strong>這則訊息只能開啟一次</strong>最多顯示 60 秒。到期、離開分頁或關閉視窗時，內容會立即清除。</p>
       <label>解密密碼<input className="transfer-input" type="password" autoComplete="off" required
         value={password} disabled={busy} onChange={event => setPassword(event.target.value)}/></label>
       {error && <p role="alert">{error}</p>}
