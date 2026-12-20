@@ -1,3 +1,4 @@
+import { MembershipWorkspace } from './pages/memberships/MembershipWorkspace'
 import { CorrectionRoute } from './features/email-correction/CorrectionRoute'
 import { BrandLoadingScreen, Button, Skeleton, ToastProvider } from '@hallelujahhomechurch/ui'
 import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
@@ -95,6 +96,16 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
     <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
+          <Route element={<MembershipWorkspace />}>
+            <Route element={<RequireAdmin />}>
+              <Route element={<AppLayout donationSandboxEnabled={donationSandboxEnabled} />}>
+                <Route element={<RequireCapability capability={routeCapabilities['/memberships']} />}>
+                  <Route path="/memberships" element={<Deferred><MembershipListPage /></Deferred>} />
+                  <Route path="/memberships/:memberId" element={<Deferred><MembershipDetailPage /></Deferred>} />
+                </Route>
+              </Route>
+            </Route>
+          </Route>
           <Route element={<RequireAdmin />}>
             <Route element={<AppLayout donationSandboxEnabled={donationSandboxEnabled} />}>
               <Route index element={<AdminIndex donationSandboxEnabled={donationSandboxEnabled} />} />
@@ -107,8 +118,7 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/line-harness/setup" element={<Deferred><LineHarnessPage /></Deferred>} />
               </Route>
               <Route path="/forbidden" element={<ForbiddenPage />} />
-              <Route path="/data-requests" element={<CorrectionRoute />} />
-              <Route path="/data-requests/:requestId" element={<CorrectionRoute />} />
+              <Route path="/data-requests/:requestId?" element={<CorrectionRoute />} />
               <Route element={<RequireCapability capability={routeCapabilities['/users']} />}>
                 <Route path="/users" element={<Deferred><UsersPage /></Deferred>} />
                 <Route path="/users/:userId" element={<Deferred><UserDetailPage /></Deferred>} />
@@ -125,14 +135,12 @@ function AppRoutes({donationSandboxEnabled}: {donationSandboxEnabled: boolean}) 
                 <Route path="/audit" element={<Deferred><AuditLogPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/memberships']} />}>
-                <Route path="/memberships" element={<Deferred><MembershipListPage /></Deferred>} />
                 <Route path="/memberships/entitlements/batch" element={<Deferred><MemberFeatureGrantRedirect /></Deferred>} />
                 <Route path="/memberships/new" element={<Deferred><MembershipCreatePage /></Deferred>} />
                 <Route path="/memberships/organization-units" element={<Deferred><OrgUnitPage /></Deferred>} />
                 <Route path="/memberships/organization-units/new" element={<Deferred><OrgUnitCreatePage /></Deferred>} />
                 <Route path="/memberships/organization-units/:orgUnitId/members/new" element={<Deferred><MembershipCreatePage /></Deferred>} />
                 <Route path="/memberships/organization-units/:orgUnitId" element={<Deferred><OrgUnitDetailPage /></Deferred>} />
-                <Route path="/memberships/:memberId" element={<Deferred><MembershipDetailPage /></Deferred>} />
               </Route>
               <Route element={<RequireCapability capability={routeCapabilities['/secure']} />}>
                 <Route path="/secure" element={<Deferred><SecurePage /></Deferred>} />

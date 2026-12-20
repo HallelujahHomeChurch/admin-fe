@@ -1,4 +1,4 @@
-import type {BookingQueue, BookingQueueItem, BookingQueueQuery} from './operations-api'
+import type {DirectoryQuery, QueueQueryParams, MemberDirectoryPage, MembershipQueuePage, BookingQueue, BookingQueueItem, BookingQueueQuery} from './operations-api'
 import { MockResourceMedia } from './mock-resource-media'
 import { wallTimeToISOString } from './schedule-time'
 import { mockBookingSchedule } from './mock-booking-schedule'
@@ -502,6 +502,15 @@ export class MockCmsApi extends MockResourceMedia {
   async createUnitResponsibility(_input: UnitResponsibilityInput, _key: string): Promise<UnitResponsibility> { throw new Error('Mock responsibility creation is unavailable') }
   async revokeUnitResponsibility(_id: string, _version: number): Promise<UnitResponsibility> { throw new Error('Responsibility not found') }
   async resolveMembershipAccount(_email: string, _churchOrgUnitId: string): Promise<AccountReference> { throw new Error('Account not found') }
+  async listMemberDirectory({ q, page = 1, limit = 50, sort, direction }: DirectoryQuery): Promise<MemberDirectoryPage> {
+    const search = q?.trim().toLowerCase() ?? ''
+    const rows = mockBatchMembers.filter(({ account }) => [account.displayName, account.email].some(value => value.toLowerCase().includes(search)))
+    if (sort === 'email' || sort === 'displayName') rows.sort((a, b) => a.account[sort].localeCompare(b.account[sort]) * (direction === 'desc' ? -1 : 1))
+    return { items: structuredClone(rows.slice((page - 1) * limit, page * limit)), page, nextPage: rows.length > page * limit ? page + 1 : undefined }
+  }
+  async listMembershipRequestQueue({ page = 1 }: QueueQueryParams): Promise<MembershipQueuePage> {
+    return { page, items: [] }
+  }
   async listMembers(params: { q?: string; page?: number; limit?: number; orgUnitId?: string; signal?: AbortSignal } = {}): Promise<MemberView[]> {
     if (!params.q) return []
     const values = mockBatchMembers.filter(member => member.account.displayName.toLocaleLowerCase().includes(params.q!.toLocaleLowerCase()))

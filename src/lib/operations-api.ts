@@ -32,6 +32,11 @@ export type EntitlementCode = Schemas['ManagedEntitlementBatchInput']['entitleme
 // Additive admission projection, compatible with the currently published SDK.
 export type JoinCandidatePage = Schemas['JoinCandidatePage'] & { grantableEntitlementCodes?: EntitlementCode[] }
 export type UnitMemberPage = Omit<Schemas['UnitMemberPage'], 'items'> & { items: MemberView[] }
+export type MemberDirectoryPage = Schemas['MemberDirectoryPage']
+export type MembershipQueuePage = Schemas['MembershipQueuePage']
+export type MembershipQueueItem = Schemas['MembershipQueueItem']
+export type DirectoryQuery = NonNullable<operations['listMemberDirectory']['parameters']['query']>
+export type QueueQueryParams = NonNullable<operations['listMembershipRequestQueue']['parameters']['query']>
 export type ChurchMembership = Schemas['ChurchMembership']
 export type OrgMembership = Schemas['OrgMembership']
 export type OrgMembershipInput = Schemas['OrgMembershipInput']
@@ -286,6 +291,34 @@ export class OperationsApi {
     return unwrap<AccountReference>(this.client.raw.POST('/api/admin/operations/account-resolutions', {
       body: { email, churchOrgUnitId }, signal,
     }))
+  }
+
+  async listMemberDirectory(query: DirectoryQuery, signal?: AbortSignal): Promise<MemberDirectoryPage> {
+    const page = await unwrap(this.client.raw.GET('/api/admin/operations/member-directory', { params: { query }, signal }))
+    checkMembershipPage(page, query.page ?? 1, query.limit ?? 50)
+    for (const row of page.items) {
+      if (typeof row.accountUserId !== 'string' || !row.accountUserId ||
+        (row.churchOrgUnitId !== undefined && (typeof row.churchOrgUnitId !== 'string' || !row.churchOrgUnitId)) ||
+        !Number.isFinite(Date.parse(row.createdAt)) || Boolean(row.churchOrgUnitId) !== Boolean(row.churchStatus) ||
+        (row.account && (row.account.accountUserId !== row.accountUserId || typeof row.account.displayName !== 'string' || typeof row.account.email !== 'string')) ||
+        (row.churchName !== undefined && typeof row.churchName !== 'string') ||
+        (row.churchStatus && !['active', 'pending'].includes(row.churchStatus)) || !Number.isFinite(Date.parse(row.updatedAt)))
+        throw new OperationsApiError(502, 'invalid_response')
+    }
+    return page
+  }
+
+  async listMembershipRequestQueue(query: QueueQueryParams, signal?: AbortSignal): Promise<MembershipQueuePage> {
+    const page = await unwrap(this.client.raw.GET('/api/admin/operations/membership-request-queue', { params: { query }, signal }))
+    checkMembershipPage(page, query.page ?? 1, query.limit ?? 20)
+    if (query.memberId && (page.items.length > 1 || page.nextPage)) throw new OperationsApiError(502, 'invalid_response')
+    for (const row of page.items) {
+      if (typeof row.memberId !== 'string' || !row.memberId || typeof row.churchOrgUnitId !== 'string' || !row.churchOrgUnitId || (query.memberId && row.memberId !== query.memberId) ||
+        [row.displayName, row.email, row.churchName].some(label => label !== undefined && typeof label !== 'string') ||
+        !Array.isArray(row.allowedActions) || new Set(row.allowedActions).size !== row.allowedActions.length || !row.allowedActions.every(action => ['approve', 'reject', 'cancel'].includes(action)))
+        throw new OperationsApiError(502, 'invalid_response')
+    }
+    return page
   }
 
   listMembers(params: { accountUserId?: string; memberId?: string; churchId?: string; orgUnitId?: string; status?: string; q?: string; page?: number; limit?: number; sort?: 'displayName' | 'email' | 'church' | 'status' | 'created'; direction?: 'asc' | 'desc'; signal?: AbortSignal } = {}) {
@@ -658,4 +691,12 @@ async function operationError(response: Response, body: unknown) {
     return Object.assign(error, { resourceId: record.resourceId, startsAt: record.startsAt, endsAt: record.endsAt })
   }
   return error
+}
+
+function checkMembershipPage(page: MemberDirectoryPage | MembershipQueuePage, requested: number, limit: number) {
+  if (!page || page.page !== requested || !Array.isArray(page.items) || page.items.length > limit ||
+    (page.nextPage !== undefined && (page.nextPage !== requested + 1 || page.items.length !== limit)) ||
+    page.items.some(row => !row || typeof row.id !== 'string' || !row.id || !Number.isSafeInteger(row.version) || row.version < 1) ||
+    new Set(page.items.map(row => row.id)).size !== page.items.length)
+    throw new OperationsApiError(502, 'invalid_response')
 }
