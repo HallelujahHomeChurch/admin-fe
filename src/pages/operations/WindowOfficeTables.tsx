@@ -1,5 +1,5 @@
 import { TicketTracking } from './TicketTracking'
-import type { AlignmentResult } from './AlignmentPreview'
+import { useAlignmentRequest } from './AlignmentPreview'
 import { AnnualRooms } from './AnnualRooms'
 import { AnnualOffice } from './AnnualOffice'
 import type { AnnualEvent } from './StayDeadline'
@@ -55,6 +55,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   fallback: React.ReactNode; onDecided:()=>void
   api: OfficeApi & WindowProps['api']; grants: WindowProps['grants']
 }) {
+  const inspectAlignment = useAlignmentRequest(api,event)
   const { api: account } = useAuth()
   const issuer = account && 'registrationOffice' in account ? account.registrationOffice : undefined
   const [booking,setBooking]=useState<{code:string;name:string;state:string}>()
@@ -284,14 +285,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return <div className="registration-office sentry-block" data-sentry-block="">
       {notice&&<p role="status">{notice}</p>}
       <AnnualOffice table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
-        inspectAlignment={issuer&&event.globalAdmin&&event.canPreviewAlignment?async signal=>{
-          const scope={eventId,eventVersion,...binding}
-          const proofId=await issuer.challenge({...scope,action:'roster'},signal)
-          signal.throwIfAborted()
-          if(!registrationId(proofId)||document.hidden)throw Error()
-          const preview=api.officeView as unknown as (body:Request&{view:'alignment'},signal:AbortSignal)=>Promise<AlignmentResult>
-          return preview({...scope,proofId,view:'alignment'},signal)
-        }:undefined}
+        inspectAlignment={inspectAlignment}
         track={grants.documents&&event.authorityId?record=><TicketTracking record={record} event={event} api={api} reload={()=>void run('roster')}/>:undefined}
         allocation={event.roomsEnabled?<AnnualRooms event={event} api={api} table={table} reload={()=>void run('roster')}/>:undefined}
         verify={access.verify} original={(id,code)=>open({id,code})} reviewRooms={reviewRooms}

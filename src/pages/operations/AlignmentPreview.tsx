@@ -1,3 +1,7 @@
+import {useAuth} from '../../auth/auth-context'
+import type {AnnualEvent} from './StayDeadline'
+import type {WindowProps} from './RegistrationWindows'
+import {registrationId} from './registration-receipts'
 import {useRef,useState,useEffect} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import type {OfficeTable} from './office-rows'
@@ -10,8 +14,31 @@ export function validTotals(v:Totals){
   return !!v&&[v.orders,v.people,v.assigned,v.confirmed,v.independent,v.missing,v.eligible,v.exceptions].every(n=>Number.isSafeInteger(n)&&n>=0)&&
     v.orders<=v.people&&v.people===v.assigned+v.confirmed+v.independent+v.missing+v.eligible+v.exceptions
 }
-export function AlignmentPreview({table,inspect}:{table:OfficeTable;inspect?:(signal:AbortSignal)=>Promise<AlignmentResult>}) {
-  const initial=previewAlignment(table)
+export function useAlignmentRequest(api:WindowProps['api'], event?:AnnualEvent){
+  const {api:account}=useAuth()
+  const issuer=account&&'registrationOffice' in account?account.registrationOffice:undefined
+  if(!issuer||!event?.globalAdmin||event.assignmentId||!event.canPreviewAlignment||
+    !registrationId(event.authorityId)||typeof api.officeView!=='function')return undefined
+  const scope={eventId:event.eventId,eventVersion:event.eventVersion,authorityId:event.authorityId}
+  return async (signal:AbortSignal)=>{
+    const proofId=await issuer.challenge({...scope,action:'roster'},signal)
+    signal.throwIfAborted()
+    if(!registrationId(proofId)||document.hidden)throw Error()
+    const preview=api.officeView as unknown as (body:typeof scope&{proofId:string;view:'alignment'},signal:AbortSignal)=>Promise<AlignmentResult>
+    return preview({...scope,proofId,view:'alignment'},signal)
+  }
+}
+
+export function AlignmentSummary({api,event}:{api:WindowProps['api'];event:AnnualEvent}){
+  const inspect=useAlignmentRequest(api,event)
+  return <section className="registration-office sentry-block" data-sentry-block="">
+    <h2>{event.title}</h2>
+    {inspect?<AlignmentPreview table={event} inspect={inspect}/>:<p>本場目前無法預覽。</p>}
+  </section>
+}
+
+export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;inspect?:(signal:AbortSignal)=>Promise<AlignmentResult>}) {
+  const initial='rows' in table?previewAlignment(table):undefined
   const [verified,set]=useState<Totals>()
   const [message,tell]=useState('')
   const active=useRef<AbortController|null>(null)
@@ -33,9 +60,14 @@ export function AlignmentPreview({table,inspect}:{table:OfficeTable;inspect?:(si
     }catch(e){if(!controller.signal.aborted)tell(failure(e,'無法核實舊單，請重新查詢。未更新任何報名。'))}
     finally{active.current=null}
   }
-  const {people,orders}=verified??initial
+  if(!verified&&!initial)return <>
+    <p>只查詢本場已核准報名統計，不載入個人名單，也不更新報名或護照核對紀錄。</p>
+    {inspect&&!message&&<Button onPress={check}>核實候選人數</Button>}
+    {message&&<p role="status">{message}</p>}
+  </>
+  const {people,orders}=verified??initial!
   const counts=verified?{'已交辦或出票':verified.assigned,'已核對':verified.confirmed,'自行安排':verified.independent,
-    '需補件':verified.missing,'符合舊單對齊':verified.eligible,'其他例外':verified.exceptions}:initial.counts
+    '需補件':verified.missing,'符合舊單對齊':verified.eligible,'其他例外':verified.exceptions}:initial!.counts
   return <>
     <p>本場已核准 {people} 人{orders!==undefined?'，涉及 '+orders+' 張報名單':''}。{verified?'已核實，尚未套用。':'僅依目前名單初篩，未更新任何紀錄。'}</p>
     <dl>{Object.entries(counts).map(([name,n])=><div key={name}><dt>{name}</dt><dd>{n} 人</dd></div>)}</dl>

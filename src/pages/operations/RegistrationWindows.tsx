@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom'
+import { AlignmentSummary } from './AlignmentPreview'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useState, type RefObject } from 'react'
 import type { RegistrationWindow, RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
@@ -34,6 +36,7 @@ function canCopy(item: Summary) {
 
 export function RegistrationWindows(props: WindowProps) {
   const { api, back, assigned, route } = props
+  const [params]=useSearchParams()
   const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
   const [list, load] = useState<Summary[]>()
   const [target, edit] = useState<{ item: Summary; copy: boolean }>()
@@ -81,6 +84,15 @@ export function RegistrationWindows(props: WindowProps) {
     return () => c.abort()
   }, [api, revision, target, assigned, route, visit])
 
+  // Aggregate-only link. Never mount the desk or fetch its roster here.
+  if(params.get('view')==='alignment'){
+    const eligible=list?.filter(item=>item.globalAdmin&&!item.assignmentId&&item.officeTables&&
+      'canPreviewAlignment' in item&&item.canPreviewAlignment===true)
+    return <AdminEditorPageLayout title="舊單對齊預覽" description="僅供全域管理員核對人數">
+      {error?<p role="alert">無法載入場次。</p>:!eligible?<p>讀取中…</p>:!eligible.length?<p>目前沒有可預覽的場次。</p>:
+        eligible.map(item=><AdminSectionCard key={deskKey(item)} title="本場統計"><AlignmentSummary api={api} event={item}/></AdminSectionCard>)}
+    </AdminEditorPageLayout>
+  }
   if (desk) {
     const full=!!desk.authorityId && (desk.globalAdmin || (desk.eventAdmin && !!desk.assignmentId))
     const openRoster = props.openRoster || (full && (!assigned || desk.globalAdmin))
