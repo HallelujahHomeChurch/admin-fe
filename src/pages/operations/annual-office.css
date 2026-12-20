@@ -28,6 +28,8 @@
 .annual-sheet::backdrop{background:color-mix(in srgb,var(--color-ink) 26%,transparent)}
 .annual-sheet header,.annual-sheet footer{position:sticky;top:0;background:var(--admin-surface);padding:1rem 0;margin-bottom:1rem;z-index:1}
 .annual-sheet h3{font-size:1.25rem;font-weight:650}
+.annual-sheet h3 small{display:block;font-size:.875rem;font-weight:500;color:var(--color-muted);font-family:var(--admin-font-mono)}
+.annual-sheet header button{flex-shrink:0;white-space:nowrap}
 .annual-sheet footer{top:auto;bottom:0;border-top:1px solid var(--admin-border);justify-content:flex-end}
 .annual-sheet dl{margin:1rem 0;display:grid;grid-template-columns:minmax(5rem,1fr) 2fr;gap:.7rem}
 .annual-sheet dl>div{display:contents}
@@ -76,5 +78,40 @@
  .annual-window .admin-page-header__title-row{gap:.3rem}
  .annual-window .admin-page-header__title{font-size:1.12rem}
  .annual-window .admin-page-header button{padding-inline:.65rem;min-width:44px;min-height:44px}
- .annual-window .annual-shortcuts{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+ .annual-window .annual-shortcuts{flex-wrap:wrap}
+}
+.annual-chip{display:inline-block;padding:.1rem .55rem;background:var(--admin-teal-soft);border-radius:var(--admin-radius-pill);font-size:.85rem;margin:.12rem .28rem .12rem 0}
+.annual-chip[data-attention=true]{background:var(--admin-primary-soft)}
+.annual-group{color:var(--admin-primary-text);text-decoration:underline;text-underline-offset:.19em;font-family:var(--admin-font-mono);text-align:left;overflow-wrap:anywhere;min-height:44px}
+.annual-filter,.annual-case,.annual-plan,.annual-sheet :is(input,fieldset,dl,dd){min-width:0;overflow-wrap:anywhere}
+.annual-line .annual-pending{color:var(--admin-primary-text)}
+.annual-pending span{display:inline-block;max-width:100%;font-family:var(--admin-font-mono)}
+.annual-line .annual-room{font-variant-numeric:tabular-nums;word-break:keep-all}
+.annual-line .annual-view{background:none;color:var(--admin-primary-text)}
+.annual-line .annual-view:hover{background:var(--admin-primary-soft-hover)}
+.annual-case{background:var(--admin-surface-well);border-radius:var(--admin-radius-md);padding:.8rem;margin-block:.8rem}
+.annual-case h4{font-weight:650}
+.annual-ticket{padding:.75rem;margin-block:.75rem;overflow-wrap:anywhere}
+.annual-ticket dl{margin-top:.75rem}
+.annual-case label{display:block;margin:.75rem 0}
+.annual-window .annual-sheet select{white-space:nowrap;text-overflow:ellipsis}
+.annual-window .annual-sheet label:has(input[type=checkbox]),.annual-case label:has(input[type=checkbox]){display:flex;align-items:center;gap:.6rem}
+.annual-window .annual-sheet input[type=checkbox],.annual-case input[type=checkbox]{flex-shrink:0;margin:0}
+.annual-plan>button{margin:.3rem .3rem .3rem 0}
+.annual-night-list{max-height:32dvh;overflow-y:auto;border-block:1px solid var(--admin-border)}
+.annual-night-list>div{padding:.5rem 0}
+.annual-night-list>div+div{border-top:1px solid var(--admin-border-subtle)}
+.annual-sheet footer{gap:.5rem;flex-wrap:wrap}
+.annual-sheet footer>button{min-height:44px}
+@media(max-width:720px){
+ .annual-line{grid-template-columns:minmax(0,1fr) auto;gap:.35rem .65rem;align-items:start}
+ .annual-line .annual-name{grid-column:1}
+ .annual-line .annual-action{grid-column:2;max-width:8rem}
+ .annual-line>[data-label]{grid-column:1/-1;display:block;padding-inline-start:6.75rem;position:relative;min-height:1.5rem}
+ .annual-line>[data-label]::before{content:attr(data-label);position:absolute;left:0;max-width:6.4rem;color:var(--color-muted);font-size:.81rem;font-weight:500}
+ .annual-line .annual-name small{white-space:nowrap}
+ .annual-line .annual-group{display:block}
+ .annual-shortcuts button,.annual-nav summary{min-height:44px}
+ .annual-sheet{padding-inline:1rem}
+ .annual-sheet dl{grid-template-columns:minmax(4.5rem,.8fr) minmax(0,1.5fr)}
 }

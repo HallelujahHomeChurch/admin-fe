@@ -78,3 +78,43 @@ it('distinguishes approval from several simultaneous tasks and preserves closed 
   row[4]='已交辦，需追蹤'
   expect(classify(table,row).tasks).toEqual(['待追蹤異動'])
 })
+
+it('retains every independent document task when a flight is assigned or issued',()=>{
+  const {table,row}=example()
+  row[4]='已出票，需追蹤'
+  table.tracking={[row[0]]:{bookingId:'b',trackingVersion:'v',revision:'r',recipient:'測試',outcome:'resolved'}}
+  table.documentTasks={[row[0]]:['review','contact']}
+  expect(classify(table,row)).toMatchObject({ticket:row[4],ready:false,attention:true,tasks:['待同工核對','待確認聯絡方式']})
+  table.documentTasks[row[0]]=['returned','missing']
+  expect(classify(table,row).tasks).toEqual(['待補護照資料','已退件待補正'])
+  row[4]='已核對'
+  expect(classify(table,row).ready).toBe(false)
+  row[2]='已取消'
+  expect(classify(table,row).tasks).toEqual([])
+})
+
+it.each(['從海外飛行（請洽辦公室）','特殊狀況者（請洽辦公室）'])('keeps %s in the staff contact queue',flight=>{
+  const {table,row}=example()
+  row[3]=flight
+  row[4]='不適用'
+  expect(classify(table,row)).toMatchObject({contact:true,ready:false,tasks:['待聯絡']})
+  expect(previewAlignment(table).counts['自行安排']).toBe(0)
+  row[2]='已取消'
+  expect(classify(table,row).tasks).toEqual([])
+})
+
+it('separates scheduled follow-ups and completed contact from a change of delegation',()=>{
+  const {table,row}=example()
+  const id=row[0]
+  row[3]='從海外飛行（請洽辦公室）'
+  row[4]='不適用'
+  const version=crypto.randomUUID()
+  table.officeCases={[id]:{kind:'contact',version,outcome:'member',followAt:new Date(Date.now()+3600000).toISOString()}}
+  expect(classify(table,row)).toMatchObject({deferred:true,tasks:[],ready:false})
+  table.officeCases[id].followAt=new Date(Date.now()-60000).toISOString()
+  expect(classify(table,row).tasks).toEqual(['待聯絡'])
+  table.officeCases[id]={kind:'contact',version,outcome:'independent'}
+  expect(classify(table,row)).toMatchObject({ticket:'已確認自行安排',ready:false,tasks:[]})
+  expect(row[3]).toBe('從海外飛行（請洽辦公室）')
+  expect(previewAlignment(table).counts['其他例外']).toBe(1)
+})

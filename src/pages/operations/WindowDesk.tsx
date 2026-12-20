@@ -181,6 +181,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
     </>}>
     {error ? <p role="alert">{tr(error)}</p> : typeof action==='string' ? <AdminSectionCard title={tr('{0}「{1}」？',tr(controls[action][0]),event.title)}>
       <p>{tr(controls[action][1])}</p>
+      {action==='stay'&&assigned&&<p>{tr('鎖定後僅全域管理員可解除同房鎖定。')}</p>}
       <div className="toolbar-actions">
         <Button isDisabled={busy} onPress={cancelConfirmation}>{tr("取消")}</Button>
         <Button variant={controls[action][2] ? 'primary':'danger'} isDisabled={busy} onPress={submit}>{tr("確認{0}", tr(controls[action][0]))}</Button>
