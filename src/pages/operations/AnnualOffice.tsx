@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { AnnualWorkspace } from './annual-context'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { RosterExport } from './AnnualWorkspace'
 import { AlignmentPreview,type AlignmentResult } from './AlignmentPreview'
@@ -37,6 +39,7 @@ function Sheet({title,close,children}:{title:string;close:()=>void;children:Reac
   </dialog>
 }
 export function AnnualOffice({table,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,allocation,globalAdmin,inspectAlignment}:Props) {
+  const {edit}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
   const [,tick]=useState(0)
@@ -108,6 +111,7 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   return <div className="annual-desk">
     <div className="annual-nav"><nav aria-label={tr("報名作業")}>
       {(['名單','訂票','住宿'] as const).map(key=><button key={key} aria-current={tab===key?'page':undefined} onClick={()=>choose(key)}>{tr(key)}</button>)}
+      {edit&&<button onClick={()=>verify(edit)}>{tr("報名表單")}</button>}
     </nav>
     <details ref={tools}><summary>{tr("更多")}</summary><div>
       {openTable&&<button onClick={()=>openTable('missing')}>{tr("補件與核對")}</button>}

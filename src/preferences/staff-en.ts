@@ -1197,6 +1197,8 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "請移除無法辨識的帳號，再重新選擇。": "Remove unrecognized accounts and select again.",
   "沿用「": "Reuse the times, early registration list and standard reviewers from “",
   "」的時間、提前報名名單與一般審核人員，使用最新年會範本。新場次不帶入原有報名，單場管理員須另行指派。原場次維持不變。": "” with the latest conference template. Registrations will not transfer. Assign session administrators separately. The original session stays unchanged.",
+  "上移": "Move up",
+  "下移": "Move down",
   "報名表單": "Registration form",
   "已匯入活動草稿，請確認時間與人員。": "Event draft imported. Check times and people.",
   "已帶入宣教年會設定。也可從活動總覽目前這一頁的草稿匯入表單，另設時間與人員。": "Conference settings loaded. You can also import a form from a draft on the current overview page and set times and people separately.",

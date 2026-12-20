@@ -2,6 +2,8 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { ArrowLeft, Settings } from 'lucide-react'
 import { AnnualWorkspace } from './annual-context'
 import { DeskSettings } from './AnnualWorkspace'
+import { Studio } from './Studio'
+import { eligible, hasStudio } from './StudioApi'
 import { EditDeadline } from './EditDeadline'
 import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
@@ -37,6 +39,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
 
   const [settings,setSettings]=useState(false)
   const [target,setTarget]=useState<HTMLDivElement|null>(null)
+  const [editing,setEditing]=useState(false)
   const [deadline,setDeadline]=useState('')
   const [basicOnly, setBasicOnly]=useState(false)
   const [expanded, expand] = useState<Row>()
@@ -159,6 +162,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   function switchDesk(basic:boolean) {
     resetRows(); go(1); setBasicOnly(basic); refresh(n=>n+1)
   }
+  const edit=hasStudio(api)&&eligible(event)?()=>setEditing(true):undefined
+  const studio=editing && !!edit && !action && !error
   const controlButtons = !error && canChange && !action && (['intake','stay','all'] as const).map(key=>
         (key==='all'||(!event.paused && (key==='stay'?roomEnabled:scoped)))&&!(assigned&&controls[key][2])&&
           <Button key={key} isDisabled={busy} variant={modern&&key==="all"&&!event.paused?"danger":"secondary"} onPress={()=>{setSettings(false);confirm(key)}}>{tr(controls[key][0])}</Button>)
@@ -169,7 +174,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
       {!modern&&controlButtons}
       {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => back()}>{tr("返回排程")}</Button>}
       {modern&&<div className="annual-export" ref={setTarget}/>}
-      {modern&&!action&&!error&&<Button aria-label={tr("場次設定")} isDisabled={busy} onPress={()=>setSettings(true)}>
+      {!action&&!error&&!studio&&edit&&(!modern||!office)&&<Button variant="secondary" onPress={edit}>{tr("報名表單")}</Button>}
+      {modern&&!action&&!error&&!studio&&<Button aria-label={tr("場次設定")} isDisabled={busy} onPress={()=>setSettings(true)}>
         <Settings size={17} aria-hidden/><span className="annual-settings-label">{tr("場次設定")}</span>
       </Button>}
     </>}>
@@ -190,7 +196,11 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <AnnualWorkspace.Provider value={{target}}>
+      <AnnualWorkspace.Provider value={{target,edit}}>
+      {studio ? <>
+        <nav className="annual-nav" aria-label="表單作業"><Button variant="ghost" onPress={()=>setEditing(false)}>返回名單</Button><strong>報名表單</strong></nav>
+        <Studio api={api} event={event}/>
+      </> : <>
       <DeskSettings modern={modern} open={settings} close={()=>setSettings(false)}>
       {event.authorityId && <p>{[event.globalAdmin && tr('全域管理員'),event.eventAdmin && tr('單場管理員')].filter(Boolean).join(' · ')}</p>}
       {modern&&<><h3>{tr("報名設定")}</h3><p>{tr("新報名截止 · {0}", lastSecond(event.closesAt,tr.locale))}</p></>}
@@ -224,6 +234,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
             fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>{tr("重新查詢基本審核名單")}</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>{tr("返回正式報名表格")}</Button>}
         {!office && basic}
+      </>}
       </>}
       </>}
       </AnnualWorkspace.Provider>

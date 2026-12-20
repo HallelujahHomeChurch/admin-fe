@@ -673,3 +673,8 @@ The annual desk groups tasks by current review, missing passport information,
 follow-up and pending changes. Counts may overlap and are independent of search.
 Header export remains mounted only with a readable roster and uses the existing
 full-event confirmation. Settings retain the separate pause confirmation.
+
+The form editor requires a compatible published Operations client and current
+global authority. Supplemental questions and versioned answers are independent
+of admission. Protected events support drafts only. Templates contain question
+definitions only. Deploy the service and edge contract before enabling the SDK.
