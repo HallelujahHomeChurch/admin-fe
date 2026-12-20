@@ -32,6 +32,7 @@ const size = 20
 const rosterColumns = [1, 0, 2, 3, 4]
 const detailColumns = [5, 6, 7, 8, 9, 10, 11]
 function rosterValue(table: Table, row: string[], key: string) {
+  if (key === '4' && table.flightRequests?.[row[0]]) return row[4] + ' · 申請改為' + table.flightRequests[row[0]]
   if (key === 'stay') {
     const stay = table.stays?.[row[0]]
     return stay ? roomLabel(stay) : '—'

@@ -3,6 +3,7 @@ import { registrationId } from './registration-receipts'
 
 export type Stay = { choice:'office'|'family'|'friends'; groupId?:string; room?:string; pending?:{choice:Stay['choice'];groupId?:string} }
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
+  flightRequests?:Record<string,string>
   batchId?:string
   stays?:Record<string,Stay & {entryId:string}>
   needs?:Record<string,string>
@@ -21,9 +22,10 @@ export function validRoom(stay:Stay) {
 }
 export function validExtras(table:OfficeTable) {
   const codes=new Set(table.rows.map(row=>row[0]))
-  if (table.view!=='roster' && (table.stays || table.needs)) return false
+  if (table.view!=='roster' && (table.stays || table.needs || table.flightRequests)) return false
   if (table.targets && table.view!=='missing') return false
-  return Object.entries(table.stays??{}).every(([code,stay])=>codes.has(code) && registrationId(stay.entryId) &&
+  return Object.entries(table.flightRequests??{}).every(([code,text])=>codes.has(code) && typeof text==='string' && !!text.trim()) &&
+    Object.entries(table.stays??{}).every(([code,stay])=>codes.has(code) && registrationId(stay.entryId) &&
       code.startsWith(stay.entryId.slice(0,8).toUpperCase()+'-') && validRoom(stay) && (!stay.pending || (validRoom(stay.pending) && !('pending' in stay.pending)))) &&
     Object.entries(table.needs??{}).every(([code,text])=>codes.has(code) && typeof text==='string') &&
     (!table.deliveryChanged || table.deliveryChanged.every(code=>codes.has(code))) &&
@@ -33,7 +35,7 @@ export function validExtras(table:OfficeTable) {
 export function matchesFilter(table:OfficeTable, row:string[], task:Filter) {
   const stay=table.stays?.[row[0]]
   switch(task) {
-    case '待審': return !!stay?.pending || row[4]?.includes('改自購待審') || ['待審查','取消待審','重新報名待審'].includes(row[2])
+    case '待審': return !!table.flightRequests?.[row[0]] || !!stay?.pending || row[4]?.includes('改自購待審') || ['待審查','取消待審','重新報名待審'].includes(row[2])
     case '待補件': return table.view==='missing'?row[5]==='待補件':row[4]==='待補件'
     case '待核對': return table.view==='missing'?row[6]==='待同工核對':row[4].includes('待同工核對')
     case '可訂票': return row[4]==='已核對'
