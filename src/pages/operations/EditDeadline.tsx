@@ -1,3 +1,4 @@
+import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import type { RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
@@ -19,6 +20,7 @@ export function EditDeadline({ event, api, done }: {
   const [value, setValue] = useState('')
   const [preview, setPreview] = useState(false)
   const [busy, setBusy] = useState(false)
+  useSettingsRequest(busy)
   const [failed, setFailed] = useState(false)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])

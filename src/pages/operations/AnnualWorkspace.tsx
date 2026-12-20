@@ -1,5 +1,6 @@
+import { SettingsRequests } from './settings-busy'
 import { AnnualWorkspace } from './annual-context'
-import { useContext, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Drawer } from '@hallelujahhomechurch/ui'
 import { Download } from 'lucide-react'
@@ -15,10 +16,14 @@ export function RosterExport({open}:{open:()=>void}) {
 export function DeskSettings({modern,children,open,close}:{
   modern:boolean;children:ReactNode;open:boolean;close:()=>void
 }) {
+  const [requests, count] = useState(0)
   if (!modern) return <>{children}</>
   if (!open) return null
   return <Drawer fullScreenOnMobile placement="right" title="場次設定" closeLabel="關閉場次設定"
-    isOpen onOpenChange={value=>{if(!value)close()}}>
-    <div className="annual-settings">{children}</div>
+    isOpen isDismissable={!requests} onOpenChange={value=>{if(!value && !requests)close()}}>
+    {requests > 0 && <p role="status">正在處理場次設定，完成後即可關閉。</p>}
+    <SettingsRequests.Provider value={count}>
+      <div className="annual-settings" inert={requests > 0}>{children}</div>
+    </SettingsRequests.Provider>
   </Drawer>
 }

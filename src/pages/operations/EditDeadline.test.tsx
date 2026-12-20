@@ -77,3 +77,24 @@ it('displays matching cutoffs once and does not resave the same instant', () => 
   enter()
   expect(screen.getByRole('button', { name: '預覽影響' })).toBeDisabled()
 })
+
+it('keeps the settings drawer open until a confirmed save settles', async () => {
+  const { DeskSettings } = await import('./AnnualWorkspace')
+  const close = vi.fn()
+  const done = vi.fn()
+  let finish!: () => void
+  const agent = () => new Promise(resolve => { finish = () => resolve(result) })
+  render(<DeskSettings modern open close={close}>
+    <EditDeadline event={event} api={{ agent } as unknown as WindowProps['api']} done={done}/>
+  </DeskSettings>)
+  fireEvent.click(await screen.findByText(/報名資料修改截止/))
+  enter()
+  click('預覽影響')
+  click('確認儲存')
+  click('關閉場次設定')
+  expect(close).not.toHaveBeenCalled()
+  finish()
+  await waitFor(() => expect(done).toHaveBeenCalledOnce())
+  click('關閉場次設定')
+  expect(close).toHaveBeenCalledOnce()
+})
