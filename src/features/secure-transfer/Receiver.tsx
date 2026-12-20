@@ -102,7 +102,7 @@ function OpenMessage({api,row,pending,finish}: {
       if (status === 422 || status === 429) {
         request.current = null
         setBusy(false)
-        setError(status === 422 ? '密碼不正確，請與傳送者確認後再試。' : '嘗試次數過多，請稍後再試。')
+        setError(status === 422 ? '密碼不正確或訊息已無法領取。請先向傳送者確認密碼。' : '嘗試次數過多，請稍後再試。')
       } else if (status === 401 || status === 403) {
         finish('無法確認收件權限，請重新登入或聯絡管理員。',true)
       } else {

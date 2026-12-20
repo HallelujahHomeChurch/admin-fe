@@ -38,7 +38,7 @@ it('shows metadata before opening and preserves the exact password for an explic
   expect(api.claim).not.toHaveBeenCalled()
   api.claim.mockRejectedValueOnce({status:422})
   submit(field)
-  expect(await screen.findByText(/密碼不正確/)).toBeVisible()
+  expect(await screen.findByText(/密碼不正確或訊息已無法領取/)).toBeVisible()
   expect(field).toHaveValue('')
   expect(api.claim).toHaveBeenCalledExactlyOnceWith(row,' synthetic ',expect.any(AbortSignal))
   submit(field,'🌙'.repeat(128))
