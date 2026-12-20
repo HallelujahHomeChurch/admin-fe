@@ -20,7 +20,7 @@ const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), s
 async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean} = event, supportsGuestPolicy = true) {
   const profile = { id: 'a', permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
-    guestPolicy: supportsGuestPolicy ? vi.fn() : undefined,
+    guestPolicy: vi.fn(),
     pause: vi.fn().mockResolvedValue({eventId:event.eventId,paused:true}), challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
     query: vi.fn().mockResolvedValue({ rows: [scopes.includes('logistics')?{...summary,authorityId:officeAuthority,...(assigned?{assignmentId,eventAdmin:true}:{})}:summary], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
     preview: vi.fn(async input => ({ window: input, phase: 'scheduled', liveCount: 0, trialCount: 0 })),
@@ -33,7 +33,8 @@ async function setup(scopes: string[] = [], assigned = false, summary:typeof eve
     manageRegistrationProgram: vi.fn().mockResolvedValue({ eventVersion: event.eventVersion, revision: crypto.randomUUID(), draft: annual }) }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
     api: { registrationOffice:{challenge:windows.challenge}, listMembershipDirectoryUsers: vi.fn().mockResolvedValue({ users, total: 2 }) },
-    operationsApi: { registrations, windows }, refreshProfile: vi.fn().mockResolvedValue(profile),
+    operationsApi: { registrations, windows: supportsGuestPolicy ? windows : {...windows, guestPolicy:undefined} },
+    refreshProfile: vi.fn().mockResolvedValue(profile),
   } as unknown as ReturnType<typeof useAuth>)
   render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
   if (!assigned) await click('報名排程與名單')
