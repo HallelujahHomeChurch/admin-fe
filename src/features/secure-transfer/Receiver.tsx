@@ -1,13 +1,15 @@
+import type { InboxQuery, staffMessages } from './display'
+import { canReopen } from './retention'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/operations-client/secure-transfer'
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, Clock, Copy, LockKeyhole } from 'lucide-react'
 import { SentTime, TransferInbox } from './TransferInbox'
 import { usePoll } from './poll'
 
-type Api = ReturnType<typeof passwordStaffTransfers>
+type Api = ReturnType<typeof passwordStaffTransfers> & Partial<Pick<ReturnType<typeof staffMessages>,'read'|'page'>>
 export function Receiver({api}: {api:Api}) {
   const [visible, setVisible] = useState(() => !document.hidden)
   useLayoutEffect(() => {
@@ -31,7 +33,21 @@ function Workspace({api}: {api:Api}) {
   const [selected,setSelected] = useState<TransferRow>()
   const [notice,setNotice] = useState('')
   const [revision,setRevision] = useState(0)
-  const {data,failed} = usePoll(api.inbox,15000,true,revision)
+  const [query,setQuery] = useState<InboxQuery>({page:0,code:'',unopened:false})
+  const focused = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => { focused.current = selected?.id },[selected])
+  const read = useCallback(async (signal:AbortSignal) => {
+    const result = api.page ? await api.page(query,signal) : {rows:await api.inbox(signal),hasMore:false}
+    // A row can leave this page after opening or when other messages expire.
+    const id = focused.current
+    if (api.page && id && !result.rows.some(row => row.id === id)) {
+      const check = await api.page({page:0,unopened:false,code:id.slice(0,8).toLowerCase()},signal)
+      if (check.rows.some(row => row.id === id)) return {...result,active:id}
+    }
+    return {...result,active:undefined}
+  },[api,query])
+  const {data:result,failed} = usePoll(read,15000,true,revision)
+  const data = result?.rows
   const finish = useCallback((message = '', refresh = false) => {
     setSelected(undefined)
     setNotice(message)
@@ -45,16 +61,16 @@ function Workspace({api}: {api:Api}) {
     {notice && <p role="status">{tr(notice)}</p>}
     {failed && <p role="alert">{tr("收件暫時中斷，將自動重試。若持續失敗，請確認帳號的收件權限。")}</p>}
     {!data && !failed && <p role="status">{tr("讀取收件匣中…")}</p>}
-    {data && <TransferInbox rows={data} connected onClaim={id => {
+    {api.page && <InboxControls query={query} update={setQuery} more={!!result?.hasMore}/>}
+    {data && <TransferInbox filtered={api.page ? query.unopened : undefined} rows={data} connected onClaim={id => {
       setNotice('')
       setSelected(data.find(row => row.id === id && row.expiresAt > Date.now()))
     }}/>}
-    {data && selected && <OpenMessage api={api} row={selected} pending={data.some(row => row.id === selected.id)} finish={finish}/>}
+    {data && selected && <OpenMessage api={api} row={selected} pending={result?.active === selected.id || data.some(row => row.id === selected.id)} finish={finish}/>}
   </div>
 }
 
-const unavailable = '訊息已到期、撤回或由其他同工開啟。'
-const uncertain = '無法確認開啟結果，訊息可能已被領取。請先核對清單，必要時請傳送者重送。'
+const unavailable = '訊息已到期、撤回或無法開啟。'
 
 function OpenMessage({api,row,pending,finish}: {
   api:Api
@@ -67,17 +83,34 @@ function OpenMessage({api,row,pending,finish}: {
   const [password,setPassword] = useState('')
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
-  const [message,setMessage] = useState<{text:string;until:number}>()
+  const [message,setMessage] = useState<{text:string;until:number;report?:()=>Promise<unknown>}>()
+  useEffect(() => {
+    if (!message?.report) return
+    const {report,until} = message
+    // Wait for the visible reader to paint. No report on decrypt failure or early close.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!document.hidden && Date.now() < until && !request.current?.signal.aborted) {
+          void report().catch(() => {
+            if (!request.current?.signal.aborted) setError('開啟紀錄未能更新，訊息仍可閱讀。')
+          })
+        }
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  },[message])
   const [now,setNow] = useState(Date.now)
   const request = useRef<AbortController | null>(null)
+  const reusable = canReopen(row)
+  const uncertain = reusable ? '開啟中斷，請重新輸入密碼。' : '無法確認開啟結果，訊息可能已被領取。請先核對清單，必要時請傳送者重送。'
   const deadline = message?.until ?? row.expiresAt
   const valid = password.trim().length > 0 && Array.from(password).length <= 128
 
   useLayoutEffect(() => () => request.current?.abort(), [])
   useLayoutEffect(() => {
     // Successful pickup removes the row. A poll can beat the claim response.
-    if (!pending && !message && !busy) finish(unavailable)
-  },[pending,message,busy,finish])
+    if (!pending && (reusable || (!message && !busy))) finish(unavailable)
+  },[pending,message,busy,finish,reusable])
   useLayoutEffect(() => {
     const timeout = window.setTimeout(() => finish(message ? "顯示時間已結束。" : busy ? uncertain : unavailable,true),
       Math.max(0,deadline-Date.now()))
@@ -86,7 +119,7 @@ function OpenMessage({api,row,pending,finish}: {
       window.clearTimeout(timeout)
       window.clearInterval(tick)
     }
-  },[deadline,finish,message,busy])
+  },[deadline,finish,message,busy,uncertain])
 
   async function confirm() {
     if (!valid || request.current || document.hidden || Date.now() >= deadline) return
@@ -96,12 +129,13 @@ function OpenMessage({api,row,pending,finish}: {
     setPassword('')
     setError('')
     try {
-      const text = await api.claim(row,password,controller.signal)
+      const result = api.read ? await api.read(row,password,controller.signal)
+        : {text:await api.claim(row,password,controller.signal)}
       if (controller.signal.aborted || document.hidden) return
       const opened = Date.now()
       if (opened >= deadline) return finish(unavailable,true)
       setNow(opened)
-      setMessage({text,until:Math.min(opened + 60000,deadline)})
+      setMessage({...result,until:Math.min(opened + 60000,deadline)})
     } catch (cause) {
       if (controller.signal.aborted || document.hidden) return
       const status = (cause as {status?:number} | null)?.status
@@ -117,13 +151,14 @@ function OpenMessage({api,row,pending,finish}: {
     }
   }
   function close() {
-    if (message) finish(tr("訊息已清除。"),true)
+    if (message) finish(reusable ? '已清除畫面，期限內可重新開啟。' : '訊息已清除。',true)
     else if (request.current) finish(uncertain,true)
     else finish()
   }
   return <Dialog isOpen title={tr('{0}的訊息',row.name)} onOpenChange={open => { if (!open) close() }} closeLabel={tr("關閉")}>
-    <p className="transfer-sent"><SentTime timestamp={row.sentAt}/> {tr('傳送')}</p>
+    <p className="transfer-sent"><SentTime timestamp={row.sentAt}/> {tr('傳送')} · #{row.id.slice(0,8).toUpperCase()}</p>
     {message ? <div className="transfer-reader">
+      {error && <p role="status">{tr(error)}</p>}
       <div className="transfer-heading">
         <strong>{tr("訊息內容")}</strong>
         <span role="timer"><Clock size={16} aria-hidden="true"/>{tr("剩餘")} {Math.max(0,Math.ceil((deadline-now)/1000))} {tr("秒")}</span>
@@ -131,7 +166,7 @@ function OpenMessage({api,row,pending,finish}: {
       {now < deadline && <MessageText text={message.text} deadline={deadline}/>}
       <div className="transfer-actions"><Button onPress={close}>{tr("關閉並清除")}</Button></div>
     </div> : <form className="transfer-unlock" autoComplete="off" onSubmit={event => { event.preventDefault(); void confirm() }}>
-      <p className="transfer-warning"><strong>{tr("這則訊息只能開啟一次")}</strong>{tr("最多顯示 60 秒。到期、離開分頁或關閉視窗時，內容會立即清除。")}</p>
+      <p className="transfer-warning"><strong>{tr(reusable ? "期限內可用原密碼重複開啟" : "這則訊息只能開啟一次")}</strong>{tr("最多顯示 60 秒。到期、離開分頁或關閉視窗時，內容會立即清除。")}</p>
       <label>{tr("解密密碼")}<input className="transfer-input" type="password" autoComplete="off" required
         value={password} disabled={busy} onChange={event => setPassword(event.target.value)}/></label>
       {error && <p role="alert">{tr(error)}</p>}
@@ -144,6 +179,31 @@ function OpenMessage({api,row,pending,finish}: {
   </Dialog>
 }
 
+function InboxControls({query,update,more}:{query:InboxQuery;update:(q:InboxQuery)=>void;more:boolean}) {
+  const tr = useStaffCopy()
+  const [draft,setDraft] = useState(query.code)
+  const code = draft.trim().replace(/^#/,'').toLowerCase()
+  const valid = !code || /^[0-9a-f]{8}$/.test(code)
+  return <div>
+    <form className="transfer-filters" onSubmit={event => {
+      event.preventDefault()
+      if (valid) update({...query,page:0,code})
+    }}>
+      <input className="transfer-input" aria-label={tr('訊息短編號')} placeholder={tr('8 碼訊息編號')} autoComplete="off"
+        value={draft} onChange={event => setDraft(event.target.value)}/>
+      <Button type="submit" isDisabled={!valid}>{tr('查詢')}</Button>
+      <Button variant="secondary" onPress={() => { setDraft(''); update({...query,page:0,code:''}) }}>{tr('清除查詢')}</Button>
+      {!valid && <span>{tr('請輸入 8 碼編號（0–9、A–F）')}</span>}
+    </form>
+    <div className="transfer-filters" role="group" aria-label={tr('開啟狀態')}>
+      <button type="button" aria-pressed={!query.unopened} onClick={() => update({...query,page:0,unopened:false})}>{tr('全部')}</button>
+      <button type="button" aria-pressed={query.unopened} onClick={() => update({...query,page:0,unopened:true})}>{tr('尚無開啟紀錄')}</button>
+      <Button variant="secondary" isDisabled={!query.page} onPress={() => update({...query,page:query.page-1})}>{tr('上一頁')}</Button>
+      <span role="status">{query.code && '#'+query.code.toUpperCase()+' · '}{tr('第 {0} 頁',query.page+1)}</span>
+      <Button variant="secondary" isDisabled={!more} onPress={() => update({...query,page:query.page+1})}>{tr('下一頁')}</Button>
+    </div>
+  </div>
+}
 function MessageText({text, deadline}: {text:string; deadline:number}) {
   const tr = useStaffCopy()
 

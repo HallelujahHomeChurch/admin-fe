@@ -23,10 +23,10 @@ it('opens the inbox from a receive-only home and shows a single sidebar count', 
   vi.spyOn(MockAdminApi.prototype,'me').mockResolvedValue({...profile,permissions:['operations:secure-transfer:receive']})
   window.history.pushState({}, '', '/')
   render(<App config={{mockApi:true}}/>)
-  expect(await screen.findByText('You have no unopened messages.',{}, {timeout:5000})).toBeVisible()
+  expect(await screen.findByText('No messages.',{}, {timeout:5000})).toBeVisible()
   expect(window.location.pathname).toBe('/secure')
   await waitFor(() => expect(api.count).toHaveBeenCalledOnce())
-  expect(await screen.findByRole('link',{name:'Secure transfer inbox (2)'})).toBeInTheDocument()
+  expect(await screen.findByRole('link',{name:'Encrypted messages (2)'})).toBeInTheDocument()
 })
 
 it('does not poll for wildcard users even at a direct link',async () => {

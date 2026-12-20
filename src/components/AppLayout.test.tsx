@@ -76,7 +76,7 @@ it('shows the ordered cross-site destinations and runs the existing sign-out act
     ['Church website', 'https://www-test.alive.org.tw/en'],
     ['My account', 'https://account-test.alive.org.tw/profile'],
     ['Reserve', 'https://booking-test.alive.org.tw/'],
-    ['Secure transfer', 'https://www-test.alive.org.tw/en/secure'],
+    ['Encrypted messages', 'https://www-test.alive.org.tw/en/secure'],
     ['Admin console', '/'],
     ['Sign out', null],
   ])
@@ -96,7 +96,7 @@ it('shows the localized member page only while current membership is confirmed',
   setAuth({ operationsAccess: { status: 'loading' } })
   const view = render(localizedLayout())
   await userEvent.click(screen.getByRole('button', { name: '帳號選單' }))
-  const transfer = () => screen.queryByRole('menuitem', { name: '安全傳遞' })
+  const transfer = () => screen.queryByRole('menuitem', { name: '加密訊息' })
   expect(transfer()).not.toBeInTheDocument()
 
   setAuth({ operationsAccess: memberAccess() })
@@ -115,7 +115,7 @@ it('omits the member page for an unrecognized website origin', async () => {
   setAuth({ operationsAccess: memberAccess() })
   render(layout())
   await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-  expect(screen.queryByRole('menuitem', { name: 'Secure transfer' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: 'Encrypted messages' })).not.toBeInTheDocument()
 })
 
 it('updates the admin destination when the current scoped projection resolves or becomes unavailable', async () => {
