@@ -55,7 +55,9 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   }
   await click('預覽排程')
   expect(await screen.findByText(/最後可報名時間/)).toHaveTextContent(/2026.*12.*30.*23:59:59/)
-  expect(screen.getByText(/機票預設「請辦公室協助訂票」/)).toHaveTextContent('自行購票或有特殊情況')
+  const flight = screen.getByText(/機票預設「請辦公室協助訂票」/)
+  expect(flight).toHaveTextContent('「從海外飛行（請洽辦公室）」或「特殊狀況者（請洽辦公室）」')
+  expect(flight).not.toHaveTextContent('自行購票或有特殊情況')
   expect(screen.queryByText(/選項為 .*有特殊情況，希望另行聯絡/)).toBeNull()
   expect(screen.getByText(/活動結束後保留 30 天/)).toHaveTextContent(/2027.*5.*9/)
   expect(screen.getByText('提前報名名單（1）')).toBeVisible()
@@ -341,13 +343,15 @@ it('downloads the single server workbook once for a double click, regardless of 
   }
 })
 
-it('shows the new independent choice while preserving older requests for contact', async () => {
+it('distinguishes both new flight choices from the two earlier answers on the basic desk', async () => {
   const api = await setup()
   const label = '這次的機票如何安排？'
   const answers = [
     {label, value:'請辦公室協助訂票'},
     {label, value:'自行購票（含海外出發），免填護照資料'},
     {label, value:'有特殊情況，希望另行聯絡'},
+    {label, value:'從海外飛行（請洽辦公室）'},
+    {label, value:'特殊狀況者（請洽辦公室）'},
   ]
   api.desk.mockResolvedValueOnce({rows:[{...row, mode:'live', answers}], total:1})
   await click(/管理名單/)
@@ -355,6 +359,38 @@ it('shows the new independent choice while preserving older requests for contact
   expect(await screen.findByText('自行購票或有特殊情況')).toBeVisible()
   expect(screen.getByText('有特殊情況，希望另行聯絡')).toBeVisible()
   expect(screen.getByText('請辦公室協助訂票')).toBeVisible()
+  expect(screen.getByText('從海外飛行（請洽辦公室）')).toBeVisible()
+  expect(screen.getByText('特殊狀況者（請洽辦公室）')).toBeVisible()
+})
+
+it('keeps flight answers per person on the roster and original without enabling document returns for non-bookings', async () => {
+  const api = await setup(['logistics'], true)
+  const flights = ['請辦公室協助訂票', '從海外飛行（請洽辦公室）', '特殊狀況者（請洽辦公室）', '自行購票或有特殊情況']
+  const codes = flights.map((_, i) => row.entryId.slice(0, 8).toUpperCase() + '-0' + (i + 1))
+  api.officeView.mockResolvedValueOnce({
+    ...event, view: 'roster', until: new Date(Date.now() + 60000).toISOString(),
+    headers: Array(14).fill('欄位'),
+    rows: flights.map((flight, i) => [codes[i], '家人' + i, '已核准', flight, i ? '不適用' : '已核對', ...Array(9).fill('-')]),
+    stays: Object.fromEntries(codes.map(code => [code, { entryId: row.entryId, choice: 'family' }])),
+    needs: { [codes[2]]: '請留嬰兒床' },
+  })
+  const buttons = await screen.findAllByRole('button', { name: '查看原單' })
+  flights.forEach((flight, i) => expect(screen.getByText(flight).closest('tr')).toHaveTextContent(codes[i]))
+  expect(screen.getByRole('button', { name: '可訂票 1' })).toBeVisible()
+  const participants = flights.map((_, i) => ({
+    position: i + 1, state: 'active', subjectId: crypto.randomUUID(), revision: crypto.randomUUID(),
+  }))
+  const original = { ...row, mode: 'live', state: 'confirmed', participants }
+  api.desk.mockResolvedValueOnce({ rows: [original], total: 1 })
+  fireEvent.click(buttons[2])
+  expect(await screen.findAllByRole('button', { name: '退回補正' })).toHaveLength(1)
+  flights.forEach((flight, i) => {
+    const person = screen.getByText('家人' + i).parentElement!
+    expect(person).toHaveTextContent(flight)
+    if (i === 0) expect(person).toHaveTextContent('退回補正')
+    else expect(person).not.toHaveTextContent('退回補正')
+  })
+  expect(screen.getByText(/^特殊需求/).textContent).toBe('特殊需求　請留嬰兒床')
 })
 
 it('restores a paused window without requesting the blocked roster', async () => {
