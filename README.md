@@ -662,3 +662,14 @@ Staff checks run sequentially, with independent inspection and decision
 proofs, up to ten people per run. Keep this tab visible. Expiry, loss of
 visibility or any failed response stops the queue. Recheck the totals after
 every run. No automatic retries, passport display, export or booking.
+
+### Registration workspace
+The annual desk groups tasks by current review, missing passport information,
+follow-up and pending changes. Counts may overlap and are independent of search.
+Header export remains mounted only with a readable roster and uses the existing
+full-event confirmation. Settings retain the separate pause confirmation.
+
+The form editor requires a compatible published Operations client and current
+global authority. Supplemental questions and versioned answers are independent
+of admission. Protected events support drafts only. Templates contain question
+definitions only. Deploy the service and edge contract before enabling the SDK.

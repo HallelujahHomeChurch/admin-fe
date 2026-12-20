@@ -19,8 +19,15 @@ export function classify(t:OfficeTable, r:string[]) {
   const deferred=!!follow?.followAt&&Date.parse(follow.followAt)>Date.now()
   const followDue=!!follow?.followAt&&Date.parse(follow.followAt)<=Date.now()
   const attention=restricted||followDue||(chase||contact)&&!deferred&&!resolved||!closed&&(review||matchesFilter(t,r,'待審'))
+  const tasks:string[]=[]
+  if (!closed && review) tasks.push('待同工核對')
+  if (!closed && waiting) tasks.push(check==='待補件'?'待補護照資料':check)
+  if (!closed && matchesFilter(t,r,'待審')) tasks.push('待審核異動')
+  if (restricted) tasks.push('暫停或資格待確認')
+  if (followDue || contact&&!deferred&&!resolved) tasks.push('待聯絡')
+  if (chase&&!deferred&&!resolved) tasks.push('待追蹤異動')
   const ticket=ready?'可交辦':review?'待核對':check==='不適用'?flight:check
-  return {code,contact,follow,stay,changed,closed,chase,review,ready,waiting,attention,ticket}
+  return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,waiting,attention,ticket}
 }
 
 // A preliminary count for the authorised roster only. No document assertion,

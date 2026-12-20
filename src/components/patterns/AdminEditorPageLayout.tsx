@@ -3,6 +3,7 @@ import { type ReactNode } from 'react'
 import { AdminPageHeader, type AdminPageHeaderProps } from './AdminPageHeader'
 
 export interface AdminEditorPageLayoutProps {
+  beforeTitle?: ReactNode
   title: string
   description?: string
   backLink?: AdminPageHeaderProps['backLink']
@@ -21,6 +22,7 @@ export interface AdminEditorPageLayoutProps {
  * and an optional isolated danger zone section.
  */
 export function AdminEditorPageLayout({
+  beforeTitle,
   title,
   description,
   backLink,
@@ -35,6 +37,7 @@ export function AdminEditorPageLayout({
   return (
     <section className={`page-stack admin-editor-page ${className}`.trim()}>
       <AdminPageHeader
+        beforeTitle={beforeTitle}
         title={title}
         description={description}
         backLink={backLink}
