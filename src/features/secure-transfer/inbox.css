@@ -21,8 +21,61 @@
   .transfer-inbox li { grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:16px; }
   .transfer-inbox li > div { grid-area:1 / 2 / 4 / 3; }
 }
-.transfer-message { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; user-select:text; }
-.transfer-input { display:block; width:100%; box-sizing:border-box; border:1px solid var(--admin-border); padding:12px; background:transparent; color:inherit; font-size:1rem; border-radius:8px; margin-block:8px; }
+/* Keep controls outside the scrolling plaintext, including on narrow screens. */
+.hhc-dialog:has(.transfer-sent) .hhc-dialog__header h2 { font-weight:650; overflow-wrap:anywhere; }
+.hhc-dialog:has(.transfer-sent) .hhc-dialog__close { flex:none; width:44px; height:44px; }
+.hhc-dialog__body:has(.transfer-sent) { padding-top:0; }
+.hhc-dialog:has(.transfer-reader) {
+  display:flex;
+  flex-direction:column;
+  max-height:min(758px, calc(100dvh - 42px));
+}
+.hhc-dialog__body:has(.transfer-reader), .transfer-reader {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  gap:10px;
+}
+.transfer-sent, .transfer-help { color:var(--hhc-text-muted); font-size:0.875rem; }
+.transfer-unlock { margin-top:18px; }
+.transfer-warning { background:var(--admin-surface-well); border-radius:10px; padding:12px 14px; font-size:0.9375rem; margin-bottom:18px; }
+.transfer-warning strong, .transfer-unlock label { display:block; font-weight:600; }
+.transfer-heading, .transfer-heading [role="timer"], .transfer-help { display:flex; align-items:center; gap:6px; }
+.transfer-heading { justify-content:space-between; margin-top:8px; }
+.transfer-heading [role="timer"] {
+  background:var(--hhc-primary-soft);
+  color:var(--hhc-primary-solid);
+  padding:4px 10px;
+  border-radius:24px;
+  font-size:0.875rem;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.transfer-message {
+  min-height:min(180px, 20dvh);
+  max-height:400px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  user-select:text;
+  font:inherit;
+  line-height:1.75;
+  margin:0;
+  padding:16px;
+  border-radius:10px;
+  border:1px solid color-mix(in srgb, var(--admin-control-border) 60%, var(--admin-border));
+  background:color-mix(in srgb, var(--admin-surface-well) 44%, var(--admin-surface));
+}
+.transfer-message:focus-visible { outline:2px solid var(--hhc-secondary); outline-offset:2px; }
+.transfer-reader .transfer-actions { margin-top:8px; }
+.transfer-actions button { min-height:44px; }
+@media(max-width:600px) { .transfer-actions button { flex:1; } }
+@media(max-width:350px) {
+  .transfer-message { padding:12px; }
+  .transfer-help { font-size:0.8125rem; }
+}
+.transfer-input { display:block; width:100%; box-sizing:border-box; border:1px solid var(--admin-control-border); padding:12px; background:transparent; color:inherit; font-size:1rem; border-radius:8px; margin-block:8px; }
 .transfer-announcement {
   position:absolute;
   inline-size:1px;
