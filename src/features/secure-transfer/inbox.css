@@ -51,9 +51,20 @@
   font-weight:600;
   font-variant-numeric:tabular-nums;
 }
-.transfer-message {
+.transfer-text {
+  display:flex;
+  flex-direction:column;
   min-height:min(180px, 20dvh);
   max-height:400px;
+  border-radius:10px;
+  border:1px solid color-mix(in srgb, var(--admin-control-border) 60%, var(--admin-border));
+  background:color-mix(in srgb, var(--admin-surface-well) 44%, var(--admin-surface));
+}
+.transfer-copy { display:flex; justify-content:flex-end; padding:2px 4px; }
+.transfer-copy button { min-height:40px; gap:6px; }
+.transfer-help svg { flex:none; }
+.transfer-message {
+  flex:1 1 auto;
   overflow:auto;
   overscroll-behavior:contain;
   white-space:pre-wrap;
@@ -62,17 +73,14 @@
   font:inherit;
   line-height:1.75;
   margin:0;
-  padding:16px;
-  border-radius:10px;
-  border:1px solid color-mix(in srgb, var(--admin-control-border) 60%, var(--admin-border));
-  background:color-mix(in srgb, var(--admin-surface-well) 44%, var(--admin-surface));
+  padding:0 16px 16px;
 }
 .transfer-message:focus-visible { outline:2px solid var(--hhc-secondary); outline-offset:2px; }
 .transfer-reader .transfer-actions { margin-top:8px; }
 .transfer-actions button { min-height:44px; }
 @media(max-width:600px) { .transfer-actions button { flex:1; } }
 @media(max-width:350px) {
-  .transfer-message { padding:12px; }
+  .transfer-message { padding:0 12px 12px; }
   .transfer-help { font-size:0.8125rem; }
 }
 .transfer-input { display:block; width:100%; box-sizing:border-box; border:1px solid var(--admin-control-border); padding:12px; background:transparent; color:inherit; font-size:1rem; border-radius:8px; margin-block:8px; }

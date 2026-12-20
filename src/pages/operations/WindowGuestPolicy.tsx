@@ -7,6 +7,7 @@ import { registrationId } from './registration-receipts'
 import { useDeskAccess } from './useOfficeAccess'
 
 const languages = { 'zh-Hant': '繁體中文', 'zh-Hans': '簡體中文', en: '英文', ja: '日文', ko: '韓文' }
+const spouseNotice = '配偶限成年，每筆最多 1 位。即使關閉提醒，仍須確認配偶尚無會員帳號、尚未報名，並已取得本人同意。'
 const rules = { adultOnly: '限成年', ageBased: '依年齡需照顧' }
 const normalize = (name: string) => name.replace(/\s/g, '').toLowerCase()
 const reserved = new Set(['配偶', 'spouse', '配偶者', '배우자'])
@@ -20,7 +21,7 @@ function invalid(types: Guest[]) {
       const name = type.labels[lang] ?? type.labels['zh-Hant']
       if (!name?.trim() || name !== name.trim() || [...name].length > 32) return '請填寫繁體中文名稱。各語言最多 32 字，前後請勿留空格。'
       const key = lang + '/' + normalize(name)
-      if (reserved.has(normalize(name))) return '配偶為保留名稱，請改用其他名稱。'
+      if (type.typeId !== 'spouse' && reserved.has(normalize(name))) return '配偶為保留名稱，請改用其他名稱。'
       if (names.has(key)) return '同一語言的類型名稱不可重複，未填的語言會沿用繁體中文。'
       names.add(key)
     }
@@ -40,6 +41,8 @@ function checkResult(result: Policy, event: RegistrationWindowSummary) {
       if (t.rule !== 'ageBased') throw Error()
     } else if (t.typeId === 'elder') {
       if (t.rule !== 'adultOnly') throw Error()
+    } else if (t.typeId === 'spouse') {
+      if (t.rule !== 'adultOnly' || t.maxPerEntry !== 1) throw Error()
     } else if (!registrationId(t.typeId)) throw Error()
   }
 }
@@ -81,6 +84,7 @@ function GuestEditor({ type, onChange, remove }: {
     </label>
   return <fieldset className="operations-editor-card">
     <legend>{type.labels['zh-Hant'] || '新類型'}</legend>
+    {type.typeId === 'spouse' && <p>{spouseNotice}</p>}
     <div className="toolbar-actions">
       <label><input type="checkbox" checked={type.enabled} onChange={e => onChange({ enabled:e.target.checked })} /> 允許代報</label>
       <label><input type="checkbox" checked={type.remindMembership} onChange={e => onChange({ remindMembership:e.target.checked })} /> 提醒辦會員</label>
@@ -98,7 +102,7 @@ function GuestEditor({ type, onChange, remove }: {
           onChange={e => onChange({sortOrder:e.target.valueAsNumber})}/>
       </label>
       <label className="operations-field">每筆上限
-        <input type="number" min={0} max={99} value={Number.isNaN(type.maxPerEntry) ? '' : type.maxPerEntry}
+        <input type="number" disabled={type.typeId === 'spouse'} min={0} max={99} value={Number.isNaN(type.maxPerEntry) ? '' : type.maxPerEntry}
           onChange={e => onChange({maxPerEntry:e.target.valueAsNumber})}/>
       </label>
     </div>
@@ -198,6 +202,7 @@ export function WindowGuestPolicy({ api, event, discard, monitor }: {
           const changes = differences(t, before)
           return changes.length > 0 && <div key={t.typeId}>
             <h3>{!before && '新增 · '}{t.labels['zh-Hant']}</h3>
+            {t.typeId === 'spouse' && <p>{spouseNotice}</p>}
             <ul>{changes.map(text => <li key={text}>{text}</li>)}</ul>
           </div>
         })}

@@ -4,7 +4,7 @@ import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Clock, LockKeyhole } from 'lucide-react'
+import { Check, Clock, Copy, LockKeyhole } from 'lucide-react'
 import { SentTime, TransferInbox } from './TransferInbox'
 import { usePoll } from './poll'
 
@@ -158,8 +158,7 @@ function OpenMessage({api,row,pending,finish}: {
         <strong>訊息內容</strong>
         <span role="timer"><Clock size={16} aria-hidden="true"/>剩餘 {Math.max(0,Math.ceil((deadline-now)/1000))} 秒</span>
       </div>
-      {now < deadline && <pre className="transfer-message" role="region" aria-label="訊息內容" tabIndex={0}>{message.text}</pre>}
-      <p className="transfer-help"><LockKeyhole size={16} aria-hidden="true"/>切換分頁或關閉後，內容立即清除</p>
+      {now < deadline && <MessageText text={message.text} deadline={deadline}/>}
       <div className="transfer-actions"><Button onPress={close}>關閉並清除</Button></div>
     </div> : <form className="transfer-unlock" autoComplete="off" onSubmit={event => { event.preventDefault(); void confirm() }}>
       <p className="transfer-warning"><strong>{reusable ? '期限內可用原密碼重複開啟' : '這則訊息只能開啟一次'}</strong>最多顯示 60 秒。到期、離開分頁或關閉視窗時，內容會立即清除。</p>
@@ -198,4 +197,36 @@ function InboxControls({query,update,more}:{query:InboxQuery;update:(q:InboxQuer
       <Button variant="secondary" isDisabled={!more} onPress={() => update({...query,page:query.page+1})}>下一頁</Button>
     </div>
   </div>
+}
+function MessageText({text, deadline}: {text:string; deadline:number}) {
+  const [state,setState] = useState<'idle'|'copying'|'copied'|'failed'>('idle')
+
+  async function copy() {
+    if (document.hidden || Date.now() >= deadline || state === 'copying') return
+    setState('copying')
+    try {
+      await navigator.clipboard.writeText(text)
+      setState('copied')
+    } catch {
+      setState('failed')
+    }
+  }
+
+  return <>
+    <div className="transfer-text">
+      <div className="transfer-copy">
+        <Button variant="ghost" size="sm" aria-busy={state === 'copying'} onPress={() => void copy()}>
+          {state === 'copied' ? <Check size={16} aria-hidden="true"/> : <Copy size={16} aria-hidden="true"/>}
+          {state === 'copied' ? '已複製' : '複製'}
+        </Button>
+      </div>
+      <pre className="transfer-message" role="region" aria-label="訊息內容" tabIndex={0}>{text}</pre>
+    </div>
+    <p className="transfer-help" role="status">
+      <LockKeyhole size={16} aria-hidden="true"/>
+      {state === 'failed' ? '無法複製，請手動選取文字複製。'
+        : state === 'copied' ? '已複製。關閉訊息不會清除剪貼簿。'
+          : '切換分頁或關閉後，畫面上的內容立即清除。'}
+    </p>
+  </>
 }

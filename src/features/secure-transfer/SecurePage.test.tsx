@@ -203,3 +203,32 @@ it('keeps the reader open when a row leaves the filter but clears it on revocati
   await act(async () => { window.dispatchEvent(new Event('online')) })
   expect(screen.queryByText('已解密的內容')).toBeNull()
 })
+it('copies only the exact opened text on demand, handles denial and blocks late clicks', async () => {
+  const {api} = fixture()
+  const field = await select()
+  const text = '  第一行\n<b>第二行</b> 🌱  '
+  api.claim.mockResolvedValueOnce(text)
+  const writeText = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(undefined)
+  const previous = Object.getOwnPropertyDescriptor(navigator,'clipboard')
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}})
+  try {
+    expect(screen.queryByRole('button',{name:'複製'})).toBeNull()
+    submit(field)
+    const button = await screen.findByRole('button',{name:'複製'})
+    expect(writeText).not.toHaveBeenCalled()
+    await userEvent.click(button)
+    expect(await screen.findByText(/請手動選取/)).toBeVisible()
+    await userEvent.click(button)
+    expect(await screen.findByText(/不會清除剪貼簿/)).toBeVisible()
+    expect(writeText.mock.calls).toEqual([[text],[text]])
+    vi.spyOn(Date,'now').mockReturnValue(Date.now()+61000)
+    fireEvent.click(button)
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(api.claim).toHaveBeenCalledOnce()
+    fireEvent(window,new Event('pagehide'))
+    expect(screen.queryByText('已複製')).toBeNull()
+  } finally {
+    if (previous) Object.defineProperty(navigator,'clipboard',previous)
+    else Reflect.deleteProperty(navigator,'clipboard')
+  }
+})
