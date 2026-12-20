@@ -1,24 +1,11 @@
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
 import type { WindowProps } from './RegistrationWindows'
-import { checkForm, type Form } from './StudioForms'
+import { checkForm } from './StudioForms'
 import { registrationId } from './registration-receipts'
 
-// Compatibility during the SDK rollout. Only the SDK can provide transport.
 type Windows = WindowProps['api']
 type Scope = { eventId: string; eventVersion: string; authorityId: string }
-type Answer = { Question: string; Values: string[] }
-type StudioMethod = (body: Scope & {
-  action: 'query' | 'save' | 'preview' | 'publish' | 'answers'
-  expectedRevision?: string; form?: Form; previewId?: string; includeExisting?: boolean; page?: number
-}, signal?: AbortSignal) => Promise<{
-  eventId: string; revision: string; draft?: Form; published?: Form; version?: string
-  includeExisting?: boolean; publishLocked?: boolean; previewId?: string; affectedPeople?: number; affectedEntries?: number
-  total?: number; answers?: {
-    entryId: string; version: string; form: Form; positions: number[]; common: Answer[]; people: Answer[][]
-  }[]
-}>
-export type StudioApi = Windows extends { manageRegistrationWindowFormStudio: unknown } ? Windows :
-  Windows & { manageRegistrationWindowFormStudio: StudioMethod }
+export type StudioApi = Windows
 export type Result = Awaited<ReturnType<StudioApi['manageRegistrationWindowFormStudio']>>
 export type Row = NonNullable<Result['answers']>[number]
 export function hasStudio(api: Windows): api is StudioApi {
