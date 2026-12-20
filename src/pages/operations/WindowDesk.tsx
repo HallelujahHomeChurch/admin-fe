@@ -1,3 +1,4 @@
+import { StayDeadline, type AnnualEvent } from './StayDeadline'
 import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
@@ -27,6 +28,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: Summary & { officeTables?: boolean; intakePaused?: boolean; stayLocked?: boolean }; back: (message?: string) => void
 }) {
   const [deadline,setDeadline]=useState('')
+  const [modern,setModern]=useState(false)
   const [basicOnly, setBasicOnly]=useState(false)
   const [expanded, expand] = useState<Row>()
   const [stay, setStay] = useState(false)
@@ -48,7 +50,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   const controls={
     all:[event.paused?'恢復原排程':scoped?'緊急全面暫停':'暫停收件',event.paused?'依原排程和各項限制恢復作業。':'立即停止本場報名、補件與名冊查閱。已送出的紀錄會保留。',event.paused],
     intake:[event.intakePaused?'恢復新報名':'暫停新報名','只影響新報名，原單補件與工作台作業維持。',!!event.intakePaused],
-    stay:[event.stayLocked?'解除同房鎖定':'鎖定同房','只影響同房調整，報名和補件維持。',!!event.stayLocked],
+    stay:[event.stayLocked?'解除同房鎖定':'鎖定同房','鎖定會凍結床位並影響自動核准。解鎖將釋放保留空位，請先確認住宿清單。',!!event.stayLocked],
   } as const
   const canChange = event.controlVersion && (!assigned || !event.paused) && typeof api.pause === 'function'
   const officeEnabled = !basicOnly && registrationId(event.authorityId) && !stay && event.officeTables && !event.paused && grants.logistics && typeof api.officeView==='function'
@@ -145,12 +147,14 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   function switchDesk(basic:boolean) {
     resetRows(); go(1); setBasicOnly(basic); refresh(n=>n+1)
   }
-  return <AdminEditorPageLayout className="registration-roster registration-window-desk" title={event.title + ' · 正式名單'}
-    description={phaseLabel[event.phase] + ' · ' + windowTimes(event)}
-    actions={<>
-      {!error && canChange && !action && (['intake','stay','all'] as const).map(key=>
+  const controlButtons = !error && canChange && !action && (['intake','stay','all'] as const).map(key=>
         (key==='all'||(!event.paused && (key==='stay'?roomEnabled:scoped)))&&!(assigned&&controls[key][2])&&
-          <Button key={key} isDisabled={busy} variant="secondary" onPress={()=>confirm(key)}>{controls[key][0]}</Button>)}
+          <Button key={key} isDisabled={busy} variant="secondary" onPress={()=>confirm(key)}>{controls[key][0]}</Button>)
+  return <AdminEditorPageLayout className="registration-roster registration-window-desk" title={modern?event.title:event.title + ' · 正式名單'}
+    description={modern?phaseLabel[event.phase]+' · 新報名截止 '+taipei(event.closesAt):phaseLabel[event.phase] + ' · ' + windowTimes(event)}
+    actions={<>
+      {office && !action && !error && <Button variant="secondary" onPress={()=>setModern(!modern)}>{modern?'切回原版':'試用新版'}</Button>}
+      {!modern&&controlButtons}
       <Button variant="secondary" isDisabled={busy} onPress={() => back()}>返回排程</Button>
     </>}>
     {error ? <p role="alert">{error}</p> : typeof action==='string' ? <AdminSectionCard title={controls[action][0]+'「'+event.title+'」？'}>
@@ -170,6 +174,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         </Button>
       </div>
     </AdminSectionCard> : <>
+      <DeskSettings modern={modern}>
       {event.authorityId && <p>{[event.globalAdmin && '全域管理員',event.eventAdmin && '單場管理員'].filter(Boolean).join(' · ')}</p>}
       {annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>補件期限 · {event.supplementUntil?taipei(event.supplementUntil):'尚未設定'}</summary>
@@ -178,20 +183,29 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
           <Button isDisabled={busy||!deadline} onPress={saveDeadline}>確認設定補件期限</Button>
         </details>}
       {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
+      {modern&&(('canSetStayDeadline' in event && event.canSetStayDeadline) || ('stayChangeUntil' in event && !!event.stayChangeUntil))&&
+        <StayDeadline event={event as AnnualEvent} api={api} done={back}/>}
+        {modern&&<div className="toolbar-actions">{controlButtons}</div>}
+      </DeskSettings>
       {event.paused ? <p role="status">本場已全面暫停，名單與補件暫不開放。</p> : <>
-      {roomEnabled && <div className="toolbar-actions">
+      {roomEnabled && (!modern||!office) && <div className="toolbar-actions">
         <Button isDisabled={!stay} onPress={() => { setStay(false); switchDesk(false); notify('') }}>正式名單</Button>
         <Button isDisabled={stay} onPress={()=>{resetRows();setBasicOnly(false);setStay(true)}}>同房需求</Button>
       </div>}
       {message && <p role="status">{message}</p>}
       {stay?<WindowStayDesk binding={binding} api={api} eventId={eventId}/>:!data ? <p role="status">讀取名單中…</p> : <>
         {office && event.authorityId &&
-          <WindowOfficeTables onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
-            fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>重新查詢基本審核名單</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
+          <WindowOfficeTables modern={modern} event={event} reviewRooms={()=>{resetRows();setBasicOnly(false);setStay(true)}} onRevoked={() => discard(false)} binding={{...binding,authorityId:event.authorityId}} key={[eventId, eventVersion, grants.documents, grants.export].join('/')}
+            fallback={<Button variant="secondary" onPress={()=>switchDesk(true)}>重新查詢基本審核名單</Button>} onDecided={()=>refresh(n=>n+1)} openRoster={modern || openRoster && page === 1 && !version} api={api} eventId={eventId} eventVersion={eventVersion} grants={grants} />}
         {basicOnly && <Button variant="secondary" onPress={()=>switchDesk(false)}>返回正式報名表格</Button>}
         {!office && basic}
       </>}
       </>}
     </>}
   </AdminEditorPageLayout>
+}
+
+
+function DeskSettings({modern,children}:{modern:boolean;children:React.ReactNode}) {
+  return modern?<details className="annual-settings"><summary>場次管理</summary>{children}</details>:<>{children}</>
 }
