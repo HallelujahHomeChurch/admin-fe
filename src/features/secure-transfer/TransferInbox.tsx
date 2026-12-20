@@ -1,3 +1,4 @@
+import { canReopen } from './retention'
 import { Button } from '@hallelujahhomechurch/ui'
 import type { TransferRow as Pending } from '@hallelujahhomechurch/operations-client/secure-transfer'
 import { useEffect, useState } from 'react'
@@ -58,14 +59,14 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
   const pending = Array.from(snapshot.order.keys(),id => byId.get(id)).filter((row): row is Pending => !!row && row.expiresAt > now)
   const count = pending.filter(row => snapshot.order.get(row.id) === snapshot.updatedAt).length
   return (
-    <AdminSectionCard title={`待領取（${pending.length}）`} flush>
+    <AdminSectionCard title={`訊息（${pending.length}）`} flush>
         <div className="transfer-announcement" aria-live="polite" aria-atomic="true">
           {count > 0 && `收到 ${count} 筆新訊息，已加入清單末端。`}
         </div>
-        {!pending.length ? <p className="transfer-empty">目前沒有待領取的訊息。</p> :
+        {!pending.length ? <p className="transfer-empty">目前沒有訊息。</p> :
           <ul className="transfer-inbox">
             {pending.map(row => <li key={row.id}>
-              <strong>{row.name}</strong>
+              <span><strong>{row.name}</strong><br/><small>{canReopen(row) ? '期限內可重開' : '限開啟一次'}</small></span>
               <span>傳送時間 <SentTime timestamp={row.sentAt}/>{!!snapshot.order.get(row.id) && <small className="transfer-arrival">{now - (snapshot.order.get(row.id) ?? 0) < 30000 ? "新訊息" : null}</small>}</span>
               <span>剩餘時間 <b data-urgent={row.expiresAt - now <= 180000}>{remaining(row.expiresAt - now)}</b></span>
               <div>
@@ -84,8 +85,8 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
 export function TransferInbox({ rows, connected, onClaim }: Props) {
   return (
     <section className="page-stack">
-      <AdminPageHeader title="安全傳遞" description="每 15 秒自動更新，新訊息會加在下方。請向傳送者取得密碼，每筆限開啟一次。"
-        badges={<span role="status">{connected ? '已連線' : '連線中斷，請重新連線後再領取。'}</span>}/>
+      <AdminPageHeader title="加密訊息" description="每 15 秒自動更新，新訊息會加在下方。請向傳送者取得密碼，開啟前請確認保留期限。"
+        badges={<span role="status">{connected ? '已連線' : '連線中斷，請重新連線後再開啟。'}</span>}/>
       {connected && <PendingList rows={rows} onClaim={onClaim}/>}
     </section>
   )

@@ -8,8 +8,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function fixture(ttl = 600000) {
-  const row = {id:'row',name:'測試甲',sentAt:Date.now(),expiresAt:Date.now()+ttl,passwordRequired:true}
+function fixture(ttl = 600000, reusable = false) {
+  const row = {...(reusable ? {reusable} : {}),id:'row',name:'測試甲',sentAt:Date.now(),expiresAt:Date.now()+ttl,passwordRequired:true}
   const api = {
     inbox:vi.fn().mockResolvedValue([row]),count:vi.fn(),
     claim:vi.fn().mockResolvedValue('<b>test</b>'),
@@ -142,4 +142,18 @@ it('keeps a labelled read-only text region separate from the countdown and clear
   await userEvent.click(screen.getByRole('button',{name:'關閉並清除'}))
   expect(content).not.toBeInTheDocument()
   expect(api.claim).toHaveBeenCalledOnce()
+})
+
+it('requires a fresh password each time a reusable message opens', async () => {
+  const {api} = fixture(600000,true)
+  for (let i=0;i<2;i++) {
+    const field = await select()
+    expect(field).toHaveValue('')
+    expect(screen.getByText('期限內可用原密碼重複開啟')).toBeVisible()
+    submit(field)
+    await screen.findByRole('region',{name:'訊息內容'})
+    await userEvent.click(screen.getByRole('button',{name:'關閉並清除'}))
+    expect(screen.queryByText('<b>test</b>')).toBeNull()
+  }
+  expect(api.claim).toHaveBeenCalledTimes(2)
 })

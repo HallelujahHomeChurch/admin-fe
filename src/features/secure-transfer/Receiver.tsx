@@ -1,3 +1,4 @@
+import { canReopen } from './retention'
 import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/operations-client/secure-transfer'
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
@@ -50,8 +51,7 @@ function Workspace({api}: {api:Api}) {
   </div>
 }
 
-const unavailable = '訊息已到期、撤回或由其他同工開啟。'
-const uncertain = '無法確認開啟結果，訊息可能已被領取。請先核對清單，必要時請傳送者重送。'
+const unavailable = '訊息已到期、撤回或無法開啟。'
 
 function OpenMessage({api,row,pending,finish}: {
   api:Api
@@ -65,14 +65,16 @@ function OpenMessage({api,row,pending,finish}: {
   const [message,setMessage] = useState<{text:string;until:number}>()
   const [now,setNow] = useState(Date.now)
   const request = useRef<AbortController | null>(null)
+  const reusable = canReopen(row)
+  const uncertain = reusable ? '開啟中斷，請重新輸入密碼。' : '無法確認開啟結果，訊息可能已被領取。請先核對清單，必要時請傳送者重送。'
   const deadline = message?.until ?? row.expiresAt
   const valid = password.trim().length > 0 && Array.from(password).length <= 128
 
   useLayoutEffect(() => () => request.current?.abort(), [])
   useLayoutEffect(() => {
     // Successful pickup removes the row. A poll can beat the claim response.
-    if (!pending && !message && !busy) finish(unavailable)
-  },[pending,message,busy,finish])
+    if (!pending && (reusable || (!message && !busy))) finish(unavailable)
+  },[pending,message,busy,finish,reusable])
   useLayoutEffect(() => {
     const timeout = window.setTimeout(() => finish(message ? '顯示時間已結束。' : busy ? uncertain : unavailable,true),
       Math.max(0,deadline-Date.now()))
@@ -81,7 +83,7 @@ function OpenMessage({api,row,pending,finish}: {
       window.clearTimeout(timeout)
       window.clearInterval(tick)
     }
-  },[deadline,finish,message,busy])
+  },[deadline,finish,message,busy,uncertain])
 
   async function confirm() {
     if (!valid || request.current || document.hidden || Date.now() >= deadline) return
@@ -112,7 +114,7 @@ function OpenMessage({api,row,pending,finish}: {
     }
   }
   function close() {
-    if (message) finish('訊息已清除。',true)
+    if (message) finish(reusable ? '已清除畫面，期限內可重新開啟。' : '訊息已清除。',true)
     else if (request.current) finish(uncertain,true)
     else finish()
   }
@@ -127,7 +129,7 @@ function OpenMessage({api,row,pending,finish}: {
       <p className="transfer-help"><LockKeyhole size={16} aria-hidden="true"/>切換分頁或關閉後，內容立即清除</p>
       <div className="transfer-actions"><Button onPress={close}>關閉並清除</Button></div>
     </div> : <form className="transfer-unlock" autoComplete="off" onSubmit={event => { event.preventDefault(); void confirm() }}>
-      <p className="transfer-warning"><strong>這則訊息只能開啟一次</strong>最多顯示 60 秒。到期、離開分頁或關閉視窗時，內容會立即清除。</p>
+      <p className="transfer-warning"><strong>{reusable ? '期限內可用原密碼重複開啟' : '這則訊息只能開啟一次'}</strong>最多顯示 60 秒。到期、離開分頁或關閉視窗時，內容會立即清除。</p>
       <label>解密密碼<input className="transfer-input" type="password" autoComplete="off" required
         value={password} disabled={busy} onChange={event => setPassword(event.target.value)}/></label>
       {error && <p role="alert">{error}</p>}
