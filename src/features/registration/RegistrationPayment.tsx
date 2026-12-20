@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import {
   Button,
   FieldError,
@@ -101,6 +102,8 @@ export function RegistrationPayment(p: Props) {
   )
 }
 function Payment(props: Props) {
+  const tr = useStaffCopy()
+
   const { source, done, event, version, person, name } = props
   const [open, setOpen] = useState(false)
   const [quote, setQuote] = useState<Quote | null>(null)
@@ -265,67 +268,61 @@ function Payment(props: Props) {
   if (interrupted)
     return (
       <>
-        <p role="alert">收款中斷，請先核對帳目。</p>
-        <Button onPress={() => done('refresh')}>重新查帳</Button>
+        <p role="alert">{tr("收款中斷，請先核對帳目。")}</p>
+        <Button onPress={() => done('refresh')}>{tr("重新查帳")}</Button>
       </>
     )
   return (
     <Dialog
       trigger={
-        <Button variant="secondary" aria-label={'為' + name + '收款'}>
-          收款
+        <Button variant="secondary" aria-label={tr('為{0}收款', name)}>
+          {tr("收款")}
         </Button>
       }
-      title="核對收款"
+      title={tr("核對收款")}
       isOpen={open}
       isDismissable={false}
       onOpenChange={(next) => (next ? void show() : close())}
-      closeLabel="關閉收款"
+      closeLabel={tr("關閉收款")}
     >
       <section className="registration-payment">
         {state === 'stale' ? (
           <>
             <p role="alert" tabIndex={-1} ref={focus}>
-              資料或權限可能已變更，請重新查詢名冊。
+              {tr("資料或權限可能已變更，請重新查詢名冊。")}
             </p>
-            <Button onPress={close}>返回名冊</Button>
+            <Button onPress={close}>{tr("返回名冊")}</Button>
           </>
         ) : !quote ? (
-          <p role="status">正在核對應收資料…</p>
+          <p role="status">{tr("正在核對應收資料…")}</p>
         ) : review ? (
           <>
-            <h3 tabIndex={-1} ref={heading}>
-              確認{method === 'cash' ? '現金' : '轉帳'}實收{' '}
-              {money(review.amount)}
-            </h3>
+            <h3 tabIndex={-1} ref={heading}>{tr("確認{0}實收 {1}", method === 'cash' ? tr("現金") : tr("轉帳"), money(review.amount))}</h3>
             <dl>
               {items.map((item, i) => (
                 <div key={key(item)}>
                   <dt>{label(item)}</dt>
-                  <dd>
-                    {money(lines[i].amount)}，尚欠{' '}
-                    {money(item.due - lines[i].amount)}
-                  </dd>
+                  <dd>{tr("{0}，尚欠 {1}", money(lines[i].amount), money(item.due - lines[i].amount))}</dd>
                 </div>
               ))}
             </dl>
             {state === 'unknown' && (
               <p ref={focus} tabIndex={-1} role="alert">
-                尚未收到入帳結果。重查會沿用原操作，請勿另收一次。
+                {tr("尚未收到入帳結果。重查會沿用原操作，請勿另收一次。")}
               </p>
             )}
             <div className="payment-actions">
               {state === 'editing' && (
                 <Button variant="secondary" onPress={() => setReview(null)}>
-                  返回修改
+                  {tr("返回修改")}
                 </Button>
               )}
               <Button isDisabled={state === 'saving'} onPress={submit}>
                 {state === 'saving'
-                  ? '正在入帳…'
+                  ? tr("正在入帳…")
                   : state === 'unknown'
-                    ? '重查原收款'
-                    : '確認入帳'}
+                    ? tr("重查原收款")
+                    : tr("確認入帳")}
               </Button>
               {state === 'unknown' && (
                 <Button
@@ -338,7 +335,7 @@ function Payment(props: Props) {
                     done('refresh')
                   }}
                 >
-                  返回名冊查帳
+                  {tr("返回名冊查帳")}
                 </Button>
               )}
             </div>
@@ -355,11 +352,11 @@ function Payment(props: Props) {
                     setReceived('')
                   }}
                 />
-                合併收款
+                {tr("合併收款")}
               </label>
             )}
             <label className="operations-field">
-              收款方式
+              {tr("收款方式")}
               <span className="payment-method">
                 <select
                   value={method}
@@ -369,8 +366,8 @@ function Payment(props: Props) {
                     )
                   }
                 >
-                  <option value="cash">現金</option>
-                  <option value="transfer">銀行轉帳</option>
+                  <option value="cash">{tr("現金")}</option>
+                  <option value="transfer">{tr("銀行轉帳")}</option>
                 </select>
                 <ChevronDown size={18} aria-hidden="true" />
               </span>
@@ -381,9 +378,9 @@ function Payment(props: Props) {
                 isInvalid={received !== '' && amount(received) !== total}
                 onChange={setReceived}
               >
-                <Label>本次實收總額</Label>
+                <Label>{tr("本次實收總額")}</Label>
                 <Input inputMode="numeric" autoComplete="off" />
-                <FieldError>實收須等於所有人的分攤合計。</FieldError>
+                <FieldError>{tr("實收須等於所有人的分攤合計。")}</FieldError>
               </TextField>
             )}
             {items.map((item, index) => (
@@ -401,28 +398,22 @@ function Payment(props: Props) {
                 >
                   <Label>{label(item)}</Label>
                   <Input inputMode="numeric" autoComplete="off" />
-                  <FieldError>
-                    請填寫 0 至 {money(item.due)} 的整數。
-                  </FieldError>
+                  <FieldError>{tr("請填寫 0 至 {0} 的整數。", money(item.due))}</FieldError>
                 </TextField>
-                <small id={description + '-' + index}>
-                  未收 {money(item.due)}
-                </small>
+                <small id={description + '-' + index}>{tr("未收 {0}", money(item.due))}</small>
               </div>
             ))}
             {error ? (
-              <p role="alert">{error}</p>
+              <p role="alert">{tr(error)}</p>
             ) : (
-              <p role="status">
-                本次收款 {money(total)}，尚欠 {money(limit - total)}
-              </p>
+              <p role="status">{tr("本次收款 {0}，尚欠 {1}", money(total), money(limit - total))}</p>
             )}
             <div className="payment-actions">
               <Button variant="secondary" onPress={close}>
-                取消
+                {tr("取消")}
               </Button>
               <Button isDisabled={!!error} onPress={prepare}>
-                核對款項
+                {tr("核對款項")}
               </Button>
             </div>
           </>

@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import './registration.css'
 import {
   Button,
@@ -22,25 +23,26 @@ import { matches, type Row } from './native'
 // Only accepts a complete synthetic cohort. No send, export or write methods.
 type Props = { allowed: boolean; version: string; rows: Row[] }
 export function RegistrationPreview(props: Props) {
+  const tr = useStaffCopy()
+
   const { pathname } = useLocation()
-  if (!props.allowed) return <p role="alert">沒有查看報名名冊的權限。</p>
+  if (!props.allowed) return <p role="alert">{tr("沒有查看報名名冊的權限。")}</p>
   if (pathname === '/people') return <Roster {...props} />
   return (
     <section className="page-stack">
       <AdminPageHeader
-        title="活動總覽"
-        description="先處理待辦，再查看完整名冊。"
+        title={tr("活動總覽")}
+        description={tr("先處理待辦，再查看完整名冊。")}
       />
-      <AdminSectionCard title="待辦">
+      <AdminSectionCard title={tr("待辦")}>
         <AdminStatLinkCard
           icon={<Users />}
           to="/people"
-          label="未繳清"
+          label={tr("未繳清")}
           count={
-            props.rows.filter((row) => matches(row, 'outstanding')).length +
-            ' 人'
+            tr('{0} 人', props.rows.filter((row) => matches(row, 'outstanding')).length)
           }
-          description="查看餘額並核對提醒對象"
+          description={tr("查看餘額並核對提醒對象")}
         />
       </AdminSectionCard>
     </section>
@@ -48,6 +50,8 @@ export function RegistrationPreview(props: Props) {
 }
 
 function Roster({ rows, version }: Props) {
+  const tr = useStaffCopy()
+
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('outstanding')
   const [page, setPage] = useState(1)
@@ -69,8 +73,8 @@ function Roster({ rows, version }: Props) {
   return (
     <AdminListPageLayout
       className="registration-roster"
-      title="報名名冊"
-      countLabel={total + ' 人'}
+      title={tr("報名名冊")}
+      countLabel={tr('{0} 人', total)}
       toolbarLeft={
         <>
           <TextField
@@ -80,11 +84,11 @@ function Roster({ rows, version }: Props) {
               reset()
             }}
           >
-            <Label>搜尋姓名</Label>
+            <Label>{tr("搜尋姓名")}</Label>
             <Input />
           </TextField>
           <label>
-            繳費狀態
+            {tr("繳費狀態")}
             <select
               value={status}
               onChange={(e) => {
@@ -92,9 +96,9 @@ function Roster({ rows, version }: Props) {
                 reset()
               }}
             >
-              <option value="all">全部</option>
-              <option value="outstanding">未繳清</option>
-              <option value="settled">已繳清</option>
+              <option value="all">{tr("全部")}</option>
+              <option value="outstanding">{tr("未繳清")}</option>
+              <option value="settled">{tr("已繳清")}</option>
             </select>
           </label>
         </>
@@ -103,26 +107,24 @@ function Roster({ rows, version }: Props) {
         <Button
           isDisabled={!total || !version}
           onPress={() => setPreview(version)}
-        >
-          預覽通知 {total} 人
-        </Button>
+        >{tr("預覽通知 {0} 人", total)}</Button>
       }
       notices={
         preview !== null ? (
           preview === version && total > 0 ? (
-            <AdminSectionCard title="核對收件範圍">
-              <p role="status">目前名單共 {total} 人。這是預覽，尚未發送。</p>
+            <AdminSectionCard title={tr("核對收件範圍")}>
+              <p role="status">{tr("目前名單共 {0} 人。這是預覽，尚未發送。", total)}</p>
               <ul>
                 {filtered.map((row) => (
                   <li key={row.id}>{row.label}</li>
                 ))}
               </ul>
               <Button variant="secondary" onPress={() => setPreview(null)}>
-                返回名冊
+                {tr("返回名冊")}
               </Button>
             </AdminSectionCard>
           ) : (
-            <p role="alert">名冊已變更，請重新預覽。</p>
+            <p role="alert">{tr("名冊已變更，請重新預覽。")}</p>
           )
         ) : null
       }
@@ -133,8 +135,8 @@ function Roster({ rows, version }: Props) {
           <PaginationBar
             page={current}
             totalPages={pages}
-            countLabel={total + ' 人'}
-            labels={{ previous: '上一頁', next: '下一頁' }}
+            countLabel={tr('{0} 人', total)}
+            labels={{ previous: tr("上一頁"), next: tr("下一頁") }}
             onPageChange={setPage}
           />
         }
@@ -142,8 +144,8 @@ function Roster({ rows, version }: Props) {
         <table className="data-table">
           <thead>
             <tr>
-              <th scope="col">姓名</th>
-              <th scope="col">未收餘額</th>
+              <th scope="col">{tr("姓名")}</th>
+              <th scope="col">{tr("未收餘額")}</th>
             </tr>
           </thead>
           <tbody>
@@ -152,9 +154,9 @@ function Roster({ rows, version }: Props) {
                 <td>{row.label}</td>
                 <td>
                   {row.balance === null
-                    ? '待核費'
+                    ? tr("待核費")
                     : row.balance === 0
-                      ? '已繳清'
+                      ? tr("已繳清")
                       : 'NT$ ' + row.balance.toLocaleString('zh-TW')}
                 </td>
               </tr>
@@ -162,7 +164,7 @@ function Roster({ rows, version }: Props) {
           </tbody>
         </table>
         {!total && (
-          <p role="status">沒有符合條件的報名者，請調整搜尋或繳費狀態。</p>
+          <p role="status">{tr("沒有符合條件的報名者，請調整搜尋或繳費狀態。")}</p>
         )}
       </DataTableFrame>
     </AdminListPageLayout>

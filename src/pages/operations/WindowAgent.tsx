@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useState } from 'react'
 import type { AgentCommand, OfficeAuthority, RegistrationPerson } from '@hallelujahhomechurch/operations-client'
@@ -8,6 +9,8 @@ export function WindowAgent({api,scope,person,canReturn,name,done,failed,signal,
   api:WindowProps['api'];scope:OfficeAuthority & {eventId:string;eventVersion:string;entryId:string}
   person:RegistrationPerson;canReturn:boolean;name:string;done:()=>void;failed:(s:string)=>void;signal:AbortSignal;until:string
 }) {
+  const tr = useStaffCopy()
+
   const [action,choose]=useState<AgentCommand['action']>()
   const [keyword,search]=useState('')
   const [results,show]=useState<{name:string;accountId:string}[]>()
@@ -43,30 +46,30 @@ export function WindowAgent({api,scope,person,canReturn,name,done,failed,signal,
     finally{if(!signal.aborted)working(false)}
   }
   return <>
-    {person.contactPending&&<p>待確認聯絡方式，請接手人確認。原聯絡資料已停用。</p>}
-    {person.returned&&<p>已退件待補正 {person.supplementUntil && '· '+new Date(person.supplementUntil).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})}</p>}
+    {person.contactPending&&<p>{tr("待確認聯絡方式，請接手人確認。原聯絡資料已停用。")}</p>}
+    {person.returned&&<p>{tr("已退件待補正 {0}", person.supplementUntil && '· ' + new Date(person.supplementUntil).toLocaleString(tr.locale,{timeZone:'Asia/Taipei'}))}</p>}
     {!action?<div className="toolbar-actions">
       {(person.position??1)>1 && <>
-        <Button variant="secondary" onPress={()=>choose('transfer')}>移交代辦</Button>
-        <Button variant="secondary" onPress={()=>choose('revoke')}>撤回代辦權</Button></>}
-      {canReturn && (person.returned?<Button onPress={()=>choose('reopen')}>重開補件</Button>:<Button variant="secondary" onPress={()=>choose('return')}>退回補正</Button>)}
+        <Button variant="secondary" onPress={()=>choose('transfer')}>{tr("移交代辦")}</Button>
+        <Button variant="secondary" onPress={()=>choose('revoke')}>{tr("撤回代辦權")}</Button></>}
+      {canReturn && (person.returned?<Button onPress={()=>choose('reopen')}>{tr("重開補件")}</Button>:<Button variant="secondary" onPress={()=>choose('return')}>{tr("退回補正")}</Button>)}
     </div>:<fieldset disabled={busy}>
-      <legend>{name} · {labels[action]}</legend>
+      <legend>{name} · {tr(labels[action])}</legend>
       {action==='transfer'&&<>
-        <label>接手會員姓名<input autoComplete="off" value={keyword} onChange={e=>{search(e.target.value);show(undefined);select('');approve(false)}}/></label>
-        <Button isDisabled={busy||keyword.trim().length<2} onPress={()=>submit(true)}>搜尋接手人</Button>
-        {results?.length===0&&<p>找不到符合的會員。</p>}
+        <label>{tr("接手會員姓名")}<input autoComplete="off" value={keyword} onChange={e=>{search(e.target.value);show(undefined);select('');approve(false)}}/></label>
+        <Button isDisabled={busy||keyword.trim().length<2} onPress={()=>submit(true)}>{tr("搜尋接手人")}</Button>
+        {results?.length===0&&<p>{tr("找不到符合的會員。")}</p>}
         {results?.map(row=><label key={row.accountId}><input type="radio" checked={row.accountId===accountId} onChange={()=>{select(row.accountId);approve(false)}}/>{row.name} · {row.accountId.slice(-8)}</label>)}
-        <label><input type="checkbox" checked={consent} disabled={!accountId} onChange={e=>approve(e.target.checked)}/>已核實本人或監護人同意，並確認接手帳號</label>
-        <p>僅移交這位家屬的本場代辦權，不變更照顧者、訂票委託或會員家庭。</p>
+        <label><input type="checkbox" checked={consent} disabled={!accountId} onChange={e=>approve(e.target.checked)}/>{tr("已核實本人或監護人同意，並確認接手帳號")}</label>
+        <p>{tr("僅移交這位家屬的本場代辦權，不變更照顧者、訂票委託或會員家庭。")}</p>
       </>}
       {action==='reopen'&&<>
-        <label>重開原因<input maxLength={240} value={reason} onChange={e=>describe(e.target.value)}/></label>
-        <label>新期限（台灣時間）<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
+        <label>{tr("重開原因")}<input maxLength={240} value={reason} onChange={e=>describe(e.target.value)}/></label>
+        <label>{tr("新期限（台灣時間）")}<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
       </>}
-      {action==='revoke'&&<p>原代辦人將立即失去這位家屬的本場代辦權。</p>}
-      <Button isDisabled={busy||(action==='transfer'&&!consent)||(action==='reopen'&&(!reason.trim()||!deadline))} onPress={()=>submit()}>確認{labels[action]}</Button>
-      <Button variant="secondary" onPress={()=>{choose(undefined);approve(false);select('');show(undefined);search('')}}>取消</Button>
+      {action==='revoke'&&<p>{tr("原代辦人將立即失去這位家屬的本場代辦權。")}</p>}
+      <Button isDisabled={busy||(action==='transfer'&&!consent)||(action==='reopen'&&(!reason.trim()||!deadline))} onPress={()=>submit()}>{tr("確認{0}", tr(labels[action]))}</Button>
+      <Button variant="secondary" onPress={()=>{choose(undefined);approve(false);select('');show(undefined);search('')}}>{tr("取消")}</Button>
     </fieldset>}
   </>
 }

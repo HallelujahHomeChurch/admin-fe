@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
@@ -20,6 +21,8 @@ function validate(page: Page) {
 }
 
 export function TravelDesk({ scope, client, back }: { scope: Scope; client: Client; back: () => void }) {
+  const tr = useStaffCopy()
+
   const [data, setData] = useState<Page>()
   const [choice, choose] = useState<Choice>()
   const [message, setMessage] = useState('')
@@ -54,33 +57,33 @@ export function TravelDesk({ scope, client, back }: { scope: Scope; client: Clie
       const expected = action === 'approve' ? row?.pending : row?.ticket
       if (!result.enabled || (row && (current?.revision === row.revision || current?.pending || current?.ticket !== expected))) throw Error()
       setData(result)
-      setMessage('已' + actions[action] + '。')
+      setMessage(tr("已") + actions[action] + '。')
       choose(undefined)
     } catch { if (!signal.aborted) fail(true) }
     finally { busy.current = false; save(false) }
   }
-  return <AdminEditorPageLayout className="registration-roster" title="交通審核" description={scope.title + "。變更機票前，請先在分房與分組解除草稿及已公布的航班座位。"}
-    actions={<Button variant="ghost" isDisabled={saving} onPress={back}>返回活動總覽</Button>}>
-    {failed ? <p role="alert">無法確認目前狀態。請返回重新查詢，勿重複送出。</p>
-      : !data ? <p role="status">正在查詢…</p>
-      : choice ? <AdminSectionCard title={'確認' + actions[choice.action]}>
+  return <AdminEditorPageLayout className="registration-roster" title={tr("交通審核")} description={scope.title + tr("。變更機票前，請先在分房與分組解除草稿及已公布的航班座位。")}
+    actions={<Button variant="ghost" isDisabled={saving} onPress={back}>{tr("返回活動總覽")}</Button>}>
+    {failed ? <p role="alert">{tr("無法確認目前狀態。請返回重新查詢，勿重複送出。")}</p>
+      : !data ? <p role="status">{tr("正在查詢…")}</p>
+      : choice ? <AdminSectionCard title={tr("確認") + actions[choice.action]}>
         {'row' in choice && choice.row.pending
-          ? <p>{choice.row.label} 申請改為{tickets[choice.row.pending]}。核准後將以新選擇安排航班。</p>
-          : <p>開放本活動的會員提出購票選擇，這項操作不會開放報名或代為購票。</p>}
+          ? <p>{tr("{0} 申請改為{1}。核准後將以新選擇安排航班。", choice.row.label, tr(tickets[choice.row.pending]))}</p>
+          : <p>{tr("開放本活動的會員提出購票選擇，這項操作不會開放報名或代為購票。")}</p>}
         <div className="toolbar-actions">
-          <Button variant="secondary" isDisabled={saving} onPress={() => choose(undefined)}>取消</Button>
-          <Button isDisabled={saving} onPress={submit}>確認{actions[choice.action]}</Button>
+          <Button variant="secondary" isDisabled={saving} onPress={() => choose(undefined)}>{tr("取消")}</Button>
+          <Button isDisabled={saving} onPress={submit}>{tr("確認{0}", tr(actions[choice.action]))}</Button>
         </div>
       </AdminSectionCard> : <>
-        {message && <p role="status">{message}</p>}
-        {!data.enabled ? <Button onPress={() => choose({ action: 'enable' })}>啟用試辦交通</Button>
-          : !data.rows.length ? <p>目前沒有購票選擇。</p>
+        {message && <p role="status">{tr(message)}</p>}
+        {!data.enabled ? <Button onPress={() => choose({ action: 'enable' })}>{tr("啟用試辦交通")}</Button>
+          : !data.rows.length ? <p>{tr("目前沒有購票選擇。")}</p>
           : data.rows.map(row => <AdminSectionCard key={row.personId} title={row.label}>
-            <p>目前{row.ticket ? tickets[row.ticket] : '尚未核准'}{row.pending && ' · 待審 ' + tickets[row.pending]}</p>
+            <p>{tr("目前{0}{1}", row.ticket ? tr(tickets[row.ticket]) : tr("尚未核准"), row.pending && tr("· 待審") + tr(tickets[row.pending]))}</p>
             {row.pending && (row.canReview === true ? <div className="toolbar-actions">
-              <Button onPress={() => choose({ action: 'approve', row })}>核准</Button>
-              <Button variant="secondary" onPress={() => choose({ action: 'reject', row })}>駁回</Button>
-            </div> : <p>請由其他同工審核。</p>)}
+              <Button onPress={() => choose({ action: 'approve', row })}>{tr("核准")}</Button>
+              <Button variant="secondary" onPress={() => choose({ action: 'reject', row })}>{tr("駁回")}</Button>
+            </div> : <p>{tr("請由其他同工審核。")}</p>)}
           </AdminSectionCard>)}
       </>}
   </AdminEditorPageLayout>

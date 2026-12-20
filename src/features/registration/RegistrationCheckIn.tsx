@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button, TextField, Label, Input } from '@hallelujahhomechurch/ui'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
@@ -29,8 +30,10 @@ const opaque = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const valid = (s: string) =>
   opaque.test(s) && s !== '00000000-0000-0000-0000-000000000000'
 export function RegistrationCheckIn(props: Props) {
+  const tr = useStaffCopy()
+
   if (!props.sessionVersion || !props.allowed || !props.event || !props.version)
-    return <p role="alert">沒有這個活動的報到權限。</p>
+    return <p role="alert">{tr("沒有這個活動的報到權限。")}</p>
   return (
     <Desk
       {...props}
@@ -39,6 +42,8 @@ export function RegistrationCheckIn(props: Props) {
   )
 }
 function Desk({ personLabel = '姓名', event, version, title, source }: Props) {
+  const tr = useStaffCopy()
+
   const scope = { event, version }
   const [search, setSearch] = useState('')
   const [people, setPeople] = useState<readonly Person[]>([])
@@ -113,7 +118,7 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
       )
       if (controller.signal.aborted) return
       if (rows === 'incomplete') {
-        setError('名單不完整，請輸入完整的' + personLabel + '或使用報到碼。')
+        setError(tr('名單不完整，請輸入完整的{0}或使用報到碼。', tr(personLabel)))
         return
       }
       if (typeof rows === 'string') {
@@ -121,7 +126,7 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
         return
       }
       if (!rows.length) {
-        setMessage('找不到符合的報名者，請核對' + personLabel + '與活動。')
+        setMessage(tr('找不到符合的報名者，請核對{0}與活動。', tr(personLabel)))
         return
       }
       if (
@@ -129,12 +134,12 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
         new Set(rows.map((p) => p.id)).size !== rows.length ||
         new Set(rows.map((p) => p.label.trim())).size !== rows.length
       ) {
-        setError('無法分辨報名者，請改用報到碼或洽主辦同工。')
+        setError(tr("無法分辨報名者，請改用報到碼或洽主辦同工。"))
         return
       }
       setPeople(rows)
     } catch {
-      if (!controller.signal.aborted) setError('查詢失敗，請重新查找。')
+      if (!controller.signal.aborted) setError(tr("查詢失敗，請重新查找。"))
     } finally {
       finish(controller)
     }
@@ -161,7 +166,7 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
         !Number.isFinite(when.getTime())
       )
         throw new Error()
-      const stamp = when.toLocaleString('zh-TW', {
+      const stamp = when.toLocaleString(tr.locale, {
         timeZone: 'Asia/Taipei',
         month: 'numeric',
         day: 'numeric',
@@ -170,16 +175,12 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
         hour12: false,
       })
       setMessage(
-        (result.duplicate ? '已報到過，不會重複計人。' : '已完成報到。') +
-          '首次報到時間（台灣）' +
-          stamp +
-          '，共 ' +
-          result.total +
-          ' 人。',
+        (result.duplicate ? tr("已報到過，不會重複計人。") : tr("已完成報到。")) +
+          tr('首次報到時間（台灣）{0}，共 {1} 人。', stamp, result.total),
       )
     } catch {
       if (!controller.signal.aborted)
-        setError('尚未確認報到結果。請重新掃描或查找同一人，系統只會計一次。')
+        setError(tr("尚未確認報到結果。請重新掃描或查找同一人，系統只會計一次。"))
     } finally {
       finish(controller)
     }
@@ -192,58 +193,58 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
       const code = await source.scan(video.current, controller.signal)
       if (controller.signal.aborted) return
       if (!valid(code)) {
-        setError('報到碼無效，請一次只掃一個碼。')
+        setError(tr("報到碼無效，請一次只掃一個碼。"))
         return
       }
       await arrive(controller, { code })
     } catch {
-      if (!controller.signal.aborted) setError('無法使用相機，請改用' + personLabel + '查找。')
+      if (!controller.signal.aborted) setError(tr('無法使用相機，請改用{0}查找。', tr(personLabel)))
     } finally {
       finish(controller)
     }
   }
   if (stage === 'blocked')
-    return <p role="alert">請重新開啟活動，確認目前的報到權限及名單。</p>
+    return <p role="alert">{tr("請重新開啟活動，確認目前的報到權限及名單。")}</p>
   const busy = stage !== 'idle'
   return (
     <section className="page-stack registration-check-in">
       <AdminPageHeader
-        title="現場報到"
+        title={tr("現場報到")}
         eyebrow={title}
-        description="每人一碼。重複報到會顯示第一次的時間。"
+        description={tr("每人一碼。重複報到會顯示第一次的時間。")}
       />
       {error ? (
         <p tabIndex={-1} ref={notice} role="alert">
-          {error}
+          {tr(error)}
         </p>
       ) : message ? (
         <p tabIndex={-1} ref={notice} role="status">
-          {message}
+          {tr(message)}
         </p>
       ) : null}
-      {stage === 'saving' && <p role="status">確認報到中，請稍候。</p>}
+      {stage === 'saving' && <p role="status">{tr("確認報到中，請稍候。")}</p>}
       <AdminSectionCard
-        title="掃描報到碼"
-        description="請對準一人的報到碼，辨識成功就會直接報到。"
+        title={tr("掃描報到碼")}
+        description={tr("請對準一人的報到碼，辨識成功就會直接報到。")}
       >
         <video
           ref={video}
           muted
           playsInline
           hidden={stage !== 'camera'}
-          aria-label="報到碼取景"
+          aria-label={tr("報到碼取景")}
         />
         {stage === 'camera' ? (
-          <Button onPress={clear}>停止掃描</Button>
+          <Button onPress={clear}>{tr("停止掃描")}</Button>
         ) : (
           <Button onPress={capture} isDisabled={busy || !!chosen}>
-            開啟相機
+            {tr("開啟相機")}
           </Button>
         )}
       </AdminSectionCard>
       <AdminSectionCard
-        title={personLabel + '查找'}
-        description="沒有報到碼也可以查找。請先核對本人，再確認報到。"
+        title={tr('{0}查找', tr(personLabel))}
+        description={tr("沒有報到碼也可以查找。請先核對本人，再確認報到。")}
       >
         <form
           onSubmit={(e) => {
@@ -259,7 +260,7 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
             }}
             isDisabled={busy}
           >
-            <Label>{personLabel}</Label>
+            <Label>{tr(personLabel)}</Label>
             <Input ref={input} autoComplete="off" maxLength={100} />
           </TextField>
           <Button
@@ -267,15 +268,13 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
             variant="secondary"
             isDisabled={busy || !search.trim()}
           >
-            查找
+            {tr("查找")}
           </Button>
         </form>
-        {stage === 'finding' && <p role="status">正在查找…</p>}
+        {stage === 'finding' && <p role="status">{tr("正在查找…")}</p>}
         {chosen ? (
           <div>
-            <h3 ref={confirm} tabIndex={-1}>
-              為{chosen.label}報到？
-            </h3>
+            <h3 ref={confirm} tabIndex={-1}>{tr("為{0}報到？", chosen.label)}</h3>
             <div className="check-in-actions">
               <Button
                 variant="secondary"
@@ -284,7 +283,7 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
                   input.current?.focus()
                 }}
               >
-                返回查找
+                {tr("返回查找")}
               </Button>
               <Button
                 onPress={() => {
@@ -292,20 +291,18 @@ function Desk({ personLabel = '姓名', event, version, title, source }: Props) 
                     void arrive(start('saving'), { personId: chosen.id })
                 }}
               >
-                確認報到
+                {tr("確認報到")}
               </Button>
             </div>
           </div>
         ) : (
           people.length > 0 && (
             <>
-              <p role="status">找到 {people.length} 人，請選擇一人。</p>
+              <p role="status">{tr("找到 {0} 人，請選擇一人。", people.length)}</p>
               <ul>
                 {people.map((p) => (
                   <li key={p.id}>
-                    <Button variant="secondary" onPress={() => setChosen(p)}>
-                      選擇{p.label}
-                    </Button>
+                    <Button variant="secondary" onPress={() => setChosen(p)}>{tr("選擇{0}", p.label)}</Button>
                   </li>
                 ))}
               </ul>

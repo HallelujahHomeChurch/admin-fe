@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
@@ -14,6 +15,8 @@ function identify(user: AdminUserSummary) {
 }
 
 export function WindowManagers({ api, event, discard }: { discard: (hidden: boolean) => void; api: WindowProps['api']; event: RegistrationWindowSummary }) {
+  const tr = useStaffCopy()
+
   const { api: account } = useAuth()
   const [open, toggle] = useState(false)
   const [data, setData] = useState<RegistrationManagers>()
@@ -43,7 +46,7 @@ export function WindowManagers({ api, event, discard }: { discard: (hidden: bool
         const result=await account.listUsers({search:keyword.trim(),perPage:10,signal})
         signal.throwIfAborted()
         show(result.users.filter(u=>u.is_active && registrationId(u.id)))
-        if(!result.users.length) notify('找不到符合的帳號。')
+        if(!result.users.length) notify(tr("找不到符合的帳號。"))
         return
       }
       const command = action==='update' && confirm && data
@@ -56,32 +59,32 @@ export function WindowManagers({ api, event, discard }: { discard: (hidden: bool
       signal.throwIfAborted()
       setDirectory(profiles.filter(u=>u!==undefined))
       setData(next); toggle(true); choose(undefined); search('')
-      if(action==='update') notify('已更新本場管理員。全域管理權仍依帳號角色生效。')
+      if(action==='update') notify(tr("已更新本場管理員。全域管理權仍依帳號角色生效。"))
     } catch {
-      if(!signal.aborted){close();notify('無法確認最新管理員，請重新開啟核對。')}
+      if(!signal.aborted){close();notify(tr("無法確認最新管理員，請重新開啟核對。"))}
     } finally { if(!signal.aborted) working(false) }
   }
   return <div className="sentry-block" data-sentry-block="">
-    <Button variant="secondary" isDisabled={busy} onPress={()=>open?close():run('list')}>{open?'收起管理員':'活動設定 · 管理員'}</Button>
-    {message && <p role="status">{message}</p>}
-    {open && data && <AdminSectionCard title={event.title+' · 單場管理員'}>
-      <p>全域管理員已可管理本場。單場指派只適用此活動，收件結束後仍可交接。</p>
+    <Button variant="secondary" isDisabled={busy} onPress={()=>open?close():run('list')}>{open?tr("收起管理員"):tr("活動設定 · 管理員")}</Button>
+    {message && <p role="status">{tr(message)}</p>}
+    {open && data && <AdminSectionCard title={event.title+' ' + tr("· 單場管理員")}>
+      <p>{tr("全域管理員已可管理本場。單場指派只適用此活動，收件結束後仍可交接。")}</p>
       {confirm ? <>
-        <p>確定{confirm.action==='add'?'加入':'移除'} {confirm.label}？</p>
-        <p>{confirm.action==='add'?'可審核、移交、查驗及下載全場護照、聯絡資料與特殊需求，並辦理訂票交辦。':'立即停止這筆單場權限，保留全域角色與其他場次的權限。'}</p>
-        <Button isDisabled={busy} onPress={()=>run('update')}>確認{confirm.action==='add'?'加入':'移除'}</Button>
-        <Button isDisabled={busy} variant="secondary" onPress={()=>access.verify(()=>choose(undefined))}>取消</Button>
+        <p>{tr("確定{0} {1}？", confirm.action==='add' ? tr("加入") : tr("移除"), confirm.label)}</p>
+        <p>{confirm.action==='add'?tr("可審核、移交、查驗及下載全場護照、聯絡資料與特殊需求，並辦理訂票交辦。"):tr("立即停止這筆單場權限，保留全域角色與其他場次的權限。")}</p>
+        <Button isDisabled={busy} onPress={()=>run('update')}>{tr("確認{0}", confirm.action==='add' ? tr("加入") : tr("移除"))}</Button>
+        <Button isDisabled={busy} variant="secondary" onPress={()=>access.verify(()=>choose(undefined))}>{tr("取消")}</Button>
       </> : <>
         {data.managerIds.map(id=>{
           const user=directory.find(u=>u.id===id)
           const label=user?identify(user):id
-          return <p key={id}>{label} {user?.roles.includes('admin')?'全域及單場管理員':'單場管理員'}
-            <Button isDisabled={busy} variant="secondary" onPress={()=>choose({id,label,action:'remove'})}>移除</Button></p>
+          return <p key={id}>{label} {user?.roles.includes('admin')?tr("全域及單場管理員"):tr("單場管理員")}
+            <Button isDisabled={busy} variant="secondary" onPress={()=>choose({id,label,action:'remove'})}>{tr("移除")}</Button></p>
         })}
-        <label className="operations-field">姓名或電子郵件<input autoComplete="off" type="search" disabled={busy} value={keyword} onChange={e=>{search(e.target.value);show([])}}/></label>
-        <Button isDisabled={busy||!keyword.trim()} onPress={()=>run('search')}>搜尋帳號</Button>
-        {users.map(u=><p key={u.id}>{identify(u)} {u.roles.includes('admin')?'全域管理員':''}
-          {data.managerIds.includes(u.id)?'已指派':<Button isDisabled={busy} onPress={()=>choose({id:u.id,label:identify(u),action:'add'})}>加入</Button>}</p>)}
+        <label className="operations-field">{tr("姓名或電子郵件")}<input autoComplete="off" type="search" disabled={busy} value={keyword} onChange={e=>{search(e.target.value);show([])}}/></label>
+        <Button isDisabled={busy||!keyword.trim()} onPress={()=>run('search')}>{tr("搜尋帳號")}</Button>
+        {users.map(u=><p key={u.id}>{identify(u)} {u.roles.includes('admin')?tr("全域管理員"):''}
+          {data.managerIds.includes(u.id)?tr("已指派"):<Button isDisabled={busy} onPress={()=>choose({id:u.id,label:identify(u),action:'add'})}>{tr("加入")}</Button>}</p>)}
       </>}
     </AdminSectionCard>}
   </div>

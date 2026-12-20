@@ -10,8 +10,8 @@ const zh = { listView: '清單', weekView: '週曆', churchSummary: '所屬教�
 const en: typeof zh = { listView: 'List', weekView: 'Week', churchSummary: 'Church',
   additional: 'Additional venues', search: 'Search venues', primary: 'Primary venue', viewConflict:'View conflict', occupied: 'Occupied', schedule: 'Schedule', settings: 'Booking settings',
   church: 'Church (optional)', noChurch: 'None', membersOf: name => `Active members of ${name}`, changeChurch: 'The church has changed. Choose the new eligible audience.',
-  timeUsed: 'This period is occupied. Choose another venue or time.', before: 'Before', after: 'After', end: 'End time', period: 'Schedule applies to',
-  none: 'No occupied periods on this day.', date: 'Date', meeting: 'Meeting', reservation: 'Booking', maintenance: 'Blocked',
+  timeUsed: 'This time slot is unavailable. Choose another venue or time.', before: 'Before', after: 'After', end: 'End time', period: 'Schedule applies to',
+  none: 'No times are blocked on this date.', date: 'Date', meeting: 'Meeting', reservation: 'Booking', maintenance: 'Blocked',
   attention: 'Vehicle return issue', resolved: 'Resolved', resolve: 'Mark as resolved', normal: 'Vehicle in normal condition', returned: 'Returned at',
   photo: 'View return photo', confirmation: 'This occurrence only', confirm: 'Confirm', impact: 'Review archive impact', clear: 'No upcoming meetings or bookings.', release: 'Release remaining time', invalid: 'Check the date and the start and end times.', close: 'Close',
 }

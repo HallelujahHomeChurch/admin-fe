@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import {
   Button,
   DataTableFrame,
@@ -82,8 +83,9 @@ function fresh(until: number) {
 }
 // Host rotates version on identity, grants, event or selection changes.
 export function RegistrationDocuments(p: Props) {
+  const tr = useStaffCopy()
   if (!p.allowed || !p.event || !p.version)
-    return <p role="alert">{errors.forbidden}</p>
+    return <p role="alert">{tr(errors.forbidden)}</p>
   return (
     <Documents
       key={JSON.stringify([p.event, p.version, p.canReview, p.initialMissing])}
@@ -99,6 +101,8 @@ function Documents({
   canReview,
   initialMissing = false,
 }: Props) {
+  const tr = useStaffCopy()
+
   const [query, reload] = useState(0)
   const [list, setList] = useState<DocumentList | null>(null)
   const [onlyMissing, filter] = useState(initialMissing)
@@ -192,14 +196,14 @@ function Documents({
     return (
       <>
         <p role="alert" ref={alert} tabIndex={-1}>
-          {errors[error]}
+          {tr(errors[error])}
         </p>
         {error !== 'forbidden' && (
-          <Button onPress={() => reload((n) => n + 1)}>重新查詢</Button>
+          <Button onPress={() => reload((n) => n + 1)}>{tr("重新查詢")}</Button>
         )}
       </>
     )
-  if (!list) return <p role="status">正在確認補件狀態…</p>
+  if (!list) return <p role="status">{tr("正在確認補件狀態…")}</p>
   const people = list.rows.filter((p) => !onlyMissing || p.status === 'missing')
   const candidates = list.rows.filter(
     (p) => p.ticket === 'group' && p.status === 'eligible',
@@ -251,24 +255,24 @@ function Documents({
   }
   return (
     <AdminListPageLayout
-      title="訂票與補件"
+      title={tr("訂票與補件")}
       className="registration-documents"
       description={title}
-      countLabel={people.length + ' 人'}
+      countLabel={people.length + ' ' + tr("人")}
       toolbarLeft={
         <Button
           variant="secondary"
           isDisabled={busy}
           onPress={() => filter(!onlyMissing)}
         >
-          {onlyMissing ? '顯示全部' : '只看待補件'}
+          {onlyMissing ? tr("顯示全部") : tr("只看待補件")}
         </Button>
       }
       toolbarActions={
         canReview && !onlyMissing ? (
           <Dialog
-            title="核對團體訂票範圍"
-            closeLabel="關閉核對"
+            title={tr("核對團體訂票範圍")}
+            closeLabel={tr("關閉核對")}
             isOpen={!!review}
             onOpenChange={(open) => {
               if (open) void preview()
@@ -277,48 +281,46 @@ function Documents({
             trigger={
               <Button isDisabled={busy || !candidates.length}>
                 {busy
-                  ? '正在核對…'
-                  : '核對團體名單（' + candidates.length + ' 人）'}
+                  ? tr("正在核對…")
+                  : tr("核對團體名單（") + candidates.length + ' ' + tr("人）")}
               </Button>
             }
           >
             {review && (
               <div className="registration-ticket-review">
-                <p>
-                  {title}・團體訂票 {review.people.length} 人
-                </p>
+                <p>{tr("{0}・團體訂票 {1} 人", title, review.people.length)}</p>
                 <ul>
                   {review.people.map((p) => (
                     <li key={p.id}>{p.label}</li>
                   ))}
                 </ul>
-                <p>僅供核對，未產生檔案或交付旅行社。</p>
-                <Button onPress={() => setReview(null)}>完成核對</Button>
+                <p>{tr("僅供核對，未產生檔案或交付旅行社。")}</p>
+                <Button onPress={() => setReview(null)}>{tr("完成核對")}</Button>
               </div>
             )}
           </Dialog>
         ) : null
       }
       notices={
-        <p>自購者也要補齊證件，團體訂票名單只包含查驗通過的團體旅客。</p>
+        <p>{tr("自購者也要補齊證件，團體訂票名單只包含查驗通過的團體旅客。")}</p>
       }
     >
       <DataTableFrame className="cms-list-frame">
-        <table className="data-table" aria-label="補件狀態">
+        <table className="data-table" aria-label={tr("補件狀態")}>
           <thead>
             <tr>
-              <th scope="col">姓名</th>
-              <th scope="col">購票</th>
-              <th scope="col">狀態</th>
+              <th scope="col">{tr("姓名")}</th>
+              <th scope="col">{tr("購票")}</th>
+              <th scope="col">{tr("狀態")}</th>
             </tr>
           </thead>
           <tbody>
             {people.map((p) => (
               <tr key={p.id}>
                 <th scope="row">{p.label}</th>
-                <td>{p.ticket === 'self' ? '自購' : '團體'}</td>
+                <td>{p.ticket === 'self' ? tr("自購") : tr("團體")}</td>
                 <td>
-                  <StatusBadge>{labels[p.status]}</StatusBadge>
+                  <StatusBadge>{tr(labels[p.status])}</StatusBadge>
                 </td>
               </tr>
             ))}
@@ -326,7 +328,7 @@ function Documents({
         </table>
         {!people.length && (
           <p role="status">
-            {onlyMissing ? '沒有人需要補件。' : '目前沒有報名資料。'}
+            {onlyMissing ? tr("沒有人需要補件。") : tr("目前沒有報名資料。")}
           </p>
         )}
       </DataTableFrame>

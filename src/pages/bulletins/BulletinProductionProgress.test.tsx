@@ -38,7 +38,7 @@ it('shows the online publication independently of an unpublished PDF when automa
 it('keeps the overview online publication available when the PDF is unpublished',()=>{
  const state={...structuredClone(initial),pdfStatus:'unpublished' as const,automation:{autoPublish:false,summary:'',changeKind:'' as const,update:null}}
  render(<LocaleProvider><OnlineBulletinOverview state={state} document={state.local!.document} dirty={false}/></LocaleProvider>)
- expect(screen.getByRole('heading',{name:'Online reading is published'})).toBeVisible()
+ expect(screen.getByRole('heading',{name:'The online edition is published.'})).toBeVisible()
  expect(screen.getByRole('link',{name:'Open online reading'})).toHaveAttribute('href','https://www.alive.org.tw/zh-Hant/literature-ministry/1743/read/general/zh-Hant')
 })
 

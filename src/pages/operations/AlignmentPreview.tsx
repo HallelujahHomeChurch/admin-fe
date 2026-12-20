@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import {useAuth} from '../../auth/auth-context'
 import type {AnnualEvent} from './EditDeadline'
 import type {WindowProps} from './RegistrationWindows'
@@ -37,21 +38,27 @@ const reasonLabels: Record<string,string> = {
   replacement:'文件已換版',mandate:'原始委託或文件未通過舊單條件',
 }
 export function AlignmentCounts({totals}:{totals:Totals}){
+  const tr = useStaffCopy()
+
   const counts={'已交辦或出票':totals.assigned,'已核對':totals.confirmed,'自行安排':totals.independent,
     '需補件':totals.missing,'符合舊單對齊':totals.eligible,'其他例外':totals.exceptions}
   return <>
     <CountList counts={counts}/>
     {!!totals.exceptions&&totals.reasons&&<>
-      <h3>例外原因</h3>
-      <ul>{Object.entries(totals.reasons).map(([key,n])=><li key={key}>{reasonLabels[key]??'待查明'} · {n} 人</li>)}</ul>
+      <h3>{tr("例外原因")}</h3>
+      <ul>{Object.entries(totals.reasons).map(([key,n])=><li key={key}>{tr("{0} · {1} 人", tr(reasonLabels[key]) ?? tr("待查明"), n)}</li>)}</ul>
     </>}
   </>
 }
 function CountList({counts}:{counts:Record<string,number>}){
-  return <dl>{Object.entries(counts).map(([name,n])=><div key={name}><dt>{name}</dt><dd>{n} 人</dd></div>)}</dl>
+  const tr = useStaffCopy()
+
+  return <dl>{Object.entries(counts).map(([name,n])=><div key={name}><dt>{tr(name)}</dt><dd>{tr("{0} 人", n)}</dd></div>)}</dl>
 }
 
 export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;inspect?:(signal:AbortSignal)=>Promise<AlignmentResult>}) {
+  const tr = useStaffCopy()
+
   const initial='rows' in table?previewAlignment(table):undefined
   const [verified,set]=useState<Totals>()
   const [message,tell]=useState('')
@@ -62,7 +69,7 @@ export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;
     if(!inspect||active.current||document.hidden)return
     const controller=new AbortController()
     active.current=controller
-    tell('核實中…')
+    tell(tr("核實中…"))
     try{
       const result=await inspect(controller.signal)
       const until=Date.parse(result.until)
@@ -70,22 +77,22 @@ export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;
       if(result.view!=='alignment'||result.eventId!==table.eventId||result.eventVersion!==table.eventVersion||
         !(until>Date.now())||!validTotals(result.totals))throw Error()
       set(result.totals);tell('')
-      expire.current=setTimeout(()=>{set(undefined);tell('結果已過期，請重查名單。')},Math.min(until-Date.now(),300000))
+      expire.current=setTimeout(()=>{set(undefined);tell(tr("結果已過期，請重查名單。"))},Math.min(until-Date.now(),300000))
     }catch(e){if(!controller.signal.aborted)tell(failure(e,'無法核實舊單，請重新查詢。未更新任何報名。'))}
     finally{active.current=null}
   }
   if(!verified&&!initial)return <>
-    <p>只查詢本場已核准報名統計，不載入個人名單，也不更新報名或護照核對紀錄。</p>
-    {inspect&&!message&&<Button onPress={check}>核實候選人數</Button>}
-    {message&&<p role="status">{message}</p>}
+    <p>{tr("只查詢本場已核准報名統計，不載入個人名單，也不更新報名或護照核對紀錄。")}</p>
+    {inspect&&!message&&<Button onPress={check}>{tr("核實候選人數")}</Button>}
+    {message&&<p role="status">{tr(message)}</p>}
   </>
   const {people,orders}=verified??initial!
   return <>
-    <p>本場已核准 {people} 人{orders!==undefined?'，涉及 '+orders+' 張報名單':''}。{verified?'已核實，本次查詢未變更資料。':'僅依目前名單初篩，未更新任何紀錄。'}</p>
+    <p>{tr("本場已核准 {0} 人{1}。{2}", people, orders!==undefined ? tr("，涉及") + orders + tr("張報名單") : '', verified ? tr("已核實，本次查詢未變更資料。") : tr("僅依目前名單初篩，未更新任何紀錄。"))}</p>
     {verified?<AlignmentCounts totals={verified}/>:<CountList counts={initial!.counts}/>}
-    <p>限 2026/12/20 13:21:18（台灣時間）前送出的本人代訂申請。排除代理、退件、已交辦及資料異動。預填文字不代表本人已核對。</p>
-    {!verified&&<p>候選人仍須核實當次委託、護照效期及版本。</p>}
-    {!verified&&inspect&&!message&&<Button onPress={check}>核實候選人數</Button>}
-    {message&&<p role="status">{message}</p>}
+    <p>{tr("限 2026/12/20 13:21:18（台灣時間）前送出的本人代訂申請。排除代理、退件、已交辦及資料異動。預填文字不代表本人已核對。")}</p>
+    {!verified&&<p>{tr("候選人仍須核實當次委託、護照效期及版本。")}</p>}
+    {!verified&&inspect&&!message&&<Button onPress={check}>{tr("核實候選人數")}</Button>}
+    {message&&<p role="status">{tr(message)}</p>}
   </>
 }

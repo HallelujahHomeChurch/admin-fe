@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import type { FamilyRequest, FamilyReviewInput } from '@hallelujahhomechurch/account-client'
 import { Button, Input, Label, TextField } from '@hallelujahhomechurch/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -9,6 +10,8 @@ type Props = { client: AdminApi['family']; actor: string; back: () => void }
 const kinds = { child: '子女', elder: '長輩', claim: '本人認領' }
 
 export function RegistrationFamily({ client, actor, back }: Props) {
+  const tr = useStaffCopy()
+
   const [rows, load] = useState<FamilyRequest[]>()
   const [item, select] = useState<FamilyRequest>()
   const [failed, fail] = useState(false)
@@ -25,22 +28,24 @@ export function RegistrationFamily({ client, actor, back }: Props) {
   }, [client])
 
   if (item) return <Review actor={actor} client={client} item={item} back={back} />
-  return <AdminEditorPageLayout title="家屬核實" className="registration-roster"
-    description="這裡處理會員中心的申請，核准後不會自動報名。"
-    actions={<Button variant="ghost" onPress={back}>返回活動總覽</Button>}>
-    {failed ? <p role="alert">無法取得申請，請返回後重新確認權限。</p>
-      : !rows ? <p role="status">正在查詢申請…</p>
-      : !rows.length ? <p>目前沒有待核實的申請。</p>
-      : rows.map(row => <AdminSectionCard key={row.requestId} title={kinds[row.kind]}>
-        <p>申請編號 {row.requestId}</p>
-        <p>申請人 {row.applicantId}</p>
-        {row.applicantId === actor ? <p>請由其他同工核實自己的申請。</p>
-          : <Button onPress={() => select(row)}>核實申請</Button>}
+  return <AdminEditorPageLayout title={tr("家屬核實")} className="registration-roster"
+    description={tr("這裡處理會員中心的申請，核准後不會自動報名。")}
+    actions={<Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}>
+    {failed ? <p role="alert">{tr("無法取得申請，請返回後重新確認權限。")}</p>
+      : !rows ? <p role="status">{tr("正在查詢申請…")}</p>
+      : !rows.length ? <p>{tr("目前沒有待核實的申請。")}</p>
+      : rows.map(row => <AdminSectionCard key={row.requestId} title={tr(kinds[row.kind])}>
+        <p>{tr("申請編號 {0}", row.requestId)}</p>
+        <p>{tr("申請人 {0}", row.applicantId)}</p>
+        {row.applicantId === actor ? <p>{tr("請由其他同工核實自己的申請。")}</p>
+          : <Button onPress={() => select(row)}>{tr("核實申請")}</Button>}
       </AdminSectionCard>)}
   </AdminEditorPageLayout>
 }
 
 function Review({ actor, client, item, back }: Props & { item: FamilyRequest }) {
+  const tr = useStaffCopy()
+
   const [verified, verify] = useState(false)
   const [action, decide] = useState<FamilyReviewInput['action']>()
   const [state, setState] = useState<'edit' | 'saving' | 'done' | 'unknown'>('edit')
@@ -75,33 +80,33 @@ function Review({ actor, client, item, back }: Props & { item: FamilyRequest }) 
     } catch { setState('unknown') }
   }
 
-  return <AdminEditorPageLayout title={kinds[item.kind] + '核實'} className="registration-roster"
-    actions={<Button variant="ghost" isDisabled={state === 'saving'} onPress={back}>返回活動總覽</Button>}>
-    {state === 'done' ? <p role="status">已{verb}申請。</p>
-      : state === 'unknown' ? <p role="alert">無法確認審核結果，請返回後重新查詢申請，勿重複送出。</p>
-      : state === 'saving' ? <p role="status">正在送出審核結果…</p>
-      : <AdminSectionCard title="人工核對">
-        <p>申請編號 {item.requestId}</p>
-        <p>申請人 {item.applicantId}</p>
-        {claim && <p>家屬識別碼 {item.subjectId}</p>}
-        {item.basicVersion && <p>家屬資料版本 {item.basicVersion}</p>}
-        {item.targetVersion && <p>會員資料版本 {item.targetVersion}</p>}
-        {blocked && <p role="alert">認領前需先核對既有資料。系統會保留原資料，暫時無法移交。</p>}
+  return <AdminEditorPageLayout title={tr('{0}{1}',tr(kinds[item.kind]),tr('核實'))} className="registration-roster"
+    actions={<Button variant="ghost" isDisabled={state === 'saving'} onPress={back}>{tr("返回活動總覽")}</Button>}>
+    {state === 'done' ? <p role="status">{tr("已{0}申請。", tr(verb))}</p>
+      : state === 'unknown' ? <p role="alert">{tr("無法確認審核結果，請返回後重新查詢申請，勿重複送出。")}</p>
+      : state === 'saving' ? <p role="status">{tr("正在送出審核結果…")}</p>
+      : <AdminSectionCard title={tr("人工核對")}>
+        <p>{tr("申請編號 {0}", item.requestId)}</p>
+        <p>{tr("申請人 {0}", item.applicantId)}</p>
+        {claim && <p>{tr("家屬識別碼 {0}", item.subjectId)}</p>}
+        {item.basicVersion && <p>{tr("家屬資料版本 {0}", item.basicVersion)}</p>}
+        {item.targetVersion && <p>{tr("會員資料版本 {0}", item.targetVersion)}</p>}
+        {blocked && <p role="alert">{tr("認領前需先核對既有資料。系統會保留原資料，暫時無法移交。")}</p>}
         {!action ? <>
           {!blocked && <label><input type="checkbox" checked={verified} onChange={e => verify(e.target.checked)} />
-            {claim ? '已核對認領人會員身分與家屬本人一致，並確認資料版本' : '已核對申請人會員身分及家屬依附關係'}</label>}
+            {claim ? tr("已核對認領人會員身分與家屬本人一致，並確認資料版本") : tr("已核對申請人會員身分及家屬依附關係")}</label>}
           <div className="toolbar-actions">
-            {!blocked && <Button isDisabled={!verified} onPress={() => decide('approve')}>核准</Button>}
-            <Button variant="secondary" onPress={() => decide('reject')}>駁回</Button>
+            {!blocked && <Button isDisabled={!verified} onPress={() => decide('approve')}>{tr("核准")}</Button>}
+            <Button variant="secondary" onPress={() => decide('reject')}>{tr("駁回")}</Button>
           </div>
         </> : <>
           <TextField onChange={() => code.current?.setCustomValidity('')}>
-            <Label>六位數驗證碼</Label>
+            <Label>{tr("六位數驗證碼")}</Label>
             <Input ref={code} type="password" autoComplete="one-time-code" inputMode="numeric" maxLength={6} />
           </TextField>
           <div className="toolbar-actions">
-            <Button variant="secondary" onPress={() => decide(undefined)}>返回修改</Button>
-            <Button onPress={submit}>確認{verb}</Button>
+            <Button variant="secondary" onPress={() => decide(undefined)}>{tr("返回修改")}</Button>
+            <Button onPress={submit}>{tr("確認{0}", tr(verb))}</Button>
           </div>
         </>}
       </AdminSectionCard>}
