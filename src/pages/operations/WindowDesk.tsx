@@ -150,18 +150,6 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   const controlButtons = !error && canChange && !action && (['intake','stay','all'] as const).map(key=>
         (key==='all'||(!event.paused && (key==='stay'?roomEnabled:scoped)))&&!(assigned&&controls[key][2])&&
           <Button key={key} isDisabled={busy} variant="secondary" onPress={()=>confirm(key)}>{controls[key][0]}</Button>)
-  const settings=<>
-      {event.authorityId && <p>{[event.globalAdmin && '全域管理員',event.eventAdmin && '單場管理員'].filter(Boolean).join(' · ')}</p>}
-      {annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
-        <details><summary>補件期限 · {event.supplementUntil?taipei(event.supplementUntil):'尚未設定'}</summary>
-          <p>僅影響本場補件。報名時間、住宿與清理期限維持不變。</p>
-          <label className="operations-field">補件截止（台灣時間）<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
-          <Button isDisabled={busy||!deadline} onPress={saveDeadline}>確認設定補件期限</Button>
-        </details>}
-      {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
-      {modern&&(('canSetStayDeadline' in event && event.canSetStayDeadline) || ('stayChangeUntil' in event && !!event.stayChangeUntil))&&
-        <StayDeadline event={event as AnnualEvent} api={api} done={back}/>}
-  </>
   return <AdminEditorPageLayout className="registration-roster registration-window-desk" title={modern?event.title:event.title + ' · 正式名單'}
     description={modern?phaseLabel[event.phase]+' · 新報名截止 '+taipei(event.closesAt):phaseLabel[event.phase] + ' · ' + windowTimes(event)}
     actions={<>
@@ -186,9 +174,19 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         </Button>
       </div>
     </AdminSectionCard> : <>
-      {modern?<details className="annual-settings"><summary>場次管理</summary>
-        {settings}<div className="toolbar-actions">{controlButtons}</div>
-      </details>:settings}
+      <DeskSettings modern={modern}>
+      {event.authorityId && <p>{[event.globalAdmin && '全域管理員',event.eventAdmin && '單場管理員'].filter(Boolean).join(' · ')}</p>}
+      {annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
+        <details><summary>補件期限 · {event.supplementUntil?taipei(event.supplementUntil):'尚未設定'}</summary>
+          <p>僅影響本場補件。報名時間、住宿與清理期限維持不變。</p>
+          <label className="operations-field">補件截止（台灣時間）<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
+          <Button isDisabled={busy||!deadline} onPress={saveDeadline}>確認設定補件期限</Button>
+        </details>}
+      {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
+      {modern&&(('canSetStayDeadline' in event && event.canSetStayDeadline) || ('stayChangeUntil' in event && !!event.stayChangeUntil))&&
+        <StayDeadline event={event as AnnualEvent} api={api} done={back}/>}
+        {modern&&<div className="toolbar-actions">{controlButtons}</div>}
+      </DeskSettings>
       {event.paused ? <p role="status">本場已全面暫停，名單與補件暫不開放。</p> : <>
       {roomEnabled && (!modern||!office) && <div className="toolbar-actions">
         <Button isDisabled={!stay} onPress={() => { setStay(false); switchDesk(false); notify('') }}>正式名單</Button>
@@ -205,4 +203,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
       </>}
     </>}
   </AdminEditorPageLayout>
+}
+
+
+function DeskSettings({modern,children}:{modern:boolean;children:React.ReactNode}) {
+  return modern?<details className="annual-settings"><summary>場次管理</summary>{children}</details>:<>{children}</>
 }
