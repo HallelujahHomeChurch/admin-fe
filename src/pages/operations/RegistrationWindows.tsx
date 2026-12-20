@@ -1,5 +1,5 @@
 import { useInRouterContext, useSearchParams } from 'react-router-dom'
-import { AlignmentSummary } from './AlignmentPreview'
+import { AlignmentSummary } from './AlignmentSummary'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'

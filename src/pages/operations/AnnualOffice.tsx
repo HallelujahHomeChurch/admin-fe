@@ -15,6 +15,7 @@ type Props={
   resolve:(view:'tickets'|'missing'|'close',code:string)=>void
   download?:()=>void
   hide:()=>void
+  openTable?:(view:'tickets'|'missing')=>void
   reviewRooms:()=>void
   track?:(record:FollowUp)=>ReactNode
   allocation?:ReactNode
@@ -31,7 +32,7 @@ function Sheet({title,close,children}:{title:string;close:()=>void;children:Reac
     {children}
   </dialog>
 }
-export function AnnualOffice({table,verify,original,resolve,documents,download,hide,reviewRooms,track,allocation,globalAdmin,inspectAlignment}:Props) {
+export function AnnualOffice({table,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,allocation,globalAdmin,inspectAlignment}:Props) {
   const [,tick]=useState(0)
   useEffect(()=>{
     const next=Math.min(...Object.values(table.tracking??{}).map(t=>Date.parse(t.followAt??'')).filter(ms=>ms>Date.now()))
@@ -98,6 +99,8 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
       {(['名單','訂票','住宿'] as const).map(key=><button key={key} aria-current={tab===key?'page':undefined} onClick={()=>choose(key)}>{key}</button>)}
     </nav>
     <details ref={tools}><summary>更多</summary><div>
+      {openTable&&<button onClick={()=>openTable('missing')}>補件與核對</button>}
+      {openTable&&documents&&<button onClick={()=>openTable('tickets')}>代訂機票表</button>}
       {globalAdmin&&<button onClick={()=>open('preview')}>舊單對齊預覽</button>}
       {download&&<button onClick={()=>open('export')}>匯出名單</button>}
       <button onClick={hide}>隱藏名單</button>

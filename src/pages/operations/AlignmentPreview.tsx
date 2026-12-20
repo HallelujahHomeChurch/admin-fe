@@ -8,7 +8,7 @@ import type {OfficeTable} from './office-rows'
 import {failure} from './office-rows'
 import {previewAlignment} from './annual-queue'
 
-type Totals={orders:number;people:number;assigned:number;confirmed:number;independent:number;missing:number;eligible:number;exceptions:number}
+export type Totals={reasons?:Record<string,number>;orders:number;people:number;assigned:number;confirmed:number;independent:number;missing:number;eligible:number;exceptions:number}
 export type AlignmentResult={eventId:string;eventVersion:string;until:string;view:'alignment';totals:Totals}
 export function validTotals(v:Totals){
   return !!v&&[v.orders,v.people,v.assigned,v.confirmed,v.independent,v.missing,v.eligible,v.exceptions].every(n=>Number.isSafeInteger(n)&&n>=0)&&
@@ -29,12 +29,26 @@ export function useAlignmentRequest(api:WindowProps['api'], event?:AnnualEvent){
   }
 }
 
-export function AlignmentSummary({api,event}:{api:WindowProps['api'];event:AnnualEvent}){
-  const inspect=useAlignmentRequest(api,event)
-  return <section className="registration-office sentry-block" data-sentry-block="">
-    <h2>{event.title}</h2>
-    {inspect?<AlignmentPreview table={event} inspect={inspect}/>:<p>本場目前無法預覽。</p>}
-  </section>
+const reasonLabels: Record<string,string> = {
+  unavailable:'帳戶目前無法提供資料',contactPending:'代理聯絡資料待補',returned:'已退回處理',
+  deliveryChanged:'交付資料已變更',ticketChange:'機票變更待審',contactOffice:'報名時選擇洽辦公室',
+  companion:'同行家屬尚待個別核對',delegate:'已變更代理人',changedFlight:'曾變更機票安排或退回',
+  afterCutoff:'合併確認上線後送出，仍待核對',otherReviewer:'需要其他授權同工核對',
+  replacement:'文件已換版',mandate:'原始委託或文件未通過舊單條件',
+}
+export function AlignmentCounts({totals}:{totals:Totals}){
+  const counts={'已交辦或出票':totals.assigned,'已核對':totals.confirmed,'自行安排':totals.independent,
+    '需補件':totals.missing,'符合舊單對齊':totals.eligible,'其他例外':totals.exceptions}
+  return <>
+    <CountList counts={counts}/>
+    {!!totals.exceptions&&totals.reasons&&<>
+      <h3>例外原因</h3>
+      <ul>{Object.entries(totals.reasons).map(([key,n])=><li key={key}>{reasonLabels[key]??'待查明'} · {n} 人</li>)}</ul>
+    </>}
+  </>
+}
+function CountList({counts}:{counts:Record<string,number>}){
+  return <dl>{Object.entries(counts).map(([name,n])=><div key={name}><dt>{name}</dt><dd>{n} 人</dd></div>)}</dl>
 }
 
 export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;inspect?:(signal:AbortSignal)=>Promise<AlignmentResult>}) {
@@ -66,11 +80,9 @@ export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;
     {message&&<p role="status">{message}</p>}
   </>
   const {people,orders}=verified??initial!
-  const counts=verified?{'已交辦或出票':verified.assigned,'已核對':verified.confirmed,'自行安排':verified.independent,
-    '需補件':verified.missing,'符合舊單對齊':verified.eligible,'其他例外':verified.exceptions}:initial!.counts
   return <>
-    <p>本場已核准 {people} 人{orders!==undefined?'，涉及 '+orders+' 張報名單':''}。{verified?'已核實，尚未套用。':'僅依目前名單初篩，未更新任何紀錄。'}</p>
-    <dl>{Object.entries(counts).map(([name,n])=><div key={name}><dt>{name}</dt><dd>{n} 人</dd></div>)}</dl>
+    <p>本場已核准 {people} 人{orders!==undefined?'，涉及 '+orders+' 張報名單':''}。{verified?'已核實，本次查詢未變更資料。':'僅依目前名單初篩，未更新任何紀錄。'}</p>
+    {verified?<AlignmentCounts totals={verified}/>:<CountList counts={initial!.counts}/>}
     <p>限 2026/12/20 13:21:18（台灣時間）前送出的本人代訂申請。排除代理、退件、已交辦及資料異動。預填文字不代表本人已核對。</p>
     {!verified&&<p>候選人仍須核實當次委託、護照效期及版本。</p>}
     {!verified&&inspect&&!message&&<Button onPress={check}>核實候選人數</Button>}
