@@ -541,17 +541,30 @@ Taiwan time with an exclusive cutoff. Search the Account membership directory
 and explicitly select active members. Preview before applying any change,
 including a pause. Operations owns eligibility, version checks and intake.
 
-Review the live and trial lists separately. Reset clears all trial pages and
-rotates the event version. An uncertain result requires a fresh read before
-another action. The annual template contains no tester or manager assignments.
-Deploy Operations and its authenticated Gateway routes before this consumer.
+For annual events only, choose 提前報名名單 during setup. Once the event is
+activated, these members can register before the public opening. Their
+applications use the same live desk, review and original entry throughout.
+The client requests only live rows and rejects mismatched responses. Ordinary
+events do not expose this list or gain early access from old configuration.
+An uncertain result requires a fresh read before another action.
+
+Global administrators can use 另建新場次 on an annual schedule. If the desk
+opens directly, choose 返回排程 first. Verify the copied name, Taiwan dates,
+early members and general reviewers. The new event uses the current standard
+annual template and a fresh ID. Existing applications and event-specific
+sensitive assignments stay with the original event. Choose 預覽排程, then
+確認建立新場次. The new schedule starts paused. Check 場次綁定資訊 for the
+event ID and version, complete the reviewed binding and assign any authorized
+event managers separately before resuming intake. Never edit a protected
+schedule to change the early list. Deploy Operations and its authenticated
+Gateway routes before this consumer.
 
 Assigned staff open 活動報名 in the admin console. A single assignment opens
 the live desk directly. With logistics access, the first visit loads the
 searchable roster for an eligible nonempty live event. Search and sorting
 only affect the display. 完整 Excel requires document and export access
-in addition to logistics and covers the whole authorized event. Trial mode
-does not offer these office actions. Hidden pages discard the protected table.
+in addition to logistics and covers the whole authorized event. Hidden pages
+discard the protected table.
 
 Use the Account office challenge handler that accepts the authenticated
 session and the scoped action without an extra code before deploying this
@@ -588,7 +601,7 @@ page number is retained for recovery after a rate limit. The server must bind
 sensitive operations to an approved event and version. Until then, the office
 tables are unavailable. The Admin host routes require their own Gateway release.
 
-While a protected table, basic or trial review, room list or manager directory
+While a protected table, basic review, room list or manager directory
 is visible, the console rechecks the event summary every five seconds. Cached
 rows, answers and special needs require a fresh check before expansion.
 Switching back from rooms requests a fresh list.

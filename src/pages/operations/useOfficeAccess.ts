@@ -22,16 +22,15 @@ export function useOfficeAccess(api: WindowProps['api'], table: OfficeTable | un
     stillReadable(row, table, binding), denied)
 }
 
-// Basic review, trials and room requests also contain names. They have no
+// Basic review and room requests also contain names. They have no
 // office proof or table expiry, and remain usable without a bound office.
 export function useDeskAccess(api: WindowProps['api'], event: RegistrationWindowSummary | undefined,
-  denied: (hidden: boolean) => void, trial = false) {
+  denied: (hidden: boolean) => void) {
   const access = useSummaryAccess(api, event, row => !!event &&
     row.eventVersion === event.eventVersion && row.paused === event.paused &&
     row.authorityId === event.authorityId && row.assignmentId === event.assignmentId &&
     (!event.globalAdmin || row.globalAdmin === true) &&
-    (event.globalAdmin || !event.eventAdmin || row.eventAdmin === true && !row.globalAdmin) &&
-    (!trial || row.trialVersion === event.trialVersion), () => denied(false))
+    (event.globalAdmin || !event.eventAdmin || row.eventAdmin === true && !row.globalAdmin), () => denied(false))
 
   const discard = useEffectEvent(() => {
     access.cancel()

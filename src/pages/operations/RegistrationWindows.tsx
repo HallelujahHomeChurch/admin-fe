@@ -4,9 +4,10 @@ import type { RegistrationWindow, RegistrationWindowSummary as Summary } from '@
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import type { Client, registrationGrants } from './registration-finance'
 import type { OperationsApi } from '../../lib/operations-api'
-import { lastSecond, taipei, phaseLabel } from './registration-time'
+import { windowTimes, taipei, phaseLabel } from './registration-time'
 import { WindowEditor } from './WindowEditor'
 import { WindowDesk } from './WindowDesk'
+import { registrationId } from './registration-receipts'
 
 export type WindowProps = {
   assigned?: boolean
@@ -18,11 +19,16 @@ export type WindowProps = {
   back: () => void
 }
 
+function canCopy(item: Summary) {
+  return item.globalAdmin === true && registrationId(item.authorityId) &&
+    registrationId(item.eventId) && registrationId(item.eventVersion) && 'annual' in item && item.annual === true
+}
+
 export function RegistrationWindows(props: WindowProps) {
   const { api, back, assigned } = props
   const [cleanup,setCleanup]=useState<Awaited<ReturnType<typeof api.query>>['cleanup']>()
   const [list, load] = useState<Summary[]>()
-  const [target, edit] = useState<Summary>()
+  const [target, edit] = useState<{ item: Summary; copy: boolean }>()
   const [creating, create] = useState(false)
   const [initial, setInitial] = useState<RegistrationWindow>()
   const [desk, select] = useState<Summary>()
@@ -35,10 +41,18 @@ export function RegistrationWindows(props: WindowProps) {
   }
   useEffect(() => {
     const c = new AbortController()
-    api.query(target ? { eventId: target.eventId } : {}, c.signal).then(result => {
+    api.query(target ? { eventId: target.item.eventId } : {}, c.signal).then(result => {
       if (c.signal.aborted) return
       if (target) {
-        if (result.window?.eventId !== target.eventId || result.window.eventVersion !== target.eventVersion) throw Error()
+        if (result.window?.eventId !== target.item.eventId || result.window.eventVersion !== target.item.eventVersion) throw Error()
+        if (target.copy) {
+          const matches = result.rows.filter(row => row.eventId === target.item.eventId)
+          if (document.hidden || assigned || matches.length !== 1 || !canCopy(matches[0]) ||
+            matches[0].authorityId !== target.item.authorityId || matches[0].eventVersion !== target.item.eventVersion ||
+            result.window.draft.annual !== true ||
+            ![result.window.testerIds, result.window.managerIds].every(ids =>
+              Array.isArray(ids) && ids.length <= 100 && ids.every(registrationId) && ids.length === new Set(ids).size)) throw Error()
+        }
         setInitial(result.window)
       } else {
         setCleanup(result.globalAdmin?result.cleanup:undefined);load(result.rows)
@@ -52,8 +66,8 @@ export function RegistrationWindows(props: WindowProps) {
     const full=!!desk.authorityId && (desk.globalAdmin || (desk.eventAdmin && !!desk.assignmentId))
     return <WindowDesk key={[desk.eventId,desk.eventVersion,desk.authorityId,desk.assignmentId].join('/')} openRoster={(props.openRoster || full) && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={reload} />
   }
-  if (!assigned && (creating || initial)) return <WindowEditor {...props} initial={initial} done={reload} />
-  return <AdminEditorPageLayout className="registration-roster" title="報名排程與名單" description="台灣時間。截止時間一到即停止收件，試報資料不會轉為正式報名。"
+  if (!assigned && (creating || initial)) return <WindowEditor {...props} initial={initial} copyFrom={target?.copy ? target.item : undefined} done={reload} />
+  return <AdminEditorPageLayout className="registration-roster" title="報名排程與名單" description="採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。"
     actions={!assigned && <>
       <Button variant="ghost" onPress={back}>返回活動總覽</Button>
       {list && !target && <Button variant="primary" onPress={() => create(true)}>建立排程</Button>}
@@ -71,10 +85,16 @@ export function RegistrationWindows(props: WindowProps) {
         </p>)}
         {!list.length && <p>尚無排程。</p>}
         {list.map(item => <AdminSectionCard key={item.eventId} title={item.title}
-          description={phaseLabel[item.phase] + ' · ' + taipei(item.opensAt) + ' 至 ' + lastSecond(item.closesAt)}>
+          description={phaseLabel[item.phase] + ' · ' + windowTimes(item)}>
+          {!assigned && item.globalAdmin && registrationId(item.authorityId) && <details>
+            <summary>場次綁定資訊</summary>
+            <p>場次編號（eventId） <code>{item.eventId}</code></p>
+            <p>場次版本（eventVersion） <code>{item.eventVersion}</code></p>
+          </details>}
           <div className="toolbar-actions">
-            {!assigned && !(item.authorityId && (item.officeTables || typeof item.stayLocked==="boolean")) && <Button onPress={() => edit(item)}>更改排程與人員</Button>}
-            <Button onPress={() => select(item)}>管理名單（正式 {item.liveCount}、試報 {item.trialCount}）</Button>
+            {!assigned && !(item.authorityId && (item.officeTables || typeof item.stayLocked==="boolean")) && <Button onPress={() => edit({item,copy:false})}>更改排程與人員</Button>}
+            {!assigned && canCopy(item) && <Button variant="secondary" onPress={() => edit({item,copy:true})}>另建新場次</Button>}
+            <Button onPress={() => select(item)}>管理名單（正式 {item.liveCount} 筆）</Button>
           </div>
         </AdminSectionCard>)}
       </>}
