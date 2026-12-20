@@ -1,3 +1,6 @@
+import { ArrowLeft, Settings } from 'lucide-react'
+import { AnnualWorkspace } from './annual-context'
+import { DeskSettings } from './AnnualWorkspace'
 import { EditDeadline } from './EditDeadline'
 import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
@@ -10,7 +13,7 @@ import { hasGuestPolicy } from './registration-guest-policy'
 import { WindowGuestPolicy } from './WindowGuestPolicy'
 import { WindowManagers } from './WindowManagers'
 import type { WindowProps } from './RegistrationWindows'
-import { phaseLabel, windowTimes, taipei } from './registration-time'
+import { phaseLabel, windowTimes, taipei, lastSecond } from './registration-time'
 import { registrationId } from './registration-receipts'
 
 type Action = { row: Row; decision: 'approve' | 'reject' } | 'intake' | 'all' | 'stay'
@@ -29,6 +32,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   openRoster?: boolean
   api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: Summary & { officeTables?: boolean; intakePaused?: boolean; stayLocked?: boolean }; back: (message?: string) => void
 }) {
+  const [settings,setSettings]=useState(false)
+  const [target,setTarget]=useState<HTMLDivElement|null>(null)
   const [deadline,setDeadline]=useState('')
   const [basicOnly, setBasicOnly]=useState(false)
   const [expanded, expand] = useState<Row>()
@@ -153,12 +158,17 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   }
   const controlButtons = !error && canChange && !action && (['intake','stay','all'] as const).map(key=>
         (key==='all'||(!event.paused && (key==='stay'?roomEnabled:scoped)))&&!(assigned&&controls[key][2])&&
-          <Button key={key} isDisabled={busy} variant="secondary" onPress={()=>confirm(key)}>{controls[key][0]}</Button>)
-  return <AdminEditorPageLayout className="registration-roster registration-window-desk" title={modern?event.title:event.title + ' · 正式名單'}
-    description={modern?phaseLabel[event.phase]+' · 新報名截止 '+taipei(event.closesAt):phaseLabel[event.phase] + ' · ' + windowTimes(event)}
+          <Button key={key} isDisabled={busy} variant={modern&&key==="all"&&!event.paused?"danger":"secondary"} onPress={()=>{setSettings(false);confirm(key)}}>{controls[key][0]}</Button>)
+  return <AdminEditorPageLayout className={modern?"registration-roster registration-window-desk annual-window":"registration-roster registration-window-desk"} title={modern?event.title:event.title + ' · 正式名單'}
+    beforeTitle={modern&&<Button variant="ghost" aria-label="返回排程" isDisabled={busy} onPress={()=>back()}><ArrowLeft size={20} aria-hidden/></Button>}
+    description={modern?phaseLabel[event.phase]+' · 新報名截止 '+lastSecond(event.closesAt):phaseLabel[event.phase] + ' · ' + windowTimes(event)}
     actions={<>
       {!modern&&controlButtons}
-      <Button variant="secondary" isDisabled={busy} onPress={() => back()}>返回排程</Button>
+      {!modern&&<Button variant="secondary" isDisabled={busy} onPress={() => back()}>返回排程</Button>}
+      {modern&&<div className="annual-export" ref={setTarget}/>}
+      {modern&&!action&&!error&&<Button aria-label="場次設定" isDisabled={busy} onPress={()=>setSettings(true)}>
+        <Settings size={17} aria-hidden/><span className="annual-settings-label">場次設定</span>
+      </Button>}
     </>}>
     {error ? <p role="alert">{error}</p> : typeof action==='string' ? <AdminSectionCard title={controls[action][0]+'「'+event.title+'」？'}>
       <p>{controls[action][1]}</p>
@@ -177,8 +187,10 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         </Button>
       </div>
     </AdminSectionCard> : <>
-      <DeskSettings modern={modern}>
+      <AnnualWorkspace.Provider value={{target}}>
+      <DeskSettings modern={modern} open={settings} close={()=>setSettings(false)}>
       {event.authorityId && <p>{[event.globalAdmin && '全域管理員',event.eventAdmin && '單場管理員'].filter(Boolean).join(' · ')}</p>}
+      {modern&&<><h3>報名設定</h3><p>新報名截止 · {lastSecond(event.closesAt)}</p></>}
       {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId].join('/')} event={event} api={api} done={back}/>}
       {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>補件期限 · {event.supplementUntil?taipei(event.supplementUntil):'尚未設定'}</summary>
@@ -190,8 +202,12 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         registrationId(event.authorityId) && registrationId(eventId) && registrationId(eventVersion) &&
         hasGuestPolicy(api) &&
         <WindowGuestPolicy api={api} event={event} discard={discard} monitor={!!office || event.paused} />}
+      {modern && event.globalAdmin && event.authorityId && <h3>權限設定</h3>}
       {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
-        {modern&&<div className="toolbar-actions">{controlButtons}</div>}
+        {modern&&controlButtons&&controlButtons.some(Boolean)&&<>
+          {controlButtons.slice(0,2).some(Boolean)&&<><h3>場次控制</h3>{controlButtons.slice(0,2)}</>}
+          {controlButtons[2]&&<><h3>{event.paused?'恢復作業':'危險操作'}</h3>{controlButtons[2]}</>}
+        </>}
       </DeskSettings>
       {event.paused ? <p role="status">本場已全面暫停，名單與補件暫不開放。</p> : <>
       {roomEnabled && (!modern||stay||basicOnly||!officeEnabled||data?.total===0) && <div className="toolbar-actions">
@@ -207,11 +223,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         {!office && basic}
       </>}
       </>}
+      </AnnualWorkspace.Provider>
     </>}
   </AdminEditorPageLayout>
-}
-
-
-function DeskSettings({modern,children}:{modern:boolean;children:React.ReactNode}) {
-  return modern?<details className="annual-settings"><summary>場次管理</summary>{children}</details>:<>{children}</>
 }
