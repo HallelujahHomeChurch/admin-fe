@@ -9,6 +9,7 @@ export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable']
   flightRequests?:Record<string,string>
   batchId?:string
   stays?:Record<string,Stay & {entryId:string}>
+  emergencyContacts?:Record<string,{name:string;phone:string}>
   needs?:Record<string,string>
   deliveryChanged?:string[]
 }
@@ -26,6 +27,11 @@ export function validRoom(stay:Stay) {
 export function validExtras(table:OfficeTable) {
   const codes=new Set(table.rows.map(row=>row[0]))
   if (table.view!=='roster' && (table.stays || table.needs || table.flightRequests)) return false
+  const contacts = table.emergencyContacts
+  if (contacts !== undefined && (table.view !== 'roster' || !contacts || typeof contacts !== 'object' ||
+    Array.isArray(contacts) || !Object.entries(contacts).every(([code, contact]) =>
+      codes.has(code) && typeof contact?.name === 'string' && contact.name.trim() &&
+      typeof contact.phone === 'string' && contact.phone.trim()))) return false
   if (table.targets && table.view!=='missing') return false
   if(table.stayCases&&(table.view!=='roster'||!Object.entries(table.stayCases).every(([code,n])=>
     codes.has(code)&&table.stays?.[code]?.pending&&Number.isSafeInteger(n)&&n>0)))return false

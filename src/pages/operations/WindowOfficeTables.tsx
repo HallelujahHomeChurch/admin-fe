@@ -406,6 +406,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
                 </tr>
                 {panel && <tr><td className="office-details" colSpan={columnCount}>
                   {panel === 'needs' ? <p>{table.needs?.[code]}</p> : <dl>
+                    {table.emergencyContacts?.[code] && <><div><dt>緊急聯絡人</dt><dd>{table.emergencyContacts[code].name}</dd></div>
+                      <div><dt>緊急聯絡電話</dt><dd>{table.emergencyContacts[code].phone}</dd></div></>}
                     {detailColumns.map(i => <div key={i}><dt>{table.headers[i]}</dt><dd>{row[i] || '—'}</dd></div>)}
                   </dl>}
                 </td></tr>}
