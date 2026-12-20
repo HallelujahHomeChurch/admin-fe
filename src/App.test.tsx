@@ -85,7 +85,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Unable to check access' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', {name: 'Users'})).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Booking', 'Sign out'])
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Reserve', 'Sign out'])
   })
 
   it('recovers an unknown path to the first authorized workspace', async () => {
@@ -472,7 +472,7 @@ describe('App', () => {
     expect(productLinks.map((item) => item.textContent)).toEqual([
       'Official site',
       'Account',
-      'Booking',
+      'Reserve',
       'Admin',
       'Sign out',
     ])

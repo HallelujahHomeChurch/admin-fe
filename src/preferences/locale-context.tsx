@@ -1472,7 +1472,7 @@ const messages = {
     projectionPopupBlocked: 'Your browser blocked the window. Use the link below to open it.',
     manageAccount: 'Manage account',
     menuAccount: 'Account',
-    menuBooking: 'Booking',
+    menuBooking: 'Reserve',
     menuAdmin: 'Admin',
     signOut: 'Sign out',
     overview: 'Overview',

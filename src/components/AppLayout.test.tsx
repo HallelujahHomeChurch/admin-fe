@@ -75,7 +75,7 @@ it('shows the ordered cross-site destinations and runs the existing sign-out act
   expect(screen.getAllByRole('menuitem').map(item => [item.textContent, item.getAttribute('href')])).toEqual([
     ['Official site', 'https://www-test.alive.org.tw/en'],
     ['Account', 'https://account-test.alive.org.tw/profile'],
-    ['Booking', 'https://booking-test.alive.org.tw/'],
+    ['Reserve', 'https://booking-test.alive.org.tw/'],
     ['Secure transfer', 'https://www-test.alive.org.tw/en/secure'],
     ['Admin', '/'],
     ['Sign out', null],
@@ -161,7 +161,7 @@ it('keeps the verified identity and sign-out available when permissions cannot b
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Account menu' }))
   expect(screen.getByText('member@example.test')).toBeInTheDocument()
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Booking', 'Sign out'])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Reserve', 'Sign out'])
   await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
   expect(logout).toHaveBeenCalledTimes(1)
 })
