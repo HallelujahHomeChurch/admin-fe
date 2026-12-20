@@ -4,10 +4,10 @@ import App from '../../App'
 import { MockAdminApi } from '../../lib/mock-api'
 
 const api = vi.hoisted(() => ({
-  devices: vi.fn(async () => ({ localId:null, devices:[] })),
+  inbox: vi.fn(async () => []),
   count: vi.fn(async () => 2),
 }))
-vi.mock('@hallelujahhomechurch/operations-client/secure-transfer', () => ({ staffTransfers: () => api }))
+vi.mock('@hallelujahhomechurch/operations-client/secure-transfer', () => ({ passwordStaffTransfers: () => api }))
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -23,7 +23,7 @@ it('opens the inbox from a receive-only home and shows a single sidebar count', 
   vi.spyOn(MockAdminApi.prototype,'me').mockResolvedValue({...profile,permissions:['operations:secure-transfer:receive']})
   window.history.pushState({}, '', '/')
   render(<App config={{mockApi:true}}/>)
-  expect(await screen.findByText('登記此裝置',{}, {timeout:5000})).toBeVisible()
+  expect(await screen.findByText('目前沒有待領取的訊息。',{}, {timeout:5000})).toBeVisible()
   expect(window.location.pathname).toBe('/secure')
   await waitFor(() => expect(api.count).toHaveBeenCalledOnce())
   expect(await screen.findByRole('link',{name:'Secure transfer (2)'})).toBeInTheDocument()
@@ -36,5 +36,5 @@ it('does not poll for wildcard users even at a direct link',async () => {
   render(<App config={{mockApi:true}}/>)
   expect(await screen.findByRole('heading',{name:'Access denied'})).toBeInTheDocument()
   expect(api.count).not.toHaveBeenCalled()
-  expect(api.devices).not.toHaveBeenCalled()
+  expect(api.inbox).not.toHaveBeenCalled()
 })

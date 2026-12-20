@@ -8,7 +8,7 @@ it('restricts transfer requests to exact routes, without caching, redirects, coo
   vi.stubGlobal('fetch', fetcher);
   const post = transferPost(() => 'synthetic');
   const path = '/api/admin/operations/secure-transfer/claim';
-  for (const invalid of [path+'?q=1',path+'/../claim','https://example.org'+path]) {
+  for (const invalid of [path.replace("claim","devices"),path+'?q=1',path+'/../claim','https://example.org'+path]) {
     await expect(post(invalid,{})).rejects.toThrow();
   }
   await expect(post(path,{})).rejects.toMatchObject({status:503});

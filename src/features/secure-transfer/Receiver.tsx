@@ -1,37 +1,12 @@
-import type { staffTransfers, TransferRow } from '@hallelujahhomechurch/operations-client/secure-transfer'
-import { Button } from '@hallelujahhomechurch/ui'
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/operations-client/secure-transfer'
+import { Button, Dialog } from '@hallelujahhomechurch/ui'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { AdminSectionCard } from '../../components/patterns'
 import { TransferInbox } from './TransferInbox'
 import { usePoll } from './poll'
 
-type Api = ReturnType<typeof staffTransfers>
-type Packet = Awaited<ReturnType<Api['claim']>>
-type Action = {kind:'register'} | {kind:'approve'|'revoke';deviceId:string} | {kind:'claim';row:TransferRow;deviceId:string}
-type Pending = {kind:'register'} | {kind:'approve'|'revoke';deviceId:string} | {kind:'claim';deviceId:string;id:string}
-type Devices = Awaited<ReturnType<Api['devices']>>
-
-function resume(intent:Pending, {devices,localId,rows}:Devices & {rows:TransferRow[]}):Action | undefined {
-  const local = devices.find(device => device.deviceId === localId)
-  switch (intent.kind) {
-    case 'register': return !local ? {kind:'register'} : undefined
-    case 'approve': return local && !local.active && local.deviceId === intent.deviceId ? {kind:'approve',deviceId:intent.deviceId} : undefined
-    case 'revoke': return devices.some(device => device.deviceId === intent.deviceId)
-      ? {kind:'revoke', deviceId:intent.deviceId} : undefined
-    case 'claim': {
-      const row = rows.find(item => item.id === intent.id)
-      return local?.active && local.deviceId === intent.deviceId && row && row.expiresAt > Date.now()
-        ? {kind:'claim',row,deviceId:intent.deviceId} : undefined
-    }
-  }
-}
-
-const verbs = { register:'登記此裝置', approve:'核准此裝置', revoke:'撤銷裝置', claim:'領取' }
-
+type Api = ReturnType<typeof passwordStaffTransfers>
 export function Receiver({api}: {api:Api}) {
-  // SecurePage keys this component by account. Only opaque IDs survive a hidden tab.
-  const pending = useRef<Pending | null>(null)
   const [visible, setVisible] = useState(() => !document.hidden)
   useLayoutEffect(() => {
     const hide = () => flushSync(() => setVisible(false))
@@ -45,172 +20,116 @@ export function Receiver({api}: {api:Api}) {
       window.removeEventListener('pageshow',show)
     }
   }, [])
-  return visible ? <Workspace api={api} pending={pending}/> : null
+  return visible ? <Workspace api={api}/> : null
 }
 
-function Workspace({api,pending}: {api:Api;pending:RefObject<Pending | null>}) {
-  const [action,setAction] = useState<Action>()
+function Workspace({api}: {api:Api}) {
+  const [selected,setSelected] = useState<TransferRow>()
   const [notice,setNotice] = useState('')
-  // Reuse the device list only across uninterrupted foreground inbox polls.
-  // New sessions, foreground, device actions and failed polls require a new check.
-  const known = useRef<Devices | null>(null)
-  const read = useCallback(async (signal:AbortSignal, repeat:boolean) => {
-    if (action) throw Error()
-    if (!repeat || !known.current) {
-      const value = await api.devices(signal)
-      signal.throwIfAborted()
-      known.current = value
-    }
-    const {devices,localId} = known.current
-    const local = devices.find(device => device.deviceId === localId)
-    const rows = local?.active ? await api.inbox(signal) : []
-    return {devices,localId,local,rows}
-  },[api,action])
-  const {data,failed,last} = usePoll(read,15000,!action)
-  useLayoutEffect(() => {
-    if (action || !pending.current || (!data && !failed)) return
-    const next = data && resume(pending.current,data)
-    if (next) setAction(next)
-    else {
-      pending.current = null
-      setNotice('操作已取消，請確認收件裝置和最新清單。')
-    }
-  },[action,data,failed,pending])
-  function begin(intent:Pending) {
-    const next = data && resume(intent,data)
-    if (!next) return
-    pending.current = intent
-    setAction(next)
-  }
-  const finish = useCallback((message = '') => {
-    pending.current = null
-    setAction(undefined)
+  const [revision,setRevision] = useState(0)
+  const {data,failed} = usePoll(api.inbox,15000,true,revision)
+  const finish = useCallback((message = '', refresh = false) => {
+    setSelected(undefined)
     setNotice(message)
-  },[pending])
-  if (action) return <Verification api={api} pending={pending} action={action} finish={finish}/>
+    if (refresh) setRevision(value => value + 1)
+  },[])
+  useLayoutEffect(() => {
+    if (selected && !data) finish('收件中斷，已清除畫面。')
+  },[selected,data,finish])
+
   return <div className="page-stack">
     {notice && <p role="status">{notice}</p>}
-    {last && <p>上次更新 {last.toLocaleTimeString()}</p>}
-    {failed && <p role="alert">收件暫時中斷，將自動重試。若持續失敗，請確認裝置是否已撤銷及帳號的收件權限。</p>}
-    {!data && !failed && <p role="status">確認收件裝置中…</p>}
-    {data && <>
-      {data.local?.active && <TransferInbox rows={data.rows} connected onClaim={id => {
-        if (data.local) begin({kind:'claim',deviceId:data.local.deviceId,id})
-      }}/>}
-      <AdminSectionCard title="收件裝置" description="具收件權限的同工可在已核准的裝置查看傳送者姓名。請只在自己的裝置登記。">
-        {!data.local && <Button onPress={() => begin({kind:'register'})}>登記此裝置</Button>}
-        {data.local && !data.local.active && <Button onPress={() => data.local && begin({kind:'approve',deviceId:data.local.deviceId})}>核准此裝置</Button>}
-        {data.devices.map(device => <div key={device.deviceId} className="transfer-device">
-          <strong>{device === data.local ? '此裝置' : '其他裝置'} · {device.active ? '已核准' : '待核准'}</strong>
-          <span>{new Date(device.createdAt).toLocaleString()} · {device.deviceId.slice(-8)}</span>
-          <Button variant="secondary" onPress={() => begin({kind:'revoke', deviceId:device.deviceId})}>撤銷裝置</Button>
-        </div>)}
-      </AdminSectionCard>
-
-    </>}
+    {failed && <p role="alert">收件暫時中斷，將自動重試。若持續失敗，請確認帳號的收件權限。</p>}
+    {!data && !failed && <p role="status">讀取收件匣中…</p>}
+    {data && <TransferInbox rows={data} connected onClaim={id => {
+      setNotice('')
+      setSelected(data.find(row => row.id === id && row.expiresAt > Date.now()))
+    }}/>}
+    {data && selected && <OpenMessage api={api} row={selected} pending={data.some(row => row.id === selected.id)} finish={finish}/>}
   </div>
 }
 
-function Verification({api,action,finish,pending}: {api:Api;pending:RefObject<Pending | null>;action:Action;finish:(message?:string)=>void}) {
-  const [otp,setOtp] = useState('')
-  const [busy,setBusy] = useState(false)
-  const [packet,setPacket] = useState<Packet>()
-  const request = useRef<AbortController | null>(null)
-  const claimed = useRef<Packet | null>(null)
-  useLayoutEffect(() => () => {
-    request.current?.abort()
-    claimed.current?.clear()
-  }, [])
-  useLayoutEffect(() => {
-    if (action.kind !== 'claim' || busy) return
-    const timeout = window.setTimeout(() => {
-      if (!request.current) finish('訊息已到期，已取消領取。')
-    }, Math.max(0,action.row.expiresAt-Date.now()))
-    return () => window.clearTimeout(timeout)
-  },[action,busy,finish])
-  async function confirm() {
-    if (!/^\d{6}$/.test(otp) || request.current || document.hidden) return
-    pending.current = null
-    const controller = new AbortController()
-    const { signal } = controller
-    request.current = controller
-    setBusy(true)
-    setOtp('')
-    try {
-      if (action.kind === 'claim') {
-        if (action.row.expiresAt <= Date.now()) throw Error()
-        const result = await api.claim(action.row,otp,action.deviceId,signal)
-        if (signal.aborted || document.hidden) { result.clear(); return }
-        claimed.current = result
-        setPacket(result)
-        return
-      }
-      if (action.kind === 'revoke') await api.revoke(action.deviceId,otp,signal)
-      else if (action.kind === 'approve') await api.approve(otp,action.deviceId,signal)
-      else await api.register(otp,signal)
-      if (!signal.aborted) finish(verbs[action.kind]+'完成。')
-    } catch {
-      if (!signal.aborted) finish(action.kind === 'claim'
-        ? '未取得訊息。若已領取、撤回或到期，將無法再次領取。請核對列表與驗證器代碼。'
-        : '無法確認裝置操作結果。請先核對裝置狀態，再用新的驗證器代碼操作。')
-    }
-  }
-  if (packet && action.kind === 'claim') return <Viewer packet={packet} row={action.row} finish={finish}/>
-  return <AdminSectionCard title={verbs[action.kind]}>
-    {action.kind === 'revoke' && <p>確認撤銷末碼 {action.deviceId.slice(-8)} 的裝置？撤銷後無法用它領取舊訊息。</p>}
-    {action.kind === 'claim' && <p>領取後無法重開。{action.row.passwordRequired && '請先備妥解密密碼。'}</p>}
-    <p>請輸入驗證器目前顯示的六位數，每次操作請使用新代碼。</p>
-    <form autoComplete="off" onSubmit={e => { e.preventDefault(); void confirm() }}>
-      <label>驗證器代碼<input className="transfer-input" type="password" inputMode="numeric" maxLength={6} autoComplete="off" disabled={busy} value={otp} onChange={e => setOtp(e.target.value)}/></label>
-      <div className="transfer-actions">
-        <Button variant="secondary" onPress={() => finish(busy ? '操作已中斷，請核對最新狀態。' : '')}>取消</Button>
-        <Button type="submit" isDisabled={busy || !/^\d{6}$/.test(otp)}>驗證並{verbs[action.kind]}</Button>
-      </div>
-    </form>
-  </AdminSectionCard>
-}
+const unavailable = '訊息已到期、撤回或由其他同工開啟。'
+const uncertain = '無法確認開啟結果，訊息可能已被領取。請先核對清單，必要時請傳送者重送。'
 
-function Viewer({packet,row,finish}: {packet:Packet;row:TransferRow;finish:(message?:string)=>void}) {
-  const [text,setText] = useState<string>()
+function OpenMessage({api,row,pending,finish}: {
+  api:Api
+  row:TransferRow
+  pending:boolean
+  finish:(message?:string,refresh?:boolean)=>void
+}) {
   const [password,setPassword] = useState('')
+  const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
-  const [error,setError] = useState(false)
-  const [now,setNow] = useState(() => Date.now())
-  const active = useRef(false)
-  const unlock = useCallback(async (secret?:string) => {
-    setBusy(true)
-    setPassword('')
-    try {
-      const value = await packet.open(secret)
-      if (active.current && !document.hidden && Date.now() < packet.expiresAt) setText(value)
-    } catch {
-      if (active.current) setError(true)
-    } finally {
-      if (active.current) setBusy(false)
-    }
-  },[packet])
+  const [message,setMessage] = useState<{text:string;until:number}>()
+  const [now,setNow] = useState(Date.now)
+  const request = useRef<AbortController | null>(null)
+  const deadline = message?.until ?? row.expiresAt
+  const valid = password.trim().length > 0 && Array.from(password).length <= 128
+
+  useLayoutEffect(() => () => request.current?.abort(), [])
   useLayoutEffect(() => {
-    active.current = true
-    const timeout = window.setTimeout(() => finish('顯示時間已結束。'), Math.max(0,packet.expiresAt-Date.now()))
-    const tick = window.setInterval(() => setNow(Date.now()), 1000)
-    if (!row.passwordRequired) queueMicrotask(() => { if (active.current && !cancelled) void unlock() })
-    let cancelled = false
+    // Successful pickup removes the row. A poll can beat the claim response.
+    if (!pending && !message && !busy) finish(unavailable)
+  },[pending,message,busy,finish])
+  useLayoutEffect(() => {
+    const timeout = window.setTimeout(() => finish(message ? '顯示時間已結束。' : busy ? uncertain : unavailable,true),
+      Math.max(0,deadline-Date.now()))
+    const tick = window.setInterval(() => setNow(Date.now()),1000)
     return () => {
-      cancelled = true
-      active.current = false
       window.clearTimeout(timeout)
       window.clearInterval(tick)
     }
-  },[packet,finish,row.passwordRequired,unlock])
-  return <AdminSectionCard title={row.name+'的訊息'}>
-    <p>剩餘 {Math.max(0, Math.ceil((packet.expiresAt-now)/1000))} 秒。切換分頁或關閉後立即清除。</p>
-    {now < packet.expiresAt && (text !== undefined
-      ? <pre className="transfer-message">{text}</pre>
-      : row.passwordRequired ? <form autoComplete="off" onSubmit={e => { e.preventDefault(); if (!busy && password) void unlock(password) }}>
-        <label>解密密碼<input className="transfer-input" type="password" autoComplete="off" value={password} disabled={busy} onChange={e => setPassword(e.target.value)}/></label>
-        {error && <p role="alert">解密失敗，請確認密碼後重試。</p>}
-        <Button type="submit" isDisabled={busy || !password}>解密</Button>
-      </form> : <p role="status">{error ? '無法解密，請聯絡傳送者。' : '正在解密…'}</p>)}
-    <div className="transfer-actions"><Button variant="secondary" onPress={() => finish('訊息已清除。')}>關閉並清除</Button></div>
-  </AdminSectionCard>
+  },[deadline,finish,message,busy])
+
+  async function confirm() {
+    if (!valid || request.current || document.hidden || Date.now() >= deadline) return
+    const controller = new AbortController()
+    request.current = controller
+    setBusy(true)
+    setPassword('')
+    setError('')
+    try {
+      const text = await api.claim(row,password,controller.signal)
+      if (controller.signal.aborted || document.hidden) return
+      const opened = Date.now()
+      if (opened >= deadline) return finish(unavailable,true)
+      setNow(opened)
+      setMessage({text,until:Math.min(opened + 60000,deadline)})
+    } catch (cause) {
+      if (controller.signal.aborted || document.hidden) return
+      const status = (cause as {status?:number} | null)?.status
+      if (status === 422 || status === 429) {
+        request.current = null
+        setBusy(false)
+        setError(status === 422 ? '密碼不正確或訊息已無法領取。請先向傳送者確認密碼。' : '嘗試次數過多，請稍後再試。')
+      } else if (status === 401 || status === 403) {
+        finish('無法確認收件權限，請重新登入或聯絡管理員。',true)
+      } else {
+        finish(status === 404 || status === 409 || status === 410 ? unavailable : uncertain,true)
+      }
+    }
+  }
+  function close() {
+    if (message) finish('訊息已清除。',true)
+    else if (request.current) finish(uncertain,true)
+    else finish()
+  }
+  return <Dialog isOpen title={row.name+'的訊息'} onOpenChange={open => { if (!open) close() }} closeLabel="關閉">
+    {message ? <>
+      <p>剩餘 {Math.max(0,Math.ceil((deadline-now)/1000))} 秒。切換分頁或關閉後立即清除。</p>
+      {now < deadline && <pre className="transfer-message">{message.text}</pre>}
+      <div className="transfer-actions"><Button onPress={close}>關閉並清除</Button></div>
+    </> : <form autoComplete="off" onSubmit={event => { event.preventDefault(); void confirm() }}>
+      <p>只能開啟一次。內容最多顯示 60 秒，到期或離開畫面會提前清除。</p>
+      <label>解密密碼<input className="transfer-input" type="password" autoComplete="off" required
+        value={password} disabled={busy} onChange={event => setPassword(event.target.value)}/></label>
+      {error && <p role="alert">{error}</p>}
+      {password && !valid && <p role="alert">請輸入 1 至 128 個字元，不能全是空白。</p>}
+      <div className="transfer-actions">
+        <Button variant="secondary" onPress={close}>取消</Button>
+        <Button type="submit" isDisabled={busy || !valid}>{busy ? '開啟中…' : '確認開啟'}</Button>
+      </div>
+    </form>}
+  </Dialog>
 }
