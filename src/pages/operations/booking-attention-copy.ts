@@ -26,7 +26,7 @@ export const attentionCopy = {
     today:'Today', urgent:'Urgent', changes:'Pending changes', failed:'Failed notifications', refresh:'Refresh', asOf:'Last updated',
     reviewIssues:'Reviews and vehicle issues', accessChanged:'Booking details or access changed. Outdated entries were hidden and the queue was rechecked.',
     search:'Search bookings', back:'Back to queue', unavailable:'Queue unavailable on this version. Open booking search instead.',
-    by:'Review by', soon:'Handoff soon', missing:'Return unconfirmed', affected:'Affected bookings', none:'No bookings are currently affected.',
+    by:'Review by', soon:'Handoff soon', missing:'Awaiting return confirmation', affected:'Affected bookings', none:'No bookings are currently affected.',
     unreachable:'No reachable recipient', expired:'Notification expired', follow:'Contact separately', inspect:'Check vehicle', verify:'Verify return',
     hold:'Keep issue open', held:'Check that new bookings are suspended. Keeping the issue open does not change booking settings or cancel existing bookings.',
     confirm:'Confirm handoff', verified:'Confirmed by staff', returned_verified:'Verified returned', unused_verified:'Verified unused',

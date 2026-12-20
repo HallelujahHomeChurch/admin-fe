@@ -239,7 +239,7 @@ it('identifies a missing return only for reviewers and honors an empty server ac
     canReview:true, availableActions:[], handoffState:'return_unconfirmed' }
   api.listResourceReservations.mockResolvedValue([entry,{...entry,id:'second',status:'requested',purpose:'Hidden review',canReview:false}])
   renderSchedule()
-  expect(await screen.findByText('Return unconfirmed')).toBeVisible()
+  expect(await screen.findByText('Awaiting return confirmation')).toBeVisible()
   expect(screen.queryByRole('link',{name:'Review Hidden review'})).toBeNull()
 })
 

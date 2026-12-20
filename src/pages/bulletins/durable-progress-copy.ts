@@ -1,7 +1,7 @@
 export const durableProgressCopy={
  en:{
-  title:'Bulletin production progress',scan:'Source scan',recognition:'Verified recognition',
-  reconciliation:'Semantic reconciliation',layout:'Layout',publication:'Publication',
+  title:'Bulletin production progress',scan:'Source scan',recognition:'Text recognition checks',
+  reconciliation:'Content comparison',layout:'Layout',publication:'Publication',
   unknown:'Unknown',waiting:'Waiting',running:'In progress',completed:'Completed',
   failed:'Failed',cancelled:'Cancelled',superseded:'Superseded',
   pdf:'PDF',online:'Online',extraction:'Extraction',published:'Published',

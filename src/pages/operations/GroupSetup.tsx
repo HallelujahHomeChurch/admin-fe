@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
@@ -12,6 +13,8 @@ const newGroup = () => ({ name: '', details: '', capacity: '' })
 const size = 20
 
 export function GroupSetup({ pilot, client, scope, existing, back }: Props) {
+  const tr = useStaffCopy()
+
   const [kind, choose] = useState<keyof typeof kinds>('group')
   const [date, setDate] = useState('')
   const [name, rename] = useState('')
@@ -66,46 +69,46 @@ export function GroupSetup({ pilot, client, scope, existing, back }: Props) {
       if (!signal.aborted) setState('done')
     } catch { if (!signal.aborted) setState('unknown') }
   }
-  return <AdminEditorPageLayout title="新增安排" description={scope.title} className="registration-roster"
-    actions={<Button variant="ghost" isDisabled={state === 'saving'} onPress={back}>返回活動總覽</Button>}>
-    {state === 'failed' ? <p role="alert">名冊無法核對，請返回重新查詢。</p>
-      : state === 'unknown' ? <p role="alert">無法確認結果，請返回重新查詢安排，勿重複新增。</p>
-      : state === 'saving' ? <p role="status">正在建立安排…</p>
-      : state === 'done' ? <p role="status">已建立安排。請至分房與分組安排成員，確認後再公布。</p>
-      : review ? <AdminSectionCard title={'核對' + category + ' ' + (kind === 'room' ? date : '')}>
-        <ul>{review.groups.map(g => <li key={g.name}>{g.name} · 名額 {g.capacity} · {g.details}</li>)}</ul>
-        <p>參加者 {selected.size} 人</p>
+  return <AdminEditorPageLayout title={tr("新增安排")} description={scope.title} className="registration-roster"
+    actions={<Button variant="ghost" isDisabled={state === 'saving'} onPress={back}>{tr("返回活動總覽")}</Button>}>
+    {state === 'failed' ? <p role="alert">{tr("名冊無法核對，請返回重新查詢。")}</p>
+      : state === 'unknown' ? <p role="alert">{tr("無法確認結果，請返回重新查詢安排，勿重複新增。")}</p>
+      : state === 'saving' ? <p role="status">{tr("正在建立安排…")}</p>
+      : state === 'done' ? <p role="status">{tr("已建立安排。請至分房與分組安排成員，確認後再公布。")}</p>
+      : review ? <AdminSectionCard title={tr("核對") + category + ' ' + (kind === 'room' ? date : '')}>
+        <ul>{review.groups.map(g => <li key={g.name}>{tr("{0} · 名額 {1} · {2}", g.name, g.capacity, g.details)}</li>)}</ul>
+        <p>{tr("參加者 {0} 人", selected.size)}</p>
         <ul>{Array.from(selected, ([id, label]) => <li key={id}>{label}</li>)}</ul>
         <div className="toolbar-actions">
-          <Button variant="secondary" onPress={() => prepare(undefined)}>返回修改</Button>
-          <Button onPress={submit}>確認建立安排</Button>
+          <Button variant="secondary" onPress={() => prepare(undefined)}>{tr("返回修改")}</Button>
+          <Button onPress={submit}>{tr("確認建立安排")}</Button>
         </div>
       </AdminSectionCard> : <>
-        <AdminSectionCard title="安排項目">
-          <label className="operations-field">類型<select value={kind} onChange={e => { choose(e.target.value as keyof typeof kinds); go(1); select(new Map()) }}>
-            {Object.entries(kinds).filter(([key]) => pilot || !key.startsWith('flight_')).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        <AdminSectionCard title={tr("安排項目")}>
+          <label className="operations-field">{tr("類型")}<select value={kind} onChange={e => { choose(e.target.value as keyof typeof kinds); go(1); select(new Map()) }}>
+            {Object.entries(kinds).filter(([key]) => pilot || !key.startsWith('flight_')).map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}
           </select></label>
-          {kind === 'group' && <label className="operations-field">類別名稱<input value={name} maxLength={40} onChange={e => rename(e.target.value)} /></label>}
-          {kind === 'room' && <label className="operations-field">住宿日期<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>}
-          {flight && <p>僅列已核准團體票、沒有待審變更的人員。請先至交通審核確認。</p>}
-          {duplicate && <p role="alert">這項安排已存在，請返回查看。</p>}
+          {kind === 'group' && <label className="operations-field">{tr("類別名稱")}<input value={name} maxLength={40} onChange={e => rename(e.target.value)} /></label>}
+          {kind === 'room' && <label className="operations-field">{tr("住宿日期")}<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>}
+          {flight && <p>{tr("僅列已核准團體票、沒有待審變更的人員。請先至交通審核確認。")}</p>}
+          {duplicate && <p role="alert">{tr("這項安排已存在，請返回查看。")}</p>}
         </AdminSectionCard>
-        <AdminSectionCard title="各組名額" description="每組名稱需不同，名額請填正整數。最多 20 組。">
+        <AdminSectionCard title={tr("各組名額")} description={tr("每組名稱需不同，名額請填正整數。最多 20 組。")}>
           {groups.map((group, i) => {
             function update(changes: Partial<typeof group>) {
               edit(groups.map(g => g === group ? { ...group, ...changes } : g))
             }
             return <div className="operations-form-grid" key={i}>
-              <label className="operations-field">第 {i + 1} 組名稱<input value={group.name} maxLength={40} onChange={e => update({ name: e.target.value })} /></label>
-              <label className="operations-field">第 {i + 1} 組名額<input inputMode="numeric" value={group.capacity} onChange={e => update({ capacity: e.target.value })} /></label>
-              <label className="operations-field">第 {i + 1} 組說明<input value={group.details} maxLength={120} onChange={e => update({ details: e.target.value })} /></label>
-              {groups.length > 1 && <Button variant="ghost" onPress={() => edit(groups.filter(g => g !== group))}>移除第 {i + 1} 組</Button>}
+              <label className="operations-field">{tr("第")} {i + 1} {tr("組名稱")}<input value={group.name} maxLength={40} onChange={e => update({ name: e.target.value })} /></label>
+              <label className="operations-field">{tr("第")} {i + 1} {tr("組名額")}<input inputMode="numeric" value={group.capacity} onChange={e => update({ capacity: e.target.value })} /></label>
+              <label className="operations-field">{tr("第")} {i + 1} {tr("組說明")}<input value={group.details} maxLength={120} onChange={e => update({ details: e.target.value })} /></label>
+              {groups.length > 1 && <Button variant="ghost" onPress={() => edit(groups.filter(g => g !== group))}>{tr("移除第 {0} 組", i + 1)}</Button>}
             </div>
           })}
-          <Button variant="secondary" isDisabled={groups.length >= 20} onPress={() => edit([...groups, newGroup()])}>再加一組</Button>
+          <Button variant="secondary" isDisabled={groups.length >= 20} onPress={() => edit([...groups, newGroup()])}>{tr("再加一組")}</Button>
         </AdminSectionCard>
-        <AdminSectionCard title={'已選 ' + selected.size + ' 人'} description="依報名識別碼勾選參加者，最多 200 人。">
-          {!data ? <p role="status">正在查詢名冊…</p> : !data.total ? <p>目前沒有參加者。</p> : <>
+        <AdminSectionCard title={tr("已選") + ' ' + selected.size + ' ' + tr("人")} description={tr("依報名識別碼勾選參加者，最多 200 人。")}>
+          {!data ? <p role="status">{tr("正在查詢名冊…")}</p> : !data.total ? <p>{tr("目前沒有參加者。")}</p> : <>
             <div className="operations-form-grid">{data.rows.map(({ id, label }) => <label key={id}>
               <input type="checkbox" checked={selected.has(id)} disabled={selected.size >= 200 && !selected.has(id)}
                 onChange={e => {
@@ -116,14 +119,14 @@ export function GroupSetup({ pilot, client, scope, existing, back }: Props) {
                 }} />{label}
             </label>)}</div>
             {data.total > size && <PaginationBar page={page} totalPages={Math.ceil(data.total / size)}
-              labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={go} countLabel={data.total + ' 人'} />}
+              labels={{ previous: tr("上一頁"), next: tr("下一頁") }} onPageChange={go} countLabel={data.total + ' ' + tr("人")} />}
           </>}
         </AdminSectionCard>
         <Button isDisabled={!valid} onPress={() => prepare({
           eventVersion, scope: kind === 'group' ? 'group:' + crypto.randomUUID() : key, name: category,
           groups: groups.map(g => ({ name: g.name.trim(), details: g.details.trim(), capacity: Number(g.capacity) })),
           participants: Array.from(selected.keys()),
-        })}>核對安排</Button>
+        })}>{tr("核對安排")}</Button>
       </>}
   </AdminEditorPageLayout>
 }

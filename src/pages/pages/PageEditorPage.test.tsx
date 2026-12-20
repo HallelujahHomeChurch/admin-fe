@@ -37,7 +37,7 @@ const homeContent = {
 const legacyHomeContent = {
   schemaVersion: 1 as const,
   template: 'home.v1' as const,
-  data: { heroTitle: 'Hero', heroSubtitle: 'Subtitle', newsTitle: 'News', moreNews: 'More news', weeklyTitle: 'Weekly', downloadWeekly: 'Download weekly', videosTitle: 'Videos', videosSubtitle: 'Video subtitle', watchMore: 'Watch more', aboutTitle: 'About', aboutBody: 'About body', aboutCta: 'Read more', locationsTitle: 'Locations', mapLink: 'Open map' },
+  data: { heroTitle: 'Hero', heroSubtitle: 'Subtitle', newsTitle: 'News', moreNews: 'More news', weeklyTitle: 'Weekly', downloadWeekly: 'Download bulletin', videosTitle: 'Videos', videosSubtitle: 'Video subtitle', watchMore: 'Watch more', aboutTitle: 'About', aboutBody: 'About body', aboutCta: 'Read more', locationsTitle: 'Locations', mapLink: 'Open map' },
 }
 const aboutContent = {
   schemaVersion: 1 as const,
@@ -166,7 +166,7 @@ describe('PageEditorPage', () => {
     expect(screen.getAllByLabelText('Location name').map((field) => (field as HTMLInputElement).value)).toEqual(['Taipei zh-Hant', 'Taipei zh-Hans'])
     expect(screen.getByLabelText('Church YouTube URL')).toHaveValue('https://youtube.com/@hhc')
     expect(screen.getAllByLabelText('Replace Banner image')).toHaveLength(1)
-    for (const removed of ['News title', 'More news', 'Weekly title', 'Download weekly', 'Videos title', 'Videos subtitle', 'Watch more', 'About title', 'About body', 'About CTA', 'Locations title', 'Map link', 'Banner alt', 'Meeting time', 'SEO title']) expect(screen.queryByLabelText(removed)).not.toBeInTheDocument()
+    for (const removed of ['News title', 'More news', 'Weekly title', 'Download bulletin', 'Videos title', 'Videos subtitle', 'Watch more', 'About title', 'About body', 'About CTA', 'Locations title', 'Map link', 'Banner alt', 'Meeting time', 'SEO title']) expect(screen.queryByLabelText(removed)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /translate/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /create/i })).toHaveAttribute('href', '/content/pages/page-home/videos/new')

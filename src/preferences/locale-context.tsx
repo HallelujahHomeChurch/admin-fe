@@ -42,7 +42,7 @@ const syncMessages = {
     "binding_active": "Sync active",
     "binding_paused": "Sync paused",
     "binding_unbound": "Unbound",
-    "binding_admission_revoked": "Group needs renewed admission and binding",
+    "binding_admission_revoked": "Reauthorize and relink this group.",
     "sync_received": "Queued",
     "sync_processing": "Processing",
     "sync_awaiting_scan": "Scanning",
@@ -1449,7 +1449,7 @@ const messages = {
   en: {
     ...statementMessages['en'],
     ...syncMessages['en'],
-    donationSandbox: 'Donation payment Sandbox',
+    donationSandbox: 'Donation payment sandbox',
     ...operationsMessages.en,
     ...commonActionMessages.en,
     brand: 'HHC Admin',
@@ -1460,11 +1460,11 @@ const messages = {
     adminNavigation: 'Admin navigation',
     openNavigation: 'Open navigation',
     closeNavigation: 'Close navigation',
-    officialSite: 'Official site',
+    officialSite: 'Church website',
     manageAccount: 'Manage account',
-    menuAccount: 'Account',
+    menuAccount: 'My account',
     menuBooking: 'Reserve',
-    menuAdmin: 'Admin',
+    menuAdmin: 'Admin console',
     signOut: 'Sign out',
     overview: 'Overview',
     websiteContent: 'Website content',
@@ -1584,7 +1584,7 @@ const messages = {
     locations: 'Locations',
     pages: 'Pages',
     fixedPageHome: 'Home', fixedPageAbout: 'About', fixedPagePrivacy: 'Privacy policy', fixedPageTerms: 'Terms of use',
-    heroTitle: 'Hero title', heroSubtitle: 'Hero subtitle', newsTitle: 'News title', moreNews: 'More news', weeklyTitle: 'Weekly title', downloadWeekly: 'Download weekly', videosTitle: 'Videos title', videosSubtitle: 'Videos subtitle', watchMore: 'Watch more', aboutTitle: 'About title', aboutBody: 'About body', aboutCta: 'About CTA', locationsTitle: 'Locations title', mapLink: 'Map link',
+    heroTitle: 'Hero title', heroSubtitle: 'Hero subtitle', newsTitle: 'News title', moreNews: 'More news', weeklyTitle: 'Bulletin title', downloadWeekly: 'Download bulletin', videosTitle: 'Videos title', videosSubtitle: 'Videos subtitle', watchMore: 'Watch more', aboutTitle: 'About title', aboutBody: 'About body', aboutCta: 'About CTA', locationsTitle: 'Locations title', mapLink: 'Map link',
     banner: 'Banner', kingdomJoyDescription: 'Description', aboutDescription: 'Description', contentPageTitle: 'Page title', locationName: 'Location name', locationAddress: 'Location address', addLocation: 'Add location', removeLocation: 'Remove location', chooseBannerImage: 'Choose Banner image', uploadBannerImage: 'Upload Banner image', replaceBannerImage: 'Replace Banner image', bannerPreview: 'Banner preview', clickToUpload: 'Click to upload', bannerUploadHint: 'Recommended ratio 19:7. JPG, PNG, and WebP supported.', bannerDescription: 'The Banner is shared across locales; edit the title and subtitle per locale.', locationsDescription: 'Edit names and addresses per locale. Map links and ordering are shared across locales.', locationList: 'Location list', homeDisplayItems: 'Home display items', locationManagement: 'Location management', editLocation: 'Edit location', noLocations: 'No locations yet.', pageInformation: 'Page information', bannerFileError: 'Choose a JPG, PNG, or WebP image up to 10 MB.', cropBanner: 'Crop Banner', zoom: 'Zoom', applyCrop: 'Apply crop', bannerUploadError: 'Unable to upload the Banner.', bannerUploaded: 'Banner uploaded.', bannerStatusError: 'Unable to load Banner status.', migrationPending: 'Migration pending',
     visionIntro: 'Vision intro', visionImageDescription: 'Vision image description', actionsImageDescription: 'Actions image description', visionSection: 'Vision section {number}', sectionEyebrow: 'Section eyebrow', sectionTitle: 'Section title', sectionBody: 'Section body', cardTitle: 'Card title', cardBody: 'Card body', historyTitle: 'History title', historyIntro: 'History intro', historyImageDescription: 'History image description', scriptureQuote: 'Scripture quote {number}', scriptureLines: 'Scripture lines', scriptureCitation: 'Scripture citation',
     updatedDateLabel: 'Updated date label', updatedDate: 'Updated date', introduction: 'Introduction', legalSection: 'Legal section {number}', paragraphNumber: 'Paragraph {number}', addParagraph: 'Add paragraph', removeParagraph: 'Remove paragraph', removeParagraphNumber: 'Remove paragraph {number}', addSection: 'Add section', removeSection: 'Remove section', removeNonemptySectionTitle: 'Remove this nonempty section?', removeNonemptySectionDescription: 'The section and all of its paragraphs will be removed.', legalRequired: 'Every legal section title and paragraph is required.',
@@ -1723,7 +1723,7 @@ const messages = {
     searchUnits: 'Search units',
     searchDirectory: 'Search units or members',
     searchMember: 'Search members',
-    searchResponsible: 'Search people in charge',
+    searchResponsible: 'Find people in charge',
     searchUsers: 'Search users',
     searchUsersPlaceholder: 'Search email or name',
     filterByRole: 'Filter by role',
@@ -2035,7 +2035,7 @@ const messages = {
     locationPublishIncomplete: 'Add a name and address for all five languages before publishing.',
     youtubeVideoId: 'YouTube link or video ID',
     videoPreview: 'Video preview',
-    eligibleForHome: 'Eligible for home',
+    eligibleForHome: 'Can appear on the home page',
     summary: 'Summary',
     summaryHint: 'Used by search engines and news lists. Keep it concise; leave blank to use the beginning of the body.',
     body: 'Body',
@@ -2102,7 +2102,13 @@ type LocaleContextValue = {
   setLocale: (locale: AdminUiLocale) => void
 }
 
-const LocaleContext = createContext<LocaleContextValue>({ locale: 'en', messages: messages.en, setLocale: () => undefined })
+const LocaleContext = createContext<LocaleContextValue | null>(null)
+const defaultContext: LocaleContextValue = { locale: 'en', messages: messages.en, setLocale: () => undefined }
+
+// Standalone registration and inbox views use the source language without a provider.
+export function useStaffLocale() {
+  return useContext(LocaleContext)?.locale ?? 'zh-Hant'
+}
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState(() =>
@@ -2126,5 +2132,5 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 }
 
 export function useLocale() {
-  return useContext(LocaleContext)
+  return useContext(LocaleContext) ?? defaultContext
 }

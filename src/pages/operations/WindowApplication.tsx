@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { WindowAgent } from './WindowAgent'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -20,6 +21,8 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
   api:WindowProps['api']; table:OfficeTable; entryId:string
   close:()=>void; done:()=>void; failed:(message:string)=>void
 }) {
+  const tr = useStaffCopy()
+
   const region=useRef<HTMLElement>(null)
   useEffect(()=>{ if (!document.hidden) region.current?.focus() },[])
   const [entry,show]=useState<Row>()
@@ -68,46 +71,46 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
   }
   const initial=cancel ? people.filter(row=>row[2]==='取消待審') : people.filter(([code])=>!entry?.participants?.some(p=>p.position===Number(code.split('-')[1])&&p.state==='append_pending'))
   const label=decision==='approve'?'核准':'拒絕'
-  return <section ref={region} tabIndex={-1} className="registration-office" aria-label="報名原單">
-    <h3>{entry?.name} · 報名原單 · 共 {people.length} 人</h3>
+  return <section ref={region} tabIndex={-1} className="registration-office" aria-label={tr("報名原單")}>
+    <h3>{tr("{0} · 報名原單 · 共 {1} 人", entry?.name, people.length)}</h3>
     {people.map(([code,name,state,flight,status])=>{
       const person=entry?.participants?.find(p=>p.position===Number(code.split('-')[1]))
       const {subjectId,revision}=person??{}
       const target=person && 'pendingFlightOptionId' in person ? flightLabel(person.pendingFlightOptionId) : undefined
       const current=person && 'flightOptionId' in person ? flightLabel(person.flightOptionId) : undefined
       const operation=person?.state==='append_pending'?'追加家屬':person?.state==='cancel_pending' && state==='取消待審'?'取消報名':
-        person?.state==='reapply_pending' && state==='重新報名待審'?'重新報名':person?.state==='active' && person.ticketChange==='pending'?target?'更改機票安排為'+target:'改為自行購票':
+        person?.state==='reapply_pending' && state==='重新報名待審'?'重新報名':person?.state==='active' && person.ticketChange==='pending'?target?tr('更改機票安排為{0}', tr(target)):'改為自行購票':
         person?.pendingStay?'同房調整':undefined
       const affected=people.filter(([other])=>other!==code &&
         person?.pendingStay?.affectedPositions?.includes(Number(other.split('-')[1])))
       return <div key={code}>
-      <strong>{name}</strong>　{code} · {state}
-      <p>{current ?? flight} · {status} · {roomLabel(table.stays![code])}</p>
-      {table.needs?.[code] && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>特殊需求　{table.needs[code]}</p>}
+      <strong>{name}</strong>　{code} · {tr(state)}
+      <p>{tr(current ?? flight)} · {tr(status)} · {roomLabel(table.stays![code],tr)}</p>
+      {table.needs?.[code] && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{tr("特殊需求　{0}", table.needs[code])}</p>}
       {!cancel && person && active.current && !decision && !operation && !table.stays?.[code]?.pending && !['已取消','已退回'].includes(state) && <WindowAgent canReturn={'choice' in person ? person.choice==='office'||person.choice==='pending' : flight==='辦公室代訂'||flight==='請辦公室協助訂票'} api={api} scope={{eventId,eventVersion:table.eventVersion,entryId,...binding}} name={name} person={person} until={table.until} signal={active.current.signal} done={done} failed={failed}/>}
       {(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
         <div className="toolbar-actions">{(['approve','reject'] as const).map(choice=><Button key={choice}
           onPress={()=>{pick({subjectId,personRevision:revision,room:!!person?.pendingStay,
-            label:[name+'（'+code+'）',...affected.map(r=>r[1]+'（'+r[0]+'）')].join('、')+'的'+operation+(person?.pendingStay?'，目標為'+roomLabel(person.pendingStay):'')});choose(choice)}}>
-          {choice==='approve'?'核准':'拒絕'}{operation}</Button>)}</div>}
+            label:[name+'（'+code+'）',...affected.map(r=>r[1]+'（'+r[0]+'）')].join('、')+tr("的")+tr(operation)+(person?.pendingStay?tr("，目標為")+roomLabel(person.pendingStay,tr):'')});choose(choice)}}>
+          {tr('{0}{1}', choice==='approve'?tr('核准'):tr('拒絕'),tr(operation))}</Button>)}</div>}
     </div>})}
     {individual && decision ? <>
-      <p>確定{label}{individual.label}？{individual.room?'同住意願不保證配房。':'其他家人維持原狀。'}</p>
+      <p>{tr("確定{0}{1}？{2}", tr(label), individual.label, individual.room ? tr("同住意願不保證配房。") : tr("其他家人維持原狀。"))}</p>
       <div className="toolbar-actions">
-        <Button isDisabled={busy} onPress={submit}>確認{label}{individual.room?'同房調整':'此人'}</Button>
-        <Button isDisabled={busy} onPress={()=>{pick(undefined);choose(undefined)}}>取消</Button>
+        <Button isDisabled={busy} onPress={submit}>{tr("確認{0}{1}", tr(label), individual.room ? tr("同房調整") : tr("此人"))}</Button>
+        <Button isDisabled={busy} onPress={()=>{pick(undefined);choose(undefined)}}>{tr("取消")}</Button>
       </div>
-    </> : !entry ? <p role="status">讀取原單中…</p> : initial.length>0 && (cancel || (entry.state==='pending' && initial.every(row=>row[2]==='待審查'))) ?
+    </> : !entry ? <p role="status">{tr("讀取原單中…")}</p> : initial.length>0 && (cancel || (entry.state==='pending' && initial.every(row=>row[2]==='待審查'))) ?
       decision ? <>
-        <p>確定{label}{cancel?"整單取消申請":"整張申請"}？將影響{initial.map(row=>row[1]).join('、')}，共 {initial.length} 人。</p>
+        <p>{tr("確定{0}{1}？將影響{2}，共 {3} 人。", tr(label), cancel ? tr("整單取消申請") : tr("整張申請"), initial.map(row=>row[1]).join('、'), initial.length)}</p>
         <div className="toolbar-actions">
-          <Button isDisabled={busy} variant={decision==='approve'?'primary':'danger'} onPress={submit}>確認{label}{operationLabel}</Button>
-          <Button isDisabled={busy} onPress={()=>choose(undefined)}>取消</Button>
+          <Button isDisabled={busy} variant={decision==='approve'?'primary':'danger'} onPress={submit}>{tr("確認{0}{1}", tr(label), tr(operationLabel))}</Button>
+          <Button isDisabled={busy} onPress={()=>choose(undefined)}>{tr("取消")}</Button>
         </div>
       </> : <div className="toolbar-actions">
-        <Button onPress={()=>choose('approve')}>核准{operationLabel}</Button>
-        <Button variant="danger" onPress={()=>choose('reject')}>拒絕{operationLabel}</Button>
-      </div> : people.some(row=>row[2]==='待審查') && <p role="alert">報名已更新，請重新查詢名冊。</p>}
-    <Button isDisabled={busy} variant="secondary" onPress={close}>返回名冊</Button>
+        <Button onPress={()=>choose('approve')}>{tr("核准{0}", tr(operationLabel))}</Button>
+        <Button variant="danger" onPress={()=>choose('reject')}>{tr("拒絕{0}", tr(operationLabel))}</Button>
+      </div> : people.some(row=>row[2]==='待審查') && <p role="alert">{tr("報名已更新，請重新查詢名冊。")}</p>}
+    <Button isDisabled={busy} variant="secondary" onPress={close}>{tr("返回名冊")}</Button>
   </section>
 }

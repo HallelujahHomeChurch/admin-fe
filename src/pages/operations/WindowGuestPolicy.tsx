@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
@@ -48,17 +49,17 @@ function checkResult(result: Policy, event: RegistrationWindowSummary) {
   }
 }
 
-function differences(next: Guest, previous?: Guest) {
-  const toggle = (on: boolean) => on ? '開' : '關'
-  const limit = (n: number) => n ? n + ' 人' : '不限'
+function differences(tr: (text:string)=>string, next: Guest, previous?: Guest) {
+  const toggle = (on: boolean) => tr(on ? '開' : '關')
+  const limit = (n: number) => n ? n + ' ' + tr('人') : tr('不限')
   const values = (t: Guest): Record<string, string> => ({
-    ...Object.fromEntries(Object.entries(languages).map(([lang, label]) => [label, t.labels[lang] ? '「' + t.labels[lang] + '」' : '沿用繁體中文'])),
-    順序: String(t.sortOrder), 允許代報: toggle(t.enabled), 行為規則: rules[t.rule],
+    ...Object.fromEntries(Object.entries(languages).map(([lang, label]) => [label, t.labels[lang] ? '「' + t.labels[lang] + '」' : tr('沿用繁體中文')])),
+    順序: String(t.sortOrder), 允許代報: toggle(t.enabled), 行為規則: tr(rules[t.rule]),
     每筆上限: limit(t.maxPerEntry), 提醒辦會員: toggle(t.remindMembership),
   })
   const before = previous && values(previous)
   return Object.entries(values(next)).flatMap(([key, value]) => before?.[key] === value ? [] :
-    [key + '：' + (before ? before[key] + ' → ' : '') + value])
+    [tr(key) + tr('：') + (before ? before[key] + ' → ' : '') + value])
 }
 
 // Only new draft rows may receive an ID. Operations returns the list sorted by display order.
@@ -66,13 +67,15 @@ function matches(types: Guest[], proposed: Guest[]) {
   const sorted = [...proposed].sort((a,b) => a.sortOrder - b.sortOrder)
   return types.length === sorted.length && types.every((t,i) => {
     const draft = sorted[i]
-    return (draft.typeId ? t.typeId === draft.typeId : registrationId(t.typeId)) && !differences(t, draft).length
+    return (draft.typeId ? t.typeId === draft.typeId : registrationId(t.typeId)) && !differences(text => text, t, draft).length
   })
 }
 
 function GuestEditor({ type, onChange, remove }: {
   type: Guest; onChange: (patch: Partial<Guest>) => void; remove: () => void
 }) {
+  const tr = useStaffCopy()
+
   function rename(lang: string, value: string) {
     const labels = { ...type.labels }
     if (value) labels[lang] = value
@@ -80,34 +83,34 @@ function GuestEditor({ type, onChange, remove }: {
     onChange({ labels })
   }
   const label = (lang: keyof typeof languages) =>
-    <label className="operations-field" key={lang}>{languages[lang]}
+    <label className="operations-field" key={lang}>{tr(languages[lang])}
       <input value={type.labels[lang] ?? ''} required={lang === 'zh-Hant'} onChange={e => rename(lang, e.target.value)} />
     </label>
   return <fieldset className="operations-editor-card">
-    <legend>{type.labels['zh-Hant'] || '新類型'}</legend>
-    {type.typeId === 'spouse' && <p>{spouseNotice}</p>}
+    <legend>{type.labels['zh-Hant'] || tr("新類型")}</legend>
+    {type.typeId === 'spouse' && <p>{tr(spouseNotice)}</p>}
     <div className="toolbar-actions">
-      <label><input type="checkbox" checked={type.enabled} onChange={e => onChange({ enabled:e.target.checked })} /> 允許代報</label>
-      <label><input type="checkbox" checked={type.remindMembership} onChange={e => onChange({ remindMembership:e.target.checked })} /> 提醒辦會員</label>
-      {!type.typeId && <Button variant="ghost" onPress={remove}>移除新類型</Button>}
+      <label><input type="checkbox" checked={type.enabled} onChange={e => onChange({ enabled:e.target.checked })} /> {tr("允許代報")}</label>
+      <label><input type="checkbox" checked={type.remindMembership} onChange={e => onChange({ remindMembership:e.target.checked })} /> {tr("提醒辦會員")}</label>
+      {!type.typeId && <Button variant="ghost" onPress={remove}>{tr("移除新類型")}</Button>}
     </div>
     <div className="operations-form-grid">
       {label('zh-Hant')}
-      <label className="operations-field">行為規則
+      <label className="operations-field">{tr("行為規則")}
         <select disabled={!!type.typeId} value={type.rule} onChange={e => onChange({ rule:e.target.value as Guest['rule'] })}>
-          {Object.entries(rules).map(([key,value]) => <option key={key} value={key}>{value}</option>)}
+          {Object.entries(rules).map(([key,value]) => <option key={key} value={key}>{tr(value)}</option>)}
         </select>
       </label>
-      <label className="operations-field">順序
+      <label className="operations-field">{tr("順序")}
         <input type="number" min={0} max={999} value={Number.isNaN(type.sortOrder) ? '' : type.sortOrder}
           onChange={e => onChange({sortOrder:e.target.valueAsNumber})}/>
       </label>
-      <label className="operations-field">每筆上限
+      <label className="operations-field">{tr("每筆上限")}
         <input type="number" disabled={type.typeId === 'spouse'} min={0} max={99} value={Number.isNaN(type.maxPerEntry) ? '' : type.maxPerEntry}
           onChange={e => onChange({maxPerEntry:e.target.valueAsNumber})}/>
       </label>
     </div>
-    <details><summary>其他語言名稱（選填）</summary>
+    <details><summary>{tr("其他語言名稱（選填）")}</summary>
       <div className="operations-form-grid">{label('zh-Hans')}{label('en')}{label('ja')}{label('ko')}</div>
     </details>
   </fieldset>
@@ -116,6 +119,8 @@ function GuestEditor({ type, onChange, remove }: {
 export function WindowGuestPolicy({ api, event, discard, monitor }: {
   api: GuestPolicyApi; event: RegistrationWindowSummary; discard: (hidden:boolean) => void; monitor: boolean
 }) {
+  const tr = useStaffCopy()
+
   const [current, setCurrent] = useState<Policy>()
   const [draft, setDraft] = useState<Guest[]>([])
   const [preview, setPreview] = useState<Policy>()
@@ -180,7 +185,7 @@ export function WindowGuestPolicy({ api, event, discard, monitor }: {
           if (denied(readError)) return discard(false)
           reset(undefined, '無法核對最新設定，請重新開啟家屬代報設定。')
         }
-      } else notify(action === 'query' ? '無法讀取本場設定，請重新開啟。' : '無法核對預覽，請檢查設定後再試。')
+      } else notify(action === 'query' ? tr("無法讀取本場設定，請重新開啟。") : tr("無法核對預覽，請檢查設定後再試。"))
     } finally {
       if (!signal.aborted) setBusy(false)
     }
@@ -191,38 +196,38 @@ export function WindowGuestPolicy({ api, event, discard, monitor }: {
   }
   return <div className="sentry-block" data-sentry-block="">
     <Button variant="secondary" isDisabled={busy} aria-expanded={!!current} onPress={() => current ? reset() : run('query')}>
-      {current ? '收起家屬設定' : '家屬代報設定'}
+      {current ? tr("收起家屬設定") : tr("家屬代報設定")}
     </Button>
-    {busy && <p role="status">正在核對本場設定…</p>}
-    {notice && <p role="status">{notice}</p>}
-    {current && <AdminSectionCard title={preview ? '預覽家屬設定' : '家屬代報設定'}
-      description={'僅適用「' + event.title + '」 · 已報名人數（含待審）' + (preview ?? current).liveCount + ' 人'}>
+    {busy && <p role="status">{tr("正在核對本場設定…")}</p>}
+    {notice && <p role="status">{tr(notice)}</p>}
+    {current && <AdminSectionCard title={preview ? tr("預覽家屬設定") : tr("家屬代報設定")}
+      description={tr("僅適用「") + event.title + tr("」 · 已報名人數（含待審）") + (preview ?? current).liveCount + ' ' + tr("人")}>
       {preview ? <>
-        <p>僅影響本場新報名與追加的家屬，不影響既有報名、原稱謂與授權。報名排程維持不變。</p>
+        <p>{tr("僅影響本場新報名與追加的家屬，不影響既有報名、原稱謂與授權。報名排程維持不變。")}</p>
         {preview.types.map(t => {
           const before = current.types.find(old => old.typeId === t.typeId)
-          const changes = differences(t, before)
+          const changes = differences(tr, t, before)
           return changes.length > 0 && <div key={t.typeId}>
-            <h3>{!before && '新增 · '}{t.labels['zh-Hant']}</h3>
-            {t.typeId === 'spouse' && <p>{spouseNotice}</p>}
+            <h3>{!before && tr("新增 ·") + ' '}{t.labels['zh-Hant']}</h3>
+            {t.typeId === 'spouse' && <p>{tr(spouseNotice)}</p>}
             <ul>{changes.map(text => <li key={text}>{text}</li>)}</ul>
           </div>
         })}
         <div className="toolbar-actions">
-          <Button variant="secondary" isDisabled={busy} onPress={() => setPreview(undefined)}>返回修改</Button>
-          <Button isDisabled={busy} onPress={() => run('apply')}>確認套用家屬設定</Button>
+          <Button variant="secondary" isDisabled={busy} onPress={() => setPreview(undefined)}>{tr("返回修改")}</Button>
+          <Button isDisabled={busy} onPress={() => run('apply')}>{tr("確認套用家屬設定")}</Button>
         </div>
       </> : <>
-        <p>順序由小到大。上限填 0 表示不另設限，仍受每筆總人數與活動容量限制。類型儲存後可停用，行為規則無法變更。</p>
+        <p>{tr("順序由小到大。上限填 0 表示不另設限，仍受每筆總人數與活動容量限制。類型儲存後可停用，行為規則無法變更。")}</p>
         <fieldset disabled={busy} className="grid min-w-0 gap-4">
           {draft.map((type, i) => <GuestEditor key={type.typeId || i} type={type}
             onChange={patch => { notify(''); setDraft(draft.map((t,j) => i === j ? {...t,...patch} : t)) }}
             remove={() => setDraft(draft.filter((_,j) => j !== i))} />)}
         </fieldset>
-        {validation && <p role="alert">{validation}</p>}
+        {validation && <p role="alert">{tr(validation)}</p>}
         <div className="toolbar-actions">
-          <Button variant="secondary" isDisabled={busy || draft.length >= 32} onPress={add}>新增類型</Button>
-          <Button isDisabled={busy || !changed} onPress={() => run('preview')}>預覽家屬設定</Button>
+          <Button variant="secondary" isDisabled={busy || draft.length >= 32} onPress={add}>{tr("新增類型")}</Button>
+          <Button isDisabled={busy || !changed} onPress={() => run('preview')}>{tr("預覽家屬設定")}</Button>
         </div>
       </>}
     </AdminSectionCard>}
