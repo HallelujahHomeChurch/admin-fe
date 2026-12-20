@@ -648,6 +648,13 @@ holds the less frequent controls. 更多 groups supplemental lists, authorized
 export and hiding the roster. Sessions retain the original authority checks.
 Ordinary events keep their basic review and pagination.
 
+For the bound annual desk, 報名資料修改截止 previews a single Taiwan
+time for passport supplements and room changes. Only a global administrator
+with the live canSetEditDeadline capability may confirm. The agent command
+must return both matching times. Never fall back to sequential writes.
+Pre-existing differences remain visible until explicitly saved. Room locks,
+individual extensions, ticket restrictions and new intake remain independent.
+
 The alignment page initially loads counts only. To review a previously
 approved group, the same global administrator enters the Taiwan timestamp of
 the original query and compares its verified breakdown before confirming.

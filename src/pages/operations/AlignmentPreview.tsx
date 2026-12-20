@@ -1,5 +1,5 @@
 import {useAuth} from '../../auth/auth-context'
-import type {AnnualEvent} from './StayDeadline'
+import type {AnnualEvent} from './EditDeadline'
 import type {WindowProps} from './RegistrationWindows'
 import {registrationId} from './registration-receipts'
 import {useRef,useState,useEffect} from 'react'

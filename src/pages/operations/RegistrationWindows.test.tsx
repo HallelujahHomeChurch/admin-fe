@@ -56,6 +56,8 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   expect(within(nav).getAllByRole('button').map(b=>b.textContent)).toEqual(['名單','訂票','住宿'])
   expect(screen.queryByText(/試用新版|切回原版/)).toBeNull()
   expect(screen.getByText('場次管理').closest('details')?.open).toBe(false)
+  expect(screen.getAllByText(/報名資料修改截止 · 尚未設定/)).toHaveLength(1)
+  expect(screen.queryByText(/補件期限 ·|住宿修改期限 ·/)).toBeNull()
   expect(screen.getByText('匯出名單')).not.toBeVisible()
   fireEvent.click(screen.getByText('更多'))
   expect(screen.getByText('匯出名單')).toBeVisible()

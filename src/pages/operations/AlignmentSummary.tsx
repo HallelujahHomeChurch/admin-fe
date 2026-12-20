@@ -3,7 +3,7 @@ import { Button } from '@hallelujahhomechurch/ui'
 import { useAuth } from '../../auth/auth-context'
 import { AlignmentCounts, AlignmentPreview, useAlignmentRequest, validTotals, type Totals } from './AlignmentPreview'
 import { registrationId } from './registration-receipts'
-import type { AnnualEvent } from './StayDeadline'
+import type { AnnualEvent } from './EditDeadline'
 import type { WindowProps } from './RegistrationWindows'
 
 type Props = {api:WindowProps['api'];event:AnnualEvent}
