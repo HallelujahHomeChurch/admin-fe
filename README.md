@@ -653,6 +653,36 @@ holds the less frequent controls. 更多 groups supplemental lists, authorized
 export and hiding the roster. Sessions retain the original authority checks.
 Ordinary events keep their basic review and pagination.
 
+The annual roster shows document tasks separately from booking progress.
+Older Operations responses can omit `documentTasks` and `officeCases`.
+In that case the console uses the existing status column. An assignment is
+read-only unless its own order case is available. For overseas and special travel requests, record the
+confirmed arrangement or schedule the next contact in Taiwan time. A
+contact result does not change the participant's booking authorization.
+
+Before assigning a ticket, open the selected participant's details only
+after checking their code. The console verifies a fresh ticket batch against
+the selected roster row and initially hides the ticket details. If a query
+or update fails, reopen the roster and verify the original order before
+taking action. Do not submit the order twice.
+
+Use 核對新版再交辦 if the only remaining ticket issue is a previous
+download that predates the verified details. Check the current ticket,
+retire the old file and confirm there is no duplicate booking. This path
+only accepts the newly queried batch. Existing orders stay in follow-up.
+
+Recording payment or a ticket reported by the platform requires document
+access. It leaves the original assignment open. Staff with document access
+can verify issuance against the original order and ticket evidence, or
+release a voided or absent order with no outstanding balance. These actions
+do not charge, refund or contact the platform. Check any subsequent changes
+in the issued ticket's tracking panel.
+
+In 住宿, use the current group link to see matching participants across the
+roster. Pending group changes are separate. Check each night in 安排房間
+before confirming beds for the entire group. A recorded room on one date
+does not establish placement on any other date.
+
 For the bound annual desk, 報名資料修改截止 previews a single Taiwan
 time for passport supplements and room changes. Only a global administrator
 with the live canSetEditDeadline capability may confirm. The agent command

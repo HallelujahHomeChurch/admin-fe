@@ -3,7 +3,38 @@ import { registrationId } from './registration-receipts'
 
 export type Stay = { choice:'office'|'family'|'friends'; groupId?:string; room?:string; pending?:{choice:Stay['choice'];groupId?:string} }
 export type FollowUp={bookingId:string;trackingVersion:string;revision:string;recipient:string;outcome?:'office'|'member'|'resolved';followAt?:string}
+const documentReasons = ['review','missing','contact','returned'] as const
+type DocumentReason = typeof documentReasons[number]
+export type CaseOutcome = 'office'|'member'|'independent'|'paid'|'issued'
+export const caseLabels: Record<CaseOutcome,string> = {
+  office:'等辦公室處理', member:'等本人回覆', independent:'已確認自行安排',
+  paid:'已付款待出票', issued:'平台已出票待核實',
+}
+export type OfficeCase = {
+  version:string
+  kind:'contact'|'order'
+  outcome?:CaseOutcome
+  followAt?:string
+  recordedAt?:string
+}
+export type OrderDecision = 'verifiedIssued'|'voided'
+export type CaseUpdate = {code:string; version:string} & (
+  {outcome:CaseOutcome; followAt?:string} | {outcome:OrderDecision; confirmed:true}
+)
+export function needsOrderDecision(record?:OfficeCase) {
+  return record?.kind==='order' && (record.outcome==='paid'||record.outcome==='issued')
+}
+function validCase(value:OfficeCase) {
+  if (!registrationId(value?.version) || !['contact','order'].includes(value.kind)) return false
+  if (value.outcome===undefined) return value.recordedAt===undefined && value.followAt===undefined
+  if (!value.recordedAt || !Number.isFinite(Date.parse(value.recordedAt))) return false
+  if (value.outcome==='independent') return value.kind==='contact' && value.followAt===undefined
+  return (value.outcome==='office'||value.outcome==='member'||value.kind==='order'&&['paid','issued'].includes(value.outcome)) &&
+    !!value.followAt && Number.isFinite(Date.parse(value.followAt))
+}
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
+  officeCases?:Record<string,OfficeCase>
+  documentTasks?: Record<string, DocumentReason[]>
   stayCases?:Record<string,number>
   tracking?:Record<string,FollowUp>
   flightRequests?:Record<string,string>
@@ -13,12 +44,25 @@ export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable']
   needs?:Record<string,string>
   deliveryChanged?:string[]
 }
+export function matchesCaseUpdate(table:OfficeTable, update:CaseUpdate) {
+  const saved=table.officeCases?.[update.code]
+  const rows=table.rows.filter(row=>row[0]===update.code)
+  if(rows.length!==1)return false
+  if('confirmed' in update){
+    const ticket=rows[0][4]
+    return !!ticket && saved?.kind!=='order' && (update.outcome==='verifiedIssued'
+      ? ticket==='已出票'||ticket==='已出票，需追蹤'
+      : !/^已(交辦|出票)/.test(ticket))
+  }
+  return !!saved && saved.version!==update.version && saved.outcome===update.outcome &&
+    (!update.followAt || Date.parse(saved.followAt??'')===Date.parse(update.followAt))
+}
 export const filters = ['全部','待審','待補件','待核對','可訂票','住宿待定'] as const
 export type Filter = typeof filters[number]
-export function roomLabel(stay:Stay, tr: (source: string) => string = text => text): string {
+export function roomLabel(stay:Stay, tr: (source: string) => string = text => text, groups?:Map<string,string>): string {
   return tr(({office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人'})[stay.choice]) +
-    (stay.room?' '+tr('· 已配房')+' '+stay.room:'') + (stay.groupId ? ' '+tr('· 同房組')+' '+stay.groupId.slice(0,8).toUpperCase() : stay.choice==='office'?'':' '+tr('· 待定')) +
-    (stay.pending?' '+tr('· 同房調整待審，申請改為')+roomLabel(stay.pending,tr):'')
+    (stay.room?' '+tr('· 有配房紀錄')+' '+stay.room:'') + (stay.groupId ? ' '+tr('· 同房組')+' '+(groups?.get(stay.groupId)??stay.groupId.slice(0,8).toUpperCase()) : stay.choice==='office'?'':' '+tr('· 待定')) +
+    (stay.pending?' '+tr('· 同房調整待審，申請改為')+roomLabel(stay.pending,tr,groups):'')
 }
 export function validRoom(stay:Stay) {
   return (stay.room===undefined || typeof stay.room==='string') && ['office','family','friends'].includes(stay.choice) &&
@@ -26,6 +70,13 @@ export function validRoom(stay:Stay) {
 }
 export function validExtras(table:OfficeTable) {
   const codes=new Set(table.rows.map(row=>row[0]))
+  const cases = table.officeCases
+  if (cases !== undefined && (table.view !== 'roster' || !cases || typeof cases !== 'object' || Array.isArray(cases) ||
+    !Object.entries(cases).every(([code, value]) => codes.has(code) && validCase(value)))) return false
+  const tasks = table.documentTasks
+  if (tasks !== undefined && (table.view !== 'roster' || !tasks || typeof tasks !== 'object' || Array.isArray(tasks) ||
+    !Object.entries(tasks).every(([code, reasons]) => codes.has(code) && Array.isArray(reasons) &&
+      reasons.length === new Set(reasons).size && reasons.every(reason => documentReasons.includes(reason))))) return false
   if (table.view!=='roster' && (table.stays || table.needs || table.flightRequests)) return false
   const contacts = table.emergencyContacts
   if (contacts !== undefined && (table.view !== 'roster' || !contacts || typeof contacts !== 'object' ||
@@ -50,8 +101,8 @@ export function matchesFilter(table:OfficeTable, row:string[], task:Filter) {
   const stay=table.stays?.[row[0]]
   switch(task) {
     case '待審': return !!table.flightRequests?.[row[0]] || !!stay?.pending || row[4]?.includes('改自購待審') || ['待審查','取消待審','重新報名待審'].includes(row[2])
-    case '待補件': return table.view==='missing'?row[5]==='待補件':row[4]==='待補件'
-    case '待核對': return table.view==='missing'?row[6]==='待同工核對':row[4].includes('待同工核對')
+    case '待補件': return table.view==='missing'?row[5]==='待補件':row[4]==='待補件'||!!table.documentTasks?.[row[0]]?.includes('missing')
+    case '待核對': return table.view==='missing'?row[6]==='待同工核對':row[4].includes('待同工核對')||!!table.documentTasks?.[row[0]]?.includes('review')
     case '可訂票': return row[4]==='已核對'
     case '住宿待定': return row[2]==='已核准' && !!stay && !stay.room && (stay.choice==='office'||!stay.groupId)
     default: return true

@@ -90,6 +90,7 @@ export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;
   return <>
     <p>{tr("本場已核准 {0} 人{1}。{2}", people, orders!==undefined ? tr("，涉及") + orders + tr("張報名單") : '', verified ? tr("已核實，本次查詢未變更資料。") : tr("僅依目前名單初篩，未更新任何紀錄。"))}</p>
     {verified?<AlignmentCounts totals={verified}/>:<CountList counts={initial!.counts}/>}
+    <p>{tr("購票分類依報名單的選項統計。海外或特殊狀況即使已確認自行安排，仍列入其他例外。最新聯絡結果請看工作名單。")}</p>
     <p>{tr("限 2026/12/20 13:21:18（台灣時間）前送出的本人代訂申請。排除代理、退件、已交辦及資料異動。預填文字不代表本人已核對。")}</p>
     {!verified&&<p>{tr("候選人仍須核實當次委託、護照效期及版本。")}</p>}
     {!verified&&inspect&&!message&&<Button onPress={check}>{tr("核實候選人數")}</Button>}

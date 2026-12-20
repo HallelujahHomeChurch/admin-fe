@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { WindowProps } from './RegistrationWindows'
 import { failure, roomLabel, validRoom, type Stay } from './office-rows'
 import { registrationId } from './registration-receipts'
+import { groupLabels } from './annual-stay'
 import { AdminSectionCard } from '../../components/patterns'
 
 type Request = {choice:Stay['choice']; groupId?:string; familySubjects?:string[]}
@@ -69,6 +70,7 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
     } catch(error){if(!signal.aborted)tell(failure(error,'無法確認調整結果，請重查同房需求。'))}
     finally{if(!signal.aborted){working(false);load(undefined);choose(undefined)}}
   }
+  const groups=groupLabels(rooms?.rows??[])
   return <AdminSectionCard title={tr("同房需求")}>
     {decisionResult && <p role="status">{tr(decisionResult)}</p>}
     {notice && <p role="alert">{tr(notice)}</p>}
@@ -76,10 +78,10 @@ export function WindowStayDesk({api,eventId,binding}:{binding:{authorityId?:stri
       <p>{tr("{0} · 共 {1} 筆", rooms.locked ? tr("同房已鎖定") : tr("可調整同房"), rooms.total)}</p>
       {rooms.rows.map(room=><section key={room.entryId} className="office-room">
         <div><strong>{room.name}</strong> · {room.entryId.slice(0,8).toUpperCase()} · {room.people} {tr("人")}
-          <p>{roomLabel({choice:room.choice,groupId:room.groupId},tr)}</p>
+          <p>{roomLabel({choice:room.choice,groupId:room.groupId},tr,groups)}</p>
           {!!room.vacancies && <p>{tr("鎖房後保留空位 {0} 位，請人工確認。", room.vacancies)}</p>}
           {!!room.unplaced && <p>{tr("尚有 {0} 人待安排。", room.unplaced)}</p>}
-          {room.pending && <><p>{tr("申請改為 {0}", roomLabel(room.pending,tr))}</p>
+          {room.pending && <><p>{tr("申請改為 {0}", roomLabel(room.pending,tr,groups))}</p>
             {selectionChange(room,room.pending,tr) && <p>{selectionChange(room,room.pending,tr)}</p>}</>}
         </div>
         {room.pending&&!rooms.locked&&(selection?.room===room?<div className="toolbar-actions">

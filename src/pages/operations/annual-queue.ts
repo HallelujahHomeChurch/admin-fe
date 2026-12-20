@@ -1,5 +1,7 @@
 import { matchesFilter, type OfficeTable } from './office-rows'
 
+const contactChoices = new Set(['有特殊情況，希望另行聯絡','從海外飛行（請洽辦公室）','特殊狀況者（請洽辦公室）'])
+
 // Only current review and delivery fields count. Columns 12 and 13 are the
 // applicant's historical answers, never evidence of document verification.
 export function classify(t:OfficeTable, r:string[]) {
@@ -7,27 +9,42 @@ export function classify(t:OfficeTable, r:string[]) {
   const stay=t.stays?.[code]
   const changed=!!t.deliveryChanged?.includes(code)
   const closed=state==='已取消'||state==='已退回'
-  const contact=!closed&&flight==='有特殊情況，希望另行聯絡'
+  const record=t.officeCases?.[code]
+  const independent=record?.kind==='contact'&&record.outcome==='independent'
+  const contact=state==='已核准'&&!t.flightRequests?.[code]&&!independent&&contactChoices.has(flight)
   const chase=changed||check.includes('需追蹤')||!!t.flightRequests?.[code]
-  const review=matchesFilter(t,r,'待核對')
-  const ready=state==='已核准' && check==='已核對' && !chase && flight==='請辦公室協助訂票'
-  const waiting=['待補件','待確認聯絡方式','已退件待補正'].includes(check)
+  const reasons=t.documentTasks?.[code]
+  const review=!closed&&matchesFilter(t,r,'待核對')
+  const missing=matchesFilter(t,r,'待補件')
+  const confirmContact=check==='待確認聯絡方式'||reasons?.includes('contact')
+  const returned=check==='已退件待補正'||reasons?.includes('returned')
+  const waiting=!closed&&!!(missing||confirmContact||returned)
   const restricted=check.includes('資格待確認')||check.includes('暫停')
   const follow=t.tracking?.[code]
-  // The server returns an outcome only for the current trackingVersion.
-  const resolved=follow?.outcome==='resolved'
-  const deferred=!!follow?.followAt&&Date.parse(follow.followAt)>Date.now()
-  const followDue=!!follow?.followAt&&Date.parse(follow.followAt)<=Date.now()
-  const attention=restricted||followDue||(chase||contact)&&!deferred&&!resolved||!closed&&(review||matchesFilter(t,r,'待審'))
+  const eligible=state==='已核准' && check==='已核對' && !review && !waiting &&
+    !follow && !record && !t.flightRequests?.[code] && flight==='請辦公室協助訂票'
+  const ready=eligible&&!changed
+  // A previously downloaded file can remain stale after the new document was checked.
+  // Only a fresh ticket batch can confirm a new assignment is still available.
+  const recheck=eligible&&changed
+  const issued=check.startsWith('已出票')
+  // The original issued-ticket reminder and a platform enquiry have different lifetimes.
+  const resolved=issued&&follow?.outcome==='resolved'
+  const followAt=issued?follow?.followAt:record?.followAt
+  const deferred=!!followAt&&Date.parse(followAt)>Date.now()
+  const followDue=!!followAt&&!deferred
   const tasks:string[]=[]
-  if (!closed && review) tasks.push('待同工核對')
-  if (!closed && waiting) tasks.push(check==='待補件'?'待補護照資料':check)
+  if (review) tasks.push('待同工核對')
+  if (!closed && missing) tasks.push('待補護照資料')
+  if (!closed && confirmContact) tasks.push('待確認聯絡方式')
+  if (!closed && returned) tasks.push('已退件待補正')
   if (!closed && matchesFilter(t,r,'待審')) tasks.push('待審核異動')
   if (restricted) tasks.push('暫停或資格待確認')
   if (followDue || contact&&!deferred&&!resolved) tasks.push('待聯絡')
   if (chase&&!deferred&&!resolved) tasks.push('待追蹤異動')
-  const ticket=ready?'可交辦':review?'待核對':check==='不適用'?flight:check
-  return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,waiting,attention,ticket}
+  const booked=/^已(交辦|出票)/.test(check)
+  const ticket=booked?check:independent?'已確認自行安排':ready?'可交辦':review?'待同工核對':check==='待補件'?'待補護照資料':check==='不適用'?flight:check
+  return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,recheck,waiting,attention:tasks.length>0,ticket,booked,restricted,issued,record,followAt,deferred}
 }
 
 // A preliminary count for the authorised roster only. No document assertion,
@@ -40,11 +57,11 @@ export function previewAlignment(t:OfficeTable) {
   for(const row of t.rows) {
     if(row[2]!=='已核准') continue
     people++
-    const {stay,ready,waiting,chase,contact,review}=classify(t,row)
+    const {stay,ready,waiting,chase,review}=classify(t,row)
     if(stay) orders.add(stay.entryId)
     else unknown=true
     if(/^已(交辦|出票)/.test(row[4])) counts['已交辦或出票']++
-    else if(chase||contact||!stay) counts['其他例外']++
+    else if(chase||contactChoices.has(row[3])||!stay) counts['其他例外']++
     else if(ready) counts['已核對']++
     else if(row[4]==='不適用') counts['自行安排']++
     else if(waiting) counts['需補件']++
