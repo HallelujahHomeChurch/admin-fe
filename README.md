@@ -629,6 +629,11 @@ page number is retained for recovery after a rate limit. The server must bind
 sensitive operations to an approved event and version. Until then, the office
 tables are unavailable. The Admin host routes require their own Gateway release.
 
+Open a participant’s details in the protected annual roster to see their
+emergency contact name and phone when supplied. These values are excluded
+from search, ticket lists and downloads. An older roster response may omit
+them.
+
 While a protected table, basic review, room list or manager directory
 is visible, the console rechecks the event summary every five seconds. Cached
 rows, answers and special needs require a fresh check before expansion.

@@ -1009,6 +1009,7 @@ it('shows current office progress and keeps generated answers out of the roster 
     ...event, view:'roster', until:new Date(Date.now()+60000).toISOString(),
     headers:['報名編號','中文姓名','報名狀態','購票方式','目前補件狀態','家庭同行','首次參加','手機','Email','性別','生日','送件時間（台灣）','報名時回答（護照效期）','報名時回答（英文姓名）'],
     rows:[[code,'合成甲','已核准','請辦公室協助訂票','資料已齊，待同工核對','否','是','0900000000','test@example.org','女','2000-01-01','2026-12-20 12:00','還沒確認','我知道，訂票前會再次核對。']],
+    emergencyContacts:{[code]:{name:'合成聯絡人',phone:'0912345678'}},
     stays:{[code]:{entryId:row.entryId,choice:'office'}},
   })
   await screen.findByText('合成甲')
@@ -1018,7 +1019,10 @@ it('shows current office progress and keeps generated answers out of the roster 
   expect(screen.getByText('資料已齊，待同工核對')).toBeVisible()
   expect(screen.getByText('辦公室代訂')).toBeVisible()
   expect(screen.queryByText('test@example.org')).toBeNull()
+  expect(document.body.textContent).not.toMatch(/合成聯絡人|0912345678/)
   await click('詳細資料')
+  expect(await screen.findByText('合成聯絡人')).toBeVisible()
+  expect(screen.getByText('0912345678')).toBeVisible()
   expect(await screen.findByText('test@example.org')).toBeVisible()
   expect(document.body.textContent).not.toMatch(/報名時回答|還沒確認|訂票前會再次核對/)
   const field = screen.getByLabelText('搜尋本表')
