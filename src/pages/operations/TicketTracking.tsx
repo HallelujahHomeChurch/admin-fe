@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import type {WindowProps} from './RegistrationWindows'
-import type {AnnualEvent} from './StayDeadline'
+import type {AnnualEvent} from './EditDeadline'
 import type {FollowUp} from './office-rows'
 import {registrationId} from './registration-receipts'
 import {taipei} from './registration-time'

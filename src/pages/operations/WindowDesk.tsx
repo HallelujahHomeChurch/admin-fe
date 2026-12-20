@@ -1,4 +1,4 @@
-import { StayDeadline, type AnnualEvent } from './StayDeadline'
+import { EditDeadline } from './EditDeadline'
 import { useDeskAccess } from './useOfficeAccess'
 import { WindowStayDesk } from './WindowStayDesk'
 import { WindowOfficeTables, type OfficeApi } from './WindowOfficeTables'
@@ -179,7 +179,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
     </AdminSectionCard> : <>
       <DeskSettings modern={modern}>
       {event.authorityId && <p>{[event.globalAdmin && '全域管理員',event.eventAdmin && '單場管理員'].filter(Boolean).join(' · ')}</p>}
-      {annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
+      {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId].join('/')} event={event} api={api} done={back}/>}
+      {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>補件期限 · {event.supplementUntil?taipei(event.supplementUntil):'尚未設定'}</summary>
           <p>僅影響本場補件。報名時間、住宿與清理期限維持不變。</p>
           <label className="operations-field">補件截止（台灣時間）<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
@@ -190,8 +191,6 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         hasGuestPolicy(api) &&
         <WindowGuestPolicy api={api} event={event} discard={discard} monitor={!!office || event.paused} />}
       {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
-      {modern&&(('canSetStayDeadline' in event && event.canSetStayDeadline) || ('stayChangeUntil' in event && !!event.stayChangeUntil))&&
-        <StayDeadline event={event as AnnualEvent} api={api} done={back}/>}
         {modern&&<div className="toolbar-actions">{controlButtons}</div>}
       </DeskSettings>
       {event.paused ? <p role="status">本場已全面暫停，名單與補件暫不開放。</p> : <>
