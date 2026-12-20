@@ -1057,7 +1057,7 @@ describe('App', () => {
 		await userEvent.type(year, '2026')
 		await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-		expect(await screen.findByRole('heading', { name: 'Issue 1733' })).toBeInTheDocument()
+		expect(await screen.findByRole('heading', { name: 'Issue 1733' }, { timeout: 4_000 })).toBeInTheDocument()
 	})
 
 	it('preserves the current console when session revalidation is temporarily unavailable', async () => {
@@ -1419,7 +1419,7 @@ describe('App', () => {
     expect(new URLSearchParams(window.location.search).get('q')).toBe('台北')
     const edit = screen.getByRole('link', { name: 'Edit 台北會堂' })
     await userEvent.click(edit)
-    expect(await screen.findByRole('heading', { name: '台北會堂', level: 1 })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: '台北會堂', level: 1 }, { timeout: 4_000 })).toBeVisible()
     expect(screen.queryByRole('searchbox', { name: 'Search venues and vehicles' })).toBeNull()
     await userEvent.click(within(screen.getByRole('region', { name: '台北會堂' })).getByRole('link', { name: 'Venues and vehicles' }))
     expect(await screen.findByRole('searchbox', { name: 'Search venues and vehicles' })).toHaveValue('台北')

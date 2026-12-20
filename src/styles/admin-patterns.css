@@ -217,6 +217,15 @@ body {
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
+/* Native iOS date and time controls can size the implicit grid track
+   wider than the field. Keep the picker and constrain its border box. */
+.operations-field > input:is([type="time"], [type="date"], [type="datetime-local"]) {
+  width: auto;
+  justify-self: stretch;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .hhc-field input:hover:not(:disabled):not(:read-only),
 .hhc-input:hover:not(:disabled):not(:read-only),
 .content-field input:hover:not(:disabled):not(:read-only),
@@ -1033,4 +1042,14 @@ body {
 }
 @media (max-width: 960px) and (max-height: 500px) {
   .editor-page-header { position: static; }
+}
+
+/* Let Safari focus touch form controls without zooming past their right edge.
+   Preserve browser zoom and larger root text preferences. */
+@media (max-width: 960px) and (pointer: coarse) {
+  .operations-field > :is(input, textarea, select),
+  .content-field > :is(input, textarea, select),
+  .account-header .hhc-expandable-search__field input {
+    font-size: max(1rem, 16px);
+  }
 }
