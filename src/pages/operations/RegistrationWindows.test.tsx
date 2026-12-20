@@ -844,3 +844,28 @@ it('shows current office progress and keeps generated answers out of the roster 
   expect(screen.queryByText('test@example.org')).toBeNull()
   expect(api.officeView).toHaveBeenCalledTimes(1)
 })
+
+it('keeps issued bookings in the review filter and confirms the exact flight request', async () => {
+  const api = await setup(['logistics'], true)
+  const code = row.entryId.slice(0, 8).toUpperCase() + '-01'
+  const target = '從海外飛行（請洽辦公室）'
+  api.officeView.mockResolvedValueOnce({
+    ...event, view: 'roster', until: new Date(Date.now() + 60000).toISOString(),
+    headers: Array(14).fill('欄位'),
+    rows: [[code, '家人', '已核准', '請辦公室協助訂票', '已出票，需追蹤', ...Array(9).fill('-')]],
+    stays: { [code]: { entryId: row.entryId, choice: 'office' } },
+    flightRequests: { [code]: target },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: '待審 1' }))
+  expect(screen.getByText(/已出票，需追蹤/)).toHaveTextContent(target)
+  const participants = [{
+    position: 1, state: 'active', choice: 'office', ticketChange: 'pending',
+    subjectId: crypto.randomUUID(), revision: crypto.randomUUID(),
+    pendingFlightOptionId: 'e6ff075c-7b52-45d3-a4fd-1459ff25c19b',
+  }]
+  const original = { ...row, mode: 'live', state: 'confirmed', participants }
+  api.desk.mockResolvedValueOnce({ rows: [original], total: 1 })
+  fireEvent.click(screen.getByRole('button', { name: '查看原單' }))
+  fireEvent.click(await screen.findByRole('button', { name: '核准更改機票安排為' + target }))
+  expect(screen.getByText(/確定核准/)).toHaveTextContent(target)
+})

@@ -6,6 +6,15 @@ import type { WindowProps } from './RegistrationWindows'
 import { registrationId } from './registration-receipts'
 import { failure, roomLabel, validRoom, type OfficeTable } from './office-rows'
 
+const flightLabels:Record<string,string>={
+  'b1d58d80-b1d7-4066-83e5-1f7d2d4d5500':'請辦公室協助訂票',
+  'e6ff075c-7b52-45d3-a4fd-1459ff25c19b':'從海外飛行（請洽辦公室）',
+  'b7cefa47-c9fd-4d30-85ca-60f2d6cc0c37':'特殊狀況者（請洽辦公室）',
+}
+function flightLabel(value:unknown) {
+  return typeof value==='string' && Object.hasOwn(flightLabels,value) ? flightLabels[value] : undefined
+}
+
 export function WindowApplication({api,table,entryId,close,done,failed,binding}:{
   binding:{authorityId?:string;assignmentId?:string}
   api:WindowProps['api']; table:OfficeTable; entryId:string
@@ -29,7 +38,8 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
       const row=rows[0]
       if (row.participants && (row.participants.length!==people.length ||
         new Set(row.participants.map(p=>p.position)).size!==people.length ||
-        row.participants.some(p=>!!p.pendingStay && (!validRoom(p.pendingStay) ||
+        row.participants.some(p=>('pendingFlightOptionId' in p && !flightLabel(p.pendingFlightOptionId)) ||
+          !!p.pendingStay && (!validRoom(p.pendingStay) ||
           (p.pendingStay.affectedPositions?.some(position=>!people.some(r=>Number(r[0].split('-')[1])===position))) || p.ticketChange==='pending'||p.state!=='active') || !p.position || !people.some(r=>Number(r[0].split('-')[1])===p.position)))) throw Error()
       if(total!==1 || rows.length!==1 || row.entryId!==entryId || row.mode!=='live' || !registrationId(row.entryVersion)) throw Error()
       show(row)
@@ -61,16 +71,18 @@ export function WindowApplication({api,table,entryId,close,done,failed,binding}:
     {people.map(([code,name,state,flight,status])=>{
       const person=entry?.participants?.find(p=>p.position===Number(code.split('-')[1]))
       const {subjectId,revision}=person??{}
+      const target=person && 'pendingFlightOptionId' in person ? flightLabel(person.pendingFlightOptionId) : undefined
+      const current=person && 'flightOptionId' in person ? flightLabel(person.flightOptionId) : undefined
       const operation=person?.state==='append_pending'?'追加家屬':person?.state==='cancel_pending' && state==='取消待審'?'取消報名':
-        person?.state==='reapply_pending' && state==='重新報名待審'?'重新報名':person?.state==='active' && person.ticketChange==='pending'?'改為自行購票':
+        person?.state==='reapply_pending' && state==='重新報名待審'?'重新報名':person?.state==='active' && person.ticketChange==='pending'?target?'更改機票安排為'+target:'改為自行購票':
         person?.pendingStay?'同房調整':undefined
       const affected=people.filter(([other])=>other!==code &&
         person?.pendingStay?.affectedPositions?.includes(Number(other.split('-')[1])))
       return <div key={code}>
       <strong>{name}</strong>　{code} · {state}
-      <p>{flight} · {status} · {roomLabel(table.stays![code])}</p>
+      <p>{current ?? flight} · {status} · {roomLabel(table.stays![code])}</p>
       {table.needs?.[code] && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>特殊需求　{table.needs[code]}</p>}
-      {!cancel && person && active.current && !decision && !operation && !table.stays?.[code]?.pending && !['已取消','已退回'].includes(state) && <WindowAgent canReturn={flight==='辦公室代訂'||flight==='請辦公室協助訂票'} api={api} scope={{eventId,eventVersion:table.eventVersion,entryId,...binding}} name={name} person={person} until={table.until} signal={active.current.signal} done={done} failed={failed}/>}
+      {!cancel && person && active.current && !decision && !operation && !table.stays?.[code]?.pending && !['已取消','已退回'].includes(state) && <WindowAgent canReturn={'choice' in person ? person.choice==='office'||person.choice==='pending' : flight==='辦公室代訂'||flight==='請辦公室協助訂票'} api={api} scope={{eventId,eventVersion:table.eventVersion,entryId,...binding}} name={name} person={person} until={table.until} signal={active.current.signal} done={done} failed={failed}/>}
       {(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
         <div className="toolbar-actions">{(['approve','reject'] as const).map(choice=><Button key={choice}
           onPress={()=>{pick({subjectId,personRevision:revision,room:!!person?.pendingStay,
