@@ -1,6 +1,7 @@
 .registration-roster .list-toolbar {
   flex-wrap: wrap;
 }
+.registration-window-desk .admin-page-header__actions,
 .registration-roster .toolbar-left,
 .registration-roster .toolbar-left > *,
 .registration-roster .toolbar-actions {
@@ -83,9 +84,51 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.registration-office .office-action summary {
-  cursor: pointer;
-  padding-block: 0.5rem;
+.registration-window-desk .registration-office [data-view="roster"] td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.registration-office [data-view="roster"] td:first-child:not([colspan]) {
+  font-weight: 600;
+}
+.registration-office [data-view="roster"] td:nth-child(2) {
+  color: var(--color-muted);
+  font-family: var(--admin-font-mono);
+  font-size: 0.8125rem;
+}
+.registration-office .office-details {
+  background: var(--admin-surface-well);
+}
+.registration-office .office-details dl {
+  display: grid;
+  width: 100%;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.registration-office .office-details dt {
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.registration-office .office-details p {
+  white-space: pre-wrap;
+}
+@media (min-width: 701px) {
+  .registration-window-desk .registration-office [data-view="roster"] td:nth-child(2) {
+    white-space: nowrap;
+  }
+  .registration-office [data-view="roster"] td:not([colspan]) {
+    max-inline-size: 13rem;
+  }
+  .registration-office [data-view="roster"] .office-action {
+    min-inline-size: 12rem;
+  }
+  .registration-office [data-view="roster"] .office-action button {
+    padding-inline: 0.625rem;
+  }
+  .registration-office [data-view="roster"] td:nth-child(5) {
+    text-wrap: balance;
+  }
 }
 @media (max-width: 700px) {
   .registration-office .data-table,
