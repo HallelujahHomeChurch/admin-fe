@@ -94,3 +94,15 @@ it('checks the current deadline on the first background response after an empty 
   expect(screen.queryByText('測試乙')).toBeNull()
   expect(screen.getByText('測試甲')).toBeVisible()
 })
+
+it('distinguishes cross-day messages and switches to a clock below one day', () => {
+  vi.useFakeTimers()
+  const sentAt = new Date(2026,11,19,17,55).getTime()
+  vi.setSystemTime(sentAt)
+  render(<TransferInbox rows={[{...rows[0],sentAt,expiresAt:sentAt+7*86400000}]} connected onClaim={vi.fn()}/>)
+  expect(screen.getByText(/12\/19.*17:55/)).toBeVisible()
+  expect(screen.getByText('7 天')).toBeVisible()
+  vi.setSystemTime(sentAt+6*86400000)
+  act(()=>vi.advanceTimersByTime(1000))
+  expect(screen.getByText('23:59:59')).toBeVisible()
+})
