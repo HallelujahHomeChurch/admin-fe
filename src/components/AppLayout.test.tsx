@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/auth-context'
 import { MockAdminApi } from '../lib/mock-api'
+import { createAdminNavigationPresentation } from '../lib/navigation-presentation'
 import { AppLayout } from './AppLayout'
 
 vi.mock('../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -145,4 +146,45 @@ it.each([
  expect(navigation.getByRole('link',{name:'Member videos'})).toHaveAttribute('aria-current','page')
  expect(container.querySelector('.mobile-shell-brand--context')).toHaveTextContent(title)
  expect(screen.getByRole('button',{name:'Account menu'})).toBeInTheDocument()
+})
+
+it.each([
+  {roles:['admin'], is_active:true, is_email_verified:true},
+  {annualDesk:true},
+  {permissions:['operations:registrations:manage']},
+  {permissions:['operations:registrations:assigned']},
+])('links an authorized registration desk in the sidebar and drawer (%j)', async grant => {
+  setAuth({profile:{...verifiedAuth.profile,...grant}})
+  render(<MemoryRouter initialEntries={['/operations/registrations']}><AppLayout><p>Fixture</p></AppLayout></MemoryRouter>)
+  const check = (nav: HTMLElement) => {
+    const link = within(nav).getByRole('link', {name:'Event registrations'})
+    expect(link).toHaveAttribute('href','/operations/registrations')
+    expect(link).toHaveAttribute('aria-current','page')
+    expect(link.closest('details')?.querySelector('summary')).toHaveTextContent('Meeting operations')
+    return link
+  }
+  check(screen.getByRole('navigation', {name:'Admin'}))
+  await userEvent.click(screen.getByRole('button',{name:'Open navigation'}))
+  await userEvent.click(check(await screen.findByRole('navigation',{name:'Admin navigation'})))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('removes a stale registration link on revocation or unavailable authorization', () => {
+  const active = {...verifiedAuth.profile,annualDesk:true}
+  const cached = createAdminNavigationPresentation()
+  cached.identify(active.id)
+  cached.capture(active.id)('account', ['shell', '/operations/registrations'])
+  const navigation = cached.getSnapshot()
+  expect(navigation.sources.account?.ids).toContain('/operations/registrations')
+  cached.clear()
+  setAuth({profile:active, navigation})
+  const view = render(layout())
+  const link = () => document.querySelector('a[href="/operations/registrations"]')
+  expect(link()).not.toBeNull()
+  setAuth({profile:active,navigation,authorizationStatus:'unavailable'})
+  view.rerender(layout())
+  expect(link()).toBeNull()
+  setAuth({profile:{...verifiedAuth.profile,permissions:['*']},navigation,operationsAccess:scopedAccess})
+  view.rerender(layout())
+  expect(link()).toBeNull()
 })
