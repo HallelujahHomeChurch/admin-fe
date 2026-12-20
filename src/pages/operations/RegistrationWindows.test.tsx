@@ -375,7 +375,7 @@ it('keeps flight answers per person on the roster and original without enabling 
     needs: { [codes[2]]: '請留嬰兒床' },
   })
   const buttons = await screen.findAllByRole('button', { name: '查看原單' })
-  flights.forEach((flight, i) => expect(screen.getByText(flight).closest('tr')).toHaveTextContent(codes[i]))
+  flights.forEach((flight, i) => expect(screen.getByText(i === 0 ? '辦公室代訂' : flight).closest('tr')).toHaveTextContent(codes[i]))
   expect(screen.getByRole('button', { name: '可訂票 1' })).toBeVisible()
   const participants = flights.map((_, i) => ({
     position: i + 1, state: 'active', subjectId: crypto.randomUUID(), revision: crypto.randomUUID(),
@@ -812,4 +812,32 @@ it('hides early membership for ordinary events without changing other settings',
   await click('預覽排程')
   await click('確認套用排程')
   expect(api.save.mock.calls[0][0]).toMatchObject({eventId:event.eventId,testerIds:[users[1].id]})
+})
+
+it('shows current office progress and keeps generated answers out of the roster and its search', async () => {
+  const api = await setup(['logistics'], true)
+  const code = row.entryId.slice(0, 8).toUpperCase() + '-01'
+  api.officeView.mockResolvedValueOnce({
+    ...event, view:'roster', until:new Date(Date.now()+60000).toISOString(),
+    headers:['報名編號','中文姓名','報名狀態','購票方式','目前補件狀態','家庭同行','首次參加','手機','Email','性別','生日','送件時間（台灣）','報名時回答（護照效期）','報名時回答（英文姓名）'],
+    rows:[[code,'合成甲','已核准','請辦公室協助訂票','資料已齊，待同工核對','否','是','0900000000','test@example.org','女','2000-01-01','2026-12-20 12:00','還沒確認','我知道，訂票前會再次核對。']],
+    stays:{[code]:{entryId:row.entryId,choice:'office'}},
+  })
+  await screen.findByText('合成甲')
+  expect(screen.getAllByRole('columnheader').map(h => h.textContent?.replace('↕', ''))).toEqual([
+    '中文姓名','報名編號','報名狀態','購票方式','補件與核對','住宿','處理',
+  ])
+  expect(screen.getByText('資料已齊，待同工核對')).toBeVisible()
+  expect(screen.getByText('辦公室代訂')).toBeVisible()
+  expect(screen.queryByText('test@example.org')).toBeNull()
+  await click('詳細資料')
+  expect(await screen.findByText('test@example.org')).toBeVisible()
+  expect(document.body.textContent).not.toMatch(/報名時回答|還沒確認|訂票前會再次核對/)
+  const field = screen.getByLabelText('搜尋本表')
+  fireEvent.change(field, {target:{value:'還沒確認'}})
+  await screen.findByText('沒有符合的資料')
+  fireEvent.change(field, {target:{value:'test@example.org'}})
+  await screen.findByText('合成甲')
+  expect(screen.queryByText('test@example.org')).toBeNull()
+  expect(api.officeView).toHaveBeenCalledTimes(1)
 })
