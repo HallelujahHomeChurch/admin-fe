@@ -30,7 +30,6 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: Summary & { officeTables?: boolean; intakePaused?: boolean; stayLocked?: boolean }; back: (message?: string) => void
 }) {
   const [deadline,setDeadline]=useState('')
-  const [modern,setModern]=useState(false)
   const [basicOnly, setBasicOnly]=useState(false)
   const [expanded, expand] = useState<Row>()
   const [stay, setStay] = useState(false)
@@ -47,6 +46,9 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   const protectedAnnual = event.officeTables === true || typeof event.stayLocked === 'boolean' ||
     ('stayEnabled' in event && event.stayEnabled === true)
   const annual = 'annual' in event ? event.annual === true : protectedAnnual
+  // The bound annual desk advertises room support to both global and
+  // assigned staff. Keep the basic desk for ordinary and older windows.
+  const modern=annual && protectedAnnual && 'roomsEnabled' in event && event.roomsEnabled===true
   const scoped=typeof event.intakePaused==='boolean'
   const roomEnabled=typeof event.stayLocked==='boolean' && typeof api.stayDesk==='function'
   const controls={
@@ -155,7 +157,6 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
   return <AdminEditorPageLayout className="registration-roster registration-window-desk" title={modern?event.title:event.title + ' · 正式名單'}
     description={modern?phaseLabel[event.phase]+' · 新報名截止 '+taipei(event.closesAt):phaseLabel[event.phase] + ' · ' + windowTimes(event)}
     actions={<>
-      {office && !action && !error && <Button variant="secondary" onPress={()=>setModern(!modern)}>{modern?'切回原版':'試用新版'}</Button>}
       {!modern&&controlButtons}
       <Button variant="secondary" isDisabled={busy} onPress={() => back()}>返回排程</Button>
     </>}>
@@ -194,7 +195,7 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster }: {
         {modern&&<div className="toolbar-actions">{controlButtons}</div>}
       </DeskSettings>
       {event.paused ? <p role="status">本場已全面暫停，名單與補件暫不開放。</p> : <>
-      {roomEnabled && (!modern||!office) && <div className="toolbar-actions">
+      {roomEnabled && (!modern||stay||basicOnly||!officeEnabled||data?.total===0) && <div className="toolbar-actions">
         <Button isDisabled={!stay} onPress={() => { setStay(false); switchDesk(false); notify('') }}>正式名單</Button>
         <Button isDisabled={stay} onPress={()=>{resetRows();setBasicOnly(false);setStay(true)}}>同房需求</Button>
       </div>}

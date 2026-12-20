@@ -1557,3 +1557,21 @@ it('keeps the aggregate preview separate from pending schedule checks and naviga
   expect(await screen.findByText('待核對排程')).toBeVisible()
   expect(api.query.mock.calls.at(-1)?.[0]).toEqual({ eventId: event.eventId })
 })
+
+it.each([false,true])('opens the annual workspace directly and preserves allowed exports, assigned=%s',async assigned=>{
+  const summary={...event,annual:true,roomsEnabled:true,stayLocked:false,authorityId:officeAuthority,globalAdmin:!assigned}
+  const api=await setup(['logistics','documents','export'],assigned,summary)
+  api.officeView.mockResolvedValue({...event,view:'roster',until:new Date(Date.now()+60000).toISOString(),
+    headers:Array.from({length:14},(_,i)=>'欄位'+i),rows:[['001-01','合成會員','已核准','自行安排','不適用',...Array(9).fill('-')]]})
+  const nav=await screen.findByRole('navigation',{name:'報名作業'})
+  expect(within(nav).getAllByRole('button').map(b=>b.textContent)).toEqual(['名單','訂票','住宿'])
+  expect(screen.queryByText(/試用新版|切回原版/)).toBeNull()
+  expect(screen.getByText('場次管理').closest('details')?.open).toBe(false)
+  expect(screen.getByText('匯出名單')).not.toBeVisible()
+  fireEvent.click(screen.getByText('更多'))
+  expect(screen.getByText('匯出名單')).toBeVisible()
+  expect(screen.getByText('補件與核對')).toBeVisible()
+  expect(screen.getByText('代訂機票表')).toBeVisible()
+  expect(!!screen.queryByText('舊單對齊預覽')).toBe(!assigned)
+  expect(api.officeDownload).not.toHaveBeenCalled()
+})
