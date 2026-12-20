@@ -149,10 +149,12 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
     {person&&<Sheet title={person.row[1]} close={close}>
       <p>{person.code} · {person.row[2]}</p>
       {person.tasks.length>0&&<p>待辦 · {person.tasks.join('、')}</p>}
-      <dl><dt>機票安排</dt><dd>{person.row[3]} · {person.ticket}</dd>
-        {table.flightRequests?.[person.code]&&<><dt>申請變更</dt><dd>{table.flightRequests[person.code]}</dd></>}
-        <dt>住宿</dt><dd>{person.stay?roomLabel(person.stay):'—'}</dd>
-        {table.needs?.[person.code]&&<><dt>特殊需求</dt><dd>{table.needs[person.code]}</dd></>}
+      <dl><div><dt>機票安排</dt><dd>{person.row[3]} · {person.ticket}</dd></div>
+        {table.flightRequests?.[person.code]&&<div><dt>申請變更</dt><dd>{table.flightRequests[person.code]}</dd></div>}
+        <div><dt>住宿</dt><dd>{person.stay?roomLabel(person.stay):'—'}</dd></div>
+        {table.needs?.[person.code]&&<div><dt>特殊需求</dt><dd>{table.needs[person.code]}</dd></div>}
+        {table.emergencyContacts?.[person.code] && <><div><dt>緊急聯絡人</dt><dd>{table.emergencyContacts[person.code].name}</dd></div>
+          <div><dt>緊急聯絡電話</dt><dd>{table.emergencyContacts[person.code].phone}</dd></div></>}
         {[5,6,7,8,9,10,11].map(i=><div key={i}><dt>{table.headers[i]}</dt><dd>{person.row[i]||'—'}</dd></div>)}
       </dl>
       {person.follow&&person.ticket.startsWith('已出票')&&track?.(person.follow)}
