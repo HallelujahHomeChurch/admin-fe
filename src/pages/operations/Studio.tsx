@@ -1,3 +1,4 @@
+import './Studio.css'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import type { RegistrationWindowSummary as Summary } from '@hallelujahhomechurch/operations-client'
@@ -131,16 +132,31 @@ function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope
     </AdminSectionCard>
     {!busy && answers && <StudioAnswers {...answers} go={n => run('answers', n)} close={() => display(undefined)}/>}
     {!busy && current && draft && !answers && <>
-      <div className="toolbar-actions">
+      <div className="studio-editor">
+        <div className="toolbar-actions">
         <Button variant="secondary" isDisabled={!!invalid} onPress={() => show(!simulate)}>{simulate ? '回到編輯' : '預覽填寫'}</Button>
         <Button variant="secondary" isDisabled={!!invalid || !dirty} onPress={() => run('save')}>儲存草稿</Button>
         {current.version && <Button variant="secondary" onPress={() => run('answers')}>查看答卷</Button>}
       </div>
-      {!simulate && <StudioTemplates api={api} eventId={event.eventId} use={edit}/>}
+      {!simulate && <StudioTemplates draft={draft} api={api} eventId={event.eventId} use={edit}/>}
+      <div className="studio-columns">
+        {!simulate && <nav aria-label="表單區段">
+          <AdminSectionCard title="表單區段">
+            <p>基本資料 · 已鎖定</p>
+            {draft.Pages.map((section, i) => <a key={section.ID} href={'#studio-page-' + section.ID}>
+              {i + 1}. {section.Title || '未命名'} · {section.Questions.length} 題
+            </a>)}
+          </AdminSectionCard>
+        </nav>}
+        <div className="studio-canvas">
       {invalid && <p role="alert">{invalid.position} {invalid.message}</p>}
       {simulate ? <StudioPreview form={draft}/> :
         <ProgramForm supplemental pages={draft.Pages} edit={Pages => edit({ ...draft, Pages })} problem={invalid}/>}
-      {!current.publishLocked && <AdminSectionCard title="發布新版">
+        </div>
+        <aside>
+          {current.publishLocked ? <AdminSectionCard title="版本保護">
+            <p>草稿不會套用至本場次，現有報名與答卷維持原狀。</p>
+          </AdminSectionCard> : <AdminSectionCard title="發布新版">
         {diff && <p>與已發布版本相比，新增 {diff.added} 題、調整 {diff.changed} 題、移除 {diff.removed} 題。</p>}
         <label><input type="checkbox" checked={existing} onChange={e => { include(e.target.checked); confirm(undefined) }}/>
           請已報名者也填寫新版</label>
@@ -155,7 +171,10 @@ function Editor({ api, event }: { api: StudioApi; event: Parameters<typeof scope
         </> : !dirty && matches(current.published, draft) && !!current.includeExisting === existing ?
           <p>題目與適用範圍均與已發布版本相同。</p> :
           <Button isDisabled={dirty || !!invalid} onPress={() => run('preview')}>預覽發布影響</Button>}
-      </AdminSectionCard>}
+          </AdminSectionCard>}
+        </aside>
+      </div>
+      </div>
     </>}
   </>
 }

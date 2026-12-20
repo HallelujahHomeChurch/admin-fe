@@ -1,0 +1,69 @@
+.studio-editor {
+  container-type: inline-size;
+  min-width: 0;
+}
+.studio-editor > details {
+  margin-block: 1rem;
+}
+.studio-editor summary {
+  cursor: pointer;
+  padding-block: .5rem;
+}
+.studio-columns,
+.studio-canvas {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.studio-columns nav a {
+  display: block;
+  padding: .625rem;
+  border-radius: var(--admin-radius-md);
+}
+.studio-columns nav a:hover {
+  background: var(--admin-primary-soft);
+}
+.studio-canvas .admin-section-card {
+  scroll-margin-top: calc(var(--admin-header-height) + 1rem);
+}
+.studio-canvas .operations-form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--admin-border);
+  padding-block: 1rem;
+}
+.studio-canvas :is(select, input, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.studio-columns aside .admin-section-card__body {
+  display: grid;
+  gap: .875rem;
+}
+@container (min-width: 56rem) {
+  .studio-columns {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+  .studio-columns nav {
+    grid-column: 1 / -1;
+  }
+  .studio-columns aside {
+    position: sticky;
+    top: calc(var(--admin-header-height) + 1rem);
+  }
+}
+@container (min-width: 66rem) {
+  .studio-columns:has(nav) {
+    grid-template-columns: 13rem minmax(0, 1fr) 17rem;
+  }
+  .studio-columns nav {
+    grid-column: auto;
+    position: sticky;
+    top: calc(var(--admin-header-height) + 1rem);
+    max-height: calc(100dvh - var(--admin-header-height) - 2rem);
+    overflow: auto;
+  }
+}

@@ -1,5 +1,5 @@
 import type { components } from '@hallelujahhomechurch/operations-client'
-import { formProblem, kinds, page, question } from './registration-program'
+import { choice, formProblem, kinds, page, question } from './registration-program'
 import { registrationId } from './registration-receipts'
 
 export type Form = components['schemas']['RegistrationProgramForm']
@@ -25,9 +25,13 @@ export function checkForm(form: Form) {
   if (!form.Pages.length || formProblem(form.Pages)) throw Error()
   for (const p of form.Pages) {
     add(p.ID)
+    if (p.Title.length > 160) throw Error()
     for (const q of p.Questions) {
       add(q.ID)
-      if (q.Kind === 'member' || !Object.hasOwn(kinds, q.Kind) || q.Field) throw Error()
+      if (typeof q.Kind !== 'string' || q.Label.length > 500 || (q.Options?.length ?? 0) > 100 ||
+        q.Options?.some(o => o.Label.length > 200) || choice(q.Kind) !== !!q.Options?.length ||
+        (q.When?.length ?? 0) > 20 || (q.Individual !== undefined && typeof q.Individual !== 'boolean') ||
+        (q.Required !== undefined && typeof q.Required !== 'boolean') || q.Kind === 'member' || !Object.hasOwn(kinds, q.Kind) || q.Field) throw Error()
       q.Options?.forEach(o => add(o.ID))
     }
   }
@@ -42,9 +46,9 @@ export function copyForm(source: Form): Form {
     return ids.get(id)!
   }
   return { ID: fresh(source.ID), Pages: source.Pages.map(p => ({
-    ...p, ID: fresh(p.ID), Questions: p.Questions.map(q => ({
-      ...q, ID: fresh(q.ID),
-      Options: q.Options?.map(o => ({ ...o, ID: fresh(o.ID) })),
+    Title: p.Title, ID: fresh(p.ID), Questions: p.Questions.map(q => ({
+      Label: q.Label, Kind: q.Kind, Required: q.Required, Individual: q.Individual, ID: fresh(q.ID),
+      Options: q.Options?.map(o => ({ Label: o.Label, ID: fresh(o.ID) })),
       When: q.When?.map(c => ({ Parent: fresh(c.Parent), Option: fresh(c.Option) })),
     })),
   })) }

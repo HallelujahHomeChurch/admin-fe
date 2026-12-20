@@ -1,3 +1,4 @@
+import { encodeTemplate, decodeTemplate, generalForm } from './StudioTransfer'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { Studio } from './Studio'
@@ -16,7 +17,7 @@ const setup = () => {
   const api = { manageRegistrationWindowFormStudio: call, query } as unknown as StudioApi
   return { call, query, api }
 }
-const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }))
+const click = async (name: string) => fireEvent.click((await screen.findByText(name)).closest('button')!)
 
 it('does not read or expose drafts without a compatible SDK and global authority', () => {
   const { api, call } = setup()
@@ -124,4 +125,33 @@ it('permits isolated draft edits but offers no publish path for a protected even
   expect(screen.queryByText('預覽發布影響')).toBeNull()
   expect(screen.queryByText('確認發布新版')).toBeNull()
   expect(call.mock.calls.map(([v]) => v.action)).toEqual(['query','save'])
+})
+
+it('exports a fresh question-only definition and validates imported types and conditional references', () => {
+  const original = structuredClone(draft)
+  Object.assign(original.Pages[0].Questions[0], { answers:['private-answer'] })
+  const data = encodeTemplate(original)
+  expect(data).not.toContain('private-answer')
+  expect(data).not.toContain(original.ID)
+  const imported = decodeTemplate(data)
+  expect(imported.ID).not.toBe(JSON.parse(data).form.ID)
+  const [q1,q2] = imported.Pages[0].Questions
+  expect(q2.When![0].Parent).toBe(q1.ID)
+  const broken = JSON.parse(data)
+  broken.form.Pages[0].Questions[0].Required = 'false'
+  expect(() => decodeTemplate(JSON.stringify(broken))).toThrow()
+  expect(() => decodeTemplate('{}')).toThrow()
+})
+
+it('copies regular activity questions while stripping member fields and refusing changed authority', async () => {
+  const { api, query } = setup()
+  const source = { ...event, annual:false }
+  const form = structuredClone(draft)
+  form.Pages[0].Questions.unshift({ ID:uuid(), Label:'姓名', Kind:'member', Field:'name', Individual:true })
+  const window = { ...source, draft:{ annual:false, form } }
+  query.mockResolvedValueOnce({ rows:[source], window })
+  const copied = await generalForm(api, source)
+  expect(copied.Pages[0].Questions.map(q => q.Kind)).toEqual(['single','short'])
+  query.mockResolvedValueOnce({ rows:[{ ...source, authorityId:uuid() }], window })
+  await expect(generalForm(api, source)).rejects.toThrow()
 })

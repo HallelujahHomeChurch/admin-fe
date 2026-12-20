@@ -9,7 +9,7 @@ export function ProgramForm({ pages, edit, problem, supplemental }: { supplement
   return <>
     {pages.map((p, index) => {
       const update = (patch: Partial<Page>) => edit(pages.map(row => row === p ? { ...row, ...patch } : row))
-      return <AdminSectionCard key={p.ID} title={'第 ' + (index + 1) + ' 頁'}>
+      return <AdminSectionCard id={supplemental ? "studio-page-" + p.ID : undefined} key={p.ID} title={'第 ' + (index + 1) + ' 頁'}>
         <label className="operations-field">頁面標題<input id={problem?.target === p ? 'program-form-problem' : undefined}
           aria-describedby={problem?.target === p ? description : undefined} value={p.Title} maxLength={160} onChange={e => update({ Title: e.target.value })} /></label>
         {problem?.target === p && <p className="error-notice" id={description}>{problem.message}</p>}
