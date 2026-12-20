@@ -565,6 +565,7 @@ it('shows family selection changes before approving a group without exposing ide
   await click('確認核准調整')
   await screen.findByText('已核准同房調整。')
   expect(screen.queryByRole('button',{name:'重新查詢'})).toBeNull()
+  await waitFor(()=>expect(stayDesk).toHaveBeenCalledTimes(2))
   await act(async()=>failRead(new Error('offline')))
   expect(await screen.findByText('無法讀取同房需求。')).toBeVisible()
   expect(screen.getByText('已核准同房調整。')).toBeVisible()
