@@ -11,8 +11,8 @@ export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable']
 export const filters = ['全部','待審','待補件','待核對','可訂票','住宿待定'] as const
 export type Filter = typeof filters[number]
 export function roomLabel(stay:Stay): string {
-  return ({office:'由辦公室安排',family:'與家人同住',friends:'自行安排'})[stay.choice] +
-    (stay.room?' · 已配房 '+stay.room:'') + (stay.groupId ? ' · '+stay.groupId.slice(0,8).toUpperCase() : stay.choice==='office'?'':' · 待定') +
+  return ({office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人'})[stay.choice] +
+    (stay.room?' · 已配房 '+stay.room:'') + (stay.groupId ? ' · 同房組 '+stay.groupId.slice(0,8).toUpperCase() : stay.choice==='office'?'':' · 待定') +
     (stay.pending?' · 同房調整待審，申請改為'+roomLabel(stay.pending):'')
 }
 export function validRoom(stay:Stay) {
