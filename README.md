@@ -248,6 +248,24 @@ This integration requires the published `@hallelujahhomechurch/ui/player` entry
 point before its consumer dependency can be finalized. Local packed builds are
 verification only and do not prove registry CI or deployed playback.
 
+## Membership and email reviews
+
+The membership directory reads 50 members per page. Name and email search
+applies to that directory alone. The independent queue shows up to 20 pending
+requests per page with the actions Operations allows for each request. A row
+without an identifiable applicant or church has no decision controls. Opening
+church details uses the same queue scoped to that member. Recheck an uncertain
+result before deciding again. Reloading only reads the latest records.
+
+These screens depend on the Operations member-directory and
+membership-request-queue GET routes and the published Operations client that
+excludes membership decisions from automatic replay after token refresh.
+
+Email corrections use the current batch of 20. The visible page refreshes every
+30 seconds and retains its position on return from a request. Approval is
+available only for a current, verified, eligible request. If the result is
+uncertain, check the original request. Returning to the list never resends it.
+
 ## Member feature grants
 
 Membership management and authorized church pages open the shared **Grant feature**
@@ -540,6 +558,14 @@ Taiwan time with an exclusive cutoff. Search the Account membership directory
 (with membership read or management permission), verify names and addresses,
 and explicitly select active members. Preview before applying any change,
 including a pause. Operations owns eligibility, version checks and intake.
+
+Within the same tab, switching apps can preserve unsent schedule edits for
+up to 15 minutes. Returning requires renewed authority and a matching source.
+Review the restored fields and preview again. Reloading, closing the tab or
+leaving the workspace can lose edits. Once a save starts, an interrupted
+response leaves only a reminder to check that event. Check the event ID and
+current schedule before dismissing the reminder. Never create a replacement
+based solely on a missing response.
 
 For annual events only, choose 提前報名名單 during setup. Once the event is
 activated, these members can register before the public opening. Their

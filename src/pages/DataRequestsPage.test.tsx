@@ -6,7 +6,7 @@ import { AdminCorrectionController } from '../features/email-correction/controll
 import { emailCorrectionMessages } from '../features/email-correction/messages'
 import { DataRequestsPage, type DataRequestsPageProps } from './DataRequestsPage'
 const request = { id: 'request-1', applicantName: 'Grace Chen', applicantId: 'person-1', currentEmail: 'old@example.test', newEmail: 'new@example.test', verifiedAt: '2026-10-16T09:30:00Z', expiresAt: '2026-10-23T08:30:00Z', approvedBy: 'Peace Lin', completedAt: '2026-10-16T10:00:00Z' }
-const props: DataRequestsPageProps = { locale: 'en', view: 'detail', request, requests: [request], onAction: () => {} }
+const props: DataRequestsPageProps = { locale: 'en', view: 'detail', enabled: true, canApprove: true, request, requests: [request], onAction: () => {} }
 describe('Admin email correction presentation', () => {
   it('uses table semantics and opens a separate detail without approving from the list', async () => {
     const action = vi.fn()
@@ -104,4 +104,20 @@ it('does not report a disabled service while loading or repeat an initial error'
   expect(screen.getAllByRole('alert')).toHaveLength(1)
   expect(screen.getAllByRole('button', {name: t.retry})).toHaveLength(1)
   expect(screen.queryByText(t.paused)).not.toBeInTheDocument()
+})
+
+it.each(['zh-Hant', 'zh-Hans', 'en'] as const)('localizes batch controls and read-only exceptions in %s', locale => {
+  const t = emailCorrectionMessages[locale]
+  const { rerender } = render(<DataRequestsPage {...props} locale={locale} view="list" hasMore error="switch" />)
+  expect(screen.getByRole('navigation', { name: t.batch })).toHaveTextContent(t.next)
+  expect(screen.getByRole('button', { name: t.previous })).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent(t.switchError)
+  rerender(<DataRequestsPage {...props} locale={locale} enabled={false} />)
+  expect(screen.getByText(t.paused)).toBeVisible()
+  expect(screen.queryByRole('button', { name: t.approve })).toBeNull()
+  rerender(<DataRequestsPage {...props} locale={locale} view="unknown" />)
+  expect(screen.getByRole('alert')).toHaveTextContent(t.unknown)
+  expect(screen.getByRole('button', { name: t.recheck })).toBeVisible()
+  expect(screen.getByRole('button', { name: t.backList })).toBeVisible()
+  expect(screen.queryByText(request.newEmail)).toBeNull()
 })

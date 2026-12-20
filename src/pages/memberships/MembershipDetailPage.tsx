@@ -1,8 +1,12 @@
+import { DecisionButtons, DecisionNotice } from './MembershipDecision'
+import { useMembershipReview } from './use-membership-review'
+import { useMembershipPage } from './use-membership-page'
+import { reviewLabels } from './membership-copy'
 import { AlertDialog, Button, DataTableFrame, Dialog, SearchableSelect, Select, SortableColumnHeader, StatusBadge } from '@hallelujahhomechurch/ui'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { ArrowLeft, ArrowRightLeft, Check, Pencil, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { listCopy } from '../../components/patterns/list-copy'
 import { useAuth } from '../../auth/auth-context'
@@ -55,7 +59,9 @@ export function MembershipDetailPage() {
 
 function MembershipDetail({ memberId }: { memberId: string }) {
   const [searchParams] = useSearchParams()
-  const backTo = adminReturnPath(searchParams.get('returnTo'), '/memberships')
+  const { origin, revision, outcome, reviewed } = useMembershipReview()
+  const navigate = useNavigate()
+  const backTo = adminReturnPath(searchParams.get('returnTo'), origin?.id === memberId ? origin.path : '/memberships')
   const { operationsAccess, operationsApi, profile } = useAuth()
   const { locale } = useLocale()
   const labels = copy[locale]
@@ -95,6 +101,9 @@ function MembershipDetail({ memberId }: { memberId: string }) {
   const administrator = hasPermission(profile, '*')
   const scoped = useMemo(() => operationsAccess.status === 'available' ? { responsibilities: operationsAccess.snapshot.responsibilities, grants: operationsAccess.snapshot.orgRoles } : { responsibilities: [], grants: [] }, [operationsAccess])
 
+  const readPending = useCallback((page: number, signal: AbortSignal) =>
+    operationsApi.listMembershipRequestQueue({memberId, page, limit: 1}, signal), [operationsApi, memberId])
+  const pending = useMembershipPage(readPending, 1, undefined, reviewed)
   const readSequence = useRef(0)
   const load = useCallback(async () => {
     const sequence = ++readSequence.current
@@ -129,9 +138,21 @@ function MembershipDetail({ memberId }: { memberId: string }) {
     }
   }, [globalRead, memberId, operationsApi, scoped])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    const reads = readSequence
+    void load()
+    return () => { ++reads.current }
+  }, [load, revision])
   const unitNames = useMemo(() => new Map(units.map((unit) => [unit.id, unit.name])), [units])
   const activeChurch = churchMemberships.find((item) => item.status === 'active' || item.status === 'pending')
+  const request = pending.items[0]
+  const matchedRequest = request && request.memberId === memberId && member?.id === memberId &&
+    (!activeChurch || (activeChurch.status === 'pending' && activeChurch.id === request.id &&
+      activeChurch.churchOrgUnitId === request.churchOrgUnitId && activeChurch.version === request.version))
+  const pendingFailure = pending.error || (request && !matchedRequest) || (activeChurch?.status === 'pending' && !request && !pending.loading)
+  const pendingNotice = pendingFailure && member && <div className="error-notice" role="alert">{reviewLabels[locale].queueError}
+    <Button size="sm" variant="outline" onPress={() => { pending.retry(); void load() }}>{labels.retry}</Button>
+  </div>
   const pendingTransfer = transfers.find((item) => item.status === 'pending_source_approval' || item.status === 'pending_target_approval')
   const shownAffiliations = visibleAffiliations(affiliations, units)
   const canManageUnit = (unitId: string) => globalManage || canManageRoster(scoped, unitId, units)
@@ -209,7 +230,14 @@ function MembershipDetail({ memberId }: { memberId: string }) {
   const displayName = member?.account?.displayName || member?.account?.email || '…'
   const email = member?.account?.displayName ? member.account.email : undefined
   return <section className="page-stack user-settings-page member-detail-page">
-    <header className="editor-page-header user-settings-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to={backTo}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.back}</span></Link><div className="editor-title-group"><h1>{displayName}{email ? <span className="member-title-email"> ({email})</span> : null}</h1></div>{member && (globalRead || activeChurch || transfers.length) ? <Button aria-label={labels.church} className="member-church-edit" size="sm" variant="outline" onPress={() => setChurchDialogOpen(true)}><Pencil size={16} aria-hidden="true" /></Button> : null}</header>
+    <header className="editor-page-header user-settings-header"><Link aria-label={labels.back} className="hhc-button hhc-button--ghost hhc-button--md mobile-icon-action" to={backTo}
+      onClick={event => {
+        if (origin?.id === memberId && backTo === origin.path && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault()
+          void navigate(-1)
+        }
+      }}><ArrowLeft size={17} aria-hidden="true" /><span className="mobile-action-label">{labels.back}</span></Link><div className="editor-title-group"><h1>{displayName}{email ? <span className="member-title-email"> ({email})</span> : null}</h1></div>{member && (globalRead || activeChurch || matchedRequest || transfers.length) ? <Button aria-label={labels.church} className="member-church-edit" size="sm" variant="outline" onPress={() => setChurchDialogOpen(true)}><Pencil size={16} aria-hidden="true" /></Button> : null}</header>
+    {!churchDialogOpen && <><DecisionNotice memberId={memberId} />{pendingNotice}</>}
     {result ? <p className="notice" role="status">{result}</p> : null}
     {error ? <div className="error-notice" role="alert"><span>{labels.loadError}</span><Button size="sm" variant="outline" onPress={() => { setLoading(true); void load() }}>{labels.retry}</Button></div> : null}
     {mutationError ? <p className="error-notice" role="alert">{mutationError}</p> : null}
@@ -219,8 +247,15 @@ function MembershipDetail({ memberId }: { memberId: string }) {
       <section className="user-settings-section"><header><div><h2>{labels.affiliations}</h2></div></header>{availableUnits.length ? <form className="member-inline-form member-inline-form--affiliation" onSubmit={submitAffiliation}><SearchableSelect label={labels.unit} placeholder={labels.unit} selectedKey={affiliationUnitId || null} selectedLabel={unitNames.get(affiliationUnitId)} inputValue={affiliationQuery} onInputChange={setAffiliationQuery} emptyText="—" loadingText="…" items={availableUnits.filter((unit) => unit.name.toLocaleLowerCase(locale).includes(affiliationQuery.toLocaleLowerCase(locale))).map((unit) => ({ id: unit.id, label: unit.name }))} onSelectionChange={setAffiliationUnitId} /><Button isDisabled={!affiliationUnitId || affiliationSubmitting} isPending={affiliationSubmitting} type="submit">{labels.addAffiliation}</Button></form> : null}<DataTableFrame><table className="data-table"><thead><tr><SortableColumnHeader direction={affiliationSort?.direction} onSort={() => setAffiliationSort((current) => nextSort(current, 'unit'))}>{labels.unit}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>{sortedAffiliations.map((item) => <tr key={item.id}><td><strong>{unitNames.get(item.orgUnitId) ?? item.orgUnitId}</strong></td><td className="data-table-actions">{canManageUnit(item.orgUnitId) ? <Button aria-label={`${labels.remove} ${unitNames.get(item.orgUnitId) ?? item.orgUnitId}`} className="table-icon-action table-icon-action--danger" size="sm" variant="ghost" isDisabled={removing} onPress={() => void removeAffiliation(item)}><Trash2 size={16} aria-hidden="true" /></Button> : null}</td></tr>)}{!shownAffiliations.length ? <tr><td className="empty-table-cell" colSpan={2}>{labels.noAffiliations}</td></tr> : null}</tbody></table></DataTableFrame></section>
       <section className="user-settings-section user-settings-section--wide"><header><div><h2>{extraRoleLabels[locale]}</h2></div></header>{responsibilityUnits.length ? <form className="member-inline-form" onSubmit={(event) => { event.preventDefault(); if (roleUnitId && roleOptions.includes(role)) void mutate(() => operationsApi.createOrgRoleAssignment({ memberId, orgUnitId: roleUnitId, role }, crypto.randomUUID()), () => { setRoleUnitId(''); setRole('meeting_manager') }) }}><Select label={labels.unit} placeholder={labels.unit} items={responsibilityUnits.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={roleUnitId} onSelectionChange={(key) => { const id = String(key); setRoleUnitId(id); setRole(rolesForUnit(units.find((unit) => unit.id === id)?.kind).find((value) => canAssignRole(id, value)) ?? 'meeting_manager') }} /><Select label={labels.responsibility} items={roleOptions.map((value) => ({ id: value, label: roleNames[value] }))} selectedKey={role} onSelectionChange={(key) => setRole(key as OrgRoleAssignmentInput['role'])} /><Button isDisabled={!roleUnitId || !roleOptions.includes(role)} type="submit">{labels.addAffiliation}</Button></form> : null}<DataTableFrame><table className="data-table"><thead><tr><SortableColumnHeader direction={roleSort?.key === 'responsibility' ? roleSort.direction : undefined} onSort={() => setRoleSort((current) => nextSort(current, 'responsibility'))}>{labels.responsibility}</SortableColumnHeader><SortableColumnHeader direction={roleSort?.key === 'unit' ? roleSort.direction : undefined} onSort={() => setRoleSort((current) => nextSort(current, 'unit'))}>{labels.unit}</SortableColumnHeader><SortableColumnHeader direction={roleSort?.key === 'status' ? roleSort.direction : undefined} onSort={() => setRoleSort((current) => nextSort(current, 'status'))}>{labels.status}</SortableColumnHeader><th className="data-table-actions" data-sort-excluded="action"><span className="sr-only">{labels.actions}</span></th></tr></thead><tbody>{sortedAssignments.map((item) => <tr key={item.id}><td><strong>{roleNames[item.role]}</strong></td><td>{unitNames.get(item.orgUnitId) ?? item.orgUnitId}</td><td><StatusBadge tone={item.status === 'active' ? 'success' : 'neutral'}>{item.status === 'active' ? labels.active : labels.revoke}</StatusBadge></td><td className="data-table-actions">{canAssignRole(item.orgUnitId, item.role) && item.status === 'active' ? <AlertDialog trigger={<Button size="sm" variant="danger"><Trash2 size={15} aria-hidden="true" />{labels.revoke}</Button>} title={labels.revoke} description={roleNames[item.role]} confirmLabel={labels.revoke} cancelLabel={labels.cancel} confirmVariant="danger" onConfirm={() => mutate(() => operationsApi.revokeOrgRoleAssignment(item.id, item.version))} /> : null}</td></tr>)}{!extraAssignments.length ? <tr><td className="empty-table-cell" colSpan={4}>{labels.noResponsibilities}</td></tr> : null}</tbody></table></DataTableFrame></section>
     </div> : null}
-    <Dialog isOpen={churchDialogOpen} onOpenChange={open => { if (open) setChurchDialogOpen(true); else if (!transferSubmitting) closeChurchDialog() }} title={labels.church} closeLabel={labels.cancel}><div className="member-church-dialog">
-      <div className="member-status-list"><div><strong>{activeChurch ? unitNames.get(activeChurch.churchOrgUnitId) ?? activeChurch.churchOrgUnitId : '—'}</strong>{activeChurch ? <StatusBadge tone={activeChurch.status === 'active' ? 'success' : 'warning'}>{labels[activeChurch.status]}</StatusBadge> : null}{activeChurch && canManageChurch(activeChurch.churchOrgUnitId) && activeChurch.status === 'pending' ? <Button size="sm" onPress={() => void mutate(() => operationsApi.transitionChurchMembership(activeChurch.id, activeChurch.version, 'approve'))}>{labels.approve}</Button> : null}</div></div>
+    <Dialog isOpen={churchDialogOpen} onOpenChange={open => { if (open) setChurchDialogOpen(true); else if (!transferSubmitting && outcome?.state !== 'busy') closeChurchDialog() }} title={labels.church} closeLabel={labels.cancel}><div className="member-church-dialog">
+      <DecisionNotice memberId={memberId} />
+      {pendingNotice}
+      <div className="member-status-list"><div>
+        <strong>{matchedRequest ? request.churchName || '—' : activeChurch ? unitNames.get(activeChurch.churchOrgUnitId) ?? '—' : '—'}</strong>
+        {matchedRequest || activeChurch?.status === 'pending' ? <StatusBadge tone="warning">{labels.pending}</StatusBadge>
+          : activeChurch && <StatusBadge tone="success">{labels[activeChurch.status]}</StatusBadge>}
+        {matchedRequest && <DecisionButtons row={request} approveOnly />}
+      </div></div>
       {pendingTransfer ? <div className="member-transfer-pending"><h3>{labels.transfer}</h3><p>{unitNames.get(pendingTransfer.sourceChurchOrgUnitId) ?? pendingTransfer.sourceChurchOrgUnitId} → {unitNames.get(pendingTransfer.targetChurchOrgUnitId) ?? pendingTransfer.targetChurchOrgUnitId}</p><StatusBadge tone="warning">{labels[pendingTransfer.status]}</StatusBadge><div className="table-row-actions">{transferAction(pendingTransfer) ? <Button size="sm" onPress={() => void mutate(() => operationsApi.transitionMembershipTransfer(pendingTransfer.id, pendingTransfer.version, transferAction(pendingTransfer)!))}><Check size={15} aria-hidden="true" />{labels.approve}</Button> : null}{canManageChurch(pendingTransfer.sourceChurchOrgUnitId) || canManageChurch(pendingTransfer.targetChurchOrgUnitId) ? <><AlertDialog trigger={<Button size="sm" variant="danger"><X size={15} aria-hidden="true" />{labels.rejected}</Button>} title={labels.rejected} description={member?.account?.email ?? memberId} confirmLabel={labels.rejected} cancelLabel={labels.cancel} confirmVariant="danger" onConfirm={() => mutate(() => operationsApi.transitionMembershipTransfer(pendingTransfer.id, pendingTransfer.version, 'reject'))} /><Button size="sm" variant="outline" onPress={() => void mutate(() => operationsApi.transitionMembershipTransfer(pendingTransfer.id, pendingTransfer.version, 'cancel'))}>{labels.cancel}</Button></> : null}</div></div> : globalManage && activeChurch?.status === 'active' && targetChurches.length ? <form className="member-transfer-form" onSubmit={(event) => void createTransfer(event)}><h3>{labels.transfer}</h3><Select label={labels.targetChurch} items={targetChurches.map((unit) => ({ id: unit.id, label: unit.name }))} selectedKey={targetChurchId} onSelectionChange={(key) => setTargetChurchId(String(key))} /><Button isDisabled={!targetChurchId || transferSubmitting} type="submit"><ArrowRightLeft size={16} aria-hidden="true" />{labels.startTransfer}</Button></form> : null}
     </div></Dialog>
     <Dialog isOpen={Boolean(finalBinding)} onOpenChange={(open) => { if (!open && !removing) setFinalBinding(null) }} title={labels.remove} closeLabel={labels.cancel}><div className="organization-delete-dialog"><strong>{displayName} · {unitNames.get(finalBinding?.orgUnitId ?? '')}</strong><p>{labels.endMembership.replace('{church}', unitNames.get(activeChurch?.churchOrgUnitId ?? churchFor(finalBinding?.orgUnitId ?? '', units)) ?? labels.church)}</p>{finalBindingError ? <p className="error-notice" role="alert">{labels.removeError}</p> : null}<div className="modal-actions"><Button variant="outline" isDisabled={removing} onPress={() => setFinalBinding(null)}>{labels.cancel}</Button><Button variant="danger" isDisabled={removing || finalBindingError} onPress={() => finalBinding && void removeAffiliation(finalBinding, true)}>{listCopy[locale].end}</Button></div></div></Dialog>

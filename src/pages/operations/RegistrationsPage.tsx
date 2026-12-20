@@ -1,7 +1,7 @@
 import { registrationFailureStatus } from './registration-receipts'
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
@@ -12,6 +12,8 @@ import { TravelDesk } from './TravelDesk'
 import type { HandoffAttempts } from './HandoffDesk'
 import { ReportDesk } from './ReportDesk'
 import { SurfaceDesk } from './SurfaceDesk'
+import { WindowMemory } from './window-draft'
+import { denied, directoryMessage } from './window-names'
 import { RegistrationWindows, type WindowRoute } from './RegistrationWindows'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
@@ -19,7 +21,7 @@ import { RegistrationFamily } from './RegistrationFamily'
 import { RegistrationFees } from './RegistrationFees'
 import { paymentSource, registrationGrants } from './registration-finance'
 import { readPass } from '../../features/registration/readPass'
-import { hasCapability, routeCapabilities } from '../../lib/access-control'
+import { hasCapability, hasPermission, routeCapabilities } from '../../lib/access-control'
 import type { OperationsApi } from '../../lib/operations-api'
 import { eventTitle, taipei } from './registration-time'
 import { PartyReview } from './CancellationReview'
@@ -40,6 +42,9 @@ type Events = Awaited<ReturnType<Client['queryRegistrationEvents']>>
 type Tab = '同行與室友' | '申請審核' | '公開資訊' | '交通審核' | '報表與統計' | '表單與年度複製' | '分房與分組' | '取消待審' | '報名名冊' | '現場報到' | '活動設定'
 const permission = routeCapabilities['/operations/registrations']
 const pageSize = 10
+function mayReadDirectory(profile: Awaited<ReturnType<Session['refresh']>>) {
+  return hasPermission(profile, 'memberships:read') || hasPermission(profile, 'memberships:manage')
+}
 
 export function RegistrationsPage() {
   const { operationsApi, profile, status, authorizationStatus, refreshProfile } = useAuth()
@@ -52,8 +57,29 @@ export function RegistrationsPage() {
 
 type Session = { id: string; client: Client; refresh: ReturnType<typeof useAuth>['refreshProfile'] }
 
+// The transport gets the cancellation signal. Also settle the local wait when
+// a session refresh or an upstream dependency does not observe cancellation.
+async function readWithDeadline<T>(read: (signal: AbortSignal) => Promise<T>, owner: AbortSignal): Promise<T> {
+  owner.throwIfAborted()
+  const timeout = new AbortController()
+  const signal = AbortSignal.any([owner, timeout.signal])
+  const timer = setTimeout(() => timeout.abort(new DOMException('Read timed out', 'TimeoutError')), 10000)
+  let cancel!: () => void
+  const aborted = new Promise<never>((_, reject) => {
+    cancel = () => reject(signal.reason)
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+  try {
+    return await Promise.race([read(signal), aborted])
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    clearTimeout(timer)
+  }
+}
+
 function RegistrationSession(props: Session) {
   // Navigation and draft state are scoped to the current identity and grants.
+  const [memory] = useState(() => new WindowMemory())
   const route = useRef<WindowRoute>(undefined)
   const retries = useState<Record<string, string>>({})
   const editor = useRef<EditorDraft | undefined>(undefined)
@@ -65,12 +91,14 @@ function RegistrationSession(props: Session) {
     // A single restoration can dispatch both visibilitychange and pageshow.
     let suspended = document.hidden
     function suspend() {
+      memory.suspend()
       suspended = true
       setHidden(true)
     }
     function resume() {
       if (document.hidden) return suspend()
       if (!suspended) return
+      memory.checkExpiry()
       suspended = false
       setHidden(false)
       setRevision(value => value + 1)
@@ -79,18 +107,21 @@ function RegistrationSession(props: Session) {
     window.addEventListener('pageshow', resume)
     document.addEventListener('visibilitychange', resume)
     return () => {
+      memory.clearDraft()
+      memory.pending.clear()
       window.removeEventListener('pagehide', suspend)
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', resume)
     }
-  }, [])
+  }, [memory])
   if (hidden) return null
-  return <Workspace {...props} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
+  return <Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
     reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} />
 }
 
-function Workspace({ route, initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
+function Workspace({ memory, route, initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
+  memory: WindowMemory
   route: RefObject<WindowRoute>
   initialVisit: boolean
   retries: HandoffAttempts
@@ -103,6 +134,7 @@ function Workspace({ route, initialVisit, id, client, refresh, page, go, reload,
 }) {
   const { api, operationsApi,profile } = useAuth()
   const windows = 'windows' in operationsApi && operationsApi.windows
+  const [directoryAllowed, setDirectoryAllowed] = useState(false)
   const [assigned, setAssigned] = useState(false)
   const [scheduling, schedule] = useState(false)
   const direct = !!windows && !draft
@@ -114,6 +146,24 @@ function Workspace({ route, initialVisit, id, client, refresh, page, go, reload,
   const [discarded, markDiscarded] = useState(false)
   const [creating, setCreating] = useState(!!draft)
   const [session] = useState(() => crypto.randomUUID())
+  const loadImports = useCallback((signal: AbortSignal) =>
+    readWithDeadline(read => client.queryRegistrationEvents({ page, pageSize }, read), signal), [client, page])
+  const verify = useCallback(async (signal: AbortSignal, needsDirectory = false) => {
+    const current = await readWithDeadline(refresh, signal)
+    signal.throwIfAborted()
+    if (current.id !== id || !current.permissions?.includes(permission)) {
+      memory.clearDraft()
+      memory.pending.clear()
+      setError('身分或權限已變更，請重新確認報名管理權限。')
+      return false
+    }
+    if (needsDirectory && !mayReadDirectory(current)) {
+      memory.clearDraft()
+      setError(directoryMessage)
+      return false
+    }
+    return true
+  }, [refresh, id, memory])
   const invalidate = useCallback((reason: unknown) => {
     const status = registrationFailureStatus(reason)
     if (status === 401 || status === 403) setError('身分或權限已變更，請重新確認報名管理權限。')
@@ -122,12 +172,16 @@ function Workspace({ route, initialVisit, id, client, refresh, page, go, reload,
     else return false
     return true
   }, [])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     async function load() {
-      const current = await refresh()
+      const current = await readWithDeadline(refresh, signal)
       if (signal.aborted) return
+      if (current.id !== id || !current.permissions?.includes(permission)) {
+        memory.clearDraft()
+        memory.pending.clear()
+      }
       if (current.id !== id || !hasCapability(current, permission)) {
         editor.current = undefined
         setError('身分或權限已變更，請重新登入。')
@@ -146,7 +200,8 @@ function Workspace({ route, initialVisit, id, client, refresh, page, go, reload,
         return
       }
       setGrants(grants)
-      if (direct && current.roles?.includes('admin') && route.current !== 'overview') {
+      setDirectoryAllowed(mayReadDirectory(current))
+      if (direct && route.current !== 'overview' && (current.roles?.includes('admin') || memory.pending.size || memory.draft)) {
         schedule(true)
         return
       }
@@ -165,25 +220,28 @@ function Workspace({ route, initialVisit, id, client, refresh, page, go, reload,
           markDiscarded(true)
         }
       }
-      if (!result.rows.length && page > 1) go(1)
+      if (!result.rows.length && page > 1 && !memory.draft) go(1)
       else {
         setData(result)
         if (direct && route.current && route.current !== 'overview') schedule(true)
       }
     }
     load().catch(reason => {
-      if (!signal.aborted) editor.current = undefined
+      if (!signal.aborted) {
+        editor.current = undefined
+        if (denied(reason)) { memory.clearDraft(); memory.pending.clear() }
+      }
       if (!signal.aborted && !invalidate(reason)) setError('無法確認身分或取得活動，請稍後再試。')
     })
     return () => controller.abort()
-  }, [client, refresh, page, id, go, editor, invalidate, direct, route])
+  }, [client, refresh, page, id, go, editor, invalidate, direct, route, memory])
 
   if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
   if (assigned) return windows
     ? <RegistrationWindows route={route} assigned openRoster={initialVisit} grants={grants} api={windows} client={client} events={[]} back={reload} />
     : <p role="alert">此環境未啟用單場工作台。</p>
-  if (windows && scheduling && profile?.permissions?.includes(permission)) return <RegistrationWindows route={route}
-    grants={grants} api={windows} client={client} events={data?.rows??[]} back={() => { route.current = 'overview'; reload() }} />
+  if (windows && scheduling && profile?.permissions?.includes(permission)) return <RegistrationWindows route={route} memory={memory} directory={api} directoryAllowed={directoryAllowed} verify={verify}
+    grants={grants} api={windows} client={client} events={data?.rows??[]} loadImports={data ? undefined : loadImports} back={() => { route.current = 'overview'; reload() }} />
   if (!data) return <p role="status">正在核對權限與活動…</p>
 
   async function guarded<T>(request: Promise<T>, signal: AbortSignal) {

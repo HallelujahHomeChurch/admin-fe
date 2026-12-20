@@ -1,12 +1,13 @@
 import { Button, Field, PaginationBar } from '@hallelujahhomechurch/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminSectionCard } from '../../components/patterns'
-import { label } from './window-names'
+import { denied, label } from './window-names'
 import type { MembershipDirectoryUser as User, MembershipDirectoryUserList } from '../../lib/api'
 
 type Names = Record<string, string>
-export function WindowPeople({ title, description, ids, names, change }: {
+export function WindowPeople({ title, description, ids, names, change, revoke }: {
+  revoke: () => void
   title: string; description: string; ids: string[]; names: Names
   change?: (ids: string[], user?: User) => void
 }) {
@@ -15,6 +16,7 @@ export function WindowPeople({ title, description, ids, names, change }: {
   const [page, go] = useState(1)
   const [result, setResult] = useState<MembershipDirectoryUserList>()
   const [failed, fail] = useState(false)
+  const onDenied = useEffectEvent(revoke)
   const term = search.trim()
   const editing = !!change
   useEffect(() => {
@@ -23,14 +25,18 @@ export function WindowPeople({ title, description, ids, names, change }: {
     const timer = window.setTimeout(() => {
       api.listMembershipDirectoryUsers({ page, perPage: 10, search: term, signal: c.signal })
         .then(data => { if (!c.signal.aborted) setResult(data) })
-        .catch(() => { if (!c.signal.aborted) fail(true) })
+        .catch(reason => {
+          if (c.signal.aborted) return
+          if (denied(reason)) onDenied()
+          else fail(true)
+        })
     }, 250)
     return () => { c.abort(); clearTimeout(timer) }
   }, [api, term, page, editing])
   function clear() { setResult(undefined); fail(false) }
   return <AdminSectionCard title={title + '（' + ids.length + '）'} description={description}>
     {ids.map(id => <div className="toolbar-actions" key={id}>
-      <span>{names[id] ?? '尚未核對帳號 · ' + id.slice(0, 8)}</span>
+      <span>{names[id] ?? '無法辨識帳號，請移除後重新選擇。'}</span>
       {change && <Button variant="ghost" onPress={() => change(ids.filter(item => item !== id))}>移除</Button>}
     </div>)}
     {change && <>
@@ -42,7 +48,7 @@ export function WindowPeople({ title, description, ids, names, change }: {
       {result?.total === 0 && <p role="status">找不到符合的帳號。</p>}
       {result?.users.map(user => <div className="toolbar-actions" key={user.id}>
         <span>{label(user)}</span>
-        <Button isDisabled={ids.length >= 100 || ids.includes(user.id)} aria-label={'加入' + title + ' ' + user.email}
+        <Button isDisabled={ids.length >= 100 || ids.includes(user.id) || !user.email?.trim()} aria-label={'加入' + title + ' ' + user.email}
           onPress={() => { change([...ids, user.id], user); clear(); go(1); setSearch('') }}>
           {ids.includes(user.id) ? '已加入' : '加入'}
         </Button>
