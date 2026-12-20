@@ -629,6 +629,11 @@ page number is retained for recovery after a rate limit. The server must bind
 sensitive operations to an approved event and version. Until then, the office
 tables are unavailable. The Admin host routes require their own Gateway release.
 
+Open a participant’s details in the protected annual roster to see their
+emergency contact name and phone when supplied. These values are excluded
+from search, ticket lists and downloads. An older roster response may omit
+them.
+
 While a protected table, basic review, room list or manager directory
 is visible, the console rechecks the event summary every five seconds. Cached
 rows, answers and special needs require a fresh check before expansion.
@@ -648,6 +653,13 @@ holds the less frequent controls. 更多 groups supplemental lists, authorized
 export and hiding the roster. Sessions retain the original authority checks.
 Ordinary events keep their basic review and pagination.
 
+For the bound annual desk, 報名資料修改截止 previews a single Taiwan
+time for passport supplements and room changes. Only a global administrator
+with the live canSetEditDeadline capability may confirm. The agent command
+must return both matching times. Never fall back to sequential writes.
+Pre-existing differences remain visible until explicitly saved. Room locks,
+individual extensions, ticket restrictions and new intake remain independent.
+
 The alignment page initially loads counts only. To review a previously
 approved group, the same global administrator enters the Taiwan timestamp of
 the original query and compares its verified breakdown before confirming.
@@ -655,3 +667,9 @@ Staff checks run sequentially, with independent inspection and decision
 proofs, up to ten people per run. Keep this tab visible. Expiry, loss of
 visibility or any failed response stops the queue. Recheck the totals after
 every run. No automatic retries, passport display, export or booking.
+
+### Registration workspace
+The annual desk groups tasks by current review, missing passport information,
+follow-up and pending changes. Counts may overlap and are independent of search.
+Header export remains mounted only with a readable roster and uses the existing
+full-event confirmation. Settings retain the separate pause confirmation.

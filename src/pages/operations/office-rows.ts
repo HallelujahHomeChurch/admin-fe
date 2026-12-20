@@ -9,15 +9,16 @@ export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable']
   flightRequests?:Record<string,string>
   batchId?:string
   stays?:Record<string,Stay & {entryId:string}>
+  emergencyContacts?:Record<string,{name:string;phone:string}>
   needs?:Record<string,string>
   deliveryChanged?:string[]
 }
 export const filters = ['全部','待審','待補件','待核對','可訂票','住宿待定'] as const
 export type Filter = typeof filters[number]
-export function roomLabel(stay:Stay): string {
-  return ({office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人'})[stay.choice] +
-    (stay.room?' · 已配房 '+stay.room:'') + (stay.groupId ? ' · 同房組 '+stay.groupId.slice(0,8).toUpperCase() : stay.choice==='office'?'':' · 待定') +
-    (stay.pending?' · 同房調整待審，申請改為'+roomLabel(stay.pending):'')
+export function roomLabel(stay:Stay, tr: (source: string) => string = text => text): string {
+  return tr(({office:'由辦公室安排',family:'與家人同住',friends:'自行找同住人'})[stay.choice]) +
+    (stay.room?' '+tr('· 已配房')+' '+stay.room:'') + (stay.groupId ? ' '+tr('· 同房組')+' '+stay.groupId.slice(0,8).toUpperCase() : stay.choice==='office'?'':' '+tr('· 待定')) +
+    (stay.pending?' '+tr('· 同房調整待審，申請改為')+roomLabel(stay.pending,tr):'')
 }
 export function validRoom(stay:Stay) {
   return (stay.room===undefined || typeof stay.room==='string') && ['office','family','friends'].includes(stay.choice) &&
@@ -26,6 +27,11 @@ export function validRoom(stay:Stay) {
 export function validExtras(table:OfficeTable) {
   const codes=new Set(table.rows.map(row=>row[0]))
   if (table.view!=='roster' && (table.stays || table.needs || table.flightRequests)) return false
+  const contacts = table.emergencyContacts
+  if (contacts !== undefined && (table.view !== 'roster' || !contacts || typeof contacts !== 'object' ||
+    Array.isArray(contacts) || !Object.entries(contacts).every(([code, contact]) =>
+      codes.has(code) && typeof contact?.name === 'string' && contact.name.trim() &&
+      typeof contact.phone === 'string' && contact.phone.trim()))) return false
   if (table.targets && table.view!=='missing') return false
   if(table.stayCases&&(table.view!=='roster'||!Object.entries(table.stayCases).every(([code,n])=>
     codes.has(code)&&table.stays?.[code]?.pending&&Number.isSafeInteger(n)&&n>0)))return false

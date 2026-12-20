@@ -3,6 +3,7 @@ import { type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 export interface AdminPageHeaderProps {
+  beforeTitle?: ReactNode
   title: string
   eyebrow?: string
   description?: string
@@ -24,6 +25,7 @@ export interface AdminPageHeaderProps {
  * and right-aligned action controls.
  */
 export function AdminPageHeader({
+  beforeTitle,
   title,
   eyebrow,
   description,
@@ -35,7 +37,7 @@ export function AdminPageHeader({
   titleHidden = false,
   className = '',
 }: AdminPageHeaderProps) {
-  if (titleHidden && !actions && !badges && !backLink && !description && !eyebrow && !countLabel) {
+  if (titleHidden && !beforeTitle && !actions && !badges && !backLink && !description && !eyebrow && !countLabel) {
     return <h1 className="sr-only">{title}</h1>
   }
 
@@ -52,6 +54,7 @@ export function AdminPageHeader({
         ) : null}
         {eyebrow ? <p className="admin-page-header__eyebrow">{eyebrow}</p> : null}
         <div className="admin-page-header__title-row">
+          {beforeTitle}
           <h1 className={titleHidden ? 'sr-only' : 'admin-page-header__title'}>{title}</h1>
           {countLabel ? <span className="admin-page-header__count">{countLabel}</span> : null}
           {badges}

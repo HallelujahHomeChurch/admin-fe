@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { Button } from '@hallelujahhomechurch/ui'
 import {
   BusFront,
@@ -50,6 +51,8 @@ const count = (n: unknown) =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
 
 export function RegistrationOverview(props: Props) {
+  const tr = useStaffCopy()
+
   if (
     !props.allowed.some((right) =>
       [
@@ -64,7 +67,7 @@ export function RegistrationOverview(props: Props) {
     !eventId.test(props.event) ||
     !props.contextVersion
   )
-    return <p role="alert">無法查看這個活動。</p>
+    return <p role="alert">{tr("無法查看這個活動。")}</p>
   return (
     <Overview
       {...props}
@@ -73,6 +76,8 @@ export function RegistrationOverview(props: Props) {
   )
 }
 function Overview({ event, contextVersion, allowed, title, read }: Props) {
+  const tr = useStaffCopy()
+
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -117,12 +122,12 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
           <AdminStatLinkCard
             to={root + '/review?status=overdue'}
             icon={<Clock3 />}
-            label="逾期審核"
-            description={'涉及 ' + review.people + ' 人'}
-            count={review.requests + ' 件'}
+            label={tr("逾期審核")}
+            description={tr("涉及") + ' ' + review.people + ' ' + tr("人")}
+            count={tr('{0} 件', review.requests)}
           />
         ) : (
-          <p>暫時無法取得審核件數。</p>
+          <p>{tr("暫時無法取得審核件數。")}</p>
         ))}
       {has('people') &&
         has('finance') &&
@@ -130,12 +135,12 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
           <AdminStatLinkCard
             to={root + '/people?status=outstanding'}
             icon={<Wallet />}
-            label="未繳清"
+            label={tr("未繳清")}
             description={'NT$ ' + bill.balance.toLocaleString('zh-TW')}
-            count={bill.people + ' 人'}
+            count={tr('{0} 人', bill.people)}
           />
         ) : (
-          <p>暫時無法取得未收金額。</p>
+          <p>{tr("暫時無法取得未收金額。")}</p>
         ))}
       {has('people') &&
         has('documents') &&
@@ -143,16 +148,16 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
           <AdminStatLinkCard
             to={root + '/people?status=passport_pending'}
             icon={<FileCheck2 />}
-            label="待補件"
-            count={snapshot.documents + ' 人'}
+            label={tr("待補件")}
+            count={tr('{0} 人', snapshot.documents)}
             tone="teal"
           />
         ) : (
-          <p>暫時無法取得補件人數。</p>
+          <p>{tr("暫時無法取得補件人數。")}</p>
         ))}
       {has('shuttle') &&
         (['outbound', 'inbound'] as const).map((direction) => {
-          const label = direction === 'outbound' ? '去程待分車' : '回程待分車'
+          const label = tr(direction === 'outbound' ? '去程待分車' : '回程待分車')
           return count(snapshot[direction]) ? (
             <AdminStatLinkCard
               key={direction}
@@ -162,48 +167,48 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
               icon={<BusFront />}
               label={label}
               tone="teal"
-              count={snapshot[direction] + ' 人'}
+              count={tr('{0} 人', snapshot[direction])}
             />
           ) : (
-            <p key={direction}>{label}人數暫時無法取得。</p>
+            <p key={direction}>{tr("{0}人數暫時無法取得。", label)}</p>
           )
         })}
     </>
   )
   return (
     <section className="registration-overview page-stack">
-      <AdminPageHeader title={title} eyebrow="活動總覽" />
-      <nav aria-label="活動工作區">
+      <AdminPageHeader title={title} eyebrow={tr("活動總覽")} />
+      <nav aria-label={tr("活動工作區")}>
         <Link aria-current="page" to={root}>
-          總覽
+          {tr("總覽")}
         </Link>
-        {has('people') && <Link to={root + '/people'}>名冊</Link>}
-        {has('settings') && <Link to={root + '/settings'}>設定</Link>}
+        {has('people') && <Link to={root + '/people'}>{tr("名冊")}</Link>}
+        {has('settings') && <Link to={root + '/settings'}>{tr("設定")}</Link>}
       </nav>
       {!needsSnapshot ? null : failed ? (
         <div role="alert">
-          無法取得最新待辦。
+          {tr("無法取得最新待辦。")}
           <Button
             onPress={() => {
               setFailed(false)
               setRetry((v) => v + 1)
             }}
           >
-            重新載入
+            {tr("重新載入")}
           </Button>
         </div>
       ) : !snapshot ? (
-        <p role="status">正在讀取待辦…</p>
+        <p role="status">{tr("正在讀取待辦…")}</p>
       ) : (
         showTasks && (
           <AdminSectionCard
-            title="待辦"
+            title={tr("待辦")}
             description={
-              '更新於 ' +
-              new Date(snapshot.asOf).toLocaleString('zh-TW', {
+              tr("更新於") + ' ' +
+              new Date(snapshot.asOf).toLocaleString(tr.locale, {
                 timeZone: 'Asia/Taipei',
               }) +
-              '（台灣時間）'
+              tr("（台灣時間）")
             }
           >
             <div className="registration-tasks">{tasks}</div>
@@ -213,8 +218,8 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
       {has('checkIn') && (
         <AdminStatLinkCard
           to={root + '/scan'}
-          label="現場報到"
-          description="掃描報到碼或查找姓名"
+          label={tr("現場報到")}
+          description={tr("掃描報到碼或查找姓名")}
           icon={<ClipboardCheck />}
           tone="neutral"
         />
@@ -222,11 +227,11 @@ function Overview({ event, contextVersion, allowed, title, read }: Props) {
 
       {has('summary') && snapshot && (
         <details>
-          <summary>報名統計</summary>
+          <summary>{tr("報名統計")}</summary>
           <p>
             {count(snapshot.confirmed)
-              ? '已確認 ' + snapshot.confirmed + ' 人'
-              : '暫時無法取得確認人數。'}
+              ? tr("已確認") + ' ' + snapshot.confirmed + ' ' + tr("人")
+              : tr("暫時無法取得確認人數。")}
           </p>
         </details>
       )}

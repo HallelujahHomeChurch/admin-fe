@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import {
@@ -44,8 +45,10 @@ type Props = {
 }
 
 export function RegistrationTemplate(props: Props) {
+  const tr = useStaffCopy()
+
   if (!props.allowed || !props.contextVersion)
-    return <p role="alert">沒有建立活動草稿的權限。</p>
+    return <p role="alert">{tr("沒有建立活動草稿的權限。")}</p>
   return <Editor key={props.contextVersion} {...props} />
 }
 
@@ -76,6 +79,8 @@ function sourceKey(s: Origin) {
 }
 
 function Editor({ sources, contextVersion, create }: Props) {
+  const tr = useStaffCopy()
+
   const [selected, select] = useState(() =>
     sources.length ? sourceKey(sources[0]) : null,
   )
@@ -141,13 +146,13 @@ function Editor({ sources, contextVersion, create }: Props) {
           .filter((m) => r.required.includes(m))
           .map((m) => labels[m])
         request.current = null
-        setError('請在進階設定加選「' + needed.join('」、「') + '」。')
+        setError(tr("請在進階設定加選「") + needed.join('」、「') + '」。')
         setPhase('edit')
       } else {
         setError(
           r.status === 'forbidden'
-            ? '建立權限已變更，請回到活動列表。'
-            : '無法核對來源或草稿，請先回到活動列表確認。',
+            ? tr("建立權限已變更，請回到活動列表。")
+            : tr("無法核對來源或草稿，請先回到活動列表確認。"),
         )
         setPhase('blocked')
       }
@@ -162,40 +167,40 @@ function Editor({ sources, contextVersion, create }: Props) {
   if (unavailable)
     return (
       <p role="alert" tabIndex={-1} ref={focus}>
-        來源版本已變更或無法使用。請回到活動列表核對原操作。
+        {tr("來源版本已變更或無法使用。請回到活動列表核對原操作。")}
       </p>
     )
   if (created)
     return (
       <AdminEditorPageLayout
-        title="新活動草稿"
+        title={tr("新活動草稿")}
         className="registration-template"
       >
         <p tabIndex={-1} ref={focus} role="status">
-          草稿已建立，尚未發布
+          {tr("草稿已建立，尚未發布")}
         </p>
         <AdminSectionCard
           title={
             source
-              ? '沿用 ' +
+              ? tr("沿用") + ' ' +
                 source.title +
-                ' 的 ' +
+                ' ' + tr("的") + ' ' +
                 created.modules.length +
-                ' 項設定'
-              : '空白草稿'
+                ' ' + tr("項設定")
+              : tr("空白草稿")
           }
         >
           {created.modules.length > 0 && (
             <ul>
               {created.modules.map((m) => (
-                <li key={m}>{labels[m]}</li>
+                <li key={m}>{tr(labels[m])}</li>
               ))}
             </ul>
           )}
         </AdminSectionCard>
-        <AdminSectionCard title="發布前要核對">
+        <AdminSectionCard title={tr("發布前要核對")}>
           <p>
-            網址與發布時間尚未設定。請核對日期、資格、名額、費用及保存期限，並檢查文案是否仍有舊資料。
+            {tr("網址與發布時間尚未設定。請核對日期、資格、名額、費用及保存期限，並檢查文案是否仍有舊資料。")}
           </p>
         </AdminSectionCard>
       </AdminEditorPageLayout>
@@ -203,19 +208,19 @@ function Editor({ sources, contextVersion, create }: Props) {
   if (phase === 'blocked')
     return (
       <p ref={focus} tabIndex={-1} role="alert">
-        {error}
+        {tr(error)}
       </p>
     )
   const locked = phase !== 'edit'
   return (
     <AdminEditorPageLayout
-      title="建立下次活動"
-      description="先建立未發布的草稿。原活動的名單、權限和寄送排程都不會帶入。"
+      title={tr("建立下次活動")}
+      description={tr("先建立未發布的草稿。原活動的名單、權限和寄送排程都不會帶入。")}
       className="registration-template"
     >
-      <AdminSectionCard title="選擇來源">
+      <AdminSectionCard title={tr("選擇來源")}>
         <fieldset disabled={locked}>
-          <legend>從哪裡開始？</legend>
+          <legend>{tr("從哪裡開始？")}</legend>
           {sources.map((s) => (
             <label key={sourceKey(s)}>
               <input
@@ -228,7 +233,7 @@ function Editor({ sources, contextVersion, create }: Props) {
                   setError('')
                 }}
               />
-              {s.kind === 'copy' ? '複製活動' : '使用範本'} · {s.title}
+              {s.kind === 'copy' ? tr("複製活動") : tr("使用範本")} · {s.title}
             </label>
           ))}
           <label>
@@ -242,19 +247,19 @@ function Editor({ sources, contextVersion, create }: Props) {
                 setError('')
               }}
             />
-            從空白開始
+            {tr("從空白開始")}
           </label>
         </fieldset>
       </AdminSectionCard>
       {source && (
         <AdminSectionCard
-          title={'沿用 ' + chosen.length + ' 項設定'}
-          description="只想沿用部分設定時，請展開調整。"
+          title={tr("沿用") + ' ' + chosen.length + ' ' + tr("項設定")}
+          description={tr("只想沿用部分設定時，請展開調整。")}
         >
           <details>
-            <summary>進階設定</summary>
+            <summary>{tr("進階設定")}</summary>
             <fieldset disabled={locked}>
-              <legend>要沿用的項目</legend>
+              <legend>{tr("要沿用的項目")}</legend>
               {all.map((m) => (
                 <label key={m}>
                   <input
@@ -270,7 +275,7 @@ function Editor({ sources, contextVersion, create }: Props) {
                       setError('')
                     }}
                   />
-                  {labels[m]}
+                  {tr(labels[m])}
                 </label>
               ))}
             </fieldset>
@@ -279,12 +284,12 @@ function Editor({ sources, contextVersion, create }: Props) {
       )}
       {error && (
         <p tabIndex={-1} ref={focus} role="alert">
-          {error}
+          {tr(error)}
         </p>
       )}
       {phase === 'unknown' && (
         <p tabIndex={-1} ref={focus} role="alert">
-          還無法確認草稿是否已建立。請重查原操作，避免重複建立。
+          {tr("還無法確認草稿是否已建立。請重查原操作，避免重複建立。")}
         </p>
       )}
       <Button
@@ -295,10 +300,10 @@ function Editor({ sources, contextVersion, create }: Props) {
         onPress={() => void submit()}
       >
         {phase === 'unknown'
-          ? '重查原操作'
+          ? tr("重查原操作")
           : phase === 'busy'
-            ? '正在核對…'
-            : '建立草稿'}
+            ? tr("正在核對…")
+            : tr("建立草稿")}
       </Button>
     </AdminEditorPageLayout>
   )

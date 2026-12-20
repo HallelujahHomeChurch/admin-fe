@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { registrationFailureStatus } from './registration-receipts'
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
@@ -47,10 +48,12 @@ function mayReadDirectory(profile: Awaited<ReturnType<Session['refresh']>>) {
 }
 
 export function RegistrationsPage() {
+  const tr = useStaffCopy()
+
   const { operationsApi, profile, status, authorizationStatus, refreshProfile } = useAuth()
   if (!profile || status !== 'authenticated' || authorizationStatus !== 'available' || !hasCapability(profile, permission))
-    return <p role="alert">請重新確認報名管理權限。</p>
-  if (!('registrations' in operationsApi)) return <p role="alert">此環境未啟用報名管理。</p>
+    return <p role="alert">{tr("請重新確認報名管理權限。")}</p>
+  if (!('registrations' in operationsApi)) return <p role="alert">{tr("此環境未啟用報名管理。")}</p>
   return <RegistrationSession key={JSON.stringify([profile.id, profile.annualDesk, profile.permissions?.toSorted(), profile.roles?.toSorted()])}
     id={profile.id} refresh={refreshProfile} client={operationsApi.registrations} />
 }
@@ -132,6 +135,8 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
   go: (page: number) => void
   reload: () => void
 }) {
+  const tr = useStaffCopy()
+
   const { api, operationsApi,profile } = useAuth()
   const windows = 'windows' in operationsApi && operationsApi.windows
   const [directoryAllowed, setDirectoryAllowed] = useState(false)
@@ -154,7 +159,7 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
     if (current.id !== id || !current.permissions?.includes(permission)) {
       memory.clearDraft()
       memory.pending.clear()
-      setError('身分或權限已變更，請重新確認報名管理權限。')
+      setError("身分或權限已變更，請重新確認報名管理權限。")
       return false
     }
     if (needsDirectory && !mayReadDirectory(current)) {
@@ -166,9 +171,9 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
   }, [refresh, id, memory])
   const invalidate = useCallback((reason: unknown) => {
     const status = registrationFailureStatus(reason)
-    if (status === 401 || status === 403) setError('身分或權限已變更，請重新確認報名管理權限。')
-    else if (status === 409 || status === 410) setError('活動已更新或封存，請重新載入後核對。')
-    else if (status === 503 || status === 404) setError('報名服務尚未啟用或暫時無法使用。')
+    if (status === 401 || status === 403) setError("身分或權限已變更，請重新確認報名管理權限。")
+    else if (status === 409 || status === 410) setError("活動已更新或封存，請重新載入後核對。")
+    else if (status === 503 || status === 404) setError("報名服務尚未啟用或暫時無法使用。")
     else return false
     return true
   }, [])
@@ -184,7 +189,7 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
       }
       if (current.id !== id || !hasCapability(current, permission)) {
         editor.current = undefined
-        setError('身分或權限已變更，請重新登入。')
+        setError("身分或權限已變更，請重新登入。")
         return
       }
       const permissions = current.permissions ?? []
@@ -231,18 +236,18 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
         editor.current = undefined
         if (denied(reason)) { memory.clearDraft(); memory.pending.clear() }
       }
-      if (!signal.aborted && !invalidate(reason)) setError('無法確認身分或取得活動，請稍後再試。')
+      if (!signal.aborted && !invalidate(reason)) setError("無法確認身分或取得活動，請稍後再試。")
     })
     return () => controller.abort()
   }, [client, refresh, page, id, go, editor, invalidate, direct, route, memory])
 
-  if (error) return <AdminSectionCard title="活動報名"><p role="alert">{error}</p><Button onPress={reload}>重新載入</Button></AdminSectionCard>
+  if (error) return <AdminSectionCard title={tr("活動報名")}><p role="alert">{tr(error)}</p><Button onPress={reload}>{tr("重新載入")}</Button></AdminSectionCard>
   if (assigned) return windows
     ? <RegistrationWindows route={route} assigned openRoster={initialVisit} grants={grants} api={windows} client={client} events={[]} back={reload} />
-    : <p role="alert">此環境未啟用單場工作台。</p>
+    : <p role="alert">{tr("此環境未啟用單場工作台。")}</p>
   if (windows && scheduling && profile?.permissions?.includes(permission)) return <RegistrationWindows route={route} memory={memory} directory={api} directoryAllowed={directoryAllowed} verify={verify}
     grants={grants} api={windows} client={client} events={data?.rows??[]} loadImports={data ? undefined : loadImports} back={() => { route.current = 'overview'; reload() }} />
-  if (!data) return <p role="status">正在核對權限與活動…</p>
+  if (!data) return <p role="status">{tr("正在核對權限與活動…")}</p>
 
   async function guarded<T>(request: Promise<T>, signal: AbortSignal) {
     try { return await request }
@@ -259,7 +264,7 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
   const canShowSurface = pilot && data.intakeEnabled === false && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
   if (selection) {
     const { event, tab } = selection
-    const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event) }
+    const scope = { event: event.eventId, version: event.eventVersion, title: eventTitle(event,tr) }
     if (canShowSurface && tab === '公開資訊') return <SurfaceDesk editor={editor} client={client} event={event} back={reload} />
     if (pilot && tab === '同行與室友' && grants.logistics) return <CompanionDesk scope={scope} client={client} back={reload} />
     if (pilot && tab === '交通審核' && grants.logistics) return <TravelDesk scope={scope} client={client} back={reload} />
@@ -291,24 +296,24 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
     if (tab === '報名名冊')
       return <EventRoster pilot={pilot} grants={grants} scope={scope} client={client} session={session} back={reload} invalidate={invalidate} />
     return <>
-      <Button variant="ghost" onPress={reload}>返回活動總覽</Button>
+      <Button variant="ghost" onPress={reload}>{tr("返回活動總覽")}</Button>
       <RegistrationCheckIn {...scope} personLabel="報名識別碼" allowed sessionVersion={session} source={desk} />
     </>
   }
   const blocked = pilotRetention(data.maxRetentionDays) === 'blocked'
   return <section className="page-stack registration-roster">
-    <AdminPageHeader title="活動報名" countLabel={(windows ? '一般活動 ' : '') + data.total + ' 場'}
-      description={windows ? '宣教年會、指定會員提前報名與審查請進入「報名排程與名單」。下方列出一般活動。'
-        : '依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。'}
+    <AdminPageHeader title={tr("活動報名")} countLabel={(windows ? tr("一般活動") + ' ' : '') + data.total + ' ' + tr("場")}
+      description={windows ? tr("宣教年會、指定會員提前報名與審查請進入「報名排程與名單」。下方列出一般活動。")
+        : tr("依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。")}
       actions={<>
-        {windows && <Button variant="primary" onPress={() => schedule(true)}>報名排程與名單</Button>}
-        {!blocked && data.maxRetentionDays > 0 && <Button onPress={() => setCreating(true)}>建立草稿</Button>}
+        {windows && <Button variant="primary" onPress={() => schedule(true)}>{tr("報名排程與名單")}</Button>}
+        {!blocked && data.maxRetentionDays > 0 && <Button onPress={() => setCreating(true)}>{tr("建立草稿")}</Button>}
       </>} />
-    {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>家屬核實</Button></div>}
-    {discarded && <p role="alert">活動版本已變更或無法重新核對，未還原暫存的編輯內容。</p>}
-    {!data.intakeEnabled && <p role="status">{windows ? '一般活動尚未開放收件。' : '系統尚未開放收件。'}</p>}
-    {blocked ? <p role="alert">{pilotRetentionWarning}</p> : data.maxRetentionDays === 0 && <p>保存期限尚未核准，目前無法建立活動。</p>}
-    {!data.total && <p>{windows ? '尚無一般活動。' : '尚無報名活動。'}</p>}
+    {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>{tr("家屬核實")}</Button></div>}
+    {discarded && <p role="alert">{tr("活動版本已變更或無法重新核對，未還原暫存的編輯內容。")}</p>}
+    {!data.intakeEnabled && <p role="status">{windows ? tr("一般活動尚未開放收件。") : tr("系統尚未開放收件。")}</p>}
+    {blocked ? <p role="alert">{tr(pilotRetentionWarning)}</p> : data.maxRetentionDays === 0 && <p>{tr("保存期限尚未核准，目前無法建立活動。")}</p>}
+    {!data.total && <p>{windows ? tr("尚無一般活動。") : tr("尚無報名活動。")}</p>}
     {data.rows.map(event => {
       const tabs: Tab[] = event.archived ? ['活動設定'] : ['報名名冊', '取消待審', '現場報到', '活動設定']
       if (!event.archived && grants.logistics) tabs.push('分房與分組')
@@ -318,18 +323,18 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
         tabs.push('報表與統計', '表單與年度複製')
         if (canShowSurface) tabs.push('公開資訊')
       }
-      return <AdminSectionCard key={event.eventId} title={eventTitle(event)}
-        description={'活動代碼 ' + event.eventId}>
-        <p>{event.archived ? '已封存' : event.published ? '已發布' : '未發布'} · {data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now() ? '收件中' : '未收件'} · {event.capacity ? '名額 ' + event.capacity + ' 人' : '不限名額'}</p>
-        <p>預定封存 {taipei(event.archiveAt)}</p>
-        <p>預定清除 {taipei(event.purgeAt)}</p>
+      return <AdminSectionCard key={event.eventId} title={eventTitle(event,tr)}
+        description={tr("活動代碼") + ' ' + event.eventId}>
+        <p>{event.archived ? tr("已封存") : event.published ? tr("已發布") : tr("未發布")} · {data.intakeEnabled && event.open && event.published && !event.archived && Date.parse(event.endsAt) > Date.now() ? tr("收件中") : tr("未收件")} · {event.capacity ? tr("名額") + ' ' + event.capacity + ' ' + tr("人") : tr("不限名額")}</p>
+        <p>{tr("預定封存 {0}", taipei(event.archiveAt,tr.locale))}</p>
+        <p>{tr("預定清除 {0}", taipei(event.purgeAt,tr.locale))}</p>
         <div className="toolbar-actions">{tabs.map(tab =>
-          <Button key={tab} variant="secondary" onPress={() => select({ event, tab })}>{tab}</Button>
+          <Button key={tab} variant="secondary" onPress={() => select({ event, tab })}>{tr(tab)}</Button>
         )}</div>
       </AdminSectionCard>
     })}
     {data.total > pageSize && <PaginationBar page={page} totalPages={Math.ceil(data.total / pageSize)}
-      labels={{ previous: '上一頁', next: '下一頁' }} onPageChange={go} countLabel={(windows ? '一般活動 ' : '') + data.total + ' 場'} />}
+      labels={{ previous: tr("上一頁"), next: tr("下一頁") }} onPageChange={go} countLabel={(windows ? tr("一般活動") + ' ' : '') + data.total + ' ' + tr("場")} />}
   </section>
 }
 

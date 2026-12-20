@@ -100,7 +100,7 @@ export const editorLabels = {
     live_recovering:"Catching up",
     live_interrupted:"Live connection interrupted",
     live_ending:"Finishing live video",
-    live_ended:"Live ended",
+    live_ended:"Live stream ended",
     live_failed:"Live failed",
     live_expired:"Live expired",
     live_aborted:"Live stopped",

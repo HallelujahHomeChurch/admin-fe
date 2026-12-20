@@ -23,7 +23,7 @@ const copy = {
     queryCheck: '檢查背景查詢', queryRetry: '重新排入銀行查詢', queryQueued: '已排入原訂單查詢；尚未確認付款。', queryClosed: '目前不可人工重排查詢；仍在處理、已完成，或需要維護者確認。',
   },
   en: {
-    title: 'Donation payment Sandbox', banner: 'Bank Sandbox testing only. Do not use a real credit card. No official receipt is issued.',
+    title: 'Donation payment sandbox', banner: 'Bank Sandbox testing only. Do not use a real credit card. No official receipt is issued.',
     disabled: 'Sandbox is not enabled.', pending: 'Bank return received. Verification is pending.', unknown: 'Payment result is not verified',
     recovery: 'Original order ID', recover: 'Recover original order', refresh: 'Refresh status', bank: 'Continue to bank test payment',
     expired: 'Return reference expired or unavailable. Recover using the original order ID.', generic: 'Payment could not be confirmed. Query the original order later.',

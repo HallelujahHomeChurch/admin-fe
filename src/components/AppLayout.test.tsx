@@ -73,11 +73,11 @@ it('shows the ordered cross-site destinations and runs the existing sign-out act
   const trigger = screen.getByRole('button', { name: 'Account menu' })
   await user.click(trigger)
   expect(screen.getAllByRole('menuitem').map(item => [item.textContent, item.getAttribute('href')])).toEqual([
-    ['Official site', 'https://www-test.alive.org.tw/en'],
-    ['Account', 'https://account-test.alive.org.tw/profile'],
-    ['Booking', 'https://booking-test.alive.org.tw/'],
+    ['Church website', 'https://www-test.alive.org.tw/en'],
+    ['My account', 'https://account-test.alive.org.tw/profile'],
+    ['Reserve', 'https://booking-test.alive.org.tw/'],
     ['Encrypted messages', 'https://www-test.alive.org.tw/en/secure'],
-    ['Admin', '/'],
+    ['Admin console', '/'],
     ['Sign out', null],
   ])
   await user.keyboard('{Escape}')
@@ -122,16 +122,16 @@ it('updates the admin destination when the current scoped projection resolves or
   setAuth({ operationsAccess: { status: 'loading' } })
   const view = render(layout())
   await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-  expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: 'Admin console' })).not.toBeInTheDocument()
 
   setAuth({ operationsAccess: scopedAccess })
   view.rerender(layout())
-  expect(screen.getByRole('menuitem', { name: 'Admin' })).toHaveAttribute('href', '/')
+  expect(screen.getByRole('menuitem', { name: 'Admin console' })).toHaveAttribute('href', '/')
 
   setAuth()
   view.rerender(layout())
-  expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument()
-  expect(screen.getByRole('menuitem', { name: 'Account' })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: 'Admin console' })).not.toBeInTheDocument()
+  expect(screen.getByRole('menuitem', { name: 'My account' })).toBeInTheDocument()
 })
 
 it.each([
@@ -161,7 +161,7 @@ it('keeps the verified identity and sign-out available when permissions cannot b
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Account menu' }))
   expect(screen.getByText('member@example.test')).toBeInTheDocument()
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Booking', 'Sign out'])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Church website', 'My account', 'Reserve', 'Sign out'])
   await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
   expect(logout).toHaveBeenCalledTimes(1)
 })

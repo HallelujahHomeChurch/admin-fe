@@ -1,5 +1,6 @@
 import type { InboxQuery, staffMessages } from './display'
 import { canReopen } from './retention'
+import { useStaffCopy } from '../../preferences/staff-copy'
 import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/operations-client/secure-transfer'
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -27,6 +28,8 @@ export function Receiver({api}: {api:Api}) {
 }
 
 function Workspace({api}: {api:Api}) {
+  const tr = useStaffCopy()
+
   const [selected,setSelected] = useState<TransferRow>()
   const [notice,setNotice] = useState('')
   const [revision,setRevision] = useState(0)
@@ -51,13 +54,13 @@ function Workspace({api}: {api:Api}) {
     if (refresh) setRevision(value => value + 1)
   },[])
   useLayoutEffect(() => {
-    if (selected && !data) finish('收件中斷，已清除畫面。')
+    if (selected && !data) finish("收件中斷，已清除畫面。")
   },[selected,data,finish])
 
   return <div className="page-stack">
-    {notice && <p role="status">{notice}</p>}
-    {failed && <p role="alert">收件暫時中斷，將自動重試。若持續失敗，請確認帳號的收件權限。</p>}
-    {!data && !failed && <p role="status">讀取收件匣中…</p>}
+    {notice && <p role="status">{tr(notice)}</p>}
+    {failed && <p role="alert">{tr("收件暫時中斷，將自動重試。若持續失敗，請確認帳號的收件權限。")}</p>}
+    {!data && !failed && <p role="status">{tr("讀取收件匣中…")}</p>}
     {api.page && <InboxControls query={query} update={setQuery} more={!!result?.hasMore}/>}
     {data && <TransferInbox filtered={api.page ? query.unopened : undefined} rows={data} connected onClaim={id => {
       setNotice('')
@@ -75,6 +78,8 @@ function OpenMessage({api,row,pending,finish}: {
   pending:boolean
   finish:(message?:string,refresh?:boolean)=>void
 }) {
+  const tr = useStaffCopy()
+
   const [password,setPassword] = useState('')
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
@@ -107,7 +112,7 @@ function OpenMessage({api,row,pending,finish}: {
     if (!pending && (reusable || (!message && !busy))) finish(unavailable)
   },[pending,message,busy,finish,reusable])
   useLayoutEffect(() => {
-    const timeout = window.setTimeout(() => finish(message ? '顯示時間已結束。' : busy ? uncertain : unavailable,true),
+    const timeout = window.setTimeout(() => finish(message ? "顯示時間已結束。" : busy ? uncertain : unavailable,true),
       Math.max(0,deadline-Date.now()))
     const tick = window.setInterval(() => setNow(Date.now()),1000)
     return () => {
@@ -137,9 +142,9 @@ function OpenMessage({api,row,pending,finish}: {
       if (status === 422 || status === 429) {
         request.current = null
         setBusy(false)
-        setError(status === 422 ? '密碼不正確或訊息已無法領取。請先向傳送者確認密碼。' : '嘗試次數過多，請稍後再試。')
+        setError(status === 422 ? tr("密碼不正確或訊息已無法領取。請先向傳送者確認密碼。") : tr("嘗試次數過多，請稍後再試。"))
       } else if (status === 401 || status === 403) {
-        finish('無法確認收件權限，請重新登入或聯絡管理員。',true)
+        finish(tr("無法確認收件權限，請重新登入或聯絡管理員。"),true)
       } else {
         finish(status === 404 || status === 409 || status === 410 ? unavailable : uncertain,true)
       }
@@ -150,31 +155,32 @@ function OpenMessage({api,row,pending,finish}: {
     else if (request.current) finish(uncertain,true)
     else finish()
   }
-  return <Dialog isOpen title={row.name+'的訊息'} onOpenChange={open => { if (!open) close() }} closeLabel="關閉">
-    <p className="transfer-sent"><SentTime timestamp={row.sentAt}/> 傳送 · #{row.id.slice(0,8).toUpperCase()}</p>
+  return <Dialog isOpen title={tr('{0}的訊息',row.name)} onOpenChange={open => { if (!open) close() }} closeLabel={tr("關閉")}>
+    <p className="transfer-sent"><SentTime timestamp={row.sentAt}/> {tr('傳送')} · #{row.id.slice(0,8).toUpperCase()}</p>
     {message ? <div className="transfer-reader">
-      {error && <p role="status">{error}</p>}
+      {error && <p role="status">{tr(error)}</p>}
       <div className="transfer-heading">
-        <strong>訊息內容</strong>
-        <span role="timer"><Clock size={16} aria-hidden="true"/>剩餘 {Math.max(0,Math.ceil((deadline-now)/1000))} 秒</span>
+        <strong>{tr("訊息內容")}</strong>
+        <span role="timer"><Clock size={16} aria-hidden="true"/>{tr("剩餘")} {Math.max(0,Math.ceil((deadline-now)/1000))} {tr("秒")}</span>
       </div>
       {now < deadline && <MessageText text={message.text} deadline={deadline}/>}
-      <div className="transfer-actions"><Button onPress={close}>關閉並清除</Button></div>
+      <div className="transfer-actions"><Button onPress={close}>{tr("關閉並清除")}</Button></div>
     </div> : <form className="transfer-unlock" autoComplete="off" onSubmit={event => { event.preventDefault(); void confirm() }}>
-      <p className="transfer-warning"><strong>{reusable ? '期限內可用原密碼重複開啟' : '這則訊息只能開啟一次'}</strong>最多顯示 60 秒。到期、離開分頁或關閉視窗時，內容會立即清除。</p>
-      <label>解密密碼<input className="transfer-input" type="password" autoComplete="off" required
+      <p className="transfer-warning"><strong>{tr(reusable ? "期限內可用原密碼重複開啟" : "這則訊息只能開啟一次")}</strong>{tr("最多顯示 60 秒。到期、離開分頁或關閉視窗時，內容會立即清除。")}</p>
+      <label>{tr("解密密碼")}<input className="transfer-input" type="password" autoComplete="off" required
         value={password} disabled={busy} onChange={event => setPassword(event.target.value)}/></label>
-      {error && <p role="alert">{error}</p>}
-      {password && !valid && <p role="alert">請輸入 1 至 128 個字元，不能全是空白。</p>}
+      {error && <p role="alert">{tr(error)}</p>}
+      {password && !valid && <p role="alert">{tr("請輸入 1 至 128 個字元，不能全是空白。")}</p>}
       <div className="transfer-actions">
-        <Button variant="secondary" onPress={close}>取消</Button>
-        <Button type="submit" isDisabled={busy || !valid}>{busy ? '開啟中…' : '確認開啟'}</Button>
+        <Button variant="secondary" onPress={close}>{tr("取消")}</Button>
+        <Button type="submit" isDisabled={busy || !valid}>{busy ? tr("開啟中…") : tr("確認開啟")}</Button>
       </div>
     </form>}
   </Dialog>
 }
 
 function InboxControls({query,update,more}:{query:InboxQuery;update:(q:InboxQuery)=>void;more:boolean}) {
+  const tr = useStaffCopy()
   const [draft,setDraft] = useState(query.code)
   const code = draft.trim().replace(/^#/,'').toLowerCase()
   const valid = !code || /^[0-9a-f]{8}$/.test(code)
@@ -183,22 +189,24 @@ function InboxControls({query,update,more}:{query:InboxQuery;update:(q:InboxQuer
       event.preventDefault()
       if (valid) update({...query,page:0,code})
     }}>
-      <input className="transfer-input" aria-label="訊息短編號" placeholder="8 碼訊息編號" autoComplete="off"
+      <input className="transfer-input" aria-label={tr('訊息短編號')} placeholder={tr('8 碼訊息編號')} autoComplete="off"
         value={draft} onChange={event => setDraft(event.target.value)}/>
-      <Button type="submit" isDisabled={!valid}>查詢</Button>
-      <Button variant="secondary" onPress={() => { setDraft(''); update({...query,page:0,code:''}) }}>清除查詢</Button>
-      {!valid && <span>請輸入 8 碼編號（0–9、A–F）</span>}
+      <Button type="submit" isDisabled={!valid}>{tr('查詢')}</Button>
+      <Button variant="secondary" onPress={() => { setDraft(''); update({...query,page:0,code:''}) }}>{tr('清除查詢')}</Button>
+      {!valid && <span>{tr('請輸入 8 碼編號（0–9、A–F）')}</span>}
     </form>
-    <div className="transfer-filters" role="group" aria-label="開啟狀態">
-      <button type="button" aria-pressed={!query.unopened} onClick={() => update({...query,page:0,unopened:false})}>全部</button>
-      <button type="button" aria-pressed={query.unopened} onClick={() => update({...query,page:0,unopened:true})}>尚無開啟紀錄</button>
-      <Button variant="secondary" isDisabled={!query.page} onPress={() => update({...query,page:query.page-1})}>上一頁</Button>
-      <span role="status">{query.code && '#'+query.code.toUpperCase()+' · '}第 {query.page+1} 頁</span>
-      <Button variant="secondary" isDisabled={!more} onPress={() => update({...query,page:query.page+1})}>下一頁</Button>
+    <div className="transfer-filters" role="group" aria-label={tr('開啟狀態')}>
+      <button type="button" aria-pressed={!query.unopened} onClick={() => update({...query,page:0,unopened:false})}>{tr('全部')}</button>
+      <button type="button" aria-pressed={query.unopened} onClick={() => update({...query,page:0,unopened:true})}>{tr('尚無開啟紀錄')}</button>
+      <Button variant="secondary" isDisabled={!query.page} onPress={() => update({...query,page:query.page-1})}>{tr('上一頁')}</Button>
+      <span role="status">{query.code && '#'+query.code.toUpperCase()+' · '}{tr('第 {0} 頁',query.page+1)}</span>
+      <Button variant="secondary" isDisabled={!more} onPress={() => update({...query,page:query.page+1})}>{tr('下一頁')}</Button>
     </div>
   </div>
 }
 function MessageText({text, deadline}: {text:string; deadline:number}) {
+  const tr = useStaffCopy()
+
   const [state,setState] = useState<'idle'|'copying'|'copied'|'failed'>('idle')
 
   async function copy() {
@@ -217,16 +225,16 @@ function MessageText({text, deadline}: {text:string; deadline:number}) {
       <div className="transfer-copy">
         <Button variant="ghost" size="sm" aria-busy={state === 'copying'} onPress={() => void copy()}>
           {state === 'copied' ? <Check size={16} aria-hidden="true"/> : <Copy size={16} aria-hidden="true"/>}
-          {state === 'copied' ? '已複製' : '複製'}
+          {state === 'copied' ? tr("已複製") : tr("複製")}
         </Button>
       </div>
-      <pre className="transfer-message" role="region" aria-label="訊息內容" tabIndex={0}>{text}</pre>
+      <pre className="transfer-message" role="region" aria-label={tr("訊息內容")} tabIndex={0}>{text}</pre>
     </div>
     <p className="transfer-help" role="status">
       <LockKeyhole size={16} aria-hidden="true"/>
-      {state === 'failed' ? '無法複製，請手動選取文字複製。'
-        : state === 'copied' ? '已複製。關閉訊息不會清除剪貼簿。'
-          : '切換分頁或關閉後，畫面上的內容立即清除。'}
+      {state === 'failed' ? tr("無法複製，請手動選取文字複製。")
+        : state === 'copied' ? tr("已複製。關閉訊息不會清除剪貼簿。")
+          : tr("切換分頁或關閉後，畫面上的內容立即清除。")}
     </p>
   </>
 }

@@ -1,3 +1,4 @@
+import { useStaffCopy } from '../../preferences/staff-copy'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import { Button } from '@hallelujahhomechurch/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -32,6 +33,8 @@ function companionGroups(page: Page) {
 }
 
 export function CompanionDesk({ scope, client, back }: { scope: Scope; client: Client; back: () => void }) {
+  const tr = useStaffCopy()
+
   const [data, show] = useState<ReturnType<typeof companionGroups>>()
   const [confirming, confirm] = useState(false)
   const [saving, save] = useState(false)
@@ -78,29 +81,29 @@ export function CompanionDesk({ scope, client, back }: { scope: Scope; client: C
     } finally { busy.current = false; save(false) }
   }
 
-  return <AdminEditorPageLayout title="同行與室友" description={scope.title} className="registration-roster"
-    actions={<Button variant="ghost" isDisabled={saving} onPress={back}>返回活動總覽</Button>}>
-    {failed ? <p role="alert">無法確認目前狀態，請返回活動總覽重新查詢，勿重複送出。</p>
-      : conflict ? <AdminSectionCard title="請重新核對">
-        <p role="alert">活動或室友互選設定已變更。請重新查詢同行清單並核對。若無法讀取，請返回活動總覽重查。</p>
-        <Button onPress={() => { retire(conflict); setConflict(undefined) }}>重新查詢同行清單</Button>
-      </AdminSectionCard> : !data ? <p role="status">正在查詢同行組別…</p>
-      : confirming ? <AdminSectionCard title={'確認' + verb + '室友互選'} tone={data.enabled ? 'danger' : 'default'}>
-        <p>{data.enabled ? '停用會清除所有人的室友選擇，包含尚未互選的意願。重新啟用後須重新選擇。同行組別和邀請功能會保留。' : '啟用後，同組的同行者可互選室友。互選僅供同工分房參考，系統不會自動分房。'}</p>
+  return <AdminEditorPageLayout title={tr("同行與室友")} description={scope.title} className="registration-roster"
+    actions={<Button variant="ghost" isDisabled={saving} onPress={back}>{tr("返回活動總覽")}</Button>}>
+    {failed ? <p role="alert">{tr("無法確認目前狀態，請返回活動總覽重新查詢，勿重複送出。")}</p>
+      : conflict ? <AdminSectionCard title={tr("請重新核對")}>
+        <p role="alert">{tr("活動或室友互選設定已變更。請重新查詢同行清單並核對。若無法讀取，請返回活動總覽重查。")}</p>
+        <Button onPress={() => { retire(conflict); setConflict(undefined) }}>{tr("重新查詢同行清單")}</Button>
+      </AdminSectionCard> : !data ? <p role="status">{tr("正在查詢同行組別…")}</p>
+      : confirming ? <AdminSectionCard title={tr("確認") + verb + tr("室友互選")} tone={data.enabled ? 'danger' : 'default'}>
+        <p>{data.enabled ? tr("停用會清除所有人的室友選擇，包含尚未互選的意願。重新啟用後須重新選擇。同行組別和邀請功能會保留。") : tr("啟用後，同組的同行者可互選室友。互選僅供同工分房參考，系統不會自動分房。")}</p>
         <div className="toolbar-actions">
-          <Button variant="secondary" isDisabled={saving} onPress={() => confirm(false)}>取消</Button>
-          <Button variant={data.enabled ? 'danger' : 'primary'} isDisabled={saving} onPress={submit}>確認{verb}</Button>
+          <Button variant="secondary" isDisabled={saving} onPress={() => confirm(false)}>{tr("取消")}</Button>
+          <Button variant={data.enabled ? 'danger' : 'primary'} isDisabled={saving} onPress={submit}>{tr("確認{0}", tr(verb))}</Button>
         </div>
       </AdminSectionCard> : <>
-        <AdminSectionCard title={data.enabled ? '已啟用室友互選' : '尚未啟用室友互選'}
-          description={data.enabled ? '只顯示同組雙方互選的室友。請至「分房與分組」安排房間。' : '同行者仍可互相邀請加入同一組。'}>
-          <Button variant="secondary" onPress={() => confirm(true)}>{verb}室友互選</Button>
+        <AdminSectionCard title={data.enabled ? tr("已啟用室友互選") : tr("尚未啟用室友互選")}
+          description={data.enabled ? tr("只顯示同組雙方互選的室友。請至「分房與分組」安排房間。") : tr("同行者仍可互相邀請加入同一組。")}>
+          <Button variant="secondary" onPress={() => confirm(true)}>{tr("{0}室友互選", tr(verb))}</Button>
         </AdminSectionCard>
-        {!data.groups.size && <p>目前沒有同行組別。</p>}
+        {!data.groups.size && <p>{tr("目前沒有同行組別。")}</p>}
         {Array.from(data.groups, ([id, group], index) =>
-          <AdminSectionCard key={id} title={'同行第 ' + (index + 1) + ' 組 · ' + group.labels.length + ' 人'}>
+          <AdminSectionCard key={id} title={tr("同行第") + ' ' + (index + 1) + ' ' + tr("組 ·") + ' ' + group.labels.length + ' ' + tr("人")}>
             <p>{group.labels.join('、')}</p>
-            {group.pairs.map((pair, i) => <p key={i}>{pair}已互選室友</p>)}
+            {group.pairs.map((pair, i) => <p key={i}>{tr("{0}已互選室友", pair)}</p>)}
           </AdminSectionCard>)}
       </>}
   </AdminEditorPageLayout>

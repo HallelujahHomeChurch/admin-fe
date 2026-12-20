@@ -55,8 +55,16 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   const nav=await screen.findByRole('navigation',{name:'報名作業'})
   expect(within(nav).getAllByRole('button').map(b=>b.textContent)).toEqual(['名單','訂票','住宿'])
   expect(screen.queryByText(/試用新版|切回原版/)).toBeNull()
-  expect(screen.getByText('場次管理').closest('details')?.open).toBe(false)
-  expect(screen.getByText('匯出名單')).not.toBeVisible()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('button',{name:'返回排程'})).toBeVisible()
+  expect(screen.getByRole('button',{name:'匯出名單'})).toBeVisible()
+  await click('場次設定')
+  expect(await screen.findByRole('dialog')).toBeVisible()
+  expect(screen.getByText('報名設定')).toBeVisible()
+  expect(screen.getAllByText(/報名資料修改截止 · 尚未設定/)).toHaveLength(1)
+  expect(screen.queryByText(/補件期限 ·|住宿修改期限 ·/)).toBeNull()
+  await click('關閉場次設定')
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.click(screen.getByText('更多'))
   expect(screen.getByText('匯出名單')).toBeVisible()
   expect(screen.getByText('補件與核對')).toBeVisible()
@@ -1007,6 +1015,7 @@ it('shows current office progress and keeps generated answers out of the roster 
     ...event, view:'roster', until:new Date(Date.now()+60000).toISOString(),
     headers:['報名編號','中文姓名','報名狀態','購票方式','目前補件狀態','家庭同行','首次參加','手機','Email','性別','生日','送件時間（台灣）','報名時回答（護照效期）','報名時回答（英文姓名）'],
     rows:[[code,'合成甲','已核准','請辦公室協助訂票','資料已齊，待同工核對','否','是','0900000000','test@example.org','女','2000-01-01','2026-12-20 12:00','還沒確認','我知道，訂票前會再次核對。']],
+    emergencyContacts:{[code]:{name:'合成聯絡人',phone:'0912345678'}},
     stays:{[code]:{entryId:row.entryId,choice:'office'}},
   })
   await screen.findByText('合成甲')
@@ -1016,7 +1025,10 @@ it('shows current office progress and keeps generated answers out of the roster 
   expect(screen.getByText('資料已齊，待同工核對')).toBeVisible()
   expect(screen.getByText('辦公室代訂')).toBeVisible()
   expect(screen.queryByText('test@example.org')).toBeNull()
+  expect(document.body.textContent).not.toMatch(/合成聯絡人|0912345678/)
   await click('詳細資料')
+  expect(await screen.findByText('合成聯絡人')).toBeVisible()
+  expect(screen.getByText('0912345678')).toBeVisible()
   expect(await screen.findByText('test@example.org')).toBeVisible()
   expect(document.body.textContent).not.toMatch(/報名時回答|還沒確認|訂票前會再次核對/)
   const field = screen.getByLabelText('搜尋本表')

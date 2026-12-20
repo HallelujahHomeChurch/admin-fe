@@ -85,7 +85,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Unable to check access' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', {name: 'Users'})).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Official site', 'Account', 'Booking', 'Sign out'])
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Church website', 'My account', 'Reserve', 'Sign out'])
   })
 
   it('recovers an unknown path to the first authorized workspace', async () => {
@@ -131,7 +131,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/donations/sandbox')
     render(<App config={{mockApi: true}} />)
     expect(await screen.findByText('Sandbox is not enabled.')).toBeInTheDocument()
-    expect(screen.queryByRole('link', {name: 'Donation payment Sandbox'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', {name: 'Donation payment sandbox'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button', {name: 'Create payment'})).not.toBeInTheDocument()
   })
 
@@ -139,8 +139,8 @@ describe('App', () => {
     vi.spyOn(MockAdminApi.prototype, 'me').mockResolvedValue({id: 'tester', email: 'tester@example.test', permissions: ['donations:sandbox:test']})
     window.history.pushState({}, '', '/')
     render(<App config={{mockApi: true, donationSandboxEnabled: true}} />)
-    expect(await screen.findByRole('heading', {name: 'Donation payment Sandbox'})).toBeInTheDocument()
-    expect(screen.getByRole('link', {name: 'Donation payment Sandbox'})).toBeInTheDocument()
+    expect(await screen.findByRole('heading', {name: 'Donation payment sandbox'})).toBeInTheDocument()
+    expect(screen.getByRole('link', {name: 'Donation payment sandbox'})).toBeInTheDocument()
     expect(screen.queryByRole('link', {name: 'Users'})).not.toBeInTheDocument()
   })
 	it('does not expose data requests without verified administrator eligibility', async () => {
@@ -470,18 +470,18 @@ describe('App', () => {
     expect(document.querySelector('.hhc-account-menu__identity')).toHaveTextContent('HHC Admin')
     const productLinks = screen.getAllByRole('menuitem')
     expect(productLinks.map((item) => item.textContent)).toEqual([
-      'Official site',
-      'Account',
-      'Booking',
-      'Admin',
+      'Church website',
+      'My account',
+      'Reserve',
+      'Admin console',
       'Sign out',
     ])
-    expect(screen.getByRole('menuitem', { name: 'Official site' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Church website' })).toHaveAttribute(
       'href',
       'https://www-test.alive.org.tw/en',
     )
     expect(screen.queryByRole('menuitem', { name: /Projection system/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Account' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'My account' })).toHaveAttribute(
       'href',
       'http://localhost:5173/profile',
     )
@@ -1894,7 +1894,7 @@ it('admits an assigned-only session to the registration route without granting o
   window.history.pushState({}, '', '/operations/registrations')
   render(<App config={{ mockApi: true }} navigateExternal={redirectToPublicSite} />)
   // The mock environment has no Operations registration provider.
-  expect(await screen.findByText('此環境未啟用報名管理。', {}, {timeout: 5000})).toBeVisible()
+  expect(await screen.findByText('Registration management is disabled in this environment.', {}, {timeout: 5000})).toBeVisible()
   expect(redirectToPublicSite).not.toHaveBeenCalled()
   expect(screen.queryByRole('heading', { name: 'Access denied' })).toBeNull()
 })
