@@ -1,4 +1,4 @@
-import type { staffMessages } from './display'
+import type { InboxQuery, staffMessages } from './display'
 import { canReopen } from './retention'
 import type { passwordStaffTransfers, TransferRow } from '@hallelujahhomechurch/operations-client/secure-transfer'
 import { Button, Dialog } from '@hallelujahhomechurch/ui'
@@ -8,7 +8,7 @@ import { Clock, LockKeyhole } from 'lucide-react'
 import { SentTime, TransferInbox } from './TransferInbox'
 import { usePoll } from './poll'
 
-type Api = ReturnType<typeof passwordStaffTransfers> & Partial<Pick<ReturnType<typeof staffMessages>,'read'>>
+type Api = ReturnType<typeof passwordStaffTransfers> & Partial<Pick<ReturnType<typeof staffMessages>,'read'|'page'>>
 export function Receiver({api}: {api:Api}) {
   const [visible, setVisible] = useState(() => !document.hidden)
   useLayoutEffect(() => {
@@ -30,7 +30,21 @@ function Workspace({api}: {api:Api}) {
   const [selected,setSelected] = useState<TransferRow>()
   const [notice,setNotice] = useState('')
   const [revision,setRevision] = useState(0)
-  const {data,failed} = usePoll(api.inbox,15000,true,revision)
+  const [query,setQuery] = useState<InboxQuery>({page:0,code:'',unopened:false})
+  const focused = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => { focused.current = selected?.id },[selected])
+  const read = useCallback(async (signal:AbortSignal) => {
+    const result = api.page ? await api.page(query,signal) : {rows:await api.inbox(signal),hasMore:false}
+    // A row can leave this page after opening or when other messages expire.
+    const id = focused.current
+    if (api.page && id && !result.rows.some(row => row.id === id)) {
+      const check = await api.page({page:0,unopened:false,code:id.slice(0,8).toLowerCase()},signal)
+      if (check.rows.some(row => row.id === id)) return {...result,active:id}
+    }
+    return {...result,active:undefined}
+  },[api,query])
+  const {data:result,failed} = usePoll(read,15000,true,revision)
+  const data = result?.rows
   const finish = useCallback((message = '', refresh = false) => {
     setSelected(undefined)
     setNotice(message)
@@ -44,11 +58,12 @@ function Workspace({api}: {api:Api}) {
     {notice && <p role="status">{notice}</p>}
     {failed && <p role="alert">收件暫時中斷，將自動重試。若持續失敗，請確認帳號的收件權限。</p>}
     {!data && !failed && <p role="status">讀取收件匣中…</p>}
-    {data && <TransferInbox rows={data} connected onClaim={id => {
+    {api.page && <InboxControls query={query} update={setQuery} more={!!result?.hasMore}/>}
+    {data && <TransferInbox filtered={api.page ? query.unopened : undefined} rows={data} connected onClaim={id => {
       setNotice('')
       setSelected(data.find(row => row.id === id && row.expiresAt > Date.now()))
     }}/>}
-    {data && selected && <OpenMessage api={api} row={selected} pending={data.some(row => row.id === selected.id)} finish={finish}/>}
+    {data && selected && <OpenMessage api={api} row={selected} pending={result?.active === selected.id || data.some(row => row.id === selected.id)} finish={finish}/>}
   </div>
 }
 
@@ -158,4 +173,29 @@ function OpenMessage({api,row,pending,finish}: {
       </div>
     </form>}
   </Dialog>
+}
+
+function InboxControls({query,update,more}:{query:InboxQuery;update:(q:InboxQuery)=>void;more:boolean}) {
+  const [draft,setDraft] = useState(query.code)
+  const code = draft.trim().replace(/^#/,'').toLowerCase()
+  const valid = !code || /^[0-9a-f]{8}$/.test(code)
+  return <div>
+    <form className="transfer-filters" onSubmit={event => {
+      event.preventDefault()
+      if (valid) update({...query,page:0,code})
+    }}>
+      <input className="transfer-input" aria-label="訊息短編號" placeholder="8 碼訊息編號" autoComplete="off"
+        value={draft} onChange={event => setDraft(event.target.value)}/>
+      <Button type="submit" isDisabled={!valid}>查詢</Button>
+      <Button variant="secondary" onPress={() => { setDraft(''); update({...query,page:0,code:''}) }}>清除查詢</Button>
+      {!valid && <span>請輸入 8 碼編號（0–9、A–F）</span>}
+    </form>
+    <div className="transfer-filters" role="group" aria-label="開啟狀態">
+      <button type="button" aria-pressed={!query.unopened} onClick={() => update({...query,page:0,unopened:false})}>全部</button>
+      <button type="button" aria-pressed={query.unopened} onClick={() => update({...query,page:0,unopened:true})}>尚無開啟紀錄</button>
+      <Button variant="secondary" isDisabled={!query.page} onPress={() => update({...query,page:query.page-1})}>上一頁</Button>
+      <span role="status">{query.code && '#'+query.code.toUpperCase()+' · '}第 {query.page+1} 頁</span>
+      <Button variant="secondary" isDisabled={!more} onPress={() => update({...query,page:query.page+1})}>下一頁</Button>
+    </div>
+  </div>
 }

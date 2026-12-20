@@ -8,6 +8,7 @@ import './inbox.css'
 // The list view never needs the ciphertext or a preview.
 type Props = {
   rows: readonly Pending[]
+  filtered?: boolean
   connected: boolean
   onClaim: (id: string) => void
 }
@@ -45,7 +46,7 @@ function reconcile(rows: readonly Pending[], previous?: Map<string, number>) {
   return {source:rows, order, updatedAt}
 }
 
-function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
+function PendingList({ rows, onClaim, filtered }: Omit<Props, 'connected'>) {
   const [snapshot,setSnapshot] = useState(() => reconcile(rows))
   if (rows !== snapshot.source) setSnapshot(reconcile(rows,snapshot.order))
   const [tick, setNow] = useState(() => Date.now())
@@ -62,14 +63,14 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
   const count = pending.filter(row => snapshot.order.get(row.id) === snapshot.updatedAt).length
   return (
     <AdminSectionCard title={`訊息（${pending.length}）`} flush>
-        <div className="transfer-filters" role="group" aria-label="開啟狀態">
+        {filtered === undefined && <div className="transfer-filters" role="group" aria-label="開啟狀態">
           <button type="button" aria-pressed={!unopened} onClick={() => setUnopened(false)}>全部</button>
           <button type="button" aria-pressed={unopened} onClick={() => setUnopened(true)}>尚無開啟紀錄</button>
-        </div>
+        </div>}
         <div className="transfer-announcement" aria-live="polite" aria-atomic="true">
           {count > 0 && `收到 ${count} 筆新訊息，已加入清單末端。`}
         </div>
-        {!pending.length ? <p className="transfer-empty">{unopened ? '目前沒有尚未開啟的訊息。' : '目前沒有訊息。'}</p> :
+        {!pending.length ? <p className="transfer-empty">{(filtered ?? unopened) ? '目前沒有尚未開啟的訊息。' : '目前沒有訊息。'}</p> :
           <ul className="transfer-inbox">
             {pending.map(row => <li key={row.id}>
               <span><strong>{row.name}</strong><br/><small>#{row.id.slice(0,8).toUpperCase()} · {firstOpened(row) ? '已開啟' : '尚無開啟紀錄'}</small>
@@ -89,12 +90,12 @@ function PendingList({ rows, onClaim }: Omit<Props, 'connected'>) {
   )
 }
 
-export function TransferInbox({ rows, connected, onClaim }: Props) {
+export function TransferInbox({ rows, connected, onClaim, filtered }: Props) {
   return (
     <section className="page-stack">
-      <AdminPageHeader title="加密訊息" description="每 15 秒自動更新，新訊息會加在下方。請向傳送者取得密碼，開啟前請確認保留期限。"
+      <AdminPageHeader title="加密訊息" description="每 15 秒自動更新，每頁最多 50 則。請向傳送者取得密碼，開啟前請確認保留期限。"
         badges={<span role="status">{connected ? '已連線' : '連線中斷，請重新連線後再開啟。'}</span>}/>
-      {connected && <PendingList rows={rows} onClaim={onClaim}/>}
+      {connected && <PendingList filtered={filtered} rows={rows} onClaim={onClaim}/>}
     </section>
   )
 }
