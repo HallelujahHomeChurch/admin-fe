@@ -1,3 +1,4 @@
+import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import type { RegistrationManagers, RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
@@ -22,6 +23,7 @@ export function WindowManagers({ api, event, discard }: { discard: (hidden: bool
   const [confirm, choose] = useState<{ id:string; label:string; action:'add'|'remove' }>()
   const [message, notify] = useState('')
   const [busy, working] = useState(false)
+  useSettingsRequest(busy)
   const active = useRef<AbortController | null>(null)
   const { eventId, eventVersion, authorityId } = event
   const access = useDeskAccess(api, open || busy ? event : undefined, discard)
