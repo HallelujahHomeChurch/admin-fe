@@ -318,3 +318,31 @@ it.each([undefined, null, 'cms:read', ['*', false]])('rejects a malformed profil
   }), {headers: {'content-type': 'application/json'}})})
   await expect(api.me()).rejects.toThrow('Invalid account permissions')
 })
+
+describe('email correction approval cancellation', () => {
+  it('checks cancellation again after an uncooperative CSRF response and does not cache its token', async () => {
+    const controller = new AbortController()
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    const fetcher = vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+      if (String(url).endsWith('/csrf-token')) {
+        return options?.signal === controller.signal ? pending : Response.json({ csrf_token: 'fresh' })
+      }
+      return Response.json({}, { status: 409 })
+    })
+    const api = new AdminApi({ baseUrl: '/api/account/v1', fetcher })
+    const approval = api.dataRequests.approve('one', { requestVersion: 2 }, controller.signal)
+    expect(fetcher).toHaveBeenCalledWith('/api/account/v1/csrf-token', expect.objectContaining({ signal: controller.signal }))
+    controller.abort()
+    finish(Response.json({ csrf_token: 'late' }))
+    await expect(approval).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    const next = new AbortController()
+    await expect(api.dataRequests.approve('two', { requestVersion: 4 }, next.signal)).rejects.toMatchObject({ status: 409 })
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/api/account/v1/csrf-token', '/api/account/v1/csrf-token', '/api/account/v1/admin/data-requests/requests/two/approve',
+    ])
+    expect(fetcher.mock.calls[2][1]).toMatchObject({ method: 'POST', signal: next.signal, body: '{"requestVersion":4}' })
+  })
+})

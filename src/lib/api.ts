@@ -8,6 +8,7 @@ import {
   createRefreshCoordinator,
   retrySupersededRefresh,
   type AccountSession,
+  type EmailCorrectionVersionInput,
 } from '@hallelujahhomechurch/account-client'
 import { recordRequestId } from '../observability'
 
@@ -160,11 +161,19 @@ export class AdminApi {
   readonly family = createAccountFamilyClient((path, options) => this.request<unknown>(path, {
     ...options, cache: 'no-store', retry: false, csrfRetry: false,
   }))
-  readonly dataRequests = createAccountDataRequestsClient((path, options) => this.request<unknown>(path, {
-    ...options,
-    // Writes reconcile their nonce/version in the controller; never replay a lost response.
-    ...(options.method !== 'GET' ? { retry: false, csrfRetry: false, recoverWithoutReplay: options.auth !== false } : {}),
-  }))
+  private dataRequestsClient(signal?: AbortSignal) {
+    return createAccountDataRequestsClient((path, options) => this.request<unknown>(path, {
+      ...options, signal,
+      // Writes reconcile their nonce/version in the controller; never replay a lost response.
+      ...(options.method !== 'GET' ? { retry: false, csrfRetry: false, recoverWithoutReplay: options.auth !== false } : {}),
+    }))
+  }
+  readonly dataRequests = {
+    ...this.dataRequestsClient(),
+    // Capture cancellation per approval without changing the SDK request body.
+    approve: (id: string, input: EmailCorrectionVersionInput, signal?: AbortSignal) =>
+      this.dataRequestsClient(signal).approve(id, input),
+  }
 
   constructor(options: AdminApiOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
@@ -237,8 +246,8 @@ export class AdminApi {
     }
   }
 
-  async me() {
-    const profile = await this.request<Profile>('/me')
+  async me(signal?: AbortSignal) {
+    const profile = await this.request<Profile>('/me', { signal })
     if (!isPermissionList(profile.permissions)) throw new Error('Invalid account permissions')
     return profile
   }
@@ -418,9 +427,11 @@ export class AdminApi {
     }
 
     if (options.csrf !== false && method !== 'GET' && !options.form) {
-      headers.set('X-CSRF-Token', await this.getCSRFToken())
+      headers.set('X-CSRF-Token', await this.getCSRFToken(options.signal))
     }
 
+    // A timeout can fire while awaiting CSRF, even with a non-cancellable fetcher.
+    options.signal?.throwIfAborted()
     const response = await this.fetcher(`${this.baseUrl}${path}`, {
       method,
       headers,
@@ -474,14 +485,17 @@ export class AdminApi {
     return text ? JSON.parse(text) as T : undefined as T
   }
 
-  private async getCSRFToken() {
+  private async getCSRFToken(signal?: AbortSignal) {
+    signal?.throwIfAborted()
     if (this.csrfToken) return this.csrfToken
     const response = await this.fetcher(`${this.baseUrl}/csrf-token`, {
       credentials: 'include',
+      ...(signal ? { signal } : {}),
     })
     recordRequestId(response)
     if (!response.ok) throw await this.toApiError(response)
     const data = await response.json() as { csrf_token?: string }
+    signal?.throwIfAborted()
     this.csrfToken = data.csrf_token ?? ''
     return this.csrfToken
   }

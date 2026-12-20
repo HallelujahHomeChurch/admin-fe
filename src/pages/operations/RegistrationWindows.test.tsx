@@ -2,6 +2,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { useAuth } from '../../auth/auth-context'
+import { RegistrationWindows, type WindowProps } from './RegistrationWindows'
+import { WindowMemory } from './window-draft'
 import { RegistrationsPage } from './RegistrationsPage'
 import type { RegistrationGuestType } from './registration-guest-policy'
 import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
@@ -17,8 +19,8 @@ const officeAuthority=crypto.randomUUID(), assignmentId=crypto.randomUUID()
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
-async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean} = event, supportsGuestPolicy = true) {
-  const profile = { id: 'a', permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
+async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean} = event, { supportsGuestPolicy = true, admin = false }: { supportsGuestPolicy?: boolean; admin?: boolean } = {}) {
+  const profile = { id: 'a', roles: admin ? ['admin'] : [], permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
     guestPolicy: vi.fn(),
     pause: vi.fn().mockResolvedValue({eventId:event.eventId,paused:true}), challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
@@ -37,6 +39,7 @@ async function setup(scopes: string[] = [], assigned = false, summary:typeof eve
     refreshProfile: vi.fn().mockResolvedValue(profile),
   } as unknown as ReturnType<typeof useAuth>)
   render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
+  if (admin) await click('返回活動總覽')
   if (!assigned) await click('報名排程與名單')
   return windows
 }
@@ -69,6 +72,7 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   expect(document.body.textContent).not.toMatch(/試報|試填|重置/)
   expect(api.save).not.toHaveBeenCalled()
   await click('確認套用排程')
+  await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
   expect(api.save.mock.calls[0][0]).toEqual(api.preview.mock.calls[0][0])
   const saved = api.save.mock.calls[0][0]
   expect(saved.paused).toBe(true)
@@ -96,7 +100,7 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   }
   expect(await screen.findByText(/已套用/)).toBeVisible()
 })
-it.each(['draft','preview','saved'])('does not replay private schedules or writes after leaving a %s editor', async stage => {
+it.each(['draft','preview'])('restores the unsent %s to editing without replaying a preview or write', async stage => {
   const api = await setup()
   await click('更改排程與人員')
   fireEvent.click(await screen.findByLabelText('暫停收件'))
@@ -104,17 +108,21 @@ it.each(['draft','preview','saved'])('does not replay private schedules or write
     await click('預覽排程')
     await screen.findByRole('button',{name:'確認套用排程'})
   }
-  if (stage === 'saved') {
-    await click('確認套用排程')
-    await waitFor(()=>expect(api.save).toHaveBeenCalledTimes(1))
-  }
   fireEvent(window, new Event('pagehide'))
   expect(screen.queryByText('測試場次')).toBeNull()
   fireEvent(window, new Event('pageshow'))
-  await screen.findByText('更改排程與人員')
-  expect(screen.queryByLabelText('暫停收件')).toBeNull()
+  await screen.findByText('已恢復未儲存的修改')
+  expect(screen.getByLabelText('暫停收件')).toBeChecked()
   expect(screen.queryByRole('button',{name:'確認套用排程'})).toBeNull()
-  expect(api.save).toHaveBeenCalledTimes(stage === 'saved' ? 1 : 0)
+  expect(api.preview).toHaveBeenCalledTimes(stage === 'draft' ? 0 : 1)
+  expect(api.save).not.toHaveBeenCalled()
+  await click('返回排程')
+  await click('Discard changes')
+  await screen.findByRole('button', { name:'更改排程與人員' })
+  fireEvent(window, new Event('pagehide'))
+  fireEvent(window, new Event('pageshow'))
+  await screen.findByRole('button', { name:'更改排程與人員' })
+  expect(screen.queryByLabelText('暫停收件')).toBeNull()
 })
 
 it('preserves the immutable event and requires a fresh preview after pausing', async () => {
@@ -130,6 +138,7 @@ it('preserves the immutable event and requires a fresh preview after pausing', a
   expect(screen.queryByText('確認套用排程')).toBeNull()
   await click('預覽排程')
   await click('確認套用排程')
+  await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
   expect(api.save.mock.calls[0][0]).toMatchObject({ eventVersion: event.eventVersion, paused: true })
 })
 it('imports a draft by selecting an event and clears unrelated dates', async () => {
@@ -167,7 +176,7 @@ it('blocks a mismatched preview and never resubmits an uncertain save', async ()
   api.save.mockRejectedValueOnce(Error())
   await click('預覽排程')
   await click('確認套用排程')
-  expect(await screen.findByText(/無法確認套用結果/)).toBeVisible()
+  expect(await screen.findByText(/無法確認上次套用結果/)).toBeVisible()
   expect(screen.queryByText('確認套用排程')).toBeNull()
   expect(api.save).toHaveBeenCalledTimes(1)
 })
@@ -850,6 +859,7 @@ it('does not carry an unpaused import into a new annual schedule', async () => {
   expect(screen.getByLabelText('暫停收件')).toBeChecked()
   expect(screen.getByLabelText('暫停收件')).toBeDisabled()
   await click('預覽排程')
+  await screen.findByText('確認套用排程')
   expect(api.preview.mock.calls[0][0]).toMatchObject({paused:true, testerIds:[]})
 })
 
@@ -917,12 +927,13 @@ it('previews a fresh paused annual event with four early members, original revie
   expect(document.body.textContent).not.toContain('不應複製')
   const eventVersion=crypto.randomUUID()
   api.save.mockImplementationOnce(async input=>({...input,eventVersion,liveCount:0}))
-  api.query.mockResolvedValue({rows:[templateSource,{...templateSource,...body,eventVersion,liveCount:0}],globalAdmin:true})
+  api.query.mockResolvedValueOnce({rows:[templateSource],window:sourceWindow,globalAdmin:true})
+    .mockResolvedValue({rows:[templateSource,{...templateSource,...body,eventVersion,liveCount:0}],globalAdmin:true})
   await click('確認建立新場次')
   await screen.findByText(/已另建/)
   expect(api.save.mock.calls[0][0]).toEqual(body)
   expect(api.save).toHaveBeenCalledTimes(1)
-  expect(screen.getAllByText(/最後可報名時間/)).toHaveLength(2)
+  expect(await screen.findAllByText(/最後可報名時間/)).toHaveLength(2)
   const [original, created] = screen.getAllByText(/最後可報名時間/)
   expect(original).toHaveTextContent('2026/12/31 23:59:59')
   expect(created).toHaveTextContent('2026/12/30 23:59:59')
@@ -967,6 +978,7 @@ it('hides early membership for ordinary events without changing other settings',
   expect(screen.queryByLabelText('搜尋提前報名名單')).toBeNull()
   await click('預覽排程')
   await click('確認套用排程')
+  await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
   expect(api.save.mock.calls[0][0]).toMatchObject({eventId:event.eventId,testerIds:[users[1].id]})
 })
 
@@ -1154,7 +1166,394 @@ it('aborts a late guest policy apply when leaving the desk',async()=>{
 })
 
 it('hides guest policy with a legacy operations client while keeping the desk available',async()=>{
-  await setup([],false,policyEvent,false)
+  await setup([], false, policyEvent, { supportsGuestPolicy: false })
   await screen.findByText('正式共 1 筆')
   expect(screen.queryByText('家屬代報設定')).toBeNull()
+})
+
+function background() {
+  fireEvent(window, new Event('pagehide'))
+  expect(screen.queryByLabelText('活動名稱')).toBeNull()
+  fireEvent(window, new Event('pageshow'))
+}
+function change(field: string, value: string) {
+  fireEvent.change(screen.getByLabelText(field), { target: { value } })
+}
+
+it.each([899999, 900000, 900001])('expires the first interruption after 15 minutes, elapsed %d ms', async elapsed => {
+  const api = await setup()
+  await click('建立排程')
+  change('活動名稱', '暫存資料')
+  change('活動結束時間', '')
+  const start = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  try {
+    fireEvent(window, new Event('pagehide'))
+    clock.mockReturnValue(start + 300000)
+    fireEvent(window, new Event('pagehide'))
+    clock.mockReturnValue(start + elapsed)
+    fireEvent(window, new Event('pageshow'))
+    fireEvent(window, new Event('pageshow'))
+    if (elapsed < 900000) {
+      await screen.findByText('已恢復未儲存的修改')
+      expect(screen.getByLabelText('活動結束時間')).toHaveValue('')
+      expect(screen.getByLabelText('活動名稱')).toHaveValue('暫存資料')
+      clock.mockReturnValue(start + 1800000)
+      background()
+      await screen.findByText('已恢復未儲存的修改')
+    } else {
+      await screen.findByText(/15 分鐘/)
+      expect(screen.queryByDisplayValue('暫存資料')).toBeNull()
+    }
+    expect(api.save).not.toHaveBeenCalled()
+  } finally { clock.mockRestore() }
+})
+
+it('retries a transient failure without extending expiry or revealing stale content during a delayed response', async () => {
+  const api = await setup()
+  await click('建立排程')
+  change('活動名稱', '必須隱藏')
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+  try {
+    api.query.mockRejectedValueOnce(Error())
+    background()
+    await screen.findByText(/無法核對最新排程/)
+    expect(document.body.textContent).not.toContain('必須隱藏')
+    let resolve!: (value: unknown) => void
+    api.query.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    clock.mockReturnValue(900000)
+    await click('重新載入')
+    await waitFor(() => expect(api.query).toHaveBeenCalledTimes(3))
+    clock.mockReturnValue(901000)
+    resolve({rows:[]})
+    await screen.findByText(/15 分鐘/)
+    expect(screen.queryByLabelText('活動名稱')).toBeNull()
+  } finally { clock.mockRestore() }
+})
+
+it.each([
+  {controlVersion: crypto.randomUUID()}, {controlVersion: undefined},
+  {authorityId: officeAuthority, officeTables:false, stayLocked:false},
+  {eventVersion:crypto.randomUUID()}, {archived:true},
+])('discards edits after the summary or access changed (%o)', async update => {
+  const api = await setup()
+  await click('更改排程與人員')
+  fireEvent.click(await screen.findByLabelText('暫停收件'))
+  api.query.mockResolvedValue({rows:[{...event,...update}],window:{...event,draft:annual,testerIds:[],managerIds:[]}})
+  background()
+  await screen.findByText(/已清除暫存/)
+  expect(screen.queryByLabelText('暫停收件')).toBeNull()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('re-resolves only visible accounts and keeps hidden ordinary early members from the latest window', async () => {
+  const ordinary = {...event, annual:false, officeTables:false}
+  const api = await setup([],false,ordinary)
+  const draft = {...annual,annual:false}
+  const lookup = vi.fn(async (id:string) => users.find(user => user.id === id))
+  Object.assign(vi.mocked(useAuth)().api,{getMembershipDirectoryUser:lookup})
+  api.query.mockResolvedValue({rows:[ordinary],window:{...ordinary,draft,testerIds:[users[1].id],managerIds:[users[0].id]}})
+  await click('更改排程與人員')
+  await click('移除')
+  change('搜尋一般審核人員','同名')
+  await click('加入一般審核人員 two@example.org')
+  lookup.mockClear()
+  api.query.mockResolvedValue({rows:[ordinary],window:{...ordinary,draft,testerIds:[users[0].id],managerIds:[users[0].id]}})
+  background()
+  await screen.findByText('已恢復未儲存的修改')
+  expect(lookup.mock.calls.map(([id]) => id)).toEqual([users[1].id])
+  expect(screen.queryByText(/one@example.org/)).toBeNull()
+  await click('預覽排程')
+  await screen.findByText('確認套用排程')
+  expect(api.preview.mock.calls[0][0]).toMatchObject({testerIds:[users[0].id],managerIds:[users[1].id]})
+})
+
+it('keeps the copied target and people changes but starts over at preview with a fresh template', async () => {
+  const api = await openSource()
+  await click('另建新場次')
+  await screen.findByText('提前報名名單（4）')
+  fireEvent.click(screen.getAllByRole('button',{name:'移除'})[0])
+  change('活動名稱', '新年會')
+  await click('預覽排程')
+  await screen.findByText('確認建立新場次')
+  background()
+  await screen.findByText('已恢復未儲存的修改')
+  expect(screen.getByLabelText('活動名稱')).toHaveValue('新年會')
+  expect(screen.queryByText(/early0@example/)).toBeNull()
+  expect(screen.getByText('提前報名名單（3）')).toBeVisible()
+  expect(screen.queryByText('確認建立新場次')).toBeNull()
+  await click('預覽排程')
+  await screen.findByText('確認建立新場次')
+  expect(api.preview.mock.calls[1][0]).toEqual(api.preview.mock.calls[0][0])
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('cancels the remaining directory lookups on forbidden, clears names and drops the draft', async () => {
+  const api = await openSource()
+  await click('另建新場次')
+  await screen.findByText('提前報名名單（4）')
+  change('活動名稱','不再顯示')
+  const lookup = vi.fn().mockRejectedValueOnce({status:403}).mockImplementation(() => new Promise(() => {}))
+  Object.assign(vi.mocked(useAuth)().api, {getMembershipDirectoryUser:lookup})
+  background()
+  await screen.findByText(/無法確認會員目錄權限/)
+  expect(lookup).toHaveBeenCalledTimes(4)
+  expect(lookup.mock.calls[1][1].aborted).toBe(true)
+  expect(document.body.textContent).not.toMatch(/@example|不再顯示/)
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('preserves unresolved IDs as explicit choices and prevents preview until corrected', async () => {
+  await openSource()
+  await click('另建新場次')
+  await screen.findByText('提前報名名單（4）')
+  change('活動名稱','待核對')
+  Object.assign(vi.mocked(useAuth)().api,{getMembershipDirectoryUser:vi.fn().mockRejectedValue({status:404})})
+  background()
+  await screen.findByText(/請移除無法辨識的帳號/)
+  expect(screen.getByText('提前報名名單（4）')).toBeVisible()
+  expect(screen.getByText('預覽排程')).toBeDisabled()
+  expect(screen.queryByText('已恢復未儲存的修改')).toBeNull()
+})
+
+function registrations() {
+  const api = vi.mocked(useAuth)().operationsApi
+  if (!('registrations' in api)) throw Error('missing test API')
+  return api.registrations
+}
+
+it('keeps the last complete program when another import is interrupted, even after the source leaves the page', async () => {
+  await setup()
+  const client = registrations()
+  const query = vi.mocked(client.manageRegistrationProgram)
+  const program = { eventVersion:event.eventVersion, revision:crypto.randomUUID(),
+    draft:{...annual, annual:false, form:{...annual.form,ID:crypto.randomUUID()}} } as Awaited<ReturnType<typeof query>>
+  query.mockResolvedValue(program)
+  await click('建立排程')
+  await click(/^匯入 /)
+  fireEvent.click(await screen.findByLabelText('暫停收件'))
+  change('活動名稱','保留原活動')
+  change('全面開放時間','2026-12-02T02:00')
+  let resolve!: (value: typeof program) => void
+  query.mockImplementationOnce(() => new Promise(done => {resolve = done}))
+  await click(/^匯入 /)
+  vi.mocked(client.queryRegistrationEvents).mockResolvedValueOnce({rows:[],total:0,intakeEnabled:false,maxRetentionDays:0})
+  background()
+  await screen.findByText(/上次匯入中斷/)
+  expect(query.mock.calls[1][2]?.aborted).toBe(true)
+  expect(query).toHaveBeenLastCalledWith(event.eventId,{action:'query',eventVersion:event.eventVersion},expect.any(AbortSignal))
+  await act(async () => resolve({...program,revision:crypto.randomUUID(),draft:{...program.draft!,annual:true}}))
+  expect(screen.getByLabelText('活動名稱')).toHaveValue('保留原活動')
+  expect(screen.getByLabelText('全面開放時間')).toHaveValue('2026-12-02T02:00')
+  expect(screen.getByLabelText('截止時間（不含此時刻）')).toHaveValue('')
+  expect(screen.getByLabelText('暫停收件')).toBeChecked()
+  expect(screen.getByLabelText('暫停收件')).toBeEnabled()
+  expect(screen.queryByText('已恢復未儲存的修改')).toBeNull()
+  await click('載入年會預設')
+  background()
+  await screen.findByText('已恢復未儲存的修改')
+  expect(query).toHaveBeenCalledTimes(3)
+  expect(screen.getByLabelText('暫停收件')).toBeDisabled()
+  expect(screen.getByLabelText('活動名稱')).toHaveValue('2027 馬來西亞宣教年會')
+})
+
+it('drops an imported schedule if the program revision changes independently', async () => {
+  const api = await setup()
+  const query = vi.mocked(registrations().manageRegistrationProgram)
+  await click('建立排程')
+  await click(/^匯入 /)
+  await screen.findByText(/已匯入活動草稿/)
+  query.mockResolvedValueOnce({eventVersion:event.eventVersion,revision:crypto.randomUUID(),draft:annual} as Awaited<ReturnType<typeof query>>)
+  background()
+  await screen.findByText(/已清除暫存/)
+  expect(screen.queryByLabelText('活動名稱')).toBeNull()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('shows the same form questions sent to save if an annual response includes different questions', async () => {
+  const api = await setup()
+  const changed = structuredClone(annual)
+  changed.form.Pages[0].Questions[0].Label = '未送出題目'
+  api.preview.mockImplementationOnce(async input => ({window:{...input,draft:changed},phase:'paused',liveCount:0,trialCount:0}))
+  await click('建立排程')
+  await click('預覽排程')
+  await screen.findByText('確認套用排程')
+  expect(screen.getByText(/^會員姓名/)).toBeVisible()
+  expect(screen.queryByText(/未送出題目/)).toBeNull()
+  await click('確認套用排程')
+  await screen.findByText(/已套用/)
+  expect(api.save.mock.calls[0][0].draft).toEqual(annual)
+})
+
+it('stops restoring a preset when its target exists and does not create a replacement', async () => {
+  const api = await setup()
+  await click('建立排程')
+  await click('預覽排程')
+  await screen.findByText('確認套用排程')
+  const target = api.preview.mock.calls[0][0].eventId
+  api.query.mockResolvedValueOnce({rows:[{...event,eventId:target}]})
+  background()
+  await screen.findByText(/新場次編號已存在/)
+  expect(api.save).not.toHaveBeenCalled()
+  expect(api.preview).toHaveBeenCalledTimes(1)
+  expect(screen.queryByLabelText('活動名稱')).toBeNull()
+})
+
+it('retains an acknowledged save after list failure, retries only the query and never restores the editor', async () => {
+  const api = await setup()
+  await click('建立排程')
+  await click('預覽排程')
+  await screen.findByText('確認套用排程')
+  api.query.mockRejectedValueOnce(Error())
+  await click('確認套用排程')
+  await screen.findByText(/無法核對最新排程/)
+  expect(screen.getByText(/已套用「/)).toBeVisible()
+  await click('重新載入')
+  await screen.findByText('建立排程')
+  expect(screen.getByText(/已套用「/)).toBeVisible()
+  background()
+  await screen.findByText('建立排程')
+  expect(screen.queryByLabelText('活動名稱')).toBeNull()
+  expect(api.save).toHaveBeenCalledTimes(1)
+})
+
+it('treats even an existing new target as uncertain until the operator reviews it and keeps other events usable', async () => {
+  const api = await setup()
+  await click('建立排程')
+  await click('預覽排程')
+  await screen.findByText('確認套用排程')
+  const target = api.preview.mock.calls[0][0].eventId
+  api.save.mockRejectedValueOnce(Error())
+  api.query.mockResolvedValue({rows:[{...event,eventId:target,title:'同名新場次'},event]})
+  await click('確認套用排程')
+  await screen.findByText('同名新場次')
+  expect(screen.getByText(/無法確認上次套用結果/)).toBeVisible()
+  expect(screen.queryByText('更改排程與人員')).toBeNull()
+  expect(screen.queryByText(event.title)).toBeNull()
+  await click('查看全部排程')
+  await screen.findByText(event.title)
+  expect(screen.getAllByText('更改排程與人員')).toHaveLength(1)
+  expect(api.save).toHaveBeenCalledTimes(1)
+})
+
+it.each([899999, 900000])('keeps the original draft deadline after reviewing another pending target at %d ms', async elapsed => {
+  const api = await setup()
+  await click('建立排程')
+  await click('預覽排程')
+  await screen.findByText('確認套用排程')
+  const target = api.preview.mock.calls[0][0].eventId
+  api.save.mockRejectedValueOnce(Error())
+  api.query.mockResolvedValue({
+    rows:[{...event,eventId:target,title:'待核對場次'},event],
+    window:{...event,draft:annual,testerIds:[],managerIds:[]},
+  })
+  await click('確認套用排程')
+  await click('查看全部排程')
+  await click('更改排程與人員')
+  fireEvent.click(await screen.findByLabelText('暫停收件'))
+  const overview = vi.mocked(registrations().queryRegistrationEvents)
+  overview.mockClear()
+  const start = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  try {
+    background()
+    await screen.findByText('待核對場次')
+    expect(screen.queryByLabelText('暫停收件')).toBeNull()
+    expect(api.query).toHaveBeenLastCalledWith({eventId:target},expect.any(AbortSignal))
+    await click(/管理名單/)
+    await screen.findByText('待核對場次 · 正式名單')
+    clock.mockReturnValue(start + 600000)
+    await click('返回排程')
+    await screen.findByText('待核對場次')
+    expect(api.query).toHaveBeenLastCalledWith({eventId:target},expect.any(AbortSignal))
+    expect(overview).not.toHaveBeenCalled()
+    clock.mockReturnValue(start + elapsed)
+    await click('繼續編輯其他排程')
+    if (elapsed < 900000) {
+      await screen.findByText('已恢復未儲存的修改')
+      expect(screen.getByLabelText('暫停收件')).toBeChecked()
+      expect(screen.getByLabelText('活動名稱')).toHaveValue(event.title)
+    } else {
+      await screen.findByText(/15 分鐘/)
+      expect(screen.queryByLabelText('活動名稱')).toBeNull()
+    }
+    expect(api.save).toHaveBeenCalledTimes(1)
+  } finally { clock.mockRestore() }
+})
+
+it.each(['interrupted', 'imported'])('reopens import choices independently for an admin returning from the overview (%s)', async stage => {
+  const api = await setup([], false, event, { admin: true })
+  const client = registrations()
+  const choices = vi.mocked(client.queryRegistrationEvents)
+  const program = vi.mocked(client.manageRegistrationProgram)
+  await click('建立排程')
+  if (stage === 'interrupted') {
+    change('活動名稱','保留上次完整設定')
+    program.mockImplementationOnce(() => new Promise(() => {}))
+    await click(/^匯入 /)
+  } else {
+    await click(/^匯入 /)
+    await screen.findByText(/已匯入活動草稿/)
+    change('活動名稱','保留上次完整設定')
+  }
+  choices.mockClear().mockRejectedValueOnce(Error('overview temporarily unavailable'))
+  background()
+  await screen.findByText(/無法讀取可匯入的活動/)
+  expect(screen.getByLabelText('活動名稱')).toHaveValue('保留上次完整設定')
+  if (stage === 'interrupted') {
+    expect(screen.getByText(/上次匯入中斷/)).toBeVisible()
+    expect(program.mock.calls[0][2]?.aborted).toBe(true)
+  }
+  await click('重新讀取可匯入的活動')
+  await screen.findByRole('button',{name:/^匯入 /})
+  expect(choices).toHaveBeenCalledTimes(2)
+  expect(choices).toHaveBeenLastCalledWith({page:1,pageSize:10},expect.any(AbortSignal))
+  expect(screen.getByLabelText('活動名稱')).toHaveValue('保留上次完整設定')
+  await click(/^匯入 /)
+  await screen.findByText(/已匯入活動草稿/)
+  expect(screen.getByLabelText('全面開放時間')).toHaveValue('')
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('times out the initial identity check on resume and permits retry without waiting for late responses', async () => {
+  const api = await setup()
+  await click('建立排程')
+  change('活動名稱', '授權重驗中隱藏')
+  const auth = vi.mocked(useAuth)()
+  const refresh = vi.mocked(auth.refreshProfile)
+  let finish!: (value: NonNullable<typeof auth.profile>) => void
+  refresh.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  fireEvent(window, new Event('pagehide'))
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']})
+  try {
+    fireEvent(window, new Event('pageshow'))
+    const signal = refresh.mock.calls.at(-1)?.[0]
+    await act(async () => { await vi.advanceTimersByTimeAsync(10001) })
+    expect(signal?.aborted).toBe(true)
+    expect(screen.getByText(/無法確認身分或取得活動/)).toBeVisible()
+    expect(screen.queryByLabelText('活動名稱')).toBeNull()
+  } finally { vi.useRealTimers() }
+  await click('重新載入')
+  await screen.findByText('已恢復未儲存的修改')
+  await act(async () => finish({...auth.profile!, id:'other'}))
+  expect(screen.getByLabelText('活動名稱')).toHaveValue('授權重驗中隱藏')
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('keeps the aggregate preview separate from pending schedule checks and navigation', async () => {
+  const memory = new WindowMemory()
+  memory.pending.set(event.eventId, event.eventVersion)
+  const route = { current: { desk: 'previous' } }
+  const api = { query: vi.fn().mockResolvedValue({ rows: [] }) }
+  const props = { api, route, memory } as unknown as WindowProps
+  const router = createMemoryRouter([{ path: '/', element: <RegistrationWindows {...props} /> }],
+    { initialEntries: ['/?view=alignment'] })
+  render(<RouterProvider router={router} />)
+  expect(await screen.findByText('目前沒有可預覽的場次。')).toBeVisible()
+  expect(api.query.mock.calls[0][0]).toEqual({})
+  expect(route.current).toEqual({ desk: 'previous' })
+  expect(memory.pending.get(event.eventId)).toBe(event.eventVersion)
+  await act(async () => { await router.navigate('/') })
+  expect(await screen.findByText('待核對排程')).toBeVisible()
+  expect(api.query.mock.calls.at(-1)?.[0]).toEqual({ eventId: event.eventId })
 })
