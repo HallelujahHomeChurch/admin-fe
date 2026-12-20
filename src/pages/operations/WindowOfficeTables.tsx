@@ -24,6 +24,7 @@ const labels = { roster: '報名總表', tickets: '代訂機票', missing: '待�
 type View = keyof typeof labels
 type Scope = { eventId: string; eventVersion: string }
 type Request = Scope & { proofId: string }
+type TicketCommand = BookingCommand | (Extract<BookingCommand,{action:'assign'}>&{confirmUpdated:true})
 type Table = OfficeTable
 type Target = components['schemas']['RegistrationOfficeTarget']
 type CheckResult = components['schemas']['RegistrationWindowOfficeResult']
@@ -43,13 +44,16 @@ const detailColumns = [5, 6, 7, 8, 9, 10, 11]
 const ticketFields=['護照英文姓','護照英文名','生日','性別','國籍','護照號碼','核發國','護照效期','聯絡手機','Email']
 // Match the freshly authorised batch against the exact roster selection.
 // Never expose a different passenger or assume an unknown column layout.
-function readyTicket(roster:Table|undefined,result:Table,row:string[]) {
-  if(roster?.view!=='roster'||Date.parse(roster.until)<=Date.now())return false
+function checkTicket(roster:Table|undefined,result:Table,row:string[]) {
+  if(roster?.view!=='roster'||Date.parse(roster.until)<=Date.now())throw Error()
   const selected=roster.rows.filter(r=>r[0]===row[0])
-  if(selected.length!==1||!classify(roster,selected[0]).ready)return false
+  if(selected.length!==1||row[12]!=='可訂票'||result.tracking?.[row[0]])throw Error()
+  const {ready,recheck}=classify(roster,selected[0])
+  if(!ready&&!recheck)throw Error()
   const [,name,,,,,,phone,email,gender,birthday]=selected[0]
-  return ticketFields.every((field,i)=>result.headers[i+2]===field&&row[i+2].trim()) &&
-    name===row[1] && birthday===row[4] && gender===row[5] && phone===row[10] && email===row[11]
+  if(!ticketFields.every((field,i)=>result.headers[i+2]===field&&row[i+2].trim()) ||
+    name!==row[1] || birthday!==row[4] || gender!==row[5] || phone!==row[10] || email!==row[11])throw Error()
+  return recheck||!!result.deliveryChanged?.includes(row[0])
 }
 function rosterValue(table: Table, row: string[], key: string, tr: (source: string) => string = text => text) {
   if (key === '4' && table.flightRequests?.[row[0]]) return tr(row[4]) + ' · ' + tr('申請改為') + ' ' + tr(table.flightRequests[row[0]])
@@ -74,7 +78,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const inspectAlignment = useAlignmentRequest(api,event)
   const { api: account } = useAuth()
   const issuer = account && 'registrationOffice' in account ? account.registrationOffice : undefined
-  const [booking,setBooking]=useState<{code:string;name:string;state:string}>()
+  const [booking,setBooking]=useState<{code:string;name:string;state:string;recheck?:boolean}>()
+  const [checkedNew,confirmNew]=useState(false)
   const [batch,setBatch]=useState('')
   const [recipient,setRecipient]=useState('')
   const [selected, select] = useState<{code:string; label:string; target:Target; result?:CheckResult}>()
@@ -120,6 +125,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   function resetTarget() {
     returnTo.current = null
     setBooking(undefined)
+    confirmNew(false)
     setBatch('')
     setRecipient('')
     open(undefined)
@@ -154,7 +160,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
     return () => clearTimeout(timer)
   }, [table, selected])
   const disabled = busy || !issuer
-  async function run(action: View | 'download', preserve=false, command?:BookingCommand|CaseUpdate, targetCode?:string, expectedState?:string) {
+  async function run(action: View | 'download', preserve=false, command?:TicketCommand|CaseUpdate, targetCode?:string, expectedState?:string) {
     if (!issuer || disabled || current.current || !grants.logistics || !api.officeView ||
         (action === 'tickets' && !grants.documents) || document.hidden) return
     const followUp=command&&'outcome' in command?command:undefined
@@ -198,6 +204,10 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
           !result.rows.every(row => Array.isArray(row) && row.length === result.headers.length && row.every(v => typeof v === 'string'))) throw Error()
       if (!validExtras(result) || document.hidden || (command && !followUp && !registrationId(result.batchId))) throw Error()
       if (followUp&&!matchesCaseUpdate(result,followUp)) throw Error()
+      if(command&&'confirmUpdated' in command) {
+        const updated=result.rows.filter(row=>row[0]===command.code)
+        if(updated.length!==1||!updated[0][12].startsWith('已交辦'))throw Error()
+      }
       if(action==='missing' && resumePage.current) go(resumePage.current)
       resumePage.current=undefined
       if(targetCode){
@@ -205,8 +215,8 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         if(rows.length!==1)throw Error()
         const [row]=rows
         if(action==='tickets'&&registrationId(result.batchId)&&(row[12]===expectedState&&(row[12]==='可訂票'||row[12]==='已交辦'))){
-          if(row[12]==='可訂票'&&!readyTicket(table,result,row))throw Error()
-          setBooking({code:targetCode,name:row[1],state:row[12]})
+          const recheck=row[12]==='可訂票'&&checkTicket(table,result,row)
+          setBooking({code:targetCode,name:row[1],state:row[12],recheck})
           show({...result,rows:[row]})
           return
         } else if(action==='missing'&&row[6]==='待同工核對'){
@@ -301,6 +311,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
   const roster = table?.view === 'roster'
   const ticket=modern&&grants.documents&&table?.view==='tickets'&&booking?.state==='可訂票'&&
     table.rows.length===1&&table.rows[0][0]===booking.code&&table.rows[0][12]==='可訂票' ? table.rows[0] : undefined
+  const reviewedNew=!!ticket&&expanded?.code===booking?.code&&checkedNew
   const term = query.trim().toLowerCase()
   const filtered = query !== search || !table ? [] : table.rows.filter(row => {
     if (!matchesFilter(table, row, task)) return false
@@ -373,14 +384,22 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
         {booking&&table.batchId&&<fieldset ref={assignment} tabIndex={-1} disabled={busy}>
           <legend>{booking.name} · {booking.code} · {tr(booking.state)}</legend>
           {booking.state==='可訂票'?<>
+            {booking.recheck&&<p role="alert">{tr('舊檔已失效。請查看此人最新訂票資料，本次交辦只使用剛查詢的新版。')}</p>}
             {ticket&&<div className="office-details annual-ticket">
-              {expanded?.code===booking.code?<><Button variant="secondary" onPress={()=>expand(undefined)}>{tr('隱藏訂票資料')}</Button>
-                <dl>{ticketFields.map((key,i)=><div key={key}><dt>{tr(key)}</dt><dd>{ticket[i+2]}</dd></div>)}</dl></>
+              {expanded?.code===booking.code?<><Button variant="secondary" onPress={()=>{confirmNew(false);expand(undefined)}}>{tr('隱藏訂票資料')}</Button>
+                <dl>{ticketFields.map((key,i)=><div key={key}><dt>{tr(key)}</dt><dd>{ticket[i+2]}</dd></div>)}</dl>
+                {booking.recheck&&<label><input type="checkbox" checked={checkedNew} onChange={e=>confirmNew(e.target.checked)}/>
+                  {tr('已停用舊檔，查驗原訂單確認不會重複訂票，並逐項核對此人新版資料無誤。')}</label>}</>
                 :<Button variant="secondary" onPress={()=>reveal(()=>expand({code:booking.code,panel:'details'}))}>{tr('查看此人訂票資料')}</Button>}
             </div>}
             <label className="operations-field">{tr("交辦對象")}<input maxLength={80} autoComplete="off" value={recipient} onChange={e=>setRecipient(e.target.value)}/></label>
-            <label className="operations-field">{tr("依 Excel 交辦時填寫總覽批次編號，留白使用本頁最新名冊")}<input autoComplete="off" value={batch} onChange={e=>setBatch(e.target.value.trim())}/></label>
-            <Button isDisabled={busy||!recipient.trim()||!!batch&&!registrationId(batch)} onPress={()=>run('tickets',true,{code:booking.code,action:'assign',recipient:recipient.trim(),batchId:batch||table.batchId!})}>{tr("確認交辦")}</Button>
+            {!booking.recheck&&<label className="operations-field">{tr("依 Excel 交辦時填寫總覽批次編號，留白使用本頁最新名冊")}<input autoComplete="off" value={batch} onChange={e=>setBatch(e.target.value.trim())}/></label>}
+            <Button isDisabled={busy||!recipient.trim()||!!batch&&!registrationId(batch)||booking.recheck&&!reviewedNew}
+              onPress={()=>{
+                if(booking.recheck&&!reviewedNew)return
+                void run('tickets',true,{code:booking.code,action:'assign',recipient:recipient.trim(),...(booking.recheck?
+                  {batchId:table.batchId!,confirmUpdated:true as const}:{batchId:batch||table.batchId!})})
+              }}>{tr("確認交辦")}</Button>
           </>:<>
             {table.view==='tickets'&&booking.state==='已交辦'&&<Button isDisabled={busy} onPress={()=>run('tickets',true,{code:booking.code,action:'issued',batchId:table.batchId!})}>{tr("確認已出票")}</Button>}
             {modern&&table.view!=='roster'?<p>{tr('請回到工作名單查原訂單，再決定是否結束交辦。')}</p>:

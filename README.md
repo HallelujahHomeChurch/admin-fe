@@ -666,6 +666,11 @@ the selected roster row and initially hides the ticket details. If a query
 or update fails, reopen the roster and verify the original order before
 taking action. Do not submit the order twice.
 
+Use 核對新版再交辦 if the only remaining ticket issue is a previous
+download that predates the verified details. Check the current ticket,
+retire the old file and confirm there is no duplicate booking. This path
+only accepts the newly queried batch. Existing orders stay in follow-up.
+
 Recording payment or a ticket reported by the platform requires document
 access. It leaves the original assignment open. Staff with document access
 can verify issuance against the original order and ticket evidence, or

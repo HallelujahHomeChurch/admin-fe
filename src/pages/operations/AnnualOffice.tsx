@@ -106,6 +106,7 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
     if(p.issued&&p.follow)return ['追蹤','details'] as const
     if(p.contact||p.record?.kind==='contact')return ['聯絡確認','details'] as const
     if(documents&&p.review)return ['核對','missing'] as const
+    if(documents&&p.recheck)return ['核對新版再交辦','tickets'] as const
     if(p.tasks.includes('待審核異動')&&p.stay)return ['處理異動','original'] as const
     if(p.waiting||p.chase)return ['查看詳情','details'] as const
     if(documents&&p.ready)return ['交辦','tickets'] as const
@@ -230,6 +231,7 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
       {person.follow&&person.issued&&track?.(person.follow)}
       <footer>{person.stay&&<Button variant="secondary" onPress={()=>verify(()=>original(person.stay!.entryId,person.code))}>{tr("查看原單")}</Button>}
         {documents&&person.review&&!person.restricted&&<Button onPress={()=>verify(()=>resolve('missing',person.code))}>{tr('核對護照')}</Button>}
+        {documents&&person.recheck&&<Button onPress={()=>verify(()=>resolve('tickets',person.code))}>{tr('核對新版再交辦')}</Button>}
         {documents&&person.ready&&<Button onPress={()=>verify(()=>resolve('tickets',person.code))}>{tr('交辦')}</Button>}</footer>
     </Sheet>}
     {preview&&<Sheet title={tr("舊單對齊預覽")} close={close}>

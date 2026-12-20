@@ -19,9 +19,14 @@ export function classify(t:OfficeTable, r:string[]) {
   const confirmContact=check==='待確認聯絡方式'||reasons?.includes('contact')
   const returned=check==='已退件待補正'||reasons?.includes('returned')
   const waiting=!closed&&!!(missing||confirmContact||returned)
-  const ready=state==='已核准' && check==='已核對' && !review && !waiting && !chase && flight==='請辦公室協助訂票'
   const restricted=check.includes('資格待確認')||check.includes('暫停')
   const follow=t.tracking?.[code]
+  const eligible=state==='已核准' && check==='已核對' && !review && !waiting &&
+    !follow && !record && !t.flightRequests?.[code] && flight==='請辦公室協助訂票'
+  const ready=eligible&&!changed
+  // A previously downloaded file can remain stale after the new document was checked.
+  // Only a fresh ticket batch can confirm a new assignment is still available.
+  const recheck=eligible&&changed
   const issued=check.startsWith('已出票')
   // The original issued-ticket reminder and a platform enquiry have different lifetimes.
   const resolved=issued&&follow?.outcome==='resolved'
@@ -39,7 +44,7 @@ export function classify(t:OfficeTable, r:string[]) {
   if (chase&&!deferred&&!resolved) tasks.push('待追蹤異動')
   const booked=/^已(交辦|出票)/.test(check)
   const ticket=booked?check:independent?'已確認自行安排':ready?'可交辦':review?'待同工核對':check==='待補件'?'待補護照資料':check==='不適用'?flight:check
-  return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,waiting,attention:tasks.length>0,ticket,booked,restricted,issued,record,followAt,deferred}
+  return {tasks,code,contact,follow,stay,changed,closed,chase,review,ready,recheck,waiting,attention:tasks.length>0,ticket,booked,restricted,issued,record,followAt,deferred}
 }
 
 // A preliminary count for the authorised roster only. No document assertion,

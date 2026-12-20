@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { createRegistrationWindowsClient } from '@hallelujahhomechurch/operations-client'
 import { useAuth } from '../../auth/auth-context'
 import { validExtras, type OfficeTable, type OfficeCase } from './office-rows'
 import { AnnualOffice } from './AnnualOffice'
@@ -203,6 +204,61 @@ it('reveals only a verified, explicitly chosen ticket and discards it when hidde
   fireEvent(window,new Event('pagehide'))
   expect(screen.queryByText(/合成護照/)).toBeNull()
   expect(screen.queryByLabelText('交辦對象')).toBeNull()
+})
+
+it.each([false,true])('sends only an explicitly reviewed updated ticket through the published client, changed=%s',async changed=>{
+  const {data,batch}=ticketData()
+  if(changed)data.deliveryChanged=[code]
+  batch.batchId=crypto.randomUUID()
+  const {officeView}=await desk(data)
+  const requests:unknown[]=[]
+  const client=createRegistrationWindowsClient({
+    baseUrl:location.origin,getAccessToken:async()=>'synthetic',refreshAfterUnauthorized:async()=>null,
+    async fetcher(input){
+      const request=input as Request
+      expect(new URL(request.url).pathname).toBe('/api/admin/operations/registrations/windows/office-view')
+      requests.push(await request.json())
+      return Response.json(requests.length===1?batch:{...batch,rows:[[code,'合成同名',...Array(10).fill(''),'已交辦']]})
+    }
+  }).admin
+  officeView.mockImplementation(client.officeView)
+  await click(changed?'核對新版再交辦':'交辦')
+  fireEvent.change(await screen.findByLabelText('交辦對象'),{target:{value:'合成經辦'}})
+  const assign=screen.getByRole('button',{name:'確認交辦'})
+  if(changed){
+    expect(screen.queryByLabelText(/依 Excel 交辦/)).toBeNull()
+    expect(assign).toBeDisabled()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    await click('查看此人訂票資料')
+    const prompt=await screen.findByRole('checkbox',{name:/已停用舊檔/})
+    expect(screen.getByText('合成護照甲')).toBeVisible()
+    expect(screen.queryByText('合成護照乙')).toBeNull()
+    expect(assign).toBeDisabled()
+    fireEvent.click(prompt)
+    expect(assign).toBeEnabled()
+    await click('隱藏訂票資料')
+    expect(assign).toBeDisabled()
+    await click('查看此人訂票資料')
+    fireEvent.click(await screen.findByRole('checkbox'))
+  }
+  expect(assign).toBeEnabled()
+  fireEvent.click(assign)
+  await screen.findByText(/已更新這位參加者的訂票紀錄/)
+  expect(requests).toHaveLength(2)
+  expect(requests[1]).toMatchObject({view:'tickets',booking:{code,action:'assign',recipient:'合成經辦',batchId:batch.batchId}})
+  if(changed)expect(requests[1]).toHaveProperty('booking.confirmUpdated',true)
+  else expect(requests[1]).not.toHaveProperty('booking.confirmUpdated')
+})
+it('does not open a changed ticket when an assignment has since been made',async()=>{
+  const {data,batch}=ticketData()
+  data.deliveryChanged=[code]
+  batch.rows[0][12]='已交辦'
+  const {officeView}=await desk(data)
+  officeView.mockResolvedValueOnce(batch)
+  await click('核對新版再交辦')
+  await screen.findByText(/未能確認訂票狀態/)
+  expect(screen.queryByText('查看此人訂票資料')).toBeNull()
+  expect(screen.queryByRole('button',{name:'確認交辦'})).toBeNull()
 })
 it.each(['duplicate','identity','version','expired','layout','status'])('discards a mismatched ticket without showing protected fields: %s',async reason=>{
   const {data,batch}=ticketData()

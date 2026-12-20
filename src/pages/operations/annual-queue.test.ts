@@ -26,6 +26,22 @@ it('does not drop open cancellations or count them as confirmed candidates',()=>
   expect(classify(table,row)).toMatchObject({attention:true,closed:false})
   expect(previewAlignment(table).people).toBe(0)
 })
+it('checks a newer document only when stale delivery is the sole ticket issue',()=>{
+  const {table,row}=example()
+  const code=row[0]
+  table.deliveryChanged=[code]
+  row[4]='已核對'
+  expect(classify(table,row)).toMatchObject({ready:false,recheck:true,chase:true})
+  expect(previewAlignment(table).counts['其他例外']).toBe(1)
+  expect(classify({...table,flightRequests:{[code]:'變更'}},row).recheck).toBe(false)
+  expect(classify({...table,documentTasks:{[code]:['contact']}},row).recheck).toBe(false)
+  expect(classify({...table,officeCases:{[code]:{kind:'order',version:crypto.randomUUID()}}},row).recheck).toBe(false)
+  expect(classify({...table,tracking:{[code]:{recipient:'合成',bookingId:'b',revision:'r',trackingVersion:'t'}}},row).recheck).toBe(false)
+  for (const state of ['已交辦','已交辦，需追蹤','已出票','待補件','資料已齊，待同工核對']){
+    row[4]=state
+    expect(classify(table,row).recheck).toBe(false)
+  }
+})
 it('rejects partial and inconsistent totals',()=>{
   const totals={people:5,orders:4,assigned:1,confirmed:1,eligible:1,independent:1,exceptions:0,missing:1}
   expect(validTotals(totals)).toBe(true)

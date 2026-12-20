@@ -93,6 +93,8 @@
 .annual-case h4{font-weight:650}
 .annual-ticket{padding:.75rem;margin-block:.75rem;overflow-wrap:anywhere}
 .annual-ticket dl{margin-top:.75rem}
+.annual-ticket label{display:flex;align-items:flex-start;gap:.65rem;margin-top:1rem;font-weight:600}
+.annual-ticket input[type=checkbox]{flex-shrink:0;margin-top:.35rem}
 .annual-case label{display:block;margin:.75rem 0}
 .annual-window .annual-sheet select{white-space:nowrap;text-overflow:ellipsis}
 .annual-window .annual-sheet label:has(input[type=checkbox]),.annual-case label:has(input[type=checkbox]){display:flex;align-items:center;gap:.6rem}
