@@ -5,6 +5,8 @@ import { useAuth } from '../../auth/auth-context'
 import { RegistrationWindows, type WindowProps } from './RegistrationWindows'
 import { WindowMemory } from './window-draft'
 import { RegistrationsPage } from './RegistrationsPage'
+import type { RegistrationGuestType } from './registration-guest-policy'
+import { OperationsApiError } from '@hallelujahhomechurch/operations-client'
 import annual from './annual.json'
 
 vi.mock('../../auth/auth-context', () => ({ useAuth: vi.fn() }))
@@ -17,9 +19,10 @@ const officeAuthority=crypto.randomUUID(), assignmentId=crypto.randomUUID()
 const users = ['one', 'two'].map(id => ({ id: crypto.randomUUID(), nickname: '同名', email: id + '@example.org' }))
 const row = { entryId: crypto.randomUUID(), entryVersion: crypto.randomUUID(), submittedAt: event.opensAt,
   state: 'pending', name: '合成資料', answers: [{ label: '問題', value: '回答' }] }
-async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean} = event, admin = false) {
+async function setup(scopes: string[] = [], assigned = false, summary:typeof event & {annual?:boolean;stayEnabled?:boolean;eventAdmin?:boolean;authorityId?:string;globalAdmin?:boolean;intakePaused?:boolean;stayLocked?:boolean} = event, { supportsGuestPolicy = true, admin = false }: { supportsGuestPolicy?: boolean; admin?: boolean } = {}) {
   const profile = { id: 'a', roles: admin ? ['admin'] : [], permissions: [...(assigned ? ['operations:registrations:assigned'] : ['operations:registrations:manage','memberships:read']), ...scopes.map(s => 'operations:registrations:' + s)] }
   const windows = {
+    guestPolicy: vi.fn(),
     pause: vi.fn().mockResolvedValue({eventId:event.eventId,paused:true}), challenge: vi.fn().mockResolvedValue(crypto.randomUUID()), officeView: vi.fn(), officeDownload: vi.fn(), officeCheck: vi.fn(),
     query: vi.fn().mockResolvedValue({ rows: [scopes.includes('logistics')?{...summary,authorityId:officeAuthority,...(assigned?{assignmentId,eventAdmin:true}:{})}:summary], window: { ...event, draft: annual, testerIds: [], managerIds: [] } }),
     preview: vi.fn(async input => ({ window: input, phase: 'scheduled', liveCount: 0, trialCount: 0 })),
@@ -32,7 +35,8 @@ async function setup(scopes: string[] = [], assigned = false, summary:typeof eve
     manageRegistrationProgram: vi.fn().mockResolvedValue({ eventVersion: event.eventVersion, revision: crypto.randomUUID(), draft: annual }) }
   vi.mocked(useAuth).mockReturnValue({ profile, status: 'authenticated', authorizationStatus: 'available',
     api: { registrationOffice:{challenge:windows.challenge}, listMembershipDirectoryUsers: vi.fn().mockResolvedValue({ users, total: 2 }) },
-    operationsApi: { registrations, windows }, refreshProfile: vi.fn().mockResolvedValue(profile),
+    operationsApi: { registrations, windows: supportsGuestPolicy ? windows : {...windows, guestPolicy:undefined} },
+    refreshProfile: vi.fn().mockResolvedValue(profile),
   } as unknown as ReturnType<typeof useAuth>)
   render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <RegistrationsPage /> }])} />)
   if (admin) await click('返回活動總覽')
@@ -1031,6 +1035,142 @@ it('keeps issued bookings in the review filter and confirms the exact flight req
   expect(screen.getByText(/確定核准/)).toHaveTextContent(target)
 })
 
+const policyEvent = { ...templateSource, officeTables: false, phase: 'open' }
+const scope = { eventId: event.eventId, eventVersion: event.eventVersion, authorityId: officeAuthority }
+const child: RegistrationGuestType = {
+  typeId:'child', labels:{'zh-Hant':'孩子'}, rule:'ageBased', enabled:true, sortOrder:0, maxPerEntry:0, remindMembership:false,
+}
+const elder: RegistrationGuestType = { ...child, typeId:'elder', labels:{'zh-Hant':'長輩'}, rule:'adultOnly', sortOrder:1 }
+const policy = { ...scope, revision:crypto.randomUUID(), types:[child,elder], liveCount:17 }
+const previewId = crypto.randomUUID()
+
+async function editGuests(types = policy.types) {
+  const api = await setup([],false,policyEvent)
+  api.guestPolicy.mockResolvedValueOnce({...policy,types})
+  await click('家屬代報設定')
+  await screen.findByRole('group',{name:'孩子'})
+  expect(api.guestPolicy).toHaveBeenCalledWith({...scope,action:'query'},expect.any(AbortSignal))
+  return api
+}
+
+it.each([
+  { ...policyEvent, globalAdmin:false, eventAdmin:true },
+  { ...policyEvent, annual:false },
+  { ...policyEvent, stayLocked:undefined, stayEnabled:false },
+  { ...policyEvent, authorityId:'invalid' },
+])('hides guest policy outside current global protected annual authority', async summary => {
+  const api = await setup([],false,summary)
+  await screen.findByText('正式共 1 筆')
+  expect(screen.queryByText('家屬代報設定')).toBeNull()
+  expect(api.guestPolicy).not.toHaveBeenCalled()
+})
+
+it('previews and applies a guest policy reminder on an open event without writing a schedule', async () => {
+  const api = await editGuests()
+  const types = [{...child, remindMembership:true},elder]
+  api.guestPolicy.mockResolvedValueOnce({...policy,types,previewId})
+    .mockResolvedValueOnce({...policy,types,revision:crypto.randomUUID()})
+  const fields = within(screen.getByRole('group',{name:'孩子'}))
+  expect(fields.getByLabelText('行為規則')).toBeDisabled()
+  fireEvent.click(fields.getByLabelText('提醒辦會員'))
+  await click('預覽家屬設定')
+  expect(await screen.findByText(/提醒辦會員：關 → 開/)).toBeVisible()
+  expect(screen.getByText(/測試場次.*17/)).toBeVisible()
+  expect(screen.getByText(/不影響既有報名/)).toBeVisible()
+  const expected = {...scope,expectedPolicyRevision:policy.revision,types}
+  expect(api.guestPolicy.mock.calls[1][0]).toEqual({...expected,action:'preview'})
+  expect(api.guestPolicy).toHaveBeenCalledTimes(2)
+  await click('確認套用家屬設定')
+  await screen.findByText('已更新本場家屬代報設定。')
+  expect(api.guestPolicy.mock.calls[2][0]).toEqual({...expected,action:'apply',previewId})
+  expect(api.preview).not.toHaveBeenCalled()
+  expect(api.save).not.toHaveBeenCalled()
+})
+
+it('adds disabled custom guest policy types with multilingual labels, limits, stable server IDs and order', async () => {
+  const api = await editGuests()
+  await click('新增類型')
+  const fields = within(screen.getByRole('group',{name:'新類型'}))
+  expect(fields.getByLabelText('允許代報')).not.toBeChecked()
+  const change = (name:string,value:string) => fireEvent.change(fields.getByLabelText(name),{target:{value}})
+  change('繁體中文','配偶')
+  expect(screen.getByRole('button',{name:'預覽家屬設定'})).toBeDisabled()
+  change('繁體中文','親友')
+  change('英文','Friend')
+  change('順序','0')
+  change('每筆上限','2')
+  change('行為規則','ageBased')
+  const custom = {...child, typeId:'', labels:{'zh-Hant':'親友',en:'Friend'}, maxPerEntry:2, enabled:false}
+  const types = [child,{...custom,typeId:crypto.randomUUID()},elder]
+  api.guestPolicy.mockResolvedValueOnce({...policy,types,previewId})
+    .mockResolvedValueOnce({...policy,types,revision:crypto.randomUUID()})
+  await click('預覽家屬設定')
+  expect(await screen.findByText(/Friend/)).toBeVisible()
+  expect(api.guestPolicy.mock.calls[1][0].types[2]).toEqual(custom)
+  await click('確認套用家屬設定')
+  await screen.findByText('已更新本場家屬代報設定。')
+  expect(api.guestPolicy.mock.calls[2][0].types).toEqual(types)
+  expect(within(screen.getByRole('group',{name:'親友'})).getByLabelText('行為規則')).toBeDisabled()
+})
+
+it.each([new OperationsApiError(409,'conflict'),new Error('offline')])('rereads guest policy after conflict or lost apply without repeating the write',async error=>{
+  const api = await editGuests()
+  const types = [{...child,enabled:false},elder]
+  api.guestPolicy.mockResolvedValueOnce({...policy,types,previewId}).mockRejectedValueOnce(error)
+    .mockResolvedValueOnce({...policy,revision:crypto.randomUUID()})
+  fireEvent.click(within(screen.getByRole('group',{name:'孩子'})).getByLabelText('允許代報'))
+  await click('預覽家屬設定')
+  await click('確認套用家屬設定')
+  await screen.findByText(/已重新查詢/)
+  expect(api.guestPolicy.mock.calls.map(([input])=>input.action)).toEqual(['query','preview','apply','query'])
+  expect(screen.queryByText('確認套用家屬設定')).toBeNull()
+  expect(within(screen.getByRole('group',{name:'孩子'})).getByLabelText('允許代報')).toBeChecked()
+})
+
+it('clears guest policy and roster immediately on authority denial',async()=>{
+  const api = await editGuests()
+  api.guestPolicy.mockRejectedValueOnce(new OperationsApiError(403,'forbidden'))
+  fireEvent.click(within(screen.getByRole('group',{name:'孩子'})).getByLabelText('允許代報'))
+  await click('預覽家屬設定')
+  await screen.findByText(/無法確認本場最新權限/)
+  expect(screen.queryByText('孩子')).toBeNull()
+  expect(screen.queryByText('合成資料')).toBeNull()
+})
+
+it.each([
+  { eventId:crypto.randomUUID() },
+  { revision:crypto.randomUUID() },
+  { types:[child,elder] },
+  { previewId:undefined },
+])('rejects mismatched guest policy receipts before confirmation',async change=>{
+  const api = await editGuests()
+  const types = [{...child,enabled:false},elder]
+  api.guestPolicy.mockResolvedValueOnce({...policy,types,previewId,...change})
+  fireEvent.click(within(screen.getByRole('group',{name:'孩子'})).getByLabelText('允許代報'))
+  await click('預覽家屬設定')
+  await screen.findByText(/無法核對預覽/)
+  expect(screen.queryByText('確認套用家屬設定')).toBeNull()
+  expect(api.guestPolicy).toHaveBeenCalledTimes(2)
+})
+
+it('aborts a late guest policy apply when leaving the desk',async()=>{
+  const api = await editGuests()
+  const types = [{...child,enabled:false},elder]
+  api.guestPolicy.mockResolvedValueOnce({...policy,types,previewId}).mockImplementationOnce(()=>new Promise(()=>{}))
+  fireEvent.click(within(screen.getByRole('group',{name:'孩子'})).getByLabelText('允許代報'))
+  await click('預覽家屬設定')
+  await click('確認套用家屬設定')
+  fireEvent(window,new Event('pagehide'))
+  expect(api.guestPolicy.mock.calls[2][1].aborted).toBe(true)
+  expect(screen.queryByText('確認套用家屬設定')).toBeNull()
+})
+
+it('hides guest policy with a legacy operations client while keeping the desk available',async()=>{
+  await setup([], false, policyEvent, { supportsGuestPolicy: false })
+  await screen.findByText('正式共 1 筆')
+  expect(screen.queryByText('家屬代報設定')).toBeNull()
+})
+
 function background() {
   fireEvent(window, new Event('pagehide'))
   expect(screen.queryByLabelText('活動名稱')).toBeNull()
@@ -1342,7 +1482,7 @@ it.each([899999, 900000])('keeps the original draft deadline after reviewing ano
 })
 
 it.each(['interrupted', 'imported'])('reopens import choices independently for an admin returning from the overview (%s)', async stage => {
-  const api = await setup([], false, event, true)
+  const api = await setup([], false, event, { admin: true })
   const client = registrations()
   const choices = vi.mocked(client.queryRegistrationEvents)
   const program = vi.mocked(client.manageRegistrationProgram)
