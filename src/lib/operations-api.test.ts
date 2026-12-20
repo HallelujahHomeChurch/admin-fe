@@ -295,3 +295,21 @@ it('uses the published client for scoped queue reads and both versioned handoff 
   expect(await requests[2].json()).toEqual({reason:'returned_verified'})
   expect(await requests[3].json()).toEqual({affectedReservationId:'target',affectedVersion:8})
 })
+
+it('rejects malformed pages and mismatched scoped applications without falling back to legacy routes', async () => {
+  const row = { id:'app', memberId:'member', churchOrgUnitId:'unit', version:1, allowedActions:['approve'] }
+  const GET = vi.fn().mockResolvedValueOnce(await result([]))
+    .mockResolvedValueOnce(await result({page:1,items:[],nextPage:2}))
+    .mockResolvedValueOnce(await result({page:1,items:[row]}))
+    .mockResolvedValueOnce(await result({page:1,items:[{...row,version:0}]}))
+    .mockResolvedValueOnce(await result({page:1,items:[row,row]}))
+  const api = new OperationsApi({raw:{GET}} as never)
+  const signal = new AbortController().signal
+  await expect(api.listMemberDirectory({page:1},signal)).rejects.toMatchObject({status:502})
+  await expect(api.listMemberDirectory({page:1})).rejects.toMatchObject({status:502})
+  await expect(api.listMembershipRequestQueue({memberId:'other'})).rejects.toMatchObject({status:502})
+  await expect(api.listMembershipRequestQueue({})).rejects.toMatchObject({status:502})
+  await expect(api.listMembershipRequestQueue({})).rejects.toMatchObject({status:502})
+  expect(GET).toHaveBeenNthCalledWith(1,'/api/admin/operations/member-directory',{params:{query:{page:1}},signal})
+  expect(GET).toHaveBeenCalledTimes(5)
+})

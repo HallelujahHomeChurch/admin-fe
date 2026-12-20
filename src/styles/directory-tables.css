@@ -24,7 +24,9 @@
     gap: 4px 8px;
     padding: 12px 10px;
   }
+  .membership-table.data-table tr:not(:last-child) { border-bottom: 1px solid var(--admin-border-subtle); }
   .membership-table.data-table td:nth-child(n) {
+    border-bottom: 0;
     display: block;
     grid-column: 1;
     min-width: 0;
@@ -33,6 +35,7 @@
     overflow-wrap: anywhere;
     padding: 0;
   }
+  .membership-table.data-table td:is(.membership-empty-church, .membership-duplicate-email) { display: none; }
   .membership-table.data-table td.data-table-actions {
     grid-column: 2;
     grid-row: 1;
@@ -72,5 +75,21 @@
   .role-directory .admin-list-page__notices:not(:has([role="alert"])) { display: none; }
 }
 @media (min-width: 761px) {
-  .membership-list-page:not(.has-requests) .admin-list-page__notices:not(:has([role="alert"])) { display: none; }
+  .membership-list-page:not(.has-requests) .admin-list-page__notices:not(:has([role="alert"], [role="status"])) { display: none; }
+}
+
+@media (max-width: 760px) {
+  .membership-request-frame { min-height: 0; height: auto; }
+  .membership-requests.data-table { width: 100%; min-width: 0; table-layout: fixed; }
+  .membership-requests.data-table tr { grid-template-columns: minmax(0, 1fr); }
+  .membership-requests.data-table td.data-table-actions {
+    display: flex;
+    grid-column: 1;
+    grid-row: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: auto;
+    margin-top: 4px;
+  }
+  .membership-requests.data-table td.data-table-actions:empty { display: none; }
 }

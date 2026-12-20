@@ -40,13 +40,14 @@ type AuthContextValue = {
   getAccessToken: () => string | null
   refreshAccessToken: (rejectedToken?: string) => Promise<string | null>
   status: AuthStatus
+  isCheckingSession?: boolean
   isBootstrapping: boolean
   authError: string | null
   logoutError: string | null
   signIn: (returnTo?: string) => Promise<string | null>
   completeOAuthCallback: () => Promise<string>
   logout: () => Promise<void>
-  refreshProfile: () => Promise<Profile>
+  refreshProfile: (signal?: AbortSignal) => Promise<Profile>
   retrySession: () => Promise<void>
   redirectToPublicSite: () => void
 }
@@ -94,6 +95,7 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const operationsAccessRequestRef = useRef(0)
   const callbackRef = useRef<Promise<string> | null>(null)
   const hydrationRef = useRef<Promise<void> | null>(null)
+  const [isCheckingSession, setCheckingSession] = useState(false)
   const [state, setState] = useState<AuthState>(emptyState)
 
   const commitState = useCallback((next: AuthState) => {
@@ -109,6 +111,9 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const sessionClient = useMemo(() => createAccountSessionClient({ baseUrl: config.accountApiBaseUrl }), [config.accountApiBaseUrl])
   const authRuntime = useMemo(() => createBrowserAccountAuthRuntime({
     client: sessionClient,
+    onEvent: ({stage, outcome}) => {
+      if (stage === 'session') setCheckingSession(outcome === 'started')
+    },
     presentation,
     oauth: {
       authorizeBaseUrl: accountAuthorizeBaseUrl(config.accountSiteUrl),
@@ -153,8 +158,22 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
   const operationsOptions = useMemo(() => ({
     baseUrl: config.operationsApiBaseUrl,
     getAccessToken: async () => tokenRef.current,
-    refreshAfterUnauthorized: runtimeRefresh,
-  }), [config.operationsApiBaseUrl, runtimeRefresh])
+    refreshAfterUnauthorized: async (rejectedToken: string) => {
+      const reviewer = stateRef.current.profile?.id
+      if (!reviewer || !/^\/memberships(?:\/|$)/.test(window.location.pathname)) return runtimeRefresh(rejectedToken)
+      // A refreshed token may belong to a different browser session. Never
+      // replay the previous reviewer's search with that token.
+      const token = await authRuntime.refreshAfterUnauthorized(rejectedToken)
+      const session = token && await sessionClient.getSession().catch(() => null)
+      if (!session || !session.authenticated || session.user.id !== reviewer ||
+        session.permission_availability.status !== 'available' || stateRef.current.profile?.id !== reviewer) {
+        await authRuntime.revalidate()
+        return null
+      }
+      tokenRef.current = token
+      return token
+    },
+  }), [config.operationsApiBaseUrl, runtimeRefresh, authRuntime, sessionClient])
   const operationsClient = useMemo(() => createOperationsClient(operationsOptions), [operationsOptions])
   const operationsApi = useMemo<OperationsApiClient>(() => config.mockApi ? new MockCmsApi()
     : new OperationsApi(operationsClient, createRegistrationWindowsClient(operationsOptions).admin),
@@ -174,15 +193,22 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     catch { return { status: 'unavailable' } }
   }, [config.mockApi, operationsClient])
 
-  const loadProfile = useCallback(async (): Promise<Profile> => {
-    const profile = await api.me()
+  const loadProfile = useCallback(async (signal?: AbortSignal): Promise<Profile> => {
+    signal?.throwIfAborted()
+    const profile = signal ? await api.me(signal) : await api.me()
+    signal?.throwIfAborted()
     if (!('windows' in operationsApi) || !operationsApi.windows || profile.permissions?.includes('operations:registrations:manage')) return profile
     try {
-      const result = await operationsApi.windows.query({}, AbortSignal.timeout(5000))
+      const timeout = AbortSignal.timeout(5000)
+      const result = await operationsApi.windows.query({}, signal ? AbortSignal.any([signal, timeout]) : timeout)
+      signal?.throwIfAborted()
       if (result.globalAdmin || result.rows.some(row => row.authorityId && (row.globalAdmin || (row.eventAdmin && row.assignmentId)))) {
         return {...profile, annualDesk:true}
       }
-    } catch { /* Unrelated console permissions remain available. */ }
+    } catch {
+      // Only the optional office lookup may fail without invalidating the profile.
+      signal?.throwIfAborted()
+    }
     return profile
   }, [api, operationsApi])
 
@@ -326,9 +352,10 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     return pending
   }, [authRuntime, bootstrapMock, config.adminClientId, config.mockApi, hydrate])
 
-  const refreshProfile = useCallback(async () => {
+  const refreshProfile = useCallback(async (signal?: AbortSignal) => {
     const revision = revisionRef.current
-    const profile = await loadProfile()
+    const profile = await loadProfile(signal)
+    signal?.throwIfAborted()
     if (revision !== revisionRef.current) return profile
     presentation.identify(profile.id)
     presentation.capture(profile.id)('account', accountNavigation(profile))
@@ -360,9 +387,9 @@ export function AuthProvider({ children, config = readRuntimeConfig(), navigateE
     navigation, api, auditApi, cmsApi, operationsApi, getAccessToken, refreshAccessToken,
     profile: state.profile, operationsAccess: state.operationsAccess, authorizationStatus: state.authorizationStatus,
     status: state.status, authError: state.authError, logoutError: state.logoutError,
-    isBootstrapping: state.status === 'loading', signIn, completeOAuthCallback, logout,
+    isCheckingSession, isBootstrapping: state.status === 'loading', signIn, completeOAuthCallback, logout,
     refreshProfile, retrySession, redirectToPublicSite,
-  }), [navigation, api, auditApi, cmsApi, completeOAuthCallback, getAccessToken, logout, operationsApi, redirectToPublicSite, refreshAccessToken, refreshProfile, retrySession, signIn, state])
+  }), [isCheckingSession, navigation, api, auditApi, cmsApi, completeOAuthCallback, getAccessToken, logout, operationsApi, redirectToPublicSite, refreshAccessToken, refreshProfile, retrySession, signIn, state])
 
   return <AuthContext.Provider value={value}><PrivateCoverProvider accountId={state.status==='anonymous'?null:state.status==='authenticated'&&state.authorizationStatus==='available'?(hasPermission(state.profile,'cms:recordings:read')?state.profile?.id:null):undefined}>{children}</PrivateCoverProvider></AuthContext.Provider>
 }
