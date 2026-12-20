@@ -65,3 +65,16 @@ it('separates requests for special contact from independent travel',()=>{
   expect(classify(table,row)).toMatchObject({attention:false,contact:false})
   expect(previewAlignment(table).counts['自行安排']).toBe(1)
 })
+
+it('distinguishes approval from several simultaneous tasks and preserves closed tracking',()=>{
+  const {table,row}=example()
+  expect(classify(table,row).tasks).toEqual(['待同工核對'])
+  row[4]='待補件'
+  table.stays![row[0]].pending={choice:'family'}
+  expect(classify(table,row).tasks).toEqual(['待補護照資料','待審核異動'])
+  row[4]='待確認聯絡方式'
+  expect(classify(table,row).tasks).not.toContain('待補護照資料')
+  row[2]='已取消'
+  row[4]='已交辦，需追蹤'
+  expect(classify(table,row).tasks).toEqual(['待追蹤異動'])
+})

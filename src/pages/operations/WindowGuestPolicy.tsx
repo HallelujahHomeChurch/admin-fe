@@ -1,3 +1,4 @@
+import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
 import { OperationsApiError, type RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
@@ -120,6 +121,7 @@ export function WindowGuestPolicy({ api, event, discard, monitor }: {
   const [preview, setPreview] = useState<Policy>()
   const [notice, notify] = useState('')
   const [busy, setBusy] = useState(false)
+  useSettingsRequest(busy)
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
   // The basic desk already watches authority. The office table and a paused desk may not be watching.
