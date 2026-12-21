@@ -1727,7 +1727,6 @@ export const staffEnglish: Readonly<Record<string, string>> = {
   "需補件": "Documents needed",
   "符合舊單對齊": "Eligible for matching with previous registrations",
   "其他例外": "Other exceptions",
-  "中文姓名": "Chinese name",
   "購票方式": "Ticket arrangements",
   "目前補件狀態": "Document status",
   "家庭同行": "Traveling with family",
