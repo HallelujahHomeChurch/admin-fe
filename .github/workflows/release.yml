@@ -99,7 +99,7 @@ jobs:
     needs: verify
     outputs:
       sourcemaps: ${{ steps.build.outputs.sourcemaps }}
-    if: needs.verify.outputs.docs_only != 'true'
+    if: needs.verify.result == 'success' && needs.verify.outputs.docs_only == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -180,54 +180,41 @@ jobs:
           test -z "$(find dist -type f -name '*.map' -print -quit)"
       - name: Capture current index
         run: |
-          if az storage blob exists \
-            --account-name "$STORAGE_ACCOUNT" \
-            --container-name "$STORAGE_CONTAINER" \
-            --name index.html \
-            --auth-mode login \
-            --query exists -o tsv | grep -qx true; then
-            az storage blob download \
-              --account-name "$STORAGE_ACCOUNT" \
-              --container-name "$STORAGE_CONTAINER" \
-              --name index.html \
-              --file "$RUNNER_TEMP/previous-index.html" \
-              --auth-mode login \
-              --only-show-errors --output none
-            echo "PREVIOUS_INDEX_EXISTS=true" >> "$GITHUB_ENV"
-          else
-            echo "PREVIOUS_INDEX_EXISTS=false" >> "$GITHUB_ENV"
-          fi
+          index=(--account-name "$STORAGE_ACCOUNT" --container-name "$STORAGE_CONTAINER" --name index.html --auth-mode login --only-show-errors)
+          exists="$(az storage blob exists "${index[@]}" --query exists -o tsv)"
+          case "$exists" in
+            true)
+              etag="$(az storage blob show "${index[@]}" --query properties.etag -o tsv)"
+              etag_pattern='^(0x[[:xdigit:]]+|"0x[[:xdigit:]]+")$'
+              [[ "$etag" =~ $etag_pattern ]] || exit 1
+              az storage blob download "${index[@]}" --if-match "$etag" --file "$RUNNER_TEMP/previous-index.html" -o none
+              echo "PREVIOUS_ETAG=$etag" >> "$GITHUB_ENV"
+              ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
+          echo "PREVIOUS_INDEX_EXISTS=$exists" >> "$GITHUB_ENV"
       - name: Publish immutable assets then index
         id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./scripts/publish-static-site.sh
-      - name: Verify static origin
-        run: |
-          base_url="https://${STORAGE_ACCOUNT}.blob.core.windows.net/${STORAGE_CONTAINER}"
-          curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 5 \
-            "${base_url}/index.html" | grep -Fq '<div id="root"></div>'
-          asset_path="$(sed -n 's/.*src="\/\(assets\/[^"]*\.js\)".*/\1/p' "$RUNNER_TEMP/index.html" | head -1)"
-          test -n "$asset_path"
-          curl --fail --silent --show-error --head "${base_url}/${asset_path}" >/dev/null
+      - name: Verify static origin and public route
+        run: ./scripts/verify-static-site.sh "$RUNNER_TEMP/index.html"
       - name: Restore previous index
-        if: ${{ failure() && steps.publish.outcome != 'skipped' }}
+        if: ${{ failure() && steps.publish.outputs.published_etag != '' }}
+        env:
+          PUBLISHED_ETAG: ${{ steps.publish.outputs.published_etag }}
         run: |
+          index=(--account-name "$STORAGE_ACCOUNT" --container-name "$STORAGE_CONTAINER" --name index.html --auth-mode login --only-show-errors --if-match "$PUBLISHED_ETAG")
           if [[ "$PREVIOUS_INDEX_EXISTS" == "true" ]]; then
-            az storage blob upload \
-              --account-name "$STORAGE_ACCOUNT" \
-              --container-name "$STORAGE_CONTAINER" \
-              --name index.html \
-              --file "$RUNNER_TEMP/previous-index.html" \
-              --overwrite true \
-              --content-cache-control "no-cache, no-store, must-revalidate" \
-              --auth-mode login \
-              --only-show-errors --output none
+            az storage blob upload "${index[@]}" --file "$RUNNER_TEMP/previous-index.html" --overwrite true \
+              --content-cache-control "no-cache, no-store, must-revalidate" -o none
+            ./scripts/verify-static-site.sh "$RUNNER_TEMP/previous-index.html"
+          elif [[ "$PREVIOUS_INDEX_EXISTS" == "false" ]]; then
+            az storage blob delete "${index[@]}" -o none
           else
-            az storage blob delete \
-              --account-name "$STORAGE_ACCOUNT" \
-              --container-name "$STORAGE_CONTAINER" \
-              --name index.html \
-              --auth-mode login \
-              --only-show-errors --output none
+            exit 1
           fi
 
   upload_sourcemaps:

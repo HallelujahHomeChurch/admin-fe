@@ -734,3 +734,14 @@ Corrections require reopening and a new publication. Prior cash entries
 stay in the journal. These actions require the corresponding explicit
 finance, collection, refund, notification and export permissions in
 addition to current event authority.
+
+### Static release recovery
+
+Production checks the live main ref before staging and again before the
+conditional index write. A superseded release must stop. If only docs landed
+after the skipped candidate, review and dispatch the current main revision.
+Never rerun historical workflows from before this guard. Use a reviewed revert
+on main for an intentional rollback. The automatic recovery step only restores
+the captured predecessor while the failed candidate still owns the index ETag.
+A failed read, conditional-write conflict or ambiguous upload needs inspection
+of the actual origin and public entry point before a new release.
