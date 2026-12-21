@@ -154,15 +154,37 @@ it('joins only the exact code for the authorized Excel reconciliation',()=>{
   for(const cell of ['本人','合成家族','合成家園','10','已出票','400','LIN TEST','001122'])expect(xml).toContain('>'+cell+'</Data>')
 })
 
-it('binds operator removal to the current ticket revision and limits downloads to reconciliation',async()=>{
+function setupManager(ticketRevision?:string){
   const manager={...event,globalAdmin:true,ticketOperator:false,assignmentId:undefined,canExportTickets:true}
-  const ticketRevision=crypto.randomUUID(),accountId=crypto.randomUUID()
+  const accountId=crypto.randomUUID()
   const result={...desk,ticketRevision,operators:[{id:accountId,name:'合成主管'}],purchases:[]}
   const officeView=vi.fn().mockResolvedValue(result)
   const api={officeView,query:vi.fn().mockResolvedValue({rows:[manager]})}
   vi.mocked(useAuth).mockReturnValue({profile:{id:crypto.randomUUID()},api:{registrationOffice:{challenge:async()=>crypto.randomUUID()}}} as unknown as ReturnType<typeof useAuth>)
   render(<TicketDesk api={api as never} event={manager as never} back={vi.fn()} allowExport/>)
   fireEvent.click(screen.getByText('查詢代訂清單'))
+  return {officeView,accountId}
+}
+
+it.each([crypto.randomUUID(),undefined,'invalid'])('validates ticket revision %s before adding an operator',async ticketRevision=>{
+  const {officeView}=setupManager(ticketRevision)
+  const accountId=crypto.randomUUID()
+  fireEvent.click(await screen.findByText('票務同工與共用航班'))
+  fireEvent.change(screen.getByLabelText('票務同工帳號 UUID'),{target:{value:accountId}})
+  fireEvent.click(screen.getByText('新增票務同工'))
+  fireEvent.click(screen.getByText('確認送出'))
+  if(!ticketRevision||ticketRevision==='invalid'){
+    expect(await screen.findByText('票務版本已失效，請重新查詢。')).toBeVisible()
+    expect(officeView).toHaveBeenCalledTimes(1)
+    return
+  }
+  await waitFor(()=>expect(officeView).toHaveBeenCalledTimes(2))
+  expect(officeView.mock.calls[1][0].ticketDesk).toMatchObject({action:'addOperator',ticketRevision,accountId})
+})
+
+it('binds operator removal to the current ticket revision and limits downloads to reconciliation',async()=>{
+  const ticketRevision=crypto.randomUUID()
+  const {officeView,accountId}=setupManager(ticketRevision)
   fireEvent.click(await screen.findByText('票務同工與共用航班'))
   expect(screen.queryByText('準備下載對帳表')).toBeNull()
   fireEvent.click(screen.getByText('撤銷'))
@@ -171,4 +193,25 @@ it('binds operator removal to the current ticket revision and limits downloads t
   expect(officeView.mock.calls[1][0].ticketDesk).toMatchObject({action:'removeOperator',ticketRevision,accountId})
   fireEvent.click(await screen.findByText('預覽全場票務對帳'))
   expect(await screen.findByText('準備下載對帳表')).toBeVisible()
+})
+
+it.each([crypto.randomUUID(),undefined])('requires the current flight revision %s when recording a charge',async ticketRevision=>{
+  const api=await setup()
+  const assigned={...desk,rows:[{...desk.rows[0],mine:true,state:'assigned'}],purchases:[],
+    nextRef:'T-0001',nextOrder:'O-0001',ticketRevision:crypto.randomUUID()}
+  api.officeView.mockResolvedValueOnce(assigned).mockResolvedValueOnce({...assigned,ticketRevision,selectedPurchases:[]})
+  fireEvent.click(screen.getByText('重新查詢'))
+  await screen.findByText('本人承辦')
+  fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
+  fireEvent.click(screen.getByText('查詢原交易'))
+  fireEvent.click(await screen.findByText('登記購票'))
+  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'500'}})
+  fireEvent.click(screen.getByText('確認登記實扣'))
+  if(!ticketRevision){
+    expect(await screen.findByText('票務版本已失效，請重新查詢。')).toBeVisible()
+    expect(api.officeView).toHaveBeenCalledTimes(3)
+    return
+  }
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(4))
+  expect(api.officeView.mock.calls[3][0].ticketDesk).toMatchObject({action:'charge',ticketRevision,codes:[code]})
 })

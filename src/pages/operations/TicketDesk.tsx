@@ -66,6 +66,11 @@ function ScopedDesk({api,event,back,person,allowExport,scope}:Props&{scope:strin
   },[desk])
   async function run(command:Command){
     if(document.hidden||active.current||!authorityId||event.paused||!api.officeView)return
+    const needsRevision=['transfer','addOperator','removeOperator','flight','charge'].includes(command.action)
+    const ticketRevision=needsRevision?desk?.ticketRevision:undefined
+    if(needsRevision&&!registrationId(ticketRevision)){
+      load(undefined);tell('票務版本已失效，請重新查詢。');return
+    }
     const issuer=account&&'registrationOffice' in account&&account.registrationOffice
     if(!issuer){tell('無法取得票務授權。');return}
     const controller=new AbortController()
@@ -81,10 +86,6 @@ function ScopedDesk({api,event,back,person,allowExport,scope}:Props&{scope:strin
       const proofId=await issuer.challenge({...binding,action:'tickets'},signal)
       signal.throwIfAborted()
       if(!registrationId(proofId)||document.hidden)throw Error()
-      const ticketRevision=['transfer','removeOperator','flight'].includes(action)?desk?.ticketRevision:undefined
-      if(['transfer','removeOperator','flight'].includes(action)&&!registrationId(ticketRevision)){
-        load(undefined);tell('票務版本已失效，請重新查詢。');return
-      }
       const body={...binding,proofId,view:'tickets' as const,ticketDesk:{...command,operationId,ticketRevision,batchId:write?desk?.batchId:undefined}}
       if(write&&operationId){
         const prior=savedOperation(scope)
