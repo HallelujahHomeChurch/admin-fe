@@ -157,7 +157,8 @@ export function useTicketPurchases(tickets:boolean, table:OfficeTable, verify:Ve
         {receipt!==undefined&&<TicketReceipts history={history} view={view} person={person} focus={receipt}
           close={()=>detail(undefined)} edit={canEdit?open:undefined}/>}
       </>}
-    {editor&&view&&<FeeForm {...{view,editor,busy,memory,person,capture,post,close}} named/>}
+    {editor&&view&&<FeeForm key={editor.action} {...{view,editor,busy,memory,person,capture,post,close}} named={!!aliases.size}
+      onUsePayer={payer=>open({action:'buy',payer,passengers:selection.length?selection:undefined})}/>}
   </section>
   function checkbox(code:string) {
     if(!canEdit || !candidates.has(code))return null
