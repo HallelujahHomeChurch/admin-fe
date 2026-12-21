@@ -117,7 +117,38 @@
   .transfer-arrival { animation: transfer-fade-in 180ms ease-out; }
   @keyframes transfer-fade-in { from { opacity:0; } to { opacity:1; } }
 }
-.transfer-filters .transfer-input { max-width:15rem; }
-.transfer-filters { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:12px 16px; }
-.transfer-filters button { cursor:pointer; border-radius:999px; padding:8px 14px; font:inherit; color:var(--hhc-text-muted); }
-.transfer-filters button[aria-pressed=true] { background:var(--admin-surface-well); color:var(--hhc-text); font-weight:600; }
+.transfer-controls, .transfer-search, .transfer-filters, .transfer-pages {
+  display:grid;
+  gap:10px;
+  align-items:center;
+}
+.transfer-controls { grid-template-columns:minmax(0,24rem) auto; justify-content:space-between; }
+.transfer-search { grid-template-columns:minmax(0,1fr) auto; }
+.transfer-code { position:relative; }
+.transfer-code .transfer-input { margin:0; padding-inline-end:46px; background:var(--hhc-surface); }
+.transfer-code button { position:absolute; right:1px; top:50%; transform:translateY(-50%); min-width:44px; }
+.transfer-search > span { grid-column:1 / -1; font-size:0.875rem; }
+#transfer-code-error { color:var(--hhc-danger); }
+.transfer-filters {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:4px;
+  padding:4px;
+  border-radius:12px;
+  background:var(--admin-surface-well);
+}
+.transfer-filters button {
+  cursor:pointer;
+  border-radius:8px;
+  padding:6px 10px;
+  font:inherit;
+  color:var(--hhc-text-muted);
+}
+.transfer-filters button[aria-pressed=true] { background:var(--hhc-surface); color:var(--hhc-text); font-weight:600; }
+.transfer-pages { grid-template-columns:auto 1fr auto; text-align:center; }
+.transfer-inbox button, .transfer-search button, .transfer-filters button, .transfer-pages button { min-height:44px; }
+@media(max-width:960px) {
+  .transfer-controls { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .transfer-filters button { padding-inline:4px; font-size:0.9375rem; }
+  .transfer-pages { gap:4px; }
+  .transfer-pages button { padding-inline:8px; }
+}
