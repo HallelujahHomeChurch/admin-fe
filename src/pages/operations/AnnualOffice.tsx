@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { AnnualTabs } from './AnnualTabs'
 import { AnnualWorkspace } from './annual-context'
 import { useStaffCopy } from '../../preferences/staff-copy'
 import { RosterExport } from './AnnualWorkspace'
@@ -42,7 +43,7 @@ function Sheet({title,code,close,children}:{title:string;code?:string;close:()=>
   </dialog>
 }
 export function AnnualOffice({table,verify,original,resolve,documents,download,hide,reviewRooms,openTable,track,followUp,allocation,globalAdmin,inspectAlignment}:Props) {
-  const {edit,fees}=useContext(AnnualWorkspace)
+  const {edit,fees,initialTab,onTab}=useContext(AnnualWorkspace)
   const tr = useStaffCopy()
 
   const [,tick]=useState(0)
@@ -54,7 +55,7 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   })
   const people=table.rows.map(row=>({...classify(table,row),row}))
   const groups=groupLabels(Object.values(table.stays??{}))
-  const [tab,setTab]=useState<Tab>('名單')
+  const [tab,setTab]=useState<Tab>(initialTab??'名單')
   const [page,go]=useState(1)
   const [scope,filter]=useState('全部')
   const [query,type]=useState('')
@@ -93,10 +94,10 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
     new Set(pending.map(p=>table.stayCases![p.code])).size:0
   const pages=Math.max(1,Math.ceil(results.length/20)), visible=Math.min(page,pages)
   function choose(next:Tab,choice='全部') {
-    verify(()=>{setTab(next);filter(choice);go(1);select(undefined);search(query);onlyGroup('')})
+    verify(()=>{setTab(next);onTab?.(next);filter(choice);go(1);select(undefined);search(query);onlyGroup('')})
   }
   function showGroup(id:string) {
-    verify(()=>{setTab('住宿');onlyGroup(id);filter('全部');type('');search('');go(1);select(undefined)})
+    verify(()=>{setTab('住宿');onTab?.('住宿');onlyGroup(id);filter('全部');type('');search('');go(1);select(undefined)})
   }
   function action(p:Person) {
     if(p.closed&&!p.chase)return
@@ -132,11 +133,8 @@ export function AnnualOffice({table,verify,original,resolve,documents,download,h
   </>
   const searchLabel=tr('搜尋姓名、編號、購票方式、房號或組別')
   return <div className="annual-desk">
-    <div className="annual-nav"><nav aria-label={tr("報名作業")}>
-      {(['名單','訂票','住宿'] as const).map(key=><button key={key} aria-current={tab===key?'page':undefined} onClick={()=>choose(key)}>{tr(key)}</button>)}
-      {fees&&<button onClick={()=>verify(()=>fees(table))}>{tr("費用")}</button>}
-      {edit&&<button onClick={()=>verify(edit)}>{tr("報名表單")}</button>}
-    </nav>
+    <div className="annual-nav"><AnnualTabs tab={tab} choose={choose}
+      fees={fees?()=>verify(()=>fees(table)):undefined} edit={edit?()=>verify(edit):undefined}/>
     <details ref={tools}><summary>{tr("更多")}</summary><div>
       {openTable&&<button onClick={()=>openTable('missing')}>{tr("補件與核對")}</button>}
       {openTable&&documents&&<button onClick={()=>{if(tools.current)tools.current.open=false;choose('訂票')}}>{tr("代訂機票表")}</button>}

@@ -6,7 +6,7 @@ import {registrationId} from './registration-receipts'
 import {useRef,useState,useEffect} from 'react'
 import {Button} from '@hallelujahhomechurch/ui'
 import type {OfficeTable} from './office-rows'
-import {failure} from './office-rows'
+import {useOfficeCooldown} from './useOfficeCooldown'
 import {previewAlignment} from './annual-queue'
 
 export type Totals={reasons?:Record<string,number>;orders:number;people:number;assigned:number;confirmed:number;independent:number;missing:number;eligible:number;exceptions:number}
@@ -56,9 +56,19 @@ function CountList({counts}:{counts:Record<string,number>}){
   return <dl>{Object.entries(counts).map(([name,n])=><div key={name}><dt>{tr(name)}</dt><dd>{tr("{0} 人", n)}</dd></div>)}</dl>
 }
 
-export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;inspect?:(signal:AbortSignal)=>Promise<AlignmentResult>}) {
+export function AlignmentPreview({table,inspect,cooldown}:{
+  table:OfficeTable|AnnualEvent
+  inspect?:(signal:AbortSignal)=>Promise<AlignmentResult>
+  cooldown?:ReturnType<typeof useOfficeCooldown>
+}) {
   const tr = useStaffCopy()
 
+  // The counts page shares the roster deadline with its comparison form.
+  // The roster drawer also works as a stand-alone preview.
+  const local=useOfficeCooldown()
+  const {waiting,stop}=cooldown??local
+  const delay=waiting('roster')
+  const [busy,working]=useState(false)
   const initial='rows' in table?previewAlignment(table):undefined
   const [verified,set]=useState<Totals>()
   const [message,tell]=useState('')
@@ -66,10 +76,10 @@ export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;
   const expire=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
   useEffect(()=>()=>{active.current?.abort();clearTimeout(expire.current)},[])
   async function check(){
-    if(!inspect||active.current||document.hidden)return
+    if(!inspect||active.current||document.hidden||delay)return
     const controller=new AbortController()
     active.current=controller
-    tell(tr("核實中…"))
+    working(true);tell(tr("核實中…"))
     try{
       const result=await inspect(controller.signal)
       const until=Date.parse(result.until)
@@ -78,13 +88,21 @@ export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;
         !(until>Date.now())||!validTotals(result.totals))throw Error()
       set(result.totals);tell('')
       expire.current=setTimeout(()=>{set(undefined);tell(tr("結果已過期，請重查名單。"))},Math.min(until-Date.now(),300000))
-    }catch(e){if(!controller.signal.aborted)tell(failure(e,'無法核實舊單，請重新查詢。未更新任何報名。'))}
-    finally{active.current=null}
+    }catch(error){
+      if(!controller.signal.aborted) {
+        stop('roster',error)
+        tell(tr('無法核實舊單，請重新查詢。未更新任何報名。'))
+      }
+    }finally{active.current=null;working(false)}
   }
+  const controls=<>
+    {!verified&&inspect&&<Button isDisabled={busy||!!delay} onPress={check}>{tr("核實候選人數")}</Button>}
+    {message&&<p role="status">{tr(message)}</p>}
+    {delay>0&&<p role="status">{tr('查詢次數較多，請{0} 秒後再試。',String(delay))}</p>}
+  </>
   if(!verified&&!initial)return <>
     <p>{tr("只查詢本場已核准報名統計，不載入個人名單，也不更新報名或護照核對紀錄。")}</p>
-    {inspect&&!message&&<Button onPress={check}>{tr("核實候選人數")}</Button>}
-    {message&&<p role="status">{tr(message)}</p>}
+    {controls}
   </>
   const {people,orders}=verified??initial!
   return <>
@@ -93,7 +111,6 @@ export function AlignmentPreview({table,inspect}:{table:OfficeTable|AnnualEvent;
     <p>{tr("購票分類依報名單的選項統計。海外或特殊狀況即使已確認自行安排，仍列入其他例外。最新聯絡結果請看工作名單。")}</p>
     <p>{tr("限 2026/12/20 13:21:18（台灣時間）前送出的本人代訂申請。排除代理、退件、已交辦及資料異動。預填文字不代表本人已核對。")}</p>
     {!verified&&<p>{tr("候選人仍須核實當次委託、護照效期及版本。")}</p>}
-    {!verified&&inspect&&!message&&<Button onPress={check}>{tr("核實候選人數")}</Button>}
-    {message&&<p role="status">{tr(message)}</p>}
+    {controls}
   </>
 }

@@ -8,13 +8,17 @@ import { useAuth } from '../../auth/auth-context'
 import { AdminSectionCard } from '../../components/patterns'
 import type { WindowProps } from './RegistrationWindows'
 import { useDeskAccess } from './useOfficeAccess'
+import { readScopes, sameAccess, type Scope } from './fees/ledger'
 import { registrationId } from './registration-receipts'
 
 function identify(user: AdminUserSummary) {
   return [user.last_name, user.first_name].join('') + ' ' + (user.nickname ?? '') + ' · ' + user.email
 }
 
-export function WindowManagers({ api, event, discard }: { discard: (hidden: boolean) => void; api: WindowProps['api']; event: RegistrationWindowSummary }) {
+type Props={discard:(hidden:boolean)=>void;api:WindowProps['api']} & (
+  {event:RegistrationWindowSummary; feeScope?:never} | {event?:never; feeScope:Scope}
+)
+export function WindowManagers({ api, event, feeScope, discard }:Props) {
   const tr = useStaffCopy()
 
   const { api: account } = useAuth()
@@ -28,15 +32,17 @@ export function WindowManagers({ api, event, discard }: { discard: (hidden: bool
   const [busy, working] = useState(false)
   useSettingsRequest(busy)
   const active = useRef<AbortController | null>(null)
-  const { eventId, eventVersion, authorityId } = event
+  const { eventId, eventVersion, authorityId, title } = event??feeScope
   const access = useDeskAccess(api, open || busy ? event : undefined, discard)
   useEffect(() => () => active.current?.abort(), [])
+  if (feeScope && (!registrationId(authorityId) || feeScope.assignmentId)) return null
   function close() {
     active.current?.abort()
     toggle(false); setData(undefined); show([]); search(''); choose(undefined); setDirectory([]); notify(''); working(false)
   }
   async function run(action:'list'|'search'|'update') {
-    if (busy || !authorityId || document.hidden) return
+    if (busy || !authorityId || document.hidden ||
+        feeScope && (action==='search' || action==='update'&&confirm?.action!=='remove')) return
     const controller = new AbortController()
     active.current = controller
     const {signal} = controller
@@ -54,7 +60,15 @@ export function WindowManagers({ api, event, discard }: { discard: (hidden: bool
         : {action:'list' as const}
       const next=await api.managers({eventId,eventVersion,authorityId,...command},signal)
       signal.throwIfAborted()
-      if(!registrationId(next.revision)||!next.managerIds.every(registrationId)) throw Error()
+      if(!registrationId(next.revision)||!next.managerIds.every(registrationId) ||
+        command.action==='remove' && (next.revision===data?.revision || next.managerIds.includes(command.accountId))) throw Error()
+      if (feeScope) {
+        const items=await readScopes(api,AbortSignal.any([signal,AbortSignal.timeout(5000)]),true)
+        if(!items.some(s=>sameAccess(feeScope,s) && Date.parse(s.expiresAt)===Date.parse(feeScope.expiresAt))) {
+          discard(false)
+          return
+        }
+      }
       const profiles=await Promise.all(next.managerIds.map(id=>account.getUser(id,signal).catch(()=>undefined)))
       signal.throwIfAborted()
       setDirectory(profiles.filter(u=>u!==undefined))
@@ -65,15 +79,16 @@ export function WindowManagers({ api, event, discard }: { discard: (hidden: bool
     } finally { if(!signal.aborted) working(false) }
   }
   return <div className="sentry-block" data-sentry-block="">
-    <Button variant="secondary" isDisabled={busy} onPress={()=>open?close():run('list')}>{open?tr("收起管理員"):tr("活動設定 · 管理員")}</Button>
+    <Button variant="secondary" isDisabled={busy} onPress={()=>open?close():run('list')}>{open?tr("收起管理員"):tr(feeScope?'管理單場權限':'活動設定 · 管理員')}</Button>
     {message && <p role="status">{tr(message)}</p>}
-    {open && data && <AdminSectionCard title={event.title+' ' + tr("· 單場管理員")}>
-      <p>{tr("全域管理員已可管理本場。單場指派只適用此活動，收件結束後仍可交接。")}</p>
+    {open && data && <AdminSectionCard title={title+' ' + tr("· 單場管理員")}>
+      <p>{tr(feeScope?'只能查看或移除本場管理員。移除後將立即失去本場作業與費用權限。':'全域管理員已可管理本場。單場指派只適用此活動，收件結束後仍可交接。')}</p>
+      {!data.managerIds.length&&<p>{tr('目前沒有單場管理員。')}</p>}
       {confirm ? <>
         <p>{tr("確定{0} {1}？", confirm.action==='add' ? tr("加入") : tr("移除"), confirm.label)}</p>
-        <p>{confirm.action==='add'?tr("可審核、移交、查驗及下載全場護照、聯絡資料與特殊需求，並辦理訂票交辦。"):tr("立即停止這筆單場權限，保留全域角色與其他場次的權限。")}</p>
+        <p>{confirm.action==='add'?tr("可審核、移交、查驗及下載全場護照、聯絡資料與特殊需求，並辦理訂票交辦、費用收退及結案。"):tr("立即停止這筆單場權限，保留全域角色與其他場次的權限。")}</p>
         <Button isDisabled={busy} onPress={()=>run('update')}>{tr("確認{0}", confirm.action==='add' ? tr("加入") : tr("移除"))}</Button>
-        <Button isDisabled={busy} variant="secondary" onPress={()=>access.verify(()=>choose(undefined))}>{tr("取消")}</Button>
+        <Button isDisabled={busy} variant="secondary" onPress={()=>feeScope?choose(undefined):access.verify(()=>choose(undefined))}>{tr("取消")}</Button>
       </> : <>
         {data.managerIds.map(id=>{
           const user=directory.find(u=>u.id===id)
@@ -81,10 +96,10 @@ export function WindowManagers({ api, event, discard }: { discard: (hidden: bool
           return <p key={id}>{label} {user?.roles.includes('admin')?tr("全域及單場管理員"):tr("單場管理員")}
             <Button isDisabled={busy} variant="secondary" onPress={()=>choose({id,label,action:'remove'})}>{tr("移除")}</Button></p>
         })}
-        <label className="operations-field">{tr("姓名或電子郵件")}<input autoComplete="off" type="search" disabled={busy} value={keyword} onChange={e=>{search(e.target.value);show([])}}/></label>
+        {!feeScope&&<><label className="operations-field">{tr("姓名或電子郵件")}<input autoComplete="off" type="search" disabled={busy} value={keyword} onChange={e=>{search(e.target.value);show([])}}/></label>
         <Button isDisabled={busy||!keyword.trim()} onPress={()=>run('search')}>{tr("搜尋帳號")}</Button>
         {users.map(u=><p key={u.id}>{identify(u)} {u.roles.includes('admin')?tr("全域管理員"):''}
-          {data.managerIds.includes(u.id)?tr("已指派"):<Button isDisabled={busy} onPress={()=>choose({id:u.id,label:identify(u),action:'add'})}>{tr("加入")}</Button>}</p>)}
+          {data.managerIds.includes(u.id)?tr("已指派"):<Button isDisabled={busy} onPress={()=>choose({id:u.id,label:identify(u),action:'add'})}>{tr("加入")}</Button>}</p>)}</>}
       </>}
     </AdminSectionCard>}
   </div>

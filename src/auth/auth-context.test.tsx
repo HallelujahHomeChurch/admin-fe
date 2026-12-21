@@ -108,7 +108,7 @@ const noOperationsGrants = {
   version: 'v1',
 }
 
-function renderOperationsProbe(operations: () => Response | Promise<Response>) {
+function renderOperationsProbe(operations: () => Response | Promise<Response>,annualFees?:unknown) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = input instanceof Request ? input.url : String(input)
     if (url.endsWith('/session')) return json({
@@ -121,6 +121,7 @@ function renderOperationsProbe(operations: () => Response | Promise<Response>) {
     if (url.endsWith('/session/access-token')) return json(browserTokenResponse)
     if (url.endsWith('/me')) return json({ id: 'staff-1', email: 'staff@example.test', permissions: [] })
     if (url.endsWith('/api/operations/me/access')) return operations()
+    if (url.endsWith('/registrations/windows/query')) return json({rows:[],annualFees})
     throw new Error(`Unexpected request: ${url}`)
   }))
   function OperationsProbe() {
@@ -129,6 +130,11 @@ function renderOperationsProbe(operations: () => Response | Promise<Response>) {
   }
   render(<AuthProvider config={readRuntimeConfig({}, new URL('https://admin.alive.org.tw'))}><OperationsProbe /></AuthProvider>)
 }
+
+it.each([true,false,'true',undefined])('only admits an explicit post-event fee marker, supplied %s', async marker=>{
+  renderOperationsProbe(()=>json(noOperationsGrants),marker)
+  await screen.findByText(marker===true?'available:admin':'available:member')
+})
 
 it('ignores older scoped access after the same account revalidates with a failed lookup', async () => {
   let resolvePrevious!: (response: Response) => void

@@ -2,7 +2,7 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { registrationFailureStatus } from './registration-receipts'
 import { pilotRetention, pilotRetentionWarning } from './registration-pilot'
 import { Button, PaginationBar } from '@hallelujahhomechurch/ui'
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useAuth } from '../../auth/auth-context'
 import { AdminPageHeader, AdminSectionCard } from '../../components/patterns'
 import { RegistrationCheckIn, type CheckInSource } from '../../features/registration/RegistrationCheckIn'
@@ -19,8 +19,9 @@ import { RegistrationWindows, type WindowRoute } from './RegistrationWindows'
 import { ProgramDesk } from './ProgramDesk'
 import { GroupDesk } from './GroupDesk'
 import { RegistrationFamily } from './RegistrationFamily'
-import { AnnualFeeGate } from './fees/AnnualFeeGate'
-import { FeeEntry, type FeeMemory } from './fees/entry'
+import { OfficeCooldowns } from './useOfficeCooldown'
+import { AnnualFeeGate, AnnualFeeLink } from './fees/AnnualFeeGate'
+import { clearFeeDraft, type FeeMemory } from './fees/entry'
 import { RegistrationFees } from './RegistrationFees'
 import { paymentSource, registrationGrants } from './registration-finance'
 import { readPass } from '../../features/registration/readPass'
@@ -85,6 +86,7 @@ async function readWithDeadline<T>(read: (signal: AbortSignal) => Promise<T>, ow
 function RegistrationSession(props: Session) {
   // Navigation and draft state are scoped to the current identity and grants.
   const [memory] = useState(() => new WindowMemory())
+  const [cooldowns]=useState({})
   const [feeMemory] = useState<FeeMemory>({})
   const route = useRef<WindowRoute>(undefined)
   const retries = useState<Record<string, string>>({})
@@ -113,17 +115,20 @@ function RegistrationSession(props: Session) {
     window.addEventListener('pageshow', resume)
     document.addEventListener('visibilitychange', resume)
     return () => {
+      clearFeeDraft(feeMemory)
+      feeMemory.interrupted=undefined
+      feeMemory.location=undefined
       memory.clearDraft()
       memory.pending.clear()
       window.removeEventListener('pagehide', suspend)
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', resume)
     }
-  }, [memory])
+  }, [memory,feeMemory])
   if (hidden) return null
-  return <AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
+  return <OfficeCooldowns.Provider value={cooldowns}><AnnualFeeGate memory={feeMemory} client={props.client}><Workspace {...props} memory={memory} route={route} initialVisit={revision === 0} retries={retries} editor={editor} key={page + '-' + revision} page={page}
     draft={draft} saveDraft={setDraft} go={setPage}
-    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate>
+    reload={() => { editor.current = undefined; setDraft(undefined); setRevision(value => value + 1) }} /></AnnualFeeGate></OfficeCooldowns.Provider>
 }
 
 function Workspace({ memory, route, initialVisit, id, client, refresh, page, go, reload, draft, saveDraft, editor, retries }: Session & {
@@ -140,7 +145,6 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
 }) {
   const tr = useStaffCopy()
 
-  const fees = useContext(FeeEntry)
   const { api, operationsApi,profile } = useAuth()
   const windows = 'windows' in operationsApi && operationsApi.windows
   const [directoryAllowed, setDirectoryAllowed] = useState(false)
@@ -311,7 +315,7 @@ function Workspace({ memory, route, initialVisit, id, client, refresh, page, go,
         : tr("依活動代碼和結束時間核對場次。名冊僅顯示該場報名識別碼。通知建立排程後，請另行核對投遞結果。")}
       actions={<>
         {windows && <Button variant="primary" onPress={() => schedule(true)}>{tr("報名排程與名單")}</Button>}
-        {fees && grants.finance && <Button onPress={() => fees()}>{tr("年會費用")}</Button>}
+        {windows && <AnnualFeeLink api={windows} legacy={grants.finance}/>}
         {!blocked && data.maxRetentionDays > 0 && <Button onPress={() => setCreating(true)}>{tr("建立草稿")}</Button>}
       </>} />
     {family && <div className="toolbar-actions"><Button variant="secondary" onPress={() => review(true)}>{tr("家屬核實")}</Button></div>}

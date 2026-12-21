@@ -648,8 +648,10 @@ the protected annual form.
 
 ### Annual workspace and assisted review
 
-The bound annual event opens directly to 名單, 訂票 and 住宿. 場次管理
-holds the less frequent controls. 更多 groups supplemental lists, authorized
+The bound annual event opens directly to 名單, 訂票 and 住宿. When
+Operations advertises current annual finance access, 費用 follows 住宿.
+Only a global administrator with form studio access sees 報名表單.
+場次管理 holds the less frequent controls. 更多 groups supplemental lists, authorized
 export and hiding the roster. Sessions retain the original authority checks.
 Ordinary events keep their basic review and pagination.
 
@@ -715,9 +717,29 @@ Open 年會費用 from the registration overview or schedule list, or 費用
 from the authorized annual roster. The independent list remains available
 until the existing purge deadline, including after the event. Only the
 active roster can supply temporary names for a matching event and version.
-The journal and exported CSV use codes. Hiding the page discards financial
-details. A pending operation ID is retained in memory in the same session
-to reconcile an interrupted update against the journal before another entry.
+The journal and exported CSV use codes. If a roster is hidden or
+temporarily unavailable, 費用 still opens with codes only. During a
+rate limit the affected action shows a countdown. Check the result of a
+previous action before retrying. The console never resubmits an uncertain
+office command and uses the pending operation ID to find its receipt.
+
+A global administrator or current event manager can perform annual finance
+operations for the bound event through the office summary and decision
+routes. An ended event can still appear in 年會費用 without an active roster.
+The export button requires both registration management and export grants
+and a fresh server decision. 管理單場權限 is limited to global administrators and supports
+listing and removing assignments through the existing management service.
+Additions remain in the live desk. The normal event finance routes and
+older annual server mode keep their named permissions.
+
+Switching apps or choosing 暫存並回訂票 hides the ledger and clears aliases.
+For up to five minutes the same tab can keep unsent codes, dates, leg
+selections and numeric input in memory. Returning requires the same
+identity, office authority, assignment, event version and ledger version.
+Verify the restored values, payment method and confirmation before posting.
+Closing the drawer discards its draft. Refreshing, signing out or leaving
+the workspace also discards the draft. An actual ticket change can invalidate
+it. A submitted command is never restored as editable input.
 
 Use separate internal references for a purchase order (O-0001), each charge
 or receipt (T-0001), and an external payer (P-0001). Record actual integer
@@ -731,6 +753,5 @@ in-site notices. Confirm manual delivery separately for recipients
 without personal access. Record completed collections and refunds.
 Close only when every balance is zero and every notice is acknowledged.
 Corrections require reopening and a new publication. Prior cash entries
-stay in the journal. These actions require the corresponding explicit
-finance, collection, refund, notification and export permissions in
-addition to current event authority.
+stay in the journal. Transactions involving the operator or someone they
+assisted require another authorized operator.
