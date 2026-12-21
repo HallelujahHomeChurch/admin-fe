@@ -1552,6 +1552,11 @@ describe('App', () => {
 
   it('creates a one-time newsletter schedule', async () => {
     const create = vi.spyOn(MockCmsApi.prototype, 'createCampaignSchedule')
+    const readSchedule = MockCmsApi.prototype.getCampaignSchedule
+    vi.spyOn(MockCmsApi.prototype, 'getCampaignSchedule').mockImplementation(async function (this: MockCmsApi, id) {
+      const saved = await readSchedule.call(this, id)
+      return { ...saved, name: saved.name + ' (read back)' }
+    })
     window.history.pushState({}, '', '/campaign-schedules/new')
     render(<App config={{ mockApi: true }} />)
 
@@ -1567,7 +1572,7 @@ describe('App', () => {
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'September reminder', scheduleType: 'once', translations: expect.objectContaining({'zh-Hant': {subject:'September reminder',body:'Remember the September gathering.'}}) })))
     // Wait for the newly created schedule to be read back on the edit route.
     expect(await screen.findByRole('button', { name: 'Save changes' })).toBeInTheDocument()
-    expect(screen.getByLabelText(/^Notification name/)).toHaveValue('September reminder')
+    expect(await screen.findByDisplayValue('September reminder (read back)')).toBe(screen.getByLabelText(/^Notification name/))
   })
 
   it('creates a web push campaign for selected users', async () => {

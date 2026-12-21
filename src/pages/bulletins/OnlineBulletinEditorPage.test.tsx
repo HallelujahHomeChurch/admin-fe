@@ -660,6 +660,27 @@ describe('online bulletin editor',()=>{
     await waitFor(()=>expect(textEditor('Original paragraph')).toHaveFocus())
     expect(textEditor('Original paragraph').closest('details')).toHaveAttribute('open')
   })
+  it('does not move focus back to the editor when leaving before the locate frame',async()=>{
+    const next=structuredClone(state)
+    next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,blocking:true}]
+    api.getOnlineBulletinState.mockResolvedValue(next)
+    const router=renderPage()
+    await openEditing()
+    fireEvent.click(screen.queryByRole('tab',{name:'Issue review'})??screen.getByRole('button',{name:/^Review history/}))
+    const locate=await screen.findByRole('button',{name:'Locate content'})
+    const frames:FrameRequestCallback[]=[]
+    const frame=vi.spyOn(window,'requestAnimationFrame').mockImplementation(cb=>frames.push(cb))
+    try{
+      fireEvent.click(locate)
+      expect(frames.length).toBeGreaterThan(0)
+      await act(async()=>{await router.navigate('/other')})
+      const other=screen.getByRole('heading',{name:'Other'})
+      other.tabIndex=-1
+      other.focus()
+      act(()=>{for(const callback of frames.slice())callback(performance.now())})
+      expect(other).toHaveFocus()
+    }finally{frame.mockRestore()}
+  })
   it('passes the exact review location to the preview as well as the paragraph editor',async()=>{
     const next=structuredClone(state)
     next.local!.reviewIssues=[{code:'unknown_font_role',componentId:'body',blockId:block.id,sentenceId:block.sentences[0]!.id,blocking:true}]

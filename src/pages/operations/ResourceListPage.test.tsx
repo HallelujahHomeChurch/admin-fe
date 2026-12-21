@@ -61,6 +61,14 @@ async function enterStamp(label: string, value: string, end = false) {
   await userEvent.click(within(await screen.findByRole('listbox')).getByText(minute, {exact: true}))
 }
 
+async function enterSameDayPeriod(form: ReturnType<typeof within>) {
+  await enterDate('Start date', '2026-09-21')
+  const end = within(form.getByRole('group', { name: 'End date' }))
+  expect(end.getAllByRole('spinbutton').map(part => part.getAttribute('aria-valuenow'))).toEqual(['9', '21', '2026'])
+  await chooseHour('Start time', '10')
+  await chooseHour('End time', '11')
+}
+
 async function chooseHour(label: string, hour: string) {
   const group = within(screen.getByRole('group', {name:label}))
   await userEvent.click(group.getAllByRole('button')[0])
@@ -103,11 +111,7 @@ it('manages reservation settings and maintenance only for resource editors', asy
   await user.click(reason)
   await user.paste('Audio wiring')
   expect(reason).toHaveValue('Audio wiring')
-  await enterDate('Start date', '2026-09-21')
-  const end = within(form.getByRole('group', { name: 'End date' }))
-  expect(end.getAllByRole('spinbutton').map(part => part.getAttribute('aria-valuenow'))).toEqual(['9', '21', '2026'])
-  await chooseHour('Start time', '10')
-  await chooseHour('End time', '11')
+  await enterSameDayPeriod(form)
   await user.click(form.getByRole('button', { name: 'Add unavailable period' }))
   await waitFor(() => expect(operationsApi.createResourceMaintenanceBlock).toHaveBeenCalledWith({
     resourceId: 'resource-1', reason: 'Audio wiring', startsAt: '2026-09-21T02:00:00.000Z', endsAt: '2026-09-21T03:00:00.000Z',
@@ -221,8 +225,7 @@ it('preserves the maintenance draft after a conflict and displays progress and s
   await user.click(await screen.findByRole('link', { name: 'Sanctuary' }))
   await user.click(await screen.findByRole('button', { name: 'Add unavailable period' }))
   await user.type(await screen.findByLabelText('Reason for blocking bookings'), 'Wiring')
-  await enterStamp('Start time', '2026-09-21T10:00')
-  await enterStamp('End time', '2026-09-21T11:00', true)
+  await enterSameDayPeriod(within(screen.getByRole('form', { name: 'Unavailable periods' })))
   const submit = screen.getByRole('button', { name: 'Add unavailable period' })
   await user.click(submit)
   expect(submit).toBeDisabled()
@@ -379,11 +382,14 @@ it('rejects a zero-length or 24-hour weekly interval and keeps a valid multi-day
   await user.click(await screen.findByRole('radio', { name: 'Weekly' }))
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
   await user.type(screen.getByLabelText('Reason for blocking bookings'), 'Cleaning')
-  await enterStamp('First occurrence starts','2026-12-05T10:00')
+  await enterDate('Start date', '2026-12-05')
+  await chooseHour('First occurrence starts', '10')
   const ends = screen.getByRole('group', {name:'First occurrence ends'})
   const submit = screen.getByRole('button', { name: 'Add unavailable period' })
-  for (const value of ['2026-12-05T10:00', '2026-12-06T10:00']) {
-    await enterStamp('First occurrence ends',value,true)
+  await chooseHour('First occurrence ends', '10')
+  for (const day of [5, 6]) {
+    if (day === 6) await enterDate('End date', '2026-12-06')
+    expect(within(screen.getByRole('group', {name:'End date'})).getAllByRole('spinbutton')[1]).toHaveAttribute('aria-valuenow', String(day))
     await user.click(submit)
     expect(within(ends).getAllByRole('button')[0]).toHaveFocus()
     expect(ends).toHaveAccessibleDescription(/less than 24 hours/)
@@ -821,4 +827,17 @@ it('shows only public text for vehicle facilities and reports an unconfirmed wri
   expect(await screen.findByText('Unable to complete this action. Try again.')).toBeVisible()
   expect(screen.getByLabelText('Public location')).toHaveValue('North')
   expect(screen.queryByText('Changes saved.')).toBeNull()
+})
+
+it('cancels a pending resource list when navigating away and ignores late rows', async () => {
+  const pending = deferred<OperationsResource[]>()
+  operationsApi.listOperationsResources.mockReturnValueOnce(pending.promise)
+  const router = renderResources()
+  await waitFor(() => expect(operationsApi.listOperationsResources).toHaveBeenCalledTimes(1))
+  const { signal } = operationsApi.listOperationsResources.mock.calls[0][0]
+  expect(signal.aborted).toBe(false)
+  await act(async () => { await router.navigate('/operations/resources/reservations/other') })
+  expect(signal.aborted).toBe(true)
+  await act(async () => { pending.resolve([]); await pending.promise })
+  expect(screen.getByText('Booking details')).toBeVisible()
 })
