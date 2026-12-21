@@ -599,3 +599,24 @@ it('clears both affiliation filters when returning to the entire roster',async()
   expect(screen.getByLabelText('家園')).toHaveValue('')
   expect(await screen.findByText('合成同名')).toBeVisible()
 })
+
+it('requires the office to check all original entries before approving a reapplication',async()=>{
+  const data=roster()
+  data.stays={[code]:{entryId:entryId(code),choice:'office'}}
+  data.rows[0][2]='重新報名待審'
+  const {original,decide}=await desk(data)
+  const entry={entryId:entryId(code),entryVersion:crypto.randomUUID(),mode:'live',state:'confirmed',name:'合成申請人'}
+  const participant={position:1,state:'reapply_pending',subjectId:crypto.randomUUID(),revision:crypto.randomUUID()}
+  original.mockResolvedValue({total:1,rows:[{...entry,participants:[participant]}]})
+  await click('待審核異動 1')
+  await click('處理異動')
+  await click('核准重新報名')
+  const confirm=screen.getByRole('button',{name:'確認核准此人'})
+  expect(confirm).toBeDisabled()
+  expect(decide).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByLabelText(/已核對本場所有原單/))
+  expect(confirm).toBeEnabled()
+  decide.mockResolvedValue(entry)
+  fireEvent.click(confirm)
+  await waitFor(()=>expect(decide).toHaveBeenCalledTimes(1))
+})

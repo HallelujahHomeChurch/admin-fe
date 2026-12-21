@@ -3,98 +3,109 @@ import { expect, it, vi } from 'vitest'
 import { EditDeadline, type AnnualEvent } from './EditDeadline'
 import type { WindowProps } from './RegistrationWindows'
 
-const editUntil = '2090-01-31T16:00:00.000Z'
-const result = { supplementUntil: editUntil, stayChangeUntil: editUntil }
+const old = { closesAt: '2089-12-30T16:00:00.001234Z', supplementUntil: '2090-01-31T16:00:00Z', stayChangeUntil: '2090-01-31T16:00:00Z' }
 const event = {
   eventId: crypto.randomUUID(), eventVersion: crypto.randomUUID(), title: '合成場次', phase: 'scheduled',
-  opensAt: '2089-10-01T00:00:00Z', closesAt: editUntil, endsAt: '2090-02-10T16:00:00Z',
+  opensAt: '2089-10-01T00:00:00Z', endsAt: '2090-04-10T16:00:00Z', ...old,
   authorityId: crypto.randomUUID(), controlVersion: crypto.randomUUID(), globalAdmin: true,
-  paused: false, stayLocked: false, canSetEditDeadline: true, trialCount: 0, liveCount: 0,
+  paused: false, stayLocked: false, canSetDeadlines: true, trialCount: 0, liveCount: 0,
 } as const
+const target = { ...old, stayChangeUntil: '2090-03-31T16:00:00.000Z' }
+const response = { ...event, ...target, previous: old, changed: ['stayChangeUntil'], applied: false }
 function setup(overrides: Partial<AnnualEvent> = {}) {
-  const agent = vi.fn().mockResolvedValue(result)
+  const deadlines = vi.fn().mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, applied: true })
   const done = vi.fn()
-  render(<EditDeadline event={{ ...event, ...overrides }} api={{ agent } as unknown as WindowProps['api']} done={done}/>)
-  fireEvent.click(screen.getByText(/報名資料修改截止/))
-  return { agent, done }
+  const query = vi.fn().mockResolvedValue({rows:[{...event,...target,controlVersion:crypto.randomUUID()}]})
+  render(<EditDeadline event={{ ...event, ...overrides }} api={{ deadlines,query } as unknown as WindowProps['api']} done={done}/>)
+  fireEvent.click(screen.getByText(/報名與修改期限/))
+  return { deadlines, done, query }
 }
-function enter(value = '2090-02-01T00:00') {
-  fireEvent.change(screen.getByLabelText(/修改截止（台灣時間）/), { target: { value } })
-}
+const enter = (value = '2090-04-01T00:00') =>
+  fireEvent.change(screen.getByLabelText('住宿、同房與活動資料'), { target: { value } })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
-it('starts blank and submits both cutoffs in one confirmed Taiwan-time command with no intake changes', async () => {
-  const { agent, done } = setup({ stayLocked: true })
-  expect(screen.getByText(/同房已鎖定/)).toBeVisible()
-  expect(screen.getByLabelText(/修改截止（台灣時間）/)).toHaveValue('')
-  for (const value of ['2090-01-31T23:59', '2090-02-11T00:01']) {
+it('requires a matching server preview and preserves untouched microseconds', async () => {
+  const { deadlines, done } = setup()
+  for (const value of ['2090-01-31T23:59','2090-04-12T00:00','2090-02-01T00:00']) {
     enter(value)
-    expect(screen.getByRole('button', { name: '預覽影響' })).toBeDisabled()
+    expect(screen.getByRole('button', {name:'預覽影響'})).toBeDisabled()
   }
   enter()
   click('預覽影響')
-  expect(screen.getByText(/最後可修改時間/)).toHaveTextContent('23:59:59')
-  click('取消')
-  expect(agent).not.toHaveBeenCalled()
-  click('預覽影響')
-  enter('2090-02-11T00:00')
-  expect(screen.queryByText('確認儲存')).toBeNull()
-  enter()
-  click('預覽影響')
+  await screen.findByText('確認儲存')
+  expect(screen.getByText(/合成場次/)).toBeVisible()
+  expect(screen.getByText(/2090-03-31 23:59:59/)).toBeVisible()
+  expect(deadlines).toHaveBeenCalledOnce()
+  expect(done).not.toHaveBeenCalled()
   click('確認儲存')
   await waitFor(() => expect(done).toHaveBeenCalledOnce())
-  expect(agent).toHaveBeenCalledOnce()
-  expect(agent.mock.calls[0][0]).toEqual({
+  expect(deadlines.mock.calls.map(([body]) => body)).toEqual(['previewDeadlines','setDeadlines'].map(action => ({
     eventId: event.eventId, eventVersion: event.eventVersion, authorityId: event.authorityId,
-    controlVersion: event.controlVersion, action: 'editDeadline', editUntil,
-  })
+    controlVersion: event.controlVersion, action, ...target,
+  })))
 })
-
-it.each([{ globalAdmin: false }, { canSetEditDeadline: undefined }, { paused: true },
-  { supplementUntil: '2020-01-01T00:00:00Z' }])('keeps the cutoff read-only when unavailable %j', overrides => {
+it.each([{globalAdmin:false},{canSetDeadlines:undefined},{paused:true},{authorityId:undefined}])('keeps unsupported commands read only %j', overrides=>{
   setup(overrides)
-  expect(screen.queryByLabelText(/修改截止（台灣時間）/)).toBeNull()
+  expect(screen.queryByText('預覽影響')).toBeNull()
 })
-
-it('shows split legacy cutoffs and never retries a partial result', async () => {
-  const { agent, done } = setup({ stayChangeUntil: '2020-01-01T00:00:00Z' })
-  expect(screen.getByText(/目前分開設定/)).toBeVisible()
-  expect(screen.getByText(/護照補件 · 尚未設定/)).toHaveTextContent(/住宿及同房 · 2020/)
-  agent.mockResolvedValueOnce({ supplementUntil: editUntil })
+it('keeps stay editing available after the first two deadlines',()=>{
+  setup({opensAt:'2018-01-01T00:00:00Z',closesAt:'2019-01-01T00:00:00Z', supplementUntil:'2020-01-01T00:00:00Z'})
+  expect(screen.getByLabelText('新增報名')).toBeDisabled()
+  expect(screen.getByLabelText('基本資料、訂票與護照')).toBeDisabled()
+  enter()
+  expect(screen.getByRole('button',{name:'預覽影響'})).toBeEnabled()
+})
+it('blocks a room cutoff when locked, without freezing the basic deadline',()=>{
+  setup({stayLocked:true})
+  expect(screen.getByLabelText('住宿、同房與活動資料')).toBeDisabled()
+  expect(screen.getByLabelText('基本資料、訂票與護照')).toBeEnabled()
+})
+it('does not infer missing times',()=>{
+  setup({supplementUntil:undefined})
+  expect(screen.getByLabelText('基本資料、訂票與護照')).toHaveValue('')
+  enter()
+  expect(screen.getByRole('button',{name:'預覽影響'})).toBeDisabled()
+})
+it.each([{applied:true},{changed:['closesAt']},{previous:{...old,closesAt:'2089-12-30T16:00:00.001235Z'}},{controlVersion:'wrong'}])('rejects a mismatched preview %j',async mismatch=>{
+  const {deadlines,done}=setup()
+  deadlines.mockReset().mockResolvedValue({...response,...mismatch})
   enter()
   click('預覽影響')
-  expect(screen.getByText(/重新開放住宿/)).toBeVisible()
-  click('確認儲存')
-  await screen.findByText(/請返回排程重新查詢/)
-  expect(agent).toHaveBeenCalledOnce()
-  expect(done).not.toHaveBeenCalled()
+  await screen.findByRole('alert')
   expect(screen.queryByText('確認儲存')).toBeNull()
+  expect(done).not.toHaveBeenCalled()
 })
-
-it('displays matching cutoffs once and does not resave the same instant', () => {
-  setup({ ...result, stayChangeUntil: '2090-02-01T00:00:00+08:00' })
-  expect(screen.getByText(/報名資料修改截止/)).toHaveTextContent('2090')
-  enter()
-  expect(screen.getByRole('button', { name: '預覽影響' })).toBeDisabled()
-})
-
-it('keeps the settings drawer open until a confirmed save settles', async () => {
-  const { DeskSettings } = await import('./AnnualWorkspace')
-  const close = vi.fn()
-  const done = vi.fn()
-  let finish!: () => void
-  const agent = () => new Promise(resolve => { finish = () => resolve(result) })
+it('never retries an unknown write and holds the drawer while saving',async()=>{
+  const {DeskSettings}=await import('./AnnualWorkspace')
+  let fail!:()=>void
+  const deadlines=vi.fn().mockResolvedValueOnce(response).mockImplementationOnce(()=>new Promise((_,reject)=>{fail=()=>reject(Error())}))
+  const close=vi.fn(), done=vi.fn()
   render(<DeskSettings modern open close={close}>
-    <EditDeadline event={event} api={{ agent } as unknown as WindowProps['api']} done={done}/>
+    <EditDeadline event={event} api={{deadlines} as unknown as WindowProps['api']} done={done}/>
   </DeskSettings>)
-  fireEvent.click(await screen.findByText(/報名資料修改截止/))
+  fireEvent.click(await screen.findByText(/報名與修改期限/))
   enter()
   click('預覽影響')
-  click('確認儲存')
+  fireEvent.click(await screen.findByText('確認儲存'))
   click('關閉場次設定')
   expect(close).not.toHaveBeenCalled()
-  finish()
-  await waitFor(() => expect(done).toHaveBeenCalledOnce())
+  fail()
+  await screen.findByRole('alert')
+  expect(screen.queryByText('確認儲存')).toBeNull()
+  expect(deadlines).toHaveBeenCalledTimes(2)
+  expect(done).not.toHaveBeenCalled()
   click('關閉場次設定')
   expect(close).toHaveBeenCalledOnce()
+})
+
+it('requires a fresh read after a confirmed write and never retries it',async()=>{
+  const {query,deadlines,done}=setup()
+  query.mockResolvedValue({rows:[event]})
+  enter()
+  click('預覽影響')
+  fireEvent.click(await screen.findByText('確認儲存'))
+  await screen.findByRole('alert')
+  expect(query).toHaveBeenCalledOnce()
+  expect(deadlines).toHaveBeenCalledTimes(2)
+  expect(done).not.toHaveBeenCalled()
 })

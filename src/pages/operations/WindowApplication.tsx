@@ -32,7 +32,7 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
     if(entry && selectedCode && !document.hidden)selected.current?.focus()
   },[entry,selectedCode])
   const [decision,choose]=useState<'approve'|'reject'>()
-  const [individual,pick]=useState<{subjectId:string;personRevision:string;label:string;room?:boolean;cancelCode?:string}>()
+  const [individual,pick]=useState<{subjectId:string;personRevision:string;label:string;reapply?:boolean;room?:boolean;cancelCode?:string}>()
   const [busy,working]=useState(false)
   const active=useRef<AbortController|null>(null)
   const {eventId}=table
@@ -69,11 +69,13 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
     }).catch(error=>{if(!controller.signal.aborted) onError.current(failure(error,'無法核對原單，請重新查詢名冊。'))})
     return ()=>controller.abort()
   },[api,eventId,entryId,selectedCode,expectedSubject,people,binding.authorityId,binding.assignmentId])
+  const [duplicateChecked,verified]=useState(false)
+  const needsReview=individual?.reapply && decision==='approve' && !duplicateChecked
   const cancel=entry?.state==='cancel_pending'
   const operationLabel=cancel?'整單取消':'整單'
   async function submit() {
     const signal=active.current?.signal
-    if (busy || !entry || !signal || signal.aborted || !decision || (individual ? entry.state!=='confirmed' && entry.state!=='canceled':!cancel && entry.state!=='pending')) return
+    if (needsReview || busy || !entry || !signal || signal.aborted || !decision || (individual ? entry.state!=='confirmed' && entry.state!=='canceled':!cancel && entry.state!=='pending')) return
     working(true)
     try {
       if (document.hidden || Date.parse(table.until)<=Date.now()) throw Error()
@@ -116,15 +118,19 @@ export function WindowApplication({api,table,entryId,selectedCode,expectedSubjec
       {!cancel && person && active.current && !decision && !operation && !table.stays?.[code]?.pending && !['已取消','已退回'].includes(state) && <WindowAgent canReturn={'choice' in person ? person.choice==='office'||person.choice==='pending' : flight==='辦公室代訂'||flight==='請辦公室協助訂票'} api={api} scope={{eventId,eventVersion:table.eventVersion,entryId,...binding}} name={name} person={person} until={table.until} signal={active.current.signal} done={done} failed={failed}/>}
       {(entry?.state==='confirmed'||entry?.state==='canceled'&&person?.state==='reapply_pending') && operation && registrationId(subjectId) && registrationId(revision) && !decision &&
         <div className="toolbar-actions">{(['approve','reject'] as const).map(choice=><Button key={choice}
-          onPress={()=>{pick({subjectId,personRevision:revision,room:!!person?.pendingStay,cancelCode:operation==='取消報名'?code:undefined,
+          onPress={()=>{verified(false);pick({subjectId,personRevision:revision,reapply:person?.state==='reapply_pending',room:!!person?.pendingStay,cancelCode:operation==='取消報名'?code:undefined,
             label:[name+'（'+code+'）',...affected.map(r=>r[1]+'（'+r[0]+'）')].join('、')+tr("的")+tr(operation)+(person?.pendingStay?tr("，目標為")+roomLabel(person.pendingStay,tr,groups):'')});choose(choice)}}>
           {tr('{0}{1}', choice==='approve'?tr('核准'):tr('拒絕'),tr(operation))}</Button>)}</div>}
     </div>})}
     {individual && decision ? <>
       <p>{tr("確定{0}{1}？{2}", tr(label), individual.label, individual.cancelCode ? "" : individual.room ? tr("同住意願不保證配房。") : tr("其他家人維持原狀。"))}</p>
       {impact}
+      {individual.reapply && decision==='approve' && <label className="checkbox-label">
+        <input type="checkbox" checked={duplicateChecked} disabled={busy} onChange={e=>verified(e.target.checked)} />
+        {tr("我已核對本場所有原單的姓名、生日與報名狀態，確認此人未重複報名。若疑似重複，請先聯絡報名人。")}
+      </label>}
       <div className="toolbar-actions">
-        <Button isDisabled={busy} onPress={submit}>{tr("確認{0}{1}", tr(label), individual.room ? tr("同房調整") : tr("此人"))}</Button>
+        <Button isDisabled={busy||needsReview} onPress={submit}>{tr("確認{0}{1}", tr(label), individual.room ? tr("同房調整") : tr("此人"))}</Button>
         <Button isDisabled={busy} onPress={()=>{pick(undefined);choose(undefined)}}>{tr("取消")}</Button>
       </div>
     </> : !entry ? <p role="status">{tr("讀取原單中…")}</p> : initial.length>0 && (cancel || (entry.state==='pending' && initial.every(row=>row[2]==='待審查'))) ?
