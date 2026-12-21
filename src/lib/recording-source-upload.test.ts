@@ -3,6 +3,10 @@ import { hashRecording, uploadRecording } from './recording-upload'
 
 const sourceID = 'a'.repeat(32)
 const checksum = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+// SHA-256 of 32 MiB + 1 zero bytes, computed independently of the uploader.
+const threeBlockChecksum = 'bdf7fbb54387c24608fd757a1b31c32cabcd7b6bee8ff3345c897139fffc072a'
+const threeBlockFile = new File([new Uint8Array((32 << 20) + 1)], 'video.mp4')
+
 afterEach(() => vi.unstubAllGlobals())
 function fixture() {
   const source = {sourceId: sourceID, recordingId: 'r1', fileName: 'video.mp4', sizeBytes: 3, checksumSHA256: checksum, blockCount: 1, state: 'uploading', expiresAt: new Date(Date.now()+86400000).toISOString(), confirmedBlocks: [], nextCursor: 0}
@@ -50,8 +54,8 @@ describe('recording source upload', () => {
 
   it('aborts and settles sibling blocks on a permanent rejection', async () => {
     const {api, source} = fixture()
-    const file = new File([new Uint8Array((32<<20)+1)], 'video.mp4')
-    const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:await hashRecording(file)}
+    const file = threeBlockFile
+    const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:threeBlockChecksum}
     api.createRecordingSource.mockResolvedValue(full); api.getRecordingSource.mockResolvedValue(full)
     let calls=0, aborted=0
     let rejectFirst!: () => void
@@ -67,8 +71,8 @@ describe('recording source upload', () => {
 
   it('serializes source signing while retaining three concurrent Blob uploads', async () => {
     const {api, source} = fixture()
-    const file = new File([new Uint8Array((32<<20)+1)], 'video.mp4')
-    const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:await hashRecording(file)}
+    const file = threeBlockFile
+    const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:threeBlockChecksum}
     api.createRecordingSource.mockResolvedValue(full); api.getRecordingSource.mockResolvedValue(full)
     const sign = api.signRecordingSource.getMockImplementation()!
     let signing = false
@@ -89,13 +93,14 @@ describe('recording source upload', () => {
     expect(result.state).toBe('finalizing')
     expect(api.signRecordingSource.mock.calls.map(call=>call[2])).toEqual([[1],[2],[3]])
     expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(fetcher.mock.calls.map(([, init]) => (init?.body as Blob).size)).toEqual([16 << 20, 16 << 20, 1])
     expect(api.completeRecordingSource).toHaveBeenCalledOnce()
   })
 
   it('does not retry a rejected signature or start queued signing after cancellation', async () => {
     const {api, source, fetcher} = fixture()
-    const file = new File([new Uint8Array((32<<20)+1)], 'video.mp4')
-    const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:await hashRecording(file)}
+    const file = threeBlockFile
+    const full = {...source, sizeBytes:file.size, blockCount:3, checksumSHA256:threeBlockChecksum}
     api.createRecordingSource.mockResolvedValue(full); api.getRecordingSource.mockResolvedValue(full)
     api.signRecordingSource.mockRejectedValue(new Error('409 source session locked'))
     await expect(uploadRecording(api as never,'r1',file,vi.fn(),new AbortController().signal,fetcher)).rejects.toThrow('409')
