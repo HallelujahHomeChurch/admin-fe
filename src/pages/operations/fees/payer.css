@@ -1,0 +1,48 @@
+.fee-form .payer-lookup {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:.7rem;
+}
+.fee-form .payer-list:not(:empty) {
+  max-height:15rem;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.fee-form .payer-list:empty { display:none; }
+.fee-form .payer-row {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.45rem;
+  border-top:1px solid var(--admin-border);
+  padding-block:.45rem;
+}
+.fee-form .payer-row small { display:block; }
+.fee-form .payer-row button {
+  font:inherit;
+  cursor:pointer;
+  min-height:40px;
+  background:var(--admin-surface);
+  color:var(--hhc-text);
+  border:1px solid var(--admin-control-border);
+  border-radius:var(--admin-radius-md);
+  padding:.35rem .7rem;
+}
+.fee-form :is(.payer-new,.payer-existing) summary {
+  color:var(--admin-primary-text);
+  font-weight:600;
+  cursor:pointer;
+  padding-block:.6rem;
+}
+.fee-form :is(.payer-new,.payer-existing) > :not(summary) { margin-block:.65rem; }
+.fee-form .payer-new > button { width:100%; }
+.fee-form .fee-picks.fee-shortcuts { max-height:11rem; }
+.fee-form:has(.payer-existing) :is(input,select,summary) { scroll-margin-block:5rem; }
+@media (max-width:740px) {
+  .fee-form .payer-row button { min-height:44px; }
+  .fee-form .payer-lookup input[type=checkbox] { flex-shrink:0; }
+}
+@media (max-width:420px) {
+  .fee-form .payer-row button { width:100%; }
+}

@@ -12,7 +12,7 @@ export const legs = {both:'全程', out:'去程', back:'回程'}
 export const actions = {
   fee:'設定團費', payer:'新增代墊人', buy:'登記購票', change:'改票加價', return:'平台實退',
   deposit:'團費已收', withdraw:'團費已退', void:'沖銷錯帳', publish:'發布站內通知',
-  notify:'確認人工通知', read:'本人已查看', collect:'補款已收', refund:'退款已付',
+  remind:'提醒未確認者', notify:'確認人工通知', read:'本人已查看', collect:'補款已收', refund:'退款已付',
   reopen:'重新開帳', close:'確認結案',
 }
 export const totalsLabels = {
@@ -33,7 +33,16 @@ export type Row = {
   fee:number|null; other:number; received:number; share:number; personal:number
   advanced:number; collected:number; refunded:number; balance:number; notified:boolean
 }
+export type MailRow = {
+  code:string; state:'ready'|'queued'|'accepted'|'failed'|'blocked'
+  canRemind:boolean; lastAt?:string; nextAt?:string
+}
+export type Mail = {
+  enabled:boolean; rows:MailRow[]
+  reminders:{operationId:string;count:number;queuedAt:string}[]
+}
 export type View = {
+  mail?:Mail
   status:'draft'|'published'|'closed'|'stale'; publication?:string; publishedAt?:string
   rows:Row[]; totals:Totals; blockers:string[]; entries:Command[]
   version:string; expiresAt:string; operationIds:string[]; canExport?:boolean
@@ -42,7 +51,7 @@ export type View = {
 export function mayWrite(action:Action, grants:FeeGrants) {
   if (!grants.finance || action==='read') return false
   if (['withdraw','return','refund','void'].includes(action)) return grants.refund
-  return grants.collect && (!['notify','publish'].includes(action) || grants.notify)
+  return grants.collect && (!['notify','publish','remind'].includes(action) || grants.notify)
 }
 
 export const active = (deadline:string) => typeof deadline==='string' && Date.parse(deadline)>Date.now()
@@ -55,7 +64,7 @@ function validRow(row:Row) {
     Number.isSafeInteger(row.balance)
 }
 function validEntry(item:Command) {
-  return item && Object.hasOwn(actions,item.action) &&
+  return item && item.action!=='remind' && Object.hasOwn(actions,item.action) &&
     (item.amount===undefined || positive(item.amount)) && (item.other===undefined || positive(item.other)) &&
     (item.code===undefined || item.code==='all' || code(item.code)) &&
     (item.payer===undefined || item.payer==='office' || code(item.payer)) &&
@@ -67,6 +76,18 @@ function validEntry(item:Command) {
     (item.lines==null || Array.isArray(item.lines) && item.lines.every(l=>code(l.code) && Object.hasOwn(legs,l.leg) && positive(l.amount))) &&
     (item.totals==null || totalKeys.every(k=>positive(item.totals?.[k])))
 }
+function validMail(mail:Mail, rows:Row[], published:boolean) {
+  const pending=new Set(rows.filter(row=>published && row.self && !row.notified).map(row=>row.code))
+  const date=(value:unknown)=>typeof value==='string' && Number.isFinite(Date.parse(value))
+  const seen=new Set<string>()
+  return mail && typeof mail.enabled==='boolean' && Array.isArray(mail.rows) &&
+    mail.rows.every(row=>row && pending.delete(row.code) &&
+      ['ready','queued','accepted','failed','blocked'].includes(row.state) && typeof row.canRemind==='boolean' &&
+      (!row.canRemind || mail.enabled && row.state!=='queued' && !row.nextAt) &&
+      (row.lastAt===undefined || date(row.lastAt)) && (row.nextAt===undefined || date(row.nextAt))) &&
+    !pending.size && Array.isArray(mail.reminders) && mail.reminders.every(r=>
+      registrationId(r?.operationId) && positive(r.count) && date(r.queuedAt) && !seen.has(r.operationId) && seen.add(r.operationId))
+}
 function checkedView(raw:unknown, scope:Scope):View {
   const value = raw as View
   const array = <T,>(items:T[])=>items===null?[]:items
@@ -77,6 +98,7 @@ function checkedView(raw:unknown, scope:Scope):View {
       (value.publication!==undefined && !registrationId(value.publication)) ||
       (value.publishedAt!==undefined && !Number.isFinite(Date.parse(value.publishedAt))) ||
       !Array.isArray(rows) || !rows.every(validRow) || new Set(rows.map(row=>row.code)).size!==rows.length ||
+      (value.mail!==undefined && !validMail(value.mail,rows,value.status==='published')) ||
       !Array.isArray(entries) || !entries.every(validEntry) ||
       !Array.isArray(operationIds) || !operationIds.every(registrationId) ||
       new Set(operationIds).size!==entries.length || operationIds.length!==entries.length ||
@@ -115,7 +137,7 @@ function sameReceipt(entry:Command, sent:Command) {
   })
 }
 
-type Write = {command:Command; operationId:string; version:string}
+type Write = {publication?:string; command:Command; operationId:string; version:string}
 type FeeRequest = (eventId:string, body: typeof annual & {eventVersion:string} & Partial<Write>, signal:AbortSignal)=>Promise<unknown>
 type OfficeRequest = (body:typeof annual & {office:true;eventId:string;eventVersion:string} & Binding & Partial<Write>, signal:AbortSignal)=>Promise<unknown>
 
@@ -142,7 +164,10 @@ export async function ledger(client:Client, scope:Scope, signal:AbortSignal, wri
   }
   signal.throwIfAborted()
   const view=checkedView(result,scope)
-  if (write) {
+  if (write && action==='remind') {
+    if (!view.mail?.reminders.some(item=>item.operationId===write.operationId))
+      throw Error('Unverified reminder receipt')
+  } else if (write) {
     const entry=view.entries[view.operationIds.indexOf(write.operationId)]
     if (write.version===view.version || !sameReceipt(entry,write.command))
       throw Error('Unverified annual fee receipt')

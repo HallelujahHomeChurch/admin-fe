@@ -5,11 +5,12 @@ import type { FeeInput } from './entry'
 import { bookingLabels, legs, type Action, type Command, type Line, type View } from './ledger'
 import { money } from './statement'
 import { checkAgainst, overlaps, splitLines, type Receipts } from './transactions'
+import { PayerLookup } from './PayerLookup'
 
 const keys=Object.keys(legs) as Line['leg'][]
 type Props={
   action:Action; view:View; person:(code:string)=>string; named:boolean; amount:number; fill:(value:string)=>void
-  source?:Command; order:string; initial:Line[]; eligible:Line[]; receipts:Receipts; restored?:FeeInput; children:ReactNode
+  source?:Command; order:string; initial:Line[]; eligible:Line[]; receipts:Receipts; restored?:FeeInput; children:ReactNode; initialPayer?:string
 }
 
 export function TicketFields({action,view,person,named,amount,fill,source,initial,eligible,receipts,restored,children,...props}:Props) {
@@ -20,7 +21,7 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
   const [hadNames,remember]=useState(named)
   if (hadNames!==named) {remember(named); search('')}
   const [order,setOrder]=useState(props.order)
-  const [payer,pay]=useState(restored?.fields.payer??'')
+  const [payer,pay]=useState(restored?.fields.payer??props.initialPayer??'')
   const [confirmed,confirm]=useState(false)
   const [manual,adjust]=useState(!!restored)
   const [lines,select]=useState(initial)
@@ -82,7 +83,12 @@ export function TicketFields({action,view,person,named,amount,fill,source,initia
         <option value="">{tr('請選擇')}</option><option value="office">{tr('辦公室')}</option>
         {view.rows.filter(r=>r.mode!=='pending').map(r=><option key={r.code} value={r.code}>{person(r.code)}</option>)}
       </select></label>
-      <small>{tr('外部代墊人請先在頁面新增代號，再選為付款人。')}</small>
+      <details className="payer-existing">
+        <summary>{tr(named?'搜尋付款人姓名或代號':'搜尋付款人代號')}</summary>
+        <PayerLookup key={String(named)} rows={view.rows} person={person} named={named}
+          onSelectPayer={code=>{pay(code);confirm(false)}}/>
+        <small>{tr('若為新的外部代墊人，請先回頁面選「新增代墊人」。關閉表單後需重新填寫。')}</small>
+      </details>
       {!!codes.length&&<div className="fee-picks fee-shortcuts">
         <small>{tr('乘客付款')}</small>
         {codes.filter(code=>view.rows.some(row=>row.code===code && row.mode!=='pending')).map(code=>
