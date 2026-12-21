@@ -1,28 +1,15 @@
-import type { RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
+import type { AnnualDeadlineCommand, AnnualDeadlineReview, AnnualDeadlines, RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
 
 export type AnnualEvent = RegistrationWindowSummary & {
   ticketDeskEnabled?: boolean
   canExportTickets?: boolean
-  canSetDeadlines?: boolean
 }
 
 export const cutoffs = ['closesAt','supplementUntil','stayChangeUntil'] as const
 export type Cutoff = typeof cutoffs[number]
-export type Times = Record<Cutoff, string>
-export type Command = Times & {
-  eventId: string
-  eventVersion: string
-  controlVersion: string
-  authorityId: string
-  action: 'previewDeadlines' | 'setDeadlines'
-}
-export type Review = Times & Pick<Command,'eventId'|'eventVersion'|'controlVersion'> & {
-  previous: Partial<Times>
-  applied: boolean
-  endsAt: string
-  stayLocked: boolean
-  changed: Cutoff[]
-}
+export type Times = AnnualDeadlines
+export type Command = AnnualDeadlineCommand
+export type Review = AnnualDeadlineReview
 
 // Use microseconds for comparisons. Date alone discards the sub-millisecond
 // portion of a timestamp received from PostgreSQL.

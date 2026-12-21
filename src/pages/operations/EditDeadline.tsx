@@ -43,9 +43,7 @@ export function EditDeadline({ event, api, done }: {
     active.current = controller
     setBusy(true)
     try {
-      // Existing agent transport forwards the scoped JSON body unchanged.
-      const request = api.agent as unknown as (body: Command, signal: AbortSignal) => Promise<Review>
-      const result = await request(cmd,controller.signal)
+      const result = await api.deadlines(cmd,controller.signal)
       if (controller.signal.aborted) return
       if (!verifyReview(event,cmd,current.changed,result)) throw Error()
       if (!apply) {
