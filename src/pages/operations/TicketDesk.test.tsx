@@ -43,13 +43,13 @@ it('opens a ticket-only session without registration permissions and never fetch
   act(()=>window.dispatchEvent(new Event('pagehide')))
   expect(screen.queryByText('合成乙')).toBeNull()
 })
-it('requires confirmation and checks uncertain claims by operation ID without replay',async()=>{
+it('requires confirmation and checks uncertain booking starts by operation ID without replay',async()=>{
   const api=await setup()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  fireEvent.click(screen.getByText('認領並交辦'))
+  fireEvent.click(screen.getByText('開始訂票'))
   expect(api.officeView).toHaveBeenCalledTimes(1)
   api.officeView.mockRejectedValueOnce(new Error())
-  fireEvent.click(screen.getByText('確認送出'))
+  fireEvent.click(screen.getByText('確認開始訂票'))
   fireEvent.click(await screen.findByText('查詢原操作'))
   await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
   const command=api.officeView.mock.calls[1][0].ticketDesk
@@ -97,9 +97,9 @@ it('checks the exact visible charge revisions and clears confirmation on segment
 it('remembers only the operation ID before sending and requires checking before dismissal',async()=>{
   const api=await setup()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  fireEvent.click(screen.getByText('認領並交辦'))
+  fireEvent.click(screen.getByText('開始訂票'))
   api.officeView.mockImplementationOnce(()=>new Promise(()=>{}))
-  fireEvent.click(screen.getByText('確認送出'))
+  fireEvent.click(screen.getByText('確認開始訂票'))
   await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(2))
   const id=api.officeView.mock.calls[1][0].ticketDesk.operationId
   expect(Object.values(sessionStorage)).toContain(id)
@@ -132,7 +132,7 @@ it('lists all ticket segments, protects administrative notes, and sends changed 
   expect(screen.getByText('CHANG TEST')).toBeVisible()
   expect(screen.getByText('同工可見')).toBeVisible()
   expect(screen.queryByText('更新交易資料與票號')).toBeNull()
-  expect(screen.getByText('交管理員核對最新資料後交辦')).toBeVisible()
+  expect(screen.getByText('請管理員核對最新資料後再開始訂票。')).toBeVisible()
   expect(document.body.textContent).not.toMatch(/PRIVATE|下載|登記購票|查無可見交易/)
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
   expect(screen.queryByText('登記購票')).toBeNull()
@@ -220,7 +220,7 @@ it.each([crypto.randomUUID(),undefined])('requires the current flight revision %
 })
 
 it.each([
-  ['assigned','已交辦 · 需處理'],
+  ['assigned','訂票中 · 需處理'],
   ['issued','已出票 · 需處理'],
   [undefined,'需處理']
 ] as const)('preserves %s progress in blocked rows and reconciliation without enabling booking or issuance',async(bookingState,label)=>{
@@ -230,7 +230,7 @@ it.each([
   fireEvent.click(screen.getByText('重新查詢'))
   expect(await screen.findByText(label,{selector:'span'})).toBeVisible()
   fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
-  expect(document.body.textContent).not.toMatch(/認領並交辦|查閱乘客資料|核實出票/)
+  expect(document.body.textContent).not.toMatch(/開始訂票|查閱乘客資料|核實出票/)
   expect(!!screen.queryByText('查詢原交易')).toBe(bookingState==='issued')
   const xml=ticketSheet([{ref:'T-0001',order:'O-0001',date:'2026-01-01',payer:'office',amount:100,
     lines:[{code,leg:'both',amount:100}]}],[row])
@@ -307,4 +307,20 @@ it('rechecks the full order before opening a ticket number update',async()=>{
   expect(await screen.findByLabelText('電子機票票號')).toBeEnabled()
   expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'charges',codes:[code,other]})
   expect(screen.getByLabelText('實扣總額')).toHaveAttribute('readonly')
+})
+
+it('starts booking in one confirmation and shows the server-recorded handler',async()=>{
+  const api=await setup()
+  expect(document.body.textContent).not.toMatch(/認領|我的案件/)
+  fireEvent.click(screen.getByRole('button',{name:'開始訂票'}))
+  expect(screen.getByText(/自動記錄你為承辦人/)).toBeVisible()
+  expect(api.officeView).toHaveBeenCalledTimes(1)
+  api.officeView.mockResolvedValueOnce({...desk,rows:[{...desk.rows[0],state:'assigned',mine:true,handler:'合成同工'}]})
+  fireEvent.click(screen.getByRole('button',{name:'確認開始訂票'}))
+  expect(await screen.findByText('合成同工')).toBeVisible()
+  expect(screen.getByText('訂票中',{selector:'span'})).toBeVisible()
+  const command=api.officeView.mock.calls[1][0].ticketDesk
+  expect(command).toMatchObject({action:'claim',codes:[code],batchId:desk.batchId})
+  expect(command).not.toHaveProperty('accountId')
+  expect(api.officeView).toHaveBeenCalledTimes(2)
 })

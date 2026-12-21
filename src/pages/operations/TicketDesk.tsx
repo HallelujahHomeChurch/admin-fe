@@ -129,7 +129,7 @@ function ScopedDesk({api,event,back,person,allowExport,scope}:Props&{scope:strin
       }
       setCodes(action==='charges'?command.codes??[]:[])
       refresh(n=>n+1);load({...next,initialEdit:target})
-      if(write)tell(action==='claim'?'已完成正式交辦，核對最新乘客資料後才可下單。':'已儲存，請核對最新紀錄。')
+      if(write)tell(action==='claim'?'已開始訂票。請使用最新乘客資料，核對後再到購票平台下單。':'已儲存，請核對最新紀錄。')
     }catch(reason){
       if(controller.signal.aborted)return
       load(undefined)
@@ -182,7 +182,7 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
   function reset(){select([]);setNote(undefined);edit(undefined);ask(undefined)}
   const org=useAffiliation(desk.rows.flatMap(r=>r.groups??[]),verify,reset)
   const filters:Record<string,(r:Passenger)=>boolean>={
-    '全部':()=>true,'待認領':r=>r.state==='ready','我的案件':r=>r.mine,'已扣款待出票':r=>!!r.paid&&r.state==='assigned',
+    '全部':()=>true,'待訂票':r=>r.state==='ready','訂票中':r=>r.state==='assigned','已扣款待出票':r=>!!r.paid&&r.state==='assigned',
     '已出票':issued,'需處理':r=>r.state==='blocked'
   }
   const values=(r:Passenger)=>sort==='姓名'?r.name:sort==='家族／家園'?affiliation(r.groups):r.code
@@ -209,14 +209,14 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
   useEffect(()=>{
     if(editing!==undefined||confirm||note)formStart.current?.focus()
   },[editing,confirm,note])
-  if(confirm)return <>
-    <h3 tabIndex={-1} ref={formStart}>{tr(({claim:'確認認領並正式交辦',issue:'已向平台核實出票',transfer:'確認轉派',addOperator:'確認新增票務同工',removeOperator:'確認撤銷票務同工'} as Partial<Record<Action,string>>)[confirm.action]??'確認操作')}</h3>
+  if(confirm)return <div className="ticket-confirm">
+    <h3 tabIndex={-1} ref={formStart}>{tr(({claim:'核對訂票乘客',issue:'已向平台核實出票',transfer:'確認轉派',addOperator:'確認新增票務同工',removeOperator:'確認撤銷票務同工'} as Partial<Record<Action,string>>)[confirm.action]??'確認操作')}</h3>
     {selected.map(r=><p key={r.code}>{r.code} · {r.name} · {ticketProgress(r,tr)}</p>)}
     {confirm.accountId&&<p>{desk.operators?.find(o=>o.id===confirm.accountId)?.name} · {confirm.accountId}</p>}
-    {confirm.action==='claim'&&<p>{tr('請停用舊 Excel。全員交辦成功後才能查閱乘客資料與下單。')}</p>}
+    {confirm.action==='claim'&&<p>{tr('確認後會自動記錄你為承辦人，並鎖定乘客的姓名、生日與性別。此操作不會下單或扣款。')}</p>}
     <div className="ticket-footer"><Button variant="secondary" onPress={()=>ask(undefined)}>{tr('返回核對')}</Button>
-    <Button onPress={()=>submit(confirm)}>{tr('確認送出')}</Button></div>
-  </>
+    <Button onPress={()=>submit(confirm)}>{tr(confirm.action==='claim'?'確認開始訂票':'確認送出')}</Button></div>
+  </div>
   if(note)return <div>
     <h3 tabIndex={-1} ref={formStart}>{tr('同工備註')} · {note}</h3>
     {!person&&<Button onPress={()=>setNote(undefined)}>{tr('返回清單')}</Button>}
@@ -296,11 +296,11 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
         {r.englishName&&<small>{r.englishName}</small>}</label>
       <span>{affiliation(r.groups)||tr('無組織資料')}</span>
       <span>{ticketProgress(r,tr)} {r.paid&&tr('已扣款')}
-        {r.state==='blocked'&&r.changed&&<small>{tr(manager?'請回名單核對最新版，正式交辦後再轉派。':'交管理員核對最新資料後交辦')}</small>}</span>
-      <span>{r.mine?tr('本人承辦'):r.handler||'—'}
+        {r.state==='blocked'&&r.changed&&<small>{tr(manager?'請回名單核對最新資料後再開始訂票。':'請管理員核對最新資料後再開始訂票。')}</small>}</span>
+      <span>{r.handler||(r.mine?tr('本人承辦'):'—')}
         <small>{desk.notes?.find(n=>n.code===r.code&&(manager||n.audience==='ticket'))?.text.slice(0,40)}</small></span>
       <div className="ticket-actions">
-        {!codes.length&&r.state==='ready'&&<Button variant="secondary" onPress={()=>{select([r.code]);ask({action:'claim',codes:[r.code]})}}>{tr('認領')}</Button>}
+        {!codes.length&&r.state==='ready'&&<Button variant="secondary" onPress={()=>{select([r.code]);ask({action:'claim',codes:[r.code]})}}>{tr('開始訂票')}</Button>}
         {!codes.length&&canRecord(r)&&!byCode.has(r.code)&&<Button variant="primary" onPress={()=>run({action:'charges',codes:[r.code]},null)}>{tr('登記購票')}</Button>}
         {r.mine&&r.state==='assigned'?<details>
           <summary>{tr('更多操作')}</summary>
@@ -328,7 +328,7 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
     {selected.length>0&&<div className="ticket-batch">
       <strong>{tr('已選 {0} 人',selected.length)}</strong>
       <Button variant="ghost" onPress={reset}>{tr('取消選取')}</Button>
-      {selected.every(r=>r.state==='ready')&&<Button onPress={()=>ask({action:'claim',codes})}>{tr('認領並交辦')}</Button>}
+      {selected.every(r=>r.state==='ready')&&<Button onPress={()=>ask({action:'claim',codes})}>{tr('開始訂票')}</Button>}
       {canRecordSelection&&<>
         {checked?<Button onPress={()=>edit(null)}>{tr('登記購票')}</Button>:
           <Button onPress={()=>submit({action:'charges',codes})}>{tr('查詢原交易')}</Button>}
@@ -338,7 +338,7 @@ function Queue({initialEdit,desk,reconciled,selectedCodes,person,manager,run,ver
           <option value="" disabled>{tr('轉派案件')}</option>
           {desk.operators.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}
         </select>}
-      {!canRecordSelection&&selected.some(r=>r.state==='ready')&&selected.some(r=>r.state!=='ready')&&<small>{tr('請分開選取待認領及已交辦的乘客。')}</small>}
+      {!canRecordSelection&&selected.some(r=>r.state==='ready')&&selected.some(r=>r.state!=='ready')&&<small>{tr('請分開選取待訂票與已開始訂票的乘客。')}</small>}
     </div>}
   </>
 }

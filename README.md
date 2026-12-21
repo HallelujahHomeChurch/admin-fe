@@ -674,7 +674,7 @@ Check its status on return. Clear an unresolved notice only after verifying
 the order with a manager.
 For a manager, open 訂票 → 代訂清單與票務同工 on a supported annual event.
 Check the flight and current assignment before entering passenger details.
-Only a successful claim permits external booking. 登記購票 records an actual
+Use 開始訂票 and then 確認開始訂票 for one or more passengers. Operations records the current operator automatically when the booking starts. Check the latest passenger details before ordering externally. 登記購票 records an actual
 charge including past purchases. Check original transactions before adding
 another charge. 更新交易資料與票號 updates an existing purchase. A charge,
 confirmed issuance and participant payments are separate actions.

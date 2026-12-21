@@ -1,6 +1,6 @@
 import { legs } from './fees/ledger'
 import type { Group } from './Affiliation'
-export const states={ready:'待認領',assigned:'已交辦',issued:'已出票',blocked:'需處理'}
+export const states={ready:'待訂票',assigned:'訂票中',issued:'已出票',blocked:'需處理'}
 export type Passenger={code:string;name:string;englishName?:string;groups?:Group[];age?:number;state:keyof typeof states;bookingState?:'assigned'|'issued';mine:boolean;handler?:string;paid?:boolean;changed?:boolean}
 import type { AnnualEvent } from './EditDeadline'
 import type { Purchase } from './TicketPurchase'

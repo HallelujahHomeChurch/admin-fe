@@ -198,3 +198,9 @@
 .ticket-actions details[open] summary{text-align:end}
 .ticket-work .annual-line:has(details[open]){align-items:start}
 .ticket-work .annual-line:has(details[open]) .ticket-actions{justify-content:flex-end}
+
+.ticket-confirm{max-width:40rem;margin:.5rem auto;background:var(--admin-surface);border:1px solid var(--admin-border-subtle);border-radius:var(--admin-radius-md)}
+.ticket-confirm h3{margin:0;padding:1rem;font-size:1.2rem;font-weight:600}
+.ticket-confirm p{margin:0;padding:.6rem 1rem;border-top:1px solid var(--admin-border-subtle);overflow-wrap:anywhere}
+.ticket-confirm p:last-of-type{padding-block:1rem;background:var(--admin-surface-well)}
+.ticket-confirm .ticket-footer{border-bottom-left-radius:inherit;border-bottom-right-radius:inherit}
