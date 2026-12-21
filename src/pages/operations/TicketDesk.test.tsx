@@ -1,0 +1,87 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { useAuth } from '../../auth/auth-context'
+import { RegistrationsPage } from './RegistrationsPage'
+import { TicketPurchase } from './TicketPurchase'
+import { ticketSheet } from './ticket-tools'
+
+vi.mock('../../auth/auth-context',()=>({useAuth:vi.fn()}))
+const event={eventId:crypto.randomUUID(),eventVersion:crypto.randomUUID(),assignmentId:crypto.randomUUID(),
+  authorityId:crypto.randomUUID(),title:'合成年會',ticketOperator:true,annual:true,paused:false,officeTables:true,liveCount:0}
+const code='ABCDEF12-01'
+const other='ABCDEF12-02'
+const desk={...event,batchId:crypto.randomUUID(),until:new Date(Date.now()+60000).toISOString(),
+  rows:[{code,name:'合成甲',mine:false,state:'ready',groups:[{family:'北區',home:'一園'},{family:'南區',home:'二園'}]},
+    {code:other,name:'合成乙',mine:false,state:'assigned',groups:[{family:'北區',home:'二園'}]}]}
+async function setup(){
+  const profile={id:crypto.randomUUID(),permissions:[],roles:[],annualDesk:true}
+  const challenge=vi.fn(async()=>crypto.randomUUID())
+  const windows={query:vi.fn().mockResolvedValue({rows:[event]}),desk:vi.fn(),officeView:vi.fn().mockResolvedValue(desk)}
+  vi.mocked(useAuth).mockReturnValue({status:'authenticated',authorizationStatus:'available',profile,
+    refreshProfile:vi.fn().mockResolvedValue(profile),api:{registrationOffice:{challenge}},operationsApi:{windows,registrations:{}}} as unknown as ReturnType<typeof useAuth>)
+  render(<RouterProvider router={createMemoryRouter([{path:'/',element:<RegistrationsPage/>}])}/>)
+  fireEvent.click(await screen.findByText('查詢代訂清單'))
+  await screen.findByText('合成甲')
+  return {...windows,challenge}
+}
+it('opens a ticket-only session without registration permissions and never fetches the roster',async()=>{
+  const api=await setup()
+  expect(api.desk).not.toHaveBeenCalled()
+  expect(api.challenge).toHaveBeenCalledWith(expect.objectContaining({assignmentId:event.assignmentId,action:'tickets'}),expect.anything())
+  expect(document.body.textContent).not.toMatch(/費用|下載|場次設定|一般審核|查閱乘客|同工備註|完整名冊/)
+  fireEvent.change(screen.getByLabelText('家族'),{target:{value:'北區'}})
+  await waitFor(()=>expect(screen.getByLabelText('家族')).toHaveValue('北區'))
+  fireEvent.change(screen.getByLabelText('家園'),{target:{value:'二園'}})
+  await waitFor(()=>expect(screen.queryByText('合成甲')).toBeNull())
+  expect(screen.getByText('合成乙')).toBeVisible()
+  act(()=>window.dispatchEvent(new Event('pagehide')))
+  expect(screen.queryByText('合成乙')).toBeNull()
+})
+it('requires confirmation and checks uncertain claims by operation ID without replay',async()=>{
+  const api=await setup()
+  fireEvent.click(screen.getByRole('checkbox',{name:/合成甲/}))
+  fireEvent.click(screen.getByText('認領並交辦'))
+  expect(api.officeView).toHaveBeenCalledTimes(1)
+  api.officeView.mockRejectedValueOnce(new Error())
+  fireEvent.click(screen.getByText('確認送出'))
+  fireEvent.click(await screen.findByText('查詢原操作'))
+  await waitFor(()=>expect(api.officeView).toHaveBeenCalledTimes(3))
+  const command=api.officeView.mock.calls[1][0].ticketDesk
+  expect(command).toMatchObject({action:'claim',batchId:desk.batchId,codes:[code]})
+  expect(api.officeView.mock.calls[2][0].ticketDesk).toMatchObject({action:'status',operationId:command.operationId})
+  expect(api.challenge).toHaveBeenCalledTimes(3)
+})
+it('uses the same form for historical purchases and splits the charge across passengers',()=>{
+  const save=vi.fn()
+  render(<TicketPurchase names={new Map([[code,'合成甲']])} nextRef="T-0001" nextOrder="O-0001" codes={[code,other]} save={save}/>)
+  fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2026-12-01'}})
+  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
+  fireEvent.click(screen.getByText('確認登記實扣'))
+  const purchase=save.mock.calls[0][0]
+  expect(purchase).toMatchObject({ref:'T-0001',order:'O-0001',payer:'office',purchaseDate:'2026-12-01',amount:201,
+    lines:[{code,amount:101,ticketNumber:''},{code:other,amount:100,ticketNumber:''}]})
+  const xml=ticketSheet([{...purchase,platformOrder:'=<tag>',bookingCode:'00123',notes:'內部備註'}])
+  expect(xml).toContain('ss:Type="String">00123')
+  expect(xml).toContain('=&lt;tag&gt;')
+  expect(xml).not.toMatch(/Formula|內部備註|undefined/)
+})
+
+it('checks the exact visible charge revisions and clears confirmation on segment changes',()=>{
+  const save=vi.fn()
+  const revision=crypto.randomUUID()
+  render(<TicketPurchase names={new Map()} nextRef="T-0002" nextOrder="O-0002" codes={[code]} save={save}
+    history={[{revision,ref:'T-0001',order:'O-0001',payer:'office',date:'2026-11-01',amount:200,lines:[{code,leg:'out',amount:200}]}]}/>)
+  fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2026-12-01'}})
+  fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
+  fireEvent.click(screen.getByText('確認登記實扣'))
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.change(screen.getByLabelText('航段'),{target:{value:'back'}})
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  fireEvent.change(screen.getByLabelText('航段'),{target:{value:'out'}})
+  expect(screen.getByRole('checkbox')).not.toBeChecked()
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(screen.getByText('確認登記實扣'))
+  expect(save.mock.calls[0][0]).toMatchObject({confirmDuplicate:true,reviewedRevisions:[revision]})
+})

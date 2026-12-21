@@ -33,6 +33,8 @@ function validCase(value:OfficeCase) {
     !!value.followAt && Number.isFinite(Date.parse(value.followAt))
 }
 export type OfficeTable = components['schemas']['RegistrationWindowOfficeTable'] & {
+  affiliations?: Record<string,import("./Affiliation").Group[]>
+  ages?: Record<string,number>
   officeCases?:Record<string,OfficeCase>
   documentTasks?: Record<string, DocumentReason[]>
   stayCases?:Record<string,number>

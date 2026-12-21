@@ -82,7 +82,8 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   expect(screen.getByLabelText('全面開放時間')).toHaveValue('2026-12-20T12:00')
   expect(screen.getByLabelText('截止時間（不含此時刻）')).toHaveValue('2026-12-31T00:00')
   expect(screen.getByText(/最後可報名時間/)).toHaveTextContent('2026/12/30 23:59:59')
-  for (const title of ['提前報名名單', '一般審核人員']) {
+  expect(screen.queryByLabelText('搜尋一般審核人員')).toBeNull()
+  for (const title of ['提前報名名單']) {
     fireEvent.change(screen.getByLabelText('搜尋' + title), { target: { value: '同名' } })
     await screen.findByText('同名 · one@example.org')
     await click('加入' + title + ' two@example.org')
@@ -107,7 +108,7 @@ it('requires explicit selection and uses the same Taipei schedule and four annua
   expect(Date.parse(saved.closesAt)).toBe(Date.parse('2026-12-30T16:00:00Z'))
   expect(Date.parse(saved.endsAt)).toBe(Date.parse('2027-04-08T16:00:00Z'))
   expect(saved.testerIds).toEqual([users[1].id])
-  expect(saved.managerIds).toEqual([users[1].id])
+  expect(saved.managerIds).toEqual([])
   const questions = saved.draft.form.Pages.flatMap((page: typeof annual.form.Pages[number]) => page.Questions)
   expect(questions.filter((q: { Kind: string }) => q.Kind !== 'member')).toHaveLength(4)
   expect(questions).toContainEqual(expect.objectContaining({ Label: '是否第一次參加宣教年會？' }))
@@ -935,11 +936,11 @@ async function openSource() {
   return api
 }
 
-it('previews a fresh paused annual event with four early members, original reviewers and no prior records', async () => {
+it('previews a fresh paused annual event with four early members, no legacy reviewers and no prior records', async () => {
   const api=await openSource()
   await click('另建新場次')
   expect(await screen.findByText('提前報名名單（4）')).toBeVisible()
-  expect(screen.getByText('一般審核人員（1）')).toBeVisible()
+  expect(screen.queryByText(/一般審核人員/)).toBeNull()
   expect(screen.getByLabelText('暫停收件')).toBeDisabled()
   expect(screen.getByLabelText('暫停收件')).toBeChecked()
   expect(screen.queryByText('載入年會預設')).toBeNull()
@@ -955,7 +956,7 @@ it('previews a fresh paused annual event with four early members, original revie
   expect(api.save).not.toHaveBeenCalled()
   const body = api.preview.mock.calls[0][0]
   expect(body).toEqual({eventId:expect.any(String),title:event.title,opensAt:event.opensAt,closesAt:'2026-12-31T00:00:00+08:00',
-    endsAt:event.endsAt,paused:true,testerIds:sourceWindow.testerIds,managerIds:sourceWindow.managerIds,draft:annual})
+    endsAt:event.endsAt,paused:true,testerIds:sourceWindow.testerIds,managerIds:[],draft:annual})
   expect(body.eventId).not.toBe(event.eventId)
   expect(document.body.textContent).not.toContain('不應複製')
   const eventVersion=crypto.randomUUID()

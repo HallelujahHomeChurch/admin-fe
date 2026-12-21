@@ -45,6 +45,8 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
     if(!p.eligible)blockedGroups.add(p.groupId)
     if(p.room||p.draftRoom)placedGroups.add(p.groupId)
   }
+  const placed = new Map<string,number>()
+  for(const p of plan?.people??[])if(!p.vacancy&&p.room)placed.set(p.groupId,(placed.get(p.groupId)??0)+1)
   function reason(p:Occupant) {
     if (p.vacancy) return tr('保留空位')
     const stay=table.stays?.[p.code]
@@ -154,7 +156,7 @@ export function AnnualRooms({event,api,table,reload,onBusy}:{event:AnnualEvent;a
         {!visible.length&&<p role="status">{tr('目前沒有符合的人員。')}</p>}
         {visible.map(p=><div key={p.code}>
           <strong>{p.vacancy?tr('保留空位'):personLabel(p.code)}</strong>
-          {!p.vacancy&&labels.has(p.groupId)&&<span> · {tr('同房組')} {labels.get(p.groupId)}</span>}
+          {!p.vacancy&&labels.has(p.groupId)&&<span> · {tr('同房組')} {labels.get(p.groupId)} · {tr('整組 {0} 人，當晚實配 {1} 人',members.get(p.groupId)?.length??0,placed.get(p.groupId)??0)}</span>}
           <p>{tr('正式')} {p.room||'—'} · {tr('暫配')} {p.draftRoom||'—'} · {reason(p)}</p>
         </div>)}
       </div>

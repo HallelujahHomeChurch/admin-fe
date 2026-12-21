@@ -10,6 +10,8 @@ import type { Client, registrationGrants } from './registration-finance'
 import type { OperationsApi } from '../../lib/operations-api'
 import { windowTimes, taipei, phaseLabel } from './registration-time'
 import { WindowEditor } from './WindowEditor'
+import { TicketDesk } from './TicketDesk'
+import { ticketOnly } from './ticket-tools'
 import { WindowDesk } from './WindowDesk'
 import type { AdminApiClient } from '../../auth/auth-context'
 import { canCopy, canEdit, changedMessage, expiredMessage, preset, readWindow, restoreWindow, SourceChanged,
@@ -21,7 +23,7 @@ import { registrationFailureStatus, registrationId } from './registration-receip
 export type WindowRoute = 'overview' | 'list' | { desk: string } | undefined
 function deskKey(item: Summary) {
   return JSON.stringify([item.eventId, item.eventVersion, item.authorityId, item.assignmentId,
-    !!item.globalAdmin, !!item.eventAdmin, !!item.officeTables])
+    !!item.globalAdmin, !!item.eventAdmin, !!item.officeTables, ticketOnly(item)])
 }
 
 export type WindowProps = {
@@ -161,6 +163,9 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
     </AdminEditorPageLayout>
   }
   if (desk) {
+    if(ticketOnly(desk))return <AdminEditorPageLayout title={desk.title} description={tr('本場票務同工 · 僅可查閱本人承辦的乘客資料')}>
+      <TicketDesk key={deskKey(desk)} api={api} event={desk} back={()=>backFromDesk()}/>
+    </AdminEditorPageLayout>
     const full=!!desk.authorityId && (desk.globalAdmin || (desk.eventAdmin && !!desk.assignmentId))
     const openRoster = props.openRoster || (full && (!assigned || desk.globalAdmin))
     return <WindowDesk annualFees={annualFees && !!full} legacyFees={feeMode==='legacy'} key={deskKey(desk)} openRoster={openRoster && !revision} assigned={!!desk.eventAdmin && !desk.globalAdmin || !!assigned && !desk.globalAdmin} grants={full?{...props.grants,logistics:true,documents:true,export:true}:props.grants} api={api} event={desk} back={backFromDesk} />
@@ -169,7 +174,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
   return <AdminEditorPageLayout className="registration-roster" title={tr("報名排程與名單")} description={tr("採台灣時間，截止即停止收件。年會提前報名與全面開放後的報名都列入同一份正式名單，審核方式相同。")}
     actions={<>
       {!assigned && !memory?.draft && <Button variant="ghost" onPress={back}>{tr("返回活動總覽")}</Button>}
-      {fees && (annualFees || (feeMode==='legacy' && !assigned && props.grants.finance)) && list && !error && !target && !pending && !memory?.draft && <Button onPress={()=>fees(undefined,undefined,annualFees)}>{tr("年會費用")}</Button>}
+      {fees && (annualFees || (feeMode==='legacy' && !assigned && props.grants.finance)) && list && !(list.length&&list.every(ticketOnly)) && !error && !target && !pending && !memory?.draft && <Button onPress={()=>fees(undefined,undefined,annualFees)}>{tr("年會費用")}</Button>}
       {!assigned && list && !error && !target && !pending && <Button variant="primary" onPress={() => open({state:preset(), names:{}})}>{tr("建立排程")}</Button>}
     </>}>
     {notice && <p role="status">{tr(notice)}</p>}
@@ -213,7 +218,7 @@ function WindowContent(props: WindowProps & {countsOnly?:boolean}) {
           <div className="toolbar-actions">
             {!assigned && !memory?.pending.has(item.eventId) && canEdit(item) && <Button onPress={() => edit({item,copy:false})}>{tr("更改排程與人員")}</Button>}
             {!assigned && !memory?.pending.has(item.eventId) && canCopy(item) && <Button variant="secondary" onPress={() => edit({item,copy:true})}>{tr("另建新場次")}</Button>}
-            <Button onPress={() => visit(item)}>{tr("管理名單（正式 {0} 筆）", item.liveCount)}</Button>
+            <Button onPress={() => visit(item)}>{ticketOnly(item)?tr('代訂清單'):tr('管理名單（正式 {0} 筆）', item.liveCount)}</Button>
           </div>
         </AdminSectionCard>)}
       </>}

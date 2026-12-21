@@ -14,6 +14,7 @@ import { nextSort, sortTableRows, type SortDirection } from '../../lib/table-sor
 import { Button, DataTableFrame, PaginationBar, SortableColumnHeader, passportCountryName } from '@hallelujahhomechurch/ui'
 import { Fragment, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { AdminSectionCard } from '../../components/patterns'
+import { TicketDesk } from './TicketDesk'
 import { useAuth } from '../../auth/auth-context'
 import { registrationId } from './registration-receipts'
 import { useOfficeCooldown } from './useOfficeCooldown'
@@ -410,6 +411,7 @@ export function WindowOfficeTables({ modern, event, reviewRooms, api, grants, ev
       {cooldown}
       {notice&&<p role="status">{tr(notice)}</p>}
       <AnnualOffice position={position} table={table} documents={grants.documents} globalAdmin={!!event.globalAdmin}
+        ticketDesk={event.ticketDeskEnabled&&(event.globalAdmin||event.eventAdmin)?(close,person)=><TicketDesk api={api} event={event} person={person} allowExport={event.canExportTickets===true} back={close}/>:undefined}
         inspectAlignment={inspectAlignment}
         track={grants.documents&&event.authorityId?record=><TicketTracking record={record} event={event} api={api} reload={()=>void run('roster')}/>:undefined}
         followUp={(code,record,actions,canRelease)=><OfficeFollowUp canRelease={canRelease} key={record.version} code={code} record={record} documents={grants.documents}

@@ -318,6 +318,8 @@ it('matches an exact current group across pages and keeps a pending target separ
   expect(screen.queryByText('A0000001-01')).toBeNull()
   expect(screen.getAllByText('合成同名')).toHaveLength(2)
   expect(document.body.textContent?.toLowerCase()).not.toContain(groupId)
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'A0000020-01'}})
+  expect(screen.getByText(/整組 2 人，本次符合 1 人/)).toBeVisible()
 })
 
 it('shows selected night eligibility for an entire group even when searching for just one person',async()=>{

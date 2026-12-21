@@ -6,7 +6,7 @@ import type { RegistrationWindowSummary } from '@hallelujahhomechurch/operations
 import type { WindowProps } from './RegistrationWindows'
 import { lastSecond, taipei } from './registration-time'
 
-export type AnnualEvent = RegistrationWindowSummary & { canSetEditDeadline?: boolean }
+export type AnnualEvent = RegistrationWindowSummary & { ticketDeskEnabled?:boolean;canExportTickets?:boolean;canSetEditDeadline?: boolean }
 
 export function EditDeadline({ event, api, done }: {
   event: AnnualEvent

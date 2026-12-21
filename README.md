@@ -592,7 +592,7 @@ An uncertain result requires a fresh read before another action.
 
 Global administrators can use 另建新場次 on an annual schedule. If the desk
 opens directly, choose 返回排程 first. Verify the copied name, Taiwan dates,
-early members and general reviewers. The new event uses the current standard
+early members only. Annual schedules ignore legacy general reviewers. The new event uses the current standard
 annual template and a fresh ID. Existing applications and event-specific
 sensitive assignments stay with the original event. Choose 預覽排程, then
 確認建立新場次. The new schedule starts paused. Check 場次綁定資訊 for the
@@ -661,6 +661,19 @@ of this check. Hiding the page discards the result immediately. The server
 remains responsible for authorizing each new read, decision and download.
 Only annual events expose the manager list. Supplement deadlines also require
 the protected annual form.
+
+### Annual ticket work
+
+A ticket-only assignment opens 代訂清單 without the full roster or journal.
+For a manager, open 訂票 → 代訂清單與票務同工 on a supported annual event.
+Check the flight and current assignment before entering passenger details.
+Only a successful claim permits external booking. 登記購票 records an actual
+charge including past purchases. Check original transactions before adding
+another charge. 更新交易資料與票號 updates an existing purchase. A charge,
+confirmed issuance and participant payments are separate actions.
+Unknown results must be checked against the original operation and order.
+The restricted reconciliation file is Excel XML with explicit text cells.
+Office notes are distinct from participant requests and excluded from exports.
 
 ### Annual workspace and assisted review
 

@@ -82,7 +82,7 @@ export function WindowEditor({ api, client, events, loadImports, state, memory, 
       if (origin) {
         const next = await importProgram(client, form.eventId, origin, signal)
         signal.throwIfAborted()
-        update({ testerIds: next.form.draft.annual ? form.testerIds : [], managerIds: form.managerIds }, next)
+        update({ testerIds: next.form.draft.annual ? form.testerIds : [], managerIds: next.form.draft.annual ? [] : form.managerIds }, next)
         return
       }
       if (!await verify(signal, visibleAccounts(form).length > 0)) return
@@ -160,10 +160,10 @@ export function WindowEditor({ api, client, events, loadImports, state, memory, 
     {notice && <p role="status">{tr(notice)}</p>}
     {error && <p role="alert">{tr(error)}</p>}
     {busy ? <p role="status">{tr("處理中…")}</p> : <>
-      {copyFrom && <p>{tr("沿用「{0}」的時間、提前報名名單與一般審核人員，使用最新年會範本。新場次不帶入原有報名，單場管理員須另行指派。原場次維持不變。", copyFrom.title)}</p>}
+      {copyFrom && <p>{tr("沿用「{0}」的時間與提前報名名單，使用最新年會範本。新場次不帶入原有報名，單場管理員須另行指派。原場次維持不變。", copyFrom.title)}</p>}
       {!editing && !copyFrom && !preview && <AdminSectionCard title={tr("報名表單")} description={source.kind === 'program' ? tr("已匯入活動草稿，請確認時間與人員。") : tr("已帶入宣教年會設定。也可從活動總覽目前這一頁的草稿匯入表單，另設時間與人員。")}>
         <div className="toolbar-actions">
-          <Button onPress={() => update({ testerIds: form.testerIds, managerIds: form.managerIds }, preset())}>{tr("載入年會預設")}</Button>
+          <Button onPress={() => update({ testerIds: form.testerIds, managerIds: [] }, preset())}>{tr("載入年會預設")}</Button>
           {importsFailed ? <><p role="alert">{tr("無法讀取可匯入的活動，已保留目前設定。")}</p>
             <Button onPress={() => { failImports(false); retry(value => value + 1) }}>{tr("重新讀取可匯入的活動")}</Button></>
             : !choices && <p role="status">{tr("正在讀取可匯入的活動…")}</p>}
@@ -188,7 +188,7 @@ export function WindowEditor({ api, client, events, loadImports, state, memory, 
       </AdminSectionCard>}
       {current.draft.form?.ID === annual.form.ID && !!Date.parse(current.endsAt) &&
         <p>{tr("活動結束後保留 30 天，預計於台灣時間 {0} 清理。離線檔需自行刪除。", taipei(new Date(Date.parse(current.endsAt)+30*86400000).toISOString()))}</p>}
-      {(['testerIds', 'managerIds'] as const).filter(key => key === 'managerIds' || form.draft.annual).map(key => <WindowPeople key={key} names={names} revoke={() => done(directoryMessage)} ids={current[key]}
+      {(['testerIds', 'managerIds'] as const).filter(key => key === (form.draft.annual ? 'testerIds' : 'managerIds')).map(key => <WindowPeople key={key} names={names} revoke={() => done(directoryMessage)} ids={current[key]}
         title={key === 'testerIds' ? tr("提前報名名單") : tr("一般審核人員")}
         description={key === 'testerIds' ? tr("限有效會員。恢復收件後，名單內的會員可在全面開放前正式報名。開放後沿用原單，不用重新報名。") : tr("保留既有一般審核範圍。完整名冊權限請由全域管理員到本場名單的「活動設定 · 管理員」指派。")}
         change={preview ? undefined : (ids, user) => { if (user) setNames(old => ({ ...old, [user.id]: label(user) })); update({ [key]: ids }) }} />)}

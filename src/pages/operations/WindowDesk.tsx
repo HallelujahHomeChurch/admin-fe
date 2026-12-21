@@ -16,6 +16,7 @@ import type { RegistrationWindowDeskRow as Row, RegistrationWindowSummary as Sum
 import { AdminEditorPageLayout, AdminSectionCard } from '../../components/patterns'
 import { hasGuestPolicy } from './registration-guest-policy'
 import { WindowGuestPolicy } from './WindowGuestPolicy'
+import { TicketDesk } from './TicketDesk'
 import { WindowManagers } from './WindowManagers'
 import type { WindowProps } from './RegistrationWindows'
 import { phaseLabel, windowTimes, taipei, lastSecond } from './registration-time'
@@ -37,11 +38,12 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   annualFees?: boolean
   assigned?: boolean
   openRoster?: boolean
-  api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: Summary & { officeTables?: boolean; intakePaused?: boolean; stayLocked?: boolean }; back: (message?: string) => void
+  api: WindowProps['api'] & OfficeApi; grants: WindowProps['grants']; event: Summary & { ticketDeskEnabled?:boolean; officeTables?: boolean; intakePaused?: boolean; stayLocked?: boolean }; back: (message?: string) => void
 }) {
   const tr = useStaffCopy()
 
   const fees = useContext(FeeEntry)
+  const [operators,showOperators]=useState(false)
   const [settings,setSettings]=useState(false)
   const [target,setTarget]=useState<HTMLDivElement|null>(null)
   const destination=useContext(FeeReturn)
@@ -240,6 +242,8 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
         registrationId(event.authorityId) && registrationId(eventId) && registrationId(eventVersion) &&
         hasGuestPolicy(api) &&
         <WindowGuestPolicy api={api} event={event} discard={discard} monitor={!!office || event.paused} />}
+      {modern&&event.ticketDeskEnabled===true&&!event.paused&&(event.globalAdmin||event.eventAdmin)&&
+        (operators?<TicketDesk api={api} event={event} back={()=>showOperators(false)}/>:<Button onPress={()=>showOperators(true)}>{tr('票務同工與共用航班')}</Button>)}
       {modern && event.globalAdmin && event.authorityId && <h3>{tr("權限設定")}</h3>}
       {annual && event.globalAdmin && event.authorityId && <WindowManagers api={api} event={event} discard={discard}/>}
         {modern&&controlButtons&&controlButtons.some(Boolean)&&<>

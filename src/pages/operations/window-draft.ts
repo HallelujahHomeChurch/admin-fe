@@ -75,7 +75,7 @@ export function validIds(ids: string[]) {
   return Array.isArray(ids) && ids.length <= 100 && ids.every(registrationId) && ids.length === new Set(ids).size
 }
 export function visibleAccounts(form: Schedule) {
-  return form.draft.annual ? [...form.testerIds, ...form.managerIds] : form.managerIds
+  return form.draft.annual ? form.testerIds : form.managerIds
 }
 export function preset(eventId: string = crypto.randomUUID()): WindowState {
   const base: Schedule = {
@@ -131,7 +131,8 @@ export async function readWindow(api: WindowProps['api'], client: WindowProps['c
       (source.annual !== undefined && source.annual !== window.draft?.annual) ||
       typeof window.draft?.annual !== 'boolean' || !validIds(window.testerIds) || !validIds(window.managerIds) ||
       ('archived' in row && row.archived) || ('archived' in window && window.archived)) throw new SourceChanged()
-  const { title, opensAt, closesAt, endsAt, testerIds, managerIds } = window
+  const { title, opensAt, closesAt, endsAt, testerIds } = window
+  const managerIds = window.draft.annual ? [] : window.managerIds
   if (kind === 'copy') {
     if (!canCopy(row) || globalAdmin === false || target === row.eventId) throw new SourceChanged()
     const base = { ...preset(target).base, title, opensAt, closesAt, endsAt, testerIds, managerIds }
@@ -177,5 +178,5 @@ export async function restoreWindow(api: WindowProps['api'], client: WindowProps
   if (base.draft.annual !== !!testers) throw new SourceChanged()
   return { ...state, form: { ...base, ...changes,
     testerIds: testers ? applyPeople(base.testerIds, testers) : base.testerIds,
-    managerIds: applyPeople(base.managerIds, managers) } }
+    managerIds: base.draft.annual ? [] : applyPeople(base.managerIds, managers) } }
 }

@@ -1,3 +1,4 @@
+import { TicketDesk } from '../TicketDesk'
 import { Fragment, useMemo, useRef, useState } from 'react'
 import { nextSort, sortTableRows, type SortDirection } from '../../../lib/table-sort'
 import { Button, SortableColumnHeader } from '@hallelujahhomechurch/ui'
@@ -15,6 +16,7 @@ import { FeeHistory } from './FeeHistory'
 import { bookable } from './ticketHistory'
 
 type Props={
+  deskEvent?:import('../EditDeadline').AnnualEvent;windows?:import('../RegistrationWindows').WindowProps['api']
   memory:FeeMemory; capture:Capture; tickets?:()=>void; view:View; names?:Map<string,string>; grants:FeeGrants; busy:boolean; blocked:boolean
   refreshMail?:()=>void; locate?:(code:string)=>void; reviewed:boolean; check:()=>void; post:(cmd:Command)=>Promise<void>
 }
@@ -23,8 +25,9 @@ type Column=keyof typeof columns
 const stages=['登記','試算','發布通知','收退','結案']
 const filters=['全部','待處理','應補','應退','待通知','待人工通知','待本人確認','未結清','已結清'] as const
 
-export function FeePanel({memory,capture,tickets,locate,refreshMail,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
+export function FeePanel({deskEvent,windows,memory,capture,tickets,locate,refreshMail,view,names,grants,busy,blocked,reviewed,check,post}:Props) {
   const tr=useStaffCopy()
+  const [note,setNote]=useState<string>()
   const [restored,reset]=useState(()=>{
     const draft=memory.draft
     return draft && draft.version===view.version && draft.expires>Date.now() && !blocked &&
@@ -78,6 +81,7 @@ export function FeePanel({memory,capture,tickets,locate,refreshMail,view,names,g
     return row[sort.key]
   },sort.direction,tr.locale):matches
   function openEditor(request:Editor) {
+    if(request.action==='buy'&&deskEvent&&tickets){tickets();return}
     if (busy || blocked || !mayWrite(request.action,grants)) return
     reset(undefined)
     edit({...request,version:view.version})
@@ -191,6 +195,9 @@ export function FeePanel({memory,capture,tickets,locate,refreshMail,view,names,g
               {published&&ready&&row.balance!==0&&button(row.balance>0?'collect':'refund',row.code,true)}
               {published&&ready&&!row.notified&&button('notify',row.code)}
             </div>
+            {deskEvent&&windows&&row.mode!=='payer'&&(note===row.code?
+              <TicketDesk api={windows} event={deskEvent} person={row.code} back={()=>setNote(undefined)}/>:
+              <Button onPress={()=>setNote(row.code)}>{tr('同工備註')}</Button>)}
             <FeeHistory key={String(named)} {...history} code={row.code}/>
           </td></tr>}
         </Fragment>
