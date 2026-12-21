@@ -62,7 +62,7 @@ it.each([false,true])('opens the annual workspace directly and preserves allowed
   await click('場次設定')
   expect(await screen.findByRole('dialog')).toBeVisible()
   expect(screen.getByText('報名設定')).toBeVisible()
-  expect(screen.getAllByText(/報名資料修改截止 · 尚未設定/)).toHaveLength(1)
+  expect(screen.getAllByText(/報名與修改期限/)).toHaveLength(1)
   expect(screen.queryByText(/補件期限 ·|住宿修改期限 ·/)).toBeNull()
   await click('關閉場次設定')
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
@@ -768,6 +768,7 @@ it.each([
   await screen.findByText('正式共 1 筆')
   expect(!!screen.queryByText('活動設定 · 管理員')).toBe(managers)
   expect(!!screen.queryByText(/補件期限 ·/)).toBe(deadline)
+  expect(screen.queryByText('確認設定補件期限')).toBeNull()
 })
 
 it('aborts a stalled permission check and clears the previous page', async () => {

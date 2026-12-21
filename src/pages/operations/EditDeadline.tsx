@@ -2,11 +2,10 @@ import { useStaffCopy } from '../../preferences/staff-copy'
 import { useSettingsRequest } from './settings-busy'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@hallelujahhomechurch/ui'
-import type { RegistrationWindowSummary } from '@hallelujahhomechurch/operations-client'
 import type { WindowProps } from './RegistrationWindows'
-import { lastSecond, taipei } from './registration-time'
+import { cutoffs, deadlinePlan, localTime, verifyReview, verifySaved, type AnnualEvent, type Command, type Review, type Times } from './annual-deadlines'
 
-export type AnnualEvent = RegistrationWindowSummary & { ticketDeskEnabled?:boolean;canExportTickets?:boolean;canSetEditDeadline?: boolean }
+export type { AnnualEvent } from './annual-deadlines'
 
 export function EditDeadline({ event, api, done }: {
   event: AnnualEvent
@@ -14,79 +13,112 @@ export function EditDeadline({ event, api, done }: {
   done: (message: string) => void
 }) {
   const tr = useStaffCopy()
-  const showTime = (value?: string) => value ? taipei(value, tr.locale) : tr('尚未設定')
-
-  const { eventId, eventVersion, authorityId, controlVersion, supplementUntil, stayChangeUntil } = event
-  const [value, setValue] = useState('')
-  const [preview, setPreview] = useState(false)
-  const [busy, setBusy] = useState(false)
-  useSettingsRequest(busy)
-  const [failed, setFailed] = useState(false)
+  const labels = {
+    closesAt: tr('新增報名'),
+    supplementUntil: tr('基本資料、訂票與護照'),
+    stayChangeUntil: tr('住宿、同房與活動資料'),
+  }
+  const {eventId,eventVersion,authorityId,controlVersion} = event
+  const [edits,setEdits] = useState<Partial<Times>>({})
+  const [preview,setPreview] = useState<Review>()
+  const [busy,setBusy] = useState(false)
+  const [failure,setFailure] = useState<'read'|'unknown'>()
   const active = useRef<AbortController | null>(null)
-  useEffect(() => () => active.current?.abort(), [])
+  useSettingsRequest(busy)
+  useEffect(()=>()=>active.current?.abort(),[])
+  const editable = event.canSetDeadlines && event.globalAdmin && authorityId && controlVersion && !event.paused
+  const plan = deadlinePlan(event,edits)
+  const valid = !!plan?.changed.length && !busy && !failure
+  const display = (iso?:string) => iso ? localTime(iso,true) : tr('尚未設定')
 
-  const now = Date.now()
-  const same = supplementUntil === stayChangeUntil || (!!supplementUntil && !!stayChangeUntil &&
-    Date.parse(supplementUntil) === Date.parse(stayChangeUntil))
-  const closed = !!supplementUntil && Date.parse(supplementUntil) <= now
-  const editable = event.canSetEditDeadline === true && event.globalAdmin && authorityId && controlVersion &&
-    !event.paused && !closed
-  const time = Date.parse(value + ':00+08:00')
-  const inRange = Number.isFinite(time) && time > now && time >= Date.parse(event.closesAt) && time <= Date.parse(event.endsAt)
-  const changed = !same || !supplementUntil || time !== Date.parse(supplementUntil)
-  const valid = inRange && changed && !failed
-  const reopening = !!stayChangeUntil && Date.parse(stayChangeUntil) <= now && !event.stayLocked
+  const exact = (iso?: string) => iso ? localTime(iso).replace('T',' ')+' (UTC+8) · '+iso : tr('尚未設定')
 
-  async function save() {
-    if (!editable || !valid || !preview || active.current || document.hidden || time <= Date.now()) return
+  async function send(apply: boolean) {
+    const current = deadlinePlan(event,edits)
+    if (!editable || !valid || !current?.changed.length || !authorityId || !controlVersion ||
+      active.current || document.hidden || apply!==!!preview) return
+    const cmd: Command = {eventId,eventVersion,authorityId,controlVersion,...current.times,
+      action: apply ? 'setDeadlines' : 'previewDeadlines'}
     const controller = new AbortController()
     active.current = controller
     setBusy(true)
     try {
-      // Client 1.1.84 forwards the body verbatim. Only servers advertising
-      // canSetEditDeadline support this single, atomic command.
-      const command = { eventId, eventVersion, authorityId, controlVersion, action: 'editDeadline' as const, editUntil: new Date(time).toISOString() }
-      const send = api.agent as unknown as (body: typeof command, signal: AbortSignal) =>
-        Promise<{ supplementUntil: string; stayChangeUntil: string }>
-      const result = await send(command, controller.signal)
+      // Existing agent transport forwards the scoped JSON body unchanged.
+      const request = api.agent as unknown as (body: Command, signal: AbortSignal) => Promise<Review>
+      const result = await request(cmd,controller.signal)
       if (controller.signal.aborted) return
-      if (Date.parse(result.supplementUntil) !== time || Date.parse(result.stayChangeUntil) !== time) throw Error()
+      if (!verifyReview(event,cmd,current.changed,result)) throw Error()
+      if (!apply) {
+        setPreview(result)
+        return
+      }
+      const {rows} = await api.query({},controller.signal)
+      const matches = rows.filter(row=>row.eventId===eventId)
+      if (controller.signal.aborted) return
+      if (matches.length!==1 || !verifySaved(event,cmd,matches[0])) throw Error()
       done('已更新報名資料修改截止時間。')
     } catch {
-      if (!controller.signal.aborted) setFailed(true)
+      if (!controller.signal.aborted) {
+        setPreview(undefined)
+        setFailure(apply?'unknown':'read')
+      }
     } finally {
-      active.current = null
+      active.current=null
       if (!controller.signal.aborted) setBusy(false)
     }
   }
 
   return <details>
-    <summary>{tr("報名資料修改截止 · {0}", same ? showTime(supplementUntil) : tr("目前分開設定"))}</summary>
-    <div className="annual-edit-deadline">
-      <p>{tr("適用於護照補件、住宿及同房調整。新報名截止時間不變。")}</p>
-      {!same && <p>{tr("護照補件 ·")} {showTime(supplementUntil)}<br/>{tr("住宿及同房 ·")} {showTime(stayChangeUntil)}</p>}
-      {event.stayLocked && <p>{tr("同房已鎖定，修改期限不會解鎖。")}</p>}
-      {closed && <p>{tr("全場補件已截止。已退件者可在個人明細選擇「重開補件」。")}</p>}
-      {!closed && !editable && <p>{event.globalAdmin ? tr("目前無法設定，請返回排程重新讀取。") : tr("由全域管理員設定。")}</p>}
-      {editable && <>
-        <label className="operations-field">{tr("修改截止（台灣時間）")}
-          <input type="datetime-local" value={value} disabled={busy || failed} onChange={e => {
-            setPreview(false)
-            setValue(e.target.value)
-          }}/>
-        </label>
-        {value && !inRange && <p role="alert">{tr("請選擇未來的時間，介於新報名截止與場次結束之間（含）。")}</p>}
-        {inRange && !changed && <p>{tr("與目前截止時間相同。")}</p>}
-        {failed ? <p role="alert">{tr("無法確認兩項期限是否已更新，請返回排程重新查詢。")}</p> :
-          preview && valid ? <>
-            <p>{tr("最後可修改時間為 {0}。保留個別補件展延及訂票限制。", lastSecond(new Date(time).toISOString()))}</p>
-            {reopening && <p role="alert">{tr("儲存後將重新開放住宿及同房調整。")}</p>}
-            <div className="toolbar-actions">
-              <Button isDisabled={busy} onPress={save}>{tr("確認儲存")}</Button>
-              <Button variant="secondary" isDisabled={busy} onPress={() => setPreview(false)}>{tr("取消")}</Button>
-            </div>
-          </> : <Button isDisabled={!valid} onPress={() => setPreview(true)}>{tr("預覽影響")}</Button>}
+    <summary>{tr('報名與修改期限')}</summary>
+    <div className="annual-edit-deadline" aria-busy={busy}>
+      <p>{tr('台灣時間，從所填時間起停止受理。若要含整日，請填隔日 00:00。')}</p>
+      {event.stayLocked && <p>{tr('同房已鎖定，活動資料仍依期限開放。')}</p>}
+      {event.supplementUntil && Date.parse(event.supplementUntil)<=Date.now() &&
+        <p>{tr('全場補件已截止。已退件者可在個人明細選擇「重開補件」。')}</p>}
+      {!editable && <p>{event.globalAdmin ? tr('目前無法設定，請返回排程重新讀取。') : tr('由全域管理員設定。')}</p>}
+      {!preview && <details>
+        <summary>{tr('核對場次與精確時間')}</summary>
+        <div className="deadline-reference">
+          <strong>{event.title}</strong>
+          <span>{tr('場次編號')} {eventId}</span>
+          <span>{tr('場次版本')} {eventVersion}</span>
+          <span>{tr('設定版本')} {controlVersion}</span>
+          <span>{tr('結束時間')} {exact(event.endsAt)}</span>
+          {cutoffs.map(k=><span key={k}>{labels[k]} {exact(event[k])}</span>)}
+        </div>
+      </details>}
+      {!preview && cutoffs.map(k=>{
+        const value = event[k]
+        const locked = (k==='stayChangeUntil' && event.stayLocked) || (!!value && Date.parse(value)<=Date.now())
+        return <div key={k} className="operations-field">
+          {editable ? <label>{labels[k]}
+            <input type="datetime-local" step="1" disabled={busy || locked || !!failure}
+              value={edits[k] ?? localTime(value)} onChange={e=>setEdits({...edits,[k]:e.target.value})}/>
+          </label> : <strong>{labels[k]}</strong>}
+          <small>{tr('目前最後受理時間為 {0}',display(value))}</small>
+        </div>
+      })}
+      {!plan && !failure && editable && <p>{tr('請依序填齊三個期限，可同時截止，最晚為場次結束。新設或縮短期限請預留一分鐘以上。')}</p>}
+      {failure && <p role="alert">{failure==='unknown' ? tr('無法確認是否已儲存，請返回排程核對三個期限，勿重複送出。') : tr('預覽失敗，請返回排程重新讀取。')}</p>}
+      {preview && <>
+        <strong>{tr('請核對場次與變動項目')} · {event.title}</strong>
+        <div className="deadline-reference">
+          <span>{tr('場次編號')} {preview.eventId}</span>
+          <span>{tr('場次版本')} {preview.eventVersion}</span>
+          <span>{tr('結束時間')} {exact(preview.endsAt)}</span>
+        </div>
+        {cutoffs.map(k=><div key={k} className="deadline-review" data-changed={preview.changed.includes(k)}>
+          <strong>{labels[k]} · {preview.changed.includes(k)?tr('變更'):tr('不變')}</strong>
+          <small>{tr('原截止時間')} {exact(preview.previous[k])}</small>
+          <small>{tr('新截止時間')} {exact(preview[k])}</small>
+          <span>{tr('最後受理至 {0}',display(preview[k]))}</span>
+        </div>)}
+        <p>{tr('保留個人退件展延、訂票限制、房位與原報名。')}</p>
       </>}
+      {editable && !failure && <div className="toolbar-actions">
+        <Button isDisabled={!valid} onPress={()=>send(!!preview)}>{preview?tr('確認儲存'):tr('預覽影響')}</Button>
+        {preview && <Button variant="secondary" isDisabled={busy} onPress={()=>setPreview(undefined)}>{tr('取消')}</Button>}
+      </div>}
     </div>
   </details>
 }

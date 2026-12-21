@@ -325,3 +325,8 @@
 .ticket-work .ticket-detail dl{grid-template-columns:max-content minmax(0,1fr);gap:.5rem 1rem}
 .ticket-detail dl>div{display:contents}
 .ticket-detail dd{margin:0;font-variant-numeric:tabular-nums}
+.annual-edit-deadline label,.deadline-review,.deadline-reference{display:grid;gap:.35rem;overflow-wrap:anywhere}
+.annual-edit-deadline input{max-inline-size:100%;min-inline-size:0}
+.deadline-review,.deadline-reference{font-variant-numeric:tabular-nums}
+.deadline-reference{font-size:.8125rem}
+.deadline-review[data-changed=true]{padding-inline-start:.75rem;border-inline-start:3px solid currentColor}

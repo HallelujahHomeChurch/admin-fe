@@ -52,7 +52,6 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
   const initial=sameDesk ? destination.tab : '名單'
   const [tab,choose]=useState<Exclude<DeskTab,'報名表單'>>(initial==='報名表單'?'名單':initial)
   const [editing,setEditing]=useState(initial==='報名表單')
-  const [deadline,setDeadline]=useState('')
   const [basicOnly, setBasicOnly]=useState(false)
   const [expanded, expand] = useState<Row>()
   const [stay, setStay] = useState(false)
@@ -122,19 +121,6 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
     return () => c.abort()
   }, [api, eventId, event.authorityId,event.assignmentId, event.paused, page, version, stay, error, officeEnabled])
 
-  async function saveDeadline(){
-    const signal=request.current?.signal
-    if(!event.controlVersion||!deadline||!signal||signal.aborted||busy)return
-    setBusy(true)
-    try{
-      const supplementUntil=new Date(deadline+':00+08:00').toISOString()
-      const result=await api.deadline({eventId,eventVersion,...binding,controlVersion:event.controlVersion,action:'deadline',supplementUntil},signal)
-      signal.throwIfAborted()
-      if(Date.parse(result.supplementUntil)!==Date.parse(supplementUntil))throw Error()
-      back('已更新本場補件期限。')
-    }catch{if(!signal.aborted)fail(tr("無法確認補件期限，請返回排程核對。"))}
-    finally{if(!signal.aborted)setBusy(false)}
-  }
   async function submit() {
     const signal = request.current?.signal
     if (busy || !action || !signal || signal.aborted) return
@@ -234,9 +220,6 @@ export function WindowDesk({ api, event, back, grants, assigned, openRoster, ann
       {modern && <EditDeadline key={[eventId,eventVersion,event.controlVersion,event.authorityId].join('/')} event={event} api={api} done={back}/>}
       {!modern && annual && protectedAnnual && event.authorityId && (event.globalAdmin||event.eventAdmin) && event.controlVersion && !event.paused &&
         <details><summary>{tr("補件期限 · {0}", event.supplementUntil ? taipei(event.supplementUntil,tr.locale) : tr("尚未設定"))}</summary>
-          <p>{tr("僅影響本場補件。報名時間、住宿與清理期限維持不變。")}</p>
-          <label className="operations-field">{tr("補件截止（台灣時間）")}<input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
-          <Button isDisabled={busy||!deadline} onPress={saveDeadline}>{tr("確認設定補件期限")}</Button>
         </details>}
       {annual && protectedAnnual && event.globalAdmin === true && !event.assignmentId &&
         registrationId(event.authorityId) && registrationId(eventId) && registrationId(eventVersion) &&
