@@ -344,7 +344,7 @@ it.each([false,true])('selects a same-name pair once, registers one charge and f
     {code:people[0],amount:10501,leg:'both'},{code:people[1],amount:10500,leg:'both'}]})
   expect(decide).toHaveBeenCalledOnce()
   expect(decide).toHaveBeenCalledWith(expect.objectContaining({office:true,authorityId:office.authorityId,command}),expect.anything())
-  expect(screen.getByRole('button',{name:'查詢票款 '+people[0]})).toHaveTextContent('10,501')
+  expect(await button('查詢票款 '+people[0])).toHaveTextContent('10,501')
   await click('查詢票款 '+people[0])
   const history=await screen.findByRole('dialog')
   expect(history).toHaveTextContent('T-0001')
