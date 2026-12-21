@@ -233,12 +233,13 @@ function Queue({desk,selectedCodes,person,manager,run,verify,allowExport}:QueueP
         {p.lines.map((l,i)=><span key={i}><br/>{l.code} · {l.amount} · {l.bookingCode||p.bookingCode} · {l.ticketNumber||tr('未登記票號')}</span>)}
         {p.lines.every(l=>desk.rows.some(r=>r.code===l.code&&(manager||r.mine)))&&<Button onPress={()=>edit(p)}>{tr('更新交易資料與票號')}</Button>}</p>)}
     </>}
+    <div className="annual-line annual-head">{['姓名／編號','家族／家園','目前進度','承辦人','操作'].map(k=><span key={k}>{tr(k)}</span>)}</div>
     {results.map(r=><div className="annual-line" key={r.code}>
       <label><input type="checkbox" checked={codes.includes(r.code)} disabled={(!manager&&!r.mine&&r.state!=='ready')||(codes.length>=100&&!codes.includes(r.code))}
         onChange={e=>select(e.target.checked?[...codes,r.code]:codes.filter(c=>c!==r.code))}/> {r.name} <small>{r.code} {minor(r.age)}</small></label>
       <span>{affiliation(r.groups)||tr('無組織資料')}</span>
       <span>{tr(states[r.state])} {r.paid&&tr('已扣款')}</span>
-      <span>{r.mine?tr('本人承辦'):r.handler}
+      <span>{r.mine?tr('本人承辦'):r.handler||'—'}
         {(manager||r.mine)&&<small>{desk.notes?.find(n=>n.code===r.code&&(manager||n.audience==='ticket'))?.text.slice(0,40)}</small>}</span>
       <div className="ticket-actions">
         {r.mine&&r.state==='assigned'&&<>

@@ -153,3 +153,5 @@
   .ticket-work .annual-query>input[type=search]{flex-basis:100%}
   .ticket-work .annual-query>select{flex:1}
 }
+.ticket-work .annual-head span:last-child{text-align:right}
+@container(max-width:48rem){.ticket-work .annual-head{display:none}}

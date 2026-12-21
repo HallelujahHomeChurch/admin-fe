@@ -1,3 +1,4 @@
+import { today } from './fees/statement'
 import { overlaps, splitLines } from './fees/transactions'
 import { useState } from 'react'
 import { legs, type Line } from './fees/ledger'
@@ -11,7 +12,7 @@ export type Purchase={
 
 export function TicketPurchase({codes,existing,save,nextOrder,nextRef,names,history=[]}:{history?:Purchase[];codes:string[];nextOrder?:string;nextRef?:string;names:Map<string,string>;existing?:Purchase;save:(p:Purchase)=>void}){
   const tr=useStaffCopy()
-  const [date,change]=useState(existing?.date??'')
+  const [date,change]=useState(existing?.date??today())
   const [purchaseDate,setPurchase]=useState(existing?.purchaseDate)
   const [total,setTotal]=useState(existing?.amount??0)
   const [amounts,adjust]=useState<string[]>()
@@ -42,8 +43,8 @@ export function TicketPurchase({codes,existing,save,nextOrder,nextRef,names,hist
       </datalist>
       <small>{tr('office 為辦公室。代墊請選報名編號或輸入既有代墊人代號。')}</small>
       <label>{tr('實扣總額')}<input required readOnly={!!existing} name="amount" type="number" min="1" defaultValue={existing?.amount} onChange={e=>setTotal(Number(e.target.value))}/></label>
-      <label>{tr('交易日')}<input required readOnly={!!existing} type="date" value={date} onChange={e=>change(e.target.value)}/></label>
-      <label>{tr('購票日')}<input required type="date" value={purchaseDate??date} onChange={e=>setPurchase(e.target.value)}/></label>
+      <label>{tr('交易日')}<input required readOnly={!!existing} type="date" max={today()} value={date} onChange={e=>change(e.target.value)}/></label>
+      <label>{tr('購票日')}<input required type="date" max={today()} value={purchaseDate??date} onChange={e=>setPurchase(e.target.value)}/></label>
       <label>{tr('平台訂單編號')}<input name="platformOrder" defaultValue={existing?.platformOrder}/></label>
       <label>{tr('共用訂位代號')}<input name="bookingCode" defaultValue={existing?.bookingCode}/></label>
     </div>

@@ -1,3 +1,4 @@
+import { today } from './fees/statement'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -55,7 +56,10 @@ it('requires confirmation and checks uncertain claims by operation ID without re
 it('uses the same form for historical purchases and splits the charge across passengers',()=>{
   const save=vi.fn()
   render(<TicketPurchase names={new Map([[code,'合成甲']])} nextRef="T-0001" nextOrder="O-0001" codes={[code,other]} save={save}/>)
+  expect(screen.getByLabelText('交易日')).toHaveValue(today())
+  expect(screen.getByLabelText('購票日')).toHaveValue(today())
   fireEvent.change(screen.getByLabelText('交易日'),{target:{value:'2026-12-01'}})
+  expect(screen.getByLabelText('購票日')).toHaveValue('2026-12-01')
   fireEvent.change(screen.getByLabelText('實扣總額'),{target:{value:'201'}})
   fireEvent.click(screen.getByText('確認登記實扣'))
   const purchase=save.mock.calls[0][0]
